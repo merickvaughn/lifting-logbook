@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef } from 'react';
 import type { GoogleSheetTab, ImportKind } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
 import { previewImport } from '@/lib/client-api';
@@ -43,7 +43,8 @@ export function SheetTabsStep({
   choices,
   onChange,
   previews,
-  setPreviews,
+  onPreview,
+  onClearFailedPreviews,
 }: {
   /** Changes on every workbook fetch, so a response for an earlier workbook is never shown for this one. */
   workbookId: number;
@@ -57,7 +58,10 @@ export function SheetTabsStep({
   choices: SheetTabChoices;
   onChange: (next: SheetTabChoices) => void;
   previews: TabPreviews;
-  setPreviews: Dispatch<SetStateAction<TabPreviews>>;
+  /** Records the preview for `key`: loading, ready or failed. */
+  onPreview: (key: string, preview: TabPreview) => void;
+  /** Drops the failed previews among `keys`, so they are fetched again. */
+  onClearFailedPreviews: (keys: string[]) => void;
 }) {
   const importable = tabs.filter((t) => t.csv !== null);
   const skipped = tabs.filter((t) => t.csv === null);
@@ -80,32 +84,22 @@ export function SheetTabsStep({
     if (!tab) return;
     const key = previewKey(workbookId, programId, name, kind);
     inFlight.current = key;
-    setPreviews((prev) => ({ ...prev, [key]: { status: 'loading' } }));
+    onPreview(key, { status: 'loading' });
     previewImport(programId, tabFile(tab), kind, { today: localToday() })
-      .then((res) => setPreviews((prev) => ({ ...prev, [key]: { status: 'ready', res } })))
+      .then((res) => onPreview(key, { status: 'ready', res }))
       .catch((e: unknown) => {
         logClientError('previewImport', e, { programId, source: 'google-sheet' });
-        setPreviews((prev) => ({
-          ...prev,
-          [key]: { status: 'error', message: e instanceof Error ? e.message : 'Preview failed' },
-        }));
+        onPreview(key, { status: 'error', message: e instanceof Error ? e.message : 'Preview failed' });
       })
       .finally(() => {
         inFlight.current = null;
       });
-  }, [choices, previews, workbookId, programId, tabs, setPreviews]);
+  }, [choices, previews, workbookId, programId, tabs, onPreview]);
 
   // A failed preview is not retried automatically (it would loop on a persistent
   // error); toggling the tab or changing its kind clears it so it is fetched again.
   function clearFailedPreviews(tabName: string) {
-    setPreviews((prev) => {
-      const next = { ...prev };
-      for (const kind of ALL_IMPORT_KINDS) {
-        const key = keyFor(tabName, kind);
-        if (next[key]?.status === 'error') delete next[key];
-      }
-      return next;
-    });
+    onClearFailedPreviews(ALL_IMPORT_KINDS.map((kind) => keyFor(tabName, kind)));
   }
 
   function toggle(tab: GoogleSheetTab, checked: boolean) {

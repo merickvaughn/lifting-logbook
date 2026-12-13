@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import { formatWeight, storedIdListing } from '@lifting-logbook/core';
 import type { TrainingMaxHistoryEntryResponse, WeightUnit } from '@lifting-logbook/types';
 import buttons from '@/components/button.module.css';
+import { logClientError } from '@/lib/log-client-error';
 import { toggleHistoryPR, toggleHistoryGoalMet } from './actions';
 
 type View = 'timeline' | 'list';
@@ -23,6 +24,7 @@ export default function MaxHistory({
   const [filters, setFilters] = useState<Set<Filter>>(new Set());
   const [liftFilter, setLiftFilter] = useState<string>('');
   const [pending, setPending] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
 
   const listing = useMemo(() => storedIdListing(entries.map((e) => e.lift)), [entries]);
   const lifts = useMemo(
@@ -49,10 +51,16 @@ export default function MaxHistory({
   }
 
   async function handleTogglePR(entry: TrainingMaxHistoryEntryResponse) {
+    setError(null);
     setPending((p) => new Set(p).add(entry.id));
     try {
       const updated = await toggleHistoryPR(program, entry.id, !entry.isPR);
       setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+    } catch (err) {
+      // A failed mark used to leave the button unchanged with no word of why (#1889).
+      logClientError('toggleHistoryPR', err, { entryId: entry.id });
+      const which = `${listing(entry.lift)} on ${entry.date}`;
+      setError(entry.isPR ? `Couldn't remove the PR flag from ${which}. Try again.` : `Couldn't mark ${which} as a PR. Try again.`);
     } finally {
       setPending((p) => {
         const next = new Set(p);
@@ -63,10 +71,14 @@ export default function MaxHistory({
   }
 
   async function handleToggleGoalMet(entry: TrainingMaxHistoryEntryResponse) {
+    setError(null);
     setPending((p) => new Set(p).add(entry.id));
     try {
       const updated = await toggleHistoryGoalMet(program, entry.id, !entry.goalMet);
       setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+    } catch (err) {
+      logClientError('toggleHistoryGoalMet', err, { entryId: entry.id });
+      setError(`Couldn't ${entry.goalMet ? 'unmark goal met for' : 'mark goal met for'} ${listing(entry.lift)} on ${entry.date}. Try again.`);
     } finally {
       setPending((p) => {
         const next = new Set(p);
@@ -139,30 +151,43 @@ export default function MaxHistory({
         </select>
       </div>
 
+      {error && <p role="alert">{error}</p>}
+
       {visible.length === 0 ? (
         <p style={{ color: 'var(--color-text-muted, #888)' }}>No entries match the selected filters.</p>
-      ) : view === 'list' ? (
-        <ListView
-          entries={visible}
-          pending={pending}
-          onTogglePR={handleTogglePR}
-          onToggleGoalMet={handleToggleGoalMet}
-          unit={unit}
-        />
       ) : (
-        <TimelineView
-          entries={visible}
-          pending={pending}
-          onTogglePR={handleTogglePR}
-          onToggleGoalMet={handleToggleGoalMet}
-          unit={unit}
-        />
+        // On a phone the table, with each date on one line, is wider than the screen: it
+        // scrolls inside this box rather than sliding the whole page sideways (#1888, #1889).
+        // Focusable and named, so a keyboard can scroll it too.
+        <div role="region" aria-label="Training max history entries" tabIndex={0} style={{ overflowX: 'auto' }}>
+          {view === 'list' ? (
+            <ListView
+              entries={visible}
+              listing={listing}
+              pending={pending}
+              onTogglePR={handleTogglePR}
+              onToggleGoalMet={handleToggleGoalMet}
+              unit={unit}
+            />
+          ) : (
+            <TimelineView
+              entries={visible}
+              listing={listing}
+              pending={pending}
+              onTogglePR={handleTogglePR}
+              onToggleGoalMet={handleToggleGoalMet}
+              unit={unit}
+            />
+          )}
+        </div>
       )}
     </section>
   );
 }
 
 type EntryHandlers = {
+  /** A lift's display name: a catalog lift stored by its id shows its catalog name (#1889). */
+  listing: (lift: string) => string;
   pending: Set<string>;
   onTogglePR: (e: TrainingMaxHistoryEntryResponse) => void;
   onToggleGoalMet: (e: TrainingMaxHistoryEntryResponse) => void;
@@ -229,17 +254,22 @@ function TimelineView({
 
 function EntryRow({
   entry,
+  listing,
   pending,
   onTogglePR,
   onToggleGoalMet,
   unit,
 }: { entry: TrainingMaxHistoryEntryResponse } & EntryHandlers) {
   const busy = pending.has(entry.id);
+  const lift = listing(entry.lift);
   return (
     <tr>
-      <td>{entry.date}</td>
-      <td>{entry.lift}</td>
-      <td style={{ textAlign: 'right' }}>{formatWeight(entry.weight, entry.unit, unit)}</td>
+      {/* A date never breaks; the space after each cell keeps the columns apart at phone width (#1889). */}
+      <td style={{ whiteSpace: 'nowrap', paddingRight: '0.5rem' }}>{entry.date}</td>
+      <td style={{ paddingRight: '0.5rem' }}>{lift}</td>
+      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', paddingRight: '0.5rem' }}>
+        {formatWeight(entry.weight, entry.unit, unit)}
+      </td>
       <td style={{ textAlign: 'center' }}>
         <span title={entry.source === 'test' ? 'Test week' : 'New macrocycle'}>
           {entry.source === 'test' ? 'Test' : 'Program'}
@@ -250,7 +280,7 @@ function EntryRow({
           className={buttons.button}
           disabled={busy}
           onClick={() => onTogglePR(entry)}
-          aria-label={`${entry.isPR ? 'Remove PR flag from' : 'Mark as PR for'} ${entry.lift} on ${entry.date}`}
+          aria-label={`${entry.isPR ? 'Remove PR flag from' : 'Mark as PR for'} ${lift} on ${entry.date}`}
           title={entry.isPR ? 'Remove PR flag' : 'Mark as PR'}
         >
           {entry.isPR ? '🏆 PR' : '—'}
@@ -261,7 +291,7 @@ function EntryRow({
           className={buttons.button}
           disabled={busy}
           onClick={() => onToggleGoalMet(entry)}
-          aria-label={`${entry.goalMet ? 'Unmark goal met for' : 'Mark goal met for'} ${entry.lift} on ${entry.date}`}
+          aria-label={`${entry.goalMet ? 'Unmark goal met for' : 'Mark goal met for'} ${lift} on ${entry.date}`}
           title={entry.goalMet ? 'Unmark goal met' : 'Mark goal met'}
         >
           {entry.goalMet ? '✓ Goal' : '—'}

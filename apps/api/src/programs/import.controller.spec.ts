@@ -1,7 +1,8 @@
 import 'reflect-metadata';
 import { ImportController } from './import.controller';
-import { RLS_TX_TIMEOUT_KEY } from '../adapters/prisma/rls-context';
-import { IMPORT_REPLACE_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
+import { RLS_READ_BEFORE_TX_KEY, RLS_TX_MAX_WAIT_KEY, RLS_TX_TIMEOUT_KEY } from '../adapters/prisma/rls-context';
+import { IMPORT_REPLACE_TX_TIMEOUT_MS, IMPORT_TX_MAX_WAIT_MS } from '../adapters/prisma/prisma-tx.util';
+import { readImportForm } from './import-file.util';
 
 describe('ImportController RLS transaction budget', () => {
   // The production import path runs inside the per-request RLS transaction, whose
@@ -17,5 +18,15 @@ describe('ImportController RLS transaction budget', () => {
   it('annotates the undo handler with the replacing-import transaction budget', () => {
     const timeout = Reflect.getMetadata(RLS_TX_TIMEOUT_KEY, ImportController.prototype.undoImport);
     expect(timeout).toBe(IMPORT_REPLACE_TX_TIMEOUT_MS);
+  });
+
+  // The interceptor forwards these; rls.interceptor.spec.ts proves it does (#924, #925).
+  it('gives the import and undo handlers an import connection wait', () => {
+    expect(Reflect.getMetadata(RLS_TX_MAX_WAIT_KEY, ImportController.prototype.import)).toBe(IMPORT_TX_MAX_WAIT_MS);
+    expect(Reflect.getMetadata(RLS_TX_MAX_WAIT_KEY, ImportController.prototype.undoImport)).toBe(IMPORT_TX_MAX_WAIT_MS);
+  });
+
+  it('reads the import form before the transaction opens', () => {
+    expect(Reflect.getMetadata(RLS_READ_BEFORE_TX_KEY, ImportController.prototype.import)).toBe(readImportForm);
   });
 });

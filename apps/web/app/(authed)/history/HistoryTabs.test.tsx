@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BodyWeightNoteCandidate,
   BodyWeightResponse,
@@ -32,6 +32,8 @@ jest.mock('@/lib/client-api', () => ({
   fetchBodyWeightNoteCandidates: jest.fn(),
   recordBodyWeights: jest.fn(),
   recordMeasurements: jest.fn(),
+  // The Measurements tab reads the body-fat formula and methods (#2072); these tests are about the weigh-ins.
+  fetchBodyFatHistory: jest.fn(async () => ({ formula: null, methods: [], method: null, readings: [] })),
 }));
 jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
 // The note scan as it is, counting its renders: the Body weight tab renders it beside every row, so
@@ -359,7 +361,7 @@ describe('HistoryTabs — Macrocycles', () => {
       await user.click(screen.getByRole('button', { name: 'Undo import of macrocycle 1' }));
       await user.click(screen.getByRole('button', { name: 'Undo import' }));
 
-      const status = await screen.findByText('Undo complete: 4 restored, 1 skipped, 1 flagged (modified since import).');
+      const status = await screen.findByText('Undo complete: 4 restored, 1 skipped, 1 flagged.');
       expect(status.closest('[role="status"]')).not.toBeNull();
       expect(status).toHaveFocus();
     });

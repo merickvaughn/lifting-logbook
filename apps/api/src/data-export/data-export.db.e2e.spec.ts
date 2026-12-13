@@ -185,6 +185,9 @@ async function seedUser(
   await prisma.bodyMeasurement.createMany({
     data: [
       { userId, date: DAY, kind: 'upper_arm', side: 'right', value: 15.5, unit: 'in' },
+      // Two methods of body fat on one date (#2071).
+      { userId, date: DAY, kind: 'body_fat', side: 'none', method: 'dexa', value: 18.5, unit: '%' },
+      { userId, date: DAY, kind: 'body_fat', side: 'none', method: 'calipers', value: 20.5, unit: '%' },
       { userId, date: new Date('2026-01-06T00:00:00.000Z'), kind: 'chest', side: 'none', value: 104, unit: 'cm' },
     ],
   });
@@ -245,7 +248,7 @@ async function seedUser(
     data: { userId, program: mark, modificationId: modification.id, weight: 185, dateUpdated: DAY },
   });
   await prisma.missingMaxDismissal.create({ data: { userId, program: mark, liftId: 'romanian-deadlift' } });
-  await prisma.userSettings.create({ data: { userId, activeProgram: program } });
+  await prisma.userSettings.create({ data: { userId, activeProgram: program, bodyFatFormula: 'female' } });
   await prisma.focusBlock.create({
     data: {
       userId,
@@ -481,7 +484,8 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
   );
 
   it("holds the owner's settings, not another user's", () => {
-    expect(logbook.tables['userSettings']).toMatchObject({ activeProgram: ACTIVE_PROGRAM });
+    // The body-fat formula is the lifter's data too (#2071).
+    expect(logbook.tables['userSettings']).toMatchObject({ activeProgram: ACTIVE_PROGRAM, bodyFatFormula: 'female' });
   });
 
   it("keeps the owner's complex with its components in order (#1506)", async () => {
@@ -584,9 +588,11 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
 
   it('exports the other body measurements in date order, without userId, and every row once across the two keys (#1865)', async () => {
     const rows = logbook.tables['bodyMeasurements'] as Record<string, unknown>[];
-    expect(rows.map((row) => [row['kind'], row['side'], row['value'], row['unit']])).toEqual([
-      ['upper_arm', 'right', 15.5, 'in'],
-      ['chest', 'none', 104, 'cm'],
+    expect(rows.map((row) => [row['kind'], row['side'], row['method'], row['value'], row['unit']])).toEqual([
+      ['body_fat', 'none', 'calipers', 20.5, '%'],
+      ['body_fat', 'none', 'dexa', 18.5, '%'],
+      ['upper_arm', 'right', 'none', 15.5, 'in'],
+      ['chest', 'none', 'none', 104, 'cm'],
     ]);
     for (const row of rows) expect(row).not.toHaveProperty('userId');
     const stored = await prisma.bodyMeasurement.count({ where: { userId: USER_OWNER } });

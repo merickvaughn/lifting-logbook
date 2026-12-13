@@ -126,10 +126,10 @@ describe('a superset on a non-cycle workout', () => {
       setGroup: 'A',
     });
     // A save on the card is announced, as one from the single-set form is (#1915).
-    expect(await screen.findByRole('status')).toHaveTextContent('Logged Bench Press, set 1.');
+    expect((await screen.findByText('Logged Bench Press, set 1.')).closest('[aria-live]')).not.toBeNull();
     await logRow(user, 'Barbell Row set 1', '95', '10');
     await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Logged Barbell Row, set 1.'));
+    await waitFor(() => expect(screen.getByText('Logged Barbell Row, set 1.').closest('[aria-live]')).not.toBeNull());
     expect((createLiftRecord as jest.Mock).mock.calls[0][1]).toMatchObject({
       workoutNum: 7,
       lift: 'Barbell Row',
@@ -207,8 +207,41 @@ describe('a superset on a non-cycle workout', () => {
     await user.type(repsInput, '8');
     await user.click(within(repsInput.closest('form') as HTMLFormElement).getByRole('button', { name: 'Log Bench Press, set 1' }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter valid weight and reps.');
+    // The error says which input is wrong, marks it and goes to it; the reps that are fine aren't marked (#1945).
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid weight.');
     expect(createNonCycleWorkout).not.toHaveBeenCalled();
+    const weightInput = screen.getByLabelText('Bench Press set 1 weight in lbs');
+    expect(weightInput).toHaveAttribute('aria-invalid', 'true');
+    expect(weightInput).toHaveAccessibleDescription('Enter a valid weight.');
+    expect(weightInput).toHaveFocus();
+    expect(repsInput).not.toHaveAttribute('aria-invalid');
+    // Changing the stages clears the error, and its mark goes with it.
+    await user.click(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(weightInput).not.toHaveAttribute('aria-invalid');
+    expect(weightInput).not.toHaveAttribute('aria-describedby');
+    await user.click(within(repsInput.closest('form') as HTMLFormElement).getByRole('button', { name: 'Log Bench Press, set 1' }));
+    expect(weightInput).toHaveAttribute('aria-invalid', 'true');
+    await user.type(weightInput, '135');
+    expect(weightInput).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('names each set’s stage buttons for its lift and set, and says what the single-set form is for (#1945)', async () => {
+    const user = userEvent.setup();
+    renderWorkout();
+    expect(screen.queryByText(/For a lift outside your groups/)).not.toBeInTheDocument();
+    await makeSuperset(user);
+
+    expect(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a rest-pause to Barbell Row, set 1' })).toBeInTheDocument();
+    // A stage's inputs and Remove are named for the lift and set too.
+    await user.click(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' }));
+    expect(screen.getByLabelText('Bench Press, set 1 stage 2 weight in lbs')).toBeInTheDocument();
+    expect(screen.getByLabelText('Bench Press, set 1 stage 2 reps')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Remove Bench Press, set 1 stage 2' })).toBeInTheDocument();
+    expect(
+      screen.getByText('For a lift outside your groups. Log a group’s sets on its card below.'),
+    ).toBeInTheDocument();
   });
 
   it('is rebuilt from the sets’ labels on reload, on a device that kept no pairing', () => {
@@ -292,13 +325,15 @@ describe('staged sets from the set form', () => {
     renderWorkout();
     await fillForm(user, '225', '8');
 
-    await user.click(screen.getByRole('button', { name: 'Add a drop' }));
+    // The form's stage controls name the lift's set (#2183).
+    await user.click(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' }));
     // Nothing plans the lift here, so a drop starts a pair of 2.5s under the set, a weight one can
     // load, not the 1.25 default's 223.75 (#1894).
-    expect(screen.getByLabelText('Stage 2 weight in lbs')).toHaveValue(220);
-    await user.clear(screen.getByLabelText('Stage 2 weight in lbs'));
-    await user.type(screen.getByLabelText('Stage 2 weight in lbs'), '185');
-    await user.type(screen.getByLabelText('Stage 2 reps'), '6');
+    const stageWeight = screen.getByLabelText('Bench Press, set 1 stage 2 weight in lbs');
+    expect(stageWeight).toHaveValue(220);
+    await user.clear(stageWeight);
+    await user.type(stageWeight, '185');
+    await user.type(screen.getByLabelText('Bench Press, set 1 stage 2 reps'), '6');
     await user.click(screen.getByRole('button', { name: 'Save set' }));
 
     await waitFor(() =>
@@ -314,7 +349,7 @@ describe('staged sets from the set form', () => {
     );
     expect(await screen.findByText('Bench Press set 1: 225 lbs × 8, then 185 lbs × 6')).toBeInTheDocument();
     // The next set starts with no stages.
-    expect(screen.queryByLabelText('Stage 2 reps')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/stage 2 reps$/i)).not.toBeInTheDocument();
   });
 
   it('logs a rest-pause set with its stages at the set’s weight', async () => {
@@ -322,8 +357,8 @@ describe('staged sets from the set form', () => {
     renderWorkout();
     await fillForm(user, '185', '8');
 
-    await user.click(screen.getByRole('button', { name: 'Add a rest-pause' }));
-    await user.type(screen.getByLabelText('Stage 2 reps'), '3');
+    await user.click(screen.getByRole('button', { name: 'Add a rest-pause to Bench Press, set 1' }));
+    await user.type(screen.getByLabelText('Bench Press, set 1 stage 2 reps'), '3');
     await user.click(screen.getByRole('button', { name: 'Save set' }));
 
     await waitFor(() =>
@@ -337,7 +372,7 @@ describe('staged sets from the set form', () => {
     const user = userEvent.setup();
     renderWorkout();
     await fillForm(user, '185', '8');
-    await user.click(screen.getByRole('button', { name: 'Add a drop' }));
+    await user.click(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' }));
 
     await user.click(screen.getByRole('button', { name: 'Save set' }));
 

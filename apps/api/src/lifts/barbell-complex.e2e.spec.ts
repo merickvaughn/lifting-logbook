@@ -35,6 +35,11 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
       ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
     });
 
+  /** The lifter's own complexes from GET /lifts/complexes, which also lists the built-in ones (#1818). */
+  async function ownComplexes(request: ReturnType<typeof as>): Promise<BarbellComplexResponse[]> {
+    return ((await request('GET', '/lifts/complexes')).json() as BarbellComplexResponse[]).filter((c) => !c.builtIn);
+  }
+
   async function create(request: ReturnType<typeof as>, name: string): Promise<BarbellComplexResponse> {
     const res = await request('POST', '/lifts/complexes', { name, components: BEAR_COMPONENTS });
     expect(res.statusCode).toBe(201);
@@ -185,14 +190,68 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     });
   });
 
+  describe('built-in complexes (#1818)', () => {
+    it("lists the built-in complexes after the lifter's own, read-only, planned from their weakest lift", async () => {
+      const user = as('complex-built-ins');
+      const bear = await create(user, 'Bear');
+      const listed = (await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[];
+      expect(listed[0]).toEqual(bear);
+      expect(listed.slice(1)).toEqual([
+        expect.objectContaining({
+          id: 'javorek-1',
+          name: 'Javorek Complex 1',
+          builtIn: true,
+          interval: null,
+          trainingMax: null,
+          components: expect.arrayContaining([{ lift: 'High-pull Snatch', reps: 6, name: 'High-pull Snatch' }]),
+        }),
+        expect.objectContaining({ id: 'javorek-2', name: 'Javorek Complex 2', builtIn: true }),
+      ]);
+      expect(bear).not.toHaveProperty('builtIn');
+    });
+
+    it("refuses a built-in's name in any case for a complex, a saved group and a custom lift", async () => {
+      const user = as('complex-built-in-names');
+      const bear = await create(user, 'Bear');
+      expect((await user('POST', '/lifts/complexes', { name: 'javorek complex 1', components: BEAR_COMPONENTS })).statusCode).toBe(409);
+      expect((await user('PATCH', `/lifts/complexes/${bear.id}`, { name: 'Javorek Complex 2' })).statusCode).toBe(409);
+      expect(
+        (await user('POST', '/lifts/groups', { name: 'Javorek Complex 1', lifts: ['Deadlift', 'Front Squat'] })).statusCode,
+      ).toBe(409);
+      expect((await user('POST', '/lifts/custom', { name: 'Javorek Complex 1' })).statusCode).toBe(400);
+    });
+
+    it("can't be edited or deleted: its id is no complex of the lifter's", async () => {
+      const user = as('complex-built-in-edit');
+      expect((await user('PATCH', '/lifts/complexes/javorek-1', { name: 'Mine' })).statusCode).toBe(404);
+      expect((await user('DELETE', '/lifts/complexes/javorek-1')).statusCode).toBe(404);
+      expect(((await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[]).map((c) => c.id)).toEqual([
+        'javorek-1',
+        'javorek-2',
+      ]);
+    });
+
+    it("stays listed by id beside the lifter's own complex of its name, made before the name was taken", async () => {
+      const id = 'complex-built-in-shadowed';
+      const user = as(id);
+      const repos = await app.get<IRepositoryFactory>(REPOSITORY_FACTORY).forUser({ id, email: `${id}@example.com`, provider: 'dev' });
+      const own = await repos.barbellComplex.create({ name: 'javorek complex 1', components: BEAR_COMPONENTS, interval: null, trainingMax: null });
+      const listed = (await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[];
+      // The built-in stays, so a built-in program's complex:javorek-1 row still plans.
+      expect(listed.map((c) => c.id)).toEqual([own.id, 'javorek-1', 'javorek-2']);
+      // Its own name stays editable; another of the lifter's complexes can't take a built-in's name.
+      expect((await user('PATCH', `/lifts/complexes/${own.id}`, { name: 'javorek complex 1' })).statusCode).toBe(200);
+      expect((await user('POST', '/lifts/complexes', { name: 'Javorek Complex 2', components: BEAR_COMPONENTS })).statusCode).toBe(409);
+    });
+  });
+
   it('creates, lists, updates and deletes a complex, keeping its components in order', async () => {
     const user = as('complex-crud');
     const created = await create(user, '  Bear  ');
     expect(created).toMatchObject({ name: 'Bear', components: BEAR_COMPONENTS });
     expect(created).not.toHaveProperty('userId');
 
-    const listed = (await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[];
-    expect(listed).toEqual([created]);
+    expect(await ownComplexes(user)).toEqual([created]);
 
     const reordered = [
       { lift: 'Front Squat', reps: 3 },
@@ -206,7 +265,7 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     expect(renamedOnly.json()).toMatchObject({ name: 'Bear', components: reordered });
 
     expect((await user('DELETE', `/lifts/complexes/${created.id}`)).statusCode).toBe(204);
-    expect((await user('GET', '/lifts/complexes')).json()).toEqual([]);
+    expect(await ownComplexes(user)).toEqual([]);
   });
 
   it('answers 409 for a name the user already has, on create and on rename', async () => {
@@ -265,7 +324,7 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     const owner = as('complex-owner');
     const intruder = as('complex-intruder');
     const created = await create(owner, 'Bear');
-    expect((await intruder('GET', '/lifts/complexes')).json()).toEqual([]);
+    expect(await ownComplexes(intruder)).toEqual([]);
     expect((await intruder('PATCH', `/lifts/complexes/${created.id}`, { name: 'Mine' })).statusCode).toBe(404);
     expect((await intruder('DELETE', `/lifts/complexes/${created.id}`)).statusCode).toBe(404);
     // And a name is only taken per user.

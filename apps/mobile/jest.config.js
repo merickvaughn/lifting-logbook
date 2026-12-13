@@ -9,8 +9,21 @@ module.exports = {
   // Test the token source, not a possibly stale `dist`, as apps/web's Jest config does.
   moduleNameMapper: {
     '^@lifting-logbook/design-tokens$': '<rootDir>/../../packages/design-tokens/src/index.ts',
+    '^@lifting-logbook/api-client$': '<rootDir>/../../packages/api-client/src/index.ts',
+    '^@lifting-logbook/types$': '<rootDir>/../../packages/types/src/index.ts',
+    '^@lifting-logbook/types/(.*)$': '<rootDir>/../../packages/types/src/$1.ts',
+    // expo-router/testing-library is hoisted to the root, so from there it would miss this
+    // workspace's testing library and find the root's Jest 30 `expect`, which has no
+    // `build/matchers`. Point both at this workspace's copies.
+    // Resolved from here, so the paths follow the packages wherever npm puts them.
+    '^expect/build/matchers$': require.resolve('expect/build/matchers', { paths: [__dirname] }),
+    '^@testing-library/react-native$': require.resolve('@testing-library/react-native', {
+      paths: [__dirname],
+    }),
   },
-  // The win32 timeout from jest.config.base.js: under a full `turbo run test` a cold React Native
-  // transform can pass Jest's 5 s default (#567, #1397).
-  ...(process.platform === 'win32' ? { testTimeout: 15000 } : {}),
+  setupFiles: ['<rootDir>/jest.setup.ts'],
+  // jest.config.base.js's timeout, on every platform here: the first test to render Expo Router
+  // pays for its cold React Native transform, which took over 5 s on Linux CI while the other
+  // workspaces' suites ran beside it (#567, #1397, and CI runs 48723804959 and 48725038672).
+  testTimeout: 15000,
 };

@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import {
-  SUPPLEMENT_NOT_REMOVED_CODE,
+import type {
   SupplementAsOfResponse,
   SupplementCatalogEntry,
   SupplementChange,
@@ -9,6 +8,9 @@ import {
   SupplementSheetResponse,
   SupplementStackResponse,
 } from '@lifting-logbook/types';
+import {
+  SUPPLEMENT_NOT_REMOVED_CODE,
+} from '@lifting-logbook/types/values';
 import { ingredientTotals, supplementSourceUrl, totalOf } from '@lifting-logbook/core';
 import { MAX_WORKBOOK_BYTES } from '../adapters/google-sheets/google-sheet-export.client';
 import { buildXlsx, zipFixture } from '../adapters/google-sheets/xlsx.fixture';

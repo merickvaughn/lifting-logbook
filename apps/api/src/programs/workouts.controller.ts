@@ -7,7 +7,8 @@ import {
   Param,
 } from '@nestjs/common';
 import { LiftRecord, applyDayGroups, complexIdOf, liftIdFor, liftOccurrenceKey, toIsoDate } from '@lifting-logbook/core';
-import { WorkoutResponse, rowGroupOptOut } from '@lifting-logbook/types';
+import type { WorkoutResponse } from '@lifting-logbook/types';
+import { rowGroupOptOut } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { modificationNamesFor } from '../lifts/lift-modification.util';
 import { AuthUser } from '../ports/auth';
@@ -19,6 +20,7 @@ import { isValidWorkoutNum, toWorkoutResponse } from './mappers';
 import { currentMacrocycleOrFirst, resolveWorkoutDay } from './workout-day.util';
 import { dayGroupLiftKey } from './program-day-group.util';
 import { macrocycleIdFor } from './macrocycle-history.util';
+import { withBuiltInComplexes } from '../lifts/barbell-complex.util';
 
 @Controller('programs/:program')
 export class WorkoutsController {
@@ -89,9 +91,12 @@ export class WorkoutsController {
     // has. The custom lifts are read only when there is a group, to match a member by its id.
     // An `ungroup` override naming a row group (`rowGroupOptOut`) splits that row group on this
     // workout only (#1846), before the program-day groups are applied, so they may take its letter.
+    // The split group's timing (#2064) goes with it.
     const optedOut = new Set(liftOverrides.filter((o) => o.action === 'ungroup').map((o) => o.lift));
-    const rowPlanned = dayPlanned.map(({ group, ...lift }) =>
-      group !== undefined && !optedOut.has(rowGroupOptOut(group)) ? { ...lift, group } : lift,
+    const rowPlanned = dayPlanned.map(({ group, groupTiming, ...lift }) =>
+      group !== undefined && !optedOut.has(rowGroupOptOut(group))
+        ? { ...lift, group, ...(groupTiming !== undefined && { groupTiming }) }
+        : lift,
     );
     const dayGroups = workoutKey
       ? programDayGroups.filter((g) => g.offset === workoutKey.offset && !optedOut.has(g.id))
@@ -137,7 +142,7 @@ export class WorkoutsController {
     // A planned complex slot takes the sets logged in its complex, which name it (#1496). Read only
     // for a day that plans one.
     const complexNames = planned.some(({ lift }) => complexIdOf(lift) !== undefined)
-      ? new Map((await repos.barbellComplex.list()).map((c) => [c.id, c.name]))
+      ? new Map(withBuiltInComplexes(await repos.barbellComplex.list()).map((c) => [c.id, c.name]))
       : undefined;
     const grouped = toWorkoutResponse(program, dashboard.macrocycleNum, workoutNum, week, adjustedRecords, {
       overrideDate: overrideDate ?? undefined,

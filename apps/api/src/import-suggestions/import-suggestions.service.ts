@@ -1,10 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import type {
+  ImportSuggestionsResponse,
+} from '@lifting-logbook/types';
 import {
   IMPORT_SUGGESTION_DEADLINE_MS,
   IMPORT_SUGGESTION_HOURLY_LIMIT,
   IMPORT_SUGGESTION_MAX_SETS,
-  type ImportSuggestionsResponse,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import type { SegmentedLiftHistory } from '@lifting-logbook/core';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
 import { IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';

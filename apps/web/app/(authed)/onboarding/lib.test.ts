@@ -1,4 +1,4 @@
-import { DEFAULT_LIFTS, getSeedLifts } from './lib';
+import { DEFAULT_LIFTS, getSeedLifts, getSeedLiftsByProgramId } from './lib';
 
 describe('DEFAULT_LIFTS', () => {
   it('seeds the catalog-named big three', () => {
@@ -7,6 +7,16 @@ describe('DEFAULT_LIFTS', () => {
 });
 
 describe('getSeedLifts', () => {
+  it("seeds a built-in complex program with its complexes' lifts, not the complexes (#1818)", () => {
+    expect(getSeedLiftsByProgramId('javorek-complexes').map((row) => row.lift)).toEqual([
+      'Upright Row',
+      'High-pull Snatch',
+      'Push Press',
+      'Good Morning',
+      'Barbell Row',
+    ]);
+  });
+
   it('returns empty array for undefined spec (unmapped program)', () => {
     expect(getSeedLifts(undefined)).toEqual([]);
   });

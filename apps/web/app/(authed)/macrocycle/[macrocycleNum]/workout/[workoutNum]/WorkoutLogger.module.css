@@ -273,6 +273,30 @@
   margin: 0 0 var(--space-2);
 }
 
+/* A capped group's zone (#2066): its clock while it runs, and the line saying it is over. */
+.zoneNote {
+  margin: 0 0 var(--space-3);
+}
+
+/* The shown group's time left, on the fixed strip, so it stays in view below the card's clock. */
+.stripClock {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoneClock {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin: 0 0 var(--space-1);
+}
+
+.zoneOver {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  margin: 0 0 var(--space-2);
+}
+
 .complexName {
   font-size: var(--font-size-base);
   margin: 0 0 var(--space-2);
@@ -282,6 +306,11 @@
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   margin: 0 0 var(--space-2);
+}
+
+/* A value typed in the card's weight or round reps fields is an entry, not a placeholder (#1966). */
+.complexNote input {
+  color: var(--color-text);
 }
 
 .finishBtn {
@@ -300,6 +329,30 @@
 
 .finishBtn:hover {
   background: var(--color-accent-hover);
+}
+
+/* End workout with sets left (#2051): a quieter outline beside Finish workout's fill. */
+.endEarlyBtn {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  background: none;
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  margin-left: auto;
+}
+
+.endEarlyBtn:disabled {
+  opacity: 0.5;
+}
+
+.setsLeftNote {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  margin: var(--space-3) 0 var(--space-2);
 }
 
 /* ---------------------------------------------------------------------------

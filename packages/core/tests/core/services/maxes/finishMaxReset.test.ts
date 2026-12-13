@@ -38,6 +38,10 @@ describe('proposeMaxReset — the Finish workout reset offer (#1580)', () => {
     });
   });
 
+  it("offers nothing for a capped group's member, which moves by density, as updateMaxes reads it (#2065)", () => {
+    expect(proposeMaxReset(squat({ type: 'density', logged: logged([210, 5], [210, 5], [210, 5]) }))).toBeNull();
+  });
+
   it('offers the weight itself when the target was missed', () => {
     expect(proposeMaxReset(squat({ logged: logged([210, 5], [210, 4], [210, 3]) }))).toEqual({
       lift: 'Back Squat',
@@ -115,6 +119,15 @@ describe('proposeMaxReset — the Finish workout reset offer (#1580)', () => {
     // The lighter back-off set missed; the heavier sets hit.
     const lift = squat({ logged: logged([210, 5], [210, 5], [180, 3]) });
     expect(proposeMaxReset(lift)).toMatchObject({ topWeight: 210, targetHit: true, proposedMax: 215 });
+  });
+
+  it("holds each set to its planned set's own target when the row gives them (#1819)", () => {
+    const planned = [5, 3, 1].map((reps, i) => ({ setNum: i + 1, weight: 200, reps }));
+    const lift = (...reps: number[]) =>
+      squat({ target: 1, planned, logged: reps.map((r, i) => ({ setNum: i + 1, weight: 210, reps: r })) });
+    expect(proposeMaxReset(lift(5, 3, 1))).toMatchObject({ targetHit: true, proposedMax: 215 });
+    // Set 2 fell short of its own 3, though it beat the row's 1.
+    expect(proposeMaxReset(lift(5, 2, 1))).toMatchObject({ targetHit: false, proposedMax: 210 });
   });
 });
 

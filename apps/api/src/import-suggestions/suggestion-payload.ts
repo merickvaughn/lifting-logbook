@@ -1,4 +1,4 @@
-import { IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types';
+import { IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types/values';
 import { LIFT_CATALOG, type SegmentedLiftHistory, toIsoDate } from '@lifting-logbook/core';
 
 /**

@@ -12,7 +12,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { programLengthWeeks } from '@lifting-logbook/core';
-import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import type { SkipWorkoutRequest } from '@lifting-logbook/types';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { CurrentUser } from '../auth/current-user.decorator';

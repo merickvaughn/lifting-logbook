@@ -1,4 +1,4 @@
-import { PRESET_BASE_SPECS } from '@lifting-logbook/core';
+import { PRESET_BASE_SPECS, builtInComplexFor, complexIdOf } from '@lifting-logbook/core';
 
 export type DiscoveryMethod = 'estimate' | 'test' | 'manual' | 'tm' | 'import';
 
@@ -42,12 +42,19 @@ export const DEFAULT_LIFTS = ['Bench Press', 'Squat', 'Deadlift'] as const;
  * PRESET_BASE_SPECS entry and returns ready-to-use LiftRow seeds.
  * Returns an empty array when the program has no spec (graceful fallback for
  * unmapped programs — the lifts panel stays empty and the user adds manually).
+ * A built-in complex row (`complex:<id>`, #1818) seeds its component lifts: a complex is planned
+ * from their maxes and has none of its own.
  */
 export function getSeedLifts(
   spec: ReadonlyArray<{ lift: string }> | undefined,
 ): LiftRow[] {
   if (!spec || spec.length === 0) return [];
-  return [...new Set(spec.map((row) => row.lift))].map((lift) => ({
+  const lifts = spec.flatMap((row) => {
+    const id = complexIdOf(row.lift);
+    if (id === undefined) return [row.lift];
+    return builtInComplexFor(id)?.components.map((c) => c.lift) ?? [];
+  });
+  return [...new Set(lifts)].map((lift) => ({
     lift,
     weight: '',
     reps: '',

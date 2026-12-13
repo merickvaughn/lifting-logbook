@@ -6,7 +6,8 @@
  * the TypeScript compiler will error here — no runtime needed.
  */
 import { MacrocycleDashboard, LiftRecord, LiftingProgramSpec, TrainingMax, TrainingMaxHistoryEntry } from '@lifting-logbook/core';
-import { BodyWeightEntry, DEFAULT_FOCUS_BUDGET } from '@lifting-logbook/types';
+import type { BodyWeightEntry } from '@lifting-logbook/types';
+import { DEFAULT_FOCUS_BUDGET } from '@lifting-logbook/types/values';
 import { AuthUser, IAuthProvider } from './auth';
 import { IBarbellComplexRepository } from './IBarbellComplexRepository';
 import { BodyMeasurementEntry, IBodyMeasurementRepository } from './IBodyMeasurementRepository';
@@ -104,6 +105,8 @@ const _liftRecordRepo: ILiftRecordRepository = {
   updateLiftRecord: (): Promise<LiftRecord | null> =>
     Promise.resolve(null),
   deleteLiftRecordsByNaturalKeys: (): Promise<number> =>
+    Promise.resolve(0),
+  moveWorkoutSets: (): Promise<number> =>
     Promise.resolve(0),
 };
 
@@ -229,6 +232,7 @@ const _workoutLiftOverrideRepo: IWorkoutLiftOverrideRepository = {
   upsertOverride: () => Promise.resolve(),
   lockOverrides: () => Promise.resolve(),
   restoreOccurrence: () => Promise.resolve(),
+  dropOverrides: () => Promise.resolve(),
   deleteOverride: () => Promise.resolve(),
 };
 
@@ -253,6 +257,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
     }),
   upsertSettings: () =>
     Promise.resolve({
@@ -262,7 +267,10 @@ const _userSettingsRepo: IUserSettingsRepository = {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
     }),
+  getTimerSettings: () => Promise.resolve(null),
+  setTimerSettings: () => Promise.resolve(),
 };
 
 const _customProgram = { id: '', name: '', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '', specs: [] };
@@ -313,6 +321,8 @@ const _liftModificationRepo: ILiftModificationRepository = {
       name: input.name,
       description: input.description ?? '',
       maxMode: input.maxMode ?? 'none',
+      takesAmount: false,
+      defaultAmount: null,
       archivedAt: null,
       createdAt: new Date(),
     }),

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { upsertLiftOverride } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
+import { liftMatchesQuery } from '@/lib/liftNames';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import styles from './LiftPicker.module.css';
 
@@ -34,9 +35,8 @@ export default function LiftPicker(props: Props) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const filtered = catalog.filter((lift) =>
-    lift.toLowerCase().includes(query.toLowerCase()),
-  );
+  // Any spelling matches, so an alias finds its lift (#2117).
+  const filtered = catalog.filter((lift) => liftMatchesQuery(lift, query));
 
   async function handleSelect(lift: string) {
     setPending(lift);

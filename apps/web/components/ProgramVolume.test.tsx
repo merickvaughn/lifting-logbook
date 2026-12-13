@@ -32,6 +32,14 @@ describe('ProgramVolume (#1018)', () => {
     expect(cells('Hamstrings')).toEqual(['7']);
   });
 
+  it("counts a built-in complex's rounds toward its lifts' muscles, not as an uncounted id (#1818)", () => {
+    render(<ProgramVolume specs={PRESET_BASE_SPECS['javorek-complexes']} />);
+    expect(screen.queryByText(/complex:/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Not counted')).not.toBeInTheDocument();
+    // Upright Row, High-pull Snatch and Barbell Row all train the traps.
+    expect(screen.getByRole('rowheader', { name: 'Traps' })).toBeInTheDocument();
+  });
+
   it('switches to movement patterns', async () => {
     const user = userEvent.setup();
     render(<ProgramVolume specs={PRESET_BASE_SPECS.leangains} />);

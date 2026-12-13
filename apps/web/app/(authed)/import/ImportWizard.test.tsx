@@ -50,6 +50,11 @@ import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/imp
 import { localToday } from '@/lib/calendarDay';
 import { PROGRAMS as CATALOG } from '@lifting-logbook/view-models';
 
+// The skipped-rows list's items: the wizard's progress steps are list items too (#1955).
+function skippedRows(): HTMLElement[] {
+  return screen.getAllByRole('listitem').filter((item) => !item.closest('nav'));
+}
+
 // File.text() is not implemented in jsdom; use FileReader instead.
 function readFileText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -631,8 +636,9 @@ describe('ImportWizard', () => {
     });
     await navigateToReview(user, file);
 
-    // REVIEW step shows the editable TM list.
-    expect(screen.getByText('Review')).toBeInTheDocument();
+    // REVIEW step shows the editable TM list. The step names are also in the progress list (#1955),
+    // so read the current step from there.
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Review');
     expect(screen.getByLabelText('Weight for squat')).toBeInTheDocument();
     expect(screen.getByLabelText('Weight for pin press')).toBeInTheDocument();
 
@@ -2191,6 +2197,9 @@ describe('ImportWizard', () => {
     expect(skippedRow).toHaveTextContent(
       'Row 1: Zottman Curl · macrocycle 1 workout 1 set 1 (20260101)',
     );
+    // #1964: why they were skipped, and where the records are.
+    expect(screen.getByText('The skipped rows are already in your logbook, so they were left as they are.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See them in History' })).toHaveAttribute('href', '/history?program=prog-1');
     // #1158: the natural key holds a custom lift's id, which a person never sees.
     expect(skippedRow).not.toHaveTextContent('c29d9b22');
   });
@@ -2230,7 +2239,7 @@ describe('ImportWizard', () => {
     await commitLiftRecordsImport(user, file);
     await user.click(screen.getByText('Skipped rows'));
 
-    expect(screen.getAllByRole('listitem')).toHaveLength(MAX_RENDERED_IMPORT_SKIPS);
+    expect(skippedRows()).toHaveLength(MAX_RENDERED_IMPORT_SKIPS);
     expect(screen.queryByText(new RegExp(`Row ${totalSkipped}:`))).not.toBeInTheDocument();
     expect(
       screen.getByText(new RegExp(`…and ${overflowCount} more skipped row\\(s\\) not shown\\.`)),
@@ -2268,7 +2277,7 @@ describe('ImportWizard', () => {
     await commitLiftRecordsImport(user, file);
     await user.click(screen.getByText('Skipped rows'));
 
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(skippedRows()).toHaveLength(2);
     expect(screen.queryByText(/more skipped row\(s\) not shown/)).not.toBeInTheDocument();
   });
 
@@ -2508,6 +2517,8 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       const [, , , opts] = mockCommit.mock.calls[0] as [string, File, string, { excludeKeys?: string[] }];
       expect(opts.excludeKeys).toEqual(['__row_1', '__row_2']);
+      // #1964: Done says the excluded rows were left out.
+      await waitFor(() => expect(screen.getByText(/The 2 rows you excluded were left out\./)).toBeInTheDocument());
     });
 
     // The server's slot-map lookup is exact-case, so an untouched 'squat' only
@@ -2709,6 +2720,9 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       const [, , , opts] = mockCommit.mock.calls[0] as [string, File, string, { excludeKeys?: string[] }];
       expect(opts.excludeKeys).toEqual(['Press #2']);
+      // #1964: no page lists custom lifts, so Done says where they appear instead of linking.
+      expect(await screen.findByText(/Custom lifts have no page of their own/)).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /See them/ })).not.toBeInTheDocument();
     });
 
     it('excludes a saved group by its whole name (#1742)', async () => {
@@ -2795,6 +2809,9 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       const [, , , opts] = mockCommit.mock.calls[0] as [string, File, string, { excludeKeys?: string[] }];
       expect(opts.excludeKeys).toEqual(['Day offset 0: Dip, Press #2']);
+      // #1964: day groups belong to the program, shown on the active program's macrocycle.
+      expect(await screen.findByRole('link', { name: /See them in a workout on that day/ })).toHaveAttribute('href', '/macrocycle');
+      expect(screen.getByText(/That page shows your active program/)).toBeInTheDocument();
     });
 
     it("shows a remapped row's lift name, not its id, and counts it as a create", async () => {
@@ -6384,6 +6401,60 @@ describe('ImportWizard program-spec Map columns (#1401)', () => {
   });
 });
 
+// An undo flags rows for more than one reason, and the lifter needs each one to know what to fix
+// (#1795). The reasons below are the API's own wording (undo-import.ts, programGroups.ts).
+describe('ImportWizard Done: why an undo flagged rows (#1795)', () => {
+  const UPDATED = 'program-spec row updates cannot be undone automatically';
+  const ALONE =
+    'Week 2, offset 1: group A has only one lift. A group needs two or more: two make a superset, ' +
+    'three or more a circuit. Undo deleted the rows grouped with it: edit the program to group it ' +
+    'again or clear its group.';
+
+  it('lists each reason, with its row count, under the program the rows are in', async () => {
+    jest.clearAllMocks();
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(specPreview(SPEC_2024_HEADERS));
+    mockDryRun.mockResolvedValue({
+      ok: true,
+      data: { destination: 'program-spec', created: 1, updated: 2, skipped: 0 },
+    });
+    mockCommit.mockResolvedValue({
+      ok: true,
+      data: { destination: 'program-spec', created: 1, updated: 2, skipped: 0, batchId: 'batch-1795' },
+    });
+    mockUndo.mockResolvedValue({
+      batchId: 'batch-1795',
+      restored: 1,
+      skipped: 0,
+      flagged: [
+        { key: '1:0:squat:1', reason: UPDATED },
+        { key: '1:0:bench-press:2', reason: UPDATED },
+        { key: '2:1:barbell-row:1', reason: ALONE },
+      ],
+    });
+
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await user.upload(screen.getByLabelText('CSV file'), specCsv(SPEC_2024_HEADERS));
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' })); // Classify → Map columns
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Map columns → Review
+    await screen.findByRole('heading', { name: 'Review' });
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await user.click(await screen.findByRole('button', { name: 'Commit import' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo this import' }));
+
+    const status = await screen.findByText('Undo complete: 1 restored, 3 flagged.');
+    expect(status).toHaveAttribute('role', 'status');
+    expect(status).toHaveFocus();
+    expect(screen.getByText('Import undone')).toBeInTheDocument();
+    expect(screen.queryByText('Import complete')).not.toBeInTheDocument();
+    expect(screen.getByText('Left for you to check in My Program:')).toBeInTheDocument();
+    expect(screen.getByText(`${UPDATED} (2 rows)`)).toBeInTheDocument();
+    expect(screen.getByText(ALONE)).toBeInTheDocument();
+    expect(screen.queryByText(/modified since import/)).not.toBeInTheDocument();
+  });
+});
+
 // A required field the file has no column for gets a row of its own, and that row used to
 // carry the same destination dropdown as every other: picking anything on it cleared the gate
 // without supplying the column, and the choice was then dropped before the commit (#1442).
@@ -6869,5 +6940,117 @@ describe('ImportWizard Assign step: stored placement (#1294)', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: /Program for RPT from Jan 1, 2026/ }), 'gzcl');
     expect(screen.queryByText(/join macrocycle 3/)).not.toBeInTheDocument();
     expect(screen.getByText(/known once you preview/)).toBeInTheDocument();
+  });
+});
+
+// A program's Review rows sit under week headings, an excluded row says so, and Preview counts
+// the excluded rows (#1948).
+describe('ImportWizard program-spec Review readability (#1948)', () => {
+  const twoWeeks: ImportPreviewResponse = {
+    ...specPreview(SPEC_2024_HEADERS),
+    preview: {
+      creates: 3,
+      updates: 0,
+      skips: 0,
+      unresolved: 0,
+      deltas: [
+        { key: '1:0:squat:1', label: 'Week 1, Day 1 · Squat (#1)', kind: 'create', after: '3×5', rowIndex: 1, week: 1 },
+        { key: '1:1:squat:1', label: 'Week 1, Day 2 · Squat (#1)', kind: 'create', after: '3×5', rowIndex: 2, week: 1 },
+        { key: '2:0:squat:1', label: 'Week 2, Day 1 · Squat (#1)', kind: 'create', after: '3×5', rowIndex: 3, week: 2 },
+      ],
+    },
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFetchMissing.mockResolvedValue([]);
+    mockDryRun.mockResolvedValue({
+      ok: true,
+      data: { destination: 'program-spec', created: 2, updated: 0, skipped: 0 },
+    });
+  });
+
+  it('groups rows by week, names an excluded row, and counts it at Preview', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(twoWeeks);
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await user.upload(screen.getByLabelText('CSV file'), specCsv(SPEC_2024_HEADERS));
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await waitFor(() => expect(screen.getByText('Program')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map columns
+    await screen.findByRole('heading', { name: 'Map columns' });
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Map columns → Review
+    await screen.findByRole('heading', { name: 'Review' });
+
+    // One heading per week, above that week's rows.
+    const weekHeadings = screen.getAllByRole('heading', { level: 3, name: /^Week \d$/ });
+    expect(weekHeadings.map((h) => h.textContent)).toEqual(['Week 1', 'Week 2']);
+    const rows = screen.getAllByRole('row').map((r) => r.textContent ?? '');
+    expect(rows.findIndex((t) => t === 'Week 2')).toBeGreaterThan(rows.findIndex((t) => t.includes('Week 1, Day 2')));
+
+    // The day keeps two Week 1 rows' controls apart.
+    expect(screen.getByRole('button', { name: 'Exclude Week 1, Day 1 · Squat (#1)' })).toBeInTheDocument();
+    expect(screen.getByTestId('review-excluded-note')).toHaveTextContent('');
+    await user.click(screen.getByRole('button', { name: 'Exclude Week 1, Day 2 · Squat (#1)' }));
+    const excludedRow = screen.getByRole('button', { name: 'Re-include Week 1, Day 2 · Squat (#1)' }).closest('tr');
+    expect(excludedRow).toHaveTextContent('excluded');
+    expect(screen.getByTestId('review-excluded-note')).toHaveTextContent('1 row is left out of this import.');
+
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await screen.findByRole('heading', { name: 'Preview changes' });
+    const counts = screen.getByTestId('import-counts');
+    await waitFor(() => expect(counts).toHaveTextContent('1Excluded'));
+    expect(screen.getByTestId('import-excluded-note')).toHaveTextContent('The row you excluded is left out.');
+  });
+});
+
+describe('ImportWizard reachability and wording (#1964)', () => {
+  it('says why Analyze is off with no program, and links to where one is chosen', () => {
+    render(<ImportWizard programs={[]} customLifts={[]} />);
+    expect(screen.getByText(/Analyze needs a program to import into/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Programs' })).toHaveAttribute('href', '/programs');
+    expect(screen.getByText(/build your\s+own under My Programs/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Analyze' })).toBeDisabled();
+  });
+
+  it('gives each source radio a name and a value', () => {
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    expect(screen.getByRole('radio', { name: 'Upload a CSV' })).toHaveAttribute('value', 'file');
+    expect(screen.getByRole('radio', { name: 'Google Sheets' })).toHaveAttribute('value', 'sheet');
+  });
+
+  it('names the required-field marker in the Map columns intro', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(TM_PREVIEW);
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await user.upload(
+      screen.getByLabelText('CSV file'),
+      new File(['Date Updated,Lift,Weight\n1/1/2026,Squat,300'], 'tm.csv', { type: 'text/csv' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await waitFor(() => expect(screen.getByText('Training Maxes')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
+    expect(screen.getByText(/Required fields are marked with a red star/)).toBeInTheDocument();
+  });
+
+  it('links Done to where the imported training maxes are', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(TM_PREVIEW);
+    mockCommit.mockResolvedValue({
+      ok: true,
+      data: { destination: 'training-maxes', created: 1, updated: 0, skipped: 0, batchId: 'batch-1964' },
+    });
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await navigateToReview(user, new File(['Date Updated,Lift,Weight\n1/1/2026,Squat,300'], 'tm.csv', { type: 'text/csv' }));
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await user.click(screen.getByRole('button', { name: 'Commit import' }));
+    await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument());
+    expect(screen.getByRole('link', { name: 'See them in Settings → Training Maxes' })).toHaveAttribute(
+      'href',
+      '/settings/training-maxes',
+    );
+    // The maxes are the chosen program's, and that page shows only the active program's.
+    expect(screen.getByText(/^Training Maxes into /)).toBeInTheDocument();
+    expect(screen.getByText(/That page shows your active program/)).toBeInTheDocument();
   });
 });

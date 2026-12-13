@@ -2,6 +2,8 @@ import type {
   GoogleSheetLinkView,
   GoogleSheetUnlinkResult,
   BarbellComplexResponse,
+  BodyFatHistoryResponse,
+  BodyFatMethod,
   BodyMeasurementResponse,
   BodyMeasurementSide,
   BodyMeasurementValue,
@@ -59,6 +61,8 @@ import type {
   NonCycleWorkoutResponse,
   PatchLiftMetadataRequest,
   PutModificationMaxRequest,
+  PutTimerSettingsRequest,
+  TimerSettingsResponse,
   RecordBodyMeasurementsRequest,
   RecordBodyWeightRequest,
   RecordBodyWeightsRequest,
@@ -113,7 +117,7 @@ import type {
   InitializeMacrocycleRequest,
   StartNewMacrocycleRequest,
 } from '@lifting-logbook/types';
-import { IDEMPOTENCY_KEY_HEADER, IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { IDEMPOTENCY_KEY_HEADER, IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import type { ApiErrorCode } from '@lifting-logbook/types';
 import {
   findResponseMismatch,
@@ -1242,12 +1246,23 @@ export function createApiClient(config: ApiClientConfig) {
         cache: 'no-store',
       });
     },
-    /** Deletes one value; one that is already gone counts as deleted. */
-    deleteMeasurement(date: string, kind: string, side: BodyMeasurementSide = 'none'): Promise<void> {
-      return requestVoidIdempotent(`/measurements/${enc(date)}/${enc(kind)}?side=${enc(side)}`, {
+    /**
+     * Deletes one value; one that is already gone counts as deleted. A body-fat value is deleted by
+     * its method (#2071); without one the API deletes the `not_recorded` reading.
+     */
+    deleteMeasurement(date: string, kind: string, side: BodyMeasurementSide = 'none', method?: BodyFatMethod): Promise<void> {
+      const methodParam = method === undefined ? '' : `&method=${enc(method)}`;
+      return requestVoidIdempotent(`/measurements/${enc(date)}/${enc(kind)}?side=${enc(side)}${methodParam}`, {
         method: 'DELETE',
         cache: 'no-store',
       });
+    },
+    /**
+     * One body-fat method's readings, the methods the lifter has, and the formula setting (#2071).
+     * Without a method the API picks the newest reading's.
+     */
+    fetchBodyFatHistory(method?: BodyFatMethod): Promise<BodyFatHistoryResponse> {
+      return request(`/measurements/body-fat${method === undefined ? '' : `?method=${enc(method)}`}`, { cache: 'no-store' });
     },
 
     // -- Strength goals ----------------------------------------------------
@@ -1668,6 +1683,20 @@ export function createApiClient(config: ApiClientConfig) {
     updateUserSettings(body: UpdateUserSettingsRequest): Promise<UserSettingsResponse> {
       return request('/users/me/settings', {
         method: 'PATCH',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+
+    /** The rest timer's settings as last saved on any device (#962); `settings` is null if never. */
+    fetchTimerSettings(): Promise<TimerSettingsResponse> {
+      return request('/users/me/settings/timer', { cache: 'no-store' });
+    },
+    /** Replaces the rest timer's settings; the server returns them as it normalized them. */
+    putTimerSettings(body: PutTimerSettingsRequest): Promise<TimerSettingsResponse> {
+      return request('/users/me/settings/timer', {
+        method: 'PUT',
         headers: JSON_HEADERS,
         body: JSON.stringify(body),
         cache: 'no-store',

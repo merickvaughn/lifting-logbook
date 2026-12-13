@@ -1,22 +1,26 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { convertWeight } from '@lifting-logbook/core';
 import {
   allSetsLogged,
   dayGroups,
   formatWarmUpWeight,
+  groupTimingOf,
   groupTitle,
   isDropped,
   isHeld,
   isLiftLogged,
   isWorkoutReadOnly,
+  loggedMemberSets,
+  loggedSetCount,
   loggerPositions,
   maxResetRows,
   missingMaxStep,
   nextAddedSet,
   nextGroupLabel,
   nextSetNum,
+  nextZoneSet,
   occurrenceKey,
   positionOfLift,
   setKey,
@@ -29,6 +33,7 @@ import {
   type LoggerGroup,
 } from '@lifting-logbook/view-models';
 import { recordBodyWeight } from '@/lib/client-api';
+import LiveStatus from '@/components/LiveStatus';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import BodyWeightGate from './BodyWeightGate';
 import ComplexCard from './ComplexCard';
@@ -48,6 +53,7 @@ import { useLoggerFocus } from './useLoggerFocus';
 import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useUngroup } from './useUngroup';
 import { useWorkoutDate } from './useWorkoutDate';
+import { useZoneClocks, ZoneClock } from './useZoneClocks';
 import { clearLiftDrafts } from './workoutDraftStorage';
 import WorkoutDateRow from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
@@ -74,6 +80,7 @@ export default function WorkoutLogger({
   customLifts,
   hasBodyweightComponent,
   isReadOnly: everySetLogged,
+  timerAvailable = false,
   initialBodyWeight,
   unit,
   ownMaxes,
@@ -87,11 +94,35 @@ export default function WorkoutLogger({
   const state = { loggedSets, dayEdits };
   const refreshAfterWrite = useRefreshAfterWrite();
 
-  // A workout loggable when it opened stays loggable for the visit (`isWorkoutReadOnly`).
+  // The day's supersets and circuits (#1744), each one position of the logger, on one card.
+  const groups = useMemo(() => dayGroups(lifts, { loggedSets, dayEdits }), [lifts, loggedSets, dayEdits]);
+  // The capped groups' zones (#2066), each started by its group's first logged set.
+  const capped = useMemo(
+    () =>
+      groups.flatMap((group) => {
+        const timing = groupTimingOf(group);
+        return timing?.kind === 'cap' ?
+            [{ tag: group.tag, capSeconds: timing.seconds, logged: loggedMemberSets(group.members, loggedSets) }]
+          : [];
+      }),
+    [groups, loggedSets],
+  );
+  const zones = useZoneClocks(workout, capped);
+  const cappedOf = (group: LoggerGroup) => capped.find((g) => g.tag === group.tag);
+  const zoneOf = (group: LoggerGroup) => {
+    const c = cappedOf(group);
+    return c && { capSeconds: c.capSeconds, state: zones.stateOf(c) };
+  };
+
+  // A workout loggable when it opened stays loggable for the visit (`isWorkoutReadOnly`), and so
+  // does one with a capped zone still running: its next round is added once the shown sets are logged.
   const [openedLoggable] = useState(!everySetLogged);
-  const isReadOnly = isWorkoutReadOnly(everySetLogged, openedLoggable, lifts, state);
+  const zoneRunning = capped.some((g) => zones.stateOf(g).status === 'running');
+  const isReadOnly = isWorkoutReadOnly(everySetLogged, openedLoggable, lifts, state) && !zoneRunning;
   // Editable date — initialized from the server-provided scheduled date, user can override.
   const workoutDate = useWorkoutDate(workout, date, isReadOnly);
+  // Where a work/rest note links to time its rounds (#2150), while the workout can still be timed.
+  const timerHref = timerAvailable && !isReadOnly ? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail` : undefined;
   const [viewMode, setViewMode] = useState<'per-lift' | 'overview'>('per-lift');
   // Which day of the program this is, so "Every Day N" can be checked against it (#1848). A
   // workout with no program day says nothing.
@@ -136,8 +167,6 @@ export default function WorkoutLogger({
   const clearDrafts = (lift: LiftData) => clearLiftDrafts(workout, withAddedSets(lift, dayEdits));
   const changes = useDayLiftChanges(workout, clearDrafts, liftName);
 
-  // The day's supersets and circuits (#1744), each one position of the logger, on one card.
-  const groups = useMemo(() => dayGroups(lifts, { loggedSets, dayEdits }), [lifts, loggedSets, dayEdits]);
   const positions = useMemo(() => loggerPositions(lifts, groups), [lifts, groups]);
   // Which position is shown, what the last grouping did, and where focus goes once the page has it.
   const focus = useLoggerFocus(positions, lifts, complexes);
@@ -244,6 +273,33 @@ export default function WorkoutLogger({
       onDone={finish.leave}
     />
   ) : null;
+  // Ending the day with sets left (#2051): once a set is logged and before every set is.
+  const setCount = loggedSetCount(lifts, state);
+  const setsLeft = setCount.planned - setCount.logged;
+  // A saved complex round counts as a start too: a lifter may do the complex first.
+  const roundsSaved = complexes.some((slot) => (complexLogged.get(slot.ordinal) ?? slot.logged).length > 0);
+  const canEndEarly = !isReadOnly && (setCount.logged > 0 || roundsSaved) && !allSetsLogged(lifts, state);
+  const endEarlyNoteId = useId();
+  const endEarlyFooterId = useId();
+  // Says a saved round is kept, since the count is of sets only.
+  const setsLoggedText = `${setCount.logged} of ${setCount.planned} sets logged${roundsSaved ? ', complex rounds saved' : ''}`;
+  function handleEndEarly() {
+    const sets = setsLeft === 1 ? '1 set' : `${setsLeft} sets`;
+    if (!window.confirm(`End the workout with ${sets} unlogged? They stay unlogged, and you can still log them here later.`)) return;
+    handleFinishWorkout();
+  }
+  // Tied to the text beside it, which says what it does (#2051).
+  const endEarlyButton = (describedBy: string) => canEndEarly && (
+    <button
+      className={styles.endEarlyBtn}
+      type="button"
+      aria-describedby={describedBy}
+      onClick={handleEndEarly}
+      disabled={finish.finishing}
+    >
+      {finish.finishing ? 'Finishing…' : 'End workout'}
+    </button>
+  );
   const finishButton = allSetsLogged(lifts, state) && (
     <button
       className={styles.finishBtn}
@@ -283,6 +339,13 @@ export default function WorkoutLogger({
         }}
       >
         {finishButton}
+        {canEndEarly && (
+          <p id={endEarlyNoteId} className={styles.setsLeftNote}>
+            {setsLoggedText}. Finish workout appears once every set is logged; End workout finishes now and
+            leaves the rest unlogged.
+          </p>
+        )}
+        {endEarlyButton(endEarlyNoteId)}
         {finishDialog}
       </WorkoutOverview>
     );
@@ -329,9 +392,15 @@ export default function WorkoutLogger({
       workoutNum,
       date: workoutDate.date,
       unit,
+      ...(timerHref !== undefined && { timerHref }),
       onLogged: (key, record, setNum) => handleLogged(lift, key, record, setNum),
       onEditStart: sets.startEdit,
       onEditSave: handleEdited,
+      onDeleted: (key, setNum) => {
+        sets.deleted(key);
+        focus.announce(`Deleted ${liftName(lift.lift)}, set ${setNum}.`);
+        refreshAfterWrite();
+      },
     };
   }
 
@@ -339,6 +408,8 @@ export default function WorkoutLogger({
     return {
       modifications: mods.listFor(lift),
       activeModifications: mods.active(lift),
+      amounts: mods.amounts(lift),
+      onAmountChange: (id, value) => mods.setAmount(lift, id, value),
       onRefreshModifications: () => mods.refresh(lift.lift),
     };
   }
@@ -372,13 +443,29 @@ export default function WorkoutLogger({
         return [occurrenceKey(lift), view] as const;
       }),
     );
+    const zone = zoneOf(group);
+    const shownMembers = [...byKey.values()].map((m) => m.shownLift);
+    const next = zone && nextZoneSet(shownMembers, loggedSets, (lift, setNum) => isDropped(lift, setNum, state));
+    const cappedGroup = cappedOf(group);
+    const isOverTime = cappedGroup && (() => zones.isOverTime(cappedGroup));
     return (
       <SupersetCard
         key={group.label}
         group={group}
-        members={[...byKey.values()].map((m) => m.shownLift)}
+        members={shownMembers}
+        {...(zone && {
+          zone: {
+            ...zone,
+            next,
+            nextName: next && liftName(next.lift.lift),
+            onAddRound: () => {
+              for (const m of byKey.values()) handleAddSet(m.lift);
+            },
+          },
+        })}
         dayNumber={dayNumber}
         isReadOnly={isReadOnly}
+        {...(timerHref !== undefined && { timerHref })}
         busy={ungroup.isBusy(group.label)}
         error={ungroup.errorFor(group.label)}
         renderMember={(member) => {
@@ -397,6 +484,7 @@ export default function WorkoutLogger({
                 mods={m.mods}
                 liftLabel={liftName(m.lift.lift)}
                 setGroup={group.tag}
+                {...(isOverTime && { isOverTime })}
               />
             )
           );
@@ -411,11 +499,17 @@ export default function WorkoutLogger({
   const position = positions[positionIdx];
   const nextPosition = positions[positionIdx + 1];
   const nextLift = nextPosition?.kind === 'lift' ? lifts[nextPosition.index] : undefined;
+  const shownZone = position?.kind === 'group' ? zoneOf(position.group) : undefined;
   const nextPlanned = nextLift && mods.planned(nextLift);
   const positionName = (p: (typeof positions)[number]) =>
     p.kind === 'group' ? groupTitle(p.group) : liftName(lifts[p.index]?.lift ?? '');
-  const positionLogged = (p: (typeof positions)[number]) =>
-    p.kind === 'group' ? p.group.members.every((m) => isLiftLogged(m, state)) : lifts[p.index] !== undefined && isLiftLogged(lifts[p.index] as LiftData, state);
+  const positionLogged = (p: (typeof positions)[number]) => {
+    if (p.kind !== 'group') return lifts[p.index] !== undefined && isLiftLogged(lifts[p.index] as LiftData, state);
+    // A capped group is done when its zone is over, whatever the set count (#2066).
+    const zone = zoneOf(p.group);
+    if (zone) return zone.state.status === 'over';
+    return p.group.members.every((m) => isLiftLogged(m, state));
+  };
 
   // + Group's lifts: the day's, each named, and marked with the group it is already in.
   const groupOf = new Map(groups.flatMap((g) => g.members.map((m) => [occurrenceKey(m), groupTitle(g)] as const)));
@@ -492,9 +586,7 @@ export default function WorkoutLogger({
 
       {position?.kind === 'lift' && lifts[position.index] && liftView(lifts[position.index] as LiftData, false)}
       {position?.kind === 'group' && groupCard(position.group)}
-      <p className={styles.srOnly} role="status">
-        {focus.status}
-      </p>
+      <LiveStatus className={styles.srOnly}>{focus.status}</LiveStatus>
 
       <DayChanges workout={workout} changes={changes} isReadOnly={isReadOnly} liftName={liftName} groupPicker={groupPicker} />
 
@@ -525,6 +617,18 @@ export default function WorkoutLogger({
 
       {/* Bottom strip */}
       <footer className={styles.bottomStrip}>
+        {/* The shown capped group's time left (#2066), which the card's own clock scrolls away
+            from. Hidden from screen readers: the card's clock is the one they read. */}
+        {onLift && position?.kind === 'group' && shownZone && shownZone.state.status !== 'waiting' && (
+          <span className={styles.stripClock} aria-hidden="true" data-testid="strip-zone-clock">
+            {`${groupTitle(position.group)}: `}
+            {shownZone.state.status === 'running' ?
+              <>
+                <ZoneClock startedAt={shownZone.state.startedAt} capSeconds={shownZone.capSeconds} /> left
+              </>
+            : 'time’s up'}
+          </span>
+        )}
         {onLift && nextPosition ? (
           <>
             <span className={styles.nextLabel}>Next:</span>
@@ -564,9 +668,10 @@ export default function WorkoutLogger({
             </button>
           </>
         ) : (
-          <span className={styles.lastExercise}>Last lift</span>
+          <span id={endEarlyFooterId} className={styles.lastExercise}>Last lift{canEndEarly && ` · ${setsLoggedText}`}</span>
         )}
         {finishButton}
+        {!nextComplex && !(onLift && nextPosition) && endEarlyButton(endEarlyFooterId)}
       </footer>
       {finishDialog}
     </div>

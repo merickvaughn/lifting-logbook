@@ -1304,6 +1304,45 @@
         }
       }
     },
+    "/v1/measurements/body-fat": {
+      "get": {
+        "operationId": "MeasurementsController_bodyFatHistory",
+        "tags": [
+          "Measurements"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyFatHistoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/measurements/{date}": {
       "put": {
         "operationId": "MeasurementsController_recordMeasurements",
@@ -1372,6 +1411,14 @@
           {
             "in": "query",
             "name": "side",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "method",
             "required": false,
             "schema": {
               "type": "string"
@@ -6308,6 +6355,72 @@
           }
         }
       }
+    },
+    "/v1/users/me/settings/timer": {
+      "get": {
+        "operationId": "UserSettingsController_getTimerSettings",
+        "tags": [
+          "UserSettings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimerSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "UserSettingsController_putTimerSettings",
+        "tags": [
+          "UserSettings"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutTimerSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimerSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6409,6 +6522,7 @@
           "lift-alias-not-found",
           "lift-modification-exists",
           "lift-modification-not-found",
+          "lift-occurrence-not-listed",
           "lift-override-exists",
           "lift-override-limit",
           "macrocycle-busy",
@@ -6438,7 +6552,8 @@
           "supplement-not-removed",
           "supplement-stale",
           "transaction-timeout",
-          "workout-not-found"
+          "workout-not-found",
+          "workout-sets-collide"
         ]
       },
       "AssignConflict": {
@@ -7293,6 +7408,12 @@
           },
           "createdAt": {
             "type": "string"
+          },
+          "builtIn": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           }
         },
         "required": [
@@ -7302,6 +7423,102 @@
           "interval",
           "trainingMax",
           "createdAt"
+        ]
+      },
+      "BodyFatHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "formula": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              null
+            ],
+            "nullable": true
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "air_displacement",
+                "bioimpedance",
+                "body_scan_3d",
+                "calipers",
+                "dexa",
+                "not_recorded",
+                "relative_fat_mass",
+                "underwater_weighing",
+                "us_navy",
+                "visual_estimate"
+              ]
+            }
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate",
+              null
+            ],
+            "nullable": true
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BodyFatReadingResponse"
+            }
+          }
+        },
+        "required": [
+          "formula",
+          "methods",
+          "method",
+          "readings"
+        ]
+      },
+      "BodyFatReadingResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate"
+            ]
+          },
+          "percent": {
+            "type": "number"
+          },
+          "calculated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "method",
+          "percent",
+          "calculated"
         ]
       },
       "BodyMeasurementResponse": {
@@ -7321,6 +7538,21 @@
           },
           "unit": {
             "$ref": "#/components/schemas/BodyMeasurementUnit"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate"
+            ]
           }
         },
         "required": [
@@ -7363,6 +7595,21 @@
           },
           "unit": {
             "$ref": "#/components/schemas/BodyMeasurementUnit"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate"
+            ]
           }
         },
         "required": [
@@ -7808,6 +8055,12 @@
               "none",
               "own"
             ]
+          },
+          "takesAmount": {
+            "type": "boolean"
+          },
+          "defaultAmount": {
+            "type": "number"
           }
         },
         "required": [
@@ -7822,6 +8075,9 @@
             "type": "string"
           },
           "holdsMax": {
+            "type": "boolean"
+          },
+          "overTime": {
             "type": "boolean"
           },
           "plannedWeight": {
@@ -7861,6 +8117,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "modificationAmounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
             }
           },
           "complex": {
@@ -7941,6 +8203,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "modificationAmounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
             }
           },
           "complex": {
@@ -8154,7 +8422,7 @@
           "specs": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CustomProgramSpecRow"
+              "$ref": "#/components/schemas/CustomProgramSpecResponseRow"
             }
           }
         },
@@ -8168,9 +8436,12 @@
           "specs"
         ]
       },
-      "CustomProgramSpecRow": {
+      "CustomProgramSpecResponseRow": {
         "type": "object",
         "properties": {
+          "weekType": {
+            "type": "string"
+          },
           "week": {
             "type": "number"
           },
@@ -8204,9 +8475,6 @@
           "activation": {
             "type": "string"
           },
-          "weekType": {
-            "type": "string"
-          },
           "progression": {
             "type": "string",
             "enum": [
@@ -8235,6 +8503,77 @@
             "type": "string",
             "nullable": true
           },
+          "groupTiming": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "cap"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "interval"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds",
+                  "rounds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "workrest"
+                    ]
+                  },
+                  "workSeconds": {
+                    "type": "number"
+                  },
+                  "restSeconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "workSeconds",
+                  "restSeconds",
+                  "rounds"
+                ]
+              }
+            ],
+            "nullable": true
+          },
           "lastSet": {
             "allOf": [
               {
@@ -8248,6 +8587,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "ascending": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "nullable": true
           }
         },
         "required": [
@@ -8336,6 +8686,77 @@
             "type": "string",
             "nullable": true
           },
+          "groupTiming": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "cap"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "interval"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds",
+                  "rounds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "workrest"
+                    ]
+                  },
+                  "workSeconds": {
+                    "type": "number"
+                  },
+                  "restSeconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "workSeconds",
+                  "restSeconds",
+                  "rounds"
+                ]
+              }
+            ],
+            "nullable": true
+          },
           "lastSet": {
             "allOf": [
               {
@@ -8349,6 +8770,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "ascending": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "nullable": true
           }
         },
         "required": [
@@ -9599,6 +10031,76 @@
           "tabs"
         ]
       },
+      "GroupTiming": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cap"
+                ]
+              },
+              "seconds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "seconds"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "interval"
+                ]
+              },
+              "seconds": {
+                "type": "number"
+              },
+              "rounds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "seconds",
+              "rounds"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "workrest"
+                ]
+              },
+              "workSeconds": {
+                "type": "number"
+              },
+              "restSeconds": {
+                "type": "number"
+              },
+              "rounds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "workSeconds",
+              "restSeconds",
+              "rounds"
+            ]
+          }
+        ]
+      },
       "ImportAlternative": {
         "type": "object",
         "properties": {
@@ -9923,6 +10425,9 @@
           "label": {
             "type": "string"
           },
+          "week": {
+            "type": "number"
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -10036,6 +10541,7 @@
       "ImportErrorCode": {
         "type": "string",
         "enum": [
+          "ascending-invalid",
           "bodyweight-invalid",
           "classification-invalid",
           "complex-interval-invalid",
@@ -10048,6 +10554,9 @@
           "goal-lift-duplicate",
           "goal-type-invalid",
           "group-invalid",
+          "group-timing-invalid",
+          "group-timing-mismatch",
+          "group-timing-no-group",
           "group-too-small",
           "holds-max-invalid",
           "increment-invalid",
@@ -10069,6 +10578,7 @@
           "saved-group-name-invalid",
           "set-group-invalid",
           "set-num-invalid",
+          "set-reps-invalid",
           "set-style-invalid",
           "sets-invalid",
           "stages-invalid",
@@ -10949,6 +11459,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "amount": {
+            "type": "number"
           }
         },
         "required": [
@@ -10979,6 +11492,13 @@
               "own"
             ]
           },
+          "takesAmount": {
+            "type": "boolean"
+          },
+          "defaultAmount": {
+            "type": "number",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string"
           }
@@ -10989,6 +11509,8 @@
           "name",
           "description",
           "maxMode",
+          "takesAmount",
+          "defaultAmount",
           "createdAt"
         ]
       },
@@ -11122,6 +11644,9 @@
           "lift": {
             "$ref": "#/components/schemas/LiftName"
           },
+          "reps": {
+            "type": "number"
+          },
           "program": {
             "type": "string"
           },
@@ -11141,9 +11666,6 @@
             "type": "number"
           },
           "weight": {
-            "type": "number"
-          },
-          "reps": {
             "type": "number"
           },
           "notes": {
@@ -11191,17 +11713,23 @@
             "enum": [
               true
             ]
+          },
+          "overTime": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           }
         },
         "required": [
           "lift",
+          "reps",
           "program",
           "macrocycleNum",
           "workoutNum",
           "date",
           "setNum",
           "weight",
-          "reps",
           "notes",
           "id"
         ]
@@ -11264,6 +11792,9 @@
           "group": {
             "type": "string"
           },
+          "groupTiming": {
+            "$ref": "#/components/schemas/GroupTiming"
+          },
           "lastSet": {
             "$ref": "#/components/schemas/LastSetPlan"
           },
@@ -11278,6 +11809,15 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "ascending": {
+            "type": "boolean"
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
             }
           },
           "lengthWeeks": {
@@ -12215,6 +12755,18 @@
           "weight"
         ]
       },
+      "PutTimerSettingsDto": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "settings"
+        ]
+      },
       "RecalculateMaxesResponse": {
         "type": "object",
         "properties": {
@@ -12477,6 +13029,12 @@
             "$ref": "#/components/schemas/LiftName"
           },
           "holdsMax": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "overTime": {
             "type": "boolean",
             "enum": [
               true
@@ -13830,6 +14388,19 @@
           "macrocycleNum"
         ]
       },
+      "TimerSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "additionalProperties": {},
+            "nullable": true
+          }
+        },
+        "required": [
+          "settings"
+        ]
+      },
       "TrainingDataCounts": {
         "type": "object",
         "properties": {
@@ -14264,6 +14835,13 @@
               "none",
               "own"
             ]
+          },
+          "takesAmount": {
+            "type": "boolean"
+          },
+          "defaultAmount": {
+            "type": "number",
+            "nullable": true
           }
         }
       },
@@ -14283,6 +14861,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "modificationAmounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
             }
           },
           "holdsMax": {
@@ -14371,6 +14955,15 @@
             "enum": [
               "cm",
               "in",
+              null
+            ],
+            "nullable": true
+          },
+          "bodyFatFormula": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
               null
             ],
             "nullable": true
@@ -14530,6 +15123,15 @@
               }
             ],
             "nullable": true
+          },
+          "bodyFatFormula": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              null
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -14538,7 +15140,8 @@
           "defaultWeightIncrement",
           "unit",
           "lengthUnit",
-          "defaultProgression"
+          "defaultProgression",
+          "bodyFatFormula"
         ]
       },
       "UserWorkoutSchedule": {
@@ -14607,6 +15210,9 @@
           },
           "group": {
             "type": "string"
+          },
+          "groupTiming": {
+            "$ref": "#/components/schemas/GroupTiming"
           },
           "dayGroupId": {
             "type": "string"

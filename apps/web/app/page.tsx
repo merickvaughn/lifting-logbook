@@ -35,6 +35,13 @@ export default async function Home() {
               →
             </span>
           </Link>
+          {/* Import was reachable only through Settings (#1964). */}
+          <Link href="/import" className={styles.cta}>
+            <span>Import Your Data</span>
+            <span className={styles.ctaArrow} aria-hidden="true">
+              →
+            </span>
+          </Link>
           <Link
             href="/onboarding"
             className={`${styles.cta} ${styles.ctaSecondary}`}

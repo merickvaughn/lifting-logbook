@@ -32,8 +32,8 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { RlsTxTimeout, SkipRlsTransaction } from '../adapters/prisma/rls-context';
-import { IMPORT_REPLACE_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
+import { ReadBeforeRlsTransaction, RlsTxTimeout, SkipRlsTransaction } from '../adapters/prisma/rls-context';
+import { IMPORT_REPLACE_TX_TIMEOUT_MS, IMPORT_TX_MAX_WAIT_MS } from '../adapters/prisma/prisma-tx.util';
 import { ImportSuggestionsService } from '../import-suggestions/import-suggestions.service';
 import { parseJsonField, parseLiftOverrides, parseUploadedCsv, readImportForm } from './import-file.util';
 import { IMPORT_HANDLERS } from './import-handlers';
@@ -74,7 +74,10 @@ export class ImportController {
 
   @Post('import')
   @HttpCode(HttpStatus.OK)
-  @RlsTxTimeout(IMPORT_REPLACE_TX_TIMEOUT_MS)
+  // The upload is read before the transaction opens, and the transaction waits as long as an
+  // import's own does for a connection (#924, #925).
+  @RlsTxTimeout(IMPORT_REPLACE_TX_TIMEOUT_MS, IMPORT_TX_MAX_WAIT_MS)
+  @ReadBeforeRlsTransaction(readImportForm)
   async import(
     @Param('program') program: string,
     @Req() req: FastifyRequest,
@@ -293,7 +296,7 @@ export class ImportController {
 
   @Post('import/:batchId/undo')
   @HttpCode(HttpStatus.OK)
-  @RlsTxTimeout(IMPORT_REPLACE_TX_TIMEOUT_MS)
+  @RlsTxTimeout(IMPORT_REPLACE_TX_TIMEOUT_MS, IMPORT_TX_MAX_WAIT_MS)
   async undoImport(
     @Param('program') program: string,
     @Param('batchId') batchId: string,

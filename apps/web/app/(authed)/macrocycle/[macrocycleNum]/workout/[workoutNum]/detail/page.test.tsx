@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import { emptyFocusDayState, type FocusDayPlanResponse } from '@lifting-logbook/types';
+import type { FocusDayPlanResponse } from '@lifting-logbook/types';
+import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { focusPlan } from '@/lib/__tests__/focusPlanFixture';
 
 jest.mock('@/lib/api', () => ({

@@ -19,6 +19,35 @@ test.beforeEach(async ({ request }) => {
 // Workout detail — docked timer
 // ---------------------------------------------------------------------------
 
+// #1785: with a timer run active, every other signed-in page shows a bar that links back.
+test('a running workout shows a bar on other pages that links back to it', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1/detail');
+  const bar = page.getByRole('navigation', { name: 'Workout in progress' });
+  const dock = page.getByRole('button', { name: 'Expand timer' });
+  await page.getByRole('button', { name: '▶ Start timed workout' }).click();
+  await expect(dock).toBeVisible();
+  // The workout's own page shows its timer, so no bar there.
+  await expect(bar).toBeHidden();
+
+  await page.goto('/history');
+  await expect(bar).toBeVisible();
+  const back = bar.getByRole('link', { name: /Workout 1/ });
+  await expect(back).toContainText(/\d+:\d{2} (left|over)/);
+
+  await back.click();
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\/detail$/);
+  await expect(dock).toBeVisible();
+  await expect(bar).toBeHidden();
+
+  // Ending the run ends the bar.
+  await dock.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'End timer' }).click();
+  await expect(dock).toBeHidden();
+  await page.goto('/history');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(bar).toBeHidden();
+});
+
 test('start a timed workout — dock appears, expands, pauses and ends', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/detail');
 
@@ -38,8 +67,13 @@ test('start a timed workout — dock appears, expands, pauses and ends', async (
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText(/Workout set \d+ of \d+/)).toBeVisible();
 
-  // Pause and resume from inside the sheet.
+  // Pause and resume from inside the sheet. The first phase is a minute long; once it has
+  // counted down, Reset restarts it at the full minute and stays paused (#2187).
+  await expect(sheet.getByRole('timer')).not.toHaveText('1:00');
   await sheet.getByRole('button', { name: 'Pause' }).click();
+  await expect(sheet.getByRole('button', { name: 'Resume' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Reset countdown' }).click();
+  await expect(sheet.getByRole('timer')).toHaveText('1:00');
   await expect(sheet.getByRole('button', { name: 'Resume' })).toBeVisible();
   await sheet.getByRole('button', { name: 'Resume' }).click();
   await expect(sheet.getByRole('button', { name: 'Pause' })).toBeVisible();

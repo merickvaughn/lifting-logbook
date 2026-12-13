@@ -1,14 +1,18 @@
 import { Prisma, UserSettings } from '@prisma/client';
-import {
+import type {
+  BodyFatFormula,
   DefaultProgressionSetting,
   UserSettingsResponse,
+  LengthUnit,
+  WeightUnit,
+} from '@lifting-logbook/types';
+import {
+  BODY_FAT_FORMULAS,
   isLiftProgressionType,
   LENGTH_UNIT_OPTIONS,
-  LengthUnit,
   resolveLengthUnit,
-  WeightUnit,
   isValidSchedule,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { PrismaExecutor } from './prisma-tx.util';
 import { IUserSettingsRepository, UpsertSettingsPatch } from '../../ports/IUserSettingsRepository';
 
@@ -32,6 +36,11 @@ function parseLengthUnit(value: unknown): LengthUnit | null {
   return LENGTH_UNIT_OPTIONS.find((unit) => unit === value) ?? null;
 }
 
+// Same rationale (#2071): the column has a CHECK, but an unknown value reads as unset.
+function parseBodyFatFormula(value: unknown): BodyFatFormula | null {
+  return BODY_FAT_FORMULAS.find((formula) => formula === value) ?? null;
+}
+
 function toResponse(row: UserSettings | null): UserSettingsResponse {
   const unit = parseUnit(row?.unit);
   return {
@@ -41,6 +50,7 @@ function toResponse(row: UserSettings | null): UserSettingsResponse {
     unit,
     lengthUnit: resolveLengthUnit(parseLengthUnit(row?.lengthUnit), unit),
     defaultProgression: parseDefaultProgression(row),
+    bodyFatFormula: parseBodyFatFormula(row?.bodyFatFormula),
   };
 }
 
@@ -94,6 +104,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     }
     if (patch.unit !== undefined) update.unit = patch.unit;
     if (patch.lengthUnit !== undefined) update.lengthUnit = patch.lengthUnit;
+    if (patch.bodyFatFormula !== undefined) update.bodyFatFormula = patch.bodyFatFormula;
     // The four columns are written together, so a new default never inherits a stale range
     // or increment from the one it replaces.
     const progression =
@@ -117,6 +128,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     }
     if (patch.unit != null) create.unit = patch.unit;
     if (patch.lengthUnit != null) create.lengthUnit = patch.lengthUnit;
+    if (patch.bodyFatFormula != null) create.bodyFatFormula = patch.bodyFatFormula;
     Object.assign(create, progression);
 
     const row = await this.prisma.userSettings.upsert({
@@ -125,5 +137,22 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
       update,
     });
     return toResponse(row);
+  }
+
+  async getTimerSettings(): Promise<unknown> {
+    const row = await this.prisma.userSettings.findUnique({
+      where: { userId: this.userId },
+      select: { timerSettings: true },
+    });
+    return row?.timerSettings ?? null;
+  }
+
+  async setTimerSettings(settings: object): Promise<void> {
+    const timerSettings = settings as Prisma.InputJsonValue;
+    await this.prisma.userSettings.upsert({
+      where: { userId: this.userId },
+      create: { userId: this.userId, timerSettings },
+      update: { timerSettings },
+    });
   }
 }

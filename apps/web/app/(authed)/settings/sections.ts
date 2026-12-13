@@ -29,7 +29,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   },
   {
     href: '/settings/groups',
-    label: 'Groups',
+    label: 'Complexes & Groups',
     description: 'Build barbell complexes to plan in a program, and save supersets and circuits by name.',
   },
   {
@@ -76,3 +76,10 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     description: 'Download a copy of everything in your logbook.',
   },
 ];
+
+/** A section page's browser tab title, which names the page (#1889). */
+export function sectionTitle(href: SettingsSection['href']): string {
+  const section = SETTINGS_SECTIONS.find((s) => s.href === href);
+  if (!section) throw new Error(`No settings section at ${href}`);
+  return `${section.label} — Settings — Lifting Logbook`;
+}

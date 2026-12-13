@@ -1,12 +1,14 @@
 import { toIsoDate } from '../dates';
-import {
+import type {
   ImportError,
+} from '@lifting-logbook/types';
+import {
   IMPORT_ERROR_FIELD_LIFT,
   MACROCYCLE_STATUSES,
   MAX_SET_MODIFICATIONS,
   SET_STRUCTURE_LIMITS,
   SET_STYLES,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { LiftRecord } from '../../models';
 import { setStructureProblem } from '../../services/sets/setStages';
 import type { AssignBlankField, ParsedLiftRecord } from '../parser/parseLiftRecords';
@@ -144,6 +146,16 @@ export function exportColumnErrors(r: ParsedLiftRecord, row: number): ImportErro
     });
   if ((r.modifications?.length ?? 0) > MAX_SET_MODIFICATIONS)
     errors.push(modificationsLimitError(row));
+  // A `Modification Amounts` cell (#2156): each amount a number from 0, on a modification the row lists.
+  for (const [id, amount] of Object.entries(r.modificationAmounts ?? {})) {
+    if (!Number.isFinite(amount) || amount < 0 || !(r.modifications ?? []).includes(id))
+      errors.push({
+        row,
+        field: 'modifications',
+        code: 'modifications-invalid',
+        message: 'Modification Amounts must give each listed modification a number from 0, as id:amount',
+      });
+  }
   if (r.complexRound !== undefined && !(Number.isInteger(r.complexRound) && r.complexRound >= 1 && r.complexRound <= INT_COLUMN_MAX))
     errors.push({ row, field: 'complexRound', code: 'complex-round-invalid', message: 'Round must be a whole number from 1' });
   // The parser keeps a `Holds Max?` cell it can't read as text (#1578), worded as the spec's column.

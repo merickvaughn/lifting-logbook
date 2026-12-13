@@ -1,6 +1,6 @@
 # Runbook: Windows local development failures
 
-**Triggers:** a local `npm install`, `npm test`, `npm run typecheck` or turbo run on Windows fails with a missing module, `TS1110`/`TS7016`, `EFTYPE`, "not a valid Win32 application", a Jest worker OOM, a hook timeout, `0xC0000409`, or a `process.env.TZ` mutation that has no effect; also where the turbo cache shared by all worktrees lives and how it is pruned
+**Triggers:** a local `npm install`, `npm test`, `npm run typecheck` or turbo run on Windows fails with a missing module, `TS1110`/`TS7016`, `EFTYPE`, "not a valid Win32 application", a Jest worker OOM, a hook timeout, `0xC0000409`, or a `process.env.TZ` mutation that has no effect; also where the turbo cache shared by all worktrees lives and how it is pruned; also directories left under `.claude/worktrees/` after a worktree was removed
 **Default severity:** N/A: local development only; Linux CI is unaffected
 **Dashboard:** N/A
 
@@ -112,3 +112,25 @@ Register-ScheduledTask -TaskName 'lifting-logbook turbo cache prune' -Action $ac
 The variable reaches only programs started after it is set: restart the terminal, the editor and the Claude desktop app. Check with `echo $TURBO_CACHE_DIR` in Git Bash. To undo, remove the variable (`[Environment]::SetEnvironmentVariable('TURBO_CACHE_DIR', $null, 'User')`), unregister the task, and delete `%USERPROFILE%\.cache\turbo`; each worktree then falls back to its own `.turbo`. Once the variable is set, a checkout's old `.turbo/cache` is no longer read and can be deleted.
 
 **Concurrent runs** in several worktrees write to the same directory. Two runs that produce the same hash write the same content, so either copy is correct. The prune runs at 03:00 on Sunday to stay clear of turbo runs; if one fails while restoring an entry the prune removed at that moment, run it again.
+
+## Orphaned `.claude/worktrees/` directories (local only)
+
+**Pattern:** `git worktree remove` on Windows deregisters a worktree, then fails to delete its directory: `Filename too long` (MAX_PATH on a deep `node_modules`), `Directory not empty`, or a live process whose cwd is inside the tree. `git worktree list` is clean, but the directory, with a full `node_modules` of hundreds of MB, stays on disk and nothing in git points at it. A 2026-07-05 audit found 26 such directories from earlier removals, and 11 more appeared by 2026-07-07 ([#728](https://github.com/merickvaughn/lifting-logbook/issues/728)). Disk filling up shows up indirectly as truncated installs (see the torn `npm install` rule above).
+
+**Fix:** [`scripts/sweep-orphan-worktrees.mjs`](../../scripts/sweep-orphan-worktrees.mjs), run from the canonical checkout:
+
+```bash
+git fetch origin main
+node scripts/sweep-orphan-worktrees.mjs             # dry run: lists what it would delete and what it skips
+node scripts/sweep-orphan-worktrees.mjs --delete    # deletes the safe orphans
+```
+
+How it decides:
+
+1. **Orphans = directories on disk minus `git worktree list`.** A registered worktree, or a directory that contains one, is never touched.
+2. **Unsaved-work check gates every deletion.** A file in the orphan that is absent from `origin/main` blocks it, unless the file is generated (`node_modules`, `dist`, `.next`, `.turbo`, `*.tsbuildinfo`, …), main deleted or renamed that path in its history, or the same path sits in two or more orphans (a stale checkout of an older main, not someone's work). It compares file paths, not contents, so a local edit to a file main also has is not detected; a branch that was never pushed keeps its commits in the shared object store, so check `git branch` for it before relying on the sweep.
+3. **Deletion handles long paths.** On Windows it mirrors an empty directory over the orphan with `robocopy /MIR`, then removes the empty shell; elsewhere it uses `rm -r`.
+4. **A directory a live process holds is retried** (`--retries`, default 3, 2 s apart) and then skipped, to be picked up by the next sweep.
+5. **Nothing is dropped silently:** each skip is logged as `SKIPPED <dir>: <reason>`.
+
+**Where it lives (decision for #728): this repo's `scripts/`, not a global dev-env tool, for now.** The mechanic is repo-agnostic, but this repo is where it bites (60+ concurrent worktrees), the script needs no dev-env code, and the other local-only maintenance here (`prune-local-turbo-cache.mjs`) sets the precedent. It takes `--repo`, `--base` and a directory, so it can move to dev-env beside its worktree-squatting detection ([ADR-058](https://github.com/brownm09/dev-env/blob/main/docs/adr/058-worktree-squatting-main-detection-correction.md)) unchanged if a second repo needs it. Scheduling it, for instance from the `prune-stale-worktrees` routine, is a separate step: that routine lives in dev-env, and a sweep is only worth running on a schedule once a dry run has been read by a person.

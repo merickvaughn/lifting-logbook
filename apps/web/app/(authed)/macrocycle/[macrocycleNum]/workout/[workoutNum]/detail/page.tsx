@@ -240,6 +240,7 @@ export default async function WorkoutDetailPage({
           macrocycleNum={macrocycleNum}
           macrocycleId={macrocycleId}
           workoutNum={workoutNum}
+          title={`Week ${workout.week} · Workout ${workoutNum}`}
         >
           {body}
         </WorkoutTimerProvider>

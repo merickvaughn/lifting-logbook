@@ -77,13 +77,16 @@ export function templateSeedSpecs(templateId: string): CustomProgramSpecRow[] {
     warmUpPct: s.warmUpPct,
     wtDecrementPct: s.wtDecrementPct,
     activation: s.activation,
-    ...(s.weekType !== undefined ? { weekType: s.weekType as string } : {}),
+    ...(s.weekType !== undefined ? { weekType: s.weekType } : {}),
     // A clone keeps the share of the max a row plans from, or its high-rep rows would plan at the
     // whole max (#1843).
     ...(s.loadPct != null ? { loadPct: s.loadPct } : {}),
     // A clone keeps the preset's `amrap_gated`, so it progresses like the original (#1210).
     ...(s.progression !== undefined ? { progression: s.progression } : {}),
     ...(s.repsLow !== undefined ? { repsLow: s.repsLow } : {}),
+    // A clone keeps its set order and per-set targets, or 5/3/1 would descend again (#1819).
+    ...(s.ascending === true ? { ascending: true } : {}),
+    ...(s.setReps != null ? { setReps: [...s.setReps] } : {}),
   }));
 }
 
@@ -294,6 +297,29 @@ const PROGRAM_CATALOG: Program[] = [
       { day: 'Tuesday', lifts: ['Deadlift (5/3/1)', 'Deadlift 5×10 @ 50%', 'Cable Crunch 5×10'] },
       { day: 'Thursday', lifts: ['Bench Press (5/3/1)', 'Bench Press 5×10 @ 50%', 'Lat Pulldown 5×10'] },
       { day: 'Friday', lifts: ['Squat (5/3/1)', 'Squat 5×10 @ 50%', 'Cable Crunch 5×10'] },
+    ],
+    available: true,
+  },
+  {
+    id: 'javorek-complexes',
+    name: 'Javorek Barbell Complexes',
+    experience: 'beginner',
+    meta: '3 days/week · Barbell complexes',
+    description:
+      'Istvan Javorek’s Barbell Complex 1 and 2: five lifts done back to back with one bar (upright row, high-pull snatch, push press, good morning, barbell row), 6 reps each in Complex 1 and 3 in Complex 2. Conditioning and work capacity with a light bar. Both complexes come with the app: see them in Settings → Complexes & Groups.',
+    weeks: 4,
+    daysPerWeek: 3,
+    progression:
+      'Rounds build from 2 to 4 over the four weeks, as Javorek has a newcomer build up. The weight rises across a day’s rounds with the heaviest last, loaded from the training max of the weakest of the five lifts. Complex sets never change a training max.',
+    deloads: 'None: the program is four weeks of light complexes.',
+    periodization: 'Four weeks, adding a round each week up to four.',
+    purposes: ['Sports', 'Beginner'],
+    goals: ['fat-loss', 'body-composition'],
+    lifts: ['Upright Row', 'High-pull Snatch', 'Push Press', 'Good Morning', 'Barbell Row'],
+    schedule: [
+      { day: 'Monday', lifts: ['Javorek Complex 1 (6 reps a lift)'] },
+      { day: 'Wednesday', lifts: ['Javorek Complex 2 (3 reps a lift)'] },
+      { day: 'Friday', lifts: ['Javorek Complex 1 (6 reps a lift)'] },
     ],
     available: true,
   },

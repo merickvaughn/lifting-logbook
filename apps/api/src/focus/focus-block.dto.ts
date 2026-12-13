@@ -29,7 +29,7 @@ import {
   FOCUS_PERIODS,
   FOCUS_PROGRESSION_TYPES,
   FOCUS_SELECTIONS,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import type {
   CreateFocusBlockRequest,
   FocusAlign,

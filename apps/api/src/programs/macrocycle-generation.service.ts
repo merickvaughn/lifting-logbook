@@ -85,6 +85,7 @@ export const PROGRAM_DEFAULTS: Record<string, { macrocycleUnit: string; programT
   'upper-lower': { macrocycleUnit: 'week', programType: 'upper-lower' },
   '531': { macrocycleUnit: 'week', programType: '531' },
   '531-bbb': { macrocycleUnit: 'week', programType: '531-bbb' },
+  'javorek-complexes': { macrocycleUnit: 'week', programType: 'javorek-complexes' },
   '531-forever': { macrocycleUnit: 'week', programType: '531-forever' },
   'leangains': { macrocycleUnit: 'week', programType: 'leangains' },
   'conjugate': { macrocycleUnit: 'week', programType: 'conjugate' },

@@ -1,5 +1,5 @@
 import { BUILT_IN_KNOWN_PROGRAMS, PRESET_BASE_SPECS, PROGRAM_LENGTHS } from '@lifting-logbook/core';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { PROGRAM_DEFAULTS } from './macrocycle-generation.service';
 
 /**

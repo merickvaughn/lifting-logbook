@@ -1,6 +1,7 @@
 import { BadRequestException, CanActivate, ExecutionContext, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { BadRequestErrorCode, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import type { BadRequestErrorCode } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 
 const ALLOWS_NON_CYCLE = 'allowsNonCycleProgram';
 

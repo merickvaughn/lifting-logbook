@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
-import { SUPPLEMENT_TEXT_MAX, type Ingredient, type SupplementSuggestion } from '@lifting-logbook/types';
+import type { Ingredient, SupplementSuggestion } from '@lifting-logbook/types';
+import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import type { ISupplementLabelLookup } from '../ports/ISupplementLabelLookup';
 import { MAX_INGREDIENTS, cleanIngredient, clip } from './suggestion-shape';
 import { sentName } from './supplement-suggestion-payload';

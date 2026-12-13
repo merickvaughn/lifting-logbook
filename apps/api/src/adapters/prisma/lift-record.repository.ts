@@ -11,6 +11,9 @@ import {
   parseLiftRecordNaturalKey,
   withComplex,
   withHoldsMax,
+  withOverTime,
+  amountsForModifications,
+  withModificationAmounts,
   withModifications,
   withPlannedWeight,
   withLoggedBodyWeight,
@@ -28,6 +31,8 @@ import {
   LoggedSetCount,
   latestWorkoutByLift,
   setsByLift,
+  workoutSetsCollide,
+  workoutSetsCollideError,
 } from '../../ports/ILiftRecordRepository';
 
 const tracer = trace.getTracer('prisma-lift-record-repository');
@@ -179,6 +184,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
         weight: true,
         reps: true,
         modifications: true,
+        modificationAmounts: true,
         complex: true,
       },
     });
@@ -200,8 +206,10 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
         reps: r.reps,
         notes: r.notes,
         modifications: r.modifications ?? [],
+        modificationAmounts: r.modificationAmounts ?? {},
         ...complexColumns(r),
         holdsMax: r.holdsMax ?? false,
+        overTime: r.overTime ?? false,
         ...withPlannedWeight(r.plannedWeight),
         ...withLoggedBodyWeight(r.loggedBodyWeight),
         ...setStructureData(r),
@@ -267,7 +275,9 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
     };
     const data = updateData(updates);
 
-    if (!check) {
+    // Replacing the modifications drops the amounts of any it removes, which takes the stored set (#2156).
+    const dropsAmounts = updates.modifications !== undefined && updates.modificationAmounts === undefined;
+    if (!check && !dropsAmounts) {
       try {
         return rowToLiftRecord(await this.prisma.liftRecord.update({ where, data }));
       } catch (e) {
@@ -285,8 +295,13 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
       if (!found) return null;
       const stored = await this.lockRecord(tx, found.id);
       if (!stored) return null;
-      await check(stored);
-      return rowToLiftRecord(await tx.liftRecord.update({ where: { id: found.id }, data }));
+      await check?.(stored);
+      // Replacing the modifications drops the amounts of any it removes (#2156).
+      const kept =
+        updates.modifications !== undefined && updates.modificationAmounts === undefined
+          ? { modificationAmounts: amountsForModifications(stored.modificationAmounts, updates.modifications) ?? {} }
+          : {};
+      return rowToLiftRecord(await tx.liftRecord.update({ where: { id: found.id }, data: { ...data, ...kept } }));
     });
   }
 
@@ -358,6 +373,21 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
     return count;
   }
 
+  async moveWorkoutSets(program: string, macrocycleNum: number, workoutNum: number, date: Date): Promise<number> {
+    const where = { userId: this.userId, program, macrocycleNum, workoutNum };
+    // Checked first so the usual refusal names the cause; a set logged into the workout between
+    // the read and the update still fails on the unique key, which says the same.
+    const sets = await this.prisma.liftRecord.findMany({ where, select: { lift: true, occurrence: true, setNum: true } });
+    if (workoutSetsCollide(sets)) throw workoutSetsCollideError();
+    try {
+      const { count } = await this.prisma.liftRecord.updateMany({ where, data: { date } });
+      return count;
+    } catch (e) {
+      if (e instanceof PrismaClientKnownRequestError && e.code === 'P2002') throw workoutSetsCollideError(e);
+      throw e;
+    }
+  }
+
   async getMacrocycleDateRanges(program: string, macrocycleNum?: number): Promise<Map<number, DateRange>> {
     // Grouped in SQL and served by `@@index([userId, program, macrocycleNum])`, so listing a
     // program's macrocycles reads no sets.
@@ -375,6 +405,13 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
   }
 }
 
+/** The stored JSON as an id-to-amount map; anything else (it is written only by this repository) is none. */
+export function amountsFromJson(value: unknown): Record<string, number> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value).filter((e): e is [string, number] => typeof e[1] === 'number');
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
 /** The columns an update writes: only the fields it gives. */
 function updateData(updates: LiftRecordUpdates): Prisma.LiftRecordUpdateInput {
   return {
@@ -382,6 +419,7 @@ function updateData(updates: LiftRecordUpdates): Prisma.LiftRecordUpdateInput {
     ...(updates.reps !== undefined && { reps: updates.reps }),
     ...(updates.notes !== undefined && { notes: updates.notes }),
     ...(updates.modifications !== undefined && { modifications: updates.modifications }),
+    ...(updates.modificationAmounts !== undefined && { modificationAmounts: updates.modificationAmounts }),
     ...(updates.holdsMax !== undefined && { holdsMax: updates.holdsMax }),
     ...(updates.setGroup !== undefined && { setGroup: updates.setGroup }),
     ...(updates.setStyle !== undefined && { setStyle: updates.setStyle }),
@@ -437,9 +475,11 @@ export function rowToLiftRecord(row: {
   reps: number;
   notes: string;
   modifications?: string[];
+  modificationAmounts?: unknown;
   complex?: string | null;
   complexRound?: number | null;
   holdsMax?: boolean;
+  overTime?: boolean;
   plannedWeight?: number | null;
   loggedBodyWeight?: number | null;
   setGroup?: string | null;
@@ -460,8 +500,10 @@ export function rowToLiftRecord(row: {
     reps: row.reps,
     notes: row.notes,
     ...withModifications(row.modifications),
+    ...withModificationAmounts(amountsFromJson(row.modificationAmounts)),
     ...withComplex(row.complex, row.complexRound),
     ...withHoldsMax(row.holdsMax),
+    ...withOverTime(row.overTime),
     ...withPlannedWeight(row.plannedWeight),
     ...withLoggedBodyWeight(row.loggedBodyWeight),
     ...withSetStructure(row.setGroup, row.setStyle, row.stages),

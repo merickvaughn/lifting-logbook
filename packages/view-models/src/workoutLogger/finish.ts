@@ -1,4 +1,5 @@
-import { DEFAULT_WEIGHT_INCREMENT, type LiftModificationResponse } from '@lifting-logbook/types';
+import type { LiftModificationResponse } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import {
   liftIdFor,
   movesLiftMax,

@@ -16,12 +16,14 @@ import {
   Req,
   UseInterceptors,
 } from '@nestjs/common';
-import {
+import type {
   ImportLiftRecordsResponse,
   LiftRecordResponse,
+} from '@lifting-logbook/types';
+import {
   MACROCYCLE_ID_HEADER,
   NON_CYCLE_PROGRAM,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import {
   LiftRecord,
   buildLiftRecordId,
@@ -36,9 +38,11 @@ import {
   validateLiftImport,
   withComplex,
   withHoldsMax,
+  withOverTime,
   withImportProgram,
   withPlannedWeight,
   withLoggedBodyWeight,
+  withModificationAmounts,
   withModifications,
   withOccurrence,
   withSetStructure,
@@ -60,18 +64,21 @@ import { toLiftRecordResponse } from './mappers';
 import {
   assertMacrocycleWritable,
   checkMacrocycleId,
+  forgetNonCycleBatchKeys,
+  forgetSetBatchKeys,
   lockForImport,
 } from './macrocycle-history.util';
 import { liftNamesFor, effectiveSlotMapFor } from './effective-slot-map.util';
 import { writeFileNumberRows } from './import-handlers';
-import { RlsTxTimeout } from '../adapters/prisma/rls-context';
-import { IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
+import { ReadBeforeRlsTransaction, RlsTxTimeout } from '../adapters/prisma/rls-context';
+import { IMPORT_TX_MAX_WAIT_MS, IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 
-/** Whether two sets carry the same modifications, in any order. */
+/** Whether two sets carry the same modifications and amounts, in any order. */
 function sameModifications(a: LiftRecord, b: LiftRecord): boolean {
   const ids = (r: LiftRecord) => [...(r.modifications ?? [])].sort().join();
-  return ids(a) === ids(b);
+  const amounts = (r: LiftRecord) => JSON.stringify(Object.entries(r.modificationAmounts ?? {}).sort());
+  return amounts(a) === amounts(b) && ids(a) === ids(b);
 }
 
 /** Whether two sets are in the same group and have the same style and stages (#1738). */
@@ -141,7 +148,13 @@ export class LiftRecordsController {
     assertMacrocycleWritable(program, idRow);
     if (nonCycle) await assertNonCycleSet(repos, body.workoutNum, body.date);
 
-    const modificationNames = await assertSetModifications(repos, body.lift, body.modifications ?? []);
+    const modificationNames = await assertSetModifications(
+      repos,
+      body.lift,
+      body.modifications ?? [],
+      [],
+      body.modificationAmounts,
+    );
 
     let effectiveDate: Date;
     if (body.date) {
@@ -189,8 +202,10 @@ export class LiftRecordsController {
       reps: body.reps,
       notes: body.notes ?? '',
       ...withModifications(body.modifications),
+      ...withModificationAmounts(body.modificationAmounts),
       ...withComplex(body.complex, body.complexRound),
       ...withHoldsMax(body.holdsMax),
+      ...withOverTime(body.overTime),
       ...withPlannedWeight(body.plannedWeight),
       ...withLoggedBodyWeight(body.loggedBodyWeight),
       ...withSetStructure(body.setGroup, body.setStyle, body.stages),
@@ -225,6 +240,7 @@ export class LiftRecordsController {
         existing.complex === record.complex &&
         existing.complexRound === record.complexRound &&
         Boolean(existing.holdsMax) === Boolean(record.holdsMax) &&
+        Boolean(existing.overTime) === Boolean(record.overTime) &&
         existing.plannedWeight === record.plannedWeight &&
         existing.loggedBodyWeight === record.loggedBodyWeight &&
         sameSetStructure(existing, record)
@@ -277,10 +293,10 @@ export class LiftRecordsController {
   // Same import transaction budget as ImportController's own import path (#532) — this
   // endpoint runs the identical shape of work (bulk validate + createMany, now also an
   // effectiveSlotMapFor query added by #911) inside the same per-request RLS transaction.
-  // Widens how long a pooled connection can be pinned by a slow client upload too, not
-  // just DB work — parity with an already-shipped property on ImportController's own
-  // import path, not a new exposure class; structural fix tracked in #925.
-  @RlsTxTimeout(IMPORT_TX_TIMEOUT_MS)
+  // The upload is read before the transaction opens, so a slow client doesn't pin a pooled
+  // connection (#925), and the transaction waits as long as an import's own does for one (#924).
+  @RlsTxTimeout(IMPORT_TX_TIMEOUT_MS, IMPORT_TX_MAX_WAIT_MS)
+  @ReadBeforeRlsTransaction(readUploadedCsv)
   async importLiftRecords(
     @Param('program') program: string,
     @Req() req: FastifyRequest,
@@ -330,11 +346,14 @@ export class LiftRecordsController {
   }
 
   /**
-   * Deletes one logged set by its id (#1496): how the complex card removes a round. 204, or 404 for
-   * an id with no set. Not on the non-cycle program, whose workouts are deleted whole.
+   * Deletes one logged set by its id: how the complex card removes a round (#1496), and how a
+   * lifter deletes a set logged by mistake (#1996). 204, or 404 for an id with no set. Also on the
+   * non-cycle program, where deleting a workout's last set leaves no workout, as deleting it whole
+   * does. On every program an import's undo record forgets the set.
    */
   @Delete('lift-records/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @AllowsNonCycleProgram()
   @UseInterceptors(IdempotencyInterceptor)
   async deleteLiftRecord(
     @Param('program') program: string,
@@ -347,8 +366,12 @@ export class LiftRecordsController {
     if (!key) throw new NotFoundException(`Lift record '${id}' not found for program '${program}'`);
     const idRow = await checkMacrocycleId(repos, program, key.macrocycleNum, macrocycleId, 'DELETE lift-records/:id');
     assertMacrocycleWritable(program, idRow);
-    const deleted = await repos.liftRecord.deleteLiftRecordsByNaturalKeys(program, [liftRecordNaturalKey(key)]);
+    const naturalKey = liftRecordNaturalKey(key);
+    const deleted = await repos.liftRecord.deleteLiftRecordsByNaturalKeys(program, [naturalKey]);
     if (deleted === 0) throw new NotFoundException(`Lift record '${id}' not found for program '${program}'`);
+    // An import's undo record forgets the set, so it can't delete one logged again under its key.
+    if (program === NON_CYCLE_PROGRAM) await forgetNonCycleBatchKeys(repos, [naturalKey]);
+    else await forgetSetBatchKeys(repos, program, [naturalKey]);
   }
 
   @Patch('lift-records/:id')
@@ -378,10 +401,18 @@ export class LiftRecordsController {
     // set and writes only if they pass, as one step: two overlapping PATCHes can't each pass
     // against the old set and together store one these rules refuse (#1779).
     const check =
-      body.modifications !== undefined || structureChange
+      body.modifications !== undefined || body.modificationAmounts !== undefined || structureChange
         ? async (stored: LiftRecord) => {
-            if (body.modifications !== undefined) {
-              checkedNames = await assertSetModifications(repos, stored.lift, body.modifications, stored.modifications);
+            if (body.modifications !== undefined || body.modificationAmounts !== undefined) {
+              // Amounts named here must belong to a modification the set will have; the stored
+              // amounts of ones it keeps are left as they are (#2156).
+              checkedNames = await assertSetModifications(
+                repos,
+                stored.lift,
+                body.modifications ?? stored.modifications ?? [],
+                stored.modifications,
+                body.modificationAmounts,
+              );
             }
             const merged = {
               weight: body.weight ?? stored.weight,

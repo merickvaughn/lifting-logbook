@@ -57,9 +57,11 @@ jest.mock('./WorkoutLogger', () => ({
     customLifts,
     offset,
     dayNumber,
+    timerAvailable,
   }: {
     lifts: LiftData[];
     isReadOnly: boolean;
+    timerAvailable?: boolean;
     macrocycleId?: string;
     ownMaxes: Record<string, number> | null;
     complexes?: unknown[];
@@ -75,18 +77,22 @@ jest.mock('./WorkoutLogger', () => ({
       data-complexes={JSON.stringify(complexes ?? [])}
       data-lifts={JSON.stringify(lifts)}
       data-readonly={String(isReadOnly)}
+      data-timer-available={String(timerAvailable)}
       data-macrocycle-id={macrocycleId ?? ''}
       data-own-maxes={JSON.stringify(ownMaxes)}
     />
   ),
 }));
 
-import { emptyFocusDayState } from '@lifting-logbook/types';
+import { emptyFocusDayState } from '@lifting-logbook/types/values';
+import type {
+  BarbellComplexResponse,
+  GroupTiming,
+  LiftingProgramSpecResponse,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_WEIGHT_INCREMENT,
-  type BarbellComplexResponse,
-  type LiftingProgramSpecResponse,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { validateTrainingMaxImport, type TrainingMax } from '@lifting-logbook/core';
 import {
   fetchWorkout,
@@ -145,6 +151,7 @@ function seedWorkout(
     occurrence?: number;
     lastSession?: { date: string; reps: number[] };
     group?: string;
+    groupTiming?: GroupTiming;
     dayGroupId?: string;
     complexSlot?: number;
   }[],
@@ -743,6 +750,8 @@ describe('WorkoutLoggingPage — what an own-max toggle re-plans from (#1153)', 
     expect(lifts[0]?.plan).toEqual({
       spec: spec('Squat'),
       liftMax: 200,
+      // The lifter's unit, so a re-plan keeps to the same empty bar (#2094).
+      unit: 'lbs',
       progression: { rule: { type: 'linear', repsLow: null, repsHigh: 5, increment: 5 } },
     });
   });
@@ -1316,5 +1325,52 @@ describe('WorkoutLoggingPage — what Finish workout’s complex-max reset reads
     for (const weekType of ['deload', 'test'] as const) {
       expect(await bases([{ lift: 'complex:c-bear' }], [{ ...ROW, weekType }])).toEqual([undefined]);
     }
+  });
+});
+
+// #2150: a work/rest lift shows one set row per round, all at one weight, each opening at last
+// time's reps for that round when last time had as many rounds.
+describe('WorkoutLoggingPage — a work/rest lift (#2150)', () => {
+  const tabata: GroupTiming = { kind: 'workrest', workSeconds: 20, restSeconds: 10, rounds: 4 };
+  const thruster = (lastSession?: { date: string; reps: number[] }) => [
+    { lift: 'Thruster', planned: true, sets: [], group: 'A', groupTiming: tabata, ...(lastSession && { lastSession }) },
+  ];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('plans one set per round at the row’s weight and reps, opening at last time’s reps', async () => {
+    seedWorkout(thruster({ date: '2026-01-05', reps: [12, 11, 10, 9] }), {
+      specOverrides: { sets: 3, reps: 10, progression: 'linear' },
+    });
+    const { lifts } = await renderPage();
+    const sets = lifts[0]?.workingSets ?? [];
+    expect(sets.map((s) => [s.setNum, s.totalLoad, s.reps, s.prefillReps])).toEqual([
+      [1, 200, 10, 12],
+      [2, 200, 10, 11],
+      [3, 200, 10, 10],
+      [4, 200, 10, 9],
+    ]);
+  });
+
+  it('opens each round at the plan after a last session with another number of sets', async () => {
+    seedWorkout(thruster({ date: '2026-01-05', reps: [5, 5, 5] }), {
+      specOverrides: { sets: 3, reps: 10, progression: 'linear' },
+    });
+    const { lifts } = await renderPage();
+    expect(lifts[0]?.workingSets.map((s) => s.prefillReps)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  // The logger links a work/rest note to the timer only where the workout can be timed.
+  it.each([
+    [false, 'true'],
+    [true, 'false'],
+  ])('tells the logger whether the workout can be timed (skipped: %p)', async (skipped, available) => {
+    seedWorkout(thruster(), { skipped, specOverrides: { sets: 3, reps: 10, progression: 'linear' } });
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+    expect(renderToStaticMarkup(element)).toContain(`data-timer-available="${available}"`);
   });
 });

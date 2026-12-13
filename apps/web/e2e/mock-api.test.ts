@@ -402,6 +402,21 @@ describe('mock-api barbell complexes (#1495)', () => {
     expect(third.id).not.toBe(first.id);
   });
 
+  it("lists the built-in complexes as core's COMPLEX_CATALOG defines them (#1818)", async () => {
+    const { COMPLEX_CATALOG } = await import('@lifting-logbook/core');
+    const listed = (await (await fetch(`${API}/lifts/complexes`)).json()) as {
+      id: string;
+      name: string;
+      builtIn?: true;
+      components: { lift: string; reps: number }[];
+    }[];
+    expect(
+      listed
+        .filter((c) => c.builtIn)
+        .map((c) => ({ id: c.id, name: c.name, components: c.components.map(({ lift, reps }) => ({ lift, reps })) })),
+    ).toEqual(COMPLEX_CATALOG.map(({ id, name, components }) => ({ id, name, components })));
+  });
+
   it('answers each component with a name to show, as the API does', async () => {
     const created = await create('Bear');
     expect(created.components).toEqual([
@@ -489,5 +504,50 @@ describe('mock-api groups (#1744)', () => {
 
     expect((await fetch(`${API}/programs/5-3-1/day-groups/${id}`, { method: 'DELETE' })).status).toBe(204);
     expect((await lifts(2)).map(grouped)[0]).toEqual(['squat', undefined, undefined]);
+  });
+});
+
+describe('mock-api workout journey (#2119)', () => {
+  const putWeight = (date: string, weight: number) =>
+    jsonRequest(`/body-weight/${date}`, 'PUT', JSON.stringify({ weight, unit: 'lbs' }));
+
+  it('answers the latest weigh-in by date, and 404 before any', async () => {
+    await fetch(`${BASE}/__reset`);
+    expect((await fetch(`${API}/body-weight/latest`)).status).toBe(404);
+    await putWeight('2025-01-08', 200);
+    await putWeight('2025-01-06', 180);
+    expect(await (await fetch(`${API}/body-weight/latest`)).json()).toEqual({ date: '2025-01-08', weight: 200, unit: 'lbs' });
+  });
+
+  it('deletes one non-cycle set, and 404s for one it has no set for (#1996)', async () => {
+    await fetch(`${BASE}/__reset?withNonCycleWorkout=true`);
+    const before = (await (await fetch(`${API}/non-cycle-workouts`)).json()) as { id: string }[];
+    const id = before[0]?.id ?? '';
+    const del = () => fetch(`${API}/programs/non-cycle/lift-records/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    expect((await del()).status).toBe(204);
+    expect(((await (await fetch(`${API}/non-cycle-workouts`)).json()) as { id: string }[]).map((r) => r.id)).not.toContain(id);
+    expect((await del()).status).toBe(404);
+  });
+
+  it('under withJourney, plans chin-ups, dates each workout on its day, and lists a logged set until its delete', async () => {
+    await fetch(`${BASE}/__reset?withJourney=true&withComplex=true`);
+    const workout = async (n: number) =>
+      (await (await fetch(`${API}/programs/5-3-1/workouts/${n}`)).json()) as { date: string; lifts: { lift: string }[] };
+    expect((await workout(1)).lifts.map((l) => l.lift)).toContain('chin-up');
+    expect([(await workout(1)).date, (await workout(2)).date]).toEqual(['2025-01-06', '2025-01-08']);
+
+    const listed = async () => ((await (await fetch(`${API}/programs/5-3-1/lift-records`)).json()) as { id: string }[]).map((r) => r.id);
+    const before = await listed();
+    const set = { macrocycleNum: 1, workoutNum: 1, lift: 'squat', occurrence: 20, setNum: 1, weight: 135, reps: 2, complex: 'Bear', complexRound: 1 };
+    const { id } = (await (await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set))).json()) as { id: string };
+    expect(await listed()).toEqual([...before, id]);
+    expect((await fetch(`${API}/programs/5-3-1/lift-records/${encodeURIComponent(id)}`, { method: 'DELETE' })).status).toBe(204);
+    expect(await listed()).toEqual(before);
+  });
+
+  it('plans no chin-ups without the flag', async () => {
+    await fetch(`${BASE}/__reset`);
+    const workout = (await (await fetch(`${API}/programs/5-3-1/workouts/1`)).json()) as { lifts: { lift: string }[] };
+    expect(workout.lifts.map((l) => l.lift)).not.toContain('chin-up');
   });
 });

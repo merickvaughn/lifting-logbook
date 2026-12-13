@@ -1,14 +1,16 @@
-import {
-  FOCUS_PLACEMENTS,
-  FOCUS_SELECTIONS,
+import type {
   FocusPlacement,
   FocusSelection,
   LiftOverrideAction,
-  MACROCYCLE_ORIGINS,
-  MACROCYCLE_STATUSES,
   MacrocycleOrigin,
   MacrocycleStatus,
 } from '@lifting-logbook/types';
+import {
+  FOCUS_PLACEMENTS,
+  FOCUS_SELECTIONS,
+  MACROCYCLE_ORIGINS,
+  MACROCYCLE_STATUSES,
+} from '@lifting-logbook/types/values';
 import { Weekday } from '@lifting-logbook/core';
 import { Prisma } from '@prisma/client';
 import { BatchMacrocycles, ContinuedRun, RemovedMacrocycle, StatusChoice } from '../../ports/IImportBatchRepository';

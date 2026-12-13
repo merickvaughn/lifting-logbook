@@ -5,6 +5,7 @@ import {
   buildWorkoutDays,
   computeMacrocycleProgress,
   computePlannedSets,
+  groupIntervalRounds,
   liftSets,
   planLift,
   slotName,
@@ -233,6 +234,25 @@ describe('computePlannedSets', () => {
     expect(worksets[2]?.weight).toBe(90); // 100 * 0.90 = 90 → MROUND(90, 2.5) = 90
   });
 
+  it('lists an ascending row lightest first, each set at its own rep target (#1819)', () => {
+    // 5/3/1's 5/3/1+ week from a 200 max: 75/85/95%, climbing, 5, 3 and 1+ reps.
+    const spec = makeSpec({
+      warmUpPct: '',
+      sets: 3,
+      reps: 1,
+      loadPct: 0.95,
+      wtDecrementPct: 0.1 / 0.95,
+      ascending: true,
+      setReps: [5, 3, 1],
+    });
+    const work = computePlannedSets(spec, 200).map((s) => [s.setLabel, s.weight, s.reps]);
+    expect(work).toEqual([
+      ['Set 1', 150, 5],
+      ['Set 2', 170, 3],
+      ['Set 3', 190, 1],
+    ]);
+  });
+
   it('omits warmup sets when warmUpPct is empty', () => {
     const spec = makeSpec({ warmUpPct: '', sets: 2, wtDecrementPct: 0 });
     const sets = computePlannedSets(spec, 100);
@@ -249,7 +269,8 @@ describe('computePlannedSets', () => {
 
   // The owner's OH Press-HV slot (#1141): Overhead Press's 103.75 max, run at 85%.
   describe('a row with a load percentage (#1526)', () => {
-    const hv = makeSpec({ lift: 'Overhead Press', sets: 3, reps: 12, increment: 2.5, wtDecrementPct: 0.1, loadPct: 0.85 });
+    // A dumbbell lift, so its light warm-up isn't raised to the empty bar (#2094).
+    const hv = makeSpec({ lift: 'Arnold Press', sets: 3, reps: 12, increment: 2.5, wtDecrementPct: 0.1, loadPct: 0.85 });
 
     it('plans every set from that share of the max, rounded once to the increment', () => {
       const scaled = 103.75 * 0.85; // 88.1875
@@ -316,11 +337,11 @@ describe('planLift — a row’s last-set plan (#1740)', () => {
   it('keeps a rest-pause plan’s weight and rest on every stage, on a double lift too', () => {
     const row = makeSpec({ warmUpPct: '', sets: 2, reps: 12, repsLow: 8, progression: 'double', increment: 2.5, lastSet: restPause });
     const rule = { type: 'double' as const, repsLow: 8, repsHigh: 12, increment: 2.5 };
-    expect(stagesOf(planLift(row, 30, { progression: { rule } }))).toEqual([
+    expect(stagesOf(planLift(row, 52.5, { progression: { rule } }))).toEqual([
       undefined,
       [
-        { weight: 30, reps: 3, restSeconds: 15 },
-        { weight: 30, reps: 3, restSeconds: 15 },
+        { weight: 52.5, reps: 3, restSeconds: 15 },
+        { weight: 52.5, reps: 3, restSeconds: 15 },
       ],
     ]);
   });
@@ -686,5 +707,67 @@ describe('slotName — a slot as a plan shows it (#1780)', () => {
 
   it('shows the lift as stored without `name`, as the timer keys its plan', () => {
     expect(slotName({ lift: 'custom-lift-7f3a' })).toBe('custom-lift-7f3a');
+  });
+});
+
+describe('groupIntervalRounds (#2066)', () => {
+  const warm = { type: 'warmup' as const, setLabel: 'Warm-up 1', weight: 95, reps: 5 };
+  const work = (n: number, weight: number) => ({ type: 'work' as const, setLabel: `Set ${n}`, weight, reps: 5 });
+  const planned = [warm, work(1, 185), work(2, 195)];
+
+  it('runs as many rounds as the interval names, repeating the last work set', () => {
+    const sets = groupIntervalRounds(planned, { kind: 'interval', seconds: 60, rounds: 4 });
+    expect(sets.map((s) => [s.type, s.weight])).toEqual([
+      ['warmup', 95],
+      ['work', 185],
+      ['work', 195],
+      ['work', 195],
+      ['work', 195],
+    ]);
+  });
+
+  it('labels each round’s set for its round, so no two share a label', () => {
+    const sets = groupIntervalRounds(planned, { kind: 'interval', seconds: 60, rounds: 4 });
+    expect(sets.map((s) => s.setLabel)).toEqual(['Warm-up 1', 'Set 1', 'Set 2', 'Set 3', 'Set 4']);
+  });
+
+  it('cuts the work sets past the rounds', () => {
+    const sets = groupIntervalRounds(planned, { kind: 'interval', seconds: 60, rounds: 1 });
+    expect(sets.filter((s) => s.type === 'work').map((s) => s.weight)).toEqual([185]);
+  });
+
+  it('keeps the last-set plan on the last round when it repeats that set, and cuts it with the set', () => {
+    const stagePlan = { setStyle: 'drop' as const, stages: [{ weight: 155, reps: 5 }] };
+    const staged = [warm, work(1, 185), work(2, 195), { ...work(3, 205), stagePlan }];
+    const cut = groupIntervalRounds(staged, { kind: 'interval', seconds: 60, rounds: 2 });
+    // Its stages are priced from the 205 set, which two rounds don't reach.
+    expect(cut.map((s) => s.stagePlan)).toEqual([undefined, undefined, undefined]);
+    const repeated = groupIntervalRounds(staged, { kind: 'interval', seconds: 60, rounds: 5 });
+    expect(repeated.map((s) => s.stagePlan !== undefined)).toEqual([false, false, false, false, false, true]);
+  });
+
+  it('keeps the plan for a cap or no timing', () => {
+    expect(groupIntervalRounds(planned, { kind: 'cap', seconds: 600 })).toEqual(planned);
+    expect(groupIntervalRounds(planned, undefined)).toEqual(planned);
+  });
+
+  // #2150: a work/rest timing's rounds are all at one weight, the row's top set, with no last-set plan.
+  it('runs a work/rest timing’s rounds at the top set’s weight and reps, labelled as rounds', () => {
+    const stagePlan = { setStyle: 'drop' as const, stages: [{ weight: 155, reps: 5 }] };
+    const descending = [warm, { ...work(1, 195), stagePlan }, work(2, 185)];
+    const sets = groupIntervalRounds(descending, { kind: 'workrest', workSeconds: 20, restSeconds: 10, rounds: 3 });
+    expect(sets).toEqual([
+      warm,
+      { type: 'work', setLabel: 'Round 1', weight: 195, reps: 5 },
+      { type: 'work', setLabel: 'Round 2', weight: 195, reps: 5 },
+      { type: 'work', setLabel: 'Round 3', weight: 195, reps: 5 },
+    ]);
+    // An ascending row's top set is its last: the rounds are at the load progression reads.
+    const ascending = [warm, { ...work(1, 165), reps: 8 }, { ...work(2, 185), reps: 3 }];
+    expect(groupIntervalRounds(ascending, { kind: 'workrest', workSeconds: 20, restSeconds: 10, rounds: 2 })).toEqual([
+      warm,
+      { type: 'work', setLabel: 'Round 1', weight: 185, reps: 3 },
+      { type: 'work', setLabel: 'Round 2', weight: 185, reps: 3 },
+    ]);
   });
 });

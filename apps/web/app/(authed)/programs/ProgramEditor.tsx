@@ -7,8 +7,10 @@ import {
   baseSpecMesocycleWeeks,
   complexIdOf,
   complexLift,
+  expandComplexSlots,
   programWorkoutKeys,
   singletonGroups,
+  timesLoneLift,
   withLengthWeeks,
   type LastSetPlanDraft,
 } from '@lifting-logbook/core';
@@ -18,10 +20,11 @@ import {
   CUSTOM_PROGRAM_LENGTH_MAX,
   CUSTOM_PROGRAM_LENGTH_MIN,
   DEFAULT_WEIGHT_INCREMENT,
+  GROUP_TIMING_LIMITS,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
   SET_STRUCTURE_LIMITS,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import type {
   BarbellComplexResponse,
   CustomProgramResponse,
@@ -42,10 +45,12 @@ import {
   WEEKS,
   daysFromSpecs,
   defaultWeeks,
+  groupTimingDraftProblem,
   lastSetDraftProblem,
   specsFromDays,
   uid,
   type EditableWeek,
+  type GroupTimingDraft,
   type LiftInstance,
   type WeekParams,
   type WorkoutDayModel,
@@ -207,11 +212,12 @@ const percentOf = (share: number | null | undefined): string =>
   share == null ? '' : String(Number((share * 100).toFixed(4)));
 
 /**
- * The group letters a day's slot can pick (#1739). A group needs two lifts, so a day of n lifts has
- * room for n / 2 groups, from A. A stored letter past them, such as one an import wrote, stays listed.
+ * The group letters a day's slot can pick (#1739). A lift timed work/rest is a group on its own
+ * (#2150), so a day of n lifts has room for n groups, from A. A stored letter past them, such as one
+ * an import wrote, stays listed.
  */
 function groupLetters(lifts: number, stored: readonly string[]): string[] {
-  const letters = Array.from({ length: Math.floor(lifts / 2) }, (_, i) => String.fromCharCode(65 + i));
+  const letters = Array.from({ length: lifts }, (_, i) => String.fromCharCode(65 + i));
   return [...letters, ...new Set(stored.filter((g) => g !== '' && !letters.includes(g)))];
 }
 
@@ -227,10 +233,122 @@ function slotGroup(inst: LiftInstance): string {
   return rest.every((g) => g === first) ? first : GROUP_VARIES;
 }
 
-/** A week's params with `group` set, or unset for '' (#1739). */
-function withGroup(params: WeekParams, group: string): WeekParams {
-  const { group: _old, ...rest } = params;
-  return group === '' ? rest : { ...rest, group };
+/**
+ * A week's params with `group` set, or unset for '' (#1739). The slot takes the timing of the group
+ * it joins, from `timing`, the timing its other members have that week (#2064): a timing kept from
+ * its old group would make the group's rows disagree, and the API refuses that.
+ */
+function withGroup(params: WeekParams, group: string, timing: GroupTimingDraft | undefined): WeekParams {
+  if (params.group === group) return params;
+  const { group: _old, groupTiming: _oldTiming, ...rest } = params;
+  if (group === '') return rest;
+  return timing === undefined ? { ...rest, group } : { ...rest, group, groupTiming: timing };
+}
+
+/** The timing the slots of `day` other than `instId` in `group` have on `week`, if any (#2064). */
+function memberTiming(day: WorkoutDayModel, instId: string, week: EditableWeek, group: string): GroupTimingDraft | undefined {
+  if (group === '') return undefined;
+  return day.instances.find((other) => other.id !== instId && other.weeks[week].group === group)?.weeks[week].groupTiming;
+}
+
+/** The Timing select's value for a group whose slots or weeks give different timings (#2067). */
+const TIMING_VARIES = 'varies';
+
+/**
+ * The letters of `day`'s slots, in order (#2067): the groups a Timing select is shown for. A letter
+ * no two slots share on any week is `lone` (#2150): one lift, which only a work/rest timing may
+ * time. Counted per week, so a slot whose group differs by week (from a spec file) still counts
+ * toward each letter it holds.
+ */
+function dayGroups(day: WorkoutDayModel): { group: string; lone: boolean }[] {
+  const shared = new Set<string>();
+  const all = new Set<string>();
+  for (const w of WEEKS) {
+    const counts = new Map<string, number>();
+    for (const inst of day.instances) {
+      const group = inst.weeks[w].group;
+      if (group) counts.set(group, (counts.get(group) ?? 0) + 1);
+    }
+    for (const [group, n] of counts) {
+      all.add(group);
+      if (n > 1) shared.add(group);
+    }
+  }
+  return [...all].sort().map((group) => ({ group, lone: !shared.has(group) }));
+}
+
+/** Every week's timing draft of the slots of `day` in `group`, '' standing for none (#2067). */
+function groupDrafts(day: WorkoutDayModel, group: string): (GroupTimingDraft | '')[] {
+  return day.instances.flatMap((inst) =>
+    WEEKS.flatMap((w) => (inst.weeks[w].group === group ? [inst.weeks[w].groupTiming ?? ''] : [])),
+  );
+}
+
+/** The group's one timing draft, undefined for none, or {@link TIMING_VARIES} when its rows differ. */
+function groupTimingOf(day: WorkoutDayModel, group: string): GroupTimingDraft | undefined | typeof TIMING_VARIES {
+  // A key in a fixed field order, so two equal drafts built in different orders still match.
+  const keyOf = (d: GroupTimingDraft | '') => {
+    if (d === '') return '';
+    if (d.kind === 'workrest') return `${d.kind}|${d.workSeconds ?? ''}|${d.restSeconds ?? ''}|${d.rounds ?? ''}`;
+    return `${d.kind}|${d.seconds ?? ''}|${d.kind === 'interval' ? d.rounds ?? '' : ''}`;
+  };
+  const [first = '', ...rest] = groupDrafts(day, group);
+  const key = keyOf(first);
+  if (!rest.every((d) => keyOf(d) === key)) return TIMING_VARIES;
+  return first === '' ? undefined : first;
+}
+
+/**
+ * A cap typed in minutes, as whole seconds (#2067). A value outside 1 to 60 minutes is kept
+ * unrounded, so Save refuses it instead of rounding 0.995 up into range.
+ */
+function capSeconds(minutes: number): number {
+  const seconds = minutes * 60;
+  const { MIN_CAP_SECONDS, MAX_CAP_SECONDS } = GROUP_TIMING_LIMITS;
+  return seconds < MIN_CAP_SECONDS || seconds > MAX_CAP_SECONDS ? seconds : Math.round(seconds);
+}
+
+/** A work/rest timing's three boxes (#2150): its label, bound and the end of its accessible name. */
+const WORK_REST_FIELDS = [
+  { field: 'workSeconds', label: 'Work', unit: 'seconds, ', max: GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS, aria: 'work seconds' },
+  { field: 'restSeconds', label: 'Rest', unit: 'seconds, ', max: GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS, aria: 'rest seconds' },
+  { field: 'rounds', label: 'Rounds', unit: '', max: GROUP_TIMING_LIMITS.MAX_ROUNDS, aria: 'rounds' },
+] as const;
+
+/** An interval (#2067) or work/rest (#2150) draft with one number set, or unset for a cleared box. */
+function withTimingNumber<
+  T extends Extract<GroupTimingDraft, { kind: 'interval' | 'workrest' }>,
+  K extends Exclude<keyof T, 'kind'>,
+>(timing: T, field: K, value: number | null): Omit<T, K> | (Omit<T, K> & Record<K, number>) {
+  const { [field]: _old, ...rest } = timing;
+  return value === null ? rest : { ...rest, [field]: value };
+}
+
+/**
+ * A new timing of `kind`, at the values the proposals' examples use: a 15-minute cap, 60 s x 10,
+ * and a Tabata's 20 s on, 10 s off, 8 rounds (#2150).
+ */
+function freshTiming(kind: GroupTimingDraft['kind']): GroupTimingDraft {
+  if (kind === 'cap') return { kind, seconds: 900 };
+  if (kind === 'workrest') return { kind, workSeconds: 20, restSeconds: 10, rounds: 8 };
+  return { kind, seconds: 60, rounds: 10 };
+}
+
+/**
+ * The editor's message for the first group timing that can't be saved (#2067), naming the day and
+ * group, then the problem. Every grouped row's draft is checked, so none reaches a save unchecked.
+ */
+function groupTimingError(days: readonly WorkoutDayModel[]): string | null {
+  for (const [dayIdx, day] of days.entries()) {
+    for (const inst of day.instances) {
+      for (const week of WEEKS) {
+        const { group, groupTiming } = inst.weeks[week];
+        const problem = group === undefined ? null : groupTimingDraftProblem(groupTiming);
+        if (problem !== null) return `Day ${dayIdx + 1}, group ${group}: ${problem}.`;
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -240,13 +358,20 @@ function withGroup(params: WeekParams, group: string): WeekParams {
  */
 function loneGroupError(days: readonly WorkoutDayModel[]): string | null {
   const rows = days.flatMap((day, dayIdx) =>
-    day.instances.flatMap((inst) => WEEKS.map((week) => ({ week, offset: dayIdx, group: inst.weeks[week].group }))),
+    day.instances.flatMap((inst) =>
+      WEEKS.map((week) => {
+        const { group, groupTiming } = inst.weeks[week];
+        return { week, offset: dayIdx, group, groupTiming };
+      }),
+    ),
   );
+  // A work/rest timing keeps a group of one (#2150), so the message says how to keep the letter.
   const [lone] = singletonGroups(rows);
   if (!lone) return null;
   return (
     `Week ${lone.week}, Day ${lone.offset + 1}: group ${lone.group} has only one lift. ` +
-    'A group needs two or more: two make a superset, three or more a circuit.'
+    'A group needs two or more: two make a superset, three or more a circuit. ' +
+    'One lift on its own can be timed work/rest.'
   );
 }
 
@@ -342,14 +467,16 @@ export default function ProgramEditor({
 
   // Live weekly set counts for the days as edited (#1018). Read straight from the days, not
   // through specsFromDays, which checks each last-set plan and throws on one still being typed.
-  // A complex row goes by its name, so "Not counted" lists it as the day does, not by its id.
+  // A complex's round is a set of each of its lifts (#1818, #2082). A complex that couldn't load,
+  // or was deleted, goes by its label, so "Not counted" lists it as the day does, not by its id.
   const volumeSpecs = useMemo(
     () =>
-      days.flatMap((day) =>
-        day.instances.flatMap((inst) =>
-          WEEKS.map((week) => ({ week, lift: liftLabel(inst.lift), sets: inst.weeks[week].sets })),
+      expandComplexSlots(
+        days.flatMap((day) =>
+          day.instances.flatMap((inst) => WEEKS.map((week) => ({ week, lift: inst.lift, sets: inst.weeks[week].sets }))),
         ),
-      ),
+        (id) => complexes?.find((c) => c.id === id)?.components.map((c) => c.lift),
+      ).map((slot) => ({ ...slot, lift: liftLabel(slot.lift) })),
     // liftLabel reads only `complexes`.
     [days, complexes],
   );
@@ -436,12 +563,35 @@ export default function ProgramEditor({
                   : {
                       ...inst,
                       weeks: {
-                        1: withGroup(inst.weeks[1], group),
-                        2: withGroup(inst.weeks[2], group),
-                        3: withGroup(inst.weeks[3], group),
+                        1: withGroup(inst.weeks[1], group, memberTiming(d, inst.id, 1, group)),
+                        2: withGroup(inst.weeks[2], group, memberTiming(d, inst.id, 2, group)),
+                        3: withGroup(inst.weeks[3], group, memberTiming(d, inst.id, 3, group)),
                       },
                     },
               ),
+            },
+      ),
+    );
+  }
+
+  // A group's timing on its day (#2067): the same draft on every week of every slot in the group;
+  // undefined is none.
+  function setGroupTiming(dayId: string, group: string, timing: GroupTimingDraft | undefined) {
+    const withTiming = (params: WeekParams): WeekParams => {
+      if (params.group !== group) return params;
+      const { groupTiming: _old, ...rest } = params;
+      return timing === undefined ? rest : { ...rest, groupTiming: timing };
+    };
+    setDays((prev) =>
+      prev.map((d) =>
+        d.id !== dayId
+          ? d
+          : {
+              ...d,
+              instances: d.instances.map((inst) => ({
+                ...inst,
+                weeks: { 1: withTiming(inst.weeks[1]), 2: withTiming(inst.weeks[2]), 3: withTiming(inst.weeks[3]) },
+              })),
             },
       ),
     );
@@ -522,6 +672,12 @@ export default function ProgramEditor({
     const lastSet = lastSetError(days, liftLabel);
     if (lastSet !== null) {
       setError(lastSet);
+      return null;
+    }
+    // And a group timing with a blank or out-of-bounds number, never sent as none (#2067).
+    const timing = groupTimingError(days);
+    if (timing !== null) {
+      setError(timing);
       return null;
     }
     const specs = specsFromDays(days);
@@ -910,6 +1066,117 @@ export default function ProgramEditor({
                 ))
               )}
 
+              {/* One Timing select per group of the day (#2067), written to every slot of the group.
+                  A group of one lift is offered only work/rest, the one timing it may have (#2150). */}
+              {/* Timing is set per group, so a day with lifts and no group says how to time one (#2150). */}
+              {day.instances.length > 0 && dayGroups(day).length === 0 && (
+                <p className={styles.infoText}>
+                  To time lifts, give them a group letter. One lift with its own letter can be timed work/rest,
+                  Tabata-style.
+                </p>
+              )}
+              {dayGroups(day).map(({ group, lone }) => {
+                const timing = groupTimingOf(day, group);
+                const prefix = `Day ${n} group ${group}`;
+                const offers = (kind: GroupTimingDraft['kind']) =>
+                  !lone || timesLoneLift({ kind }) || (timing !== TIMING_VARIES && timing?.kind === kind);
+                return (
+                  <div key={group} className={styles.groupTimingFields}>
+                    <label>
+                      Group {group} timing{' '}
+                      <select
+                        value={timing === TIMING_VARIES ? TIMING_VARIES : timing?.kind ?? ''}
+                        title="A time cap does the group's lifts in turn until the time runs out; an interval starts a round every so many seconds; work/rest times each lift's work then rest, round after round"
+                        aria-label={`${prefix} timing`}
+                        {...(lone && { 'aria-describedby': `${day.id}-${group}-lone` })}
+                        onChange={(e) =>
+                          setGroupTiming(
+                            day.id,
+                            group,
+                            e.target.value === '' ? undefined : freshTiming(e.target.value as GroupTimingDraft['kind']),
+                          )
+                        }
+                      >
+                        {/* Rows a spec file timed differently keep their timings until one is picked. */}
+                        {timing === TIMING_VARIES && (
+                          <option value={TIMING_VARIES} disabled>
+                            Varies
+                          </option>
+                        )}
+                        <option value="">None</option>
+                        {offers('cap') && <option value="cap">Time cap</option>}
+                        {offers('interval') && <option value="interval">Every interval</option>}
+                        {offers('workrest') && <option value="workrest">Work/rest</option>}
+                      </select>
+                    </label>
+                    {/* Says why a lone lift is offered only work/rest (#2150). */}
+                    {lone && (
+                      <p className={styles.infoText} id={`${day.id}-${group}-lone`}>
+                        One lift on its own can only be timed work/rest. A time cap or an interval needs a second lift in group {group}.
+                      </p>
+                    )}
+                    {timing !== TIMING_VARIES && timing?.kind === 'workrest' && (
+                      <>
+                        {WORK_REST_FIELDS.map(({ field, label, unit, max, aria }) => (
+                          <label key={field}>
+                            {label} ({unit}1–{max}){' '}
+                            <OptionalNumberField
+                              className={styles.specInput}
+                              min={1}
+                              max={max}
+                              value={timing[field]}
+                              aria-label={`${prefix} ${aria}`}
+                              onCommit={(v) => setGroupTiming(day.id, group, withTimingNumber(timing, field, v))}
+                            />
+                          </label>
+                        ))}
+                      </>
+                    )}
+                    {timing !== TIMING_VARIES && timing?.kind === 'cap' && (
+                      <label>
+                        Minutes ({GROUP_TIMING_LIMITS.MIN_CAP_SECONDS / 60}–{GROUP_TIMING_LIMITS.MAX_CAP_SECONDS / 60}){' '}
+                        <OptionalNumberField
+                          className={styles.specInput}
+                          min={GROUP_TIMING_LIMITS.MIN_CAP_SECONDS / 60}
+                          max={GROUP_TIMING_LIMITS.MAX_CAP_SECONDS / 60}
+                          value={timing.seconds === undefined ? undefined : Math.round((timing.seconds / 60) * 100) / 100}
+                          aria-label={`${prefix} cap minutes`}
+                          onCommit={(v) =>
+                            setGroupTiming(day.id, group, { kind: 'cap', ...(v !== null && { seconds: capSeconds(v) }) })
+                          }
+                        />
+                      </label>
+                    )}
+                    {timing !== TIMING_VARIES && timing?.kind === 'interval' && (
+                      <>
+                        <label>
+                          Every (seconds, 1–{GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS}){' '}
+                          <OptionalNumberField
+                            className={styles.specInput}
+                            min={1}
+                            max={GROUP_TIMING_LIMITS.MAX_INTERVAL_SECONDS}
+                            value={timing.seconds}
+                            aria-label={`${prefix} interval seconds`}
+                            onCommit={(v) => setGroupTiming(day.id, group, withTimingNumber(timing, 'seconds', v))}
+                          />
+                        </label>
+                        <label>
+                          Rounds (1–{GROUP_TIMING_LIMITS.MAX_ROUNDS}){' '}
+                          <OptionalNumberField
+                            className={styles.specInput}
+                            min={1}
+                            max={GROUP_TIMING_LIMITS.MAX_ROUNDS}
+                            value={timing.rounds}
+                            aria-label={`${prefix} rounds`}
+                            onCommit={(v) => setGroupTiming(day.id, group, withTimingNumber(timing, 'rounds', v))}
+                          />
+                        </label>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+
               <div className={styles.addExerciseRow}>
                 <select
                   className={styles.formSelect}
@@ -935,14 +1202,15 @@ export default function ProgramEditor({
           );
         })}
 
-        {/* A new tab, so the program being edited isn't lost (#1506). */}
-        {complexes !== null && complexes.length === 0 && (
+        {/* A new tab, so the program being edited isn't lost (#1506). Shown whatever the lifter
+            has, since the built-in complexes mean the list is never empty (#2089). */}
+        {complexes !== null && (
           <p className={styles.complexesNote}>
-            No complexes yet. Make one in{' '}
+            {complexes.length === 0 ? 'No complexes yet. Make one in' : 'See or build complexes in'}{' '}
             <Link href="/settings/groups" target="_blank" rel="noopener">
-              Settings → Groups
+              Settings → Complexes &amp; Groups
             </Link>{' '}
-            (opens a new tab) to plan it here.
+            (opens a new tab) to plan {complexes.length === 0 ? 'it' : 'them'} here.
           </p>
         )}
 
@@ -955,11 +1223,12 @@ export default function ProgramEditor({
           + Add Day
         </button>
 
-        <h3 className={styles.sectionLabel}>Sets per week</h3>
+        <h2 className={styles.sectionLabel}>Sets per week</h2>
         <ProgramVolume specs={volumeSpecs} inputs={volumeInputs} />
       </div>
 
-      {error && <p className={styles.errorNote}>{error}</p>}
+      {/* An alert, so a refused save is announced: its message is below the long week tables. */}
+      {error && <p className={styles.errorNote} role="alert">{error}</p>}
 
       <div className={styles.programActions}>
         <button type="button" className={styles.btnSecondary} onClick={onCancel} disabled={isPending}>

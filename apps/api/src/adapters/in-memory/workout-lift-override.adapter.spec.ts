@@ -125,6 +125,20 @@ describe('InMemoryWorkoutLiftOverrideRepository', () => {
     ]);
   });
 
+  it('drops only the rows named, matched by lift, action and occurrence (#1788)', async () => {
+    const repo = new InMemoryWorkoutLiftOverrideRepository();
+    await repo.upsertOverride(...W, { lift: 'Dips', action: 'add' });
+    await repo.upsertOverride(...W, { lift: 'Dips', action: 'add', occurrence: 1 });
+    await repo.upsertOverride(...W, { lift: 'Dips', action: 'replace', replacedBy: 'Chin-up', replacedByOccurrence: 0 });
+
+    await repo.dropOverrides(...W, [
+      { lift: 'Dips', action: 'add' },
+      { lift: 'Dips', action: 'replace', replacedBy: 'Chin-up' },
+    ]);
+
+    expect(await repo.getOverrides(...W)).toEqual([{ lift: 'Dips', action: 'add', occurrence: 1 }]);
+  });
+
   it('deletes every override of one occurrence of a lift, of either kind, leaving its other occurrences (#1778)', async () => {
     const repo = new InMemoryWorkoutLiftOverrideRepository();
     await repo.upsertOverride(...W, { lift: 'Chin-up', action: 'add' });

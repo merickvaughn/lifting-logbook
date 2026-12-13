@@ -1,4 +1,5 @@
-import { ImportError, IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types';
+import type { ImportError } from '@lifting-logbook/types';
+import { IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types/values';
 import { MAX_LIFT_OCCURRENCE } from '../../services/maxes/complexMax';
 import { DayGroupImportRow } from '../parser/parseDayGroups';
 

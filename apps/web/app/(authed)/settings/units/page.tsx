@@ -2,6 +2,8 @@ import { fetchUserSettings } from '@/lib/api';
 import type { UserSettingsResponse } from '@lifting-logbook/types';
 import UnitForm from './UnitForm';
 import styles from '../settings.module.css';
+import type { Metadata } from 'next';
+import { sectionTitle } from '../sections';
 
 const DEFAULT_SETTINGS: UserSettingsResponse = {
   activeProgram: null,
@@ -10,7 +12,10 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
   unit: null,
   lengthUnit: 'in',
   defaultProgression: null,
+  bodyFatFormula: null,
 };
+
+export const metadata: Metadata = { title: sectionTitle('/settings/units') };
 
 export default async function UnitsPage() {
   // Fall back to empty settings when the API is unreachable — matches

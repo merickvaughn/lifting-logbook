@@ -1,3 +1,4 @@
+export * from './groupTiming';
 export * from './lastSetPlan';
 export * from './programGroups';
 export * from './savedGroups';

@@ -1,6 +1,8 @@
 import { fetchBarbellComplexes, fetchCustomLifts, fetchSavedGroups } from '@/lib/api';
 import ComplexesEditor from './ComplexesEditor';
 import SavedGroupsEditor from './SavedGroupsEditor';
+import type { Metadata } from 'next';
+import { sectionTitle } from '../sections';
 
 /** A list that couldn't be read, or `null` in its place so its section says so. */
 function orNull<T>(list: Promise<T>, what: string): Promise<T | null> {
@@ -25,6 +27,8 @@ function NotLoaded({ heading, what }: { heading: string; what: string }) {
  * Settings → Groups (#1742): the lifter's complexes and their saved supersets and circuits. Each
  * list is read on its own, so one that fails shows a message in its section while the other works.
  */
+export const metadata: Metadata = { title: sectionTitle('/settings/groups') };
+
 export default async function GroupsPage() {
   const [complexes, savedGroups, customLifts] = await Promise.all([
     orNull(fetchBarbellComplexes(), 'complexes'),

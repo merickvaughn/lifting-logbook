@@ -2,7 +2,7 @@ import 'server-only';
 
 import { builtInLiftFor, complexIdOf, convertWeight, isBodyweightLift, lookupLift } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types';
+import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types/values';
 import type { BarbellComplexResponse, FocusDayPlanResponse, WeightUnit, WorkoutResponse } from '@lifting-logbook/types';
 import {
   fetchBarbellComplexes,
@@ -279,7 +279,7 @@ export async function loadWorkoutPlan(
     loadProgressionPlans(workout, liftSpecsForWorkout(workout, specs), maxes, caller, boundedCustomLifts),
     loadComplexes(workout.lifts, caller),
   ]);
-  const planned = buildLiftDetails(workout, specs, maxes, progressions, complexes);
+  const planned = buildLiftDetails(workout, specs, maxes, progressions, complexes, unit);
 
   // A bodyweight lift's max is total load, so both pages show its sets as added weight, as the
   // logger does (#1326). Only a reserved name always means the built-in; any other name can be

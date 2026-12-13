@@ -40,7 +40,32 @@ type MultipartPart =
  * endpoint (#477). Surfaces the same caps: missing file → 400, oversize file →
  * 413 (whether `@fastify/multipart` throws `FST_REQ_FILE_TOO_LARGE` or truncates).
  */
-export async function readUploadedCsv(req: FastifyRequest): Promise<string> {
+export function readUploadedCsv(req: FastifyRequest): Promise<string> {
+  return oncePerRequest(uploadedCsvReads, req, readUploadedCsvOnce);
+}
+
+/**
+ * A request's body can be read only once, and `@ReadBeforeRlsTransaction` reads it before the
+ * handler does (#925), so each reader keeps its promise per request and the handler's own call
+ * gets the same result, or the same error.
+ */
+function oncePerRequest<T>(
+  reads: WeakMap<FastifyRequest, Promise<T>>,
+  req: FastifyRequest,
+  read: (req: FastifyRequest) => Promise<T>,
+): Promise<T> {
+  let pending = reads.get(req);
+  if (pending === undefined) {
+    pending = read(req);
+    reads.set(req, pending);
+  }
+  return pending;
+}
+
+const uploadedCsvReads = new WeakMap<FastifyRequest, Promise<string>>();
+const importFormReads = new WeakMap<FastifyRequest, Promise<{ csvText: string; fields: Map<string, string> }>>();
+
+async function readUploadedCsvOnce(req: FastifyRequest): Promise<string> {
   // req.file() is provided by @fastify/multipart registered in configureApp.
   const file = await (req as FastifyRequest & {
     file(): Promise<UploadedFile | null>;
@@ -60,7 +85,11 @@ export async function readUploadedCsv(req: FastifyRequest): Promise<string> {
  * That check waits until the loop ends so the file is still consumed when the field
  * arrives first.
  */
-export async function readImportForm(
+export function readImportForm(req: FastifyRequest): Promise<{ csvText: string; fields: Map<string, string> }> {
+  return oncePerRequest(importFormReads, req, readImportFormOnce);
+}
+
+async function readImportFormOnce(
   req: FastifyRequest,
 ): Promise<{ csvText: string; fields: Map<string, string> }> {
   const parts = (req as FastifyRequest & {

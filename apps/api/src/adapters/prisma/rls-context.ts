@@ -1,4 +1,5 @@
-import { SetMetadata } from '@nestjs/common';
+import { applyDecorators, SetMetadata } from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
 import { Prisma } from '@prisma/client';
 import { Tracer } from '@opentelemetry/api';
 
@@ -25,7 +26,31 @@ export const RLS_TX_TIMEOUT_KEY = 'rls.txTimeoutMs';
  * request holds one DB connection for the whole transaction, so a long timeout pins a connection
  * for that duration. The motivating case is `macrocycle-plan`, which calls an LLM between DB reads.
  */
-export const RlsTxTimeout = (ms: number) => SetMetadata(RLS_TX_TIMEOUT_KEY, ms);
+export const RlsTxTimeout = (ms: number, maxWaitMs?: number) =>
+  maxWaitMs === undefined
+    ? SetMetadata(RLS_TX_TIMEOUT_KEY, ms)
+    : applyDecorators(SetMetadata(RLS_TX_TIMEOUT_KEY, ms), SetMetadata(RLS_TX_MAX_WAIT_KEY, maxWaitMs));
+
+/**
+ * Reflector metadata key for a per-handler wait to acquire the transaction's connection (#924).
+ * Unset, Prisma's interactive-transaction default (2 s) applies. A route whose budget was widened
+ * for a large batch passes it as {@link RlsTxTimeout}'s second argument, so a busy pool doesn't
+ * fail the request with P2028 before its work starts.
+ */
+export const RLS_TX_MAX_WAIT_KEY = 'rls.txMaxWaitMs';
+
+/** Reflector metadata key for a handler's request reader, run before its transaction opens. */
+export const RLS_READ_BEFORE_TX_KEY = 'rls.readBeforeTx';
+
+/**
+ * Run `read` on the request before the per-request RLS transaction opens (#925). An upload is
+ * read from the client at the client's pace, so reading it inside the transaction would pin a
+ * pooled connection for as long as a slow or stalled client takes. `read` must cache its result
+ * per request, so the handler's own call returns the body already read. Every route that reads a
+ * multipart upload and runs in the request transaction carries this.
+ */
+export const ReadBeforeRlsTransaction = (read: (req: FastifyRequest) => Promise<unknown>) =>
+  SetMetadata(RLS_READ_BEFORE_TX_KEY, read);
 
 /** Reflector metadata key marking a handler that opts out of the per-request RLS transaction. */
 export const RLS_SKIP_TX = 'rls.skipTx';

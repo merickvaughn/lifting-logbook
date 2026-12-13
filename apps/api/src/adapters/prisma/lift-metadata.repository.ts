@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { isLiftProgressionType } from '@lifting-logbook/types';
+import { isLiftProgressionType } from '@lifting-logbook/types/values';
 import { ILiftMetadataRepository, LiftMetadata, LiftMetadataPatch } from '../../ports/ILiftMetadataRepository';
 
 type LiftMetadataRow = {

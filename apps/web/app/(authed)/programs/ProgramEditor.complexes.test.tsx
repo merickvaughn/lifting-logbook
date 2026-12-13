@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BarbellComplexResponse, CustomProgramResponse } from '@lifting-logbook/types';
 import ProgramEditor from './ProgramEditor';
@@ -61,7 +61,7 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
     expect(screen.queryByRole('group', { name: 'Complexes' })).not.toBeInTheDocument();
   });
 
-  it('links to Settings → Groups in a new tab when the lifter has none (#1506, #1742)', () => {
+  it('links to Settings → Complexes & Groups in a new tab when the lifter has none (#1506, #1742, #2089)', () => {
     render(
       <ProgramEditor
         mode="new"
@@ -72,13 +72,14 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
         onCancel={() => {}}
       />,
     );
-    const link = screen.getByRole('link', { name: 'Settings → Groups' });
+    const link = screen.getByRole('link', { name: 'Settings → Complexes & Groups' });
     expect(link).toHaveAttribute('href', '/settings/groups');
     expect(link).toHaveAttribute('target', '_blank');
+    expect(screen.getByText(/No complexes yet\. Make one in/)).toBeInTheDocument();
   });
 
-  it('leaves the link out once a complex exists, or when the complexes couldn’t be read', () => {
-    const { rerender } = render(
+  it('keeps the link once complexes exist, which built-ins make always (#2089)', () => {
+    render(
       <ProgramEditor
         mode="new"
         activeProgram={null}
@@ -88,8 +89,14 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
         onCancel={() => {}}
       />,
     );
-    expect(screen.queryByRole('link', { name: 'Settings → Groups' })).not.toBeInTheDocument();
-    rerender(
+    const link = screen.getByRole('link', { name: 'Settings → Complexes & Groups' });
+    expect(link).toHaveAttribute('href', '/settings/groups');
+    expect(screen.getByText(/See or build complexes in/)).toBeInTheDocument();
+    expect(screen.queryByText(/No complexes yet/)).not.toBeInTheDocument();
+  });
+
+  it('leaves the link out when the complexes couldn’t be read', () => {
+    render(
       <ProgramEditor
         mode="new"
         activeProgram={null}
@@ -99,7 +106,7 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
         onCancel={() => {}}
       />,
     );
-    expect(screen.queryByRole('link', { name: 'Settings → Groups' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Settings → Complexes & Groups' })).not.toBeInTheDocument();
   });
 
   it('names a row whose complex was deleted as such, rather than by its id', () => {
@@ -139,6 +146,48 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
     );
     expect(screen.getByText('Deleted complex', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.queryByText('complex:gone')).not.toBeInTheDocument();
+  });
+
+  it("counts a round of the lifter's own complex as a set of each of its lifts in the weekly sets (#2082)", () => {
+    const existing: CustomProgramResponse = {
+      id: 'p1',
+      name: 'Bears',
+      description: null,
+      baseTemplate: null,
+      lengthWeeks: null,
+      createdAt: '2026-11-27T00:00:00.000Z',
+      specs: [
+        {
+          week: 1,
+          offset: 0,
+          lift: 'complex:c-bear',
+          increment: 5,
+          order: 1,
+          sets: 3,
+          reps: 5,
+          amrap: false,
+          warmUpPct: '',
+          wtDecrementPct: 0,
+          activation: 'none',
+        },
+      ],
+    };
+    render(
+      <ProgramEditor
+        mode="edit"
+        existing={existing}
+        activeProgram={null}
+        defaultWeightIncrement={5}
+        complexes={[BEAR]}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const table = screen.getByRole('table', { name: 'Weekly working sets by muscle group' });
+    expect(table).not.toHaveTextContent('complex:');
+    expect(screen.queryByText('Not counted')).not.toBeInTheDocument();
+    // Quads: 3 sets of Front Squat (primary) and half credit for 3 of Deadlift (secondary).
+    expect(within(table).getByRole('rowheader', { name: 'Quads' }).closest('tr')).toHaveTextContent('4.5');
   });
 
   it('says a row’s complex couldn’t load, not that it was deleted, when the complexes couldn’t be read', () => {

@@ -148,3 +148,9 @@ export function primaryActionLabel(
  * suggests returning to the first phase rather than stopping.
  */
 export const END_SESSION_LABEL = 'End timer';
+
+/**
+ * Restarting the current set, rest or prep from its full length (#2187). "Countdown"
+ * keeps it apart from ending the session and from restarting the whole workout.
+ */
+export const RESET_PHASE_LABEL = 'Reset countdown';

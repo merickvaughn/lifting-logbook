@@ -129,6 +129,10 @@ export interface LiftModification {
   name: string;
   description: string;
   maxMode: LiftModificationMaxMode;
+  /** True when a set that has it on records an amount, such as a vest's pounds or a chain's weight (#2156). */
+  takesAmount: boolean;
+  /** The amount the logger offers when no earlier set had one; null for none. Only with `takesAmount`. */
+  defaultAmount: number | null;
   /** Set when a delete finds a logged set still naming it. */
   archivedAt: Date | null;
   createdAt: Date;
@@ -172,6 +176,37 @@ export interface ComplexInterval {
   restSeconds: number;
   rounds: number;
 }
+
+/**
+ * How a program group is timed (#2064, docs/proposals/2026-12-10-timed-groups.md):
+ *
+ * - `cap`: the members are done in turn, round after round, until `seconds` run out. There is no
+ *   set count; each member logs as many sets as fit.
+ * - `interval`: a round starts every `seconds`, for `rounds` rounds. Each member does its planned
+ *   reps in each round, and the rest of the interval is rest.
+ *
+ * - `workrest` (#2150): `rounds` rounds of `workSeconds` of work then `restSeconds` of rest, for
+ *   each member in turn, Tabata-style. The one kind a group of one lift may have.
+ *
+ * A spec file writes it as `cap 15m`, `cap 90s`, `every 60s x10` or `20s on 10s off x8` (core
+ * `formatGroupTiming`).
+ */
+export type GroupTiming =
+  | { kind: 'cap'; seconds: number }
+  | { kind: 'interval'; seconds: number; rounds: number }
+  | { kind: 'workrest'; workSeconds: number; restSeconds: number; rounds: number };
+
+/**
+ * The bounds a group timing is held to (#2064). A cap runs from 1 to 60 minutes; an interval and
+ * its rounds reuse the complex limits (`COMPLEX_LIMITS.MAX_INTERVAL_SECONDS`, `MAX_ROUNDS`), and so
+ * do a work/rest timing's work, its rest and its rounds (#2150), as a timed complex's do.
+ */
+export const GROUP_TIMING_LIMITS = {
+  MIN_CAP_SECONDS: 60,
+  MAX_CAP_SECONDS: 3600,
+  MAX_INTERVAL_SECONDS: COMPLEX_LIMITS.MAX_INTERVAL_SECONDS,
+  MAX_ROUNDS: COMPLEX_LIMITS.MAX_ROUNDS,
+} as const;
 
 /**
  * A barbell complex (#1495): several lifts done back to back with one bar and one weight. A
@@ -264,7 +299,10 @@ export interface LiftAlias {
  */
 export type LiftName = string & {};
 
-/** Canonical set of known lifts, used for validation and autocomplete. */
+/**
+ * The 12 preset names the built-in programs started with. Lift pickers offer them first, but
+ * what a picker offers is core's `PICKER_LIFT_NAMES`, which adds every other catalog lift (#2117).
+ */
 export const LIFT_NAMES = [
   // 5/3/1 big four
   'Squat',
@@ -385,6 +423,12 @@ export interface LiftRecord {
    */
   modifications?: string[];
   /**
+   * The amount each of those modifications carried on this set, by modification id, such as 20 for
+   * a 20 lb vest. Only ids in `modifications` whose modification takes an amount. It sits beside
+   * `weight` and never enters it, or any max, estimate, PR or volume (ADR-041 amendment, #2156).
+   */
+  modificationAmounts?: Record<string, number>;
+  /**
    * The barbell complex this set was done in, by name; absent for an ordinary set (#1494). A
    * complex set never moves or estimates a training max (`movesLiftMax`).
    */
@@ -415,6 +459,11 @@ export interface LiftRecord {
    * estimate. Absent means false.
    */
   holdsMax?: boolean;
+  /**
+   * The set was logged after its group's time cap ran out (#2066): kept, but outside the zone, so
+   * the density progression doesn't count its reps. Absent means false.
+   */
+  overTime?: boolean;
   /**
    * The weight the plan had for the set when it was logged, in the terms {@link weight} is in: the
    * added load for a bodyweight lift (#1609). Finish workout's max reset compares the set with it

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
+  RESET_PHASE_LABEL,
   groupPlaceLabel,
   isRoundRest,
   phaseSubject,
@@ -14,6 +15,7 @@ import {
   workoutProgressLabel,
   signedTime,
 } from '@lifting-logbook/core';
+import LiveStatus from '@/components/LiveStatus';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
 import TimerDial from './TimerDial';
@@ -78,6 +80,20 @@ export default function WorkoutTimerDock({
     if (!running) setExpanded(false);
   }, [running]);
 
+  // Ending from the bar removes the bar, and focus with it; it goes to the start button, which
+  // is on the page either way, as when ending from the sheet (#2013).
+  const endedFromBar = useRef(false);
+  useEffect(() => {
+    if (running || !endedFromBar.current) return;
+    endedFromBar.current = false;
+    document.querySelector<HTMLElement>('[data-timer-start]')?.focus();
+  }, [running]);
+
+  function endFromBar() {
+    endedFromBar.current = true;
+    timer.end();
+  }
+
   useFocusTrap(sheetRef, {
     active: expanded,
     onEscape: close,
@@ -92,9 +108,9 @@ export default function WorkoutTimerDock({
   // Rendered before a session starts, so the region is in the page when the first phase is
   // announced; a live region added along with its text is often not read (#1838).
   const live = (
-    <p aria-live="polite" className={styles.srOnly}>
+    <LiveStatus className={styles.srOnly}>
       {running || timer.finished ? timer.announcement : ''}
-    </p>
+    </LiveStatus>
   );
 
   if (!running || !phase) return live;
@@ -144,6 +160,15 @@ export default function WorkoutTimerDock({
           </button>
 
           <div className={styles.dockBtns}>
+            {/* Ending lives on the bar too, so stopping for the day doesn't mean finding the
+                expand button first (#2013). First, away from the primary action: it asks nothing. */}
+            <button
+              type="button"
+              className={`${styles.dockBtn} ${styles.dockBtnEnd} focus-ring`}
+              onClick={endFromBar}
+            >
+              {END_SESSION_LABEL}
+            </button>
             <button
               type="button"
               className={`${styles.dockBtn} focus-ring`}
@@ -244,6 +269,13 @@ export default function WorkoutTimerDock({
                 onClick={timer.previous}
               >
                 Previous
+              </button>
+              <button
+                type="button"
+                className={`${styles.microBtn} focus-ring`}
+                onClick={timer.reset}
+              >
+                {RESET_PHASE_LABEL}
               </button>
               <button type="button" className={`${styles.microBtn} focus-ring`} onClick={timer.end}>
                 {END_SESSION_LABEL}

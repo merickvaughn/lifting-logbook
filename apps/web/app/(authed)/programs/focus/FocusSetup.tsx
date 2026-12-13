@@ -4,19 +4,21 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { daysLeft, defaultFocusPool, rangeLabel } from '@lifting-logbook/core';
+import type {
+  CreateFocusBlockRequest,
+  FocusArea,
+  FocusBlock,
+  FocusBudget,
+  FocusDayPlanResponse,
+  StoredFocusBlock,
+  UpdateFocusBlockRequest,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   FOCUS_AREAS,
   FOCUS_BLOCK_STALE_CODE,
   FOCUS_LIMITS,
-  type CreateFocusBlockRequest,
-  type FocusArea,
-  type FocusBlock,
-  type FocusBudget,
-  type FocusDayPlanResponse,
-  type StoredFocusBlock,
-  type UpdateFocusBlockRequest,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { Field } from '@/components/form/Field';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';

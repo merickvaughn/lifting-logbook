@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   activeTimerPhase,
+  formatDuration,
   applyClassifications,
   buildTimerQueue,
   defaultTimerSettings,
@@ -15,6 +16,7 @@ import {
   reduceTimerRun,
   setProgress,
   startedNewPhase,
+  TIMER_STORAGE_KEY,
   timerTickCue,
 } from '@lifting-logbook/core';
 import type {
@@ -26,7 +28,7 @@ import type {
   TimerWakeLock,
   TimerWorkoutKey,
 } from '@lifting-logbook/core';
-import { timerStorage } from './timerSettings';
+import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerSettings';
 import { webTimerAlerts } from './webTimerAlerts';
 
 /**
@@ -82,6 +84,8 @@ export interface WorkoutTimerControls {
   togglePause: () => void;
   /** Adds or removes seconds from the current rest phase. */
   nudge: (seconds: number) => void;
+  /** Restarts the current phase at its full length; a paused run stays paused (#2187). */
+  reset: () => void;
   /** Ends the session and clears the persisted run. */
   end: () => void;
 }
@@ -103,6 +107,12 @@ export interface UseWorkoutTimerResult extends WorkoutTimerView, WorkoutTimerCon
 
 /** What both surfaces say once the last timed set is behind the lifter (#1921). */
 export const WORKOUT_FINISHED_LABEL = 'Every timed set is done';
+
+/** What both surfaces say when the current countdown is reset (#2187), before the phase. */
+export const RESET_ANNOUNCEMENT = 'Countdown reset';
+
+/** Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). */
+export const TIMER_LOGS_NOTHING_HINT = "The timer logs nothing: record your sets with Start Logging";
 
 /**
  * Drives a timed workout session.
@@ -138,6 +148,9 @@ export function useWorkoutTimer(
   // Set once the lifter changes settings, so a load that resolves afterwards
   // doesn't put the old ones back.
   const settingsTouchedRef = useRef(false);
+  // Set once the server's settings are applied (#962), so a local read that resolves later
+  // doesn't put the older local copy back.
+  const serverSettingsRef = useRef(false);
   // Counts commits, so the async read below can tell whether the lifter started,
   // moved or ended the run while it was in flight. Comparing the run itself can't:
   // a run started and then ended reads `null` again, the same as before the read.
@@ -181,7 +194,7 @@ export function useWorkoutTimer(
     void Promise.all([timerStorage.loadSettings(), timerStorage.loadRun(workout)]).then(
       ([loaded, stored]) => {
         if (cancelled) return;
-        if (!settingsTouchedRef.current) setSettings(loaded);
+        if (!settingsTouchedRef.current && !serverSettingsRef.current) setSettings(loaded);
         if (runCommitsRef.current === commits) {
           runRef.current = stored;
           setRun(stored);
@@ -193,6 +206,42 @@ export function useWorkoutTimer(
       cancelled = true;
     };
   }, [workout, commitRun]);
+
+  // The settings saved on another device (#962), fetched once per mount after the local read.
+  // The local copy stands when the server has none or can't be reached, and a change the lifter
+  // made meanwhile wins over both.
+  useEffect(() => {
+    let cancelled = false;
+    void syncTimerSettings().then((synced) => {
+      if (cancelled || !synced || settingsTouchedRef.current) return;
+      serverSettingsRef.current = true;
+      setSettings(synced);
+      void timerStorage.saveSettings(synced);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Another tab's write to the stored blob (#962): adopt its settings, and its run for this
+  // workout, so this tab's stale copy can't overwrite them on its next save. The blob holds one
+  // run, so a run the other tab ended or replaced ends here too. The `storage` event fires only
+  // in other tabs, never for this tab's own writes.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== TIMER_STORAGE_KEY && event.key !== null) return;
+      void Promise.all([timerStorage.loadSettings(), timerStorage.loadRun(workout)]).then(
+        ([loaded, stored]) => {
+          setSettings(loaded);
+          runCommitsRef.current += 1;
+          runRef.current = stored;
+          setRun(stored);
+        },
+      );
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [workout]);
 
   // A live run pins its lifts' classification (see `TimerRunState.classifications`
   // in @lifting-logbook/core) so that once a run exists, every queue rebuild — on
@@ -254,7 +303,7 @@ export function useWorkoutTimer(
   const updateSettings = useCallback((next: TimerSettings) => {
     settingsTouchedRef.current = true;
     setSettings(next);
-    void timerStorage.saveSettings(next);
+    void saveTimerSettings(next);
   }, []);
 
   // ---------------------------------------------------------------------------
@@ -382,6 +431,20 @@ export function useWorkoutTimer(
     [dispatch],
   );
 
+  // The phase stays the same, so the phase announcement doesn't fire; say the reset instead,
+  // since the countdown itself is a silent role="timer" (#2187).
+  const reset = useCallback(() => {
+    const active = activeTimerPhase(queue, runRef.current);
+    if (!active) return;
+    const paused = runRef.current?.pausedAt != null;
+    dispatch({ type: 'reset' });
+    // The restored time and whether it waits, since a nudge is dropped and a pause is kept.
+    setAnnouncement(
+      `${RESET_ANNOUNCEMENT} to ${formatDuration(active.phase.dur)}${paused ? ', paused' : ''}: ` +
+        `${active.phase.label}, ${phaseSubject(active.phase)}`,
+    );
+  }, [queue, dispatch]);
+
   const end = useCallback(() => {
     dispatch({ type: 'end' });
     setAnnouncement('');
@@ -489,6 +552,7 @@ export function useWorkoutTimer(
     previous,
     togglePause,
     nudge,
+    reset,
     end,
   };
 }

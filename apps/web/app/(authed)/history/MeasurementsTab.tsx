@@ -1,11 +1,20 @@
 'use client';
 
-import { memo, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import type { MeasurementKindDef } from '@lifting-logbook/core';
-import { LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types';
-import type { BodyMeasurementResponse, BodyMeasurementSide, BodyMeasurementValue, LengthUnit } from '@lifting-logbook/types';
+import { memo, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { BODY_FAT_KIND, BODY_FAT_SOURCE_KINDS, isCalculatedBodyFatMethod, type MeasurementKindDef } from '@lifting-logbook/core';
+import { BODY_FAT_FORMULAS, BODY_FAT_METHODS, LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types/values';
+import type {
+  BodyFatFormula,
+  BodyFatMethod,
+  BodyMeasurementResponse,
+  BodyMeasurementSide,
+  BodyMeasurementValue,
+  LengthUnit,
+} from '@lifting-logbook/types';
 import {
   aroundToFlat,
+  BODY_FAT_METHOD_LABELS,
+  bodyFatMethodOf,
   convertMeasurement,
   displayUnitFor,
   flatToAround,
@@ -13,13 +22,15 @@ import {
   measurementSeries,
   MEASUREMENT_GROUP_LABELS,
   RECORDABLE_MEASUREMENT_KINDS,
+  recordedBodyFatMethods,
+  type MeasurementSeries,
 } from '@lifting-logbook/view-models/measurements';
 import buttons from '@/components/button.module.css';
 import InfoTip from '@/components/InfoTip';
-import { recordMeasurements } from '@/lib/client-api';
+import { deleteMeasurement, fetchBodyFatHistory, recordMeasurements } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
-import { saveLengthUnit } from '../settings/units/actions';
+import { saveBodyFatFormula, saveLengthUnit } from '../settings/units/actions';
 import { bodyWeightError } from './bodyWeightError';
 import styles from './history.module.css';
 
@@ -32,6 +43,40 @@ const SIDE_LINE: Record<BodyMeasurementSide, { className: string; legend: string
 };
 const GROUPS = Object.entries(MEASUREMENT_GROUP_LABELS) as [MeasurementKindDef['group'], string][];
 
+/** A latest row's name, its side in brackets: "Upper arm (left)"; a body-fat row's method after a colon. */
+function rowName(row: { kind: { label: string }; side: BodyMeasurementSide; method?: BodyFatMethod }): string {
+  const name = [row.kind.label, row.side === 'none' ? '' : `(${SIDE_LABEL[row.side].toLowerCase()})`].filter(Boolean).join(' ');
+  return row.method ? `${name}: ${BODY_FAT_METHOD_LABELS[row.method]}` : name;
+}
+
+/** The recordable methods the form offers, then the two the app calculates (#2072). */
+const FORM_BODY_FAT_METHODS = BODY_FAT_METHODS.filter((m) => m !== 'not_recorded' && !isCalculatedBodyFatMethod(m));
+const CALCULATED_METHODS = BODY_FAT_METHODS.filter(isCalculatedBodyFatMethod);
+/** What a calculated method is worked out from, by formula setting (null while unknown). */
+function calculatedFrom(method: BodyFatMethod, formula: BodyFatFormula | null): string {
+  if (method === 'us_navy') {
+    if (formula === 'male') return 'your height, neck and natural waist';
+    if (formula === 'female') return 'your height, neck, natural waist and hips';
+    return 'your height, neck and natural waist, and your hips too with the female formula';
+  }
+  if (method === 'relative_fat_mass') return 'your height and natural waist';
+  return 'your tape measurements';
+}
+const FORMULA_LABEL: Record<BodyFatFormula, string> = { male: 'Male', female: 'Female' };
+/** The values a calculated body-fat reading is worked out from, as one string that changes when they do. */
+function bodyFatSourcesKey(measurements: readonly BodyMeasurementResponse[]): string {
+  return measurements
+    .filter((e) => BODY_FAT_SOURCE_KINDS.includes(e.kind))
+    .map((e) => `${e.date}|${e.kind}|${e.side}|${e.method ?? ''}|${e.value}|${e.unit}`)
+    .join(',');
+}
+/**
+ * The body-fat formula setting as the page knows it (#2072): a formula, null when the lifter has
+ * set none, or not known yet ('unread') or at all ('failed'). Only null asks for it, so a slow or
+ * failed read never offers to overwrite a saved setting.
+ */
+type FormulaState = BodyFatFormula | null | 'unread' | 'failed';
+
 /**
  * History > Measurements (#1866): the weigh-ins section (`weight`), then the other body
  * measurements: a dated form to record them, each kind's latest value with its date, and a chart of
@@ -42,6 +87,7 @@ export default function MeasurementsTab({
   weight,
   measurements,
   onRecorded,
+  onDeleted,
   lengthUnit,
   onLengthUnitChange,
   loadFailed,
@@ -49,6 +95,8 @@ export default function MeasurementsTab({
   weight: ReactNode;
   measurements: BodyMeasurementResponse[];
   onRecorded: (date: string, values: BodyMeasurementValue[]) => void;
+  /** Called once the API has deleted a value (#1999). */
+  onDeleted: (deleted: BodyMeasurementResponse) => void;
   lengthUnit: LengthUnit;
   onLengthUnitChange: (unit: LengthUnit) => void;
   loadFailed: boolean;
@@ -58,6 +106,84 @@ export default function MeasurementsTab({
   const [savingUnit, setSavingUnit] = useState(false);
   const latest = useMemo(() => latestMeasurements(measurements), [measurements]);
   const chartKinds = useMemo(() => latest.map((r) => r.kind), [latest]);
+  // Deleting a latest value (#1999): the row asks to confirm first, as a weigh-in does.
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const actionButtons = useRef(new Map<string, HTMLButtonElement>());
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [deleted, setDeleted] = useState<string | null>(null);
+  // The formula setting and the body-fat methods the API lists, newest reading's first (#2072), read
+  // again when a value body fat is worked out from changes, or the formula does. Without them the
+  // form still records, and the chart offers the recorded methods.
+  const [formula, setFormula] = useState<FormulaState>('unread');
+  const [apiMethods, setApiMethods] = useState<BodyFatMethod[]>([]);
+  const [formulaSaves, setFormulaSaves] = useState(0);
+  const fatSources = useMemo(() => bodyFatSourcesKey(measurements), [measurements]);
+  useEffect(() => {
+    let live = true;
+    fetchBodyFatHistory()
+      .then((history) => {
+        if (!live) return;
+        setFormula(history.formula);
+        setApiMethods(history.methods);
+      })
+      .catch((e: unknown) => {
+        logClientError('fetchBodyFatHistory', e);
+        if (live) setFormula((f) => (f === 'unread' ? 'failed' : f));
+      });
+    return () => {
+      live = false;
+    };
+  }, [fatSources, formulaSaves]);
+  const calculated = useMemo(() => apiMethods.filter(isCalculatedBodyFatMethod), [apiMethods]);
+  /**
+   * The rows whose button may take focus after a render, first one still shown wins: its Confirm or
+   * Delete, then the row after it, then the one before; the heading if none is left.
+   */
+  const [focusRows, setFocusRows] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (focusRows === null) return;
+    const button = focusRows.map((k) => actionButtons.current.get(k)).find(Boolean);
+    (button ?? heading.current)?.focus();
+    setFocusRows(null);
+  }, [focusRows]);
+  const rowKey = (row: { kind: { id: string }; side: BodyMeasurementSide; method?: BodyFatMethod }) =>
+    `${row.kind.id}|${row.side}|${row.method ?? ''}`;
+
+  function cancelDelete(key: string) {
+    setConfirming(null);
+    setDeleteError(null);
+    setFocusRows([key]);
+  }
+
+  async function handleDelete(
+    row: { date: string; kind: { id: string; label: string }; side: BodyMeasurementSide; method?: BodyFatMethod },
+    key: string,
+  ) {
+    setDeleting(true);
+    setDeleteError(null);
+    setDeleted(null);
+    const at = latest.findIndex((r) => rowKey(r) === key);
+    const neighbours = [latest[at + 1], latest[at - 1]].flatMap((r) => (r ? [rowKey(r)] : []));
+    try {
+      await deleteMeasurement(row.date, row.kind.id, row.side, ...(row.method ? [row.method] : []));
+      const gone = measurements.find(
+        (e) => e.date === row.date && e.kind === row.kind.id && e.side === row.side && bodyFatMethodOf(e) === row.method,
+      );
+      if (gone) onDeleted(gone);
+      setConfirming(null);
+      setDeleted(`Deleted ${rowName(row)} of ${row.date}.`);
+      // An earlier value of the same kind and side takes the row's place; else a neighbour's Delete takes focus.
+      setFocusRows([key, ...neighbours]);
+    } catch (e) {
+      logClientError('deleteMeasurement', e, { date: row.date, kind: row.kind.id, side: row.side, ...(row.method && { method: row.method }) });
+      setDeleteError(bodyWeightError(e, 'Deleting the measurement failed. Try again in a moment.'));
+      setFocusRows([key]);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   // One save at a time (the select is disabled meanwhile), so a failure rolls back to the unit
   // the server still holds.
@@ -87,7 +213,7 @@ export default function MeasurementsTab({
       </section>
 
       <section aria-labelledby="measurements-heading" className={styles.measureSection}>
-        <h2 id="measurements-heading" className={styles.measureHeading}>
+        <h2 id="measurements-heading" ref={heading} tabIndex={-1} className={styles.measureHeading}>
           Body measurements
         </h2>
         <label className={styles.measureUnit}>
@@ -116,7 +242,24 @@ export default function MeasurementsTab({
           </p>
         )}
 
-        <RecordMeasurements lengthUnit={lengthUnit} onRecorded={onRecorded} />
+        <RecordMeasurements
+          lengthUnit={lengthUnit}
+          onRecorded={(date, values) => {
+            setDeleted(null);
+            onRecorded(date, values);
+          }}
+          formula={formula}
+          onFormulaSaved={(saved) => {
+            setFormula(saved);
+            setFormulaSaves((n) => n + 1);
+          }}
+        />
+
+        {deleted && (
+          <p role="status" className={styles.bodyWeightHint}>
+            {deleted}
+          </p>
+        )}
 
         {latest.length === 0 ? (
           !loadFailed && <p className={styles.empty}>No measurements yet.</p>
@@ -127,13 +270,21 @@ export default function MeasurementsTab({
               <input type="checkbox" checked={showFlat} onChange={(e) => setShowFlat(e.target.checked)} />
               Show flat widths
             </label>
+            {deleteError && (
+              <p role="alert" className={styles.bodyWeightError}>
+                {deleteError}
+              </p>
+            )}
             <div className={styles.tableWrapper}>
-              <table className={styles.table} aria-label="Latest measurements">
+              <table className={`${styles.table} ${styles.measureTable}`} aria-label="Latest measurements">
                 <thead>
                   <tr>
                     <th scope="col">Measurement</th>
                     <th scope="col">Value</th>
                     <th scope="col">Date</th>
+                    <th scope="col">
+                      <span className={styles.srOnly}>Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -141,11 +292,14 @@ export default function MeasurementsTab({
                     const unit = displayUnitFor(row.kind, lengthUnit);
                     const shown = convertMeasurement(row.value, row.unit, unit);
                     const flat = showFlat && row.kind.flatSpan;
-                    const name = [row.kind.label, row.side === 'none' ? '' : `(${SIDE_LABEL[row.side].toLowerCase()})`]
-                      .filter(Boolean)
-                      .join(' ');
+                    const name = rowName(row);
+                    const key = rowKey(row);
+                    const keep = (el: HTMLButtonElement | null) => {
+                      if (el) actionButtons.current.set(key, el);
+                      else actionButtons.current.delete(key);
+                    };
                     return (
-                      <tr key={`${row.kind.id}|${row.side}`}>
+                      <tr key={key}>
                         <th scope="row" className={styles.measureRowHeader}>
                           {name}
                           <InfoTip label={row.kind.label} hint={row.kind.hint} />
@@ -154,13 +308,66 @@ export default function MeasurementsTab({
                           {flat ? `${aroundToFlat(row.kind.id, shown)} ${unit} flat` : `${shown} ${unit}`}
                         </td>
                         <td>{row.date}</td>
+                        <td
+                          className={styles.measureActions}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape' && confirming === key && !deleting) cancelDelete(key);
+                          }}
+                        >
+                          {confirming === key ? (
+                            <>
+                              <button
+                                ref={keep}
+                                type="button"
+                                className={styles.bodyWeightButton}
+                                aria-label={`Confirm delete: ${name} of ${row.date}`}
+                                onClick={() => void handleDelete(row, key)}
+                                disabled={deleting}
+                              >
+                                Confirm delete
+                              </button>
+                              <button
+                                type="button"
+                                className={styles.bodyWeightButton}
+                                aria-label={`Keep ${name} of ${row.date}`}
+                                onClick={() => cancelDelete(key)}
+                                disabled={deleting}
+                              >
+                                Keep
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              ref={keep}
+                              type="button"
+                              className={styles.bodyWeightButton}
+                              aria-label={`Delete ${name} of ${row.date}`}
+                              onClick={() => {
+                                setConfirming(key);
+                                setDeleteError(null);
+                                setDeleted(null);
+                                setFocusRows([key]);
+                              }}
+                              disabled={deleting}
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>
-            <MeasurementChart measurements={measurements} kinds={chartKinds} lengthUnit={lengthUnit} />
+            <MeasurementChart
+              measurements={measurements}
+              kinds={chartKinds}
+              lengthUnit={lengthUnit}
+              calculated={calculated}
+              newestMethod={apiMethods[0]}
+              fatSources={fatSources}
+            />
           </>
         )}
       </section>
@@ -174,9 +381,14 @@ type Fields = Record<string, string>;
 function RecordMeasurements({
   lengthUnit,
   onRecorded,
+  formula,
+  onFormulaSaved,
 }: {
   lengthUnit: LengthUnit;
   onRecorded: (date: string, values: BodyMeasurementValue[]) => void;
+  /** The body-fat formula setting (#2072). */
+  formula: FormulaState;
+  onFormulaSaved: (formula: BodyFatFormula) => void;
 }) {
   const [date, setDate] = useState(localToday);
   const [fields, setFields] = useState<Fields>({});
@@ -185,7 +397,12 @@ function RecordMeasurements({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // How the body-fat value was measured (#2072); a calculated method saves no value.
+  const [fatMethod, setFatMethod] = useState<BodyFatMethod | ''>('');
   const errorId = useId();
+  const fatCalculated = fatMethod !== '' && isCalculatedBodyFatMethod(fatMethod);
+  const [changingFormula, setChangingFormula] = useState(false);
+  const knownFormula = formula === 'male' || formula === 'female' ? formula : null;
 
   const set = (key: string, value: string) => {
     setFields((f) => ({ ...f, [key]: value }));
@@ -207,10 +424,14 @@ function RecordMeasurements({
       for (const side of sides) {
         const raw = (fields[`${kind.id}|${side}`] ?? '').trim();
         if (raw === '') continue;
+        const isFat = kind.id === BODY_FAT_KIND;
+        if (isFat && fatCalculated) continue;
+        if (isFat && fatMethod === '') return 'Choose how body fat was measured.';
         const n = Number(raw);
         if (!Number.isFinite(n) || n <= 0) return `${fieldName(kind, side)} needs a number above 0.`;
         const value = flat.has(kind.id) ? flatToAround(kind.id, n) : n;
-        values.push({ kind: kind.id, side, value, unit: displayUnitFor(kind, lengthUnit) });
+        const method = isFat && fatMethod !== '' ? { method: fatMethod } : {};
+        values.push({ kind: kind.id, side, value, unit: displayUnitFor(kind, lengthUnit), ...method });
       }
     }
     return values.length === 0 ? 'Enter at least one measurement.' : values;
@@ -271,7 +492,58 @@ function RecordMeasurements({
                   {kind.label}
                   <InfoTip label={kind.label} hint={kind.hint} />
                 </span>
-                {sides.map((side) => {
+                {kind.id === BODY_FAT_KIND && (
+                  <label className={styles.measureField}>
+                    Method
+                    <select
+                      className={styles.select}
+                      value={fatMethod}
+                      onChange={(e) => {
+                        setFatMethod(e.target.value as BodyFatMethod | '');
+                        setSaved(null);
+                      }}
+                    >
+                      <option value="">Choose…</option>
+                      {FORM_BODY_FAT_METHODS.map((m) => (
+                        <option key={m} value={m}>
+                          {BODY_FAT_METHOD_LABELS[m]}
+                        </option>
+                      ))}
+                      {CALCULATED_METHODS.map((m) => (
+                        <option key={m} value={m}>
+                          {`${BODY_FAT_METHOD_LABELS[m]} (calculated from tape)`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {kind.id === BODY_FAT_KIND && fatCalculated && (
+                  <p className={styles.bodyWeightHint} aria-live="polite">
+                    The app calculates this from {calculatedFrom(fatMethod, knownFormula)}. Record those here; no
+                    percentage is saved.
+                    {knownFormula && !changingFormula && (
+                      <>
+                        {' '}
+                        It uses the {knownFormula} formula.{' '}
+                        <button type="button" className={styles.bodyWeightButton} onClick={() => setChangingFormula(true)}>
+                          Change formula
+                        </button>
+                      </>
+                    )}
+                    {formula === 'failed' && ' We couldn’t read your body-fat formula just now. Try again in a moment.'}
+                  </p>
+                )}
+                {kind.id === BODY_FAT_KIND && fatCalculated && (formula === null || changingFormula) && (
+                  <FormulaPrompt
+                    current={knownFormula}
+                    onSaved={(chosen) => {
+                      onFormulaSaved(chosen);
+                      setChangingFormula(false);
+                      setSaved(`Saved the body-fat formula: ${FORMULA_LABEL[chosen].toLowerCase()}.`);
+                    }}
+                  />
+                )}
+                {!(kind.id === BODY_FAT_KIND && fatCalculated) && sides.map((side) => {
                   const key = `${kind.id}|${side}`;
                   const raw = fields[key] ?? '';
                   const n = Number(raw);
@@ -355,6 +627,71 @@ function RecordMeasurements({
   );
 }
 
+/**
+ * The body-fat formula setting, asked for when a calculated method is first chosen (#2072), with
+ * the proposal's label and note. Saving it is a write of its own, apart from the measurements.
+ */
+function FormulaPrompt({
+  current,
+  onSaved,
+}: {
+  /** The saved formula when the lifter is changing it, else null. */
+  current: BodyFatFormula | null;
+  onSaved: (formula: BodyFatFormula) => void;
+}) {
+  const [choice, setChoice] = useState<BodyFatFormula | null>(current);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = useId();
+  const noteId = useId();
+
+  async function save() {
+    if (choice === null) {
+      setError('Choose male or female to save.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await saveBodyFatFormula(choice);
+      onSaved(choice);
+    } catch (e) {
+      // The formula is health data, so the log names the operation only.
+      logClientError('saveBodyFatFormula', e);
+      setError('Saving the formula failed. Try again in a moment.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <fieldset className={styles.measureGroup} aria-describedby={noteId}>
+      <legend>Body-fat formula: male / female</legend>
+      <p id={noteId} className={styles.bodyWeightHint}>
+        These formulas were developed on groups of men and women. For most people, pick your sex at birth. If hormone
+        therapy has changed your body composition, neither is validated for you; pick the one that matches your results
+        from other methods, or use another method.
+      </p>
+      <div className={styles.formulaChoices}>
+        {BODY_FAT_FORMULAS.map((f) => (
+          <label key={f} className={styles.measureToggle}>
+            <input type="radio" name={name} value={f} checked={choice === f} onChange={() => setChoice(f)} />
+            {FORMULA_LABEL[f]}
+          </label>
+        ))}
+      </div>
+      <button type="button" className={styles.bodyWeightButton} onClick={() => void save()} disabled={busy}>
+        {busy ? 'Saving…' : 'Save formula'}
+      </button>
+      {error && (
+        <p role="alert" className={styles.bodyWeightError}>
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 function fieldName(kind: MeasurementKindDef, side: BodyMeasurementSide): string {
   return side === 'none' ? kind.label : `${kind.label}, ${SIDE_LABEL[side].toLowerCase()}`;
 }
@@ -370,18 +707,121 @@ const MeasurementChart = memo(function MeasurementChart({
   measurements,
   kinds,
   lengthUnit,
+  calculated,
+  newestMethod,
+  fatSources,
 }: {
   measurements: BodyMeasurementResponse[];
   /** The kinds with a value, in catalog order; a limb's sides repeat its kind. */
   kinds: MeasurementKindDef[];
   lengthUnit: LengthUnit;
+  /** The calculated body-fat methods the API has readings for (#2072). */
+  calculated: readonly BodyFatMethod[];
+  /** The method of the newest body-fat reading, calculated ones included, when the API has said. */
+  newestMethod: BodyFatMethod | undefined;
+  /** Changes when a value body fat is worked out from changes, to read a calculated series again. */
+  fatSources: string;
 }) {
-  const options = kinds.filter((k, i) => kinds.findIndex((o) => o.id === k.id) === i);
+  // Body fat is offered once the API calculates it, even with no recorded reading (#2072).
+  const fatKind = RECORDABLE_MEASUREMENT_KINDS.find((k) => k.id === BODY_FAT_KIND);
+  const withFat = calculated.length > 0 && fatKind && !kinds.some((k) => k.id === BODY_FAT_KIND) ? [...kinds, fatKind] : kinds;
+  const options = RECORDABLE_MEASUREMENT_KINDS.filter((k) => withFat.some((o) => o.id === k.id));
   const [picked, setPicked] = useState(options[0]?.id ?? '');
   const kind = options.find((k) => k.id === picked) ?? options[0];
+  // Body fat shows one method at a time (#2072): the recorded ones and the calculated ones the API
+  // lists, starting on the newest reading's method.
+  const recorded = recordedBodyFatMethods(measurements);
+  const methods = BODY_FAT_METHODS.filter((m) => recorded.includes(m) || calculated.includes(m));
+  // Without the API's answer, the newest recorded reading's; a tie on date goes by list order.
+  const newestRecorded = measurements
+    .filter((e) => e.kind === BODY_FAT_KIND)
+    .map((e) => ({ date: e.date, method: bodyFatMethodOf(e) ?? 'not_recorded' }))
+    .reduce<{ date: string; method: BodyFatMethod } | undefined>(
+      (a, e) =>
+        a === undefined ||
+        e.date > a.date ||
+        (e.date === a.date && BODY_FAT_METHODS.indexOf(e.method) < BODY_FAT_METHODS.indexOf(a.method))
+          ? e
+          : a,
+      undefined,
+    )?.method;
+  const [pickedMethod, setPickedMethod] = useState<BodyFatMethod | null>(null);
+  const method = [pickedMethod, newestMethod, newestRecorded, methods[0]].find(
+    (m): m is BodyFatMethod => m != null && methods.includes(m),
+  );
+  const isFat = kind?.id === BODY_FAT_KIND;
+  const fetchMethod = isFat && method !== undefined && isCalculatedBodyFatMethod(method) ? method : null;
+  const [fetched, setFetched] = useState<{ method: BodyFatMethod; series: MeasurementSeries[] } | 'failed' | null>(null);
+  useEffect(() => {
+    if (fetchMethod === null) return;
+    let live = true;
+    // A new method starts at Loading; reading the same one again keeps its chart until the answer.
+    setFetched((f) => (f !== null && f !== 'failed' && f.method === fetchMethod ? f : null));
+    fetchBodyFatHistory(fetchMethod)
+      .then((history) => {
+        if (!live) return;
+        const points = history.readings.map((p) => ({ date: p.date, value: p.percent }));
+        setFetched({ method: fetchMethod, series: points.length === 0 ? [] : [{ side: 'none', points }] });
+      })
+      .catch((e: unknown) => {
+        logClientError('fetchBodyFatHistory', e, { method: fetchMethod });
+        if (live) setFetched('failed');
+      });
+    return () => {
+      live = false;
+    };
+  }, [fetchMethod, fatSources]);
   if (!kind) return null;
   const unit = displayUnitFor(kind, lengthUnit);
-  const series = measurementSeries(measurements, kind.id, unit);
+  /** The chart's and its table's name: the kind, and for body fat its method. */
+  const chartName = isFat && method !== undefined ? `${kind.label}, ${BODY_FAT_METHOD_LABELS[method]}` : kind.label;
+  const methodPicker = isFat && methods.length > 1 && (
+    <label className={styles.measureUnit}>
+      Body-fat method{' '}
+      <select className={styles.select} value={method} onChange={(e) => setPickedMethod(e.target.value as BodyFatMethod)}>
+        {methods.map((m) => (
+          <option key={m} value={m}>
+            {isCalculatedBodyFatMethod(m) ? `${BODY_FAT_METHOD_LABELS[m]} (calculated)` : BODY_FAT_METHOD_LABELS[m]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const kindPicker = (
+    <label className={styles.measureUnit}>
+      Chart{' '}
+      <select className={styles.select} value={kind.id} onChange={(e) => setPicked(e.target.value)}>
+        {options.map((k) => (
+          <option key={k.id} value={k.id}>
+            {k.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  let series: MeasurementSeries[];
+  if (fetchMethod !== null) {
+    if (fetched === null || fetched === 'failed' || fetched.method !== fetchMethod || fetched.series.length === 0) {
+      const message =
+        fetched === 'failed'
+          ? 'We couldn’t load this method’s readings just now. Try again in a moment.'
+          : fetched === null || fetched.method !== fetchMethod
+            ? 'Loading…'
+            : 'No readings for this method yet.';
+      return (
+        <div className={styles.measureChart}>
+          {kindPicker}
+          {methodPicker}
+          <p role="status" className={styles.bodyWeightHint}>
+            {message}
+          </p>
+        </div>
+      );
+    }
+    series = fetched.series;
+  } else {
+    series = measurementSeries(measurements, kind.id, unit, isFat ? method : undefined);
+  }
   const all = series.flatMap((s) => s.points.map((p) => ({ day: Date.parse(`${p.date}T00:00:00Z`) / DAY_MS, value: p.value })));
   const days = all.map((p) => p.day);
   const values = all.map((p) => p.value);
@@ -394,20 +834,12 @@ const MeasurementChart = memo(function MeasurementChart({
   const firstDate = dates[0];
   const lastDate = dates[dates.length - 1];
   const sideNames = series.map((s) => (s.side === 'none' ? 'one value' : SIDE_LABEL[s.side].toLowerCase()));
-  const label = `${kind.label} over time, ${sideNames.join(' and ')}, between ${min} and ${max} ${unit}`;
+  const label = `${isFat ? `${chartName},` : chartName} over time, ${sideNames.join(' and ')}, between ${min} and ${max} ${unit}`;
 
   return (
     <div className={styles.measureChart}>
-      <label className={styles.measureUnit}>
-        Chart{' '}
-        <select className={styles.select} value={kind.id} onChange={(e) => setPicked(e.target.value)}>
-          {options.map((k) => (
-            <option key={k.id} value={k.id}>
-              {k.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      {kindPicker}
+      {methodPicker}
       <svg className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
         <text x={4} y={padY} className={styles.chartLabel}>
           {max}
@@ -445,7 +877,7 @@ const MeasurementChart = memo(function MeasurementChart({
         <p className={styles.bodyWeightHint}>{series.map((s) => SIDE_LINE[s.side].legend).join('. ')}.</p>
       )}
       <div className={styles.tableWrapper}>
-        <table className={styles.table} aria-label={`${kind.label} by date, newest first`}>
+        <table className={styles.table} aria-label={`${chartName} by date, newest first`}>
           <thead>
             <tr>
               <th scope="col">Date</th>

@@ -5,14 +5,18 @@ import {
   currentMaxLookup,
   isBodyweightLift,
   lookupLift,
+  setRepsTarget,
+  topSetNum,
   withOccurrence,
 } from '@lifting-logbook/core';
+import type {
+  BodyWeightResponse,
+  CustomLiftResponse,
+  SetResponse,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_WEIGHT_INCREMENT,
-  type BodyWeightResponse,
-  type CustomLiftResponse,
-  type SetResponse,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import {
   fetchBodyWeights,
   fetchCustomLifts,
@@ -26,7 +30,15 @@ import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
-import { liftSets, liftSpecsForWorkout, planComplex, planLift, programDayNumber } from '@lifting-logbook/view-models';
+import {
+  groupIntervalRounds,
+  liftSets,
+  liftSpecsForWorkout,
+  planComplex,
+  planLift,
+  programDayNumber,
+  workRestPrefill,
+} from '@lifting-logbook/view-models';
 import { getUserToday } from '@/lib/userToday';
 import { effectiveDateOf, isTimeable, statusOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
@@ -155,7 +167,7 @@ export default async function WorkoutLoggingPage({
   const timerAvailable = isTimeable(statusOf(workout, await getUserToday()));
   workout.lifts.forEach((wl, liftIndex) => {
     const spec = liftSpecs[liftIndex];
-    const planned = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexList);
+    const planned = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexList, unit);
     if (planned === undefined) return;
     const workWeights = planned.plannedSets.filter((s) => s.type === 'work').map((s) => s.weight);
     // The API lists a complex's sets under its slot, each with its lift and round (#1496).
@@ -208,11 +220,16 @@ export default async function WorkoutLoggingPage({
     const progression = progressions[liftIndex];
     const bodyweight = bodyweightLift(wl.lift, customLifts);
     // A bodyweight lift's planned drops cut the added load and keep the day's body weight (#1741).
+    // An interval group runs the rounds its timing names (#2066).
     const { warmUpSets, workSets } = liftSets(
-      planLift(spec, tm, {
-        progression,
-        ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
-      }),
+      groupIntervalRounds(
+        planLift(spec, tm, {
+          progression,
+          unit,
+          ...(bodyweight !== undefined && initialBodyWeight !== null && { bodyWeight: initialBodyWeight }),
+        }),
+        wl.groupTiming,
+      ),
     );
 
     // `planned: false` is the API's contract for "these sets are logged records".
@@ -228,6 +245,7 @@ export default async function WorkoutLoggingPage({
       notes: s.notes,
       ...(s.modifications && { modifications: s.modifications }),
       ...(s.holdsMax && { holdsMax: true }),
+      ...(s.overTime && { overTime: true }),
       ...(s.storedLift !== undefined && { storedLift: s.storedLift }),
       ...(s.plannedWeight !== undefined && { plannedWeight: s.plannedWeight }),
       // Whether a bodyweight set was stored as added load or as the total (#1628).
@@ -241,9 +259,13 @@ export default async function WorkoutLoggingPage({
 
     // The spec's AMRAP flag marks the lift's top set: its heaviest working set, the
     // last of them when the weights are equal (#1086). That is set 1 of a descending
-    // (`wtDecrementPct` > 0) lift and the last set of straight sets.
+    // (`wtDecrementPct` > 0) lift, the last set of an ascending one (#1819), and the last
+    // set of straight sets.
     const topLoad = Math.max(...workSets.map((p) => p.totalLoad));
     const amrapIndex = workSets.map((p) => p.totalLoad).lastIndexOf(topLoad);
+    // A work/rest lift's rounds open at last time's reps, round by round (#2150).
+    const workRest = wl.groupTiming?.kind === 'workrest';
+    const prefill = workRestPrefill(wl.groupTiming, wl.lastSession);
     const workingSets: WorkingSetData[] = workSets.map((p, i) => {
       const { setNum } = p;
       const record = logged.get(setNum);
@@ -252,8 +274,10 @@ export default async function WorkoutLoggingPage({
         setNum,
         totalLoad: p.totalLoad,
         reps: p.reps,
-        amrap: Boolean(spec?.amrap) && i === amrapIndex,
+        // A work/rest round ends on the clock, so none is taken to failure (#2150).
+        amrap: Boolean(spec?.amrap) && !workRest && i === amrapIndex,
         ...(record && { existing: toExisting(record) }),
+        ...(prefill?.[i] !== undefined && { prefillReps: prefill[i] }),
         // The last set's planned stages, which its form opens with (#1741).
         ...(p.stagePlan && { stagePlan: p.stagePlan }),
       };
@@ -281,9 +305,15 @@ export default async function WorkoutLoggingPage({
             loadShare: spec?.loadPct ?? 1,
             // A stored max of 0 is no max: #1246's dialog asks for one instead.
             trainingMax: tm > 0 ? tm : null,
-            planned: workSets.map((p) => ({ setNum: p.setNum, weight: p.totalLoad })),
-            // The slot's last-set plan, which a swapped-in lift keeps (#1740).
-            ...(wl.lastSet && { lastSet: wl.lastSet }),
+            // Each set's own target when the row gives them (#1819), which the reset reads in place of `target`.
+            planned: workSets.map((p) => ({
+              setNum: p.setNum,
+              weight: p.totalLoad,
+              // A work/rest lift's rounds all aim at the top set's reps (#2150), as `updateMaxes` reads them.
+              ...(spec?.setReps && { reps: setRepsTarget(spec, workRest ? topSetNum(spec) : p.setNum) }),
+            })),
+            // The slot's last-set plan, which a swapped-in lift keeps (#1740); a clock has no room for one.
+            ...(wl.lastSet && !workRest && { lastSet: wl.lastSet }),
             // The row's increment, which the plan's drops round to, so the reset reads the drops
             // the set's plan could give it (#1741).
             ...(spec && { lastSetIncrement: spec.increment }),
@@ -299,11 +329,12 @@ export default async function WorkoutLoggingPage({
       warmUpSets,
       workingSets,
       ...(!wl.replaces && spec?.modifications?.length && { startOn: spec.modifications }),
-      ...(spec && { plan: { spec, liftMax: tm, ...(progression && { progression }) } }),
+      ...(spec && { plan: { spec, liftMax: tm, unit, ...(progression && { progression }) } }),
       ...(progression && { progressionRule: { type: progression.rule.type, increment: progression.rule.increment } }),
       ...(wl.added && { added: true }),
       // The superset or circuit the workout plans it in, logged on one card (#1744).
       ...(wl.group !== undefined && { group: wl.group }),
+      ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
       ...(wl.dayGroupId !== undefined && { dayGroupId: wl.dayGroupId }),
       // The lift whose slot it took, so a pairing for this workout follows the swap (#1744).
       ...(wl.replaces !== undefined && { replaces: wl.replaces }),
@@ -346,6 +377,7 @@ export default async function WorkoutLoggingPage({
     ...(customLifts.length > 0 && { customLifts: customLifts.map(({ id, name }) => ({ id, name })) }),
     hasBodyweightComponent,
     isReadOnly,
+    timerAvailable,
     initialBodyWeight,
     unit,
     ownMaxes,

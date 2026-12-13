@@ -49,7 +49,7 @@ still holds the original column headers verbatim:
 |---|---|
 | `LiftRecord` | `Program`, `Macrocycle #` (legacy `Cycle #` accepted), `Workout #`, `Date`, `Lift`, `Set #`, `Weight`, `Reps`, `Notes` |
 | `TrainingMax` | `Date Updated`, `Lift`, `Weight` |
-| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %`, `Holds Max?`, `Group` |
+| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %`, `Holds Max?`, `Group`, `Ascending?`, `Set Reps` |
 
 A sheet states its per-set drop as **either** `WT Decrement %` (one number) or `Weight %`
 (a per-set list like `1,.95,.9`, which the parser reads as the decrement it implies); `Week`
@@ -61,11 +61,21 @@ without the column keeps the load percentage each stored row already has.
 lift's max, such as a volume slot beside the lift's main slot (#1527). A blank cell or `FALSE`
 moves it, and a sheet without the column keeps each stored row's value. Where a day plans a lift
 twice, only its first slot's sets move the max anyway (#1027), so the setting matters there.
+`Ascending?` and `Set Reps` are optional the same way (#1819). `Ascending?` is `TRUE` for a row
+whose sets climb: the same weights, lightest first, so the top set is the last. `Set Reps` gives
+each working set its own rep target in the order done (`5,3,1`), one per set. A blank cell is a
+descending row, or `Reps` on every set.
 `Group` is optional the same way: one letter, `A` to `Z`, for a row done together with the
 other rows of its day that have the same letter (#1739, see [groups](#a-day-can-group-its-lifts)).
 It is read in either case and stored uppercase. A blank cell is no group, a sheet without the
 column keeps each stored row's group, and a letter only one row of a day has is a row error that
 names the day.
+`Group Timing` is optional the same way, and times a group (#2064, see
+[timed groups](#a-group-can-be-timed)): `cap 15m`, `cap 90s`, `every 60s x10` or
+`20s on 10s off x8` (#2150), the one timing a lone row's group may have. Every row of a
+group gives the same value; a group whose rows disagree, a timing on a row with no `Group`, and a
+timing out of bounds are row errors. A sheet without the column keeps each stored row's timing while
+the row stays in a group.
 `Last Set`, `Stages`, `Stage Reps`, `Drop %`, `Stage Rest` and `Stage Rule` are optional the same
 way, and plan the row's last working set as drop or rest-pause stages (#1740, see
 [last-set plans](#a-row-can-plan-its-last-set)). The six travel together: a sheet without `Last Set`
@@ -108,11 +118,12 @@ directly: a **Goblet Squat is movement-`compound`** (knees and hips) **yet
 role-`accessory`**. The two axes are independent and must stay that way.
 
 [`packages/core/src/catalog/lifts.ts`](../packages/core/src/catalog/lifts.ts) carries all
-four axes for **23 of the 26 built-in lifts**, grouped by pattern with a trailing accessories
-group. Three leave one axis deliberately empty:
+four axes for most built-in lifts, grouped by pattern with conditioning and accessories groups
+after them. The rest leave one axis deliberately empty:
 - `farmers-carry` has no `jointActions`. A loaded carry has no prime mover driven through a range
   of motion, and the source comment says so explicitly.
-- `calf-raise` and `lateral-raise` have no `patterns`. A raise neither pushes nor pulls.
+- The raises, `cable-fly`, the core lifts and `battle-ropes` have no `patterns`. A raise or fly
+  neither pushes nor pulls, and a battle rope is moved up and down, not pressed or pulled.
 
 The curls (`cable-curl`, `leg-curl`) keep a lone `pull` tag, since they flex a joint toward the
 body, but no direction. So neither a raise nor a curl earns a push/pull direction row.
@@ -187,6 +198,14 @@ different lift ([#1133](https://github.com/merickvaughn/lifting-logbook/issues/1
   Deleting a macrocycle clears a program's own maxes with its training maxes; the modifications stay.
   The routes are `GET /programs/:program/modification-maxes` and
   `PUT /programs/:program/modification-maxes/:id`, which takes a max only for an `own` modification.
+- A modification can take an amount, such as a weight vest's 20 lb or a chain's 40 lb
+  ([#2085](https://github.com/merickvaughn/lifting-logbook/issues/2085)). `lift_modification` holds
+  `takesAmount` and an optional `defaultAmount`; `lift_record.modificationAmounts` is a JSON object
+  from modification id to the amount that set used. The amount is a record, not an input: it never
+  adds into `weight`, and no max, plan, estimate, personal record or volume figure reads it. A set
+  keeps an amount only for a modification it names that takes one, and an update that removes a
+  modification drops its amount. Turning `takesAmount` off clears the default and leaves stored
+  amounts as logged. Whether the number is per side or total is the modification's description.
 - `missing_max_dismissal` holds a lifter's "Don't ask again" answer to the offer to set up a training
   max for a lift with logged sets and none, per user, program and lift id (`liftIdFor`), with no
   foreign key ([#1246](https://github.com/merickvaughn/lifting-logbook/issues/1246)). It survives a
@@ -238,6 +257,12 @@ neither is part of the natural key or id.
 
 **Definitions and planning** ([#1495](https://github.com/merickvaughn/lifting-logbook/issues/1495)):
 
+- Built-in complexes are code shared by every lifter (`COMPLEX_CATALOG`,
+  [#1818](https://github.com/merickvaughn/lifting-logbook/issues/1818)): Javorek's Complex 1 and 2,
+  with fixed ids (`javorek-1`, `javorek-2`) that a built-in program row names. `GET
+  /lifts/complexes` lists them after the lifter's own, marked `builtIn`. They are read-only, have no
+  timing or max of their own, and their names are taken. A lifter's own complex that already held a
+  built-in's name keeps it and is what that name finds; the built-in stays listed and found by its id.
 - A complex is defined once per lifter, as a `barbell_complex` row: a name, unique per lifter
   ignoring case, and 2 to 8 components in order (`COMPLEX_LIMITS`), each a lift and its reps per round. A catalog lift
   is stored by name and a custom lift by its id, where its training max lives
@@ -287,7 +312,7 @@ neither is part of the natural key or id.
   its lifts has no max it plans nothing and asks for the missing ones. A complex has no
   progression of its own.
 - **Its own training max** ([#1571](https://github.com/merickvaughn/lifting-logbook/issues/1571)).
-  A complex may have one, `barbell_complex.trainingMax` in lbs, set in Settings → Groups or by
+  A complex may have one, `barbell_complex.trainingMax` in lbs, set in Settings → Complexes & Groups or by
   answering Yes at Finish workout (see [Progression](#progression)).
   When set it replaces the weakest-link max: the row's percentages apply to it, and its lifts'
   maxes don't matter. No logged set changes it on its own.
@@ -328,16 +353,18 @@ neither is part of the natural key or id.
 
 | Registry | Count | Purpose |
 |---|---|---|
-| `LIFT_NAMES` (`domain.ts`) | 12 | Autocomplete / onboarding fallback |
-| `LIFT_CATALOG` (`core/catalog/lifts.ts`) | 39 | The real catalog: the four axes plus default muscles |
-| `CatalogLift.aliases` (per entry) | 5 | Names that are neither catalog nor slot names: four that presets use (`Weighted Pull-ups`, `Incline DB Press`, `Calf Raises`, `Lateral Raises`), and `Flat Bench Press` |
+| `LIFT_NAMES` (`domain.ts`) | 12 | The preset names lift pickers have always offered |
+| `PICKER_LIFT_NAMES` (`core/catalog/pickerNames.ts`) | one per catalog lift | What every lift picker offers: `LIFT_NAMES`, then each catalog lift none of them names (#2117) |
+| `LIFT_CATALOG` (`core/catalog/lifts.ts`) | 50 | The real catalog: the four axes plus default muscles |
+| `CatalogLift.aliases` (per entry) | 11 | Names that are neither catalog nor slot names: ones presets and sheets use (`Weighted Pull-ups`, `Incline DB Press`, `Calf Raises`, `Lateral Raises`, `Incline Bench P.`, `Wide-Grip CBL Curls`, `Spider Curls`), and how lifters write a lift (`Flat Bench Press`, `Barbell Thruster`, `Clean & Press`, `Barbell Clean and Press`) |
 
 They share 7 names exactly and diverge on 5 — `Squat`/`Back Squat`, `Dips`/`Dip`,
 `Face Pulls`/`Face Pull`, `Cable Curls`/`Cable Curl`, `Cable Lat Raise`/`Lateral Raise`.
 `DEFAULT_SLOT_MAP` (32 alias keys, [`core/catalog/slotMaps.ts`](../packages/core/src/catalog/slotMaps.ts))
-is the reconciliation layer and resolves all of them for import. The onboarding
-fallback in `apps/web/app/(authed)/onboarding/page.tsx` renders raw `LIFT_NAMES`
-strings **without** passing through that bridge.
+is the reconciliation layer and resolves all of them for import. `GET /programs/:program/lifts`
+and the onboarding fallback serve `PICKER_LIFT_NAMES`, so a picker keeps the preset spelling
+(`Squat`) and offers each other catalog lift by its catalog name; the pickers match a typed name
+against every spelling of a lift (`liftSpellings`), so an alias finds it too.
 
 `builtInLiftFor(name)` (`core/catalog/builtInLift.ts`) is the one lookup that accepts every form a
 built-in goes by:
@@ -616,7 +643,52 @@ overrides (a remove, or a Combine) leave with one member. The workout response c
 as `WorkoutLiftResponse.group`. A logged set's own group is `lift_record.setGroup` (below). The
 design is [`docs/proposals/2026-12-06-grouped-and-staged-sets.md`](proposals/2026-12-06-grouped-and-staged-sets.md).
 
-A lifter can also **save a group by name** in Settings → Groups, beside their complexes
+#### A group can be timed
+
+A row group can be **timed** ([#2064](https://github.com/merickvaughn/lifting-logbook/issues/2064)),
+by the optional `groupTiming` on each of its rows (`GroupTiming` in `packages/types`): a **cap**
+(`{ kind: 'cap', seconds }`, 1 to 60 minutes), the members done in turn until the time runs out, or
+an **interval** (`{ kind: 'interval', seconds, rounds }`, up to `MAX_INTERVAL_SECONDS` and
+`MAX_ROUNDS`, the complex limits), a round every interval, or a **work/rest** timing
+(`{ kind: 'workrest', workSeconds, restSeconds, rounds }`, each of work and rest 1 second to
+`MAX_INTERVAL_SECONDS`, up to `MAX_ROUNDS` rounds;
+[#2150](https://github.com/merickvaughn/lifting-logbook/issues/2150)), Tabata-style rounds of work
+then rest. Work/rest is the one timing a group of a single row may have: `singletonGroups` keeps it,
+and the workout keeps its group and timing. Every row of a group carries the same
+timing, and a row in no group carries none; the spec import and the custom-program API both refuse
+anything else (core `groupTimingConflicts`). It is stored as text in
+`custom_program_spec."groupTiming"`, in the form a spec file writes (`cap 15m`, `every 60s x10`,
+core `formatGroupTiming`), and a write that leaves it out keeps the stored timing only while the
+row stays in a group (`keptGroupTiming`). `resolveDayPrescriptions` hands each member its row's
+timing with its group, so the workout response names it as `WorkoutLiftResponse.groupTiming`, and a
+group the overrides drop or a workout splits loses its timing too. A program-day group is never
+timed. The program editor sets it with one Timing select per group
+([#2067](https://github.com/merickvaughn/lifting-logbook/issues/2067)), written to every slot of the
+group on every week. The design is
+[`docs/proposals/2026-12-10-timed-groups.md`](proposals/2026-12-10-timed-groups.md).
+
+The logger runs a timed group ([#2066](https://github.com/merickvaughn/lifting-logbook/issues/2066)).
+A capped group's card counts the zone down from its first logged set, a start kept on the device
+(`useZoneClocks`). It offers the next set, and **Add a round** once every set shown is logged, then
+marks the group done when the zone ends. A set logged after that is stored with
+`lift_record.overTime`, which the workout returns. A round added in a zone isn't held, since a cap
+has no set count to pass. An interval group runs the rounds its timing names: each member plans
+one work set a round (`groupIntervalRounds`), repeating its last planned work set or cutting the
+extras. The rest timer starts those rounds every interval. Each round rests for what its planned
+phases leave of the interval, not counting a lift's activation (`TimerLiftPlan.groupInterval`).
+After the last round the group rests before the next lift as any group does.
+
+A work/rest lift or group ([#2150](https://github.com/merickvaughn/lifting-logbook/issues/2150))
+plans its timing's rounds at one weight, its row's first work set's (`groupIntervalRounds`), with no
+last-set plan. Each round opens at the reps the lift's last session logged in that round when that
+session had as many sets as the timing has rounds (`workRestPrefill`), else at the row's reps. The
+rest timer runs each member's set on the timing's work seconds and follows it with the timing's
+rest, with no "Get set" and ahead of the lifter's presets, moving on by itself between rounds, as a
+timed complex does. The rounds are stored as ordinary sets. A `linear` row moves its max when every
+round reaches the row's reps: `updateMaxes` counts the timing's rounds as the row's sets.
+The design is [`docs/proposals/2026-12-11-tabata-work-rest-timing.md`](proposals/2026-12-11-tabata-work-rest-timing.md).
+
+A lifter can also **save a group by name** in Settings → Complexes & Groups, beside their complexes
 ([#1742](https://github.com/merickvaughn/lifting-logbook/issues/1742)). A `saved_group` row holds
 the name and its lifts in order, each stored as a complex component's lift is: a catalog lift by
 name, a custom lift by id. Its kind isn't stored: two lifts are a superset, three to ten a circuit
@@ -669,7 +741,7 @@ plans (a row's or a program-day group, by `group`) come first, then the pairings
 device, then the lifts whose logged sets carry one letter. **+ Group** lists the lifter's saved
 complexes, which add a `complex:<id>` slot as + Complex did, and saved supersets and circuits,
 which open **New group** with their lifts chosen. **New group** asks for the lifts and **One bar,
-one weight for every lift?** Yes saves a complex in Settings → Groups and adds it for the day. No
+one weight for every lift?** Yes saves a complex in Settings → Complexes & Groups and adds it for the day. No
 groups the lifts for this workout only, or for every Day *N* as a program-day group. *N* is the
 day as the program editor numbers it, the place of the workout's `offset` among the program's
 offsets (`programDayNumber`), so Leangains' offsets 0, 2 and 4 are Days 1, 2 and 3. A lift the day doesn't have is added for the day with an `add` override, as
@@ -868,10 +940,13 @@ layers map into their own shapes rather than `packages/core` reaching outward:
 its heaviest working set, and the last of them when the weights are equal. With
 `wtDecrementPct` > 0 the work percentages fall from `1` (`PROG_SPEC_WORK_PCTS`), so that is
 set 1, the set `amrap_gated` progression reads (see [Progression](#progression)). With
-`wtDecrementPct` 0 every set has one weight, so it is the last set. The built-in 5/3/1 is
-written in the spec as a descending lift, so its AMRAP set is set 1 too, though Wendler's
-sets climb to it (`AUTHOR_SET_ORDER` only affects program matching). The logging page marks
-this set.
+`wtDecrementPct` 0 every set has one weight, so it is the last set. A row with `ascending`
+([#1819](https://github.com/merickvaughn/lifting-logbook/issues/1819)) does the same weights
+lightest first (`rowWorkPcts`), so its top set is its last, and progression reads that set
+(`topSetNum`). The built-in 5/3/1 and Boring But Big climb this way, as Wendler's sets do. A row's
+`setReps` gives each working set its own rep target (5/3/1's 5, 3 and 1+), which the plan, the
+logger and progression read in place of `reps` (`setRepsTarget`). The logging page marks the top
+set.
 
 On the read side, `WorkoutLiftResponse.planned: boolean` is **the only discriminator**:
 `true` means projected from the spec with nothing logged yet, `false` means backed by
@@ -903,6 +978,7 @@ In a training week the type comes from `resolveProgression`
 | `double` | As `linear`, with the target the top of the range. For these three types, on a row with a load percentage, `weight + increment` is the weight the new max *plans*: the max itself is the smallest multiple of the increment whose share rounds to it (`progressedMax`) |
 | `percent_wave` | No set moves it. Once per wave, `TM + increment`: in the last spec week that plans the lift, once per pass through the spec's weeks, when the max is older than that week's first set. A test week ending the wave sets the max by its attempt instead. Off-program, once when `startNewMacrocycle` runs |
 | `manual` | Never |
+| `density` | A capped group's member, when its row names no type ([#2065](https://github.com/merickvaughn/lifting-logbook/issues/2065)); it outranks the lift's own type and the lifter's default. Once per zone (the lift's sets in one workout): if its reps, leaving out sets logged after the cap ran out, beat the last zone's on the same program day (in-week offset) under the same cap by 20% or more, `TM + min(5% of TM, 5 lb)`, the raise floored to the increment and at least one increment (`densityRaisedMax`). A first zone moves nothing, and a zone older than the max moves nothing, so a recalculation raises it once. An added lift has no zone of its own. Finish workout's reset doesn't ask about it |
 
 The target is the row's `reps` inside a program and the resolved `repsHigh` off it; the increment
 is the row's inside a program and the lift's own, then the default's, off it. A lift with no spec
@@ -956,7 +1032,7 @@ set at that weight reached the target. Only sets that would move the lift's own 
 end-of-macrocycle pass doesn't read them again; if a hold or the max write fails, the holds already
 made are undone, unless reading the max back shows the write landed. A proposal equal to the current
 max isn't offered, since Yes and No would be the same. Only lifts with a max and a rep target are
-asked about (`linear`, `double`, `amrap_gated`), and not these, whose max the day's sets don't speak
+asked about (`linear`, `double`, `amrap_gated`; not `density`, which a zone moves), and not these, whose max the day's sets don't speak
 for the way a training week's do:
 
 - the second time a lift is planned in a day, which moves no max;

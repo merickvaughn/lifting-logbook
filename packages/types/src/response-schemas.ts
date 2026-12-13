@@ -23,7 +23,7 @@ import type {
 export type ResponseSchema = z.ZodMiniType;
 
 const weightUnit = z.enum(['lbs', 'kg']);
-const modificationRef = z.object({ id: z.string(), name: z.string() });
+const modificationRef = z.object({ id: z.string(), name: z.string(), amount: z.exactOptional(z.number()) });
 // A set's group and drop or rest-pause stages (#1738).
 const setStructure = {
   setGroup: z.exactOptional(z.string()),
@@ -50,6 +50,7 @@ export const liftRecordResponseSchema = z.object({
   complexRound: z.exactOptional(z.number()),
   ...setStructure,
   holdsMax: z.exactOptional(z.literal(true)),
+  overTime: z.exactOptional(z.literal(true)),
   plannedWeight: z.exactOptional(z.number()),
   loggedBodyWeight: z.exactOptional(z.number()),
 });
@@ -91,6 +92,7 @@ const setResponseSchema = z.object({
   lift: z.exactOptional(z.string()),
   storedLift: z.exactOptional(z.string()),
   holdsMax: z.exactOptional(z.literal(true)),
+  overTime: z.exactOptional(z.literal(true)),
   plannedWeight: z.exactOptional(z.number()),
   loggedBodyWeight: z.exactOptional(z.number()),
 });
@@ -104,6 +106,14 @@ const workoutLiftResponseSchema = z.object({
   added: z.exactOptional(z.literal(true)),
   occurrence: z.exactOptional(z.number()),
   group: z.exactOptional(z.string()),
+  // How the day times the lift's row group (#2064).
+  groupTiming: z.exactOptional(
+    z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('cap'), seconds: z.number() }),
+      z.object({ kind: z.literal('interval'), seconds: z.number(), rounds: z.number() }),
+      z.object({ kind: z.literal('workrest'), workSeconds: z.number(), restSeconds: z.number(), rounds: z.number() }),
+    ]),
+  ),
   // The program-day group the lift's group comes from (#1743).
   dayGroupId: z.exactOptional(z.string()),
   // A row's plan for its last working set (#1740).
@@ -189,13 +199,18 @@ function typeName(value: unknown): string {
 // only (#1794). Exact type identity would be simpler but fails on how zod spells inferred types.
 type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type AllTrue<T> = false extends T[keyof T] ? false : true;
+// A union of objects (a discriminated union such as `GroupTiming`, #2064) is compared by every key
+// any member has, each with the union of its members' values there: `keyof` of a union keeps only
+// the shared keys, and a mapped type over `keyof A` maps each member on its own.
+type AllKeys<T> = T extends unknown ? keyof T : never;
+type ValueAt<T, K> = T extends unknown ? (K extends keyof T ? T[K] : never) : never;
 type SameShape<A, B> = [A] extends [readonly (infer EA)[]]
   ? [B] extends [readonly (infer EB)[]]
     ? Same<NonNullable<EA>, NonNullable<EB>>
     : false
   : [A] extends [object]
-    ? Mutual<keyof A, keyof B> extends true
-      ? AllTrue<{ [K in keyof A]-?: K extends keyof B ? Same<NonNullable<A[K]>, NonNullable<B[K]>> : false }>
+    ? Mutual<AllKeys<A>, AllKeys<B>> extends true
+      ? AllTrue<{ [K in AllKeys<A>]: Same<NonNullable<ValueAt<A, K>>, NonNullable<ValueAt<B, K>>> }>
       : false
     : true;
 export type Same<A, B> = Mutual<A, B> extends true ? SameShape<A, B> : false;

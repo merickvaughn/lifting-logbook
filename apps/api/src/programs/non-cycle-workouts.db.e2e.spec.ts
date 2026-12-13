@@ -7,7 +7,8 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
-import { LiftRecordResponse, MACROCYCLE_ID_HEADER, NON_CYCLE_PROGRAM, NonCycleWorkoutResponse } from '@lifting-logbook/types';
+import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
+import { MACROCYCLE_ID_HEADER, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { createTestApp } from '../testing/create-test-app';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;

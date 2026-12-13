@@ -32,7 +32,7 @@ export function useSetEntry({
   isReadOnly,
 }: {
   place: SetDraftPlace;
-  set: Pick<WorkingSetData, 'reps' | 'blank'>;
+  set: Pick<WorkingSetData, 'reps' | 'blank' | 'prefillReps'>;
   /** The lbs weight the set is offered at now. */
   plannedWeight: number;
   loggedRecord: LoggedSet | undefined;

@@ -1,4 +1,4 @@
-import { FOCUS_LIMITS } from '@lifting-logbook/types';
+import { FOCUS_LIMITS } from '@lifting-logbook/types/values';
 import { prescribe, recordLastSessions, withoutStaleLastReps, type LiftRecord } from '@src/core';
 import { block, entry } from './focusFixtures';
 

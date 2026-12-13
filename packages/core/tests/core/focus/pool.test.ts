@@ -1,4 +1,4 @@
-import { FOCUS_AREAS, FOCUS_AREA_MUSCLES } from '@lifting-logbook/types';
+import { FOCUS_AREAS, FOCUS_AREA_MUSCLES } from '@lifting-logbook/types/values';
 import { DEFAULT_FOCUS_POOL_SIZE, LIFT_CATALOG, defaultFocusPool, defaultPoolEntry } from '@src/core';
 
 describe('defaultFocusPool', () => {

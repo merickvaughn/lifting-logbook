@@ -1,4 +1,4 @@
-import { DIET_PHASES, TRAINING_PHASES } from '@lifting-logbook/types';
+import { DIET_PHASES, TRAINING_PHASES } from '@lifting-logbook/types/values';
 import type { PhaseStretchResponse } from '@lifting-logbook/types';
 import { DIET_PHASE_LABELS, TRAINING_PHASE_LABELS, phaseTag } from './phases';
 

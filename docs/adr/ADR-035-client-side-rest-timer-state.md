@@ -786,6 +786,41 @@ forward search from such a key ordered it as round 0 and landed on the first pha
 member's prep, not round 1; a grouped key whose prep is gone from an ungrouped queue resumes on that
 set, not on the next lift.
 
+## Amendment 9 — settings follow the lifter; the run stays in the browser (2026-12-10, [#962](https://github.com/merickvaughn/lifting-logbook/issues/962))
+
+Option 1 above was rejected for v1 only; its cost (settings configured once per browser) is now paid
+down. The **run** is unchanged: it stays in `ll.timer.v1`, client-side, on the wall clock.
+
+**Decision.** The settings are stored on the server as a nullable JSON column `timerSettings` on
+`user_settings`, served by `GET`/`PUT /users/me/settings/timer`, beside the focus budget, which also
+lives on that row behind its own endpoint. The server stores what core's `normalizeTimerSettings`
+returns for the body, so the browser and the server repair a blob by the same rules; a normalized
+blob over `MAX_TIMER_SETTINGS_BYTES` (32 KB) is refused with 400.
+
+`ll.timer.v1` remains the cache the timer reads first, so it works with no connection mid-workout.
+After the local read, `useWorkoutTimer` fetches the server copy (`syncTimerSettings` in
+`apps/web/lib/timerSettings.ts`): when present it replaces the local settings, unless the lifter
+already changed them on this mount; when absent and this browser has saved settings, they are
+uploaded once. A save writes locally first, then to the server, best-effort, reporting a failure
+through `logClientError`; an unreachable server on load is an offline timer, not an error.
+
+**Cross-tab.** A `storage` listener adopts another tab's settings and its run for this workout, so
+one tab's stale copy no longer overwrites the other's on its next save (raised in #959's review).
+The blob holds one run, so a run another tab ended or replaced ends in this tab too.
+
+**Alternatives rejected.** A field in `PATCH /users/me/settings` (a nested per-lift blob in every
+settings read, with no settings-page section to show it); a table of its own (one JSON value per user
+is what the settings row already holds); server-only settings (no timer on a dead connection); a
+class-validator DTO for the nested shape (a second copy of core's rules that would drift).
+
+**Consequences.** Two copies of the settings can differ until the next load, and the server copy wins
+then. The mobile app still keeps its settings local until it calls the endpoint.
+
+**Verification.** `apps/api/src/user-settings/user-settings.e2e.spec.ts` (round trip, normalization,
+400s) and `timer-settings.db.e2e.spec.ts` (restricted role); `apps/web/lib/__tests__/timerSettings.test.ts`
+(server wins, one-time upload, offline, failed save) and `useWorkoutTimer.test.tsx` (sync on mount,
+save to server, another tab's settings, run and end).
+
 ## References
 
 - [Screen Wake Lock API](https://www.w3.org/TR/screen-wake-lock/) — W3C spec; §3.3 defines the
@@ -801,3 +836,6 @@ set, not on the next lift.
 - [WAI-ARIA APG — Dialog (Modal) Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) —
   focus management the expanded sheet implements
 - [ADR-004](ADR-004-multi-data-store-adapters.md) — the infrastructure-free `packages/core` boundary
+- [HTML Living Standard — the `storage` event](https://html.spec.whatwg.org/multipage/webstorage.html#the-storageevent-interface)
+  — fired in other documents sharing the storage area, never the one that wrote; Amendment 9's
+  cross-tab sync relies on that

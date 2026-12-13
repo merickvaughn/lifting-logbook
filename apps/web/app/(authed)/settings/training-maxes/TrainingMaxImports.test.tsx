@@ -63,7 +63,7 @@ describe('TrainingMaxImports (#1405)', () => {
     await user.click(screen.getByRole('button', { name: 'Undo the import of 2026-11-21 18:04 UTC' }));
     await user.click(screen.getByRole('button', { name: 'Undo import' }));
 
-    expect(await screen.findByText('Undo complete: 1 restored, 1 skipped, 1 flagged (modified since import).')).toBeInTheDocument();
+    expect(await screen.findByText('Undo complete: 1 restored, 1 skipped, 1 flagged.')).toBeInTheDocument();
   });
 
   it('does nothing on Cancel, returning focus to the Undo button', async () => {

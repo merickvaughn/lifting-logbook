@@ -14,8 +14,9 @@ import { IMacrocycleDashboardRepository } from '../ports/IMacrocycleDashboardRep
 import { ILiftRecordRepository } from '../ports/ILiftRecordRepository';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { RLS_TX_TIMEOUT_KEY } from '../adapters/prisma/rls-context';
-import { IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
+import { RLS_READ_BEFORE_TX_KEY, RLS_TX_MAX_WAIT_KEY, RLS_TX_TIMEOUT_KEY } from '../adapters/prisma/rls-context';
+import { IMPORT_TX_MAX_WAIT_MS, IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
+import { readUploadedCsv } from './import-file.util';
 import { LiftRecordsController } from './lift-records.controller';
 import { rejectionBody } from '../testing/request-error-body';
 
@@ -577,5 +578,12 @@ describe('LiftRecordsController RLS transaction budget', () => {
       LiftRecordsController.prototype.importLiftRecords,
     );
     expect(timeout).toBe(IMPORT_TX_TIMEOUT_MS);
+  });
+
+  // The interceptor forwards these; rls.interceptor.spec.ts proves it does (#924, #925).
+  it('gives the import handler an import connection wait, and reads the upload before the transaction', () => {
+    const handler = LiftRecordsController.prototype.importLiftRecords;
+    expect(Reflect.getMetadata(RLS_TX_MAX_WAIT_KEY, handler)).toBe(IMPORT_TX_MAX_WAIT_MS);
+    expect(Reflect.getMetadata(RLS_READ_BEFORE_TX_KEY, handler)).toBe(readUploadedCsv);
   });
 });

@@ -1,7 +1,10 @@
 'use client';
 
-import { DEFAULT_WEIGHT_INCREMENT, type LiftModificationResponse, type WeightUnit } from '@lifting-logbook/types';
+import Link from 'next/link';
+import type { LiftModificationResponse, WeightUnit } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import {
+  describeWorkRest,
   formatWarmUpWeight,
   occurrenceKey,
   setKey,
@@ -9,6 +12,7 @@ import {
   type LoggedSet,
   type WorkingSetData,
 } from '@lifting-logbook/view-models';
+import LiveStatus from '@/components/LiveStatus';
 import { AddModification, ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
 import WorkingSetRow from './WorkingSetRow';
@@ -48,10 +52,14 @@ export interface SetContext {
   workoutNum: number;
   date: string;
   unit: WeightUnit;
+  /** Where a work/rest lift's note links to time its rounds (#2150); absent when it can't be timed. */
+  timerHref?: string;
   /** `setNum` names the set on the logger's status line (#1877). */
   onLogged: (key: string, record: LoggedSet, setNum: number) => void;
   onEditStart: (key: string) => void;
   onEditSave: (key: string, record: LoggedSet) => void;
+  /** The logged set was deleted (#1996); `setNum` names it on the status line. */
+  onDeleted: (key: string, setNum: number) => void;
 }
 
 /** A lift's own modifications, which its sets log with. */
@@ -59,6 +67,9 @@ export interface LiftModificationsProps {
   /** The lift's modifications; `null` when the fetch failed and absent while it runs, both hiding the toggles. */
   modifications: readonly LiftModificationResponse[] | null | undefined;
   activeModifications: readonly string[];
+  /** The amount field's text by modification id, for the modifications that take one (#2157). */
+  amounts: Readonly<Record<string, string>>;
+  onAmountChange: (id: string, value: string) => void;
   onRefreshModifications: () => Promise<LiftModificationResponse[] | null>;
 }
 
@@ -82,6 +93,7 @@ export function WorkingSetItem({
   mods,
   liftLabel,
   setGroup,
+  isOverTime,
 }: {
   lift: LiftData;
   set: WorkingSetData;
@@ -90,6 +102,8 @@ export function WorkingSetItem({
   mods: LiftModificationsProps;
   liftLabel?: string;
   setGroup?: string;
+  /** The set's group's time cap has run out (#2066): a set logged now is flagged over time. */
+  isOverTime?: () => boolean;
 }) {
   const key = setKey(lift, ws.setNum);
   const setName = liftLabel === undefined ? `set ${ws.setNum}` : `${liftLabel} set ${ws.setNum}`;
@@ -130,11 +144,14 @@ export function WorkingSetItem({
       unit={context.unit}
       modifications={mods.modifications}
       activeModifications={mods.activeModifications}
+      amounts={mods.amounts}
       onRefreshModifications={mods.onRefreshModifications}
       onLogged={(record) => context.onLogged(key, record, ws.setNum)}
       onEditStart={() => context.onEditStart(key)}
       onEditSave={(record) => context.onEditSave(key, record)}
+      onDeleted={() => context.onDeleted(key, ws.setNum)}
       setGroup={setGroup}
+      {...(isOverTime && { isOverTime })}
       liftLabel={liftLabel}
     />
   );
@@ -196,7 +213,7 @@ export default function LiftView({
   inGroup?: boolean;
 }) {
   const { isReadOnly, bodyWeight, unit, program } = context;
-  const { modifications, activeModifications } = mods;
+  const { modifications, activeModifications, amounts, onAmountChange } = mods;
   const Heading = inGroup ? 'h3' : 'h2';
   // The set lists' headings, a level under the lift's, so a screen reader can jump between them (#1877).
   const SetsHeading = inGroup ? 'h4' : 'h3';
@@ -234,6 +251,18 @@ export default function LiftView({
           Focus work · {lift.focus.area} · {lift.focus.summary}
         </p>
       )}
+      {/* A lift timed work/rest on its own (#2150); a group's card says it for its members. */}
+      {!inGroup && lift.groupTiming?.kind === 'workrest' && (
+        <p className={loggerStyles.focusTag}>
+          Work/rest · {describeWorkRest(lift.groupTiming)} · the rest timer times each round
+          {context.timerHref !== undefined && (
+            <>
+              {' · '}
+              <Link href={context.timerHref}>Time the rounds</Link>
+            </>
+          )}
+        </p>
+      )}
 
       {/* The toggles apply to this occurrence's sets not yet logged (#1152). */}
       {!isReadOnly && modifications && (
@@ -242,6 +271,8 @@ export default function LiftView({
           modifications={modifications}
           active={activeModifications}
           onToggle={onToggleModification}
+          amounts={amounts}
+          onAmountChange={onAmountChange}
         >
           {/* Keyed, so a half-typed name or an error doesn't carry over to the next lift. */}
           <AddModification key={occurrenceKey(lift)} program={program} lift={lift.lift} onAdded={onModificationAdded} />
@@ -253,11 +284,7 @@ export default function LiftView({
         </p>
       )}
       {/* Always rendered, so a screen reader announces the text when a toggle changes it. */}
-      {!isReadOnly && (
-        <p className={ownMaxNote ? styles.modDescription : styles.srOnly} role="status">
-          {ownMaxNote}
-        </p>
-      )}
+      {!isReadOnly && <LiveStatus className={styles.modDescription}>{ownMaxNote}</LiveStatus>}
 
       {lift.warmUpSets.length > 0 && (
         <section className={styles.warmUpSection} aria-label={inGroup ? `${name} warm-up sets` : 'Warm-up sets'}>

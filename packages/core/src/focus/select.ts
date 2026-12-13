@@ -1,12 +1,14 @@
+import type {
+  FocusArea,
+  FocusBlock,
+  FocusDayState,
+  FocusOverlap,
+  FocusPoolEntry,
+  FocusSelection,
+} from '@lifting-logbook/types';
 import {
   FOCUS_AREA_MUSCLES,
-  type FocusArea,
-  type FocusBlock,
-  type FocusDayState,
-  type FocusOverlap,
-  type FocusPoolEntry,
-  type FocusSelection,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { isSameLift } from '../catalog/liftIdentity';
 import type { ResolvedMuscleTargets } from '../catalog/muscles';
 

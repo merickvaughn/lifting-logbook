@@ -6,15 +6,17 @@ import {
   isIsoDate,
 } from '@lifting-logbook/core';
 import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
-import {
+import type {
   UnavailableErrorCode,
   ImportOverwriteCounts,
   ImportOverwriteCountsResponse,
   ImportOverwriteRangeCountsResponse,
   ImportOverwriteScope,
-  NON_CYCLE_PROGRAM,
   TrainingDataCounts,
 } from '@lifting-logbook/types';
+import {
+  NON_CYCLE_PROGRAM,
+} from '@lifting-logbook/types/values';
 import { RepositoryBundle } from '../ports/factory';
 import { OverwriteChanges, ShortenedMacrocycle, StoredSnapshot, StoredSnapshotSummary } from '../ports/IDataSnapshotRepository';
 import { ImportBatchRecord, preImageKeyNumber } from '../ports/IImportBatchRepository';

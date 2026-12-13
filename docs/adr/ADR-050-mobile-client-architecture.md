@@ -46,6 +46,12 @@ reachable in the app and not from a link. A file-based router also matches how `
 out, so a contributor finds a screen in the same place on both. This ADR amends ADR-008's "Uses
 React Navigation for routing" bullet.
 
+**As built (#2047):** the home screen is `app/(authed)/index.tsx`, at `/`, inside the root layout's
+`ThemeProvider`. Typed routes are generated before `tsc` by `apps/mobile/scripts/generate-route-types.mjs`,
+which calls the generator `expo start` uses, so CI type-checks links without a dev server. Expo Router
+and React Native hoist to the repo root, so the root `package.json` pins `react` to the app's version;
+without that pin npm gives the hoisted packages a newer React and the bundle carries two.
+
 ### 2. Auth: `@clerk/expo` feeding `getAuthHeaders`
 
 The app signs in with Clerk's Expo SDK, [`@clerk/expo`](https://clerk.com/docs/quickstarts/expo)
@@ -71,6 +77,18 @@ calling Clerk's Frontend API with `fetch`. It would put a credential in unencryp
 reimplement refresh, which ADR-005 chose a managed provider to avoid. **Also rejected: signing in
 through a WebView that loads the web app's sign-in page**, which would reuse web's cookies but gives
 a native app no token it can send, and Clerk's native SDK is the supported path.
+
+**As built (#2049):** the client comes from a `useApiClient()` hook in `apps/mobile/api.ts`, not a
+provider component: it reads `getToken` from Clerk's `useAuth()` and memoizes one client on it, so
+screens still never see a token. The API needed no change. A token from a native app carries no
+`azp` claim, and Clerk's verification accepts such a token whatever the authorized-party list says,
+so there is no mobile entry to add. Sign-in is a one-time code sent by email, the only email first
+factor the Clerk instances have on, so the app never handles a password. Which deployed environment
+a build talks to is `apps/mobile/config.ts`, picked by `EXPO_PUBLIC_APP_ENV` and holding only public
+values; staging is the only entry until production's Clerk instance is checked for native sign-in.
+Clerk's packages ask for React `~19.2.3` while Expo SDK 55 ships 19.2.0, so the root pins
+`react-dom` to 19.2.0 beside `react`: `@clerk/react` imports `react-dom` when it loads, and React
+refuses to run beside a `react-dom` of another version.
 
 ### 3. Local storage: AsyncStorage, behind an async key-value port
 

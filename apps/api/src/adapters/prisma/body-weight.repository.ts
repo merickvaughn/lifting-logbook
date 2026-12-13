@@ -26,7 +26,7 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
 
   private upsert({ date, weight, unit }: BodyWeightEntry, db: PrismaExecutor = this.prisma) {
     return db.bodyMeasurement.upsert({
-      where: { userId_date_kind_side: { userId: this.userId, date, ...WEIGHT } },
+      where: { userId_date_kind_side_method: { userId: this.userId, date, ...WEIGHT, method: 'none' } },
       create: { userId: this.userId, date, ...WEIGHT, value: weight, unit },
       update: { value: weight, unit },
     });

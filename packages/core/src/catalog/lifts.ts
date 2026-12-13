@@ -15,8 +15,8 @@ export interface CatalogProgression {
 
 // The catalog defaults are a heuristic, not a citation, chosen by role classification:
 // `compound` lifts on straight sets of 5 (Rippetoe's Starting Strength), `accessory` lifts
-// on a common 8–12 double-progression range, and the loaded carry, which is measured in
-// distance or time rather than reps, on `manual`.
+// on a common 8–12 double-progression range, and the lifts measured in distance or time rather
+// than reps (the loaded carry, battle ropes) on `manual`.
 const LINEAR_5: CatalogProgression = { type: 'linear', repsHigh: 5 };
 const DOUBLE_8_12: CatalogProgression = { type: 'double', repsLow: 8, repsHigh: 12 };
 const MANUAL: CatalogProgression = { type: 'manual' };
@@ -35,11 +35,15 @@ const MANUAL: CatalogProgression = { type: 'manual' };
  *     preset's own rows can be restored (issue #947).
  *   - progression: the lift's default progression type and rep range (issue #1209); see
  *     {@link CatalogProgression}.
+ *   - barbell: set on a lift loaded on a barbell, which the planner never plans below the empty
+ *     bar (issue #2094). Absent on dumbbell, cable, machine and bodyweight lifts, and on lifts
+ *     done with either a bar or another implement (Skull Crusher).
  */
 export interface CatalogLift extends Lift {
   muscles: MuscleTargets;
   aliases?: readonly string[];
   progression: CatalogProgression;
+  barbell?: true;
 }
 
 /**
@@ -77,13 +81,13 @@ export interface CatalogLift extends Lift {
 export const LIFT_CATALOG: readonly CatalogLift[] = [
   // --- Squat pattern ---
   {
-    id: 'back-squat', name: 'Back Squat', classification: 'compound',
+    id: 'back-squat', name: 'Back Squat', classification: 'compound', barbell: true,
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Adductors', 'Lower Back'] },
     progression: LINEAR_5,
   },
   {
-    id: 'front-squat', name: 'Front Squat', classification: 'compound',
+    id: 'front-squat', name: 'Front Squat', classification: 'compound', barbell: true,
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads'], secondary: ['Glutes', 'Upper Back', 'Core'] },
     progression: LINEAR_5,
@@ -119,13 +123,14 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
 
   // --- Hip hinge pattern ---
   {
-    id: 'deadlift', name: 'Deadlift', classification: 'compound',
+    id: 'deadlift', name: 'Deadlift', classification: 'compound', barbell: true,
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Lower Back'], secondary: ['Quads', 'Traps', 'Upper Back', 'Forearms'] },
     progression: LINEAR_5,
   },
   {
-    id: 'romanian-deadlift', name: 'Romanian Deadlift', classification: 'compound',
+    id: 'romanian-deadlift', name: 'Romanian Deadlift', classification: 'compound', barbell: true,
+    aliases: ['RDL'], // the usual abbreviation (#2137)
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back'] },
     progression: LINEAR_5,
@@ -134,7 +139,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // hands, so it takes the RDL's profile and muscles. It's role-`accessory`: programs use it to
   // build the hinge, not as a main lift (issue #1555).
   {
-    id: 'good-morning', name: 'Good Morning', classification: 'accessory',
+    id: 'good-morning', name: 'Good Morning', classification: 'accessory', barbell: true,
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back', 'Core'] },
     progression: DOUBLE_8_12,
@@ -143,13 +148,35 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // is a hinge with the deadlift's prime movers and the traps added. Starting Strength programs it
   // as a main lift on sets of 5 or fewer, so it is role-`compound` on the compound default (#1555).
   {
-    id: 'power-clean', name: 'Power Clean', classification: 'compound',
+    id: 'power-clean', name: 'Power Clean', classification: 'compound', barbell: true,
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Quads'], secondary: ['Traps', 'Upper Back', 'Lower Back', 'Calves'] },
     progression: LINEAR_5,
   },
+  // A clean and press cleans the bar to the shoulders and then presses it overhead (issue #2117),
+  // so it carries the clean's hinge and the press's vertical push. No primary source found
+  // measures muscle activity during the clean and press itself, so its muscles join Power Clean's
+  // and Overhead Press's. Like both of them it is a main lift on low reps, so it is
+  // role-`compound` on the compound default. The aliases are how lifters write it.
   {
-    id: 'hip-thrust', name: 'Hip Thrust', classification: 'accessory',
+    id: 'clean-and-press', name: 'Clean and Press', classification: 'compound',
+    movementProfile: { patterns: ['hinge', 'push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Glutes', 'Hamstrings', 'Quads', 'Front Delts'], secondary: ['Traps', 'Upper Back', 'Triceps', 'Side Delts', 'Lower Back', 'Calves'] },
+    progression: LINEAR_5,
+    aliases: ['Clean & Press', 'Barbell Clean and Press'],
+  },
+  // A high-pull snatch takes a snatch-grip bar from the floor or the hang to chest height with a
+  // full hip extension and a shrug, without the catch: a hinge with the traps and delts finishing
+  // the pull. Javorek's Barbell Complex 1 programs it for sets of 6 (#2058), so it is an accessory
+  // on the double-progression default.
+  {
+    id: 'high-pull-snatch', name: 'High-pull Snatch', classification: 'accessory', barbell: true,
+    movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Glutes', 'Hamstrings', 'Traps'], secondary: ['Quads', 'Upper Back', 'Side Delts', 'Lower Back', 'Calves'] },
+    progression: DOUBLE_8_12,
+  },
+  {
+    id: 'hip-thrust', name: 'Hip Thrust', classification: 'accessory', barbell: true,
     movementProfile: { patterns: ['hinge'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Glutes'], secondary: ['Hamstrings'] },
     progression: DOUBLE_8_12,
@@ -163,16 +190,30 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
 
   // --- Vertical push pattern ---
   {
-    id: 'overhead-press', name: 'Overhead Press', classification: 'compound',
+    id: 'overhead-press', name: 'Overhead Press', classification: 'compound', barbell: true,
+    aliases: ['OHP'], // the usual abbreviation (#2137)
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Side Delts'] },
     progression: LINEAR_5,
   },
   {
-    id: 'push-press', name: 'Push Press', classification: 'compound',
+    id: 'push-press', name: 'Push Press', classification: 'compound', barbell: true,
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Side Delts', 'Quads'] },
     progression: LINEAR_5,
+  },
+  // A front squat driven straight into an overhead press, in one movement (issue #2078), so it
+  // carries the squat tag and the vertical push. No primary source found measures muscle activity
+  // during the thruster itself, so its muscles join Front Squat's and Push Press's: quads and
+  // front delts lead. Programs use it for conditioning and higher reps rather than as a main
+  // strength lift, so it is role-`accessory` on the accessory default. The alias is the name with
+  // its implement, as lifters write it.
+  {
+    id: 'thruster', name: 'Thruster', classification: 'accessory', barbell: true,
+    movementProfile: { patterns: ['squat', 'push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Quads', 'Front Delts'], secondary: ['Glutes', 'Triceps', 'Side Delts', 'Upper Back', 'Core'] },
+    progression: DOUBLE_8_12,
+    aliases: ['Barbell Thruster'],
   },
   // A dip drives the hands down along the torso — a vertical push by the torso rule above,
   // even though its chest emphasis gets it filed with bench pressing in some programs.
@@ -187,14 +228,14 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
 
   // --- Horizontal push pattern ---
   {
-    id: 'bench-press', name: 'Bench Press', classification: 'compound',
+    id: 'bench-press', name: 'Bench Press', classification: 'compound', barbell: true,
     aliases: ['Flat Bench Press'],
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Triceps', 'Front Delts'] },
     progression: LINEAR_5,
   },
   {
-    id: 'incline-bench-press', name: 'Incline Bench Press', classification: 'compound',
+    id: 'incline-bench-press', name: 'Incline Bench Press', classification: 'compound', barbell: true,
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Front Delts', 'Triceps'] },
     progression: LINEAR_5,
@@ -240,7 +281,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   },
   // The bar travels up along the torso — a vertical pull by the torso rule above.
   {
-    id: 'upright-row', name: 'Upright Row', classification: 'accessory',
+    id: 'upright-row', name: 'Upright Row', classification: 'accessory', barbell: true,
     movementProfile: { patterns: ['pull', 'vertical'], jointActions: ['abduction'], complexity: 'compound' },
     muscles: { primary: ['Side Delts', 'Traps'], secondary: ['Biceps'] },
     progression: DOUBLE_8_12,
@@ -248,7 +289,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
 
   // --- Horizontal pull pattern ---
   {
-    id: 'barbell-row', name: 'Barbell Row', classification: 'compound',
+    id: 'barbell-row', name: 'Barbell Row', classification: 'compound', barbell: true,
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Upper Back', 'Lats'], secondary: ['Biceps', 'Rear Delts', 'Lower Back'] },
     progression: LINEAR_5,
@@ -279,6 +320,26 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     id: 'farmers-carry', name: "Farmer's Carry", classification: 'compound',
     movementProfile: { patterns: ['carry'], jointActions: [], complexity: 'compound' },
     muscles: { primary: ['Forearms', 'Traps'], secondary: ['Core'] },
+    progression: MANUAL,
+  },
+
+  // --- Conditioning ---
+  // Rope waves and slams (issue #2078). The arms move a rope up and down rather than pressing or
+  // pulling a load, so it carries no tag; the shoulders flex and extend, with the elbows and,
+  // in a slam, the hips and knees, so it is movement-`compound`. Like the carry, it is measured
+  // in time rather than reps at a weight, so it is on `manual`. Muscles: the only study found is
+  // Salzgeber's 2019 University of Wisconsin–La Crosse master's thesis (surface muscle activity in
+  // 12 men over five 10-second rope exercises; not peer reviewed),
+  // https://minds.wisconsin.edu/handle/1793/79402. It measured the anterior deltoid, upper
+  // trapezius, a forearm flexor, the abdominals, the lower back, the glutes and a quad; the slam
+  // led most of them, and the abdominals, glutes and quad passed 40% of maximum in every exercise
+  // but the alternating and single-arm waves. Only its abstract and a summary were read. The waves
+  // are shoulder work, so the shoulders lead and the trunk, traps and grip follow; legs aren't
+  // listed, since the exercise that works them hardest, the slam, is one style among several.
+  {
+    id: 'battle-ropes', name: 'Battle Ropes', classification: 'accessory',
+    movementProfile: { patterns: [], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Front Delts'], secondary: ['Core', 'Traps', 'Forearms'] },
     progression: MANUAL,
   },
 

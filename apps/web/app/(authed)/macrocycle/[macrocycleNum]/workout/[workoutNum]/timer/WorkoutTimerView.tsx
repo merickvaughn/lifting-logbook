@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
+  RESET_PHASE_LABEL,
   formatDuration,
   groupPlaceLabel,
   isRoundRest,
@@ -20,7 +21,13 @@ import type { TimerLiftPlan } from '@lifting-logbook/core';
 import TimerDial from '@/components/timer/TimerDial';
 import type { TimerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
-import { WORKOUT_FINISHED_LABEL, playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
+import {
+  TIMER_LOGS_NOTHING_HINT,
+  WORKOUT_FINISHED_LABEL,
+  playStartChime,
+  useWorkoutTimer,
+} from '@/lib/useWorkoutTimer';
+import { usePublishWorkoutInProgress } from '@/lib/workoutInProgress';
 import TimerSettingsPanel from './TimerSettingsPanel';
 import styles from './timer.module.css';
 
@@ -69,6 +76,7 @@ export default function WorkoutTimerView({
 
   const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer = useWorkoutTimer(lifts, workout);
+  usePublishWorkoutInProgress(timer, workout, `Week ${week} · Workout ${workoutNum}`);
   const {
     effectiveLifts,
     queue,
@@ -93,7 +101,7 @@ export default function WorkoutTimerView({
 
   const subLabel =
     phase == null ?
-      timer.finished ? `${WORKOUT_FINISHED_LABEL} · tap start to go again`
+      timer.finished ? `${WORKOUT_FINISHED_LABEL} · ${TIMER_LOGS_NOTHING_HINT}`
       : queue.length > 0 ? 'Tap start to begin'
       : 'Nothing scheduled'
     : phaseSubLabel(phase);
@@ -119,7 +127,7 @@ export default function WorkoutTimerView({
           return (
             <li key={`${item.kind}-${i}`} className={`${styles.queueRow} ${state}`}>
               <span className={styles.queueLabel}>
-                <span className={styles.queueKind}>
+                <span className={styles.queueKind} data-testid="queue-kind">
                   {/* The phase's own name, as the dial and the docked bar show it (#1921). */}
                   {item.label}
                 </span>
@@ -129,7 +137,9 @@ export default function WorkoutTimerView({
                   {item.kind !== 'rest' && groupPlaceLabel(item) ? ` · ${groupPlaceLabel(item)}` : ''}
                 </span>
               </span>
-              <span className={styles.queueDur}>{formatDuration(item.dur)}</span>
+              <span className={styles.queueDur} data-testid="queue-dur">
+                {formatDuration(item.dur)}
+              </span>
             </li>
           );
         })}
@@ -301,6 +311,14 @@ export default function WorkoutTimerView({
             disabled={!running}
           >
             Previous
+          </button>
+          <button
+            type="button"
+            className={`${styles.microBtn} focus-ring`}
+            onClick={timer.reset}
+            disabled={!running}
+          >
+            {RESET_PHASE_LABEL}
           </button>
           <button
             type="button"

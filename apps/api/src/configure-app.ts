@@ -5,6 +5,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import multipart from '@fastify/multipart';
 import { corsOptions } from './cors.config';
 import { DomainConflictFilter } from './common/filters/conflict.filter';
+import { GoogleSheetErrorFilter } from './common/filters/google-sheet-error.filter';
 import { DomainNotFoundFilter } from './common/filters/not-found.filter';
 import { RequestErrorFilter } from './common/filters/request-error.filter';
 import { PrismaTransactionTimeoutFilter } from './common/filters/transaction-timeout.filter';
@@ -46,6 +47,7 @@ export async function configureApp(
     new DomainNotFoundFilter(),
     new DomainConflictFilter(),
     new RequestErrorFilter(),
+    new GoogleSheetErrorFilter(),
     new ImportErrorFilter(),
     new PrismaTransactionTimeoutFilter(httpAdapter),
   );

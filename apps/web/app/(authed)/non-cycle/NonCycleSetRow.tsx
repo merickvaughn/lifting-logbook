@@ -25,12 +25,15 @@ export default function NonCycleSetRow({
   name,
   unit,
   onSave,
+  onDelete,
 }: {
   record: LiftRecordResponse;
   /** The lift's name to show, which `record.lift` may be an id for. */
   name: string;
   unit: WeightUnit;
   onSave: (record: LiftRecordResponse, changes: UpdateLiftRecordRequest) => Promise<boolean>;
+  /** Deletes the set (#1996), once the lifter has confirmed; resolves false if it failed. */
+  onDelete: (record: LiftRecordResponse) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -123,6 +126,22 @@ export default function NonCycleSetRow({
         {stageError && <p className={styles.error} role="alert">{stageError.message}</p>}
         <button type="submit" className={styles.primary} disabled={!valid || saving}>Save</button>
         <button type="button" className={styles.secondary} onClick={() => setEditing(false)}>Cancel</button>
+        <button
+          type="button"
+          className={styles.danger}
+          disabled={saving}
+          aria-label={`Delete ${label}${tag}`}
+          onClick={() => {
+            if (!window.confirm(`Delete ${label}${tag}? This can’t be undone.`)) return;
+            setSaving(true);
+            void onDelete(record).then((deleted) => {
+              // A deleted set's row goes with it; only a failed delete leaves the form open.
+              if (!deleted) setSaving(false);
+            });
+          }}
+        >
+          Delete
+        </button>
       </form>
     </li>
   );

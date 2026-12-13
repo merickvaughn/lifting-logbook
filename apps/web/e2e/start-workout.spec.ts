@@ -36,9 +36,11 @@ test('+ Workout starts a fresh workout after the first set of another', async ({
   await expect(main.getByRole('button', { name: 'Delete workout' })).toHaveCount(0);
 });
 
-test('the nav still fits a phone with + Workout in it', async ({ page }) => {
+test('the nav still fits a phone with + Workout in its menu', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/calendar');
+  // At phone width the links are behind Menu (#2191).
+  await page.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('link', { name: '+ Workout' })).toBeVisible();
 
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({

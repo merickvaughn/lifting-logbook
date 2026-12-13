@@ -1,16 +1,18 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { MROUND, defaultFocusPool, defaultPoolEntry } from '@lifting-logbook/core';
-import {
-  DEFAULT_FOCUS_BUDGET,
-  FOCUS_BLOCK_STALE_CODE,
+import type {
   FocusBlockResponse,
   FocusBlockSummaryResponse,
   FocusDayPlanResponse,
   FocusDayState,
   FocusPoolEntry,
-  emptyFocusDayState,
 } from '@lifting-logbook/types';
+import {
+  DEFAULT_FOCUS_BUDGET,
+  FOCUS_BLOCK_STALE_CODE,
+  emptyFocusDayState,
+} from '@lifting-logbook/types/values';
 import { injectPage } from '../testing/macrocycle-id';
 import { createTestApp } from '../testing/create-test-app';
 

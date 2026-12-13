@@ -4,7 +4,7 @@ import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbo
 import type { NonCycleMaxReset, NonCycleResetBasis } from '@lifting-logbook/view-models';
 import NonCycleWorkout from './NonCycleWorkout';
 import { readNonCycleMaxReset } from './actions';
-import { createLiftRecord, fetchNonCycleReference, updateLiftRecord, updateTrainingMaxes } from '@/lib/client-api';
+import { createLiftRecord, deleteLiftRecord, fetchNonCycleReference, updateLiftRecord, updateTrainingMaxes } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 
 // Finish workout on a non-cycle workout (#1719): it offers to raise the active program's max for a
@@ -21,6 +21,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/client-api', () => ({
   createLiftRecord: jest.fn(),
   createNonCycleWorkout: jest.fn(),
+  deleteLiftRecord: jest.fn(),
   deleteNonCycleWorkout: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
   fetchNonCycleReference: jest.fn(),
@@ -199,7 +200,8 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
-    expect(mockRefresh).toHaveBeenCalled();
+    // A refresh straight after the push dropped the navigation in the browser (#2127).
+    expect(mockRefresh).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
   });
@@ -293,6 +295,23 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     expect(await screen.findByRole('button', { name: 'Finish workout' })).toBeEnabled();
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save the change.');
     expect(mockRead).not.toHaveBeenCalled();
+  });
+
+  it('waits for a set still being deleted, and offers no raise from it (#1996)', async () => {
+    let finishDelete: () => void = () => {};
+    jest.mocked(deleteLiftRecord).mockReturnValueOnce(new Promise((resolve) => (finishDelete = () => resolve())));
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = renderWorkout([set('s1', 'Squat', 1, 315, 5), set('s2', 'Squat', 2, 225, 5)]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete Squat set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    expect(mockRead).not.toHaveBeenCalled();
+
+    finishDelete();
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    expect(screen.queryByRole('dialog', { name: 'Reset training maxes?' })).not.toBeInTheDocument();
+    confirm.mockRestore();
   });
 
   it('says a max changes only on a yes when you finish', () => {

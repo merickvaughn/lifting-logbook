@@ -3,15 +3,17 @@
 import { useId, useMemo, useRef, useState, useTransition, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import type {
+  FocusDayPlanResponse,
+  FocusDayState,
+  FocusPlacement,
+  FocusPlanGroupResponse,
+  FocusSelection,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   FOCUS_SELECTIONS,
-  type FocusDayPlanResponse,
-  type FocusDayState,
-  type FocusPlacement,
-  type FocusPlanGroupResponse,
-  type FocusSelection,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { rangeLabel } from '@lifting-logbook/core';
 import { saveFocusDayState } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';

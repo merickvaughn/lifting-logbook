@@ -9,7 +9,8 @@ import {
   recordLastSessions,
   withoutStaleLastReps,
 } from '@lifting-logbook/core';
-import { DEFAULT_WEIGHT_INCREMENT, FocusBlock, FocusBlockResponse, StoredFocusBlock } from '@lifting-logbook/types';
+import type { FocusBlock, FocusBlockResponse, StoredFocusBlock } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import { RepositoryBundle } from '../ports/factory';
 import { FocusBlockConflictError, FocusBlockNotFoundError, FocusBlockStaleError, InvalidRequestError } from '../ports/errors';
 import { FocusBlockPatch, IFocusRepository } from '../ports/IFocusRepository';

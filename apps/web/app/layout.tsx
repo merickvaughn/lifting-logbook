@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { ClerkApiInitializer } from '@/components/ClerkApiInitializer';
 import { PublicConfigProvider } from '@/components/PublicConfigProvider';
 import { SignedInUserButton } from '@/components/SignedInUserButton';
+import { ThemeScript } from '@/components/ThemeScript';
 import { themeInitScript } from '@/lib/color-mode';
 import {
   publicConfigScript,
@@ -75,6 +76,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body>
+        <ThemeScript />
         <PublicConfigProvider config={publicConfig}>
           {!devAuthMode && <ClerkApiInitializer />}
           {!devAuthMode && <SignedInUserButton />}

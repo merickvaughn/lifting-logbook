@@ -67,12 +67,13 @@ export function nonCycleReference({ lift, trainingMaxes, history, sets }: NonCyc
 
 /**
  * The reference as one line in the lifter's unit, such as
- * "Training max 205 lbs. Last at 200 lbs: 8 reps.", or the max alone with no previous set.
+ * "Your program's training max: 205 lbs. At your previous max, 200 lbs, you last did 8 reps.",
+ * or the max alone with no previous set. It names the program as the max's source (#2183).
  */
 export function formatNonCycleReference(reference: NonCycleReference, unit: WeightUnit): string {
-  const max = `Training max ${formatWeight(reference.trainingMax, "lbs", unit)}.`;
+  const max = `Your program’s training max: ${formatWeight(reference.trainingMax, "lbs", unit)}.`;
   const { previous } = reference;
   if (!previous) return max;
   const reps = `${previous.reps} ${previous.reps === 1 ? "rep" : "reps"}`;
-  return `${max} Last at ${formatWeight(previous.weight, "lbs", unit)}: ${reps}.`;
+  return `${max} At your previous max, ${formatWeight(previous.weight, "lbs", unit)}, you last did ${reps}.`;
 }

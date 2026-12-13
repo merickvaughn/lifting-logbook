@@ -6,6 +6,7 @@ import {
   latestMeasurements,
   measurementSeries,
   RECORDABLE_MEASUREMENT_KINDS,
+  recordedBodyFatMethods,
 } from './measurements';
 
 const m = (date: string, kind: string, value: number, side: BodyMeasurementResponse['side'] = 'none', unit: BodyMeasurementResponse['unit'] = 'in'): BodyMeasurementResponse => ({
@@ -96,5 +97,38 @@ describe('measurementSeries', () => {
       { side: 'left', points: [{ date: '2026-01-01', value: 14 }, { date: '2026-02-01', value: 15 }] },
       { side: 'right', points: [{ date: '2026-01-01', value: 13.8 }] },
     ]);
+  });
+});
+
+describe('body fat by method (#2072)', () => {
+  const fat = (date: string, value: number, method?: BodyMeasurementResponse['method']): BodyMeasurementResponse => ({
+    ...m(date, 'body_fat', value, 'none', '%'),
+    ...(method && { method }),
+  });
+  const entries = [
+    fat('2026-01-01', 20, 'dexa'),
+    fat('2026-02-01', 18, 'dexa'),
+    fat('2026-02-01', 22, 'calipers'),
+    fat('2025-12-01', 25),
+  ];
+
+  it('keeps a latest row per method, in method-list order, a value without a method as not recorded', () => {
+    expect(latestMeasurements(entries).map((r) => [r.method, r.date, r.value])).toEqual([
+      ['calipers', '2026-02-01', 22],
+      ['dexa', '2026-02-01', 18],
+      ['not_recorded', '2025-12-01', 25],
+    ]);
+  });
+
+  it('charts only the chosen method, and every method without one', () => {
+    expect(measurementSeries(entries, 'body_fat', '%', 'dexa')).toEqual([
+      { side: 'none', points: [{ date: '2026-01-01', value: 20 }, { date: '2026-02-01', value: 18 }] },
+    ]);
+    expect(measurementSeries(entries, 'body_fat', '%')[0]?.points).toHaveLength(4);
+  });
+
+  it('lists the methods recorded', () => {
+    expect(recordedBodyFatMethods(entries)).toEqual(['calipers', 'dexa', 'not_recorded']);
+    expect(recordedBodyFatMethods([m('2026-01-01', 'neck', 15)])).toEqual([]);
   });
 });

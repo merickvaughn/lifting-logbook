@@ -6,7 +6,7 @@ import type { BodyMeasurementResponse, BodyMeasurementValue } from '@lifting-log
  * specs. `list` asserts the read succeeded and returns each value as [date, kind, side, value, unit].
  */
 export function measurementClient(app: NestFastifyApplication, user: string) {
-  const send = (method: 'GET' | 'PUT' | 'DELETE', url: string, body?: unknown) =>
+  const send = (method: 'GET' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
     app.inject({
       method,
       url,

@@ -1,8 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { parseIsoDate, toIsoDate } from '@lifting-logbook/core';
-import {
-  DEFAULT_FOCUS_BUDGET,
+import type {
   FocusAlign,
   FocusArea,
   FocusBlock,
@@ -11,10 +10,13 @@ import {
   FocusOnEnd,
   FocusOverlap,
   FocusPeriod,
-  FOCUS_PROGRESSION_TYPES,
   FocusSelection,
   StoredFocusBlock,
 } from '@lifting-logbook/types';
+import {
+  DEFAULT_FOCUS_BUDGET,
+  FOCUS_PROGRESSION_TYPES,
+} from '@lifting-logbook/types/values';
 import { FocusBlockPatch, IFocusRepository } from '../../ports/IFocusRepository';
 import { FocusBlockConflictError, FocusBlockNotFoundError } from '../../ports/errors';
 import { SpanStatusCode, trace } from '@opentelemetry/api';

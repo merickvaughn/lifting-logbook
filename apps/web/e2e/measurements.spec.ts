@@ -43,3 +43,67 @@ test('records measurements and shows the latest values after a reload', async ({
   await expect(latest.getByRole('row', { name: /Upper arm \(left\).*15 in 2026-12-01/ })).toBeVisible();
   await expect(latest.getByRole('row', { name: /Upper arm \(right\).*14\.5 in 2026-12-01/ })).toBeVisible();
 });
+
+test('deletes one side of a measurement after confirming, and it stays gone after a reload (#1999)', async ({ page }) => {
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  const form = page.getByRole('form', { name: 'Record measurements' });
+  await form.getByLabel('Measurement date').fill('2026-12-01');
+  await form.getByRole('button', { name: 'Upper arm: add other side' }).click();
+  await form.getByRole('spinbutton', { name: 'Upper arm, left (in)' }).fill('15');
+  await form.getByRole('spinbutton', { name: 'Upper arm, right (in)' }).fill('14.5');
+  await form.getByRole('button', { name: 'Save measurements' }).click();
+  await expect(form.getByText('Saved 2 measurements for 2026-12-01.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete Upper arm (left) of 2026-12-01' }).click();
+  const deleteRequest = page.waitForRequest((req) => req.method() === 'DELETE');
+  await page.getByRole('button', { name: 'Confirm delete: Upper arm (left) of 2026-12-01' }).click();
+  expect((await deleteRequest).url()).toMatch(/\/measurements\/2026-12-01\/upper_arm\?side=left$/);
+
+  const latest = page.getByRole('table', { name: 'Latest measurements' });
+  await expect(latest.getByRole('row', { name: /Upper arm \(left\)/ })).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  await expect(latest.getByRole('row', { name: /Upper arm \(right\).*14\.5 in 2026-12-01/ })).toBeVisible();
+  await expect(latest.getByRole('row', { name: /Upper arm \(left\)/ })).toHaveCount(0);
+});
+
+test('records body fat by method, filters its chart by method, and deletes one method (#2072)', async ({ page }) => {
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  const form = page.getByRole('form', { name: 'Record measurements' });
+
+  for (const [date, value, method] of [
+    ['2026-11-01', '20', 'DEXA (dual-energy X-ray absorptiometry)'],
+    ['2026-11-15', '24', 'Calipers (skinfold)'],
+  ] as const) {
+    await form.getByLabel('Measurement date').fill(date);
+    await form.getByRole('spinbutton', { name: 'Body fat (%)' }).fill(value);
+    await form.getByRole('combobox', { name: 'Method' }).selectOption({ label: method });
+    const put = page.waitForRequest((req) => req.method() === 'PUT' && req.url().endsWith(`/measurements/${date}`));
+    await form.getByRole('button', { name: 'Save measurements' }).click();
+    expect((await put).postDataJSON().values).toContainEqual(expect.objectContaining({ kind: 'body_fat', method: expect.any(String) }));
+    await expect(form.getByText(`Saved 1 measurement for ${date}.`)).toBeVisible();
+  }
+
+  await page.reload();
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  const latest = page.getByRole('table', { name: 'Latest measurements' });
+  await expect(latest.getByRole('row', { name: /Body fat: Calipers \(skinfold\).*24 %/ })).toBeVisible();
+  await expect(latest.getByRole('row', { name: /Body fat: DEXA .*20 %/ })).toBeVisible();
+
+  await page.getByRole('combobox', { name: 'Chart' }).selectOption({ label: 'Body fat' });
+  const filter = page.getByRole('combobox', { name: 'Body-fat method' });
+  await expect(filter).toHaveValue('calipers');
+  await filter.selectOption({ label: 'DEXA (dual-energy X-ray absorptiometry)' });
+  await expect(page.getByRole('table', { name: 'Body fat, DEXA (dual-energy X-ray absorptiometry) by date, newest first' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete Body fat: Calipers (skinfold) of 2026-11-15' }).click();
+  const del = page.waitForRequest((req) => req.method() === 'DELETE');
+  await page.getByRole('button', { name: 'Confirm delete: Body fat: Calipers (skinfold) of 2026-11-15' }).click();
+  expect((await del).url()).toMatch(/\/measurements\/2026-11-15\/body_fat\?side=none&method=calipers$/);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  await expect(latest.getByRole('row', { name: /Calipers/ })).toHaveCount(0);
+  await expect(latest.getByRole('row', { name: /Body fat: DEXA .*20 %/ })).toBeVisible();
+});

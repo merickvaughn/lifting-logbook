@@ -1,10 +1,12 @@
+import type {
+  Ingredient,
+  IngredientUnit,
+  SupplementSuggestionSource,
+} from '@lifting-logbook/types';
 import {
   INGREDIENT_UNITS,
   SUPPLEMENT_TEXT_MAX,
-  type Ingredient,
-  type IngredientUnit,
-  type SupplementSuggestionSource,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 
 /** The most ingredients and sources a suggestion keeps. */
 export const MAX_INGREDIENTS = 12;

@@ -5,6 +5,7 @@ import { defer, lastValueFrom, of } from 'rxjs';
 import { RlsInterceptor } from './rls.interceptor';
 import { PrismaService } from './prisma.service';
 import { runAfterCommit } from './after-commit';
+import { ReadBeforeRlsTransaction, RlsTxTimeout } from './rls-context';
 
 function makeCls(): ClsService {
   const store = new Map<string, unknown>();
@@ -16,7 +17,7 @@ function makeCls(): ClsService {
 }
 
 function makeReflector(): Reflector {
-  return { getAllAndOverride: jest.fn(() => undefined) } as unknown as Reflector;
+  return { getAllAndOverride: jest.fn(() => undefined), get: jest.fn(() => undefined) } as unknown as Reflector;
 }
 
 function makeModuleRef(resolved: PrismaService | null): ModuleRef {
@@ -207,6 +208,77 @@ describe('RlsInterceptor', () => {
     });
   });
 
+  // Real decorators on a real handler, read by a real Reflector, so these fail if the interceptor
+  // stops forwarding what the routes declare (#924, #925).
+  describe('route options', () => {
+    const events: string[] = [];
+    const read = jest.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      events.push('read');
+    });
+    class Probe {
+      @RlsTxTimeout(30_000, 5_000)
+      @ReadBeforeRlsTransaction(read)
+      upload(): void {}
+
+      @RlsTxTimeout(30_000)
+      plain(): void {}
+    }
+
+    function routeContext(handler: () => void): ExecutionContext {
+      return {
+        getType: () => 'http',
+        switchToHttp: () => ({ getRequest: () => ({ user: { id: 'user-1' }, routerPath: '/programs/p/import' }) }),
+        getHandler: () => handler,
+        getClass: () => Probe,
+      } as unknown as ExecutionContext;
+    }
+
+    function recordingPrisma(): { prisma: PrismaService; transaction: jest.Mock } {
+      const transaction = jest.fn(async (fn: (client: unknown) => Promise<unknown>) => {
+        events.push('transaction');
+        return fn({ $executeRaw: jest.fn(async () => 1) });
+      });
+      return { prisma: { $transaction: transaction } as unknown as PrismaService, transaction };
+    }
+
+    beforeEach(() => {
+      events.length = 0;
+      read.mockClear();
+    });
+
+    it("passes the route's connection wait to the transaction, and reads the upload before opening it", async () => {
+      const { prisma, transaction } = recordingPrisma();
+      const interceptor = new RlsInterceptor(makeCls(), new Reflector(), makeModuleRef(prisma));
+
+      await lastValueFrom(interceptor.intercept(routeContext(Probe.prototype.upload), passthroughHandler));
+
+      expect(transaction).toHaveBeenCalledWith(expect.any(Function), { timeout: 30_000, maxWait: 5_000 });
+      expect(events).toEqual(['read', 'transaction']);
+    });
+
+    it("leaves Prisma's default connection wait when the route sets none, and reads nothing first", async () => {
+      const { prisma, transaction } = recordingPrisma();
+      const interceptor = new RlsInterceptor(makeCls(), new Reflector(), makeModuleRef(prisma));
+
+      await lastValueFrom(interceptor.intercept(routeContext(Probe.prototype.plain), passthroughHandler));
+
+      expect(transaction).toHaveBeenCalledWith(expect.any(Function), { timeout: 30_000 });
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it('opens no transaction when reading the upload fails, and passes the error on', async () => {
+      const { prisma, transaction } = recordingPrisma();
+      read.mockRejectedValueOnce(new BadRequestException('No file uploaded'));
+      const interceptor = new RlsInterceptor(makeCls(), new Reflector(), makeModuleRef(prisma));
+
+      await expect(
+        lastValueFrom(interceptor.intercept(routeContext(Probe.prototype.upload), passthroughHandler)),
+      ).rejects.toThrow('No file uploaded');
+      expect(transaction).not.toHaveBeenCalled();
+    });
+  });
+
   // Users appear in traces only as the keyed tag AuthGuard sets on the request span (#1759).
   describe('rls.transaction span', () => {
     it('does not carry the raw user id', async () => {
@@ -221,7 +293,7 @@ describe('RlsInterceptor', () => {
         runWithRlsContext(...args: unknown[]): Promise<unknown>;
       };
 
-      await runWithRlsContext.call(interceptor, prisma, 'user_secret_id', 1000, 'GET /probe', passthroughHandler);
+      await runWithRlsContext.call(interceptor, prisma, 'user_secret_id', { timeout: 1000 }, 'GET /probe', passthroughHandler);
 
       expect(span.setAttribute).toHaveBeenCalledWith('rls.route', 'GET /probe');
       expect(JSON.stringify(span.setAttribute.mock.calls)).not.toContain('user_secret_id');

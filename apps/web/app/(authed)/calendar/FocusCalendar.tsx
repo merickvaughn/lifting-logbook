@@ -10,17 +10,19 @@ import {
   nextStart,
   rangeLabel,
 } from '@lifting-logbook/core';
+import type {
+  BodyWeightResponse,
+  FocusArea,
+  FocusBlockResponse,
+  FocusBlockStatus,
+  FocusBlockSummaryResponse,
+  PhaseSetting,
+  PhaseStretchResponse,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   FOCUS_AREAS,
-  type BodyWeightResponse,
-  type FocusArea,
-  type FocusBlockResponse,
-  type FocusBlockStatus,
-  type FocusBlockSummaryResponse,
-  type PhaseSetting,
-  type PhaseStretchResponse,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { PHASE_SETTING_LABELS, stretchLabel } from '@/lib/phases';
 import { formatDay } from '@/lib/supplementHistory';
 import { createFocusBlock, deleteFocusBlock, fetchFocusBlocks, fetchFocusBlockSummary } from '@/lib/client-api';

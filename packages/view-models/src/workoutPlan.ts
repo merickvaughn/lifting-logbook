@@ -1,9 +1,12 @@
 import {
   MROUND,
   PROG_SPEC_WARMUP_PCTS,
-  PROG_SPEC_WORK_PCTS,
+  rowWorkPcts,
+  setRepsTarget,
   WARMUP_BASE_REPS,
   activationExercise,
+  atLeastEmptyBar,
+  isBarbellLift,
   baseSpecMesocycleWeeks,
   complexIdOf,
   complexMax,
@@ -23,6 +26,7 @@ import type {
   BarbellComplexResponse,
   ComplexComponentResponse,
   ComplexInterval,
+  GroupTiming,
   MacrocycleDashboardResponse,
   LiftingProgramSpecResponse,
   PlannedStage,
@@ -189,33 +193,47 @@ export function workoutDateResolver(
  *
  * `bodyWeight`, for a bodyweight lift, is the day's body weight, which a drop stage of the row's
  * last-set plan keeps while cutting the added load (#1740).
+ *
+ * A barbell lift's sets never plan under the empty bar in the lifter's `unit` (#2094).
  */
 export function computePlannedSets(
   spec: LiftingProgramSpecResponse,
   liftMax: number,
   bodyWeight?: number,
+  unit: WeightUnit = 'lbs',
 ): PlannedSet[] {
   const trainingMax = liftMax * loadShare(spec);
   const warmupPcts = PROG_SPEC_WARMUP_PCTS(spec.warmUpPct).filter(
     (p) => !isNaN(p) && p > 0,
   );
-  const workPcts = PROG_SPEC_WORK_PCTS(spec.sets, spec.wtDecrementPct) as number[];
+  // In the order the sets are done: an ascending row's lightest first (#1819).
+  const workPcts = rowWorkPcts(spec);
 
   const warmupSets: PlannedSet[] = warmupPcts.map((pct, i) => ({
     type: 'warmup',
     setLabel: `Warm-up ${i + 1}`,
-    weight: MROUND(trainingMax * pct, spec.increment),
+    weight: rowWeight(spec, trainingMax * pct, unit),
     reps: Math.max(1, WARMUP_BASE_REPS - i),
   }));
 
   const workSets: PlannedSet[] = workPcts.map((pct, i) => ({
     type: 'work',
     setLabel: `Set ${i + 1}`,
-    weight: MROUND(trainingMax * pct, spec.increment),
-    reps: spec.reps,
+    weight: rowWeight(spec, trainingMax * pct, unit),
+    // Each set's own target when the row gives them (#1819).
+    reps: setRepsTarget(spec, i + 1),
   }));
 
   return withLastSetStages([...warmupSets, ...workSets], spec, bodyWeight);
+}
+
+/**
+ * A set's planned weight from its share of the max: rounded to the row's increment, and for a
+ * barbell lift raised to the empty bar (#2094).
+ */
+function rowWeight(spec: LiftingProgramSpecResponse, weight: number, unit: WeightUnit): number {
+  const rounded = MROUND(weight, spec.increment);
+  return isBarbellLift(spec.lift) ? atLeastEmptyBar(rounded, unit) : rounded;
 }
 
 /** The share of the max a row plans from (#1526): its load percentage, or all of it. */
@@ -262,6 +280,7 @@ function planDouble(
   plan: ProgressionPlan,
   fromOwnMax: boolean,
   bodyWeight: number | undefined,
+  unit: WeightUnit,
 ): PlannedSet[] {
   const { repsLow, repsHigh, increment } = plan.rule;
   // In a program the row's reps are the top; off it, the lift's `repsHigh`.
@@ -271,10 +290,12 @@ function planDouble(
   const day = (date: string) => date.slice(0, 10);
   const bumped = plan.maxDate !== undefined && last !== undefined && day(plan.maxDate) >= day(last.date);
   const lastReps = last && !bumped && !fromOwnMax ? last.reps : [];
-  const warmUps = spec ? computePlannedSets(spec, max).filter((s) => s.type === 'warmup') : [];
+  const warmUps = spec ? computePlannedSets(spec, max, undefined, unit).filter((s) => s.type === 'warmup') : [];
   const count = spec?.sets ?? (last?.reps.length || OFF_PROGRAM_SETS);
   // The resolved increment is the row's inside a program, and so is the load percentage.
-  const sets = flatSets(warmUps, count, MROUND(max * loadShare(spec), increment), (i) => lastReps[i] ?? bottom);
+  const rounded = MROUND(max * loadShare(spec), increment);
+  const weight = spec && isBarbellLift(spec.lift) ? atLeastEmptyBar(rounded, unit) : rounded;
+  const sets = flatSets(warmUps, count, weight, (i) => lastReps[i] ?? bottom);
   return withLastSetStages(sets, spec, bodyWeight);
 }
 
@@ -290,7 +311,8 @@ function planDouble(
  * plans {@link OFF_PROGRAM_SETS} sets of its `repsHigh` at its max. Every other lift with a row
  * plans the row. With no spec row and nothing else to go by (an added lift, or a focus lift) it
  * plans nothing. `bodyWeight`, for a bodyweight lift, is the day's body weight, so a drop stage of
- * the row's last-set plan cuts the added load and keeps it (#1740).
+ * the row's last-set plan cuts the added load and keeps it (#1740). `unit` is the lifter's, which
+ * sets the empty bar a barbell lift's sets plan no lower than (#2094).
  */
 export function planLift(
   spec: LiftingProgramSpecResponse | undefined,
@@ -299,17 +321,55 @@ export function planLift(
     ownMax,
     progression,
     bodyWeight,
-  }: { ownMax?: number; progression?: ProgressionPlan | undefined; bodyWeight?: number | undefined } = {},
+    unit = 'lbs',
+  }: {
+    ownMax?: number;
+    progression?: ProgressionPlan | undefined;
+    bodyWeight?: number | undefined;
+    unit?: WeightUnit;
+  } = {},
 ): PlannedSet[] {
   const max = ownMax ?? liftMax;
   const rule = progression?.rule;
-  if (progression && rule?.type === 'double') return planDouble(spec, max, progression, ownMax !== undefined, bodyWeight);
-  if (spec) return computePlannedSets(spec, max, bodyWeight);
+  if (progression && rule?.type === 'double') return planDouble(spec, max, progression, ownMax !== undefined, bodyWeight, unit);
+  if (spec) return computePlannedSets(spec, max, bodyWeight, unit);
   const repsHigh = rule?.repsHigh;
   if (rule && (rule.type === 'linear' || rule.type === 'amrap_gated') && repsHigh != null && max > 0) {
     return flatSets([], OFF_PROGRAM_SETS, MROUND(max, rule.increment), () => repsHigh);
   }
   return [];
+}
+
+/**
+ * A lift's sets as an interval group runs them (#2066): an `every Ns xR` group does R rounds, so
+ * its work sets are R, each at the row's work set for that round (the last one repeated, or the
+ * extras cut) and labelled for its round. The last planned work set's last-set plan stays on the last
+ * round when that set is the one it repeats; when the rounds cut it, the plan goes with it, since its
+ * stages are priced from that set's weight. Any other timing, or none, keeps the plan.
+ *
+ * A work/rest timing (#2150, `20s on 10s off x8`) does its rounds at one weight: each round is the
+ * row's first work set, labelled `Round k`, with no last-set plan, which a clock has no room for.
+ */
+export function groupIntervalRounds(planned: readonly PlannedSet[], timing: GroupTiming | undefined): PlannedSet[] {
+  const work = planned.filter((s) => s.type === 'work');
+  // A work/rest timing's rounds (#2150) are all the row's top set, its heaviest working set (the
+  // last of an ascending row), which is the set progression reads the max from.
+  const top = work.reduce<PlannedSet | undefined>((best, s) => (best === undefined || s.weight > best.weight ? s : best), undefined);
+  if (timing?.kind === 'workrest' && top !== undefined) {
+    const { stagePlan: _plan, ...set } = top;
+    const rounds = Array.from({ length: timing.rounds }, (_, k): PlannedSet => ({ ...set, setLabel: `Round ${k + 1}` }));
+    return [...planned.filter((s) => s.type === 'warmup'), ...rounds];
+  }
+  if (timing?.kind !== 'interval' || work.length === 0) return [...planned];
+  const last = work.length - 1;
+  const rounds = Array.from({ length: timing.rounds }, (_, k) => k).flatMap((k): PlannedSet[] => {
+    const source = work[Math.min(k, last)];
+    if (source === undefined) return [];
+    const { stagePlan: sourcePlan, ...set } = source;
+    const stagePlan = k === timing.rounds - 1 && k >= last ? sourcePlan : undefined;
+    return [{ ...set, setLabel: `Set ${k + 1}`, ...(stagePlan && { stagePlan }) }];
+  });
+  return [...planned.filter((s) => s.type === 'warmup'), ...rounds];
 }
 
 /**
@@ -392,13 +452,14 @@ export function slotName(
  * in `complexes`, plans nothing. `undefined` for a slot that names a lift.
  *
  * A component's max is found under the lift as stored (a custom lift's id, #1291) or, failing that,
- * under its name.
+ * under its name. No round plans under the empty bar in the lifter's `unit` (#2094).
  */
 export function planComplex(
   lift: string,
   spec: LiftingProgramSpecResponse | undefined,
   maxFor: (lift: string) => number | undefined,
   complexes: readonly BarbellComplexResponse[],
+  unit: WeightUnit = 'lbs',
 ): { complex: ComplexPlan; tm: number; plannedSets: PlannedSet[] } | undefined {
   const id = complexIdOf(lift);
   if (id === undefined) return undefined;
@@ -415,7 +476,7 @@ export function planComplex(
     ...(found.interval != null && { interval: found.interval }),
   };
   const plan = (tm: number, extra: Pick<ComplexPlan, 'limitingLift' | 'ownMax'>) => {
-    const rowSets = spec ? computePlannedSets(spec, tm) : [];
+    const rowSets = spec ? computePlannedSets(spec, tm, undefined, unit) : [];
     return {
       complex: { ...complex, ...extra, missing: [] },
       tm,
@@ -520,6 +581,8 @@ export interface WorkoutLiftDetail {
   bodyweight?: { bodyWeight: number | null };
   /** The group the workout plans the lift in (`WorkoutLiftResponse.group`), which the timer runs round by round (#1744). */
   group?: string;
+  /** How that group is timed (`WorkoutLiftResponse.groupTiming`, #2066): the timer starts an interval group's rounds by it. */
+  groupTiming?: GroupTiming;
 }
 
 /** Shown in place of a bodyweight lift's weight when the day has no body weight to subtract. */
@@ -589,7 +652,8 @@ export function liftSpecsForWorkout(
  * from its own training max — a replacement's, not its slot's. `progressions`,
  * index-aligned with `workout.lifts` like the result, plans each lift by its
  * progression type as the logger does (#1249); without one a lift plans by its row.
- * A slot naming a complex plans by {@link planComplex}, from `complexes`.
+ * A slot naming a complex plans by {@link planComplex}, from `complexes`. `unit` is the lifter's,
+ * for the empty bar (#2094).
  */
 export function buildLiftDetails(
   workout: Pick<WorkoutResponse, 'week' | 'offset' | 'lifts'>,
@@ -597,12 +661,13 @@ export function buildLiftDetails(
   maxes: readonly Pick<TrainingMaxResponse, 'lift' | 'weight' | 'dateUpdated'>[],
   progressions: readonly (ProgressionPlan | undefined)[] = [],
   complexes: readonly BarbellComplexResponse[] = [],
+  unit: WeightUnit = 'lbs',
 ): WorkoutLiftDetail[] {
   const maxFor = currentMaxLookup(maxes);
   const liftSpecs = liftSpecsForWorkout(workout, specs);
   return workout.lifts.map((wl, i) => {
     const spec = liftSpecs[i];
-    const complexPlan = planComplex(wl.lift, spec, (lift) => maxFor(lift)?.weight, complexes);
+    const complexPlan = planComplex(wl.lift, spec, (lift) => maxFor(lift)?.weight, complexes, unit);
     if (complexPlan) {
       const { plannedSets } = complexPlan;
       return {
@@ -618,7 +683,8 @@ export function buildLiftDetails(
     const tm = maxFor(wl.lift)?.weight ?? 0;
     // The timer and this page plan from the lift's max; a slot's start-on modifications (#1155)
     // only set the logger's toggles.
-    const plannedSets = planLift(spec, tm, { progression: progressions[i] });
+    // An interval group runs the rounds its timing names (#2066).
+    const plannedSets = groupIntervalRounds(planLift(spec, tm, { progression: progressions[i], unit }), wl.groupTiming);
     return {
       lift: wl.lift,
       tm,
@@ -627,6 +693,7 @@ export function buildLiftDetails(
       workCount: plannedSets.filter((s) => s.type === 'work').length,
       plannedSets,
       ...(wl.group !== undefined && { group: wl.group }),
+      ...(wl.groupTiming !== undefined && { groupTiming: wl.groupTiming }),
     };
   });
 }

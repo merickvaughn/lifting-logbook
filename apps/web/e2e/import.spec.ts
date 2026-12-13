@@ -31,7 +31,7 @@ test('import wizard: a user on a template with no custom program can import (#11
   await page.goto('/import');
 
   await expect(page.getByRole('heading', { name: 'Import a file' })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('link', { name: 'Choose one' })).toHaveCount(0);
+  await expect(page.getByText('Analyze needs a program to import into')).toHaveCount(0);
   await expect(page.getByLabel('Program')).toHaveValue('5-3-1');
   await page.getByLabel('CSV file').setInputFiles({
     name: 'training_maxes.csv',

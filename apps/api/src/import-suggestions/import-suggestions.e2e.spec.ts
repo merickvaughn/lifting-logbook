@@ -7,7 +7,7 @@ import type {
   ImportCommitResponse,
   ImportSuggestionsResponse,
 } from '@lifting-logbook/types';
-import { IMPORT_SUGGESTION_HOURLY_LIMIT, IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types';
+import { IMPORT_SUGGESTION_HOURLY_LIMIT, IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types/values';
 import { AnthropicLlmClient } from '../adapters/llm/anthropic-llm-client';
 import { OpenAICompatibleLlmClient } from '../adapters/llm/openai-compatible-llm-client';
 import type { LlmStructuredCall } from '../ports/ILlmClient';

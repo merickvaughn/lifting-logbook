@@ -27,6 +27,19 @@
   margin-left: var(--space-2);
 }
 
+/* A label above its field, for forms whose fields don't fit beside their labels at phone
+   width (Progression, #1888). */
+.stacked label {
+  display: block;
+  margin-bottom: var(--space-1);
+}
+
+.stacked label + select,
+.stacked label + input {
+  margin-left: 0;
+  max-width: 100%;
+}
+
 /* Settings sub-nav —cross-navigation between the four settings sections.
    Mirrors the shell nav's token usage (AppNav.module.css) for a consistent
    look and the same hover/focus/active affordances.

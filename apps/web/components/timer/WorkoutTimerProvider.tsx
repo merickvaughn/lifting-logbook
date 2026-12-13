@@ -6,6 +6,7 @@ import type { TimerLiftPlan } from '@lifting-logbook/core';
 import type { TimerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
 import { playStartChime, useWorkoutTimer } from '@/lib/useWorkoutTimer';
+import { usePublishWorkoutInProgress } from '@/lib/workoutInProgress';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
 import WorkoutTimerDock from './WorkoutTimerDock';
 
@@ -89,6 +90,8 @@ interface Props {
   workoutNum: number;
   /** The dock's link to a full timer page; `null` for none (see `WorkoutTimerDock`). */
   timerHref?: string | null;
+  /** What the workout-in-progress bar calls this workout on other pages (#1785). */
+  title?: string;
   children: React.ReactNode;
 }
 
@@ -107,6 +110,7 @@ export default function WorkoutTimerProvider({
   macrocycleId,
   workoutNum,
   timerHref,
+  title,
   children,
 }: Props) {
   const workout = useMemo(
@@ -116,6 +120,7 @@ export default function WorkoutTimerProvider({
 
   const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer: UseWorkoutTimerResult = useWorkoutTimer(lifts, workout);
+  usePublishWorkoutInProgress(timer, workout, title ?? `Workout ${workoutNum}`);
   const { effectiveLifts, phase, running, finished, queue, settings, startAtSet, startAt } = timer;
 
   const summary = useMemo(() => queueSummary(queue), [queue]);

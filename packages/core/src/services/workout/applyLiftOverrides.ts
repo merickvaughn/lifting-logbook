@@ -1,4 +1,4 @@
-import type { LastSetPlan } from '@lifting-logbook/types';
+import type { GroupTiming, LastSetPlan } from '@lifting-logbook/types';
 import type { LiftOverride } from '../../models/LiftOverride';
 
 /** One occurrence of a lift in a workout: the lift, and which of its occurrences, from 0. */
@@ -49,6 +49,11 @@ export interface PlannedLift {
    * leaves it off every member of a group the overrides left with fewer than two.
    */
   group?: string;
+  /**
+   * How the day times `group` (#2064), from the same row, set with it by `resolveDayPrescriptions`.
+   * A program-day group has none.
+   */
+  groupTiming?: GroupTiming;
   /**
    * The program-day group `group` comes from (#1743), set by `applyDayGroups`. Absent for a row's
    * group and for an entry in none.
@@ -320,6 +325,31 @@ export function restoration(
   const without = overrides.filter((o) => !isRemove(o) || (o.occurrence ?? 0) !== occurrence);
   const back = replay(specLifts, unfolded(without)).entries.some((l) => l.lift === lift && l.occurrence === occurrence);
   return { occurrence, storesAdd: !back };
+}
+
+/**
+ * The stored rows behind `target` when it is a lift an `add` put in the workout (#1788): the slot's
+ * add and every replace that swapped the slot along the way to `target`. Deleting them removes the
+ * lift as if it had never been added, so the numbers they held are free again; storing a `remove`
+ * instead keeps them held, and enough add, swap and remove cycles reach `MAX_LIFT_OCCURRENCE`.
+ * `undefined` when `target` isn't an added lift. Only for a lift with no logged sets: a `remove`
+ * is what hides those.
+ */
+export function addedLiftRows(
+  specLifts: readonly string[],
+  overrides: readonly LiftOverride[],
+  target: LiftOccurrence,
+): LiftOverride[] | undefined {
+  const entry = replay(specLifts, unfolded(overrides)).entries.find(
+    (l) => l.lift === target.lift && l.occurrence === target.occurrence,
+  );
+  if (!entry?.added) return undefined;
+  const held = new Set(entry.held.map((h) => liftOccurrenceKey(h.lift, h.occurrence)));
+  return overrides.filter(
+    (o) =>
+      (o.action === 'add' && o.lift === entry.slot.lift && (o.occurrence ?? 0) === entry.slot.occurrence) ||
+      (o.action === 'replace' && held.has(liftOccurrenceKey(o.lift, o.occurrence))),
+  );
 }
 
 /**

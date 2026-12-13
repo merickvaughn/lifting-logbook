@@ -22,6 +22,7 @@ const settings = (defaultProgression: UserSettingsResponse['defaultProgression']
   unit: null,
   lengthUnit: 'in',
   defaultProgression,
+  bodyFatFormula: null,
 });
 
 describe('DefaultProgressionForm (#1210)', () => {
@@ -69,6 +70,8 @@ describe('DefaultProgressionForm (#1210)', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mockSave).toHaveBeenCalledWith(saved));
     expect(await screen.findByText(/^Saved at /)).toBeInTheDocument();
+    // Announced by a screen reader, as on Units (#1889).
+    expect(screen.getByRole('status')).toHaveTextContent(/^Saved at /);
   });
 
   it('clears the default when the catalog option is chosen', async () => {

@@ -2,21 +2,24 @@ import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { parseLiftRecords, segmentLiftHistory } from '@lifting-logbook/core';
 import { parseCsvText } from '@lifting-logbook/core/csv';
-import {
+import type {
   ImportCommitResponse,
   LiftRecordResponse,
-  MACROCYCLE_ID_HEADER,
   MacrocycleSummaryResponse,
-  NON_CYCLE_PROGRAM,
   NonCycleReferenceResponse,
   NonCycleWorkoutResponse,
   TrainingMaxHistoryResponse,
   TrainingMaxResponse,
 } from '@lifting-logbook/types';
+import {
+  MACROCYCLE_ID_HEADER,
+  NON_CYCLE_PROGRAM,
+} from '@lifting-logbook/types/values';
 import { seedTrainingMaxes } from '../adapters/in-memory/fixtures';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { createTestApp } from '../testing/create-test-app';
+import { withFakeDate } from '../testing/with-fake-date';
 
 /** Non-cycle workouts (proposal 2026-11-06, decision 23, #1184), in-memory adapters. */
 describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
@@ -33,9 +36,11 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
     await app.close();
   });
 
+  // One instant for the file, so every offset counts from the day `TODAY` is, even in a run that
+  // crosses UTC midnight (#2075).
+  const NOW = new Date();
   const isoDay = (offsetDays: number) => {
-    const now = new Date();
-    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offsetDays))
+    return new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), NOW.getUTCDate() + offsetDays))
       .toISOString()
       .slice(0, 10);
   };
@@ -120,6 +125,21 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
       const second = await start();
       expect([first.workoutNum, second.workoutNum]).toEqual([1, 2]);
       expect((await list()).map((r) => r.workoutNum).sort((a, b) => a - b)).toEqual([1, 2]);
+    });
+
+    // #2075: a run that crosses UTC midnight between two lines still means the same days by them.
+    it('refuses a set on another day after the clock passes UTC midnight mid-test', async () => {
+      const { inject, start } = newUser();
+      await withFakeDate(new Date(`${TODAY}T23:59:59.000Z`), async () => {
+        const workout = await start({ date: TODAY });
+        jest.setSystemTime(new Date(new Date(`${TODAY}T00:00:00.000Z`).getTime() + 86_400_000 + 1_000));
+        const set = (date: string) =>
+          inject('POST', `/programs/${NON_CYCLE_PROGRAM}/lift-records`, {
+            macrocycleNum: 1, workoutNum: workout.workoutNum, date, lift: 'Squat', setNum: 2, weight: 225, reps: 4,
+          }, workout.macrocycleId);
+        expect((await set(isoDay(-1))).statusCode).toBe(400);
+        expect((await set(TODAY)).statusCode).toBe(201);
+      });
     });
 
     it('adds later sets on the workout’s date, past workout 1000', async () => {
@@ -345,6 +365,69 @@ describe('Non-cycle workouts (e2e, in-memory adapters)', () => {
       expect((await inject('DELETE', `/non-cycle-workouts/${workout.workoutNum}`, undefined, workout.macrocycleId)).statusCode).toBe(404);
       const row = await (await repos()).macrocycle.findByNumber(NON_CYCLE_PROGRAM, 1);
       expect(row).toMatchObject({ id: workout.macrocycleId, origin: 'non-cycle', status: 'unknown' });
+    });
+
+    // #1996: one set at a time, through the lift-record route the reserved id is let through on.
+    it('deletes one set, and deleting the last leaves no workout', async () => {
+      const { inject, start, list } = newUser();
+      const workout = await start();
+      const second = await inject(
+        'POST',
+        `/programs/${NON_CYCLE_PROGRAM}/lift-records`,
+        { macrocycleNum: 1, workoutNum: workout.workoutNum, date: workout.date, lift: 'Squat', setNum: 2, weight: 225, reps: 4 },
+        workout.macrocycleId,
+      );
+      expect(second.statusCode).toBe(201);
+      const remove = (id: string) =>
+        inject('DELETE', `/programs/${NON_CYCLE_PROGRAM}/lift-records/${encodeURIComponent(id)}`, undefined, workout.macrocycleId);
+
+      expect((await remove(workout.records[0]?.id ?? '')).statusCode).toBe(204);
+      expect((await list()).map((r) => r.setNum)).toEqual([2]);
+
+      expect((await remove((second.json() as LiftRecordResponse).id)).statusCode).toBe(204);
+      expect(await list()).toEqual([]);
+      expect((await inject('GET', `/non-cycle-workouts/${workout.workoutNum}`)).statusCode).toBe(404);
+      expect((await remove(workout.records[0]?.id ?? '')).statusCode).toBe(404);
+    });
+
+    // The complex card's Remove round on a non-cycle workout, which the route used to refuse.
+    it('removes a complex round’s set', async () => {
+      const { inject, start, list } = newUser();
+      const kept = await start({ lift: 'Deadlift' });
+      const round = await inject(
+        'POST',
+        `/programs/${NON_CYCLE_PROGRAM}/lift-records`,
+        { macrocycleNum: 1, workoutNum: kept.workoutNum, date: kept.date, lift: 'Squat', setNum: 1, weight: 95, reps: 6, complex: 'Bear', complexRound: 1 },
+        kept.macrocycleId,
+      );
+      expect(round.statusCode).toBe(201);
+      const id = (round.json() as LiftRecordResponse).id;
+
+      const res = await inject('DELETE', `/programs/${NON_CYCLE_PROGRAM}/lift-records/${encodeURIComponent(id)}`, undefined, kept.macrocycleId);
+
+      expect(res.statusCode).toBe(204);
+      expect(await list()).toEqual(kept.records);
+    });
+
+    it('keeps a set recorded under a deleted set’s key when the import that made it is undone', async () => {
+      const { inject, importCsv, start, list } = newUser();
+      const csv = [
+        'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes',
+        '5-3-1,1,1,2026-01-05,Squat,1,225,5,',
+        'non-cycle,1,9,2026-01-06,Squat,1,315,1,',
+      ].join('\n');
+      const commit = await importCsv(PROGRAM_A, csv, 'import?mode=commit&destination=lift-records');
+      expect(commit.json()).toMatchObject({ created: 2 });
+      const imported = (await inject('GET', '/non-cycle-workouts/1')).json() as NonCycleWorkoutResponse;
+      const id = imported.records[0]?.id ?? '';
+      expect((await inject('DELETE', `/programs/${NON_CYCLE_PROGRAM}/lift-records/${encodeURIComponent(id)}`, undefined, imported.macrocycleId)).statusCode).toBe(204);
+
+      const redone = await start({ date: '2026-01-06', lift: 'Squat', setNum: 1, weight: 300, reps: 2 });
+      expect(redone.workoutNum).toBe(1);
+      const undo = await inject('POST', `/programs/${PROGRAM_A}/import/${(commit.json() as ImportCommitResponse).batchId}/undo`);
+      expect(undo.statusCode).toBe(200);
+      expect(undo.json()).toMatchObject({ restored: 1, skipped: 0 });
+      expect(await list()).toEqual(redone.records);
     });
 
     it('leaves non-cycle workouts alone when a program’s current macrocycle is deleted', async () => {

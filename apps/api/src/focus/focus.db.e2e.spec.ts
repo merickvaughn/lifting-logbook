@@ -13,15 +13,17 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { Client } from 'pg';
 import { defaultFocusPool, defaultPoolEntry } from '@lifting-logbook/core';
-import {
-  FOCUS_BLOCK_STALE_CODE,
+import type {
   FocusBlockResponse,
   FocusBlockSummaryResponse,
   FocusDayPlanResponse,
   FocusDayState,
   FocusPoolEntry,
-  emptyFocusDayState,
 } from '@lifting-logbook/types';
+import {
+  FOCUS_BLOCK_STALE_CODE,
+  emptyFocusDayState,
+} from '@lifting-logbook/types/values';
 import { PrismaLiftRecordRepository } from '../adapters/prisma/lift-record.repository';
 import { createTestApp } from '../testing/create-test-app';
 

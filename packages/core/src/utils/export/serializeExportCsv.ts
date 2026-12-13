@@ -1,5 +1,7 @@
-import { ComplexInterval, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import type { ComplexInterval, GroupTiming } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
+import { formatGroupTiming, parseGroupTiming } from '../../services/sets/groupTiming';
 import { lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
 import { formatStages, styleLabel } from '../../services/sets/setStages';
 import { withSetStructure } from '../import/liftRecordNaturalKey';
@@ -32,6 +34,8 @@ export interface LiftRecordExportRow {
   reps: number;
   notes: string;
   modifications: readonly string[];
+  /** What each modification carried on the set, by id (#2156); absent is none. */
+  modificationAmounts?: Readonly<Record<string, number>>;
   /**
    * Its macrocycle's status, where the lifter chose it (#1308). Absent or null writes an empty
    * `Status` cell, as for an inferred status or a non-cycle workout.
@@ -88,6 +92,13 @@ export interface ProgramSpecExportRow {
   holdsMax?: boolean | null;
   group?: string | null;
   /**
+   * The row's group timing (#2064): the database's text (`cap 15m`) or a timing, null for none.
+   * Text that doesn't read as a timing exports as none.
+   */
+  groupTiming?: GroupTiming | string | null;
+  ascending?: boolean | null;
+  setReps?: readonly number[] | null;
+  /**
    * The row's last-set plan (#1740) as stored: a plan, or null for none. The database hands it
    * back as JSON, so it is read through `readLastSetPlan`, and anything else exports as no plan.
    */
@@ -116,6 +127,11 @@ export const LIFT_RECORD_LOGGED_BODY_WEIGHT_HEADER = 'Logged Body Weight';
 export const LIFT_RECORD_GROUP_HEADER = 'Group';
 export const LIFT_RECORD_SET_STYLE_HEADER = 'Set Style';
 export const LIFT_RECORD_STAGES_HEADER = 'Stages';
+/**
+ * The amount each modification carried on a set (#2156), as `id:amount` pairs joined by
+ * `;` (the same separator as `Modifications`). Import reads it from any file.
+ */
+export const LIFT_RECORD_MODIFICATION_AMOUNTS_HEADER = 'Modification Amounts';
 
 /**
  * Decision 22 of docs/proposals/2026-11-06-import-macrocycle-assignment.md: the lift-record
@@ -135,6 +151,7 @@ export const LIFT_RECORD_EXPORT_HEADERS: readonly string[] = [
   LIFT_RECORD_GROUP_HEADER,
   LIFT_RECORD_SET_STYLE_HEADER,
   LIFT_RECORD_STAGES_HEADER,
+  LIFT_RECORD_MODIFICATION_AMOUNTS_HEADER,
 ];
 
 /** Joins a set's modification ids in the `Modifications` column. Ids are uuids, so never contain it. */
@@ -165,6 +182,13 @@ export function unescapeCsvFormula(text: string): string {
 }
 
 /** A set's `Set Style` and `Stages` cells (#1738): both empty unless it has a style and stages. */
+/** `id:amount` pairs for the `Modification Amounts` cell; blank for none. */
+function formatModificationAmounts(amounts: Readonly<Record<string, number>> | undefined): string {
+  return Object.entries(amounts ?? {})
+    .map(([id, amount]) => `${id}:${amount}`)
+    .join(LIFT_RECORD_MODIFICATION_SEPARATOR);
+}
+
 function stageCells(r: LiftRecordExportRow): [string, string] {
   const { setStyle, stages } = withSetStructure(undefined, r.setStyle, r.stages);
   return setStyle && stages ? [styleLabel(setStyle), formatStages(stages)] : ['', ''];
@@ -197,6 +221,7 @@ export function serializeLiftRecords(records: readonly LiftRecordExportRow[]): s
       r.loggedBodyWeight ?? '',
       escapeCsvFormula(r.setGroup ?? ''),
       ...stageCells(r),
+      formatModificationAmounts(r.modificationAmounts),
     ]),
   ]);
 }
@@ -292,6 +317,18 @@ export function serializeStrengthGoals(goals: readonly StrengthGoalExportRow[], 
 }
 
 /**
+ * A row's group timing as its `Group Timing` cell (#2064): a timing, or the database's text read
+ * back, in the form the parser reads. Anything that isn't a timing is a blank cell, an untimed
+ * group, as a stored last-set plan that fails its check exports as none.
+ */
+function groupTimingCell(value: ProgramSpecExportRow['groupTiming']): string {
+  if (value == null) return '';
+  if (typeof value !== 'string') return formatGroupTiming(value);
+  const read = parseGroupTiming(value);
+  return 'timing' in read ? formatGroupTiming(read.timing) : '';
+}
+
+/**
  * The export's columns: each header paired with the value it carries, so the two cannot drift
  * apart. They were a derived header list over a hand-written positional value row, and adding
  * `Weight %` to `LIFTING_PROGRAM_SPEC_HEADER_MAP` for the column mapper (#1401) promptly gave
@@ -324,8 +361,14 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Holds Max?', (r) => (r.holdsMax === true ? true : '')],
   // The row's group letter on its day (#1739), blank for a row in no group.
   ['Group', (r) => r.group ?? ''],
+  // The row's group timing (#2064), `cap 15m` or `every 60s x10`; blank for an untimed group.
+  ['Group Timing', (r) => groupTimingCell(r.groupTiming)],
   // The modification ids the row starts with on (#1155, #1539), joined as a set's are; blank for none.
   ['Modifications', (r) => (r.modifications ?? []).join(LIFT_RECORD_MODIFICATION_SEPARATOR)],
+  // TRUE for a row whose sets climb (#1819), blank for one that descends.
+  ['Ascending?', (r) => (r.ascending === true ? true : '')],
+  // Each set's rep target, in the order done (#1819); blank for `Reps` on every set.
+  ['Set Reps', (r) => (r.setReps && r.setReps.length > 0 ? r.setReps.join(',') : '')],
 ];
 
 /**

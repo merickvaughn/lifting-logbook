@@ -1,5 +1,5 @@
 import type { LiftModificationResponse } from '@lifting-logbook/types';
-import { liftSets, planLift, type StagePlan } from '../workoutPlan';
+import { groupIntervalRounds, liftSets, planLift, type StagePlan } from '../workoutPlan';
 import { modificationIds, setKey } from './sets';
 import type { LiftData, LoggedSet, WorkingSetData } from './types';
 
@@ -80,6 +80,45 @@ export function activeModifications(listed: ModificationList, chosen: readonly s
   return listed === undefined ? [...chosen] : chosen.filter((id) => listed.some((m) => m.id === id));
 }
 
+/**
+ * The amount a modification that takes one starts at, as the amount field shows it: the last
+ * logged set of the lift occurrence that had the modification on with an amount, else the
+ * modification's default, else blank (#2157).
+ */
+export function startingAmount(
+  lift: LiftData,
+  modification: Pick<LiftModificationResponse, 'id' | 'defaultAmount'>,
+  loggedSets: ReadonlyMap<string, LoggedSet>,
+): string {
+  for (const ws of [...lift.workingSets].reverse()) {
+    const ref = loggedSets.get(setKey(lift, ws.setNum))?.modifications?.find((m) => m.id === modification.id);
+    if (ref?.amount !== undefined) return String(ref.amount);
+  }
+  return modification.defaultAmount === null || modification.defaultAmount === undefined
+    ? ''
+    : String(modification.defaultAmount);
+}
+
+/**
+ * What a new set sends as `modificationAmounts`: the typed amount of each active modification that
+ * takes one. A blank field saves as no amount, and an entry that isn't a number of 0 or more is
+ * left out, so the set logs without it rather than failing on it. Empty when nothing is sent.
+ */
+export function amountsToSend(
+  listed: ModificationList,
+  active: readonly string[],
+  typed: Readonly<Record<string, string>>,
+): Record<string, number> {
+  const sent: Record<string, number> = {};
+  for (const m of listed ?? []) {
+    const text = typed[m.id]?.trim();
+    if (!m.takesAmount || !active.includes(m.id) || !text) continue;
+    const amount = Number(text);
+    if (Number.isFinite(amount) && amount >= 0) sent[m.id] = amount;
+  }
+  return sent;
+}
+
 /** The modification with its own max that's on, if any (at most one is). */
 export function ownModification(
   listed: ModificationList,
@@ -142,11 +181,15 @@ export function replanLift(lift: LiftData, ownMax: number | undefined, bodyWeigh
   const dayBodyWeight = lift.isBodyweightComponent && bodyWeight != null ? bodyWeight : undefined;
   if (ownMax === undefined && dayBodyWeight === undefined) return lift;
   const { warmUpSets, workSets } = liftSets(
-    planLift(lift.plan.spec, lift.plan.liftMax, {
-      ...(ownMax !== undefined && { ownMax }),
-      progression: lift.plan.progression,
-      ...(dayBodyWeight !== undefined && { bodyWeight: dayBodyWeight }),
-    }),
+    groupIntervalRounds(
+      planLift(lift.plan.spec, lift.plan.liftMax, {
+        ...(ownMax !== undefined && { ownMax }),
+        progression: lift.plan.progression,
+        ...(dayBodyWeight !== undefined && { bodyWeight: dayBodyWeight }),
+        ...(lift.plan.unit !== undefined && { unit: lift.plan.unit }),
+      }),
+      lift.groupTiming,
+    ),
   );
   return {
     ...lift,

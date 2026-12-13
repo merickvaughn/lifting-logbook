@@ -51,7 +51,7 @@ async function renderHarness() {
 }
 
 // The live region repeats the phase for screen readers (#1838); text queries read the dock itself.
-const VISIBLE_ONLY = 'script, style, [aria-live="polite"]';
+const VISIBLE_ONLY = 'script, style, [aria-live="polite"], [aria-live="polite"] *';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -115,6 +115,58 @@ describe('WorkoutTimerDock', () => {
     expect(region()).toHaveTextContent(/Working set, Bench Press/i);
   });
 
+  // #2187: restarting the current countdown, for example after an interruption.
+  it('resets the current set to its full length from the sheet, kept paused and saved', async () => {
+    const T0 = 1_800_000_000_000;
+    let now = T0;
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const user = userEvent.setup();
+      const { container } = await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+      // A working set is a minute by default; twenty seconds of it pass, then a pause.
+      now = T0 + 20_000;
+      await user.click(within(sheet).getByRole('button', { name: 'Pause' }));
+      expect(within(sheet).getByRole('timer')).toHaveTextContent('0:40');
+
+      now = T0 + 50_000;
+      await user.click(within(sheet).getByRole('button', { name: 'Reset countdown' }));
+
+      expect(within(sheet).getByRole('timer')).toHaveTextContent('1:00');
+      expect(within(sheet).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+      // The countdown is a silent role="timer", so the reset is said in the polite region.
+      expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent(
+        'Countdown reset to 1:00, paused: Working set, Bench Press',
+      );
+      // The saved run is the reset one, so a reload shows the full minute too.
+      await settleTimerStorage();
+      const saved = JSON.parse(window.localStorage.getItem('ll.timer.v1') ?? '{}').run;
+      expect(saved).toMatchObject({ startedAt: T0 + 50_000, pausedAt: T0 + 50_000, pausedMs: 0, bonus: 0 });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  // #2013: stopping for the day doesn't mean finding the expand button first.
+  it('ends the session from the collapsed bar, clearing the saved run', async () => {
+    const user = userEvent.setup();
+    await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    expect(JSON.parse(window.localStorage.getItem('ll.timer.v1') ?? '{}').run).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'End timer' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
+    // The bar is gone, so focus goes to the start button rather than the top of the page.
+    expect(screen.getByRole('button', { name: 'Start timed workout' })).toHaveFocus();
+    await settleTimerStorage();
+    expect(JSON.parse(window.localStorage.getItem('ll.timer.v1') ?? '{}').run).toBeNull();
+  });
+
   // #1921: running past the last set is announced, not only the dock going away.
   it('announces that every timed set is done after the last one', async () => {
     const user = userEvent.setup();
@@ -139,7 +191,7 @@ describe('WorkoutTimerDock', () => {
       expect(document.body.style.paddingBottom).toBe('96px');
 
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
-      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
       expect(document.body.style.paddingBottom).toBe('');
     } finally {
       height.mockRestore();
@@ -269,7 +321,7 @@ describe('WorkoutTimerDock', () => {
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
 
-      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
@@ -281,7 +333,7 @@ describe('WorkoutTimerDock', () => {
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
 
-      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
 
       expect(screen.getByRole('button', { name: 'Start timed workout' })).toHaveFocus();
     });

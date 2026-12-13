@@ -162,6 +162,24 @@ export class PrismaWorkoutLiftOverrideRepository
     });
   }
 
+  async dropOverrides(
+    program: string,
+    macrocycleNum: number,
+    workoutNum: number,
+    rows: readonly LiftOverride[],
+  ): Promise<void> {
+    if (rows.length === 0) return;
+    await this.prisma.workoutLiftOverride.deleteMany({
+      where: {
+        userId: this.userId,
+        program,
+        macrocycleNum,
+        workoutNum,
+        OR: rows.map((o) => ({ lift: o.lift, action: o.action, occurrence: o.occurrence ?? 0 })),
+      },
+    });
+  }
+
   async deleteOverride(
     program: string,
     macrocycleNum: number,

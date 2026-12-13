@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { liftMatchesQuery } from '@/lib/liftNames';
 import styles from '../onboarding.module.css';
 import { isWeightOnly, type DiscoveryMethod, type LiftRow } from '../lib';
 
@@ -22,9 +23,8 @@ export function StepLifts({ method, lifts, catalog, onChange, onAdd, onRemove }:
   const listboxId = useId();
 
   const selected = new Set(lifts.map((row) => row.lift));
-  const available = catalog.filter(
-    (lift) => !selected.has(lift) && lift.toLowerCase().includes(query.toLowerCase()),
-  );
+  // Any spelling matches, so an alias finds its catalog lift rather than offering a custom one (#2117).
+  const available = catalog.filter((lift) => !selected.has(lift) && liftMatchesQuery(lift, query));
 
   // Free-text custom lift: when the typed name matches no catalog entry and is
   // not already added, offer it as a custom lift. The training-maxes PATCH

@@ -1,4 +1,4 @@
-import { DEFAULT_SLOT_MAP, LIFT_CATALOG, PRESET_BASE_SPECS, builtInLiftFor, resolveLift } from '@src/core';
+import { DEFAULT_SLOT_MAP, LIFT_CATALOG, PRESET_BASE_SPECS, builtInLiftFor, complexIdOf, resolveLift } from '@src/core';
 
 describe('builtInLiftFor', () => {
   it('resolves every catalog lift by its display name and its id', () => {
@@ -41,7 +41,8 @@ describe('builtInLiftFor', () => {
   // resolves to nothing would drop out of every count as "not counted".
   it('resolves every lift name the built-in presets use, and each has default muscles', () => {
     const presetLifts = [
-      ...new Set(Object.values(PRESET_BASE_SPECS).flatMap((spec) => spec.map((row) => row.lift))),
+      // A complex row (#1818) names a built-in complex, whose lifts the complex catalog test checks.
+      ...new Set(Object.values(PRESET_BASE_SPECS).flatMap((spec) => spec.map((row) => row.lift)).filter((lift) => complexIdOf(lift) === undefined)),
     ];
     // Guards against a vacuous pass: an empty extraction would satisfy the loop below.
     expect(presetLifts.length).toBeGreaterThan(0);
@@ -76,7 +77,8 @@ describe('builtInLiftFor', () => {
       'Lateral Raises': 'lateral-raise',
     };
     const presetLifts = [
-      ...new Set(Object.values(PRESET_BASE_SPECS).flatMap((spec) => spec.map((row) => row.lift))),
+      // A complex row (#1818) names a built-in complex, whose lifts the complex catalog test checks.
+      ...new Set(Object.values(PRESET_BASE_SPECS).flatMap((spec) => spec.map((row) => row.lift)).filter((lift) => complexIdOf(lift) === undefined)),
     ];
 
     it('extracts the preset lift names', () => {

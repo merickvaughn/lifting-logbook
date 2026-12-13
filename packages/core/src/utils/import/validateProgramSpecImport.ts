@@ -1,9 +1,14 @@
-import { ImportError, MAX_SET_MODIFICATIONS, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types';
+import type { ImportError } from '@lifting-logbook/types';
+import { MAX_SET_MODIFICATIONS, IMPORT_ERROR_FIELD_LIFT, LOAD_PCT_MAX, LOAD_PCT_MIN } from '@lifting-logbook/types/values';
 import { LiftingProgramSpec } from '../../models';
 import { LAST_SET_COLUMN_KEYS } from '../../constants/schema';
 import { lastSetRowProblem } from '../../services/sets/lastSetPlan';
+import { groupTimingConflicts } from '../../services/sets/groupTiming';
 import { PROGRAM_GROUP_PATTERN, singletonGroups } from '../../services/sets/programGroups';
 import { integerColumnError, modificationsLimitError } from './validateLiftImport';
+
+/** The most reps a per-set target may ask for (#1819), as the custom-program API allows. */
+const SET_REPS_MAX = 20;
 
 export interface ProgramSpecImportValidationResult {
   valid: LiftingProgramSpec[];
@@ -28,7 +33,8 @@ const INTEGER_FIELDS = [
  * `wtDecrementPct` numeric, and `offset`, `order`, `sets`, `reps` whole numbers an integer
  * column holds; `lift` non-empty; `weekType` (when present) ∈
  * {training, test, deload}; `group` (when set) one letter, `A` to `Z`, shared with at least one
- * other row of its day (#1739); the last-set cells a whole plan or all blank (#1740).
+ * other row of its day (#1739); `groupTiming` (when set) a timing in bounds on a row in a group,
+ * the same on every row of its group (#2064); the last-set cells a whole plan or all blank (#1740).
  */
 export function validateProgramSpecImport(
   rows: LiftingProgramSpec[],
@@ -69,10 +75,27 @@ export function validateProgramSpecImport(
       rowErrors.push({ row, field: 'loadPct', code: 'load-pct-invalid', message: 'Load % must be from 0.01 to 1 (1% to 100%), or blank' });
     if (r.holdsMax != null && typeof r.holdsMax !== 'boolean')
       rowErrors.push({ row, field: 'holdsMax', code: 'holds-max-invalid', message: 'Holds Max? must be TRUE, FALSE, or blank' });
+    if (r.ascending != null && typeof r.ascending !== 'boolean')
+      rowErrors.push({ row, field: 'ascending', code: 'ascending-invalid', message: 'Ascending? must be TRUE, FALSE, or blank' });
+    // One whole-number target from 1 to 20 per working set (#1819), the range the program editor's
+    // API accepts, so an imported program can still be saved from the editor.
+    if (
+      r.setReps != null &&
+      (r.setReps.length !== r.sets ||
+        !r.setReps.every((n) => Number.isInteger(n) && n >= 1 && n <= SET_REPS_MAX))
+    )
+      rowErrors.push({
+        row,
+        field: 'setReps',
+        code: 'set-reps-invalid',
+        message: `Set Reps must give ${isNum(r.sets) ? r.sets : 'one'} whole number${r.sets === 1 ? '' : 's'} from 1 to ${SET_REPS_MAX}, one per set, separated by commas, or be blank`,
+      });
     if (r.weekType !== undefined && !['training', 'test', 'deload'].includes(r.weekType))
       rowErrors.push({ row, field: 'weekType', code: 'week-type-invalid', message: 'Week Type must be training, test, or deload' });
     if (r.group != null && !PROGRAM_GROUP_PATTERN.test(r.group))
       rowErrors.push({ row, field: 'group', code: 'group-invalid', message: 'Group must be one letter, A to Z, or blank' });
+    if (r.groupTimingProblem !== undefined)
+      rowErrors.push({ row, field: 'groupTiming', code: 'group-timing-invalid', message: r.groupTimingProblem });
     if ((r.modifications?.length ?? 0) > MAX_SET_MODIFICATIONS) rowErrors.push(modificationsLimitError(row));
     // The last-set plan (#1740): the parser's problem with the row's cells, or the row's own (a
     // complex row has none), named by its column's key.
@@ -96,6 +119,17 @@ export function validateProgramSpecImport(
     if (failed.has(index)) continue;
     errors.push({ row: index + 1, field: 'group', code: 'group-too-small', message });
     failed.add(index);
+  }
+
+  // A timing on a row with no group, or one a group's rows disagree on (#2064), among the rows
+  // still valid, so a timing already reported as unreadable isn't reported again as a mismatch.
+  // A file with no `Group` column keeps each row's stored group, which only the check against the
+  // stored rows can see, so its rows are left to that check.
+  const checked = rows.flatMap((r, index) => (failed.has(index) || r.group === undefined ? [] : [{ ...r, index }]));
+  for (const { index, code, message } of groupTimingConflicts(checked)) {
+    const at = checked[index]?.index ?? index;
+    errors.push({ row: at + 1, field: 'groupTiming', code, message });
+    failed.add(at);
   }
 
   return { valid: rows.filter((_, i) => !failed.has(i)), errors };

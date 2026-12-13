@@ -1,3 +1,5 @@
+import { parseHttpUrl } from '../httpUrl';
+
 /**
  * Extracts the spreadsheet ID from a pasted Google Sheets link (#1111).
  *
@@ -25,10 +27,8 @@ export function parseGoogleSheetUrl(input: string): GoogleSheetUrlResult {
     return { ok: true, spreadsheetId: trimmed };
   }
 
-  let url: URL;
-  try {
-    url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
-  } catch {
+  const url = parseHttpUrl(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+  if (!url) {
     return { ok: false, message: 'That is not a valid link.' };
   }
 

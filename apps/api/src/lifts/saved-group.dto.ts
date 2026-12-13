@@ -11,7 +11,8 @@ import {
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { savedGroupLiftsProblem } from '@lifting-logbook/core';
-import { CreateSavedGroupRequest, SAVED_GROUP_LIMITS, UpdateSavedGroupRequest } from '@lifting-logbook/types';
+import type { CreateSavedGroupRequest, UpdateSavedGroupRequest } from '@lifting-logbook/types';
+import { SAVED_GROUP_LIMITS } from '@lifting-logbook/types/values';
 import { trimString } from './create-lift-modification.dto';
 
 /** Each lift trimmed, as a complex component's lift is. */

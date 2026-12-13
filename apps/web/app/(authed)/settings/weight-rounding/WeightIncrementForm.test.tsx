@@ -39,6 +39,7 @@ describe('WeightIncrementForm', () => {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
     });
 
     render(<WeightIncrementForm initialIncrement={1.25} />);

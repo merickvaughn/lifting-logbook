@@ -1,6 +1,8 @@
 import { fetchUserSettings } from '@/lib/api';
 import type { UserSettingsResponse } from '@lifting-logbook/types';
 import WeightIncrementForm from './WeightIncrementForm';
+import type { Metadata } from 'next';
+import { sectionTitle } from '../sections';
 
 const DEFAULT_SETTINGS: UserSettingsResponse = {
   activeProgram: null,
@@ -9,7 +11,10 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
   unit: null,
   lengthUnit: 'in',
   defaultProgression: null,
+  bodyFatFormula: null,
 };
+
+export const metadata: Metadata = { title: sectionTitle('/settings/weight-rounding') };
 
 export default async function WeightRoundingPage() {
   // Fall back to empty settings when the API is unreachable — matches

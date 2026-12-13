@@ -1,11 +1,14 @@
-import {
+import type {
+  BodyFatFormula,
   DefaultProgressionSetting,
   LengthUnit,
-  resolveLengthUnit,
   UserSettingsResponse,
   UserWorkoutSchedule,
   WeightUnit,
 } from '@lifting-logbook/types';
+import {
+  resolveLengthUnit,
+} from '@lifting-logbook/types/values';
 import { IUserSettingsRepository, UpsertSettingsPatch } from '../../ports/IUserSettingsRepository';
 
 export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
@@ -15,6 +18,7 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
   private unit: WeightUnit | null = null;
   private lengthUnit: LengthUnit | null = null;
   private defaultProgression: DefaultProgressionSetting | null = null;
+  private bodyFatFormula: BodyFatFormula | null = null;
 
   async getSettings(): Promise<UserSettingsResponse> {
     return {
@@ -24,6 +28,7 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
       unit: this.unit,
       lengthUnit: resolveLengthUnit(this.lengthUnit, this.unit),
       defaultProgression: this.defaultProgression,
+      bodyFatFormula: this.bodyFatFormula,
     };
   }
 
@@ -38,6 +43,7 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
     }
     if (patch.unit !== undefined) this.unit = patch.unit;
     if (patch.lengthUnit !== undefined) this.lengthUnit = patch.lengthUnit;
+    if (patch.bodyFatFormula !== undefined) this.bodyFatFormula = patch.bodyFatFormula;
     if (patch.defaultProgression !== undefined) {
       this.defaultProgression = patch.defaultProgression && {
         type: patch.defaultProgression.type,
@@ -63,5 +69,16 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
 
   setUnit(unit: WeightUnit | null): void {
     this.unit = unit;
+  }
+
+  private timerSettings: unknown = null;
+
+  async getTimerSettings(): Promise<unknown> {
+    return this.timerSettings;
+  }
+
+  // Stored as a JSON round trip, as the Prisma column would.
+  async setTimerSettings(settings: object): Promise<void> {
+    this.timerSettings = JSON.parse(JSON.stringify(settings));
   }
 }

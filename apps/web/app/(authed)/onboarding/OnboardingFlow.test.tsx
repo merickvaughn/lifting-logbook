@@ -14,6 +14,15 @@ jest.mock('./actions', () => ({
 const weightInput = (lift: string) =>
   screen.getByLabelText(new RegExp(`^${lift.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} weight(, one dumbbell)?$`));
 
+/**
+ * Enters a value by clicking the field and pasting. Typing 9 lifts' values key by key timed out at
+ * 15 s under a loaded full web run (#1680); these tests are about the values, not typing.
+ */
+async function enter(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, value: string) {
+  await user.click(field);
+  await user.paste(value);
+}
+
 const mockCreateFirstMacrocycle = createFirstMacrocycle as jest.MockedFunction<
   typeof createFirstMacrocycle
 >;
@@ -39,7 +48,7 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
   });
 
   it('passes the computed maxes to createFirstMacrocycle on completion (estimate method)', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const rpt = PROGRAMS.find((p) => p.id === 'rpt');
     if (!rpt) throw new Error('Test setup: rpt missing from PROGRAMS catalog');
 
@@ -54,8 +63,8 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
     // Step 2: fill each seeded lift with 200 × 5 → Brzycki 1RM 225 → TM 202.5
     // (floored to the nearest 2.5, not rounded — 225 * 0.9 = 202.5 exactly)
     for (const lift of RPT_LIFTS) {
-      await user.type(weightInput(lift), '200');
-      await user.type(screen.getByLabelText(`${lift} reps`), '5');
+      await enter(user, weightInput(lift), '200');
+      await enter(user, screen.getByLabelText(`${lift} reps`), '5');
     }
 
     // Step 2 → Step 3 (Confirm)
@@ -72,7 +81,7 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
   });
 
   it('persists entered training maxes as-is when the "tm" method is used (no 90% derivation)', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const rpt = PROGRAMS.find((p) => p.id === 'rpt');
     if (!rpt) throw new Error('Test setup: rpt missing from PROGRAMS catalog');
 
@@ -92,7 +101,7 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
     if (!decimalLift) throw new Error('Test setup: RPT_LIFTS is empty');
     for (const lift of RPT_LIFTS) {
       expect(screen.queryByLabelText(`${lift} reps`)).not.toBeInTheDocument();
-      await user.type(weightInput(lift), lift === decimalLift ? '316.25' : '315');
+      await enter(user, weightInput(lift), lift === decimalLift ? '316.25' : '315');
     }
 
     await user.click(screen.getByRole('button', { name: /next/i }));
@@ -151,7 +160,7 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
   });
 
   it('floors both the entered 1RM and the 90%-derived training max to the nearest 2.5 when the "manual" method is used', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const rpt = PROGRAMS.find((p) => p.id === 'rpt');
     if (!rpt) throw new Error('Test setup: rpt missing from PROGRAMS catalog');
 
@@ -168,7 +177,7 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
     // floors to 180.
     for (const lift of RPT_LIFTS) {
       expect(screen.queryByLabelText(`${lift} reps`)).not.toBeInTheDocument();
-      await user.type(weightInput(lift), '203');
+      await enter(user, weightInput(lift), '203');
     }
 
     await user.click(screen.getByRole('button', { name: /next/i }));
@@ -331,15 +340,15 @@ describe('OnboardingFlow — navigation', () => {
   });
 
   it('Back button at step 3 (Confirm) navigates back to step 2 (Enter Lifts)', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<OnboardingFlow catalog={CATALOG} />);
 
     // Navigate all the way to step 3
     await user.click(screen.getByRole('button', { name: /next/i }));
     await selectRpt(user);
     for (const lift of RPT_LIFTS) {
-      await user.type(weightInput(lift), '200');
-      await user.type(screen.getByLabelText(`${lift} reps`), '5');
+      await enter(user, weightInput(lift), '200');
+      await enter(user, screen.getByLabelText(`${lift} reps`), '5');
     }
     await user.click(screen.getByRole('button', { name: /next/i }));
 

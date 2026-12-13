@@ -1,13 +1,15 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, Patch, Post } from '@nestjs/common';
 import { planStretch, settingPhase, stretchHolds } from '@lifting-logbook/core';
-import {
-  PHASES_BY_SETTING,
+import type {
   PhaseSetting,
   PhaseStretch,
   PhaseStretchResponse,
   PhasesOnDateResponse,
   SettingPhase,
 } from '@lifting-logbook/types';
+import {
+  PHASES_BY_SETTING,
+} from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { parseIsoDateParam } from '../iso-date-param';
 import { AuthUser } from '../ports/auth';

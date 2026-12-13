@@ -55,15 +55,31 @@ describe('CloudTasksSheetMirrorQueue', () => {
   });
 
   it('gives the whole enqueue one 2 s timeout, not 2 s per call', async () => {
-    // Each call alone is well inside 2 s; the three in a row are not.
-    const step = Math.ceil(ENQUEUE_TIMEOUT_MS * 0.45);
-    const { impl, urls } = fakeFetch(step);
-    const started = Date.now();
-    await expect(new CloudTasksSheetMirrorQueue(impl).enqueue('user-1')).rejects.toMatchObject({ name: 'TimeoutError' });
-    const elapsed = Date.now() - started;
-    expect(elapsed).toBeGreaterThanOrEqual(ENQUEUE_TIMEOUT_MS - 50);
-    expect(elapsed).toBeLessThan(ENQUEUE_TIMEOUT_MS + 500);
+    // The budget is a stand-in for AbortSignal.timeout, fired by the test rather than the clock,
+    // so a loaded machine can't change the outcome (#1682). The two metadata calls answer at
+    // once; the Cloud Tasks call hangs until the budget runs out.
+    const budget = new AbortController();
+    const timeout = jest.spyOn(AbortSignal, 'timeout').mockReturnValue(budget.signal);
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const { impl: answer, urls } = fakeFetch(0);
+    const impl = ((input: string | URL | Request, init?: RequestInit) => {
+      signals.push(init?.signal);
+      if (!String(input).includes('cloudtasks')) return answer(input, init);
+      const pending = answer(input, init);
+      // The fake's 0 ms timer would answer this call; the budget runs out first.
+      budget.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      return pending;
+    }) as typeof fetch;
+    try {
+      await expect(new CloudTasksSheetMirrorQueue(impl).enqueue('user-1')).rejects.toMatchObject({ name: 'TimeoutError' });
+      // One budget, made once, and every call in the enqueue ran against it.
+      expect(timeout).toHaveBeenCalledTimes(1);
+      expect(timeout).toHaveBeenCalledWith(ENQUEUE_TIMEOUT_MS);
+    } finally {
+      timeout.mockRestore();
+    }
     expect(urls).toHaveLength(3);
+    expect(signals).toEqual([budget.signal, budget.signal, budget.signal]);
   });
 
   it('fetches the project ID and the access token once for many enqueues', async () => {

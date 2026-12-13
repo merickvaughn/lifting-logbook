@@ -1,4 +1,4 @@
-import type { LiftingProgramSpecResponse, LiftRecordResponse, SetResponse } from '@lifting-logbook/types';
+import type { GroupTiming, LiftingProgramSpecResponse, LiftRecordResponse, SetResponse, WeightUnit } from '@lifting-logbook/types';
 import type {
   ComplexMaxResetProposal,
   FinishedComplex,
@@ -36,6 +36,7 @@ export type LoggedSet = Pick<
   | 'notes'
   | 'modifications'
   | 'holdsMax'
+  | 'overTime'
   | 'plannedWeight'
   | 'loggedBodyWeight'
   | 'setStyle'
@@ -55,6 +56,11 @@ export interface WorkingSetData {
    * at `totalLoad` and `reps`: a round of a group on a non-cycle workout (#1745).
    */
   blank?: true;
+  /**
+   * The reps the set's form opens at in place of `reps`, which stays the target: a work/rest
+   * round's reps last time (#2150, `workRestPrefill`).
+   */
+  prefillReps?: number;
   /** Pre-populated when a logged record already exists for this set. */
   existing?: LoggedSet;
   /**
@@ -89,9 +95,10 @@ export interface LiftData {
    * The lift's spec row and its own max, so turning on an `own` modification can re-plan it
    * without a fetch (#1153). Absent where nothing plans the lift: a focus lift, or one with no spec
    * row, which toggles label but don't re-plan. `progression` is what the page planned it by besides
-   * the row (#1211), so a re-plan keeps its type.
+   * the row (#1211), so a re-plan keeps its type. `unit` is the lifter's, so a re-planned barbell
+   * set keeps to the same empty bar (#2094).
    */
-  plan?: { spec: LiftingProgramSpecResponse; liftMax: number; progression?: ProgressionPlan };
+  plan?: { spec: LiftingProgramSpecResponse; liftMax: number; unit?: WeightUnit; progression?: ProgressionPlan };
   /**
    * The modification ids the slot starts this lift on with (#1155), left out when none. Absent
    * after a Manage Lifts `replace` too: a modification belongs to one lift, so the slot's list
@@ -114,6 +121,11 @@ export interface LiftData {
    * a row's group or a program-day group, by its letter. Absent for a lift in none.
    */
   group?: string;
+  /**
+   * How the program's rows time that group (`WorkoutLiftResponse.groupTiming`, #2066): a time cap
+   * the card counts down, or a round every interval. Absent for an untimed group or none.
+   */
+  groupTiming?: GroupTiming;
   /** The program-day group `group` comes from (`WorkoutLiftResponse.dayGroupId`, #1743). */
   dayGroupId?: string;
   /**

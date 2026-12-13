@@ -1,4 +1,5 @@
-import { AssignStoredPlacement, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import type { AssignStoredPlacement } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import {
   BREAK_DAYS,
   HistoryStretch,

@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createTestApp } from '../testing/create-test-app';
+import type { BodyFatHistoryResponse, BodyMeasurementResponse, BodyMeasurementValue } from '@lifting-logbook/types';
 import { measurementClient } from '../testing/measurement-client';
 
 // The routes on the in-memory adapters (#1865): what doesn't need Postgres. The store's behaviour
@@ -79,5 +80,106 @@ describe('Body measurements HTTP (e2e, in-memory adapters, #1865)', () => {
     } finally {
       log.mockRestore();
     }
+  });
+
+  describe('body-fat methods (#2071)', () => {
+    const bodyFat = async (a: ReturnType<typeof newLifter>) => {
+      const res = await a.send('GET', '/measurements');
+      expect(res.statusCode).toBe(200);
+      return (res.json() as BodyMeasurementResponse[])
+        .filter((m) => m.kind === 'body_fat')
+        .map(({ date, value, method }) => [date, method, value]);
+    };
+    const history = async (a: ReturnType<typeof newLifter>, query = '') => {
+      const res = await a.send('GET', `/measurements/body-fat${query}`);
+      expect(res.statusCode).toBe(200);
+      return res.json() as BodyFatHistoryResponse;
+    };
+    const tape: BodyMeasurementValue[] = [
+      { kind: 'height', value: 70, unit: 'in' },
+      { kind: 'neck', value: 15, unit: 'in' },
+      { kind: 'natural_waist', value: 34, unit: 'in' },
+    ];
+
+    it('keeps two methods on one date, and replaces only the reading of the same method', async () => {
+      const a = newLifter();
+      await a.put(D1, [
+        { kind: 'body_fat', value: 14, unit: '%', method: 'dexa' },
+        { kind: 'body_fat', value: 16, unit: '%', method: 'calipers' },
+      ]);
+      expect((await a.put(D1, [{ kind: 'body_fat', value: 15, unit: '%', method: 'dexa' }])).statusCode).toBe(204);
+      expect(await bodyFat(a)).toEqual([
+        [D1, 'calipers', 16],
+        [D1, 'dexa', 15],
+      ]);
+    });
+
+    it('stores a reading sent with no method as not_recorded, beside the methods', async () => {
+      const a = newLifter();
+      await a.put(D1, [{ kind: 'body_fat', value: 14, unit: '%', method: 'dexa' }]);
+      await a.put(D1, [{ kind: 'body_fat', value: 17, unit: '%' }]);
+      expect(await bodyFat(a)).toEqual([
+        [D1, 'dexa', 14],
+        [D1, 'not_recorded', 17],
+      ]);
+    });
+
+    it('refuses a calculated method, a method on another kind and an unknown method, storing nothing', async () => {
+      const a = newLifter();
+      expect((await a.put(D1, [{ kind: 'body_fat', value: 14, unit: '%', method: 'us_navy' }])).statusCode).toBe(400);
+      expect((await a.put(D1, [{ kind: 'chest', value: 40, unit: 'in', method: 'dexa' }])).statusCode).toBe(400);
+      expect(
+        (await a.send('PUT', `/measurements/${D1}`, { values: [{ kind: 'body_fat', value: 14, unit: '%', method: 'guess' }] }))
+          .statusCode,
+      ).toBe(400);
+      expect(await a.list()).toEqual([]);
+    });
+
+    it('deletes one method, defaulting to not_recorded, and refuses a method elsewhere', async () => {
+      const a = newLifter();
+      await a.put(D1, [
+        { kind: 'body_fat', value: 14, unit: '%', method: 'dexa' },
+        { kind: 'body_fat', value: 17, unit: '%' },
+        { kind: 'chest', value: 40, unit: 'in' },
+      ]);
+      expect((await a.send('DELETE', `/measurements/${D1}/body_fat`)).statusCode).toBe(204);
+      expect((await a.send('DELETE', `/measurements/${D1}/body_fat?method=calipers`)).statusCode).toBe(404);
+      expect((await a.send('DELETE', `/measurements/${D1}/body_fat?method=us_navy`)).statusCode).toBe(400);
+      expect((await a.send('DELETE', `/measurements/${D1}/chest?method=dexa`)).statusCode).toBe(400);
+      expect(await bodyFat(a)).toEqual([[D1, 'dexa', 14]]);
+      expect((await a.send('DELETE', `/measurements/${D1}/body_fat?method=dexa`)).statusCode).toBe(204);
+      expect(await bodyFat(a)).toEqual([]);
+    });
+
+    it('returns one method at a time, the newest by default, and calculates nothing while the formula is blank', async () => {
+      const a = newLifter();
+      await a.put('2026-11-01', [{ kind: 'body_fat', value: 14, unit: '%', method: 'dexa' }]);
+      await a.put(D1, [...tape, { kind: 'body_fat', value: 16, unit: '%', method: 'calipers' }]);
+      expect(await history(a)).toEqual({
+        formula: null,
+        methods: ['calipers', 'dexa'],
+        method: 'calipers',
+        readings: [{ date: D1, method: 'calipers', percent: 16, calculated: false }],
+      });
+      expect((await history(a, '?method=dexa')).readings).toEqual([
+        { date: '2026-11-01', method: 'dexa', percent: 14, calculated: false },
+      ]);
+      expect((await a.send('GET', '/measurements/body-fat?method=guess')).statusCode).toBe(400);
+    });
+
+    it('adds the calculated methods once a formula is chosen, without storing them', async () => {
+      const a = newLifter();
+      await a.put(D1, tape);
+      await a.send('PATCH', '/users/me/settings', { bodyFatFormula: 'male' });
+      const navy = await history(a, '?method=us_navy');
+      expect(navy.formula).toBe('male');
+      expect(navy.methods).toEqual(['us_navy', 'relative_fat_mass']);
+      expect(navy.readings).toHaveLength(1);
+      expect(navy.readings[0]).toMatchObject({ date: D1, method: 'us_navy', calculated: true });
+      expect(navy.readings[0]?.percent).toBeCloseTo(17.513, 3);
+      expect(await bodyFat(a)).toEqual([]);
+      await a.send('PATCH', '/users/me/settings', { bodyFatFormula: null });
+      expect((await history(a)).methods).toEqual([]);
+    });
   });
 });

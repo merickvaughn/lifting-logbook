@@ -1,12 +1,14 @@
 'use client';
 
+import type {
+  CreateLiftRecordRequest,
+  LiftRecordResponse,
+  UpdateLiftRecordRequest,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   NON_CYCLE_PROGRAM,
-  type CreateLiftRecordRequest,
-  type LiftRecordResponse,
-  type UpdateLiftRecordRequest,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { groupTitle, setKey, type LoggerGroup } from '@lifting-logbook/view-models';
 import SupersetCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/SupersetCard';
 import type { UngroupScope } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useUngroup';
@@ -35,6 +37,7 @@ export default function NonCycleSuperset({
   onEditing,
   saveSet,
   updateSet,
+  deleteSet,
   onWritten,
   onAddRound,
   busy,
@@ -53,6 +56,8 @@ export default function NonCycleSuperset({
   onEditing: (key: string | null) => void;
   saveSet: (request: CreateLiftRecordRequest) => Promise<LiftRecordResponse>;
   updateSet: (id: string, changes: UpdateLiftRecordRequest) => Promise<LiftRecordResponse>;
+  /** Deletes a logged set (#1996). */
+  deleteSet: (id: string) => Promise<void>;
   onWritten: () => void;
   onAddRound: (group: LoggerGroup, round: number) => void;
   busy: boolean;
@@ -100,6 +105,8 @@ export default function NonCycleSuperset({
             onRefreshModifications={() => Promise.resolve(null)}
             saveSet={saveSet}
             updateSet={updateSet}
+            deleteSet={deleteSet}
+            onDeleted={() => onEditing(null)}
             onLogged={onWritten}
             onEditStart={() => onEditing(key)}
             // Also Cancel's, which has written nothing.

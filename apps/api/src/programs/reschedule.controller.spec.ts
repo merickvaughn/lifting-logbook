@@ -41,6 +41,8 @@ describe('RescheduleController', () => {
   let dashboardRepoA: jest.Mocked<IMacrocycleDashboardRepository>;
   let dashboardRepoB: jest.Mocked<IMacrocycleDashboardRepository>;
   let factory: jest.Mocked<IRepositoryFactory>;
+  let liftRecordRepoA: { moveWorkoutSets: jest.Mock };
+  let liftRecordRepoB: { moveWorkoutSets: jest.Mock };
 
   beforeEach(async () => {
     overrideRepoA = {
@@ -64,11 +66,14 @@ describe('RescheduleController', () => {
       macrocycleRowFixture(7),
     ]);
     const macrocycleRepoB = new InMemoryMacrocycleRepository([macrocycleRowFixture(3)]);
+    // The workout's logged sets move with it (#1997); reschedule-logged-sets.e2e.spec.ts tests the move.
+    liftRecordRepoA = { moveWorkoutSets: jest.fn().mockResolvedValue(0) };
+    liftRecordRepoB = { moveWorkoutSets: jest.fn().mockResolvedValue(0) };
     factory = {
       forUser: jest.fn().mockImplementation(async (user) =>
         user.id === MOCK_USER_A.id
-          ? { macrocycleDashboard: dashboardRepoA, workoutDateOverride: overrideRepoA, liftingProgramSpec: specRepoA, macrocycle: macrocycleRepoA }
-          : { macrocycleDashboard: dashboardRepoB, workoutDateOverride: overrideRepoB, liftingProgramSpec: specRepoB, macrocycle: macrocycleRepoB },
+          ? { macrocycleDashboard: dashboardRepoA, workoutDateOverride: overrideRepoA, liftingProgramSpec: specRepoA, macrocycle: macrocycleRepoA, liftRecord: liftRecordRepoA }
+          : { macrocycleDashboard: dashboardRepoB, workoutDateOverride: overrideRepoB, liftingProgramSpec: specRepoB, macrocycle: macrocycleRepoB, liftRecord: liftRecordRepoB },
       ),
     };
     const module: TestingModule = await Test.createTestingModule({
@@ -87,6 +92,7 @@ describe('RescheduleController', () => {
       2,
       new Date('2026-05-15T00:00:00Z'),
     );
+    expect(liftRecordRepoA.moveWorkoutSets).toHaveBeenCalledWith('5-3-1', 3, 2, new Date('2026-05-15T00:00:00Z'));
   });
 
   it('returns no content (void) on success', async () => {

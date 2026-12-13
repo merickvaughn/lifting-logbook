@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { convertWeight, evaluateStrengthTier, formatWeight, lookupByStoredId, roundToDisplay } from '@lifting-logbook/core';
+import { convertWeight, evaluateStrengthTier, formatWeight, lookupByStoredId, roundToDisplay, storedIdListing } from '@lifting-logbook/core';
 import type {
   BodyWeightResponse,
   CustomLiftResponse,
@@ -109,7 +109,18 @@ export default function StrengthGoalsForm({
     setStoredGoals(goalsRef.current);
   }
   const customNames = new Map(customLifts.map((l) => [l.id, l.name]));
-  const nameOf = (lift: string) => customNames.get(lift) ?? lift;
+  // A catalog lift stored by its id ("bench-press") shows its catalog name (#1889), unless another
+  // stored spelling already shows that name: each spelling has its own card (#1135), so two cards
+  // must not read the same.
+  const stored = [...new Set([...trainingMaxes.map((m) => m.lift), ...storedGoals.map((g) => g.lift)])];
+  const listing = storedIdListing(stored);
+  const shownAs = (lift: string) => customNames.get(lift) ?? listing(lift);
+  const showing = new Map<string, number>();
+  for (const lift of stored) showing.set(shownAs(lift), (showing.get(shownAs(lift)) ?? 0) + 1);
+  const nameOf = (lift: string) => {
+    const shown = shownAs(lift);
+    return shown !== lift && (showing.get(shown) ?? 0) > 1 ? lift : shown;
+  };
 
   // A goal and its max can spell the lift differently (#1135), so a row finds its goal
   // through this, and saves and deletes under the goal's own name rather than adding a second.

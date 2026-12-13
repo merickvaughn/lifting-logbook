@@ -1,6 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import type {
+  FocusArea,
+  FocusBlock,
+  FocusPoolEntry,
+  UpdateFocusBlockRequest,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   FOCUS_AREA_MUSCLES,
   FOCUS_AREAS,
@@ -8,12 +15,7 @@ import {
   FOCUS_OVERLAPS,
   FOCUS_PROGRESSION_TYPES,
   FOCUS_SELECTIONS,
-  type FocusArea,
-  type FocusBlock,
-  type FocusPoolEntry,
-  type UpdateFocusBlockRequest,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import {
   LIFT_CATALOG,
   blockRange,

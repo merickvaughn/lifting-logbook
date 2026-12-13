@@ -1,11 +1,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import type {
+  SupplementAiSuggestionResponse,
+  SupplementLabelLookupResponse,
+} from '@lifting-logbook/types';
 import {
   IMPORT_SUGGESTION_DEADLINE_MS,
   SUPPLEMENT_LABEL_LOOKUP_HOURLY_LIMIT,
   SUPPLEMENT_SUGGESTION_HOURLY_LIMIT,
-  type SupplementAiSuggestionResponse,
-  type SupplementLabelLookupResponse,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { LlmCallError, llmErrorName, type IImportSuggestionUsage, type ILlmClient, type ISupplementLabelLookup } from '../ports';
 import { SUGGESTION_LLM_CLIENT, SUPPLEMENT_LABEL_LOOKUP, SUPPLEMENT_SUGGESTION_USAGE } from '../ports/tokens';
 import { InMemoryImportSuggestionUsage } from '../import-suggestions/import-suggestion-usage';

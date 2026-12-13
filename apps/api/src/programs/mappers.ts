@@ -19,6 +19,7 @@ import {
   liftOccurrenceKey,
   withComplex,
   withHoldsMax,
+  withOverTime,
   withOccurrence,
   withPlannedWeight,
   withLoggedBodyWeight,
@@ -146,7 +147,9 @@ const modificationRefs = (
 ): { modifications?: LiftModificationRef[] } => {
   const refs = (r.modifications ?? []).flatMap((id) => {
     const name = names.get(id);
-    return name === undefined ? [] : [{ id, name }];
+    if (name === undefined) return [];
+    const amount = r.modificationAmounts?.[id];
+    return [amount === undefined ? { id, name } : { id, name, amount }];
   });
   return refs.length > 0 ? { modifications: refs } : {};
 };
@@ -170,6 +173,7 @@ export const toLiftRecordResponse = (
   ...modificationRefs(r, modificationNames),
   ...withComplex(r.complex, r.complexRound),
   ...withHoldsMax(r.holdsMax),
+  ...withOverTime(r.overTime),
   ...withPlannedWeight(r.plannedWeight),
   ...withLoggedBodyWeight(r.loggedBodyWeight),
   ...withSetStructure(r.setGroup, r.setStyle, r.stages),
@@ -194,9 +198,12 @@ export const toLiftingProgramSpecResponse = (
   ...(s.loadPct != null && { loadPct: s.loadPct }),
   ...(s.holdsMax === true && { holdsMax: true }),
   ...(s.group != null && { group: s.group }),
+  ...(s.groupTiming != null && { groupTiming: s.groupTiming }),
   ...(s.lastSet != null && { lastSet: s.lastSet }),
   ...(s.weekType !== undefined && s.weekType !== 'training' && { weekType: s.weekType }),
   ...(s.modifications !== undefined && s.modifications.length > 0 && { modifications: s.modifications }),
+  ...(s.ascending === true && { ascending: true }),
+  ...(s.setReps != null && s.setReps.length > 0 && { setReps: [...s.setReps] }),
   ...(s.lengthWeeks !== undefined && { lengthWeeks: s.lengthWeeks }),
 });
 
@@ -623,6 +630,7 @@ export const toWorkoutResponse = (
       ...modificationRefs(r, modificationNames),
       ...withComplex(r.complex, r.complexRound),
       ...withHoldsMax(r.holdsMax),
+      ...withOverTime(r.overTime),
       ...withPlannedWeight(r.plannedWeight),
       ...withLoggedBodyWeight(r.loggedBodyWeight),
       ...withSetStructure(r.setGroup, r.setStyle, r.stages),
@@ -721,7 +729,7 @@ export const toWorkoutResponse = (
   let lifts: WorkoutLiftResponse[];
   if (plannedLifts) {
     const emitted = new Set<string>();
-    lifts = plannedLifts.map(({ lift, occurrence = 0, replaces, replacesOccurrence, added, group, dayGroupId, lastSet }) => {
+    lifts = plannedLifts.map(({ lift, occurrence = 0, replaces, replacesOccurrence, added, group, groupTiming, dayGroupId, lastSet }) => {
       emitted.add(liftOccurrenceKey(lift, occurrence));
       const sets = liftMap.get(liftOccurrenceKey(lift, occurrence))?.sets ?? [];
       const complexSlot = complexSlots.find((slot) => slot.lift === lift && slot.occurrence === occurrence)?.storeAt;
@@ -734,6 +742,8 @@ export const toWorkoutResponse = (
         ...(added && { added }),
         // The group the day plans the lift in (#1739); a logged-only lift below has none.
         ...(group !== undefined && { group }),
+        // How the day times that group (#2064), on each of its members.
+        ...(groupTiming !== undefined && { groupTiming }),
         // The program-day group that group comes from (#1743), when it isn't the row's.
         ...(dayGroupId !== undefined && { dayGroupId }),
         // The slot's last-set plan (#1740): a swapped-in lift inherits it, an added one has none.

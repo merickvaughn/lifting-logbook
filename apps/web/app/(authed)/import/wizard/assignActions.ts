@@ -39,7 +39,8 @@ export function createAssignActions(ctx: WizardContext, resets: WizardResets) {
     if (!programId || !file) return false;
     const request = reviewRequest(ctx, file);
     const startGeneration = refs.previewGeneration.current;
-    dispatch({ type: 'set', patch: { error: null, assignErrors: null, busy: true } });
+    dispatch({ type: 'set', patch: { assignErrors: null } });
+    dispatch({ type: 'requestStarted', clearError: true });
     try {
       const res = await assignImport(programId, request.file, { ...request.opts, today: localToday() });
       if (refs.previewGeneration.current !== startGeneration) return false; // preview discarded mid-request
@@ -59,10 +60,10 @@ export function createAssignActions(ctx: WizardContext, resets: WizardResets) {
       // "Validation failed", which says nothing the list doesn't (#1402).
       const rows = rowErrorsFrom(e);
       dispatch({ type: 'set', patch: { assignErrors: rows } });
-      if (!rows) dispatch({ type: 'set', patch: { error: e instanceof Error ? e.message : 'Grouping your workouts failed' } });
+      if (!rows) dispatch({ type: 'requestFailed', message: e instanceof Error ? e.message : 'Grouping your workouts failed' });
       return false;
     } finally {
-      dispatch({ type: 'set', patch: { busy: false } });
+      dispatch({ type: 'requestEnded' });
     }
   }
 
@@ -113,7 +114,8 @@ export function createAssignActions(ctx: WizardContext, resets: WizardResets) {
     if (!file) return;
     const key = JSON.stringify(reviewRequest(ctx, file).opts ?? {});
     if (state.assignRes && state.assignKey === key) {
-      dispatch({ type: 'set', patch: { assignNotice: null, step: ImportStep.ASSIGN } });
+      dispatch({ type: 'set', patch: { assignNotice: null } });
+      dispatch({ type: 'stepSet', step: ImportStep.ASSIGN });
       return;
     }
     await loadAssign(

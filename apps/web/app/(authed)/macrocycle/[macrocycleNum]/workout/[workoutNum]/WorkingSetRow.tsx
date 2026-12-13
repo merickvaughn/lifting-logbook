@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type {
   CreateLiftRecordRequest,
   LiftModificationResponse,
@@ -10,6 +10,7 @@ import type {
 } from '@lifting-logbook/types';
 import { formatWeight, withOccurrence } from '@lifting-logbook/core';
 import {
+  amountsToSend,
   editChoices,
   editedModifications,
   formatLoggedWeight,
@@ -25,7 +26,7 @@ import {
   type StageEntries,
   type WorkingSetData,
 } from '@lifting-logbook/view-models';
-import { createLiftRecord, updateLiftRecord } from '@/lib/client-api';
+import { createLiftRecord, deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
 import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -53,6 +54,7 @@ export default function WorkingSetRow({
   unit,
   modifications,
   activeModifications,
+  amounts = {},
   onRefreshModifications,
   onLogged,
   onEditStart,
@@ -61,10 +63,13 @@ export default function WorkingSetRow({
   onDrop,
   increment,
   setGroup,
+  isOverTime,
   liftLabel,
   unplanned = false,
   saveSet,
   updateSet,
+  deleteSet,
+  onDeleted,
 }: {
   lift: string;
   /**
@@ -76,8 +81,20 @@ export default function WorkingSetRow({
   saveSet?: (request: CreateLiftRecordRequest) => Promise<LiftRecordResponse>;
   /** Writes an edit; by default `updateLiftRecord`. */
   updateSet?: (id: string, changes: UpdateLiftRecordRequest) => Promise<LiftRecordResponse>;
+  /** Deletes a logged set; by default `deleteLiftRecord`. */
+  deleteSet?: (id: string) => Promise<void>;
+  /**
+   * The logged set was deleted (#1996). Where given, the edit form offers Delete, which asks to
+   * confirm first.
+   */
+  onDeleted?: () => void;
   /** The group the set is logged in (#1744): a new set logs with it as its `setGroup`. */
   setGroup?: string | undefined;
+  /**
+   * Whether the set's group's time cap has run out (#2066), asked when the set is logged, so a set
+   * logged as the phone wakes is judged by the time it is logged, not by the last render.
+   */
+  isOverTime?: () => boolean;
   /**
    * The lift's name, on a group's card (#1744), where the sets of several lifts are listed
    * together: the row and its controls name the lift as well as the set.
@@ -96,6 +113,8 @@ export default function WorkingSetRow({
   modifications: readonly LiftModificationResponse[] | null | undefined;
   /** The ids toggled on, sent with a new set. */
   activeModifications: readonly string[];
+  /** The amount field's text by modification id (#2157). */
+  amounts?: Readonly<Record<string, string>>;
   /** Fetches the lift's modifications again; `null` if that fails. */
   onRefreshModifications: () => Promise<LiftModificationResponse[] | null>;
   bodyWeight: number | null;
@@ -128,6 +147,8 @@ export default function WorkingSetRow({
   const [error, setError] = useState<string | null>(null);
   // The stage input `error` is about, if any, marked invalid (#1741).
   const [invalidStage, setInvalidStage] = useState<InvalidStageInput | undefined>(undefined);
+  // Which of the set's own inputs "Enter valid weight and reps." is about, marked invalid (#1945).
+  const [badEntry, setBadEntry] = useState<{ weight: boolean; reps: boolean } | null>(null);
   // The modifications chosen while editing a logged set, reset from the set on each Edit.
   const [editModifications, setEditModifications] = useState<string[]>(() => modificationIds(loggedRecord));
 
@@ -151,6 +172,9 @@ export default function WorkingSetRow({
   const setTitle = liftLabel === undefined ? `Set ${set.setNum}` : `${liftLabel}, set ${set.setNum}`;
   const setName = liftLabel === undefined ? `set ${set.setNum}` : `${liftLabel} set ${set.setNum}`;
   const choices = editChoices(modifications, loggedRecord);
+  const errorId = useId();
+  const weightInput = useRef<HTMLInputElement>(null);
+  const repsInput = useRef<HTMLInputElement>(null);
 
   function handleEditStart() {
     setEditModifications(modificationIds(loggedRecord));
@@ -161,9 +185,21 @@ export default function WorkingSetRow({
   /** The set's weight and reps and its stages, or `null` once the error saying why not is shown. */
   function parseForm() {
     setInvalidStage(undefined);
+    setBadEntry(null);
     const parsed = unplanned && entry.weight.trim() === '' ? null : parseSetEntry(entry.weight, entry.reps);
     if (!parsed) {
-      setError('Enter valid weight and reps.');
+      const bad = {
+        weight: (unplanned && entry.weight.trim() === '') || parseSetEntry(entry.weight, '1') === null,
+        reps: parseSetEntry('0', entry.reps) === null,
+      };
+      // Says which input is wrong, and goes to it, so a screen reader user needn't look (#1945).
+      setError(
+        bad.weight && !bad.reps ? 'Enter a valid weight.'
+        : bad.reps && !bad.weight ? 'Enter valid reps.'
+        : 'Enter valid weight and reps.',
+      );
+      setBadEntry(bad);
+      (bad.weight ? weightInput : repsInput).current?.focus();
       return null;
     }
     const staged = parseStageEntries(stageEntries, parsed.weight);
@@ -184,6 +220,8 @@ export default function WorkingSetRow({
     setSubmitting(true);
     // Left out when empty, so a set with no modifications sends what it always did.
     const sent = [...activeModifications];
+    // A blank amount sends none, so the set logs as it always did (#2157).
+    const sentAmounts = amountsToSend(modifications, sent, amounts);
     try {
       const request: CreateLiftRecordRequest = {
         program,
@@ -197,6 +235,7 @@ export default function WorkingSetRow({
         reps: parsed.reps,
         notes: entry.notes || undefined,
         ...(sent.length > 0 && { modifications: sent }),
+        ...(Object.keys(sentAmounts).length > 0 && { modificationAmounts: sentAmounts }),
         // A planned set says what it was offered at, so Finish workout reads it against that
         // rather than a plan rebuilt later from another max or body weight (#1609).
         ...(held ? { holdsMax: true } : !unplanned && { plannedWeight: defaultWeight }),
@@ -207,6 +246,8 @@ export default function WorkingSetRow({
         ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
         // A set of a superset or circuit carries its label, which groups the day again on reload (#1744).
         ...(setGroup !== undefined && { setGroup }),
+        // Logged after its group's time cap ran out (#2066): kept, but outside the zone.
+        ...(isOverTime?.() === true && { overTime: true }),
       };
       const record = await (saveSet ? saveSet(request) : createLiftRecord(program, request, macrocycleId));
       entry.clearDraft();
@@ -265,6 +306,24 @@ export default function WorkingSetRow({
     }
   }
 
+  /** Deletes the logged set once the lifter confirms (#1996); Cancel sends nothing. */
+  async function handleDelete() {
+    if (!loggedRecord || !onDeleted) return;
+    if (!window.confirm(`Delete ${setName}? This can’t be undone.`)) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await (deleteSet ? deleteSet(loggedRecord.id) : deleteLiftRecord(program, loggedRecord.id, macrocycleId));
+      setSubmitting(false);
+      onDeleted();
+    } catch (err) {
+      logClientError('deleteLiftRecord', err, { program, id: loggedRecord.id });
+      if (followMovedMacrocycle(err)) return;
+      setError(writeFailureMessage(err, 'Failed to delete set. Try again.'));
+      setSubmitting(false);
+    }
+  }
+
   if (isReadOnly || isLogged) {
     const displayWeight = loggedRecord
       ? formatLoggedWeight(loggedRecord, bodyWeight, isBodyweightComponent, unit)
@@ -281,6 +340,7 @@ export default function WorkingSetRow({
           {`${displayWeight} × ${loggedRecord ? loggedRecord.reps : set.reps}`}
           {modificationSuffix(loggedRecord)}
           {set.amrap ? ' (AMRAP)' : ''}
+          {loggedRecord?.overTime ? ' (over time)' : ''}
           {/* After the set's own tags, which describe the set, not its last stage. */}
           {loggedRecord &&
             stagesSummary(loggedRecord, (weight) =>
@@ -321,13 +381,19 @@ export default function WorkingSetRow({
         </label>
         <input
           id={`weight-${lift}-${set.setNum}`}
+          ref={weightInput}
           className={styles.setInput}
           type="number"
           min="0"
           step="any"
           value={entry.weight}
-          onChange={(e) => entry.changeWeight(e.target.value)}
+          onChange={(e) => {
+            entry.changeWeight(e.target.value);
+            if (badEntry?.weight) setBadEntry({ ...badEntry, weight: false });
+          }}
           disabled={submitting}
+          aria-invalid={badEntry?.weight || undefined}
+          aria-describedby={badEntry?.weight ? errorId : undefined}
           aria-label={
             liftLabel === undefined ?
               editsTotal ? 'Total weight in lbs, body weight included' : 'Weight in lbs'
@@ -340,13 +406,19 @@ export default function WorkingSetRow({
         </label>
         <input
           id={`reps-${lift}-${set.setNum}`}
+          ref={repsInput}
           className={styles.setInput}
           type="number"
           min="0"
           step="1"
           value={entry.reps}
-          onChange={(e) => entry.changeReps(e.target.value)}
+          onChange={(e) => {
+            entry.changeReps(e.target.value);
+            if (badEntry?.reps) setBadEntry({ ...badEntry, reps: false });
+          }}
           disabled={submitting}
+          aria-invalid={badEntry?.reps || undefined}
+          aria-describedby={badEntry?.reps ? errorId : undefined}
           aria-label={liftLabel === undefined ? 'Reps' : `${setName} reps`}
         />
         <label className={styles.srOnly} htmlFor={`notes-${lift}-${set.setNum}`}>
@@ -377,6 +449,7 @@ export default function WorkingSetRow({
             // so after a remove it would point at another stage.
             setError(null);
             setInvalidStage(undefined);
+            setBadEntry(null);
           }}
         />
         {isEdit && choices.length > 0 && (
@@ -389,7 +462,7 @@ export default function WorkingSetRow({
           />
         )}
         {error && (
-          <p className={styles.setError} role="alert">
+          <p id={errorId} className={styles.setError} role="alert">
             {error}
           </p>
         )}
@@ -409,6 +482,17 @@ export default function WorkingSetRow({
             disabled={submitting}
           >
             Cancel
+          </button>
+        )}
+        {isEdit && onDeleted && (
+          <button
+            className={styles.deleteBtn}
+            type="button"
+            onClick={() => void handleDelete()}
+            disabled={submitting}
+            aria-label={`Delete ${setName}`}
+          >
+            Delete
           </button>
         )}
         {!isEdit && onDrop && (

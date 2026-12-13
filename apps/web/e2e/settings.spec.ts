@@ -113,6 +113,26 @@ test('units section saves the selected weight unit', async ({ page }) => {
   await expect(page.getByLabel('Weight unit')).toHaveValue('kg');
 });
 
+test('training maxes names the page in its tab and lines its table up with the heading', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/settings/training-maxes');
+  await expect(page).toHaveTitle('Training Maxes — Settings — Lifting Logbook');
+  const heading = page.getByRole('heading', { name: 'Settings', level: 1 });
+  const table = page
+    .locator('section', { has: page.getByRole('heading', { name: 'Training Maxes', level: 2 }) })
+    .getByRole('table');
+  await expect(table).toBeVisible();
+  // Not a narrow block centred under the heading and tabs (#1889).
+  // A missing box gives -1 against -2, so it fails rather than passing.
+  const [headingBox, tableBox] = await Promise.all([heading.boundingBox(), table.boundingBox()]);
+  expect(Math.round(tableBox?.x ?? -1)).toBe(Math.round(headingBox?.x ?? -2));
+});
+
+test('units names the page in its tab', async ({ page }) => {
+  await page.goto('/settings/units');
+  await expect(page).toHaveTitle('Units — Settings — Lifting Logbook');
+});
+
 // ---------------------------------------------------------------------------
 // Settings → Progression: the lifter's default progression saves and survives a reload (#1210).
 // ---------------------------------------------------------------------------

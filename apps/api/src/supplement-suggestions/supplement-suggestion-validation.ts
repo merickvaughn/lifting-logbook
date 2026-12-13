@@ -1,4 +1,5 @@
-import { SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX, type SupplementSlot, type SupplementSuggestion } from '@lifting-logbook/types';
+import type { SupplementSlot, SupplementSuggestion } from '@lifting-logbook/types';
+import { SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import { MAX_INGREDIENTS, MAX_SOURCES, cleanIngredient, clip, httpsSource } from './suggestion-shape';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

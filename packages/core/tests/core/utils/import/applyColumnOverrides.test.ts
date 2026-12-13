@@ -100,7 +100,8 @@ describe("applyColumnOverrides: optional lift-record columns", () => {
 
     expect(renamed[0]).toEqual([...header.slice(0, -1), "", "", ""]);
     const [record] = parseLiftRecords(renamed);
-    expect(record).toEqual(expect.objectContaining({ lift: "Barbell Row", notes: undefined }));
+    // An unmapped Notes column reads as no notes, as a file without one does (#2008).
+    expect(record).toEqual(expect.objectContaining({ lift: "Barbell Row", notes: "" }));
     expect(record).not.toHaveProperty("complex");
     expect(record).not.toHaveProperty("complexRound");
   });

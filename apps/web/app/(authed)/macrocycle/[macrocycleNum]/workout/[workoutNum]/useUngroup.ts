@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { rowGroupOptOut } from '@lifting-logbook/types';
+import { rowGroupOptOut } from '@lifting-logbook/types/values';
 import { groupTitle, taggedSets, type DayState, type LoggedSet, type LoggerGroup } from '@lifting-logbook/view-models';
 import { deleteProgramDayGroup, updateLiftRecord, upsertLiftOverride } from '@/lib/client-api';
 import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';

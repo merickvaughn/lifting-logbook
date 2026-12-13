@@ -1,11 +1,13 @@
+import type {
+  LastSetPlan,
+  PlannedStage,
+  SetStage,
+  SetStyle,
+  StageRule,
+} from "@lifting-logbook/types";
 import {
   SET_STRUCTURE_LIMITS,
-  type LastSetPlan,
-  type PlannedStage,
-  type SetStage,
-  type SetStyle,
-  type StageRule,
-} from "@lifting-logbook/types";
+} from "@lifting-logbook/types/values";
 import { MROUND } from "../../constants/config";
 import { LAST_SET_FIELDS, LAST_SET_HEADERS, type LastSetField } from "../../constants/schema";
 import { roundToDisplay } from "../../utils/weightUnit";

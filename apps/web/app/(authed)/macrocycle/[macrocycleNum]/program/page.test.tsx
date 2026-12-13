@@ -34,7 +34,8 @@ jest.mock('./LiftRecordsImportForm', () => ({
   default: () => null,
 }));
 
-import { fetchAllLiftMetadata } from '@/lib/api';
+import { fetchAllLiftMetadata, fetchProgramSpec } from '@/lib/api';
+import { loadComplexes } from '@/lib/loadWorkoutPlan';
 import MacrocycleProgramPage from './page';
 
 const mockedMetadata = fetchAllLiftMetadata as unknown as jest.Mock;
@@ -65,5 +66,30 @@ describe('MacrocycleProgramPage — weekly sets (#1018)', () => {
       expect.any(Error),
     );
     error.mockRestore();
+  });
+
+  it("counts a round of the lifter's own complex as a set of each of its lifts (#2082)", async () => {
+    mockedMetadata.mockResolvedValue([]);
+    jest.mocked(fetchProgramSpec).mockResolvedValueOnce([
+      { week: 1, offset: 0, lift: 'complex:c-bear', order: 1, sets: 4, reps: 1, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '' },
+    ] as never);
+    jest.mocked(loadComplexes).mockResolvedValueOnce([
+      {
+        id: 'c-bear',
+        name: 'Bear',
+        components: [
+          { lift: 'Deadlift', reps: 1, name: 'Deadlift' },
+          { lift: 'Front Squat', reps: 1, name: 'Front Squat' },
+        ],
+        interval: null,
+        trainingMax: null,
+        createdAt: '2026-11-27T00:00:00.000Z',
+      },
+    ]);
+    const html = await render();
+    expect(html).not.toContain('complex:');
+    expect(html).not.toContain('Not counted');
+    // Quads: 4 sets of Front Squat (primary) and half credit for 4 of Deadlift (secondary).
+    expect(html).toMatch(/<th scope="row"[^>]*>Quads<\/th><td[^>]*>6<\/td>/);
   });
 });

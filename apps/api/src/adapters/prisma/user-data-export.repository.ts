@@ -7,6 +7,12 @@ import {
 } from '../../ports/IUserDataExportRepository';
 import { WEIGHT } from '../../ports/IBodyMeasurementRepository';
 import { PrismaExecutor } from './prisma-tx.util';
+import { amountsFromJson } from './lift-record.repository';
+
+/** A set's stored amounts JSON as the typed map the export rows carry. */
+function exportLiftRecords<T extends { userId: string; modificationAmounts: unknown }>(rows: T[]) {
+  return withoutUserId(rows).map((r) => ({ ...r, modificationAmounts: amountsFromJson(r.modificationAmounts) ?? {} }));
+}
 
 function withoutUserId<T extends { userId: string }>(rows: T[]): Omit<T, 'userId'>[] {
   return rows.map(({ userId: _userId, ...row }) => row);
@@ -33,7 +39,7 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
     const where = { userId: this.userId };
     const [settings = null] = withoutUserId(await this.prisma.userSettings.findMany({ where }));
     return {
-      liftRecords: withoutUserId(await this.prisma.liftRecord.findMany({ where, orderBy: LIFT_RECORD_ORDER })),
+      liftRecords: exportLiftRecords(await this.prisma.liftRecord.findMany({ where, orderBy: LIFT_RECORD_ORDER })),
       trainingMaxes: withoutUserId(
         await this.prisma.trainingMax.findMany({ where, orderBy: [{ program: 'asc' }, { lift: 'asc' }] }),
       ),
@@ -76,7 +82,7 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
       bodyMeasurements: withoutUserId(
         await this.prisma.bodyMeasurement.findMany({
           where: { ...where, kind: { not: WEIGHT.kind } },
-          orderBy: [{ date: 'asc' }, { kind: 'asc' }, { side: 'asc' }],
+          orderBy: [{ date: 'asc' }, { kind: 'asc' }, { side: 'asc' }, { method: 'asc' }],
         }),
       ),
       workoutDateOverrides: withoutUserId(await this.prisma.workoutDateOverride.findMany({ where })),
@@ -118,7 +124,7 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
   }
 
   async readLiftRecords(filter: LiftRecordExportFilter, slice?: { skip: number; take: number }) {
-    return withoutUserId(
+    return exportLiftRecords(
       await this.prisma.liftRecord.findMany({
         where: this.liftRecordWhere(filter),
         orderBy: LIFT_RECORD_ORDER,

@@ -14,7 +14,7 @@
  * decides which web origins may issue browser calls to the API at all.
  */
 
-import { IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAYED_HEADER, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAYED_HEADER, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 
 /**
  * Deployed web origins, allowed in every environment.

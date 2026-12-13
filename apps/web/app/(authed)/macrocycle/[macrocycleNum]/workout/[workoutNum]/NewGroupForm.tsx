@@ -2,7 +2,8 @@
 
 import { useId, useState } from 'react';
 import { complexLift, lookupLift } from '@lifting-logbook/core';
-import { COMPLEX_LIMITS, SAVED_GROUP_LIMITS, type BarbellComplexResponse } from '@lifting-logbook/types';
+import type { BarbellComplexResponse } from '@lifting-logbook/types';
+import { COMPLEX_LIMITS, SAVED_GROUP_LIMITS } from '@lifting-logbook/types/values';
 import { groupMembers, pickLift, type DayLiftChoice, type GroupChoice } from '@lifting-logbook/view-models';
 import LiftSelect, { type CustomLiftOption } from '@/app/(authed)/settings/groups/LiftSelect';
 import { createBarbellComplex, createProgramDayGroup, upsertLiftOverride } from '@/lib/client-api';
@@ -256,7 +257,7 @@ export default function NewGroupForm({
             </label>
           ))}
           <p className={styles.complexNote}>
-            Saved to your complexes in Settings → Groups, and added {unplanned ? 'to this workout' : 'for today'}. Doesn’t
+            Saved to your complexes in Settings → Complexes & Groups, and added {unplanned ? 'to this workout' : 'for today'}. Doesn’t
             change your training maxes.
           </p>
         </fieldset>

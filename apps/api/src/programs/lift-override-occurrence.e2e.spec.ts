@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { MACROCYCLE_ID_HEADER, WorkoutResponse } from '@lifting-logbook/types';
+import type { WorkoutResponse } from '@lifting-logbook/types';
+import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import { createTestApp } from '../testing/create-test-app';
 
 /**

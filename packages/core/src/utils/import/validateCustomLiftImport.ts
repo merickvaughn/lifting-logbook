@@ -1,5 +1,4 @@
-import {
-  IMPORT_ERROR_FIELD_LIFT,
+import type {
   ImportError,
   JointAction,
   LiftClassification,
@@ -7,6 +6,9 @@ import {
   MovementProfile,
   MovementTag,
 } from '@lifting-logbook/types';
+import {
+  IMPORT_ERROR_FIELD_LIFT,
+} from '@lifting-logbook/types/values';
 import { CustomLiftImportRow } from '../parser/parseCustomLifts';
 
 /** The longest name a custom lift can have: the custom-lift API's DTOs and the import both read it. */

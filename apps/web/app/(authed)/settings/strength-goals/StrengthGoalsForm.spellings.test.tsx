@@ -36,6 +36,19 @@ function renderForm(trainingMaxes: TrainingMaxResponse[], goals: StrengthGoalRes
 describe('StrengthGoalsForm across stored spellings', () => {
   beforeEach(() => jest.clearAllMocks());
 
+  // #1889: import stores a catalog lift by its id.
+  it('names a lift stored only by its id with its catalog name', () => {
+    renderForm([max('bench-press')], [goal('bench-press')]);
+    expect(screen.getByLabelText('Target weight for Bench Press')).toHaveValue(200);
+    expect(screen.queryByText('bench-press')).not.toBeInTheDocument();
+  });
+
+  it('keeps the id on a card whose catalog name another card already shows', () => {
+    renderForm([max('Bench Press'), max('bench-press')], []);
+    expect(screen.getByLabelText('Body weight ratio for Bench Press')).toBeInTheDocument();
+    expect(screen.getByLabelText('Body weight ratio for bench-press')).toBeInTheDocument();
+  });
+
   it('shows a bench-press goal on the Bench Press row', () => {
     renderForm([max('Bench Press')], [goal('bench-press')]);
     expect(screen.getByText(/50% of goal/)).toBeInTheDocument();
@@ -146,7 +159,8 @@ describe('StrengthGoalsForm across stored spellings', () => {
       await user.click(screen.getByRole('button', { name: 'Remove goal for Back Squat' }));
       await waitFor(() => expect(removeStrengthGoal).toHaveBeenCalledWith('5-3-1', 'Back Squat'));
       await waitFor(() => expect(screen.queryByRole('list')).not.toBeInTheDocument());
-      expect(screen.getByLabelText('Target weight for back-squat')).toHaveValue(200);
+      // With no other spelling left, the card takes the catalog name (#1889).
+      expect(screen.getByLabelText('Target weight for Back Squat')).toHaveValue(200);
     });
 
     it('moves onto the card once the card\'s own goal is removed', async () => {

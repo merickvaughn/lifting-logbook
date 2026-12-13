@@ -1,4 +1,5 @@
-import { ImportUndoResponse, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import type { ImportUndoResponse } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import {
   BUILT_IN_KNOWN_PROGRAMS,
   KnownProgram,
@@ -90,6 +91,7 @@ export async function undoImport(
   const allGoals = batch.destination === 'strength-goals'
     ? await repos.strengthGoal.getGoals(program)
     : [];
+  // The account's own only: an import never creates a built-in complex (#1818).
   const allComplexes = batch.destination === 'complexes' ? await repos.barbellComplex.list() : [];
   const allCustomLifts = batch.destination === 'custom-lifts' ? await repos.customLift.list() : [];
   const allSavedGroups = batch.destination === 'groups' ? await repos.savedGroup.list() : [];

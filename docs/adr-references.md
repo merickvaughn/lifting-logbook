@@ -91,6 +91,7 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 | [W3C Audio Session](https://w3c.github.io/audio-session/) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | The `ambient` / `transient` / `playback` session types behind the timer's "With music playing" setting (Amendment 6). |
 | [WAI-ARIA 1.2 — `timer` role](https://www.w3.org/TR/wai-aria-1.2/#timer) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | Defines `timer` as a live region with an implicit `aria-live="off"` — why the 200 ms countdown does not announce on every tick. |
 | [WAI-ARIA APG — Dialog (Modal) Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | Focus-management and Escape behaviour the expanded timer sheet implements. |
+| [HTML Living Standard — the `storage` event](https://html.spec.whatwg.org/multipage/webstorage.html#the-storageevent-interface) | [ADR-035](adr/ADR-035-client-side-rest-timer-state.md) | Fired only in other documents sharing the storage area, which is what Amendment 9's cross-tab sync relies on. |
 
 ---
 
@@ -234,6 +235,10 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 | [Media Queries Level 5 — `prefers-color-scheme`](https://www.w3.org/TR/mediaqueries-5/#prefers-color-scheme) | [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | The device setting the page follows by default (#1801). |
 | [MDN — `color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme) | [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | Makes native controls and scrollbars dark in a dark theme (#1801). |
 | [CSS Color Module Level 5 — `light-dark()`](https://www.w3.org/TR/css-color-5/#light-dark) | [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | The one-block alternative not taken (#1801). |
+| [Cloud Run pricing](https://cloud.google.com/run/pricing) | [ADR-058](adr/ADR-058-staging-slots.md) | Idle and active rates behind the per-slot cost estimate (#2090). |
+| [Secret Manager pricing](https://cloud.google.com/secret-manager/pricing) | [ADR-058](adr/ADR-058-staging-slots.md) | Per-version cost of a slot's secrets (#2090). |
+| [Cloud SQL for PostgreSQL pricing](https://cloud.google.com/sql/docs/postgres/pricing) | [ADR-058](adr/ADR-058-staging-slots.md) | Shared-core tier prices for the `db-g1-small` move (#2090). |
+| [PostgreSQL 15 — connection settings](https://www.postgresql.org/docs/15/runtime-config-connection.html) | [ADR-058](adr/ADR-058-staging-slots.md) | `max_connections` and reserved superuser connections in the slot arithmetic (#2090). |
 | [WCAG 2.2](https://www.w3.org/TR/WCAG22/#contrast-minimum) | [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | The contrast ratios the dark themes meet (#1801). |
 
 ---

@@ -1,4 +1,5 @@
-import { IMPORT_ERROR_FIELD_LIFT, ImportError, ImportKind } from '@lifting-logbook/types';
+import type { ImportError, ImportKind } from '@lifting-logbook/types';
+import { IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types/values';
 import {
   LiftRecord,
   LiftingProgramSpec,

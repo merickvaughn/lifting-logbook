@@ -1,4 +1,5 @@
-import { DAY_INDEX, UserWorkoutSchedule } from "@lifting-logbook/types";
+import type { UserWorkoutSchedule } from "@lifting-logbook/types";
+import { DAY_INDEX } from "@lifting-logbook/types/values";
 import {
   distributeWorkouts,
   getScheduleWorkoutsPerWeek,

@@ -1,4 +1,4 @@
-import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan } from './domain';
+import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan, GroupTiming } from './domain';
 import { DefaultProgressionRequest, DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
@@ -185,6 +185,8 @@ export interface SetResponse {
   storedLift?: LiftName;
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
+  /** Present, and true, when the set was logged after its group's time cap ran out (#2066). */
+  overTime?: true;
   /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
   plannedWeight?: number;
   /** {@link CreateLiftRecordRequest.loggedBodyWeight}, when the set was logged with one (#1613). */
@@ -226,6 +228,12 @@ export interface WorkoutLiftResponse {
    * this workout uses, and names itself in {@link dayGroupId}.
    */
   group?: string;
+  /**
+   * How the program day times this lift's row group (#2064): a cap or a round every interval. Every
+   * member of the group carries the same timing. Absent for an untimed group, a lift in no group, a
+   * program-day group's members, and a row group this workout split.
+   */
+  groupTiming?: GroupTiming;
   /**
    * The program-day group this lift's `group` comes from (#1743): a pairing the lifter made for
    * every workout on this day of the program. Absent for a row's group and for a lift in none. An
@@ -337,14 +345,20 @@ export interface RescheduleRequest {
 
 /**
  * Serialized lift record as returned by the API. `occurrence` is present only above 0 (#1027),
- * `modifications` only when there are any, and `holdsMax` only when true (#1578).
+ * `modifications` only when there are any, and `holdsMax` and `overTime` only when true (#1578,
+ * #2066).
  */
-export type LiftRecordResponse = Omit<Serialized<LiftRecord>, 'modifications' | 'holdsMax'> & {
+export type LiftRecordResponse = Omit<
+  Serialized<LiftRecord>,
+  'modifications' | 'modificationAmounts' | 'holdsMax' | 'overTime'
+> & {
   id: string;
   /** The modifications on for this set, present only when there are any. */
   modifications?: LiftModificationRef[];
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
+  /** Present, and true, when the set was logged after its group's time cap ran out (#2066). */
+  overTime?: true;
 };
 
 /** Request body for logging a new lift record. */
@@ -366,6 +380,11 @@ export interface CreateLiftRecordRequest {
    * with at most one whose `maxMode` is `own`. Omit when there are none.
    */
   modifications?: string[];
+  /**
+   * The amount each of those modifications carried, by id (#2156). An id must be in
+   * `modifications`, belong to a modification that takes an amount, and the amount is 0 or more.
+   */
+  modificationAmounts?: Record<string, number>;
   /**
    * The name of the barbell complex the set was done in (#1496), as logged sets name it (#1494).
    * Omit for an ordinary set.
@@ -393,6 +412,11 @@ export interface CreateLiftRecordRequest {
    * added for the day. It still counts for PRs and volume. Omit, or false, for a planned set.
    */
   holdsMax?: boolean;
+  /**
+   * The set was logged after its group's time cap ran out (#2066). It is kept, but the density
+   * progression doesn't count it. Omit, or false, for a set inside the zone or in no capped group.
+   */
+  overTime?: boolean;
   /**
    * The weight the plan offered the set at when it was logged, in the terms `weight` is in: the
    * added load for a bodyweight lift (#1609). Finish workout's max reset compares the set with it.
@@ -425,6 +449,7 @@ export interface CreateNonCycleWorkoutRequest {
   reps: number;
   notes?: string;
   modifications?: string[];
+  modificationAmounts?: Record<string, number>;
   /** The complex the first set was done in (#1571), as {@link CreateLiftRecordRequest.complex}. */
   complex?: string;
   /** Which round of {@link complex}, from 1. Only with `complex`. */
@@ -465,6 +490,8 @@ export interface UpdateLiftRecordRequest {
   notes?: string;
   /** Replaces the set's list, under the rules on {@link CreateLiftRecordRequest.modifications}. */
   modifications?: string[];
+  /** Replaces the set's amounts as a whole (#2156); an empty object clears them. */
+  modificationAmounts?: Record<string, number>;
   /** Sets {@link CreateLiftRecordRequest.holdsMax}: Finish workout holds a lift's sets once its max is decided (#1580). */
   holdsMax?: boolean;
   /** Sets the set's group label (#1738); `null` takes it out of its group. */
@@ -538,6 +565,30 @@ export type BodyMeasurementSide = 'none' | 'left' | 'right';
 export type BodyMeasurementUnit = WeightUnit | LengthUnit | '%';
 
 /**
+ * How a body-fat reading was measured (#2069). The first two are calculated by the app from tape
+ * measurements and never stored; `not_recorded` is for readings saved before methods existed.
+ */
+export const BODY_FAT_METHODS = [
+  'us_navy',
+  'relative_fat_mass',
+  'calipers',
+  'dexa',
+  'air_displacement',
+  'underwater_weighing',
+  'bioimpedance',
+  'body_scan_3d',
+  'visual_estimate',
+  'not_recorded',
+] as const;
+
+export type BodyFatMethod = (typeof BODY_FAT_METHODS)[number];
+
+/** Which sex-specific coefficients the calculated methods use. Not a sex or gender field. */
+export const BODY_FAT_FORMULAS = ['male', 'female'] as const;
+
+export type BodyFatFormula = (typeof BODY_FAT_FORMULAS)[number];
+
+/**
  * The length unit a lifter's settings read as: the one they chose, else `cm` for a kg lifter and
  * `in` otherwise, `lbs` being the app's default weight unit.
  */
@@ -552,22 +603,52 @@ export interface BodyMeasurementResponse {
   side: BodyMeasurementSide;
   value: number;
   unit: BodyMeasurementUnit;
+  /** Body fat only (#2071): how it was measured. Absent for every other kind. */
+  method?: BodyFatMethod;
 }
 
-/** One value in `PUT /measurements/:date`. `side` defaults to `none`. */
+/**
+ * One value in `PUT /measurements/:date`. `side` defaults to `none`. `method` is for body fat only
+ * and defaults to `not_recorded`; a calculated method can't be recorded (#2071).
+ */
 export interface BodyMeasurementValue {
   kind: string;
   side?: BodyMeasurementSide;
   value: number;
   unit: BodyMeasurementUnit;
+  method?: BodyFatMethod;
 }
 
 /**
  * `PUT /measurements/:date`: records or replaces each value sent; the date's other values are left
  * as they are. Recording a limb's side replaces its `none` value, and `none` replaces its sides.
+ * A body-fat value replaces only the one of its own method.
  */
 export interface RecordBodyMeasurementsRequest {
   values: BodyMeasurementValue[];
+}
+
+/** One body-fat reading: recorded, or calculated on read from tape measurements (#2071). */
+export interface BodyFatReadingResponse {
+  date: string; // "YYYY-MM-DD"
+  method: BodyFatMethod;
+  percent: number;
+  calculated: boolean;
+}
+
+/**
+ * `GET /measurements/body-fat`: one method's body-fat history (#2071). Methods are never mixed.
+ * Calculated methods appear only once the body-fat formula is set and a complete set of their tape
+ * measurements exists.
+ */
+export interface BodyFatHistoryResponse {
+  formula: BodyFatFormula | null;
+  /** Every method with a reading, the newest reading's first. */
+  methods: BodyFatMethod[];
+  /** The method `readings` are of: the one asked for, else the newest reading's; null with none. */
+  method: BodyFatMethod | null;
+  /** That method's readings, in date order. */
+  readings: BodyFatReadingResponse[];
 }
 
 // ---------------------------------------------------------------------------
@@ -827,6 +908,8 @@ export interface LiftingProgramSpecResponse {
    * letter are done together, in row order. Absent for a row in no group.
    */
   group?: string;
+  /** How the row's group is timed (#2064), the same on every row of the group. Absent for none. */
+  groupTiming?: GroupTiming;
   /** The row's plan for its last working set (#1740). Absent for a row with none. */
   lastSet?: LastSetPlan;
   /**
@@ -836,6 +919,16 @@ export interface LiftingProgramSpecResponse {
   weekType?: Exclude<WeekType, 'training'>;
   /** Ids of the modifications this slot starts with on (#1155). Absent means none. */
   modifications?: string[];
+  /**
+   * True for a row whose working sets climb (#1819): the same weights, done lightest first, so the
+   * top set is the last. Absent descends from set 1.
+   */
+  ascending?: boolean;
+  /**
+   * Each working set's rep target, in the order done (#1819), one per set; it replaces `reps` set
+   * by set. Absent is `reps` on every set.
+   */
+  setReps?: number[];
   /**
    * The custom program's macrocycle length in weeks (#1552), the same on every row of its spec.
    * Absent for a built-in program and a custom program with none set.
@@ -935,6 +1028,8 @@ export interface UserSettingsResponse {
   lengthUnit: LengthUnit;
   /** Null when unset: each lift's catalog default applies (#1210). */
   defaultProgression: DefaultProgressionSetting | null;
+  /** Which formula the calculated body-fat methods use (#2071); null leaves them unavailable. */
+  bodyFatFormula: BodyFatFormula | null;
 }
 
 export interface UpdateUserSettingsRequest {
@@ -945,7 +1040,26 @@ export interface UpdateUserSettingsRequest {
   lengthUnit?: LengthUnit | null;
   /** Replaces the whole default; `null` clears it so the catalog applies again. */
   defaultProgression?: DefaultProgressionRequest | null;
+  /** `null` clears it, which leaves the calculated body-fat methods unavailable (#2071). */
+  bodyFatFormula?: BodyFatFormula | null;
 }
+
+/**
+ * The rest timer's settings as the server stores them (#962): the blob core's
+ * `normalizeTimerSettings` returns, typed loosely here because its type lives in core. Null when
+ * the lifter has never saved any. GET and PUT /users/me/settings/timer both return it.
+ */
+export interface TimerSettingsResponse {
+  settings: Record<string, unknown> | null;
+}
+
+/** PUT /users/me/settings/timer: the server normalizes `settings` before storing it. */
+export interface PutTimerSettingsRequest {
+  settings: Record<string, unknown>;
+}
+
+/** The largest normalized timer-settings blob the server stores, in bytes of JSON. */
+export const MAX_TIMER_SETTINGS_BYTES = 32_768;
 
 /** The only values `defaultWeightIncrement` may take, matching plate sizes users actually have. */
 export const WEIGHT_INCREMENT_OPTIONS = [0.625, 1.25, 2.5, 5] as const;
@@ -968,6 +1082,7 @@ export const DEFAULT_WEIGHT_UNIT: WeightUnit = 'lbs';
 export const LOAD_PCT_MIN = 0.01;
 export const LOAD_PCT_MAX = 1;
 
+/** A custom program's row as a create or update request sends it. */
 export interface CustomProgramSpecRow {
   week: number;
   offset: number;
@@ -981,11 +1096,10 @@ export interface CustomProgramSpecRow {
   wtDecrementPct: number;
   activation: string;
   /**
-   * One of `WEEK_TYPES` in a request: the create and update DTOs refuse any other value (#1187).
-   * It stays `string` because this type is also the response row, and a row stored before #1187
-   * reads back with whatever value it was saved with (#1685).
+   * The week's type; the create and update DTOs refuse any other value (#1187). Unset is a
+   * training week. A response row may hold another value: see {@link CustomProgramSpecResponseRow}.
    */
-  weekType?: string;
+  weekType?: WeekType;
   /**
    * The row's progression override (#1210). Unset means the lift's own value applies. A
    * response leaves it out when unset. In a request, null sets it unset; an update that leaves
@@ -1018,6 +1132,13 @@ export interface CustomProgramSpecRow {
    */
   group?: string | null;
   /**
+   * How the row's group is timed (#2064): a cap of 1 to 60 minutes, or a round every 1 to 600
+   * seconds for 1 to 25 rounds. Every row of a group gives the same timing, and a row in no group
+   * gives none. A response leaves it out when unset. In a request, null sets it unset; an update
+   * that leaves it out keeps the stored value while the row stays in a group.
+   */
+  groupTiming?: GroupTiming | null;
+  /**
    * The row's plan for its last working set (#1740): a drop or rest-pause set. A response leaves
    * it out when unset. In a request, null sets it unset; an update that leaves it out keeps the
    * stored value, as `group` does.
@@ -1028,6 +1149,27 @@ export interface CustomProgramSpecRow {
    * list, so a client that predates the field can't clear it; `[]` clears it.
    */
   modifications?: string[];
+  /**
+   * True for a row whose working sets climb (#1819), done lightest first so the top set is the
+   * last. A response leaves it out unless true. In a request, null or false descends; an update
+   * that leaves it out keeps the stored value, as `holdsMax` does.
+   */
+  ascending?: boolean | null;
+  /**
+   * Each working set's rep target, in the order done (#1819): one whole number of at least 1 per
+   * set, replacing `reps` set by set. A response leaves it out when unset. In a request, null sets
+   * it unset; an update that leaves it out keeps the stored value, as `group` does.
+   */
+  setReps?: number[] | null;
+}
+
+/**
+ * A custom program's row as the API returns it. Its `weekType` is a `string`, not a `WeekType`: a
+ * row stored before #1187 checked the value reads back with whatever it was saved with (#1685). A
+ * client sending the row back maps that value to a `WeekType` or leaves it out.
+ */
+export interface CustomProgramSpecResponseRow extends Omit<CustomProgramSpecRow, 'weekType'> {
+  weekType?: string;
 }
 
 export interface CustomProgramResponse {
@@ -1038,7 +1180,7 @@ export interface CustomProgramResponse {
   /** How many weeks a macrocycle of the program runs (#1552). Null runs one spec block. */
   lengthWeeks: number | null;
   createdAt: string;
-  specs: CustomProgramSpecRow[];
+  specs: CustomProgramSpecResponseRow[];
 }
 
 export interface CustomProgramSummaryResponse {
@@ -1118,8 +1260,18 @@ export type ImportErrorCode =
   | 'group-invalid'
   /** A program row alone in its group on its day: a group needs two or more rows (#1739). */
   | 'group-too-small'
+  /** A program row's `Group Timing` that isn't a cap or interval in bounds (#2064). */
+  | 'group-timing-invalid'
+  /** A program row with a `Group Timing` and no `Group` (#2064). */
+  | 'group-timing-no-group'
+  /** A program row whose `Group Timing` differs from its group's other rows' (#2064). */
+  | 'group-timing-mismatch'
   /** A program row's last-set plan (`Last Set` to `Stage Rule`) that is missing a field or contradicts itself (#1740). */
   | 'last-set-invalid'
+  /** A program row's `Ascending?` that isn't TRUE, FALSE or blank (#1819). */
+  | 'ascending-invalid'
+  /** A program row's `Set Reps` that isn't one whole number of at least 1 per set (#1819). */
+  | 'set-reps-invalid'
   | 'logged-body-weight-invalid'
   | 'file-parse-failed'
   | 'row-limit-exceeded'
@@ -1283,8 +1435,10 @@ export type ImportRowStatus = 'ok' | 'incomplete' | 'ambiguous' | 'undated';
 export interface ImportDelta {
   /** Stable identity of the affected entity (lift id, spec-row natural key, …). */
   key: string;
-  /** Display label (e.g. "Back Squat", "Week 1 · Bench Press"). */
+  /** Display label (e.g. "Back Squat", "Week 1, Day 1 · Bench Press (#1)"). */
   label: string;
+  /** The program week, on program-spec deltas only, so Review can group rows by week (#1948). */
+  week?: number;
   kind: 'create' | 'update' | 'skip';
   /** Prior stored value, present for updates and skips; absent for creates. */
   before?: string;
@@ -2164,6 +2318,10 @@ export interface LiftModificationResponse {
   name: string;
   description: string;
   maxMode: LiftModificationMaxMode;
+  /** True when a set that has it on records an amount (#2156). */
+  takesAmount: boolean;
+  /** The amount the logger offers when no earlier set had one; null for none. */
+  defaultAmount: number | null;
   createdAt: string; // ISO 8601 date string
 }
 
@@ -2180,6 +2338,8 @@ export type LiftModificationsByLiftResponse = Record<string, LiftModificationRes
 export interface LiftModificationRef {
   id: string;
   name: string;
+  /** What the set carried of it, when the modification takes an amount and the set recorded one (#2156). */
+  amount?: number;
 }
 
 /** Request body for POST /lifts/modifications. */
@@ -2189,6 +2349,10 @@ export interface CreateLiftModificationRequest {
   name: string;
   description?: string;
   maxMode?: LiftModificationMaxMode;
+  /** Whether a set records an amount with it. Default false. */
+  takesAmount?: boolean;
+  /** The amount to offer when no earlier set had one. Only with `takesAmount`. */
+  defaultAmount?: number;
 }
 
 /** Request body for PATCH /lifts/modifications/:id. All fields optional. */
@@ -2196,6 +2360,9 @@ export interface UpdateLiftModificationRequest {
   name?: string;
   description?: string;
   maxMode?: LiftModificationMaxMode;
+  takesAmount?: boolean;
+  /** `null` takes the default away. Turning `takesAmount` off clears it too. */
+  defaultAmount?: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -2230,6 +2397,11 @@ export interface BarbellComplexResponse {
    */
   trainingMax: number | null;
   createdAt: string; // ISO 8601 date string
+  /**
+   * `true` for a built-in complex (#1818), defined in code for every lifter: it can't be edited or
+   * deleted, and plans from its weakest component's max. Absent for the lifter's own.
+   */
+  builtIn?: true;
 }
 
 /**

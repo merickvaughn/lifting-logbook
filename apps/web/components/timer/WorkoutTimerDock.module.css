@@ -125,6 +125,28 @@
   background: var(--color-accent-hover);
 }
 
+/* A phone's bar is too narrow for three buttons beside the phase and time, so they take a row of
+   their own there, with End timer at the far left, away from the primary action (#2013). */
+@media (max-width: 480px) {
+  .dockInner {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .dockBtns {
+    flex-basis: 100%;
+  }
+
+  .dockBtnEnd {
+    margin-right: auto;
+  }
+
+  /* A row of their own leaves room for full-size touch targets. */
+  .dockBtn {
+    min-height: 44px;
+  }
+}
+
 /* ------------------------------------------------------------------ sheet */
 
 .sheet {

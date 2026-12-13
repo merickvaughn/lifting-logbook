@@ -16,7 +16,7 @@ jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn(), refre
 const mockFetch = jest.mocked(fetchLiftModificationsByLift);
 const mockUpdate = jest.mocked(updateCustomProgram);
 
-const WIDE = { id: 'm-wide', lift: 'cable-curl', name: 'Wide grip', description: '', maxMode: 'none' as const, createdAt: '' };
+const WIDE = { id: 'm-wide', lift: 'cable-curl', name: 'Wide grip', description: '', maxMode: 'none' as const, takesAmount: false, defaultAmount: null, createdAt: '' };
 const row = (week: number, modifications?: string[]) => ({
   week, offset: 0, order: 1, lift: 'Cable Curl', increment: 5, sets: 3, reps: 10, amrap: false,
   warmUpPct: '0.5', wtDecrementPct: 0, activation: '', ...(modifications && { modifications }),

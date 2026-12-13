@@ -35,8 +35,7 @@ import {
   toCatalogEntry,
   validateStack,
 } from '@lifting-logbook/core';
-import {
-  SUPPLEMENT_TEXT_MAX,
+import type {
   SupplementAsOfResponse,
   SupplementAiSuggestionResponse,
   SupplementCatalogEntry,
@@ -50,6 +49,9 @@ import {
   SupplementSheetTab,
   SupplementStackResponse,
 } from '@lifting-logbook/types';
+import {
+  SUPPLEMENT_TEXT_MAX,
+} from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { SupplementNotRemovedError } from '../ports/errors';

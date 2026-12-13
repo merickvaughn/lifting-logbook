@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { GROUP_KIND_LABELS, groupKindOf, lookupLift, savedGroupLiftsProblem } from '@lifting-logbook/core';
-import { SAVED_GROUP_LIMITS } from '@lifting-logbook/types';
+import { SAVED_GROUP_LIMITS } from '@lifting-logbook/types/values';
 import type { SavedGroupResponse } from '@lifting-logbook/types';
 import { createSavedGroup, deleteSavedGroup, updateSavedGroup } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';

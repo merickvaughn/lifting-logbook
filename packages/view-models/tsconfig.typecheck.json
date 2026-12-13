@@ -16,7 +16,7 @@
       "@src/core/*": ["../core/src/*"],
       "@lifting-logbook/core": ["../core/src/index.ts"],
       "@lifting-logbook/core/csv": ["../core/src/csv.ts"],
-      "@lifting-logbook/types": ["../types/src/index.ts"]
+      "@lifting-logbook/types/values": ["../types/src/values.ts"], "@lifting-logbook/types": ["../types/src/index.ts"]
     }
   },
   // Core's source uses `URL`, which this no-@types check gets from core's own declaration of the

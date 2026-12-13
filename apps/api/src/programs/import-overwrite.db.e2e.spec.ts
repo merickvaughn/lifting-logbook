@@ -264,5 +264,6 @@ describeOrSkip('import overwrite (#1182, e2e, lifting_app role)', () => {
 
     expect(await rowsOf(owner, USER_UNDO, restored)).toEqual(before);
     expect(await owner.importBatch.findMany({ where: { userId: USER_UNDO } })).toEqual([earlier]);
-  });
+    // An import and its undo: give it the hooks' timeout, not Jest's 5 s default (#1361).
+  }, DB_E2E_HOOK_TIMEOUT_MS);
 });

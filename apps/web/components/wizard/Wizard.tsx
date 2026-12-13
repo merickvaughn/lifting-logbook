@@ -42,17 +42,25 @@ export function Wizard({
             Step {current + 1} of {steps.length} · {steps[current]}
           </p>
           {headerExtra}
-          <nav className={styles.progressDots} aria-label={progressLabel}>
-            {steps.map((label, i) => (
-              <span
-                key={label}
-                className={[styles.dot, i === current ? styles.dotActive : '', i < current ? styles.dotDone : '']
-                  .filter(Boolean)
-                  .join(' ')}
-                aria-current={i === current ? 'step' : undefined}
-                aria-label={label}
-              />
-            ))}
+          {/* A list, so each step's name and the current step reach assistive technology; a named
+              <span> has no role, so its label and aria-current were dropped (#1955). */}
+          <nav aria-label={progressLabel}>
+            <ol className={styles.progressDots}>
+              {steps.map((label, i) => (
+                <li
+                  key={label}
+                  className={[styles.dot, i === current ? styles.dotActive : '', i < current ? styles.dotDone : '']
+                    .filter(Boolean)
+                    .join(' ')}
+                  aria-current={i === current ? 'step' : undefined}
+                >
+                  <span className={styles.srOnly}>
+                    {label}
+                    {i < current ? ', done' : ''}
+                  </span>
+                </li>
+              ))}
+            </ol>
           </nav>
         </header>
 

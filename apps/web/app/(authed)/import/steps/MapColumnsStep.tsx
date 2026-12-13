@@ -24,7 +24,7 @@ export function MapColumnsStep({
         <>
           <p className={styles.stepHint}>
             We matched your CSV columns to the expected fields. Required fields are
-            marked <span className={styles.requiredStar}>★</span>. Override any mapping
+            marked with a red star (<span className={styles.requiredStar}>★</span>). Override any mapping
             using the dropdowns below. A required field your file has no column for
             lists your columns instead — pick the one that holds it.
           </p>

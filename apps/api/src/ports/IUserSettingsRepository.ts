@@ -1,4 +1,5 @@
 import {
+  BodyFatFormula,
   LengthUnit,
   LiftProgressionType,
   UserSettingsResponse,
@@ -33,9 +34,19 @@ export interface UpsertSettingsPatch {
   // Replaces the whole default progression (#1210); explicit `null` clears it so each lift's
   // catalog default applies; `undefined` leaves it unchanged.
   defaultProgression?: DefaultProgressionPatch | null;
+  // Which formula the calculated body-fat methods use (#2071); explicit `null` clears it, which
+  // leaves them unavailable; `undefined` leaves it unchanged.
+  bodyFatFormula?: BodyFatFormula | null;
 }
 
 export interface IUserSettingsRepository {
   getSettings(): Promise<UserSettingsResponse>;
   upsertSettings(patch: UpsertSettingsPatch): Promise<UserSettingsResponse>;
+  /**
+   * The rest timer's settings as last saved (#962), or null if never saved. Stored as JSON and
+   * returned as read: the caller normalizes it with core's `normalizeTimerSettings`.
+   */
+  getTimerSettings(): Promise<unknown>;
+  /** Replaces the rest timer's settings; the caller has already normalized them. */
+  setTimerSettings(settings: object): Promise<void>;
 }

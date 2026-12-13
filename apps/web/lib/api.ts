@@ -102,6 +102,7 @@ export const {
   fetchLatestBodyWeight,
   fetchBodyWeights,
   fetchMeasurements,
+  fetchBodyFatHistory,
   fetchStrengthGoals,
   upsertStrengthGoal,
   deleteStrengthGoal,

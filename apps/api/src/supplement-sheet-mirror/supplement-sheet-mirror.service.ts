@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Span, SpanStatusCode, trace } from '@opentelemetry/api';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../google-sheet/google-sheet.client';
 import { TokenCipher } from '../google-sheet/token-cipher';
 import { AuthUser } from '../ports/auth';
+import { GoogleSheetError } from '../ports/errors';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { GoogleSheetLinkRecord, MirrorLease } from '../ports/IGoogleSheetLinkRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
@@ -55,9 +56,6 @@ interface RunRecord {
   lastErrorStored?: boolean;
 }
 
-const fail = (status: HttpStatus, error: string, message: string) =>
-  new HttpException({ statusCode: status, error, message }, status);
-
 /**
  * One run of the supplement sheet mirror (#1443, ADR-047 decisions 15-25): takes the lease, reads
  * the stack and change log, writes both tabs in one batchUpdate, and records what it wrote. Each
@@ -81,7 +79,7 @@ export class SupplementSheetMirrorService {
     return this.rls.withUserContext(async () => fn(await this.factory.forUser(user)), timeoutMs);
   }
 
-  /** Resolves for a 204, and throws the HttpException Cloud Tasks acts on otherwise (decision 21). */
+  /** Resolves for a 204, and throws the GoogleSheetError Cloud Tasks acts on by status otherwise (decision 21). */
   run(user: AuthUser, attempt: number): Promise<void> {
     return this.tracer.startActiveSpan('sheet_mirror.run', async (span) => {
       const record: RunRecord = { attempt };
@@ -101,7 +99,7 @@ export class SupplementSheetMirrorService {
           // the 5xx stands and Cloud Tasks keeps retrying until max-retry-duration.
           if (isLastAttempt(record.attempt) && record.outcome.startsWith('retry') && record.lastErrorStored) return;
         }
-        throw err instanceof HttpException ? err : fail(HttpStatus.SERVICE_UNAVAILABLE, 'sheet-mirror-failed', 'The mirror run failed.');
+        throw err instanceof GoogleSheetError ? err : new GoogleSheetError(503, 'sheet-mirror-failed', 'The mirror run failed.');
       } finally {
         this.finish(span, record);
       }
@@ -140,7 +138,7 @@ export class SupplementSheetMirrorService {
     const lease = await this.db(user, (r) => r.googleSheetLink.takeMirrorLease(link.spreadsheetId));
     if (!lease) {
       record.outcome = 'lease_held';
-      throw fail(HttpStatus.CONFLICT, 'sheet-mirror-lease-held', 'Another run holds the lease.');
+      throw new GoogleSheetError(409, 'sheet-mirror-lease-held', 'Another run holds the lease.');
     }
 
     try {
@@ -212,7 +210,7 @@ export class SupplementSheetMirrorService {
       record.googleStatus = err.status;
       record.googleReason = err.reason;
     }
-    if (err instanceof HttpException) throw err;
+    if (err instanceof GoogleSheetError) throw err;
 
     if (err instanceof GoogleApiError && !isTransientGoogleError(err)) {
       // The grant is gone: delete the ciphertext and ask the lifter to link again (decision 11).
@@ -259,6 +257,6 @@ export class SupplementSheetMirrorService {
         record.lastErrorStored = code !== undefined;
       })
       .catch(() => undefined);
-    throw fail(HttpStatus.SERVICE_UNAVAILABLE, 'sheet-mirror-failed', 'The mirror run failed and will be retried.');
+    throw new GoogleSheetError(503, 'sheet-mirror-failed', 'The mirror run failed and will be retried.');
   }
 }

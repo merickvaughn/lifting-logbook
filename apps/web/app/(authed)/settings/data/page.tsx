@@ -5,6 +5,8 @@ import GoogleSheet from './GoogleSheet';
 import { GOOGLE_SHEET_NOTICE_PARAM, isGoogleSheetNotice } from './googleSheetNotice';
 import TrainingData from './TrainingData';
 import styles from '../settings.module.css';
+import type { Metadata } from 'next';
+import { sectionTitle } from '../sections';
 
 /**
  * Settings > Data: the whole-logbook download (#947), a filtered sets download, Clear data and
@@ -12,6 +14,8 @@ import styles from '../settings.module.css';
  * here with `?google_sheet=<result>`. The programs only fill the sets filter, so if they can't be read the
  * filter still offers all programs and non-cycle workouts.
  */
+export const metadata: Metadata = { title: sectionTitle('/settings/data') };
+
 export default async function DataSettingsPage({
   searchParams,
 }: {
