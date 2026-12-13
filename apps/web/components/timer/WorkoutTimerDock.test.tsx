@@ -122,7 +122,7 @@ describe('WorkoutTimerDock', () => {
     const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
     try {
       const user = userEvent.setup();
-      await renderHarness();
+      const { container } = await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Skip' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
@@ -137,6 +137,10 @@ describe('WorkoutTimerDock', () => {
 
       expect(within(sheet).getByRole('timer')).toHaveTextContent('1:00');
       expect(within(sheet).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+      // The countdown is a silent role="timer", so the reset is said in the polite region.
+      expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent(
+        'Countdown reset: Working set, Bench Press',
+      );
       // The saved run is the reset one, so a reload shows the full minute too.
       await settleTimerStorage();
       const saved = JSON.parse(window.localStorage.getItem('ll.timer.v1') ?? '{}').run;
