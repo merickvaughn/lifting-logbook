@@ -139,7 +139,7 @@ describe('WorkoutTimerDock', () => {
       expect(within(sheet).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
       // The countdown is a silent role="timer", so the reset is said in the polite region.
       expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent(
-        'Countdown reset: Working set, Bench Press',
+        'Countdown reset to 1:00, paused: Working set, Bench Press',
       );
       // The saved run is the reset one, so a reload shows the full minute too.
       await settleTimerStorage();

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   activeTimerPhase,
+  formatDuration,
   applyClassifications,
   buildTimerQueue,
   defaultTimerSettings,
@@ -435,8 +436,13 @@ export function useWorkoutTimer(
   const reset = useCallback(() => {
     const active = activeTimerPhase(queue, runRef.current);
     if (!active) return;
+    const paused = runRef.current?.pausedAt != null;
     dispatch({ type: 'reset' });
-    setAnnouncement(`${RESET_ANNOUNCEMENT}: ${active.phase.label}, ${phaseSubject(active.phase)}`);
+    // The restored time and whether it waits, since a nudge is dropped and a pause is kept.
+    setAnnouncement(
+      `${RESET_ANNOUNCEMENT} to ${formatDuration(active.phase.dur)}${paused ? ', paused' : ''}: ` +
+        `${active.phase.label}, ${phaseSubject(active.phase)}`,
+    );
   }, [queue, dispatch]);
 
   const end = useCallback(() => {
