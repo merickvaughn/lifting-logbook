@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
+import { Screen } from '../../components/Screen';
 import { useTheme, type Theme } from '../../theme';
 
 type Latest =
@@ -55,7 +56,7 @@ export default function HomeScreen() {
   }
 
   return (
-    <View testID="home-screen" style={styles.container}>
+    <Screen testID="home-screen">
       <Text accessibilityRole="header" style={styles.title}>
         Lifting Logbook
       </Text>
@@ -87,18 +88,12 @@ export default function HomeScreen() {
       <Button label="Sign out" variant="secondary" onPress={handleSignOut} />
       {/* Light status-bar content on the dark theme, dark content on the light one. */}
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-    </View>
+    </Screen>
   );
 }
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: theme.colorBg,
-      justifyContent: 'center',
-      padding: 24,
-    },
     title: {
       fontSize: 24,
       fontWeight: 'bold',
