@@ -21,10 +21,18 @@ describe('FinishedNotice (#2198)', () => {
   afterEach(() => window.history.replaceState(null, '', '/'));
 
   it('says the workout finished in a status message that takes focus', () => {
+    window.history.replaceState(null, '', '/macrocycle/1?finished=4');
     render(<FinishedNotice message="Workout 4 finished." />);
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('Workout 4 finished.');
     expect(status).toHaveFocus();
+  });
+
+  it('says nothing when the URL no longer has the flag, as on Back to a cached page', () => {
+    window.history.replaceState(null, '', '/macrocycle/1');
+    const { container } = render(<FinishedNotice message="Workout 4 finished." />);
+    expect(container).toBeEmptyDOMElement();
+    expect(document.body).toHaveFocus();
   });
 
   it('takes the flag off the URL, keeping the rest, so a reload doesn’t say it again', () => {

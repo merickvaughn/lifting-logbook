@@ -272,6 +272,12 @@ test('Finish workout goes to History when no max needs resetting (#2127)', async
   // It says so (#2198), and the flag that told it to is taken off the URL.
   await expect(page.getByRole('status').filter({ hasText: 'Non-cycle workout 1 finished.' })).toBeVisible();
   await expect(page).toHaveURL(/\/history$/);
+  // Going to the workout and Back doesn't say it again.
+  await page.getByRole('link', { name: 'Non-cycle workout 1' }).first().click();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await expect(page.getByText('Non-cycle workout 1 finished.')).toHaveCount(0);
 });
 
 // #2198: a keyboard Finish lands on the message, not on <body> at the top of the page.
