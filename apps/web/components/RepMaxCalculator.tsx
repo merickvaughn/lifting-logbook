@@ -198,6 +198,7 @@ export default function RepMaxCalculator({ unit }: { unit: WeightUnit }) {
                   id={`${id}-rounding`}
                   className={`${styles.input} focus-ring`}
                   value={increment}
+                  aria-describedby={`${id}-rounding-hint`}
                   onChange={(event) => setIncrement(Number(event.target.value))}
                 >
                   {ROUNDING_OPTIONS.map((option) => (
@@ -206,6 +207,11 @@ export default function RepMaxCalculator({ unit }: { unit: WeightUnit }) {
                     </option>
                   ))}
                 </select>
+                {/* Down, not to nearest: docs/standards/training-max-precision.md, category 2. */}
+                <p id={`${id}-rounding-hint`} className={styles.hint}>
+                  Estimates round down to the nearest {display(increment)}, never up, so none asks
+                  for more than your set supports. Match your smallest plate jump.
+                </p>
               </div>
             </div>
 
