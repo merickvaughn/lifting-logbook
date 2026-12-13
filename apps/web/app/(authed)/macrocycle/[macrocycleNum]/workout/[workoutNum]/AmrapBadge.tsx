@@ -24,6 +24,8 @@ export function AmrapBadge({
     <button
       type="button"
       className={`${styles.amrapBadge} focus-ring`}
+      // Starts with the visible letters, so voice control finds it by them (WCAG 2.5.3).
+      aria-label="AMRAP, as many reps as possible"
       aria-expanded={expanded}
       aria-controls={controls}
       onClick={onToggle}
@@ -34,9 +36,7 @@ export function AmrapBadge({
         }
       }}
     >
-      {/* One name for a screen reader, starting with the visible letters (WCAG 2.5.3). */}
-      <span aria-hidden="true">AMRAP</span>
-      <span className={styles.srOnly}>AMRAP, as many reps as possible</span>
+      AMRAP
     </button>
   );
 }
