@@ -27,6 +27,29 @@ test('edits a past set and shows the new value after a reload', async ({ page, r
   await expect(page.getByRole('cell', { name: '240 lbs × 3' })).toBeVisible();
 });
 
+test('deletes a past set after a confirm, and it stays gone after a reload (#2158)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withLegacyHistory=true`);
+  await page.goto('/history');
+
+  await page.getByRole('button', { name: 'Edit Deadlift set of 2025-01-06', exact: true }).click();
+  const form = page.getByRole('form', { name: 'Edit Deadlift set of 2025-01-06', exact: true });
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toBe('Delete Deadlift set of 2025-01-06? This can’t be undone.');
+    void dialog.accept();
+  });
+  const del = page.waitForRequest((req) => req.method() === 'DELETE' && req.url().includes('/lift-records/r2'));
+  await form.getByRole('button', { name: 'Delete Deadlift set of 2025-01-06', exact: true }).click();
+  expect((await del).headers()['x-macrocycle-id']).toBe('mc-1');
+  await expect(form).toBeHidden();
+  await expect(page.getByRole('status').filter({ hasText: 'Set deleted.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit Deadlift set of 2025-01-06', exact: true })).toHaveCount(0);
+
+  await page.reload();
+  // The day's other set is still listed; the deleted one isn't.
+  await expect(page.getByRole('cell', { name: '195 lbs × 5' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '230 lbs × 5' })).toHaveCount(0);
+});
+
 test('offers no Edit on a set in imported history', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset`);
   await page.goto('/history');

@@ -279,6 +279,20 @@
   gap: 0.5rem;
 }
 
+/* Delete beside Save and Cancel (#2158) reads as a danger action, as in the workout logger
+   (#1996): error text on error-bg clears 4.5:1 in every theme. */
+.deleteButton {
+  composes: inlineButton;
+  background: var(--color-error-bg);
+  border-color: var(--color-error-text);
+  color: var(--color-error-text);
+}
+
+.deleteButton:hover:not(:disabled) {
+  background: var(--color-error-bg);
+  text-decoration: underline;
+}
+
 .undoError {
   flex-basis: 100%;
   margin: 0;

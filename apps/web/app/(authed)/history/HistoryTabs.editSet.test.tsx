@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type { LiftRecordResponse, MacrocycleSummaryResponse } from '@lifting-logbook/types';
-import { updateLiftRecord } from '@/lib/client-api';
+import { deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import HistoryTabs from './HistoryTabs';
 import type { EnrichedRecord } from './page';
@@ -14,17 +14,24 @@ const refresh = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 jest.mock('@/lib/client-api', () => ({
   updateLiftRecord: jest.fn(),
+  deleteLiftRecord: jest.fn(),
   fetchBodyWeights: jest.fn(async () => []),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
 const mockUpdate = updateLiftRecord as jest.MockedFunction<typeof updateLiftRecord>;
+const mockDelete = deleteLiftRecord as jest.MockedFunction<typeof deleteLiftRecord>;
 const mockLog = logClientError as jest.MockedFunction<typeof logClientError>;
 
 beforeEach(() => {
   refresh.mockReset();
   mockUpdate.mockReset();
+  mockDelete.mockReset();
   mockLog.mockReset();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 const macrocycle = (
@@ -270,5 +277,100 @@ describe('Lift History set edit (#1995)', () => {
     rerender(<HistoryTabs records={[record({ notes: 'strap' })]} {...props} />);
 
     expect(screen.getByRole('textbox', { name: 'Search records' })).toHaveFocus();
+  });
+});
+
+describe('Lift History set delete (#2158)', () => {
+  const openForm = async (user: ReturnType<typeof userEvent.setup>, date = '2026-03-02') => {
+    await user.click(screen.getByRole('button', { name: `Edit Back Squat set of ${date}` }));
+    return screen.getByRole('form', { name: `Edit Back Squat set of ${date}` });
+  };
+
+  it('asks to confirm, deletes the set with its macrocycle id, and drops it from the list', async () => {
+    const user = userEvent.setup();
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    mockDelete.mockResolvedValue(undefined);
+    renderHistory([record({ id: 'a', date: '2026-03-02' }), record({ id: 'b', date: '2026-03-04', reps: 3 })]);
+
+    const form = await openForm(user);
+    await user.click(within(form).getByRole('button', { name: 'Delete Back Squat set of 2026-03-02' }));
+
+    expect(confirm).toHaveBeenCalledWith('Delete Back Squat set of 2026-03-02? This can’t be undone.');
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(mockDelete).toHaveBeenCalledWith('5-3-1', 'a', 'mc-2');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(screen.queryByText('225 lbs × 5')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Back Squat set of 2026-03-02' })).not.toBeInTheDocument();
+    expect(screen.getByText('225 lbs × 3')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Set deleted.');
+    // The set's row went with its Edit button, so focus goes to the top of the list.
+    expect(screen.getByRole('textbox', { name: 'Search records' })).toHaveFocus();
+  });
+
+  it('sends nothing when the confirm is cancelled, and keeps the form open', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(window, 'confirm').mockReturnValue(false);
+    renderHistory([record({})]);
+
+    const form = await openForm(user);
+    await user.click(within(form).getByRole('button', { name: 'Delete Back Squat set of 2026-03-02' }));
+
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(form).toBeInTheDocument();
+    expect(screen.getByText('225 lbs × 5')).toBeInTheDocument();
+  });
+
+  it('shows the API reason for a refused delete and keeps the set', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    const message = "Macrocycle 2 of '5-3-1' is imported history and can't be changed. Undo its import to correct it.";
+    mockDelete.mockRejectedValue(new ApiClientError(message, 409, 'macrocycle-read-only'));
+    renderHistory([record({})]);
+
+    const form = await openForm(user);
+    await user.click(within(form).getByRole('button', { name: 'Delete Back Squat set of 2026-03-02' }));
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent(message);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(mockLog).toHaveBeenCalledWith('deleteLiftRecord', expect.any(ApiClientError), {
+      program: '5-3-1',
+      id: 'rec-1',
+      from: 'history',
+    });
+    expect(screen.getByText('225 lbs × 5')).toBeInTheDocument();
+    expect(within(form).getByRole('button', { name: 'Delete Back Squat set of 2026-03-02' })).toBeEnabled();
+  });
+
+  it('falls back to a generic message for an unexpected delete failure', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    mockDelete.mockRejectedValue(new Error('network down'));
+    renderHistory([record({})]);
+
+    const form = await openForm(user);
+    await user.click(within(form).getByRole('button', { name: 'Delete Back Squat set of 2026-03-02' }));
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Deleting the set failed. Try again in a moment.');
+  });
+
+  it('holds the form’s buttons and other rows’ Edit while a delete is in flight', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    let land: () => void = () => {};
+    mockDelete.mockReturnValue(new Promise<void>((resolve) => (land = resolve)));
+    renderHistory([record({ id: 'a', date: '2026-03-02' }), record({ id: 'b', date: '2026-03-04' })]);
+
+    const form = await openForm(user);
+    await user.click(within(form).getByRole('button', { name: 'Delete Back Squat set of 2026-03-02' }));
+    expect(within(form).getByRole('button', { name: 'Delete Back Squat set of 2026-03-02' })).toHaveTextContent('Deleting…');
+    expect(within(form).getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(within(form).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-04' })).toBeDisabled();
+
+    land();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Set deleted.'));
+    expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-04' })).toBeEnabled();
   });
 });
