@@ -62,8 +62,11 @@ This follows CLAUDE.md → Observability item 2.
 - Any dose above the catalog entry's upper bound is dropped. This needs a new, sourced,
   machine-readable upper bound on catalog entries, because today's `typicalRange` is free text.
   An entry without a bound can be recommended by name, but not with a dose.
-- In the browser, the existing stack advisories and the #1382 medication-interaction rules run
-  against the stack as it would be with the recommendation. Any flag they raise shows on the card.
+- In the browser, the existing stack advisories run against the stack as it would be with the
+  recommendation, and any flag they raise shows on the card. The medication-interaction rules from
+  [#1382](https://github.com/merickvaughn/lifting-logbook/issues/1382) join them once #1382 lands.
+  It is still open as of 2026-12-13, with PR #2106 unmerged. If #1382 hasn't landed when this is
+  built, the build either waits for it or files a linked follow-up for the medication flags.
 - Every card says it isn't medical advice and to confirm with a pharmacist or doctor.
 - Nothing changes until the lifter accepts a card. An accepted card opens the normal item form,
   prefilled, so the change goes through the usual write path and its change log.
@@ -95,8 +98,11 @@ change log.
 - [ ] The sixth run in a day returns a `limited` result with a retry time. Check: an API e2e test.
 - [ ] The preview panel lists each group that will be sent, with its checkbox. Running without the
   optional groups sends only the stack. Check: a web component test and a Playwright test.
-- [ ] A card whose recommendation would set off an advisory or a medication-interaction rule shows
-  that flag and the "not medical advice" note. Check: a web component test.
+- [ ] A card whose recommendation would set off an advisory shows that flag and the "not medical
+  advice" note. Check: a web component test.
+- [ ] Once #1382 has landed, a card whose recommendation would set off a medication-interaction rule
+  shows that flag too. Check: a web component test, or a linked follow-up issue if #1382 is still
+  open when this is built.
 - [ ] Accepting a card opens the item form prefilled. Dismissing it, or closing the page, writes
   nothing. Check: a web component test and the API change-log e2e.
 - [ ] Logs and spans for a run carry counts, outcome and timing only. Check: a service spec that
