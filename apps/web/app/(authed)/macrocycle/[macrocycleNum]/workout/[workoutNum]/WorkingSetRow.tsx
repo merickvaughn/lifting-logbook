@@ -385,6 +385,9 @@ export default function WorkingSetRow({
             onToggle={() => setAmrapOpen((open) => !open)}
           />
         )}
+        {/* Straight after the badge, on its own line while open, so it reads next to the badge and
+            its link comes next in keyboard order (#2204). */}
+        {set.amrap && <AmrapExplanation id={amrapId} hidden={!amrapOpen} onClose={() => setAmrapOpen(false)} />}
         <label className={styles.srOnly} htmlFor={`weight-${lift}-${set.setNum}`}>
           {editsTotal ? 'Total weight (lbs)' : 'Weight (lbs)'}
         </label>
@@ -430,8 +433,6 @@ export default function WorkingSetRow({
           aria-describedby={badEntry?.reps ? errorId : undefined}
           aria-label={liftLabel === undefined ? 'Reps' : `${setName} reps`}
         />
-        {/* On a line of its own straight after the badge's weight × reps, so it opens near the badge (#2204). */}
-        {set.amrap && <AmrapExplanation id={amrapId} hidden={!amrapOpen} />}
         <label className={styles.srOnly} htmlFor={`notes-${lift}-${set.setNum}`}>
           Notes (optional)
         </label>

@@ -119,6 +119,19 @@ describe('WorkoutLogger — the AMRAP badge (#2204)', () => {
     expect(document.getElementById(badge.getAttribute('aria-controls') ?? '')).not.toBeVisible();
   });
 
+  it('puts its Glossary link next in keyboard order, and Escape from the link closes it onto the badge', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+    const row = within(setRow(2));
+    const badge = row.getByRole('button', { name: /^AMRAP/ });
+    await user.click(badge);
+    await user.tab();
+    expect(row.getByRole('link', { name: 'More in the Glossary' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(badge).toHaveAttribute('aria-expanded', 'false');
+    expect(badge).toHaveFocus();
+  });
+
   it('does not submit the set when tapped', async () => {
     const user = userEvent.setup();
     const { createLiftRecord } = jest.requireMock('@/lib/client-api') as { createLiftRecord: jest.Mock };

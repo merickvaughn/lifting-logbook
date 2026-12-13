@@ -41,10 +41,23 @@ export function AmrapBadge({
   );
 }
 
-/** The Glossary's AMRAP entry, shown under the set while its badge is open. */
-export function AmrapExplanation({ id, hidden }: { id: string; hidden: boolean }) {
+/**
+ * The Glossary's AMRAP entry, shown straight after its badge while open. Escape from its link
+ * closes it too, and puts focus back on the badge so it isn't lost with the hidden link.
+ */
+export function AmrapExplanation({ id, hidden, onClose }: { id: string; hidden: boolean; onClose: () => void }) {
   return (
-    <p id={id} className={styles.amrapExplanation} hidden={hidden}>
+    <p
+      id={id}
+      className={styles.amrapExplanation}
+      hidden={hidden}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        document.querySelector<HTMLElement>(`[aria-controls="${id}"]`)?.focus();
+        onClose();
+      }}
+    >
       {glossaryTerm('amrap').definition}{' '}
       <Link href="/glossary#amrap" className="focus-ring">
         More in the Glossary
