@@ -1,4 +1,40 @@
-import { matchedSpelling } from './liftNames';
+import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
+import { isKnownLift, matchedSpelling, nearMissLift } from './liftNames';
+
+// A name that is no lift is saved as typed; a slip for a lift offers that lift (#2199).
+describe('isKnownLift', () => {
+  it.each(['Bench Press', 'bench press', '  Squat ', 'RDL', 'bench-press', 'Trap Bar Deadlift'])('%s names a lift', (name) => {
+    expect(isKnownLift(name, [...PICKER_LIFT_NAMES, 'Trap Bar Deadlift'])).toBe(true);
+  });
+
+  it.each(['Sled Drag', 'Bench Pres', 'rdl'])('%s names no lift', (name) => {
+    expect(isKnownLift(name, PICKER_LIFT_NAMES)).toBe(false);
+  });
+});
+
+describe('nearMissLift', () => {
+  it.each([
+    // A letter dropped, added, changed, or two swapped.
+    ['Bench Pres', 'Bench Press'],
+    ['Bench Presss', 'Bench Press'],
+    ['Bench Prass', 'Bench Press'],
+    ['Bnech Press', 'Bench Press'],
+    // Another spelling, in another case.
+    ['rdl', 'Romanian Deadlift'],
+    ['ohp', 'Overhead Press'],
+    // One edit from another spelling, or from a catalog id read with spaces.
+    ['Barbel Thruster', 'Thruster'],
+    ['kb swng', 'Kettlebell Swing'],
+    // A custom lift counts too.
+    ['Trap Bar Deadlfit', 'Trap Bar Deadlift'],
+  ])('"%s" offers %s', (typed, offered) => {
+    expect(nearMissLift(typed, [...PICKER_LIFT_NAMES, 'Trap Bar Deadlift'])).toBe(offered);
+  });
+
+  it.each(['Sled Drag', 'Bench Prs', 'Bnech Pres', ''])('"%s" offers nothing', (typed) => {
+    expect(nearMissLift(typed, PICKER_LIFT_NAMES)).toBeUndefined();
+  });
+});
 
 // A picker shows the spelling that matched when the lift's name doesn't contain the query (#2164).
 describe('matchedSpelling', () => {

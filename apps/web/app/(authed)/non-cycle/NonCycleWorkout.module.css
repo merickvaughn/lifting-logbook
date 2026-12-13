@@ -113,6 +113,24 @@
   border-radius: var(--radius-sm);
 }
 
+/* Once the field is left, the new-lift note is a line under it, not over the fields (#2199). */
+.newLift {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* The lift a near-miss name offers, as a link-style button inside the note (#2199). */
+.suggestion {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .comboOption {
   padding: var(--space-2) var(--space-4);
   background: var(--color-surface);
