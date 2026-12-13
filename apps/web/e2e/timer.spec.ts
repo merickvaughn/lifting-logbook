@@ -67,8 +67,13 @@ test('start a timed workout — dock appears, expands, pauses and ends', async (
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText(/Workout set \d+ of \d+/)).toBeVisible();
 
-  // Pause and resume from inside the sheet.
+  // Pause and resume from inside the sheet. The first phase is a minute long; once it has
+  // counted down, Reset restarts it at the full minute and stays paused (#2187).
+  await expect(sheet.getByRole('timer')).not.toHaveText('1:00');
   await sheet.getByRole('button', { name: 'Pause' }).click();
+  await expect(sheet.getByRole('button', { name: 'Resume' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Reset countdown' }).click();
+  await expect(sheet.getByRole('timer')).toHaveText('1:00');
   await expect(sheet.getByRole('button', { name: 'Resume' })).toBeVisible();
   await sheet.getByRole('button', { name: 'Resume' }).click();
   await expect(sheet.getByRole('button', { name: 'Pause' })).toBeVisible();
