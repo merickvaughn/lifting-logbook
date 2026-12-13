@@ -92,12 +92,16 @@ export class CreateSupplementItemDto extends ItemDetailsDto implements Supplemen
   @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
 }
 
-export class UpdateSupplementItemDto extends ItemDetailsDto implements SupplementItemBody {
-  @Optional() @IsString() @MinLength(1) @MaxLength(NAME) name?: string;
+/** What a PATCH and an import's update both change: the details, status and doses. */
+class ItemChangeDto extends ItemDetailsDto {
   @Optional() @IsIn(STATUSES) status?: SupplementStatus;
+  @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
+}
+
+export class UpdateSupplementItemDto extends ItemChangeDto implements SupplementItemBody {
+  @Optional() @IsString() @MinLength(1) @MaxLength(NAME) name?: string;
   /** Only `false`: confirming an item against its label can't be undone. */
   @Optional() @IsIn([false]) unverified?: false;
-  @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
 }
 
 export class DayTypeDto {
@@ -172,12 +176,12 @@ export class ImportRowDto implements SupplementImportRowBody {
   ingredients?: IngredientDto[];
 }
 
-/** An item the import updates (#2216): the same fields a PATCH takes, plus the item's id. */
-export class ImportUpdateDto extends ItemDetailsDto implements SupplementImportUpdateBody {
+/**
+ * An item the import updates (#2216): the fields a PATCH changes besides the name (the file
+ * matched the item by it), plus the item's id.
+ */
+export class ImportUpdateDto extends ItemChangeDto implements SupplementImportUpdateBody {
   @IsString() @MinLength(1) @MaxLength(NAME) itemId!: string;
-  @Optional() @IsString() @MinLength(1) @MaxLength(NAME) name?: string;
-  @Optional() @IsIn(STATUSES) status?: SupplementStatus;
-  @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
 }
 
 export class ImportSupplementsDto implements SupplementImportBody {

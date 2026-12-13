@@ -360,6 +360,20 @@ describe('ImportDialog from a CSV file or pasted copy (#2216)', () => {
     await pasteAndRead('Product,Manufacturer\nZinc,"Thorne\n');
     expect(screen.getByRole('alert')).toHaveTextContent(/^Couldn’t read the pasted copy\. The file isn't valid CSV/);
     expect(screen.getByRole('heading', { name: 'Choose a file or paste' })).toBeInTheDocument();
+    expect(logClientError).not.toHaveBeenCalled();
+  });
+
+  it('reports a reader failure that isn’t the file’s fault, and says it couldn’t read it', async () => {
+    // A malformed reference makes the reader throw a plain TypeError, as a reader bug would.
+    await pasteAndRead('Product\nZinc\n', [{ name: 'Zinc', reference: { uses: 5 } as unknown as SupplementItem['reference'] }]);
+    expect(screen.getByRole('alert')).toHaveTextContent(/^Couldn’t read the pasted copy\.$/);
+    expect(logClientError).toHaveBeenCalledWith('supplements.importReadText', expect.any(TypeError), { length: 'Product\nZinc\n'.length });
+  });
+
+  it('says when a row changes nothing on its item, and doesn’t count it', async () => {
+    await pasteAndRead('Product,Manufacturer\nGlycine,NOW\n', [{ name: 'Glycine', id: 'g1', manufacturer: 'NOW' }]);
+    expect(screen.getByText('In your stack as Glycine. The file changes nothing on it.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import 0 rows' })).toBeDisabled();
   });
 
   it('says nothing was saved when the import fails, and reports the counts', async () => {

@@ -11284,9 +11284,6 @@
           "itemId": {
             "type": "string"
           },
-          "name": {
-            "type": "string"
-          },
           "status": {
             "$ref": "#/components/schemas/SupplementStatus"
           },
@@ -15090,14 +15087,14 @@
           "name": {
             "type": "string"
           },
-          "status": {
-            "$ref": "#/components/schemas/SupplementStatus"
-          },
           "unverified": {
             "type": "boolean",
             "enum": [
               false
             ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/SupplementStatus"
           },
           "doses": {
             "type": "array",

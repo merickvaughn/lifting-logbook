@@ -400,6 +400,9 @@ export class SupplementsController {
     if (dto.rows.length === 0 && (dto.updates ?? []).length === 0) {
       throw new BadRequestException('An import needs at least one row or update');
     }
+    // Each update is compared with the item as stored, so two for one item would disagree.
+    const ids = (dto.updates ?? []).map((u) => u.itemId);
+    if (new Set(ids).size !== ids.length) throw new BadRequestException('An import updates each item at most once');
     const state = await this.write(user, today, dto, (state, body) => {
       const allDayTypes = state.dayTypes.map((d) => d.id);
       // An update changes only the fields the file has, logged as a PATCH would be (#2216).

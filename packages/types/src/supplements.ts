@@ -349,7 +349,7 @@ export interface SupplementImportRowBody {
  * One update of `POST /supplements/import` (#2216): an item in the stack and only the fields the
  * file has. Logged as a PATCH of the item would be.
  */
-export interface SupplementImportUpdateBody extends Omit<SupplementItemBody, 'catalogKey' | 'unverified'> {
+export interface SupplementImportUpdateBody extends Omit<SupplementItemBody, 'catalogKey' | 'unverified' | 'name'> {
   itemId: string;
 }
 

@@ -16,6 +16,8 @@ import { INGREDIENT_UNITS, SUPPLEMENT_TEXT_MAX, WORKOUT_SLOTS } from '@lifting-l
 import { catalogReference, findSupplement } from '../catalog/supplements';
 import type { SpreadsheetCell } from '../models';
 import { parseHttpUrl } from '../utils/httpUrl';
+import { isSameData } from './apply';
+import { itemIngredients } from './totals';
 import { EXPORT_HEADER, SUPPLEMENT_EXPORT_COLUMNS, SUPPLEMENT_SLOT_LABEL, type SupplementExportColumn, unguardCell } from './export';
 
 /**
@@ -42,14 +44,27 @@ export interface SupplementFileRow {
   name: string;
   /** The item in the stack with the same product name, which the row starts out updating. */
   match?: { id: string; name: string };
+  /** The catalog entry the name finds, used when the row is added. */
   catalogKey?: string;
   /** Only the file's columns; a column it lacks is absent. */
   details: Partial<Omit<SupplementItemDetails, 'name'>>;
+  /**
+   * Columns whose value only repeats reference text the export wrote in place of the lifter's
+   * own, left out of an update (`update`) or an add (`add`) so the reference doesn't become theirs.
+   */
+  fromReference: { update: ReferenceColumn[]; add: ReferenceColumn[] };
   doses?: SupplementDose[];
   status?: SupplementStatus;
+  /** Updating the matched item would change nothing: the row is left out of an update. */
+  unchanged?: true;
+  /** The file line of an earlier row naming the same product; this row starts on Skip. */
+  repeatOf?: number;
   /** What couldn't be read, each a sentence for the review step. */
   problems: string[];
 }
+
+/** The two fields the export fills from the catalog's reference when the lifter set none. */
+type ReferenceColumn = 'purpose' | 'typicalRange';
 
 export type SupplementFileRead =
   | { ok: true; columns: SupplementExportColumn[]; rows: SupplementFileRow[] }
@@ -62,6 +77,9 @@ interface Stack {
 
 const NAME_MAX = SUPPLEMENT_TEXT_MAX.name;
 const TEXT_MAX = SUPPLEMENT_TEXT_MAX.text;
+/** The import endpoint's limits (`ImportSupplementsDto`): rows per request and entries per list. */
+const MAX_FILE_ROWS = 500;
+const LIST_MAX = 100;
 const clamp = (s: string, max: number) => (s.length > max ? [...s].slice(0, max).join('') : s);
 const norm = (s: string) => s.trim().toLowerCase();
 
@@ -95,11 +113,25 @@ function indexUnescaped(text: string, ch: string): number {
 
 const unescape = (text: string) => text.replace(/\\(.)/gu, '$1');
 
-/** A list cell's entries: split at unescaped `;`, trimmed, blanks dropped. */
-const entries = (cell: string) =>
-  splitUnescaped(cell, ';')
+/**
+ * A list cell's entries: split at unescaped `;`, trimmed, blanks dropped, and at most `LIST_MAX`,
+ * the rest named in `problems`.
+ */
+function entries(cell: string, column: string, problems: string[]): string[] {
+  const all = splitUnescaped(cell, ';')
     .map((e) => e.trim())
     .filter((e) => e !== '');
+  if (all.length > LIST_MAX) problems.push(`${column} has ${all.length} entries, more than ${LIST_MAX}, so the rest were left out.`);
+  return all.slice(0, LIST_MAX);
+}
+
+/**
+ * Whether `host` passes the API's link check (`@IsUrl` in `LinkDto`): an IPv4 address, or a
+ * domain whose last label is letters (or `xn--` punycode), with no underscore.
+ */
+const savableHost = (host: string) =>
+  /^\d{1,3}(\.\d{1,3}){3}$/u.test(host) ||
+  (!host.includes('_') && /^([a-z0-9-]+\.)+([a-z]{2,}|xn--[a-z0-9-]+)$/iu.test(host) && host.split('.').every((l) => !l.startsWith('-') && !l.endsWith('-')));
 
 /** Slot labels longest first, so `Pre-workout` isn't read as a shorter label's prefix. */
 const SLOTS = (Object.entries(SUPPLEMENT_SLOT_LABEL) as [SupplementSlot, string][]).sort((a, b) => b[1].length - a[1].length);
@@ -152,8 +184,9 @@ function readDose(entry: string, dayTypes: readonly SupplementDayType[], problem
   let servings = 1;
   const times = indexUnescaped(rest, '×');
   if (times >= 0) {
-    const n = Number(rest.slice(times + 1).trim());
-    if (Number.isFinite(n) && n >= 0) servings = n;
+    const written = rest.slice(times + 1).trim();
+    const n = Number(written);
+    if (written !== '' && Number.isFinite(n) && n >= 0) servings = n;
     else problems.push(`Dosage “${unescape(entry)}” has servings that aren’t a number, so 1 was used.`);
     rest = rest.slice(0, times).trim();
   }
@@ -184,7 +217,7 @@ function readIngredient(entry: string, problems: string[]): Ingredient | undefin
     problems.push(`Ingredient “${unescape(entry)}” has unit “${m[3] ?? ''}”, not ${INGREDIENT_UNITS.join(', ')}, so it was left out.`);
     return undefined;
   }
-  return { key: (m[1] ?? '').toLowerCase(), amount, unit: unit as IngredientUnit };
+  return { key: clamp((m[1] ?? '').toLowerCase(), NAME_MAX), amount, unit: unit as IngredientUnit };
 }
 
 function readLink(entry: string, problems: string[]): SupplementLink | undefined {
@@ -192,11 +225,32 @@ function readLink(entry: string, problems: string[]): SupplementLink | undefined
   const colon = /^https?:\/\//iu.test(plain) ? -1 : indexUnescaped(entry, ':');
   const label = colon < 0 ? '' : unescape(entry.slice(0, colon).trim());
   const url = colon < 0 ? plain : unescape(entry.slice(colon + 1).trim());
-  if (!parseHttpUrl(url) || url.length > TEXT_MAX || label.length > SUPPLEMENT_TEXT_MAX.linkLabel) {
+  const parsed = parseHttpUrl(url);
+  if (!parsed || !savableHost(parsed.hostname) || url.length > TEXT_MAX || label.length > SUPPLEMENT_TEXT_MAX.linkLabel) {
     problems.push(`Link “${plain}” isn’t a web link this app can save, so it was left out.`);
     return undefined;
   }
   return { label, url };
+}
+
+/**
+ * The reference columns whose value is the reference text the export writes when the lifter set
+ * none (`own` lacks its own value), so reading it back would make the reference theirs.
+ */
+function repeatsReference(
+  details: SupplementFileRow['details'],
+  reference: SupplementItem['reference'],
+  own?: SupplementItem,
+): ReferenceColumn[] {
+  if (!reference) return [];
+  const written: Record<ReferenceColumn, string> = {
+    purpose: (reference.uses ?? []).join('; ').trim(),
+    typicalRange: (reference.typicalRange ?? '').trim(),
+  };
+  return (['purpose', 'typicalRange'] as const).filter((k) => {
+    const value = details[k];
+    return value !== undefined && value !== '' && value === written[k] && !own?.[k];
+  });
 }
 
 /**
@@ -216,6 +270,8 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
     return { ok: false, error: 'The first row has no Product column. Use a file this app exported, or add a Product header.' };
   }
   const rows: SupplementFileRow[] = [];
+  /** Each product name's first file line, so a repeat is flagged. */
+  const firstLine = new Map<string, number>();
   table.slice(1).forEach((cells, r) => {
     const cell = (column: SupplementExportColumn) => {
       const i = at.get(column);
@@ -225,10 +281,11 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
     const name = clamp(cell('product') ?? '', NAME_MAX);
     if (name === '') return;
     const problems: string[] = [];
+    const repeatOf = firstLine.get(norm(name));
+    if (repeatOf === undefined) firstLine.set(norm(name), r + 2);
+    else problems.push(`Line ${repeatOf} names the same product, so this row starts on Skip.`);
     const matched = stack.items.find((i) => norm(i.name) === norm(name));
-    const entry = matched ? undefined : findSupplement(name);
-    // What the export writes when the lifter set none, so reading it back sets nothing.
-    const reference = matched ? matched.reference : entry ? catalogReference(entry) : undefined;
+    const entry = findSupplement(name);
     const details: SupplementFileRow['details'] = {};
     const setText = (column: SupplementExportColumn, key: 'manufacturer' | 'keyCompound' | 'timing' | 'category') => {
       const value = cell(column);
@@ -239,32 +296,42 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
     setText('timing', 'timing');
     setText('category', 'category');
     const purpose = cell('purpose');
-    if (purpose !== undefined && !(purpose !== '' && purpose === (reference?.uses ?? []).join('; ').trim() && !matched?.purpose)) {
-      details.purpose = clamp(purpose, TEXT_MAX);
-    }
+    if (purpose !== undefined) details.purpose = clamp(purpose, TEXT_MAX);
     const range = cell('typicalRange');
-    if (range !== undefined && !(range !== '' && range === (reference?.typicalRange ?? '').trim() && !matched?.typicalRange)) {
-      details.typicalRange = clamp(range, NAME_MAX);
-    }
+    if (range !== undefined) details.typicalRange = clamp(range, NAME_MAX);
     const shortNote = cell('shortNote');
     if (shortNote !== undefined) details.shortNote = clamp(shortNote, TEXT_MAX);
     const longNote = cell('longNote');
     if (longNote !== undefined) details.longNote = clamp(longNote, TEXT_MAX);
     // Read in the export's column order, so the problems are listed in it.
     const dosage = cell('dosage');
-    const doses = dosage === undefined ? undefined : entries(dosage).flatMap((e) => readDose(e, stack.dayTypes, problems) ?? []);
+    const doses = dosage === undefined ? undefined : entries(dosage, 'Dosage', problems).flatMap((e) => readDose(e, stack.dayTypes, problems) ?? []);
     const ingredients = cell('ingredients');
     if (ingredients !== undefined) {
-      details.ingredients = entries(ingredients).flatMap((e) => readIngredient(e, problems) ?? []);
+      const read = entries(ingredients, 'Ingredients', problems).flatMap((e) => readIngredient(e, problems) ?? []);
+      // A mix's cell is its parts' ingredients, which the export flattens: they aren't the mix's own.
+      if (!matched?.parts) details.ingredients = read;
+      else if (!isSameData(read, itemIngredients(matched))) {
+        problems.push(`${matched.name} is a mix, so its ingredients come from its parts: Ingredients was left as it is.`);
+      }
     }
     const links = cell('links');
-    if (links !== undefined) details.links = entries(links).flatMap((e) => readLink(e, problems) ?? []);
+    if (links !== undefined) details.links = entries(links, 'Links', problems).flatMap((e) => readLink(e, problems) ?? []);
     const statusCell = cell('status');
     let status: SupplementStatus | undefined;
     if (statusCell !== undefined && statusCell !== '') {
       if (norm(statusCell) === 'active' || norm(statusCell) === 'pending') status = norm(statusCell) as SupplementStatus;
       else problems.push(`Status “${statusCell}” isn’t Active or Pending, so it was left as it is.`);
     }
+    const fromReference = {
+      update: matched ? repeatsReference(details, matched.reference, matched) : [],
+      add: repeatsReference(details, entry ? catalogReference(entry) : undefined),
+    };
+    const unchanged =
+      matched !== undefined &&
+      (Object.keys(details) as (keyof typeof details)[]).every((k) => fromReference.update.includes(k as ReferenceColumn) || isSameData(details[k], matched[k])) &&
+      (doses === undefined || isSameData(doses, matched.doses)) &&
+      (status === undefined || status === matched.status);
     rows.push({
       index: rows.length,
       fileRow: r + 2,
@@ -272,39 +339,57 @@ export function readSupplementFile(table: readonly (readonly SpreadsheetCell[])[
       ...(matched ? { match: { id: matched.id, name: matched.name } } : {}),
       ...(entry ? { catalogKey: entry.key } : {}),
       details,
+      fromReference,
       ...(doses === undefined ? {} : { doses }),
       ...(status === undefined ? {} : { status }),
+      ...(unchanged ? { unchanged: true as const } : {}),
+      ...(repeatOf === undefined ? {} : { repeatOf }),
       problems,
     });
   });
   if (rows.length === 0) return { ok: false, error: 'The file has no rows with a product under its header.' };
+  if (rows.length > MAX_FILE_ROWS) {
+    return { ok: false, error: `The file has ${rows.length} rows; an import takes at most ${MAX_FILE_ROWS}. Split it into smaller files.` };
+  }
   return { ok: true, columns: [...at.keys()], rows };
 }
 
 /** What the lifter decides for a row: update the matched item, add it (active or pending), or skip it. */
 export type FileImportDecision = 'update' | 'active' | 'pending' | 'skip';
 
-/** A review's starting decisions: Update a row that matches an item, else the file's Status, else Active. */
+/**
+ * A review's starting decisions: Skip a row repeating an earlier one's product, Update a row that
+ * matches an item, else the file's Status, else Active.
+ */
 export const defaultFileDecisions = (rows: readonly SupplementFileRow[]): FileImportDecision[] =>
-  rows.map((r) => (r.match ? 'update' : (r.status ?? 'active')));
+  rows.map((r) => (r.repeatOf !== undefined ? 'skip' : r.match ? 'update' : (r.status ?? 'active')));
 
-/** The import request for the reviewed rows: skipped rows left out, `update` rows as updates. */
+/** `details` without the columns that only repeat reference text. */
+const withoutReference = (details: SupplementFileRow['details'], columns: readonly ReferenceColumn[]) =>
+  Object.fromEntries(Object.entries(details).filter(([k]) => !columns.includes(k as ReferenceColumn))) as SupplementFileRow['details'];
+
+/**
+ * The import request for the reviewed rows: skipped rows left out, `update` rows as updates
+ * (an unchanged one left out, so it isn't counted), the rest added. `decisions` has one per row.
+ */
 export function fileImportBody(rows: readonly SupplementFileRow[], decisions: readonly FileImportDecision[], source: string): SupplementImportBody {
+  if (decisions.length !== rows.length) throw new Error(`fileImportBody: ${decisions.length} decisions for ${rows.length} rows`);
   const added: SupplementImportRowBody[] = [];
   const updates: SupplementImportUpdateBody[] = [];
   rows.forEach((row, i) => {
-    const d = decisions[i] ?? 'skip';
-    if (d === 'skip') return;
+    const d = decisions[i];
+    if (d === undefined || d === 'skip') return;
     if (d === 'update' && row.match) {
+      if (row.unchanged) return;
       updates.push({
         itemId: row.match.id,
-        ...row.details,
+        ...withoutReference(row.details, row.fromReference.update),
         ...(row.doses === undefined ? {} : { doses: row.doses }),
         ...(row.status === undefined ? {} : { status: row.status }),
       });
       return;
     }
-    const { purpose, shortNote, longNote, links, timing, ...rest } = row.details;
+    const { purpose, shortNote, longNote, links, timing, ...rest } = withoutReference(row.details, row.fromReference.add);
     added.push({
       name: row.name,
       ...(row.catalogKey === undefined ? {} : { catalogKey: row.catalogKey }),

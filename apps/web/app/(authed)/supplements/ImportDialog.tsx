@@ -140,7 +140,13 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
     try {
       read = readSupplementFile(cellsOf(text), stack);
     } catch (err) {
-      setError(err instanceof CsvParseError ? `Couldn’t read ${source}. ${err.message}` : `Couldn’t read ${source}.`);
+      if (err instanceof CsvParseError) {
+        setError(`Couldn’t read ${source}. ${err.message}`);
+      } else {
+        // Not the file's fault: a reader bug, so it's reported.
+        logClientError('supplements.importReadText', err, { length: text.length });
+        setError(`Couldn’t read ${source}.`);
+      }
       return;
     }
     if (!read.ok) {
@@ -202,7 +208,9 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
   };
 
   const importing = step.kind === 'review' ? applyImportReview(step.rows, decisions).length : 0;
-  const fileCount = fileDecisions.filter((d) => d !== 'skip').length;
+  // An Update that changes nothing isn't sent, so it isn't counted.
+  const fileCount =
+    step.kind === 'fileReview' ? fileDecisions.filter((d, i) => d !== 'skip' && !(d === 'update' && step.rows[i]?.unchanged)).length : 0;
 
   return (
     <BulkDialog id="import-title" title="Import supplements" subtitle="Add or update items from a Google Sheet or a CSV file." busy={busy} onCancel={onCancel}>
@@ -407,7 +415,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
                   )}
                   {r.match && (
                     <p id={`${id}-match`} className={styles.line2}>
-                      In your stack as {r.match.name}.
+                      In your stack as {r.match.name}.{r.unchanged ? ' The file changes nothing on it.' : ''}
                     </p>
                   )}
                   {r.problems.length > 0 && (

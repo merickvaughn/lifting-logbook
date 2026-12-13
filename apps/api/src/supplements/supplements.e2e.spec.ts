@@ -818,6 +818,23 @@ describe('Supplements HTTP (e2e, in-memory adapters)', () => {
       expect(res.statusCode).toBe(404);
       expect((await get()).items).toEqual([]);
     });
+
+    it('refuses two updates for one item, and an update naming the item, saving nothing (#2216 review)', async () => {
+      const { inject, add, get } = newUser();
+      const item = await add('Glycine');
+      const twice = await inject('POST', `/supplements/import?today=${TODAY}`, {
+        source: 'S',
+        rows: [row('A')],
+        updates: [
+          { itemId: item.id, shortNote: 'a' },
+          { itemId: item.id, shortNote: 'b' },
+        ],
+      });
+      expect(twice.statusCode).toBe(400);
+      const renamed = await inject('POST', `/supplements/import?today=${TODAY}`, { source: 'S', rows: [], updates: [{ itemId: item.id, name: 'Other' }] });
+      expect(renamed.statusCode).toBe(400);
+      expect((await get()).items).toEqual([expect.objectContaining({ name: 'Glycine', shortNote: '' })]);
+    });
   });
 
   describe('POST /supplements/import/google-sheet (#1379)', () => {

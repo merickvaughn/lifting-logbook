@@ -1,4 +1,5 @@
 import type { SupplementItem } from '@lifting-logbook/types';
+import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import { SUPPLEMENT_EXPORT_COLUMNS, supplementExportRows, toCsv, toTsv } from '../../../src/supplements/export';
 import { defaultFileDecisions, fileImportBody, readSupplementFile } from '../../../src/supplements/fileImport';
 import { parseCsvText } from '../../../src/utils/parser/parseCsvText';
@@ -67,8 +68,9 @@ describe('readSupplementFile (#2216)', () => {
     expect(read).toEqual(csv);
   });
 
-  it('starts a row matching an item’s name on Update, and an unchanged item updates to itself', () => {
-    const read = readCsv([tricky, plain], [tricky, { ...plain, name: 'GLYCINE' }]);
+  it('starts a row matching an item’s name on Update, sending the file’s columns', () => {
+    const before = { ...tricky, shortNote: 'old', doses: [], ingredients: [] };
+    const read = readCsv([tricky, plain], [before, { ...plain, name: 'GLYCINE' }]);
     if (!read.ok) throw new Error(read.error);
     expect(read.rows.map((r) => r.match?.id)).toEqual(['t', 'p']);
     expect(defaultFileDecisions(read.rows)).toEqual(['update', 'update']);
@@ -77,7 +79,60 @@ describe('readSupplementFile (#2216)', () => {
     expect(body.skipped).toBe(1);
     const { itemId, ...fields } = body.updates?.[0] ?? { itemId: '' };
     expect(itemId).toBe('t');
-    expect(fields).toEqual(expect.objectContaining({ doses: tricky.doses, links: tricky.links, ingredients: tricky.ingredients, status: 'active' }));
+    expect(fields).toEqual(expect.objectContaining({ shortNote: tricky.shortNote, doses: tricky.doses, links: tricky.links, ingredients: tricky.ingredients, status: 'active' }));
+  });
+
+  it('marks a row that would change nothing, and leaves it out of the updates', () => {
+    const read = readCsv([tricky, plain], [tricky, plain]);
+    if (!read.ok) throw new Error(read.error);
+    expect(read.rows.map((r) => r.unchanged)).toEqual([true, true]);
+    expect(fileImportBody(read.rows, defaultFileDecisions(read.rows), 'S')).toEqual({ source: 'S', rows: [], updates: [], skipped: 0 });
+    expect(() => fileImportBody(read.rows, ['update'], 'S')).toThrow('1 decisions for 2 rows');
+  });
+
+  it('leaves a mix’s Ingredients as they are: the export writes its parts’ (#2216 review)', () => {
+    const part = { itemId: 'a', name: 'A', ingredients: [ing('magnesium', 200, 'mg')] };
+    const mix = item('m', { name: 'Night mix', ingredients: [], parts: [part] });
+    const same = readCsv([mix], [mix]);
+    if (!same.ok) throw new Error(same.error);
+    expect(same.rows[0]?.details.ingredients).toBeUndefined();
+    expect(same.rows[0]?.problems).toEqual([]);
+    expect(same.rows[0]?.unchanged).toBe(true);
+    const edited = readSupplementFile([['Product', 'Ingredients'], ['Night mix', 'magnesium 300 mg']], { items: [mix], dayTypes });
+    expect(edited.ok && edited.rows[0]?.problems).toEqual(['Night mix is a mix, so its ingredients come from its parts: Ingredients was left as it is.']);
+    expect(edited.ok && edited.rows[0]?.details.ingredients).toBeUndefined();
+  });
+
+  it('flags a repeated product name and starts it on Skip', () => {
+    const read = readSupplementFile([['Product', 'Short note'], ['Glycine', 'a'], ['glycine', 'b'], ['Zinc', ''], ['Zinc', '']], { items: [plain], dayTypes });
+    if (!read.ok) throw new Error(read.error);
+    expect(read.rows.map((r) => r.repeatOf)).toEqual([undefined, 2, undefined, 4]);
+    expect(read.rows[1]?.problems).toEqual(['Line 2 names the same product, so this row starts on Skip.']);
+    expect(defaultFileDecisions(read.rows)).toEqual(['update', 'skip', 'active', 'skip']);
+  });
+
+  it('refuses what the import endpoint would: a link it can’t save, a long list, a long file', () => {
+    const read = readSupplementFile(
+      [
+        ['Product', 'Links', 'Dosage', 'Ingredients'],
+        ['Zinc', 'http://localhost/a; https://my_shop.example.com/b; https://10.0.0.1/c; https://example.co.uk/d', Array(101).fill('AM 1 g').join('; '), `${'x'.repeat(200)} 1 mg`],
+      ],
+      { items: [], dayTypes },
+    );
+    if (!read.ok) throw new Error(read.error);
+    const [row] = read.rows;
+    expect(row?.details.links?.map((l) => l.url)).toEqual(['https://10.0.0.1/c', 'https://example.co.uk/d']);
+    expect(row?.doses).toHaveLength(100);
+    expect(row?.problems).toContain('Dosage has 101 entries, more than 100, so the rest were left out.');
+    expect(row?.details.ingredients?.[0]?.key).toHaveLength(SUPPLEMENT_TEXT_MAX.name);
+    const long = readSupplementFile([['Product'], ...Array.from({ length: 501 }, (_, i) => [`Item ${i}`])], { items: [], dayTypes });
+    expect(long).toEqual({ ok: false, error: 'The file has 501 rows; an import takes at most 500. Split it into smaller files.' });
+  });
+
+  it('reads a blank servings count as a problem, using 1', () => {
+    const read = readSupplementFile([['Product', 'Dosage'], ['Zinc', 'AM 3 g ×']], { items: [], dayTypes });
+    expect(read.ok && read.rows[0]?.doses).toEqual([{ slot: 'am', amount: '3 g', servings: 1, dayTypes: [] }]);
+    expect(read.ok && read.rows[0]?.problems).toEqual(['Dosage “AM 3 g ×” has servings that aren’t a number, so 1 was used.']);
   });
 
   it('matches headers in any case, ignores unknown columns and changes only the file’s columns', () => {
@@ -135,15 +190,25 @@ describe('readSupplementFile (#2216)', () => {
     const own = item('c', { name: 'Creatine monohydrate', catalogKey: entry.key, reference: catalogReference(entry) });
     const rows = supplementExportRows({ items: [own], dayTypes }, ['product', 'purpose', 'typicalRange']);
     expect(rows[1]?.[1]).not.toBe('');
-    // Read as a new row (the catalog's) and as an update of the item (its own reference).
-    for (const against of [[], [own]]) {
-      const exported = readSupplementFile(rows, { items: against, dayTypes });
-      if (!exported.ok) throw new Error(exported.error);
-      expect(exported.rows[0]?.details).toEqual({});
-    }
+    const written = (['purpose', 'typicalRange'] as const).filter((_, i) => rows[1]?.[i + 1] !== '');
+    // Read as a new row, it's added with its catalog entry and without the catalog's text.
+    const added = readSupplementFile(rows, { items: [], dayTypes });
+    if (!added.ok) throw new Error(added.error);
+    expect(added.rows[0]?.fromReference.add).toEqual(written);
+    const [row] = fileImportBody(added.rows, ['active'], 'S').rows;
+    expect(row).toEqual(expect.objectContaining({ catalogKey: entry.key }));
+    expect(row).not.toHaveProperty('purpose');
+    expect(row).not.toHaveProperty('typicalRange');
+    // Read against the item, it changes nothing; added as new instead, it keeps the catalog link.
+    const again = readSupplementFile(rows, { items: [own], dayTypes });
+    if (!again.ok) throw new Error(again.error);
+    expect(again.rows[0]?.fromReference.update).toEqual(written);
+    expect(again.rows[0]?.unchanged).toBe(true);
+    expect(fileImportBody(again.rows, ['active'], 'S').rows[0]).toEqual(expect.objectContaining({ catalogKey: entry.key }));
     // A Purpose the lifter set is kept, even when it equals the catalog's.
     const set = readSupplementFile(rows, { items: [{ ...own, purpose: rows[1]?.[1] ?? '' }], dayTypes });
-    expect(set.ok && set.rows[0]?.details).toEqual({ purpose: rows[1]?.[1] });
+    expect(set.ok && set.rows[0]?.fromReference.update).not.toContain('purpose');
+    expect(set.ok && set.rows[0]?.details.purpose).toBe(rows[1]?.[1]);
   });
 
   it('refuses a file with no Product column, or no rows under it', () => {
