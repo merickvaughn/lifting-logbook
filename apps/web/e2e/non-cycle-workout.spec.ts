@@ -52,9 +52,18 @@ test('records a set with no plan, and History lists it', async ({ page }) => {
   await page.getByRole('link', { name: 'Record a non-cycle workout' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'New non-cycle workout' })).toBeVisible();
 
+  // The date's default, and that the first set fixes it (#2183).
+  await expect(main(page).getByLabel('Date')).toHaveAccessibleDescription('Today by default. Locked once a set is saved.');
   await main(page).getByLabel('Lift').fill('squat');
-  // The active program's max for the lift, from the mock's 300 lb squat.
-  await expect(main(page).getByText('Training max 300 lbs.')).toBeVisible();
+  // The active program's max for the lift, from the mock's 300 lb squat, said to be the program's (#2183).
+  await expect(main(page).getByText('Your program’s training max: 300 lbs.')).toBeVisible();
+  // What the stage buttons add, and whose set they add to (#2183).
+  await expect(
+    main(page).getByText(
+      'Add a drop: more reps at a lighter weight. Add a rest-pause: more reps at the same weight after a short rest.',
+    ),
+  ).toBeVisible();
+  await expect(main(page).getByRole('button', { name: 'Add a drop to Squat, set 1' })).toBeVisible();
   await main(page).getByLabel('Weight (lbs)').fill('245');
   await main(page).getByLabel('Reps').fill('3');
   await main(page).getByRole('button', { name: 'Save set' }).click();
@@ -62,6 +71,13 @@ test('records a set with no plan, and History lists it', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Non-cycle workout 1' })).toBeVisible();
   await expect(page).toHaveURL(/\/non-cycle\/1$/);
   await expect(main(page).getByText('Squat set 1: 245 lbs × 3')).toBeVisible();
+  // The heading's number and the per-lift set numbers are explained (#2183).
+  await expect(
+    main(page).getByText(
+      'Non-cycle workouts are numbered in the order you start them, and each lift’s sets are numbered on their own, from 1.',
+    ),
+  ).toBeVisible();
+  await expect(main(page).getByLabel('Date')).toHaveAccessibleDescription('Locked once the first set was saved.');
 
   await page.goto('/history');
   const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Non-cycle workout 1' }) });

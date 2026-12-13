@@ -350,9 +350,9 @@ describe('NonCycleWorkout (#1184)', () => {
     const lift = screen.getByLabelText('Lift');
 
     await user.type(lift, 'Squat');
-    expect(await screen.findByText('Training max 205 lbs.')).toBeInTheDocument();
+    expect(await screen.findByText('Your program’s training max: 205 lbs.')).toBeInTheDocument();
     await user.type(lift, ' jumps');
-    expect(screen.queryByText('Training max 205 lbs.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Your program’s training max: 205 lbs.')).not.toBeInTheDocument();
   });
 
   it('shows the reference line for the lift in the preferred unit', async () => {
@@ -361,8 +361,62 @@ describe('NonCycleWorkout (#1184)', () => {
       reference: { trainingMax: 205, previous: { weight: 200, reps: 8 } },
     });
     renderWorkout(WORKOUT);
-    expect(await screen.findByText('Training max 205 lbs. Last at 200 lbs: 8 reps.')).toBeInTheDocument();
+    // It says the max is the program's (#2183).
+    expect(
+      await screen.findByText('Your program’s training max: 205 lbs. At your previous max, 200 lbs, you last did 8 reps.'),
+    ).toBeInTheDocument();
     expect(fetchNonCycleReference).toHaveBeenCalledWith('5-3-1', 'Squat');
+  });
+
+  describe('explains what a first-time lifter can’t tell from the page (#2183)', () => {
+    it('says how the heading’s workout and each lift’s sets are numbered, only once there is a number', () => {
+      renderWorkout({ ...WORKOUT, records: [set('s1', 1, 225, 5), { ...set('b1', 1, 135, 8), lift: 'Bench Press' }] });
+      expect(screen.getByRole('heading', { level: 1, name: 'Non-cycle workout 3' })).toBeInTheDocument();
+      // Two lifts, each from set 1, and the note under the sets' heading says why.
+      expect(screen.getByText('Squat set 1: 225 lbs × 5')).toBeInTheDocument();
+      expect(screen.getByText('Bench Press set 1: 135 lbs × 8')).toBeInTheDocument();
+      const sets = screen.getByRole('region', { name: 'Sets on 2026-11-10' });
+      expect(
+        within(sets).getByText(
+          'Non-cycle workouts are numbered in the order you start them, and each lift’s sets are numbered on their own, from 1.',
+        ),
+      ).toBeInTheDocument();
+      cleanup();
+      // A new workout has no number yet, so nothing to explain.
+      renderWorkout(null);
+      expect(screen.queryByText(/numbered in the order you start them/)).not.toBeInTheDocument();
+    });
+
+    it('describes the date’s default before the workout starts, and why it is locked after', () => {
+      renderWorkout(null);
+      expect(screen.getByLabelText('Date')).toHaveAccessibleDescription('Today by default. Locked once a set is saved.');
+      cleanup();
+      renderWorkout(WORKOUT);
+      expect(screen.getByLabelText('Date')).toBeDisabled();
+      expect(screen.getByLabelText('Date')).toHaveAccessibleDescription('Locked once the first set was saved.');
+    });
+
+    it('says what a drop and a rest-pause add, and names the lift’s set on the stage controls', async () => {
+      const user = userEvent.setup();
+      renderWorkout(WORKOUT);
+      expect(
+        screen.getByText(
+          'Add a drop: more reps at a lighter weight. Add a rest-pause: more reps at the same weight after a short rest.',
+        ),
+      ).toBeInTheDocument();
+      // The form opens on the last lift, Squat, which has set 1, so its set is Squat's set 2, named
+      // as a group card names its sets.
+      expect(screen.getByLabelText('Lift')).toHaveValue('Squat');
+      expect(screen.getByRole('group', { name: 'Squat, set 2 stages' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add a drop to Squat, set 2' })).toHaveTextContent('Add a drop');
+      expect(screen.queryByRole('group', { name: /^Set \d+ stages$/ })).not.toBeInTheDocument();
+
+      // With no lift named the controls keep their plain names.
+      await user.clear(screen.getByLabelText('Lift'));
+      expect(screen.getByRole('group', { name: 'Set 1 stages' })).toBeInTheDocument();
+      await user.type(screen.getByLabelText('Lift'), 'Bench Press');
+      expect(screen.getByRole('group', { name: 'Bench Press, set 1 stages' })).toBeInTheDocument();
+    });
   });
 
   it('reports a failed save and says so', async () => {

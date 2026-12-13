@@ -639,8 +639,14 @@ export default function NonCycleWorkout({
             onChange={(e) => setDate(e.target.value)}
             disabled={workout !== null}
             required
+            aria-describedby={`${ids}-date-hint`}
           />
         </label>
+        {/* Where the date comes from, and why it is locked once the workout exists (#2183). One
+            line at phone width, so the saved message still shows under Save set (#2138). */}
+        <p id={`${ids}-date-hint`} className={styles.hint}>
+          {workout ? 'Locked once the first set was saved.' : 'Today by default. Locked once a set is saved.'}
+        </p>
         <LiftCombobox
           value={lift}
           options={catalog}
@@ -687,6 +693,9 @@ export default function NonCycleWorkout({
         )}
         <StageRows
           setNum={setNumFor(lift.trim())}
+          // Once a lift is named, its controls say whose set they add to, not a bare "Set 3", as a
+          // group card's do (#2183).
+          {...(lift.trim() !== '' && { setName: `${listing(lift.trim())}, set ${setNumFor(lift.trim())}` })}
           entries={stages}
           setWeight={weight}
           increment={NON_CYCLE_DROP_STEP}
@@ -703,6 +712,11 @@ export default function NonCycleWorkout({
         </button>
         {/* Under the button, so a phone shows the save without scrolling (#2138). */}
         <LiveStatus className={styles.saved}>{status}</LiveStatus>
+        {/* What the stage buttons above Save set add (#2183). Below the saved message, which a
+            phone must show without scrolling (#2138). */}
+        <p className={styles.hint}>
+          Add a drop: more reps at a lighter weight. Add a rest-pause: more reps at the same weight after a short rest.
+        </p>
       </form>
 
       {day.groups.map((group) => (
@@ -798,6 +812,13 @@ export default function NonCycleWorkout({
       {records.length > 0 && (
         <section aria-labelledby={`${ids}-sets`}>
           <h2 id={`${ids}-sets`} className={styles.subtitle}>Sets on {workout?.date}</h2>
+          {/* What the numbers mean: the heading's, and why a second lift's sets start at 1 again
+              (#2183). Here, not under the heading, so a phone still shows the saved message under
+              Save set (#2138). */}
+          <p className={styles.hint}>
+            Non-cycle workouts are numbered in the order you start them
+            {singleSets.length > 0 ? ', and each lift’s sets are numbered on their own, from 1.' : '.'}
+          </p>
           {singleSets.length > 0 && (
             <ul className={styles.sets}>
               {singleSets.map((record) => (
