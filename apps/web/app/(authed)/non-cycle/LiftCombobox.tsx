@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type RefObject } from 'react';
 import { liftMatchesQuery, matchedSpelling } from '@/lib/liftNames';
 import styles from './NonCycleWorkout.module.css';
 
@@ -79,6 +79,15 @@ export default function LiftCombobox({
       panel.dataset.stretched = '';
     }
   });
+
+  // A resize or a phone rotation doesn't re-render, so measure again then; otherwise a stretch made
+  // on a wide screen would stay on the in-flow panel of a narrow one (#2192).
+  const [, remeasure] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!expanded && !noMatch) return;
+    window.addEventListener('resize', remeasure);
+    return () => window.removeEventListener('resize', remeasure);
+  }, [expanded, noMatch]);
 
   function pick(name: string) {
     onChange(name);

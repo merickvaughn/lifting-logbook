@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 import LiftCombobox from './LiftCombobox';
@@ -193,7 +193,7 @@ describe('LiftCombobox covers the fields below whole on a wide screen (#2192)', 
     );
   }
 
-  it('stretches the no-match message to the bottom of the row, letting clicks through', async () => {
+  it('stretches the no-match message to the bottom of the row and marks it stretched', async () => {
     screenIsWide(true);
     const user = userEvent.setup();
     render(<CoverHarness />);
@@ -220,6 +220,22 @@ describe('LiftCombobox covers the fields below whole on a wide screen (#2192)', 
     await user.click(screen.getByRole('combobox', { name: 'Lift' }));
     await user.paste('zzzz');
     const message = screen.getByText('No catalog lift matches; the name you typed will be used.');
+    expect(message.style.minHeight).toBe('');
+    expect(message).not.toHaveAttribute('data-stretched');
+  });
+
+  it('drops the stretch when the window turns narrow while the message is open', async () => {
+    screenIsWide(true);
+    const user = userEvent.setup();
+    render(<CoverHarness />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('zzzz');
+    const message = screen.getByText('No catalog lift matches; the name you typed will be used.');
+    expect(message.style.minHeight).toBe('130px');
+    screenIsWide(false);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
     expect(message.style.minHeight).toBe('');
     expect(message).not.toHaveAttribute('data-stretched');
   });
