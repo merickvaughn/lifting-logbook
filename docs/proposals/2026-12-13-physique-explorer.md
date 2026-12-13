@@ -52,10 +52,12 @@ method beside the US Navy and Relative Fat Mass methods of the
 male/female body-fat formula setting and needs the lifter's age, asked once when the method is
 first used.
 
-Skinfolds also correct limb sizes for fat: the triceps skinfold gives a corrected upper-arm muscle
-size, and the thigh skinfold a corrected mid-thigh muscle size, by the corrected-arm-muscle-area
-method of Heymsfield et al. (1982). Areas without a skinfold site are compared on raw size, and the
-page says so.
+Skinfolds also correct limb sizes for fat. The triceps skinfold gives a corrected upper-arm muscle
+size by the corrected-arm-muscle-area method of Heymsfield et al. (1982). The thigh skinfold gives a
+corrected mid-thigh muscle size by extending the same geometric correction (muscle circumference =
+circumference − π × skinfold) to the thigh; that paper covers the arm only, so the thigh form is an
+extension and the page labels it as one. Areas without a skinfold site are compared on raw size, and
+the page says so.
 
 ### 3. Four checks
 
@@ -79,14 +81,15 @@ Each finding maps to a focus area. Focus blocks gain three areas, so every measu
 
 | # | Measurement | Focus area |
 |---|---|---|
-| 1 | Shoulders, back width | Shoulders, Back |
-| 2 | Chest | Chest |
-| 3 | Upper arm, flexed upper arm | Biceps and Triceps, both offered |
-| 4 | Forearm | **Forearms** (new; muscle group Forearms) |
-| 5 | Mid-thigh, thigh | **Quads** and **Hamstrings** (new; muscle groups Quads and Hamstrings), both offered |
-| 6 | Calf | Calves |
-| 7 | Hips | Glutes |
-| 8 | Natural waist | None: a waist finding is shown for information and offers no focus block |
+| 1 | Shoulders | Shoulders |
+| 2 | Back width | Back |
+| 3 | Chest | Chest |
+| 4 | Upper arm, flexed upper arm | Biceps and Triceps, both offered |
+| 5 | Forearm | **Forearms** (new; muscle group Forearms) |
+| 6 | Mid-thigh, thigh | **Quads** and **Hamstrings** (new; muscle groups Quads and Hamstrings), both offered |
+| 7 | Calf | Calves |
+| 8 | Hips | Glutes |
+| 9 | Natural waist | None: a waist finding is shown for information and offers no focus block |
 
 The three new areas need catalog accessories, at least two each with the area's muscle group as a
 primary muscle, following the catalog-first rule in `CLAUDE.md`.
