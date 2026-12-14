@@ -1,21 +1,46 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { createMacrocycle, fetchTrainingMaxes } from '@/lib/client-api';
+import type { NextMacrocycleResponse } from '@lifting-logbook/types';
+import { fetchTrainingMaxes, getNextMacrocycle, startNextMacrocycle } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import EndMacrocycle from './EndMacrocycle';
 
 jest.mock('@/lib/client-api', () => ({
-  createMacrocycle: jest.fn(),
   fetchTrainingMaxes: jest.fn(),
+  getNextMacrocycle: jest.fn(),
+  startNextMacrocycle: jest.fn(),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+jest.mock('@/app/(authed)/settings/schedule/actions', () => ({
+  saveSchedule: jest.fn(),
+  redateMacrocycle: jest.fn(),
+}));
+jest.mock('@/components/ProgramDetails', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 
-const create = createMacrocycle as jest.Mock;
 const maxes = fetchTrainingMaxes as jest.Mock;
+const preview = getNextMacrocycle as jest.Mock;
+const start = startNextMacrocycle as jest.Mock;
 
 const max = (lift: string, weight: number) => ({ lift, weight, unit: 'lbs', dateUpdated: '2025-01-01' });
+const entry = (lift: string, name: string, stored: number | null, suggested: number) => ({
+  lift,
+  name,
+  stored,
+  suggested: { weight: suggested, source: { kind: 'recalculated', program: '5-3-1', macrocycleNum: 2 } },
+  unit: 'lbs',
+});
+
+const PREVIEW: NextMacrocycleResponse = {
+  program: '5-3-1',
+  ending: { program: '5-3-1', macrocycleNum: 2 },
+  alsoEnding: null,
+  maxes: [entry('squat', 'Squat', 300, 310), entry('bench-press', 'Bench Press', 200, 200)] as NextMacrocycleResponse['maxes'],
+};
 
 function renderControl() {
   return render(
@@ -26,46 +51,54 @@ function renderControl() {
       totalWorkouts={12}
       unit="lbs"
       customLifts={[]}
+      programs={[
+        { id: '5-3-1', name: '5/3/1' },
+        { id: 'rpt', name: 'Reverse Pyramid Training' },
+      ]}
+      schedule={null}
     >
       <p>the grid</p>
     </EndMacrocycle>,
   );
 }
 
-async function confirm(user: ReturnType<typeof userEvent.setup>) {
+async function openAndStart(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Start next macrocycle…' }));
+  await screen.findByText(/Squat: 310 lbs/);
   await user.click(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' }));
 }
 
 beforeEach(() => {
   jest.resetAllMocks();
-  create.mockResolvedValue({ macrocycleNum: 3 });
+  preview.mockResolvedValue(PREVIEW);
+  start.mockResolvedValue({ activeProgram: '5-3-1', dashboard: { macrocycleNum: 3 } });
 });
 
-describe('EndMacrocycle (#1862)', () => {
-  it('writes nothing until the lifter confirms, and says what confirming does', async () => {
+describe('EndMacrocycle (#1862, #2317)', () => {
+  it('writes nothing until the lifter starts, says what starting does, and Cancel returns focus', async () => {
     const user = userEvent.setup();
     renderControl();
 
     await user.click(screen.getByRole('button', { name: 'Start next macrocycle…' }));
 
-    expect(screen.getByText(/with 5 of 12 workouts logged/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Start date')).toHaveValue(localToday());
+    expect(screen.getByRole('heading', { name: 'Next macrocycle' })).toHaveFocus();
+    expect(await screen.findByText(/with 5 of 12 workouts logged/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(create).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Start next macrocycle…' })).toHaveFocus();
   });
 
   it('starts the next macrocycle and shows each training max before and after', async () => {
-    maxes
-      .mockResolvedValueOnce([max('squat', 300), max('bench-press', 200)])
-      .mockResolvedValueOnce([max('squat', 310), max('bench-press', 200)]);
+    maxes.mockResolvedValue([max('squat', 310), max('bench-press', 200)]);
     const user = userEvent.setup();
     renderControl();
 
-    await confirm(user);
+    await openAndStart(user);
 
-    expect(await screen.findByRole('heading', { name: 'Macrocycle 3 has started' })).toBeInTheDocument();
-    expect(create).toHaveBeenCalledWith('5-3-1', {
+    expect(await screen.findByRole('heading', { name: 'Macrocycle 3 has started' })).toHaveFocus();
+    expect(start).toHaveBeenCalledWith({
+      fromProgram: '5-3-1',
+      program: '5-3-1',
       macrocycleDate: localToday(),
       expectedMacrocycleNum: 2,
     });
@@ -76,13 +109,41 @@ describe('EndMacrocycle (#1862)', () => {
     expect(screen.queryByText('the grid')).not.toBeInTheDocument();
   });
 
-  it('says so when another tab already started the next one', async () => {
-    maxes.mockResolvedValue([]);
-    create.mockRejectedValue(new ApiClientError('stale', 409, 'macrocycle-not-current'));
+  it('names the new active program after a switch', async () => {
+    preview.mockImplementation((program: string) =>
+      Promise.resolve(
+        program === 'rpt'
+          ? { ...PREVIEW, program: 'rpt', maxes: [entry('bench-press', 'Bench Press', 180, 200)] }
+          : PREVIEW,
+      ),
+    );
+    start.mockResolvedValue({ activeProgram: 'rpt', dashboard: { macrocycleNum: 1 } });
+    maxes.mockResolvedValue([max('bench-press', 200)]);
     const user = userEvent.setup();
     renderControl();
 
-    await confirm(user);
+    await user.click(screen.getByRole('button', { name: 'Start next macrocycle…' }));
+    await user.click(await screen.findByRole('button', { name: 'Change program' }));
+    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    await user.click(await screen.findByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' }));
+    await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Reverse Pyramid Training Macrocycle 1 has started' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Reverse Pyramid Training is now your active program.')).toBeInTheDocument();
+    expect(maxes).toHaveBeenCalledWith('rpt');
+    const bench = screen.getByRole('row', { name: /bench press/i });
+    expect(within(bench).getAllByRole('cell').map((c) => c.textContent)).toEqual(['180 lbs', '200 lbs']);
+  });
+
+  it('says so when another tab already started the next one', async () => {
+    start.mockRejectedValue(new ApiClientError('stale', 409, 'macrocycle-not-current'));
+    const user = userEvent.setup();
+    renderControl();
+
+    await openAndStart(user);
 
     const heading = await screen.findByRole('heading', { name: 'Macrocycle 2 has already ended' });
     expect(heading).toHaveFocus();
@@ -90,40 +151,45 @@ describe('EndMacrocycle (#1862)', () => {
   });
 
   it('still starts, showing only the new maxes, when the earlier ones cannot be read', async () => {
-    maxes.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce([max('squat', 310)]);
+    preview.mockRejectedValue(new Error('boom'));
+    maxes.mockResolvedValue([max('squat', 310)]);
     const user = userEvent.setup();
     renderControl();
 
-    await confirm(user);
+    await user.click(screen.getByRole('button', { name: 'Start next macrocycle…' }));
+    await screen.findByText(/couldn’t be loaded/);
+    await user.click(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' }));
 
     expect(await screen.findByRole('heading', { name: 'Macrocycle 3 has started' })).toHaveFocus();
     expect(screen.getByText(/earlier training maxes couldn’t be loaded/)).toBeInTheDocument();
     const squat = screen.getByRole('row', { name: /squat/i });
     expect(within(squat).getAllByRole('cell').map((c) => c.textContent)).toEqual(['—', '310 lbs']);
-    expect(logClientError).toHaveBeenCalledWith('fetchTrainingMaxes', expect.any(Error), { program: '5-3-1' });
   });
 
   it('reports a failed start and leaves the dashboard in place', async () => {
-    maxes.mockResolvedValue([]);
-    create.mockRejectedValue(new Error('boom'));
+    start.mockRejectedValue(new Error('boom'));
     const user = userEvent.setup();
     renderControl();
 
-    await confirm(user);
+    await openAndStart(user);
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByText('the grid')).toBeInTheDocument();
-    expect(logClientError).toHaveBeenCalledWith('createMacrocycle', expect.any(Error), { program: '5-3-1' });
+    expect(logClientError).toHaveBeenCalledWith('startNextMacrocycle', expect.any(Error), {
+      program: '5-3-1',
+      fromProgram: '5-3-1',
+    });
   });
 
   it('still says it started when the new maxes cannot be read back', async () => {
-    maxes.mockResolvedValueOnce([max('squat', 300)]).mockRejectedValueOnce(new Error('boom'));
+    maxes.mockRejectedValue(new Error('boom'));
     const user = userEvent.setup();
     renderControl();
 
-    await confirm(user);
+    await openAndStart(user);
 
     expect(await screen.findByRole('heading', { name: 'Macrocycle 3 has started' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('couldn’t be loaded');
+    expect(logClientError).toHaveBeenCalledWith('fetchTrainingMaxes', expect.any(Error), { program: '5-3-1' });
   });
 });

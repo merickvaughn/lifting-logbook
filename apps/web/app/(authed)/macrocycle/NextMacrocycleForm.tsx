@@ -1,0 +1,564 @@
+'use client';
+
+import { useEffect, useId, useRef, useState } from 'react';
+import Link from 'next/link';
+import { ApiClientError } from '@lifting-logbook/api-client';
+import { formatWeight } from '@lifting-logbook/core';
+import type {
+  NextMacrocycleMax,
+  NextMacrocycleResponse,
+  StartNextMacrocycleRequest,
+  StartNextMacrocycleResponse,
+  UserWorkoutSchedule,
+  WeightUnit,
+} from '@lifting-logbook/types';
+import { PROGRAMS } from '@lifting-logbook/view-models';
+import buttons from '@/components/button.module.css';
+import ProgramDetails from '@/components/ProgramDetails';
+import ScheduleForm from '@/app/(authed)/settings/schedule/ScheduleForm';
+import { getNextMacrocycle, startNextMacrocycle } from '@/lib/client-api';
+import { localToday } from '@/lib/calendarDay';
+import { logClientError } from '@/lib/log-client-error';
+import { writeFailureMessage } from '@/lib/macrocycleUrl';
+import { formatSchedule } from '@/lib/formatSchedule';
+import type { ProgramChoice } from '@/lib/programChoices';
+import styles from './NextMacrocycleForm.module.css';
+
+type Step = 'review' | 'program' | 'maxes' | 'dates' | 'confirm';
+/** The rows of Review that open a step. */
+type Row = 'program' | 'maxes' | 'dates';
+
+interface Props {
+  /** The active program: its current macrocycle, if any, is the one that ends. */
+  fromProgram: string;
+  /** The macrocycle the page shows as current, which Start ends; null when none is current. */
+  endingMacrocycleNum: number | null;
+  /** The ending macrocycle's logged and planned workouts, said in the warning. */
+  progress?: { completed: number; total: number };
+  /** The programs to choose from, the active one among them. */
+  programs: ProgramChoice[];
+  schedule: UserWorkoutSchedule | null;
+  /** How the lifter reads weights; maxes are stored and edited in lbs. */
+  unit: WeightUnit;
+  /** The form's heading: the page's own on the start page, a section's on the dashboard. */
+  heading: { text: string; level: 'h1' | 'h2' };
+  onStarted: (result: StartNextMacrocycleResponse, preview: NextMacrocycleResponse | null) => void;
+  /** Another tab or device already moved on, so nothing was written. */
+  onNotCurrent: () => void;
+  /** Shown as Cancel on Review when given, as the dashboard card does. */
+  onCancel?: () => void;
+  /** Move focus to Review's heading on mount, for a form that replaces the button that opened it. */
+  focusOnOpen?: boolean;
+  /** A sentence about where the lifter stands, shown under the heading. */
+  intro?: string;
+}
+
+/**
+ * The form both ways to the next macrocycle share (#2317): the dashboard's Next macrocycle card and
+ * the start page. It opens on a Review of everything the next macrocycle starts with, so Start is
+ * one click, and each Change opens a step and returns (#2315).
+ */
+export default function NextMacrocycleForm({
+  fromProgram,
+  endingMacrocycleNum,
+  progress,
+  programs,
+  schedule: initialSchedule,
+  unit,
+  heading,
+  onStarted,
+  onNotCurrent,
+  onCancel,
+  focusOnOpen = false,
+  intro,
+}: Props) {
+  const [step, setStep] = useState<Step>('review');
+  const [program, setProgram] = useState(fromProgram);
+  // The lifter's calendar day comes from the browser's clock, which the server can't see.
+  const [startDate, setStartDate] = useState('');
+  const [schedule, setSchedule] = useState(initialSchedule);
+  const [preview, setPreview] = useState<NextMacrocycleResponse | null>(null);
+  const [previewError, setPreviewError] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  // Typed weights, by the lift as the program stores it; a lift with none keeps its suggestion.
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
+  const changeButtons = useRef<Partial<Record<Row, HTMLButtonElement | null>>>({});
+  // Where focus goes back to on Review: the Change button that opened a step, or Start after the
+  // switch confirmation.
+  const returnTo = useRef<Row | 'start' | null>(null);
+  const opened = useRef(false);
+  const ids = useId();
+
+  useEffect(() => {
+    setStartDate((current) => current || localToday());
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPreview(null);
+    setPreviewError(false);
+    getNextMacrocycle(program, fromProgram)
+      .then((next) => {
+        if (!cancelled) setPreview(next);
+      })
+      .catch((err: unknown) => {
+        // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.test.tsx
+        logClientError('getNextMacrocycle', err, { program });
+        if (!cancelled) setPreviewError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [program, fromProgram, previewAttempt]);
+
+  // A step's heading takes focus when it opens; back on Review, the button that opened it. Opened
+  // from the dashboard's button, which it replaces, Review's heading takes focus.
+  useEffect(() => {
+    if (step === 'review') {
+      if (returnTo.current === 'start') startButton.current?.focus();
+      else if (returnTo.current) changeButtons.current[returnTo.current]?.focus();
+      else if (!opened.current && focusOnOpen) reviewHeading.current?.focus();
+      returnTo.current = null;
+    } else {
+      stepHeading.current?.focus();
+    }
+    opened.current = true;
+  }, [step, focusOnOpen]);
+
+  const nameOf = (id: string) => programs.find((p) => p.id === id)?.name ?? id;
+  const programName = nameOf(program);
+  const switching = program !== fromProgram;
+  const ending = preview?.ending ?? null;
+  const alsoEnding = preview?.alsoEnding ?? null;
+  const Heading = heading.level;
+  const SubHeading = heading.level === 'h1' ? 'h2' : 'h3';
+  // The Program step's preview sits under the step's heading, and the program's details under it.
+  const AboutHeading = heading.level === 'h1' ? 'h3' : 'h4';
+
+  function open(row: Row) {
+    returnTo.current = row;
+    setError(null);
+    setStep(row);
+  }
+
+  function backToReview() {
+    setStep('review');
+  }
+
+  /** The max the lifter will start from, in lbs: what they typed, else the suggestion. */
+  function chosen(max: NextMacrocycleMax): number | null {
+    const typed = edits[max.lift];
+    if (typed !== undefined && typed.trim() !== '') {
+      const n = Number(typed);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    }
+    return max.suggested?.weight ?? null;
+  }
+
+  const invalidLifts = (preview?.maxes ?? []).filter((m) => {
+    const typed = edits[m.lift];
+    return typed !== undefined && typed.trim() !== '' && chosen(m) === null;
+  });
+
+  /**
+   * What Start sends as `trainingMaxes`. On the same program the start itself stores each
+   * suggestion (the recalculation), so only typed changes go. On another program the start
+   * doesn't know the suggestions from other programs, so every chosen max goes.
+   */
+  function maxesToSend(): StartNextMacrocycleRequest['trainingMaxes'] {
+    if (!preview) return undefined;
+    const send = preview.maxes.flatMap((m) => {
+      const weight = chosen(m);
+      if (weight === null) return [];
+      if (!switching && weight === m.suggested?.weight) return [];
+      return [{ lift: m.lift, weight, unit: 'lbs' as const }];
+    });
+    return send.length > 0 ? send : undefined;
+  }
+
+  async function start() {
+    if (!startDate || invalidLifts.length > 0) return;
+    setStarting(true);
+    setError(null);
+    try {
+      const trainingMaxes = maxesToSend();
+      const result = await startNextMacrocycle({
+        fromProgram,
+        program,
+        macrocycleDate: startDate,
+        ...(endingMacrocycleNum !== null && { expectedMacrocycleNum: endingMacrocycleNum }),
+        // The preview said which of the chosen program's own macrocycles this ends, if any.
+        ...(switching && alsoEnding && { expectedTargetMacrocycleNum: alsoEnding.macrocycleNum }),
+        ...(trainingMaxes && { trainingMaxes }),
+      });
+      onStarted(result, preview);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'macrocycle-not-current') {
+        onNotCurrent();
+        return;
+      }
+      logClientError('startNextMacrocycle', err, { program, fromProgram });
+      setError(writeFailureMessage(err, 'Failed to start the next macrocycle. Please try again.'));
+      setStarting(false);
+      if (step === 'confirm') setStep('review');
+    }
+  }
+
+  function handleStart() {
+    if (switching) {
+      returnTo.current = 'start';
+      setStep('confirm');
+      return;
+    }
+    void start();
+  }
+
+  const show = (lbs: number) => formatWeight(lbs, 'lbs', unit);
+
+  function sourceText(max: NextMacrocycleMax): string {
+    const source = max.suggested?.source;
+    if (!source) return 'No training max yet: enter one';
+    if (source.kind === 'recalculated') {
+      const which = `Macrocycle ${source.macrocycleNum}`;
+      return source.program === program
+        ? `Recalculated from your sets in ${which}`
+        : `Recalculated from your sets in ${nameOf(source.program)} ${which}`;
+    }
+    const when = formatDate(source.date);
+    return source.program === program ? `Your max here, set ${when}` : `From ${nameOf(source.program)}, set ${when}`;
+  }
+
+  const endingText =
+    ending && endingMacrocycleNum !== null
+      ? `This ends Macrocycle ${ending.macrocycleNum}${
+          progress ? `, with ${progress.completed} of ${progress.total} workouts logged,` : ''
+        } and recalculates your training maxes from the sets you logged in it. A max that would go down stays as it is. You can’t undo this in the app.`
+      : null;
+
+  const startLabel = starting
+    ? 'Starting…'
+    : endingMacrocycleNum !== null && !switching
+      ? `End Macrocycle ${endingMacrocycleNum} and start the next`
+      : `Start ${programName} macrocycle`;
+
+  // ---- Steps -------------------------------------------------------------------------------
+
+  if (step === 'program') {
+    const catalog = PROGRAMS.find((p) => p.id === program);
+    return (
+      <section className={styles.card} aria-labelledby={`${ids}-step`}>
+        <SubHeading id={`${ids}-step`} className={styles.heading} ref={stepHeading} tabIndex={-1}>
+          Program
+        </SubHeading>
+        <fieldset className={styles.fieldset}>
+          <legend className={styles.legend}>Choose the program for the next macrocycle</legend>
+          {programs.map((p) => (
+            <label key={p.id} className={styles.choice}>
+              <input
+                type="radio"
+                name={`${ids}-program`}
+                value={p.id}
+                checked={p.id === program}
+                onChange={() => setProgram(p.id)}
+              />
+              <span>
+                {p.name}
+                {p.id === fromProgram && <span className={styles.muted}> (your active program)</span>}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <div className={styles.preview} aria-live="polite">
+          <AboutHeading className={styles.subheading}>About {programName}</AboutHeading>
+          {catalog ? (
+            <ProgramDetails program={catalog} headingLevel={heading.level === 'h1' ? 'h4' : 'h5'} />
+          ) : (
+            <p className={styles.text}>
+              {preview
+                ? `Lifts: ${preview.maxes.map((m) => m.name).join(', ') || 'none planned yet'}.`
+                : 'Loading its lifts…'}{' '}
+              <Link href="/programs">See it on Programs</Link>
+            </p>
+          )}
+        </div>
+        <button type="button" className={buttons.primary} onClick={backToReview}>
+          Back to review
+        </button>
+      </section>
+    );
+  }
+
+  if (step === 'maxes') {
+    return (
+      <section className={styles.card} aria-labelledby={`${ids}-step`}>
+        <SubHeading id={`${ids}-step`} className={styles.heading} ref={stepHeading} tabIndex={-1}>
+          Training maxes for {programName}
+        </SubHeading>
+        <p className={styles.text}>
+          Each lift starts from its newest training max in any program. Change any of them; weights
+          are in lbs.
+        </p>
+        {previewError && <PreviewError onRetry={() => setPreviewAttempt((n) => n + 1)} />}
+        {!preview && !previewError && <p className={styles.text}>Loading training maxes…</p>}
+        {preview && (
+          <table className={styles.table}>
+            <caption className={styles.srOnly}>Training maxes for {programName}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Lift</th>
+                <th scope="col">Training max (lbs)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {preview.maxes.map((m) => {
+                const inputId = `${ids}-max-${m.lift}`;
+                const hintId = `${inputId}-hint`;
+                const typed = edits[m.lift];
+                const invalid = invalidLifts.includes(m);
+                const value = chosen(m);
+                return (
+                  <tr key={m.lift}>
+                    <th scope="row">
+                      <label htmlFor={inputId}>{m.name}</label>
+                    </th>
+                    <td>
+                      <input
+                        id={inputId}
+                        className={styles.input}
+                        inputMode="decimal"
+                        value={typed ?? (m.suggested ? String(m.suggested.weight) : '')}
+                        aria-describedby={hintId}
+                        aria-invalid={invalid || undefined}
+                        onChange={(e) => setEdits((prev) => ({ ...prev, [m.lift]: e.target.value }))}
+                      />
+                      <span id={hintId} className={styles.hint}>
+                        {invalid ? 'Enter a positive number' : sourceText(m)}
+                        {!invalid && value !== null && unit !== 'lbs' && ` · ≈ ${show(value)}`}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        <button type="button" className={buttons.primary} onClick={backToReview}>
+          Back to review
+        </button>
+      </section>
+    );
+  }
+
+  if (step === 'dates') {
+    return (
+      <section className={styles.card} aria-labelledby={`${ids}-step`}>
+        <SubHeading id={`${ids}-step`} className={styles.heading} ref={stepHeading} tabIndex={-1}>
+          Start date and training days
+        </SubHeading>
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor={`${ids}-date`}>
+            Start date
+          </label>
+          <input
+            id={`${ids}-date`}
+            type="date"
+            className={styles.input}
+            value={startDate}
+            aria-describedby={`${ids}-date-hint`}
+            onChange={(e) => setStartDate(e.target.value)}
+          />
+          <span id={`${ids}-date-hint`} className={styles.hint}>
+            Today unless you change it. It can be in the past or the future; the macrocycle’s
+            workouts are dated from it.
+          </span>
+        </div>
+        <p className={styles.text}>
+          Your training days apply to every program, as on Settings → Schedule. Save them here and
+          the next macrocycle’s workouts are dated by them.
+        </p>
+        <ScheduleForm
+          initialSchedule={schedule}
+          activeProgram={null}
+          headingLevel={heading.level === 'h1' ? 'h3' : 'h4'}
+          onSaved={setSchedule}
+        />
+        <button type="button" className={buttons.primary} onClick={backToReview}>
+          Back to review
+        </button>
+      </section>
+    );
+  }
+
+  if (step === 'confirm') {
+    return (
+      <section className={styles.card} aria-labelledby={`${ids}-step`}>
+        <SubHeading id={`${ids}-step`} className={styles.heading} ref={stepHeading} tabIndex={-1}>
+          Switch to {programName}?
+        </SubHeading>
+        <p className={styles.text}>
+          {programName} becomes your active program, and its macrocycle starts on {formatDate(startDate)}{' '}
+          from the training maxes you reviewed.
+        </p>
+        {ending ? (
+          <p className={styles.text}>
+            This ends Macrocycle {ending.macrocycleNum} of {nameOf(fromProgram)}
+            {progress ? `, with ${progress.completed} of ${progress.total} workouts logged,` : ''} and
+            recalculates its training maxes. {nameOf(fromProgram)} then has no macrocycle in progress,
+            and you can start one there later. You can’t undo this in the app.
+          </p>
+        ) : (
+          <p className={styles.text}>{nameOf(fromProgram)} has no macrocycle in progress, so nothing ends.</p>
+        )}
+        {alsoEnding && (
+          <p className={styles.text}>
+            {programName} still has Macrocycle {alsoEnding.macrocycleNum} in progress from when you last trained
+            it. That ends too, and the new one follows it.
+          </p>
+        )}
+        <div className={styles.actions}>
+          <button type="button" className={buttons.primary} onClick={() => void start()} disabled={starting}>
+            {starting ? 'Starting…' : `Switch and start ${programName}`}
+          </button>
+          <button type="button" className={buttons.button} onClick={backToReview} disabled={starting}>
+            Back to review
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  // ---- Review ------------------------------------------------------------------------------
+
+  const changeButton = (row: Row, what: string) => (
+    <button
+      type="button"
+      className={`${buttons.button} ${styles.change}`}
+      ref={(el) => {
+        changeButtons.current[row] = el;
+      }}
+      onClick={() => open(row)}
+      aria-label={`Change ${what}`}
+    >
+      Change
+    </button>
+  );
+
+  return (
+    <section className={styles.card} aria-labelledby={`${ids}-heading`}>
+      <Heading id={`${ids}-heading`} className={styles.heading} ref={reviewHeading} tabIndex={-1}>
+        {heading.text}
+      </Heading>
+      <p className={styles.text}>
+        A <Link href="/glossary#macrocycle">macrocycle</Link> is one run through a program. Check
+        what the next one starts with, change anything, then start it.
+      </p>
+      {intro && <p className={styles.text}>{intro}</p>}
+      <dl className={styles.rows}>
+        <div className={styles.row}>
+          <div>
+            <dt className={styles.rowLabel}>Program</dt>
+            <dd className={styles.rowValue}>
+              {programName}
+              {switching && <span className={styles.muted}> (instead of {nameOf(fromProgram)})</span>}
+            </dd>
+          </div>
+          {changeButton('program', 'program')}
+        </div>
+        <div className={styles.row}>
+          <div>
+            <dt className={styles.rowLabel}>Training maxes</dt>
+            <dd className={styles.rowValue}>
+              {previewError ? (
+                <PreviewError onRetry={() => setPreviewAttempt((n) => n + 1)} />
+              ) : !preview ? (
+                'Loading…'
+              ) : preview.maxes.length === 0 ? (
+                'This program plans no lifts yet.'
+              ) : (
+                <ul className={styles.maxList}>
+                  {preview.maxes.map((m) => {
+                    const value = chosen(m);
+                    const changed = value !== null && m.stored !== null && value !== m.stored;
+                    return (
+                      <li key={m.lift}>
+                        {m.name}: {value === null ? 'no max yet' : show(value)}
+                        {changed && m.stored !== null && (
+                          <span className={styles.muted}> (now {show(m.stored)})</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </dd>
+          </div>
+          {changeButton('maxes', 'training maxes')}
+        </div>
+        <div className={styles.row}>
+          <div>
+            <dt className={styles.rowLabel}>Start date and training days</dt>
+            <dd className={styles.rowValue}>
+              {startDate ? formatDate(startDate) : '…'} · {schedule ? formatSchedule(schedule) : 'No set training days'}
+            </dd>
+          </div>
+          {changeButton('dates', 'start date and training days')}
+        </div>
+      </dl>
+      {endingText && !switching && <p className={styles.text}>{endingText}</p>}
+      {invalidLifts.length > 0 && (
+        <p className={styles.error} role="alert">
+          Fix the training max for {invalidLifts.map((m) => m.name).join(', ')} before you start.
+        </p>
+      )}
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+      <div className={styles.actions}>
+        <button
+          type="button"
+          ref={startButton}
+          className={buttons.primary}
+          onClick={handleStart}
+          // Another program starts from the maxes the lifter reviewed, so they must have loaded.
+          disabled={starting || !startDate || invalidLifts.length > 0 || (switching && !preview && !previewError)}
+        >
+          {startLabel}
+        </button>
+        {onCancel && (
+          <button type="button" className={buttons.button} onClick={onCancel} disabled={starting}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function PreviewError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <span className={styles.errorInline} role="alert">
+      Your training maxes couldn’t be loaded. Starting still uses them.{' '}
+      <button type="button" className={styles.linkButton} onClick={onRetry}>
+        Try again
+      </button>
+    </span>
+  );
+}
+
+/** A YYYY-MM-DD day as "Mon, Dec 14", read in UTC so it never shifts a day. */
+function formatDate(isoDate: string): string {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}

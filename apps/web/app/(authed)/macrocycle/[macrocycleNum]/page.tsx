@@ -16,7 +16,8 @@ import {
   fetchProgramSpec,
   fetchTrainingMaxes,
 } from '@/lib/api';
-import { getActiveProgram } from '@/lib/active-program';
+import { getActiveProgram, getUserSettings } from '@/lib/active-program';
+import { loadProgramChoices } from '@/lib/programChoices';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
@@ -51,13 +52,25 @@ export default async function MacrocycleDashboardPage({
   const requestedMacrocycleNum = Number(macrocycleNumParam);
   const program = await getActiveProgram();
 
-  const [dashboard, specs, maxes, unit, today, volumeInputs] = await Promise.all([
+  const [dashboard, specs, maxes, unit, today, volumeInputs, programs, schedule] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchTrainingMaxes(program),
     getPreferredUnit(),
     getUserToday(),
     loadVolumeResolvers('MacrocycleDashboardPage'),
+    loadProgramChoices(program, 'MacrocycleDashboardPage'),
+    // The next-macrocycle form shows the schedule (#2317). The dashboard still renders when the
+    // settings can't be read; the form then shows no training days, and the macrocycle it starts
+    // is still dated by the schedule the API has stored.
+    getUserSettings().then(
+      (s) => s.workoutSchedule,
+      (err: unknown) => {
+        // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/page.test.tsx
+        console.error('[MacrocycleDashboardPage] settings fetch failed, showing no schedule', err);
+        return null;
+      },
+    ),
   ]);
 
   if (!dashboard || dashboard.macrocycleNum !== requestedMacrocycleNum) {
@@ -189,6 +202,8 @@ export default async function MacrocycleDashboardPage({
       totalWorkouts={progress.totalWorkouts}
       unit={unit}
       customLifts={volumeInputs.customLifts}
+      programs={programs}
+      schedule={schedule}
     >
       <MacrocycleDashboardGrid
         macrocycleNum={dashboard.macrocycleNum}

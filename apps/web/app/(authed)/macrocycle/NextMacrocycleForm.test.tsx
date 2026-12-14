@@ -1,0 +1,313 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ApiClientError } from '@lifting-logbook/api-client';
+import type { NextMacrocycleResponse } from '@lifting-logbook/types';
+import { getNextMacrocycle, startNextMacrocycle } from '@/lib/client-api';
+import { localToday } from '@/lib/calendarDay';
+import { logClientError } from '@/lib/log-client-error';
+import NextMacrocycleForm from './NextMacrocycleForm';
+
+jest.mock('@/lib/client-api', () => ({
+  getNextMacrocycle: jest.fn(),
+  startNextMacrocycle: jest.fn(),
+}));
+jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+jest.mock('@/app/(authed)/settings/schedule/actions', () => ({
+  saveSchedule: jest.fn(),
+  redateMacrocycle: jest.fn(),
+}));
+jest.mock('@/components/ProgramDetails', () => ({
+  __esModule: true,
+  default: ({ program }: { program: { name: string } }) => <p>Details of {program.name}</p>,
+}));
+
+const preview = getNextMacrocycle as jest.Mock;
+const start = startNextMacrocycle as jest.Mock;
+
+const SAME: NextMacrocycleResponse = {
+  program: '5-3-1',
+  ending: { program: '5-3-1', macrocycleNum: 2 },
+  alsoEnding: null,
+  maxes: [
+    {
+      lift: 'squat',
+      name: 'Squat',
+      stored: 300,
+      suggested: { weight: 315, source: { kind: 'recalculated', program: '5-3-1', macrocycleNum: 2 } },
+      unit: 'lbs',
+    },
+    {
+      lift: 'bench-press',
+      name: 'Bench Press',
+      stored: 200,
+      // The end leaves Bench Press, so it is suggested as stored.
+      suggested: { weight: 200, source: { kind: 'stored', program: '5-3-1', date: '2026-09-01' } },
+      unit: 'lbs',
+    },
+  ],
+};
+
+const RPT: NextMacrocycleResponse = {
+  program: 'rpt',
+  ending: { program: '5-3-1', macrocycleNum: 2 },
+  alsoEnding: null,
+  maxes: [
+    {
+      lift: 'bench-press',
+      name: 'Bench Press',
+      stored: 180,
+      suggested: { weight: 200, source: { kind: 'recalculated', program: '5-3-1', macrocycleNum: 2 } },
+      unit: 'lbs',
+    },
+    {
+      lift: 'barbell-row',
+      name: 'Barbell Row',
+      stored: 150,
+      suggested: { weight: 150, source: { kind: 'stored', program: 'rpt', date: '2026-08-01' } },
+      unit: 'lbs',
+    },
+    { lift: 'chin-up', name: 'Chin-up', stored: null, suggested: null, unit: 'lbs' },
+  ],
+};
+
+const STARTED = { activeProgram: '5-3-1', dashboard: { macrocycleNum: 3 } };
+
+function renderForm(overrides: Partial<React.ComponentProps<typeof NextMacrocycleForm>> = {}) {
+  const props: React.ComponentProps<typeof NextMacrocycleForm> = {
+    fromProgram: '5-3-1',
+    endingMacrocycleNum: 2,
+    progress: { completed: 5, total: 12 },
+    programs: [
+      { id: '5-3-1', name: '5/3/1' },
+      { id: 'rpt', name: 'Reverse Pyramid Training' },
+    ],
+    schedule: { type: 'fixed', days: [0, 2, 4] },
+    unit: 'lbs',
+    heading: { text: 'Next macrocycle', level: 'h2' },
+    onStarted: jest.fn(),
+    onNotCurrent: jest.fn(),
+    ...overrides,
+  };
+  render(<NextMacrocycleForm {...props} />);
+  return props;
+}
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  preview.mockImplementation((program: string) => Promise.resolve(program === 'rpt' ? RPT : SAME));
+  start.mockResolvedValue(STARTED);
+});
+
+describe('NextMacrocycleForm (#2317)', () => {
+  it('opens on a review of the program, the maxes and the dates, and starts in one click', async () => {
+    const user = userEvent.setup();
+    const props = renderForm();
+
+    const review = screen.getByRole('region', { name: 'Next macrocycle' });
+    expect(await within(review).findByText(/Squat: 315 lbs/)).toBeInTheDocument();
+    expect(within(review).getByText(/\(now 300 lbs\)/)).toBeInTheDocument();
+    expect(within(review).getByText(/Mon \/ Wed \/ Fri/)).toBeInTheDocument();
+    expect(within(review).getByText(/with 5 of 12 workouts logged/)).toBeInTheDocument();
+    expect(preview).toHaveBeenCalledWith('5-3-1', '5-3-1');
+
+    await user.click(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' }));
+
+    // The start itself stores the recalculated maxes, so nothing unchanged is sent.
+    expect(start).toHaveBeenCalledWith({
+      fromProgram: '5-3-1',
+      program: '5-3-1',
+      macrocycleDate: localToday(),
+      expectedMacrocycleNum: 2,
+    });
+    await waitFor(() => expect(props.onStarted).toHaveBeenCalledWith(STARTED, SAME));
+  });
+
+  it('sends only the maxes the lifter changed', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+
+    await user.click(screen.getByRole('button', { name: 'Change training maxes' }));
+    const squat = screen.getByLabelText('Squat');
+    await user.clear(squat);
+    await user.type(squat, '320');
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+
+    expect(screen.getByText(/Squat: 320 lbs/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' }));
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ trainingMaxes: [{ lift: 'squat', weight: 320, unit: 'lbs' }] }),
+    );
+  });
+
+  it('says where each suggested max comes from', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    await user.click(screen.getByRole('button', { name: 'Change training maxes' }));
+
+    expect(await screen.findByLabelText('Bench Press')).toHaveAccessibleDescription(
+      'Recalculated from your sets in 5/3/1 Macrocycle 2',
+    );
+    expect(screen.getByLabelText('Barbell Row')).toHaveAccessibleDescription(/^Your max here, set /);
+    expect(screen.getByLabelText('Chin-up')).toHaveAccessibleDescription('No training max yet: enter one');
+  });
+
+  it('refuses to start while a max is not a positive number', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+
+    await user.click(screen.getByRole('button', { name: 'Change training maxes' }));
+    const squat = screen.getByLabelText('Squat');
+    await user.clear(squat);
+    await user.type(squat, 'abc');
+    expect(squat).toHaveAccessibleDescription('Enter a positive number');
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Fix the training max for Squat before you start.');
+    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).toBeDisabled();
+  });
+
+  it('previews another program, confirms the switch, and sends every max it starts from', async () => {
+    const user = userEvent.setup();
+    const props = renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
+    // The step previews the catalog entry, whose name is longer than the choice's.
+    expect(screen.getByText(/^Details of Reverse Pyramid Training/)).toBeInTheDocument();
+    expect(preview).toHaveBeenLastCalledWith('rpt', '5-3-1');
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+
+    expect(await screen.findByText(/Barbell Row: 150 lbs/)).toBeInTheDocument();
+    expect(screen.getByText(/instead of 5\/3\/1/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' }));
+    expect(start).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'Switch to Reverse Pyramid Training?' })).toHaveFocus();
+    expect(screen.getByText(/This ends Macrocycle 2 of 5\/3\/1/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training' }));
+    expect(start).toHaveBeenCalledWith({
+      fromProgram: '5-3-1',
+      program: 'rpt',
+      macrocycleDate: localToday(),
+      expectedMacrocycleNum: 2,
+      trainingMaxes: [
+        { lift: 'bench-press', weight: 200, unit: 'lbs' },
+        { lift: 'barbell-row', weight: 150, unit: 'lbs' },
+      ],
+    });
+    await waitFor(() => expect(props.onStarted).toHaveBeenCalled());
+  });
+
+  it("says when the chosen program's own macrocycle ends too, and names it in the request", async () => {
+    preview.mockImplementation(async (program: string) =>
+      program === 'rpt' ? { ...RPT, alsoEnding: { program: 'rpt', macrocycleNum: 4 } } : SAME,
+    );
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    await screen.findByText(/Barbell Row: 150 lbs/);
+    await user.click(screen.getByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' }));
+
+    expect(screen.getByText(/still has Macrocycle 4 in progress/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training' }));
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ program: 'rpt', expectedMacrocycleNum: 2, expectedTargetMacrocycleNum: 4 }),
+    );
+  });
+
+  it('starts on the date the lifter picks', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+
+    await user.click(screen.getByRole('button', { name: 'Change start date and training days' }));
+    const date = screen.getByLabelText('Start date');
+    await user.clear(date);
+    await user.type(date, '2026-12-21');
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+
+    expect(screen.getByRole('button', { name: 'Change start date and training days' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' }));
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ macrocycleDate: '2026-12-21' }));
+  });
+
+  it('moves focus to a step when it opens and back to its Change button after', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+
+    await user.click(screen.getByRole('button', { name: 'Change training maxes' }));
+    expect(screen.getByRole('heading', { name: 'Training maxes for 5/3/1' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    expect(screen.getByRole('button', { name: 'Change training maxes' })).toHaveFocus();
+  });
+
+  it('hands a stale page to onNotCurrent without logging an error', async () => {
+    start.mockRejectedValue(new ApiClientError('not current', 409, 'macrocycle-not-current'));
+    const user = userEvent.setup();
+    const props = renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+
+    await user.click(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' }));
+
+    await waitFor(() => expect(props.onNotCurrent).toHaveBeenCalled());
+    expect(logClientError).not.toHaveBeenCalled();
+    expect(props.onStarted).not.toHaveBeenCalled();
+  });
+
+  it('logs a failed start and says so', async () => {
+    start.mockRejectedValue(new Error('boom'));
+    const user = userEvent.setup();
+    const props = renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+
+    await user.click(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/start the next macrocycle|boom/);
+    expect(logClientError).toHaveBeenCalledWith('startNextMacrocycle', expect.any(Error), {
+      program: '5-3-1',
+      fromProgram: '5-3-1',
+    });
+    expect(props.onStarted).not.toHaveBeenCalled();
+  });
+
+  it('says when the maxes cannot be loaded, retries, and still lets the lifter start', async () => {
+    preview.mockRejectedValueOnce(new Error('down'));
+    const user = userEvent.setup();
+    renderForm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your training maxes couldn’t be loaded');
+    expect(logClientError).toHaveBeenCalledWith('getNextMacrocycle', expect.any(Error), { program: '5-3-1' });
+    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    // The retry's data, which the failed attempt's fallback could not have shown.
+    expect(await screen.findByText(/Squat: 315 lbs/)).toBeInTheDocument();
+  });
+
+  it('on the start page, with nothing ending, starts the active program', async () => {
+    preview.mockResolvedValue({ ...SAME, ending: null });
+    const user = userEvent.setup();
+    renderForm({ endingMacrocycleNum: null, progress: undefined, heading: { text: 'Start your next macrocycle', level: 'h1' } });
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Start your next macrocycle' })).toBeInTheDocument();
+    await screen.findByText(/Squat: 315 lbs/);
+    expect(screen.queryByText(/This ends Macrocycle/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Start 5/3/1 macrocycle' }));
+    expect(start).toHaveBeenCalledWith({ fromProgram: '5-3-1', program: '5-3-1', macrocycleDate: localToday() });
+  });
+});
