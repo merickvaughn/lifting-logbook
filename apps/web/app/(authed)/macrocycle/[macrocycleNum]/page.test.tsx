@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { WeekRow } from '@lifting-logbook/view-models';
 import { buildMuscleTargetResolver, weeklySetsByMuscleGroup } from '@lifting-logbook/core';
 
@@ -10,10 +10,22 @@ jest.mock('@/lib/api', () => ({
   fetchBarbellComplexes: jest.fn(),
   fetchAllLiftMetadata: jest.fn().mockResolvedValue([]),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
+  fetchCustomPrograms: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('@/lib/active-program', () => ({
   getActiveProgram: jest.fn().mockResolvedValue('p'),
+  getUserSettings: jest.fn().mockResolvedValue({ workoutSchedule: { type: 'fixed', days: [0, 2, 4] } }),
+}));
+
+// The next-macrocycle card, reduced to what the page hands it (#2317). The grid is its child.
+jest.mock('./EndMacrocycle', () => ({
+  __esModule: true,
+  default: ({ schedule, programs, children }: { schedule: unknown; programs: unknown; children?: ReactNode }) => (
+    <div data-schedule={JSON.stringify(schedule)} data-programs={JSON.stringify(programs)}>
+      {children}
+    </div>
+  ),
 }));
 
 jest.mock('@/lib/preferences', () => ({
@@ -38,7 +50,53 @@ jest.mock('./MacrocycleDashboardGrid', () => ({
 }));
 
 import { fetchBarbellComplexes, fetchMacrocycleDashboard, fetchProgramSpec, fetchTrainingMaxes } from '@/lib/api';
+import { getUserSettings } from '@/lib/active-program';
 import MacrocycleDashboardPage from './page';
+
+describe('MacrocycleDashboardPage: the next-macrocycle card (#2317)', () => {
+  const attr = (html: string, name: string) => {
+    const encoded = html.match(new RegExp(`${name}="([^"]*)"`))?.[1];
+    if (encoded === undefined) throw new Error(`${name} attribute not found`);
+    return JSON.parse(encoded.replace(/&quot;/g, '"')) as unknown;
+  };
+  const renderCard = async () => {
+    (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
+      program: 'p',
+      macrocycleNum: 1,
+      macrocycleStartDate: '2026-01-05',
+      weeks: [],
+    });
+    (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([]);
+    (fetchTrainingMaxes as unknown as jest.Mock).mockResolvedValue([]);
+    (fetchBarbellComplexes as unknown as jest.Mock).mockResolvedValue([]);
+    const element = (await MacrocycleDashboardPage({
+      params: Promise.resolve({ macrocycleNum: '1' }),
+    })) as ReactElement;
+    return renderToStaticMarkup(element);
+  };
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('hands the card the saved schedule and the programs it can start', async () => {
+    const html = await renderCard();
+    expect(attr(html, 'data-schedule')).toEqual({ type: 'fixed', days: [0, 2, 4] });
+    expect((attr(html, 'data-programs') as { id: string }[])[0]?.id).toBe('p');
+  });
+
+  it('still renders, with no schedule, when the settings cannot be read', async () => {
+    (getUserSettings as unknown as jest.Mock).mockRejectedValueOnce(new Error('down'));
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const html = await renderCard();
+
+    // A value the success path can't produce: the saved schedule above is not null.
+    expect(attr(html, 'data-schedule')).toBeNull();
+    expect(error).toHaveBeenCalledWith(
+      '[MacrocycleDashboardPage] settings fetch failed, showing no schedule',
+      expect.any(Error),
+    );
+  });
+});
 
 describe('MacrocycleDashboardPage (#1118)', () => {
   it('plans a lift from a max stored by catalog id, as import stores it', async () => {

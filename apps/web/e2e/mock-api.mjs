@@ -2663,6 +2663,56 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // GET /macrocycles/next?program=&from= (#2316): the maxes the next macrocycle starts from. As in
+  // POST /programs/:p/macrocycles below, ending the current macrocycle moves only squat, so the
+  // form shows one recalculated max and three stored ones.
+  if (method === 'GET' && url.pathname === '/macrocycles/next') {
+    const program = url.searchParams.get('program') ?? state.activeProgram;
+    const from = url.searchParams.get('from') ?? state.activeProgram;
+    const ending = state.noCurrentMacrocycle ? null : { program: from, macrocycleNum: state.macrocycleNum };
+    const names = { squat: 'Squat', 'bench-press': 'Bench Press', deadlift: 'Deadlift', 'overhead-press': 'Overhead Press' };
+    const maxes = state.trainingMaxes.map((m) => ({
+      lift: m.lift,
+      name: names[m.lift] ?? m.lift,
+      stored: program === from ? m.weight : null,
+      suggested:
+        ending && m.lift === 'squat'
+          ? { weight: m.weight + 10, source: { kind: 'recalculated', program: from, macrocycleNum: ending.macrocycleNum } }
+          : { weight: m.weight, source: { kind: 'stored', program: from, date: m.dateUpdated } },
+      unit: m.unit,
+    }));
+    json(res, { program, ending, alsoEnding: null, maxes });
+    return;
+  }
+
+  // POST /macrocycles/next (#2316): ends the active program's current macrocycle and starts the
+  // next on `program`, storing the chosen maxes in place of the recalculated ones.
+  if (method === 'POST' && url.pathname === '/macrocycles/next') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const current = state.noCurrentMacrocycle ? undefined : state.macrocycleNum;
+    if (body.fromProgram !== state.activeProgram || body.expectedMacrocycleNum !== current) {
+      const conflict = { statusCode: 409, message: 'Not the current macrocycle', code: 'macrocycle-not-current' };
+      json(res, { ...conflict, macrocycleNum: current ?? null }, 409);
+      return;
+    }
+    if (current !== undefined) {
+      state.trainingMaxes = state.trainingMaxes.map((max) =>
+        max.lift === 'squat' ? { ...max, weight: max.weight + 10 } : max,
+      );
+    }
+    for (const chosen of body.trainingMaxes ?? []) {
+      const existing = state.trainingMaxes.find((m) => m.lift === chosen.lift);
+      if (existing) existing.weight = chosen.weight;
+      else state.trainingMaxes.push({ lift: chosen.lift, weight: chosen.weight, unit: 'lbs', dateUpdated: body.macrocycleDate });
+    }
+    state.macrocycleNum = body.program === state.activeProgram ? (current ?? 0) + 1 : 1;
+    state.activeProgram = body.program;
+    state.noCurrentMacrocycle = false;
+    json(res, { activeProgram: state.activeProgram, dashboard: { ...MACROCYCLE_DASHBOARD, macrocycleNum: state.macrocycleNum } }, 201);
+    return;
+  }
+
   // -------------------------------------------------------------------------
   // Program-scoped routes: /programs/:program/...
   // -------------------------------------------------------------------------
