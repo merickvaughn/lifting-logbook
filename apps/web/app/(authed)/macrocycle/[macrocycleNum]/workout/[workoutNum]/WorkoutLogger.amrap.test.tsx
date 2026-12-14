@@ -148,8 +148,11 @@ describe('WorkoutLogger — a logged AMRAP set (#2264)', () => {
   };
 
   function renderLogged(amrap: boolean) {
-    const sets: WorkingSetData[] = [workingSets[0] as WorkingSetData, { setNum: 2, totalLoad: 200, reps: 5, amrap, existing: logged }];
-    render(<WorkoutLogger {...{ ...makeProps(), lifts: [makeLift({ workingSets: sets })] }} />);
+    const sets: WorkingSetData[] = [
+      { setNum: 1, totalLoad: 200, reps: 5, amrap: false },
+      { setNum: 2, totalLoad: 200, reps: 5, amrap, existing: logged },
+    ];
+    render(<WorkoutLogger {...makeProps()} lifts={[makeLift({ workingSets: sets })]} />);
   }
 
   it('tells a screen reader what its "(AMRAP)" tag means', () => {
