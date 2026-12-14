@@ -111,16 +111,10 @@ export function monthsBefore(date: string, months: number): string {
 // Focus areas (proposal section 4)
 
 /**
- * The focus areas a physique finding can offer. Quads, Hamstrings and Forearms join `FOCUS_AREAS`
- * in their own pull request (#2273); until then they are added here so the mapping is complete.
- */
-export type PhysiqueFocusArea = FocusArea | 'Forearms' | 'Quads' | 'Hamstrings';
-
-/**
  * Each measured area's focus areas, exactly as the proposal's section 4 table. Natural waist has
  * none: a waist finding is shown for information and offers no focus block.
  */
-export const PHYSIQUE_FOCUS_AREAS: Readonly<Record<string, readonly PhysiqueFocusArea[]>> = {
+export const PHYSIQUE_FOCUS_AREAS: Readonly<Record<string, readonly FocusArea[]>> = {
   shoulders: ['Shoulders'],
   back_width: ['Back'],
   chest: ['Chest'],
@@ -135,7 +129,7 @@ export const PHYSIQUE_FOCUS_AREAS: Readonly<Record<string, readonly PhysiqueFocu
 };
 
 /** A measurement kind's focus areas; none for a kind outside the table. */
-export function physiqueFocusAreas(kind: string): readonly PhysiqueFocusArea[] {
+export function physiqueFocusAreas(kind: string): readonly FocusArea[] {
   return PHYSIQUE_FOCUS_AREAS[kind] ?? [];
 }
 
@@ -342,7 +336,7 @@ export interface MissingMeasurement {
 interface ComparisonBase {
   /** Whether the comparison falls outside its reference: a finding. */
   flagged: boolean;
-  focusAreas: readonly PhysiqueFocusArea[];
+  focusAreas: readonly FocusArea[];
   /** The reference, in words, for the page. */
   reference: string;
   source: string;
