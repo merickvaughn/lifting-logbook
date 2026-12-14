@@ -410,3 +410,76 @@ describe('a failed write', () => {
     expect(screen.queryByRole('region', { name: 'Selected items' })).toBeNull();
   });
 });
+
+describe('Select all in a card (#2309)', () => {
+  const selectAll = (card: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: `Select all in ${card}` });
+  const workoutRows = ['Nutricost Pre-X', 'Quest protein (vanilla milkshake)'];
+
+  it('isn’t shown outside Edit stack mode', () => {
+    render(<SupplementsView stack={STACK} />);
+    expect(screen.queryByRole('checkbox', { name: /^Select all/ })).toBeNull();
+  });
+
+  it('shows one per card with rows', async () => {
+    await enterEditMode();
+    for (const card of ['Workout', 'Every day', 'Pending']) expect(selectAll(card)).toBeInTheDocument();
+    // Every active item has a dose on some day, so Not scheduled has no rows and no card.
+    expect(screen.queryByRole('checkbox', { name: 'Select all in Not scheduled' })).toBeNull();
+  });
+
+  it('ticks every row in its card and none in another, says how many, and a second click clears them', async () => {
+    await enterEditMode();
+    await userEvent.click(selectAll('Workout'));
+    for (const name of workoutRows) expect(checkbox(name)).toBeChecked();
+    expect(checkbox('Creatine monohydrate', 'Pre-workout')).toBeChecked();
+    expect(checkbox('Creatine monohydrate', 'Throughout the day')).not.toBeChecked();
+    expect(checkbox('Magnesium glycinate')).not.toBeChecked();
+    expect(selectAll('Workout')).toBeChecked();
+    expect(announcement()).toHaveTextContent('3 selected');
+    expect(bar()).toHaveTextContent('3 selected');
+
+    await userEvent.click(selectAll('Workout'));
+    for (const name of workoutRows) expect(checkbox(name)).not.toBeChecked();
+    expect(announcement()).toHaveTextContent('Selection cleared');
+    expect(screen.queryByRole('region', { name: 'Selected items' })).toBeNull();
+  });
+
+  it('is mixed when some of its rows are ticked, and a click then ticks them all', async () => {
+    await enterEditMode();
+    await tick('Nutricost Pre-X');
+    expect(selectAll('Workout').checked).toBe(false);
+    expect(selectAll('Workout').indeterminate).toBe(true);
+    expect(selectAll('Every day').indeterminate).toBe(false);
+    await userEvent.click(selectAll('Workout'));
+    expect(selectAll('Workout').checked).toBe(true);
+    expect(selectAll('Workout').indeterminate).toBe(false);
+    for (const name of workoutRows) expect(checkbox(name)).toBeChecked();
+  });
+
+  it('clearing one card keeps the ticks in another, and the count covers the page', async () => {
+    await enterEditMode();
+    await userEvent.click(selectAll('Workout'));
+    await userEvent.click(selectAll('Pending'));
+    expect(announcement()).toHaveTextContent('4 selected');
+    await userEvent.click(selectAll('Workout'));
+    expect(announcement()).toHaveTextContent('1 selected');
+    expect(screen.getByRole('checkbox', { name: 'Select Hydrolyzed collagen peptides' })).toBeChecked();
+  });
+
+  it('says a repeated count again: the message is replaced, not left as it was', async () => {
+    await enterEditMode();
+    await userEvent.click(selectAll('Workout'));
+    const first = within(announcement()).getByText('3 selected');
+    await tick('Nutricost Pre-X');
+    await userEvent.click(selectAll('Workout'));
+    const second = within(announcement()).getByText('3 selected');
+    expect(second).not.toBe(first);
+  });
+
+  it('a whole card ticked feeds the bulk actions', async () => {
+    await enterEditMode();
+    await userEvent.click(selectAll('Pending'));
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Mark active' }));
+    expect(setSupplementStatus).toHaveBeenCalledWith(['collagen'], 'active', DATE);
+  });
+});
