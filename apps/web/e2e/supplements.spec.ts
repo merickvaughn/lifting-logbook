@@ -1,11 +1,33 @@
 import { readFileSync } from 'node:fs';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 
 test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset`);
 });
+
+/**
+ * Turns on Edit stack mode and waits until the page shows it. In a full local run the Edit stack
+ * click once completed but the page never entered the mode, so its checkboxes never came and the
+ * test timed out (#2326). The cause wasn't reproduced; a lost click before hydration was ruled out.
+ * So the click is retried, only while the button still says Edit stack (it's a toggle, and a
+ * second click would turn the mode off), and a retry is noted in the report, so a click the app
+ * really drops shows up there rather than passing unseen.
+ */
+async function enterEditStack(page: Page) {
+  const edit = page.getByRole('button', { name: 'Edit stack' });
+  const done = page.getByRole('button', { name: 'Done' });
+  let clicks = 0;
+  await expect(async () => {
+    if (await edit.isVisible()) {
+      await edit.click({ timeout: 2_000 });
+      clicks++;
+    }
+    await expect(done).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  if (clicks > 1) test.info().annotations.push({ type: 'edit-stack-retry', description: `Edit stack took ${clicks} clicks (#2326)` });
+}
 
 test('supplements page shows the lift day, and its detail panel opens, traps focus and closes on Esc', async ({ page }) => {
   await page.goto('/supplements');
@@ -137,8 +159,7 @@ test('Edit stack: ticking a row and moving it with the bulk bar puts it in the n
   await expect(daily.getByRole('heading', { name: 'Morning' })).toBeVisible();
   await expect(daily.getByRole('heading', { name: 'Night' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Edit stack' }).click();
-  await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
+  await enterEditStack(page);
   await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
   const bar = page.getByRole('region', { name: 'Selected items' });
   await expect(bar).toContainText('1 selected');
@@ -162,7 +183,7 @@ for (const viewport of [
   test(`Edit stack: Select all ticks a card's rows, at ${viewport.width}px, with a 24px target (#2309)`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/supplements');
-    await page.getByRole('button', { name: 'Edit stack' }).click();
+    await enterEditStack(page);
     // The Workout card has two rows in the mock stack.
     const card = page.getByRole('region', { name: /^Workout/ });
     const selectAll = page.getByRole('checkbox', { name: 'Select all in Workout' });
@@ -189,7 +210,7 @@ test('Edit stack: Remove takes the ticked items off the page in one write', asyn
     if (r.method() === 'POST' && new URL(r.url()).pathname === '/v1/supplements/items/remove') removes.push(r.postData() ?? '');
   });
   await page.goto('/supplements');
-  await page.getByRole('button', { name: 'Edit stack' }).click();
+  await enterEditStack(page);
   await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
   await page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ }).check();
   const bar = page.getByRole('region', { name: 'Selected items' });
@@ -290,7 +311,7 @@ test('replaces an item into Pending: the new item is added and the replaced one 
 
 test('History: restores a removed item, which returns to the stack', async ({ page }) => {
   await page.goto('/supplements');
-  await page.getByRole('button', { name: 'Edit stack' }).click();
+  await enterEditStack(page);
   await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
   const bar = page.getByRole('region', { name: 'Selected items' });
   // The first tap asks, the second removes.
