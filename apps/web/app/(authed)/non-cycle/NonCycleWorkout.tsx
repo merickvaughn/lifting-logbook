@@ -63,6 +63,7 @@ import NonCycleSetRow from './NonCycleSetRow';
 import NonCycleSuperset from './NonCycleSuperset';
 import { useNonCyclePairings } from './useNonCyclePairings';
 import styles from './NonCycleWorkout.module.css';
+import { finishedHref } from '@/lib/finishedFlag';
 
 /** The records of a workout not started yet: one array, so memos over it hold between renders. */
 const NO_RECORDS: readonly LiftRecordResponse[] = [];
@@ -595,10 +596,12 @@ export default function NonCycleWorkout({
 
   /**
    * History is fetched fresh on the way in, so no refresh: a refresh made just after Finish's
-   * Server Action returned dropped the navigation, leaving the lifter on this page (#2127).
+   * Server Action returned dropped the navigation, leaving the lifter on this page (#2127). The flag
+   * has History say the workout finished (#2198).
    */
   function leaveWorkout() {
-    router.push('/history');
+    const workoutNum = workoutRef.current?.workoutNum;
+    router.push(workoutNum === undefined ? '/history' : finishedHref('/history', workoutNum));
   }
 
   async function deleteWorkout() {
