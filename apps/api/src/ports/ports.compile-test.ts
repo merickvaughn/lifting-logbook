@@ -215,6 +215,7 @@ const _liftMetadataRepo: ILiftMetadataRepository = {
       progressionIncrement: null,
       repsLow: null,
       repsHigh: null,
+      demoUrl: null,
     }),
   deleteMetadata: () => Promise.resolve(),
 };

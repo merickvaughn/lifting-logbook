@@ -28,6 +28,7 @@ function toResponse(meta: LiftMetadata): LiftMetadataResponse {
     progressionIncrement: meta.progressionIncrement,
     repsLow: meta.repsLow,
     repsHigh: meta.repsHigh,
+    demoUrl: meta.demoUrl,
   };
 }
 
@@ -40,6 +41,7 @@ const PATCH_FIELDS = [
   'progressionIncrement',
   'repsLow',
   'repsHigh',
+  'demoUrl',
 ] as const;
 
 @Controller('lifts')
@@ -77,6 +79,7 @@ export class LiftMetadataController {
           progressionIncrement: null,
           repsLow: null,
           repsHigh: null,
+          demoUrl: null,
         };
   }
 

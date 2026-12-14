@@ -24,6 +24,7 @@ export class InMemoryLiftMetadataRepository implements ILiftMetadataRepository {
       progressionIncrement: null,
       repsLow: null,
       repsHigh: null,
+      demoUrl: null,
     };
     const updated: LiftMetadata = {
       lift,
@@ -36,6 +37,7 @@ export class InMemoryLiftMetadataRepository implements ILiftMetadataRepository {
         patch.progressionIncrement !== undefined ? patch.progressionIncrement : existing.progressionIncrement,
       repsLow: patch.repsLow !== undefined ? patch.repsLow : existing.repsLow,
       repsHigh: patch.repsHigh !== undefined ? patch.repsHigh : existing.repsHigh,
+      demoUrl: patch.demoUrl !== undefined ? patch.demoUrl : existing.demoUrl,
     };
     this.store.set(lift, updated);
     return updated;

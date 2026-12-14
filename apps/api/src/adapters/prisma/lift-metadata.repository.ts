@@ -12,6 +12,7 @@ type LiftMetadataRow = {
   progressionIncrement: number | null;
   repsLow: number | null;
   repsHigh: number | null;
+  demoUrl: string | null;
 };
 
 function toMetadata(row: LiftMetadataRow): LiftMetadata {
@@ -27,6 +28,7 @@ function toMetadata(row: LiftMetadataRow): LiftMetadata {
     progressionIncrement: row.progressionIncrement,
     repsLow: row.repsLow,
     repsHigh: row.repsHigh,
+    demoUrl: row.demoUrl,
   };
 }
 
@@ -60,6 +62,7 @@ export class PrismaLiftMetadataRepository implements ILiftMetadataRepository {
       ...(patch.progressionIncrement !== undefined ? { progressionIncrement: patch.progressionIncrement } : {}),
       ...(patch.repsLow !== undefined ? { repsLow: patch.repsLow } : {}),
       ...(patch.repsHigh !== undefined ? { repsHigh: patch.repsHigh } : {}),
+      ...(patch.demoUrl !== undefined ? { demoUrl: patch.demoUrl } : {}),
     };
     const row = await this.prisma.liftMetadata.upsert({
       where: { userId_lift: { userId: this.userId, lift } },

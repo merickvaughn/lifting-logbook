@@ -1,6 +1,49 @@
-import { ArrayMaxSize, IsArray, IsBoolean, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateBy,
+  ValidateIf,
+} from 'class-validator';
+import { Transform } from 'class-transformer';
 import type { LiftProgressionType, PatchLiftMetadataRequest } from '@lifting-logbook/types';
+import { trimString } from './create-lift-modification.dto';
 import { IsLiftProgression, IsProgressionIncrement, IsProgressionReps } from './progression.validation';
+
+/**
+ * The longest how-to link a lifter can save (#2293). Neither the proposal nor #2284 names a number;
+ * 500 matches the other free-text caps here (a modification's description) and holds any real
+ * video link with room to spare.
+ */
+export const MAX_DEMO_URL_LENGTH = 500;
+
+/**
+ * An https URL with a host (#2284 decision 8). Any host is allowed, since it is the lifter's own
+ * choice; every other scheme is refused, `http:`, `javascript:` and `data:` among them, because the
+ * web renders it as a link.
+ */
+export function isLifterDemoUrl(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return url.protocol === 'https:' && url.hostname !== '';
+}
+
+const IsLifterDemoUrl = () =>
+  ValidateBy({
+    name: 'isLifterDemoUrl',
+    validator: {
+      validate: isLifterDemoUrl,
+      defaultMessage: () => 'demoUrl must be a link starting with https://',
+    },
+  });
 
 // Checked unless the key is absent. `@IsOptional()` also skips `null`, which these non-nullable
 // columns can't hold: Prisma rejects it with a validation error no filter maps, so the client got
@@ -52,4 +95,13 @@ export class PatchLiftMetadataDto implements PatchLiftMetadataRequest {
   @IsOptional()
   @IsProgressionReps()
   repsHigh?: number | null;
+
+  // The lifter's own how-to link (#2293), trimmed first. `null` clears it, so the catalog's video
+  // or the search link shows; `@IsOptional` skips the checks for null as well as undefined.
+  @Transform(trimString, { toClassOnly: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_DEMO_URL_LENGTH)
+  @IsLifterDemoUrl()
+  demoUrl?: string | null;
 }
