@@ -157,7 +157,11 @@ export function applyChange(state: SupplementStackState, change: SupplementChang
       if (!mix || !part) break;
       // Folding into a plain item turns it into a mix; its own ingredients become a part.
       const parts = mix.item.parts ?? [partOf(mix.item)];
-      state.items[mix.index] = { ...mix.item, parts: [...parts, partOf(part.item)] };
+      // A mix's parts carry no flag of their own, so an unconfirmed part leaves the whole mix
+      // unconfirmed and out of totals, as a new mix is (#2314). A plain item keeps its flag, since a
+      // split gives it back as itself.
+      const unverified = mix.item.parts !== undefined ? mix.item.unverified || part.item.unverified : mix.item.unverified;
+      state.items[mix.index] = { ...mix.item, unverified, parts: [...parts, partOf(part.item)] };
       state.items.splice(part.index, 1);
       state.folded.push({ item: part.item, mixId: mix.item.id });
       break;

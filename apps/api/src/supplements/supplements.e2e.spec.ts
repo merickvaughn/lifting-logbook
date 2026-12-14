@@ -480,6 +480,17 @@ describe('Supplements HTTP (e2e, in-memory adapters)', () => {
     expect(split.items).toEqual([a, b, c, d, e]);
   });
 
+  it('leaves a mix unconfirmed when an unconfirmed item joins it, so its totals wait (#2314 review)', async () => {
+    const { ok, add } = newUser();
+    const a = await add('Citrulline');
+    const b = await add('Beta-alanine');
+    const ai = await add('Agmatine', { unverified: true });
+    const mix = await ok<SupplementCreatedResponse>('POST', `/supplements/mixes?today=${TODAY}`, { name: 'Pump', itemIds: [a.id, b.id] });
+    expect(mix.items[0]?.unverified).toBe(false);
+    const added = await ok('POST', `/supplements/mixes/${mix.id}/parts?today=${TODAY}`, { itemIds: [ai.id] });
+    expect(added.items[0]).toMatchObject({ id: mix.id, unverified: true });
+  });
+
   it('bulk moves doses from one slot to another', async () => {
     const { ok, add, changes, setDayTypes } = newUser();
     await setDayTypes();
