@@ -11,3 +11,4 @@ export * from './google-sheet';
 export * from './errors';
 export * from './phases';
 export * from './equipment';
+export * from './physique';

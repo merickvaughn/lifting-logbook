@@ -61,6 +61,7 @@ function calculatedFrom(method: BodyFatMethod, formula: BodyFatFormula | null): 
     return 'your height, neck and natural waist, and your hips too with the female formula';
   }
   if (method === 'relative_fat_mass') return 'your height and natural waist';
+  if (method === 'jackson_pollock_7') return 'your seven skinfolds and your age';
   return 'your tape measurements';
 }
 const FORMULA_LABEL: Record<BodyFatFormula, string> = { male: 'Male', female: 'Female' };

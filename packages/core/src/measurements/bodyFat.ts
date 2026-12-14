@@ -6,8 +6,11 @@ import type { BodyFatFormula, BodyFatMethod } from '@lifting-logbook/types';
 import { BODY_FAT_METHODS } from '@lifting-logbook/types/values';
 import { getMeasurementKind } from './catalog';
 
-/** The methods the app calculates on read from tape measurements; their values are never stored. */
-export const CALCULATED_BODY_FAT_METHODS: readonly BodyFatMethod[] = ['us_navy', 'relative_fat_mass'];
+/**
+ * The methods the app calculates on read, from tape measurements or, for Jackson-Pollock, the seven
+ * skinfolds and age (#2275); their values are never stored.
+ */
+export const CALCULATED_BODY_FAT_METHODS: readonly BodyFatMethod[] = ['us_navy', 'relative_fat_mass', 'jackson_pollock_7'];
 
 export function isCalculatedBodyFatMethod(method: BodyFatMethod): boolean {
   return CALCULATED_BODY_FAT_METHODS.includes(method);
@@ -82,6 +85,11 @@ export const BODY_FAT_READING_ERROR_PERCENT: Readonly<Partial<Record<BodyFatMeth
    * estimate 3.7 to 4.0 points on cross-validation against underwater weighing; the larger is used.
    */
   calipers: 4.0,
+  /**
+   * The same seven-site equations the app works out from the lifter's own skinfolds (#2275), so the
+   * same cited figure as `calipers`: Jackson, Pollock and Ward 1980, 3.7 to 4.0 points, the larger used.
+   */
+  jackson_pollock_7: 4.0,
   /** Tinsley 2021, rows "DXAREG" 2.8 and "DXATISS" 3.6 (GE Lunar Prodigy). */
   dexa: 3.6,
   /** Tinsley 2021, rows "ADPBROZEK" 2.3 and "ADPSIRI" 2.6 (Bod Pod). */
@@ -200,10 +208,7 @@ export function siriBodyFatPercent(density: number): number | null {
  * {@link jacksonPollock7BodyDensity}, then {@link siriBodyFatPercent}. Returns null when a site is
  * missing or isn't a positive, finite number, the age isn't usable, or the result falls outside the
  * equations' meaningful range (a sum at or past the turning point, or a negative percentage).
- *
- * Not yet in {@link CALCULATED_BODY_FAT_METHODS}: it needs the lifter's age, which no setting holds
- * until the physique API work (proposal docs/proposals/2026-12-13-physique-explorer.md, delivery
- * plan row 4) adds one with the method id.
+ * {@link bodyFatReadings} serves it as the calculated method `jackson_pollock_7` (#2275).
  */
 export function jacksonPollock7BodyFatPercent(
   formula: BodyFatFormula,
@@ -248,8 +253,15 @@ function lengthCm(v: BodyFatSourceValue): number | null {
 /** The kind whose values carry a method (#2071). */
 export const BODY_FAT_KIND = 'body_fat';
 
-/** The kinds {@link bodyFatReadings} reads: recorded body fat and the tape measurements it calculates from. */
-export const BODY_FAT_SOURCE_KINDS: readonly string[] = [BODY_FAT_KIND, 'height', 'neck', 'natural_waist', 'hips'];
+/** The kinds {@link bodyFatReadings} reads: recorded body fat and the tape measurements and skinfolds it calculates from. */
+export const BODY_FAT_SOURCE_KINDS: readonly string[] = [
+  BODY_FAT_KIND,
+  'height',
+  'neck',
+  'natural_waist',
+  'hips',
+  ...JACKSON_POLLOCK_7_SITES,
+];
 
 const BODY_FAT_BOUNDS = (() => {
   const kind = getMeasurementKind(BODY_FAT_KIND);
@@ -263,10 +275,16 @@ const methodOrder = (m: BodyFatMethod) => BODY_FAT_METHODS.indexOf(m);
  * the two calculated methods on each date with a complete set of their tape measurements. Those are
  * the natural waist (and for US Navy the neck, and hips for its female formula) on that date, with
  * the newest height on or before it, or the earliest height when none is that old, since height
- * rarely changes. A calculated value outside body fat's bounds is left out as a mismeasurement.
- * On one date, recorded readings come before calculated ones, then methods in list order.
+ * rarely changes. With a formula and the lifter's age, Jackson-Pollock seven-site on each date with
+ * all seven skinfolds recorded in mm (#2275); the one age is used for every date. A calculated value
+ * outside body fat's bounds is left out as a mismeasurement. On one date, recorded readings come
+ * before calculated ones, then methods in list order.
  */
-export function bodyFatReadings(values: readonly BodyFatSourceValue[], formula: BodyFatFormula | null): BodyFatReading[] {
+export function bodyFatReadings(
+  values: readonly BodyFatSourceValue[],
+  formula: BodyFatFormula | null,
+  ageYears: number | null = null,
+): BodyFatReading[] {
   const readings: BodyFatReading[] = values
     .filter((v) => v.kind === BODY_FAT_KIND)
     .map((v) => ({ date: v.date, method: v.method ?? 'not_recorded', percent: v.value, calculated: false }));
@@ -309,6 +327,20 @@ export function bodyFatReadings(values: readonly BodyFatSourceValue[], formula: 
       for (const [method, percent] of calculated) {
         if (percent === null || percent < BODY_FAT_BOUNDS.min || percent > BODY_FAT_BOUNDS.max) continue;
         readings.push({ date, method, percent, calculated: true });
+      }
+    }
+
+    if (ageYears !== null) {
+      const skinfolds = new Map<string, Partial<Record<JacksonPollock7Site, number>>>();
+      for (const v of values) {
+        const site = JACKSON_POLLOCK_7_SITES.find((s) => s === v.kind);
+        if (site === undefined || v.side !== 'none' || v.unit !== 'mm') continue;
+        skinfolds.set(v.date, { ...skinfolds.get(v.date), [site]: v.value });
+      }
+      for (const [date, sites] of skinfolds) {
+        const percent = jacksonPollock7BodyFatPercent(formula, sites, ageYears);
+        if (percent === null || percent < BODY_FAT_BOUNDS.min || percent > BODY_FAT_BOUNDS.max) continue;
+        readings.push({ date, method: 'jackson_pollock_7', percent, calculated: true });
       }
     }
   }

@@ -250,7 +250,18 @@ async function seedUser(
     data: { userId, program: mark, modificationId: modification.id, weight: 185, dateUpdated: DAY },
   });
   await prisma.missingMaxDismissal.create({ data: { userId, program: mark, liftId: 'romanian-deadlift' } });
-  await prisma.userSettings.create({ data: { userId, activeProgram: program, bodyFatFormula: 'female', midThighDistanceCm: 18 } });
+  await prisma.userSettings.create({
+    data: {
+      userId,
+      activeProgram: program,
+      bodyFatFormula: 'female',
+      midThighDistanceCm: 18,
+      // The age and Physique settings are the lifter's data too (#2275).
+      age: 38,
+      ageSetOn: DAY,
+      physiqueSettings: { leftRight: { thresholdPercent: 4 }, change: { enabled: false } },
+    },
+  });
   await prisma.focusBlock.create({
     data: {
       userId,
@@ -486,11 +497,14 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
   );
 
   it("holds the owner's settings, not another user's", () => {
-    // The body-fat formula is the lifter's data too (#2071).
+    // The body-fat formula (#2071), the age and the Physique settings (#2275) are the lifter's data too.
     expect(logbook.tables['userSettings']).toMatchObject({
       activeProgram: ACTIVE_PROGRAM,
       bodyFatFormula: 'female',
       midThighDistanceCm: 18,
+      age: 38,
+      ageSetOn: '2026-01-05T00:00:00.000Z',
+      physiqueSettings: { leftRight: { thresholdPercent: 4 }, change: { enabled: false } },
     });
   });
 

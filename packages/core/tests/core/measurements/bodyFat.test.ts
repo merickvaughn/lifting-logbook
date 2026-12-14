@@ -92,8 +92,8 @@ describe('relativeFatMassPercent (#2070)', () => {
 });
 
 describe('body-fat methods (#2070)', () => {
-  it('calculates only US Navy and Relative Fat Mass', () => {
-    expect([...CALCULATED_BODY_FAT_METHODS].sort()).toEqual(['relative_fat_mass', 'us_navy']);
+  it('calculates only US Navy, Relative Fat Mass and Jackson-Pollock seven-site', () => {
+    expect([...CALCULATED_BODY_FAT_METHODS].sort()).toEqual(['jackson_pollock_7', 'relative_fat_mass', 'us_navy']);
     expect(isCalculatedBodyFatMethod('dexa')).toBe(false);
     expect(isCalculatedBodyFatMethod('us_navy')).toBe(true);
   });
@@ -210,6 +210,25 @@ describe('bodyFatReadings (#2071)', () => {
       'male',
     );
     expect(readings.map((r) => r.method)).toEqual(['calipers', 'dexa', 'us_navy', 'relative_fat_mass']);
+  });
+
+  // The seven sites of the Jackson-Pollock worked example below, summing to 100 mm (#2275).
+  const skinfolds = (date: string, extra: Partial<BodyFatSourceValue> = {}) =>
+    JACKSON_POLLOCK_7_SITES.map((kind, i) => v(date, kind, [10, 12, 14, 16, 20, 15, 13][i] ?? 0, 'mm', extra));
+
+  it('calculates Jackson-Pollock seven-site on a date with all seven skinfolds, given the age (#2275)', () => {
+    const readings = bodyFatReadings(skinfolds('2026-01-07'), 'male', 30);
+    expect(readings.map((r) => [r.date, r.method, r.calculated])).toEqual([['2026-01-07', 'jackson_pollock_7', true]]);
+    // The male worked example: S = 100 mm, age 30 gives 14.6346%.
+    expect(readings[0]?.percent).toBeCloseTo(14.6346, 4);
+    expect(bodyFatReadings(skinfolds('2026-01-07'), 'female', 30)[0]?.percent).toBeCloseTo(20.6305, 4);
+  });
+
+  it('calculates no Jackson-Pollock value without the age, the formula, a site, or with a site on a side', () => {
+    expect(bodyFatReadings(skinfolds('2026-01-07'), 'male')).toEqual([]);
+    expect(bodyFatReadings(skinfolds('2026-01-07'), null, 30)).toEqual([]);
+    expect(bodyFatReadings(skinfolds('2026-01-07').slice(1), 'male', 30)).toEqual([]);
+    expect(bodyFatReadings(skinfolds('2026-01-07', { side: 'left' }), 'male', 30)).toEqual([]);
   });
 });
 

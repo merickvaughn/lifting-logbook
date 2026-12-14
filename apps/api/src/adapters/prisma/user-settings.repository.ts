@@ -14,8 +14,14 @@ import {
   resolveMidThighDistanceCm,
   isValidSchedule,
 } from '@lifting-logbook/types/values';
+import { parseIsoDate, toIsoDate } from '@lifting-logbook/core';
 import { PrismaExecutor } from './prisma-tx.util';
-import { IUserSettingsRepository, UpsertSettingsPatch } from '../../ports/IUserSettingsRepository';
+import {
+  IUserSettingsRepository,
+  PhysiquePatch,
+  StoredPhysique,
+  UpsertSettingsPatch,
+} from '../../ports/IUserSettingsRepository';
 
 // Runtime guard for values read from the JSONB column. Prisma returns whatever JSON is
 // stored — a manual DB edit or a pre-validator row could violate the type. Delegates to
@@ -160,4 +166,51 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
       update: { timerSettings },
     });
   }
+
+  async getPhysique(): Promise<StoredPhysique> {
+    const row = await this.prisma.userSettings.findUnique({
+      where: { userId: this.userId },
+      select: PHYSIQUE_COLUMNS,
+    });
+    return toStoredPhysique(row);
+  }
+
+  async updatePhysique(patch: PhysiquePatch): Promise<StoredPhysique> {
+    const data: Prisma.UserSettingsUncheckedUpdateInput = {};
+    if (patch.age !== undefined) {
+      data.age = patch.age === null ? null : patch.age.age;
+      data.ageSetOn = patch.age === null ? null : parseIsoDate(patch.age.setOn);
+    }
+    if (patch.settings !== undefined) {
+      data.physiqueSettings =
+        patch.settings === null
+          ? Prisma.DbNull
+          : // checked by core's parsePhysiqueSettings before reaching the repository
+            (patch.settings as Prisma.InputJsonValue);
+    }
+    const create: Prisma.UserSettingsUncheckedCreateInput = { userId: this.userId };
+    if (patch.age) {
+      create.age = patch.age.age;
+      create.ageSetOn = parseIsoDate(patch.age.setOn);
+    }
+    if (patch.settings) create.physiqueSettings = patch.settings as Prisma.InputJsonValue;
+    const row = await this.prisma.userSettings.upsert({
+      where: { userId: this.userId },
+      create,
+      update: data,
+      select: PHYSIQUE_COLUMNS,
+    });
+    return toStoredPhysique(row);
+  }
+}
+
+const PHYSIQUE_COLUMNS = { age: true, ageSetOn: true, physiqueSettings: true } as const;
+
+function toStoredPhysique(
+  row: { age: number | null; ageSetOn: Date | null; physiqueSettings: Prisma.JsonValue } | null,
+): StoredPhysique {
+  if (row === null) return { age: null, ageSetOn: null, settings: null };
+  // Both or neither, as the column CHECK holds.
+  if (row.age === null || row.ageSetOn === null) return { age: null, ageSetOn: null, settings: row.physiqueSettings };
+  return { age: row.age, ageSetOn: toIsoDate(row.ageSetOn), settings: row.physiqueSettings };
 }

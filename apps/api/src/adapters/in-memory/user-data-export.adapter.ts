@@ -88,6 +88,9 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
 
   async readAll(): Promise<UserDataRows> {
     const settings = await this.userSettings.getSettings();
+    // Under the column names the table stores them in, as the Prisma adapter reads them (#2275).
+    const physique = await this.userSettings.getPhysique();
+    const userSettings = { ...settings, age: physique.age, ageSetOn: physique.ageSetOn, physiqueSettings: physique.settings };
     return {
       liftRecords: this.allLiftRecords(),
       trainingMaxes: this.trainingMax.allByProgram(),
@@ -116,7 +119,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       // As the table stores them; the export writes each program's to its day-groups.csv (#1845).
       programDayGroups: (this.programDayGroup?.all() ?? []).map(({ userId: _userId, ...rest }) => rest),
       phaseStretches: [],
-      userSettings: settings,
+      userSettings,
       macrocycles: [],
       macrocycleDashboards: [],
       macrocycleScheduledWorkouts: [],
