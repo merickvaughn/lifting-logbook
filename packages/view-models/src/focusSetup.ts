@@ -219,6 +219,28 @@ export function newFocusBlock(area: FocusArea, today: string): CreateFocusBlockR
 }
 
 /**
+ * A new focus block for `area` from a physique finding (#2276): its default pool, on a custom
+ * calendar from `start`, otherwise as "+ Add focus block" makes one. Nothing saves it; the lifter
+ * does, on focus setup.
+ */
+export function prefilledFocusBlock(area: FocusArea, start: string, today: string): CreateFocusBlockRequest {
+  return { ...newFocusBlock(area, today), align: 'custom', start };
+}
+
+/**
+ * The day after the current macrocycle's last scheduled workout, where a focus block for the next
+ * macrocycle starts (#2276); null with no workouts, or when that day isn't after `today`, so the
+ * lifter picks the date.
+ */
+export function nextMacrocycleStart(workouts: readonly FocusWeekWorkout[], today: string): string | null {
+  const last = workouts.reduce<string | null>((max, w) => (max === null || w.date > max ? w.date : max), null);
+  if (last === null) return null;
+  const [y, m, d] = last.split('-').map(Number) as [number, number, number];
+  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  return next > today ? next : null;
+}
+
+/**
  * The block that follows `block` in its series, from the renewal prompt: the same
  * settings from the day after it ends. Renewing the same area keeps its pool; a new area
  * starts from that area's default pool.

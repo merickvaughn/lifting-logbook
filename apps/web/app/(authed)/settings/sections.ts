@@ -66,6 +66,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     description: 'Choose lbs or kg for how weights are displayed across the app.',
   },
   {
+    href: '/settings/physique',
+    label: 'Physique',
+    description: 'Set the thresholds of the Physique page’s checks, turn a check off, and enter your age.',
+  },
+  {
     href: '/settings/appearance',
     label: 'Appearance',
     description: 'Choose a light or dark screen, or follow your device.',

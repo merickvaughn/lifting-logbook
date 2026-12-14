@@ -1,0 +1,153 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+// The Physique page (#2276). Host pinned to 127.0.0.1 (#741); the port is per run (#746).
+const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
+
+/** The browser's calendar day, which the pages send as `today`. */
+function localDay(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Warm both routes once: a first cold compile in Next dev on Windows can outlast a test (#698).
+test.beforeAll(async ({ browser }, testInfo) => {
+  test.setTimeout(180_000);
+  const page = await browser.newPage({ baseURL: testInfo.project.use.baseURL });
+  for (const [path, heading] of [
+    ['/physique', 'Physique'],
+    ['/programs/focus', 'Focus work'],
+    ['/settings/physique', 'Settings'],
+  ] as const) {
+    await page.goto(path, { timeout: 90_000 });
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible({ timeout: 90_000 });
+  }
+  await page.close();
+});
+
+const findings = (page: Page) => page.getByRole('region', { name: 'Findings' });
+
+async function axe(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+}
+
+test('the Physique page passes axe, with findings and with none', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.goto('/physique');
+  await expect(findings(page).getByRole('heading', { name: /^1\. Forearm, left/ })).toBeVisible();
+  await axe(page);
+
+  await request.get(`${MOCK_API}/__reset`);
+  await page.goto('/physique');
+  await expect(findings(page)).toContainText('No findings');
+  await axe(page);
+});
+
+test('the body map works from the keyboard, and each area’s findings are in the list and the table too', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.goto('/physique');
+  const map = page.getByRole('list', { name: 'Body map areas' });
+  const arm = map.getByRole('button', { name: /^Upper arm, left: 1 finding/ });
+  await arm.focus();
+  await page.keyboard.press('Enter');
+  await expect(arm).toHaveAttribute('aria-pressed', 'true');
+  const link = page.getByRole('link', { name: /^Upper arm, left: Left and right/ });
+  await expect(link).toBeVisible();
+
+  // Following it lands on the same finding in the ranked list.
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#finding-leftRight-upper_arm-left$/);
+  await expect(findings(page).locator('#finding-leftRight-upper_arm-left')).toContainText('6.5% apart');
+
+  // And in the table, as numbers in the lifter's unit (the mock's is inches): 36.0 and 38.5 cm.
+  const row = page.getByRole('table').getByRole('row', { name: /^Upper arm\b/ }).first();
+  await expect(row).toContainText('14.2 in');
+  await expect(row).toContainText('15.2 in');
+});
+
+test('the page fits a 320 px wide screen without scrolling sideways', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/physique');
+  await expect(findings(page).getByRole('heading', { name: /^1\. Forearm, left/ })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('Start a focus block fills in focus setup, and saves nothing until Save', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  const today = localDay();
+  const blocks = async () => (await (await request.get(`${MOCK_API}/v1/focus/blocks?today=${today}`)).json()) as {
+    area: string;
+    start: string;
+    pool: { lift: string }[];
+  }[];
+
+  await page.goto('/physique');
+  await findings(page).getByRole('link', { name: 'Start a Forearms focus block' }).click();
+  await expect(page).toHaveURL(/\/programs\/focus\?area=Forearms$/);
+  const draft = page.getByRole('region', { name: 'New Forearms focus block' });
+  await expect(draft).toContainText('not saved yet');
+  await expect(draft.getByRole('combobox', { name: 'Area' })).toHaveValue('Forearms');
+  await expect(draft.getByRole('radio', { name: /^Today,/ })).toBeChecked();
+  expect(await blocks()).toEqual([]);
+
+  const created = page.waitForResponse((res) => res.request().method() === 'POST' && new URL(res.url()).pathname === '/v1/focus/blocks');
+  await draft.getByRole('button', { name: 'Save focus block' }).click();
+  await created;
+  await expect(page.getByRole('status').filter({ hasText: 'Saved the Forearms focus block' })).toBeVisible();
+  await expect(page).toHaveURL(/\/programs\/focus$/);
+
+  const saved = await blocks();
+  expect(saved).toHaveLength(1);
+  expect(saved[0]?.area).toBe('Forearms');
+  expect(saved[0]?.start).toBe(today);
+  expect(saved[0]?.pool.length).toBeGreaterThan(0);
+
+  // Back on the Physique page, the finding now links to that block instead.
+  await page.goto('/physique');
+  await expect(findings(page).getByRole('link', { name: 'Start a Forearms focus block' })).toHaveCount(0);
+  await expect(findings(page).getByRole('link', { name: 'Open the Forearms focus block' })).toBeVisible();
+});
+
+test('Cancel leaves focus setup without saving a block', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.goto('/programs/focus?area=Quads');
+  const draft = page.getByRole('region', { name: 'New Quads focus block' });
+  await draft.getByRole('button', { name: 'Cancel' }).click();
+  await expect(draft).toHaveCount(0);
+  const saved = (await (await request.get(`${MOCK_API}/v1/focus/blocks?today=${localDay()}`)).json()) as unknown[];
+  expect(saved).toEqual([]);
+});
+
+test('a finding whose area has a running block opens that block', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true&withFocusBlocks=${localDay()}`);
+  await page.goto('/physique');
+  await findings(page).getByRole('link', { name: 'Open the Biceps focus block' }).click();
+  await expect(page).toHaveURL(/\/programs\/focus\?block=fb-biceps$/);
+  await expect(page.getByRole('button', { name: /^Biceps.*Monthly/, expanded: true })).toBeFocused();
+});
+
+test('a Physique setting changes the findings, and the settings page passes axe', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.goto('/settings/physique');
+  await axe(page);
+  const threshold = page.getByRole('spinbutton', { name: /^Flag a difference above/ });
+  await threshold.fill('1');
+  await page.getByRole('button', { name: 'Save Physique settings' }).click();
+  await expect(page.getByText('Saved your Physique settings.')).toBeVisible();
+
+  await page.goto('/physique');
+  await expect(findings(page).getByRole('heading', { name: /^\d+\. Calf, left/ })).toBeVisible();
+});
+
+test('History links to the Physique page, which links back to the Measurements tab', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.goto('/physique');
+  await page.getByRole('link', { name: 'Record measurements' }).click();
+  await expect(page.getByRole('tab', { name: 'Measurements' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('link', { name: 'See what your measurements show on the Physique page' }).click();
+  await expect(page.getByRole('heading', { name: 'Physique', level: 1 })).toBeVisible();
+});

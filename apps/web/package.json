@@ -29,6 +29,7 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "~4.11.2",
     "@clerk/backend": "2.33.4",
     "@clerk/testing": "2.0.33",
     "@opentelemetry/sdk-trace-base": "^1.30.1",

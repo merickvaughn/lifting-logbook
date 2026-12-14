@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { daysLeft, defaultFocusPool, rangeLabel } from '@lifting-logbook/core';
 import type {
@@ -40,7 +40,9 @@ import {
   endsIn,
   followOnBlock,
   newFocusBlock,
+  nextMacrocycleStart,
   nextMonthName,
+  prefilledFocusBlock,
   renewalPrompts,
   reorderedIds,
   shortDate,
@@ -110,6 +112,8 @@ interface Props {
   unit: WeightUnit;
   /** The focus block named by `?block=`, opened once the blocks load (#1078). */
   requestedBlock?: string;
+  /** The area named by `?area=`: a new block for it, filled in and not saved (#2276). */
+  prefillArea?: FocusArea;
 }
 
 /**
@@ -120,7 +124,7 @@ interface Props {
  * week's plans, so it ends up showing what the API stored — including what the API does
  * on its own, like creating an auto-roll successor or declining one on Cancel.
  */
-export default function FocusSetup({ program, macrocycleNum, programLifts, workouts, unit, requestedBlock }: Props) {
+export default function FocusSetup({ program, macrocycleNum, programLifts, workouts, unit, requestedBlock, prefillArea }: Props) {
   const [today, setToday] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<StoredFocusBlock[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -156,6 +160,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const queuedHere = useRef(new Set<string>());
   /** The `?block=` focus block, until the first load of the blocks has opened it. */
   const arrival = useRef(requestedBlock);
+  /** The new block a physique finding asked for, until it is saved or cancelled (#2276). */
+  const [draftArea, setDraftArea] = useState<FocusArea | null>(prefillArea ?? null);
+  const [draftSaved, setDraftSaved] = useState<string | null>(null);
 
   const weekWorkouts = today ? currentWeek(workouts, today) : [];
   const weekKey = weekWorkouts.map((workout) => workout.workoutNum).join(',');
@@ -232,13 +239,19 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     if (today) void loadWeek(today);
   }, [today, loadWeek]);
 
-  // Opens the focus block a link named (the calendar's "Edit in Programs"), once. Only an
-  // active block has a card; an unknown, queued or ended id leaves the page as it is.
+  // Opens the focus block a link named (the calendar's "Edit in Programs", a physique finding), once.
+  // An active block's card opens; a queued block's Up next row is brought into view (#2276). An
+  // unknown or ended id leaves the page as it is.
   useEffect(() => {
     const id = arrival.current;
     if (!id || !blocks || !today) return;
     arrival.current = undefined;
-    if (!activeBlocks(blocks, today).some((block) => block.id === id)) return;
+    if (!activeBlocks(blocks, today).some((block) => block.id === id)) {
+      const row = upNext(blocks, today).some(({ block }) => block.id === id) ? document.getElementById(queuedRowId(id)) : null;
+      row?.scrollIntoView({ block: 'start' });
+      row?.focus({ preventScroll: true });
+      return;
+    }
     setOpenId(id);
     const card = document.getElementById(focusBlockCardId(id));
     card?.scrollIntoView({ block: 'start' });
@@ -366,6 +379,19 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
       BLOCKS_AND_WEEK,
       { area: request.area },
     );
+  }
+
+  /** Leaves the draft, and drops `?area=` so a reload doesn't fill it in again. */
+  function closeDraft() {
+    setDraftArea(null);
+    window.history.replaceState(null, '', '/programs/focus');
+  }
+
+  function saveDraft(area: FocusArea, start: string) {
+    if (!today) return;
+    createBlock(prefilledFocusBlock(area, start, today), start <= today);
+    setDraftSaved(`Saved the ${area} focus block, starting ${shortDate(start)}.`);
+    closeDraft();
   }
 
   function removeBlock(id: string) {
@@ -504,6 +530,19 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         )
       }
 
+      {draftArea && (
+        <NewBlockDraft
+          area={draftArea}
+          today={today}
+          nextStart={nextMacrocycleStart(workouts, today)}
+          disabled={creating > 0}
+          onArea={setDraftArea}
+          onSave={saveDraft}
+          onCancel={closeDraft}
+        />
+      )}
+      <div role="status">{draftSaved && <p className={styles.muted}>{draftSaved}</p>}</div>
+
       {prompts.map((block) => (
         <RenewPrompt
           key={block.id}
@@ -555,7 +594,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           <h2 className={styles.sectionTitle}>Up next</h2>
           <ul className={`${styles.card} ${styles.plainList}`}>
             {queued.map(({ block, rolledFrom }) => (
-              <li key={block.id} className={styles.plainRow}>
+              <li key={block.id} id={queuedRowId(block.id)} tabIndex={-1} className={styles.plainRow}>
                 <AreaDot area={block.area} />
                 <span className={styles.blockName}>{block.area}</span>
                 <span className={styles.blockMeta}>
@@ -619,6 +658,127 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
       <h2 className={styles.sectionTitle}>This week</h2>
       <ThisWeek workouts={weekWorkouts} week={week} />
     </main>
+  );
+}
+
+/** The Up next row of a queued block, which a link to it brings into view. */
+function queuedRowId(id: string): string {
+  return `focus-queued-${id}`;
+}
+
+type DraftStart = 'today' | 'next' | 'date';
+
+/**
+ * A new focus block for an area a physique finding named (#2276, proposal section 5): the area,
+ * its default pool and a start date, filled in and not saved. The start is today, the day after
+ * the current macrocycle's last scheduled workout, or a date the lifter picks; the block runs a
+ * month from it on its own calendar. Only Save creates it.
+ */
+function NewBlockDraft({
+  area,
+  today,
+  nextStart,
+  disabled,
+  onArea,
+  onSave,
+  onCancel,
+}: {
+  area: FocusArea;
+  today: string;
+  /** Null with no scheduled workout after today. */
+  nextStart: string | null;
+  disabled: boolean;
+  onArea: (area: FocusArea) => void;
+  onSave: (area: FocusArea, start: string) => void;
+  onCancel: () => void;
+}) {
+  const [choice, setChoice] = useState<DraftStart>('today');
+  const [date, setDate] = useState(today);
+  const [error, setError] = useState<string | null>(null);
+  const name = useId();
+  const errorId = useId();
+  const pool = defaultFocusPool(area);
+
+  function save() {
+    const start = choice === 'today' ? today : choice === 'next' && nextStart ? nextStart : date;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < today) {
+      setError('Choose a start date from today on.');
+      return;
+    }
+    onSave(area, start);
+  }
+
+  const option = (value: DraftStart, label: string) => (
+    <label className={styles.draftOption}>
+      <input
+        type="radio"
+        name={name}
+        value={value}
+        checked={choice === value}
+        onChange={() => {
+          setChoice(value);
+          setError(null);
+        }}
+      />
+      {label}
+    </label>
+  );
+
+  return (
+    <section className={styles.prompt} aria-labelledby={`${name}-heading`}>
+      <h2 id={`${name}-heading`} className={styles.promptTitle}>
+        <AreaDot area={area} />
+        New {area} focus block
+      </h2>
+      <p className={styles.promptBody}>
+        Filled in from your Physique page and not saved yet. Check it, then press Save focus block.
+      </p>
+      <div className={styles.row}>
+        <Select<FocusArea> label="Area" value={area} options={FOCUS_AREAS} onChange={onArea} />
+      </div>
+      <fieldset className={styles.draftStart}>
+        <legend>Starts</legend>
+        {option('today', `Today, ${shortDate(today)}`)}
+        {nextStart ?
+          option('next', `Next macrocycle, ${shortDate(nextStart)}`)
+        : <p className={styles.muted}>No workouts are scheduled after today, so pick a date for the next macrocycle.</p>}
+        {option('date', 'Another date')}
+        {choice === 'date' && (
+          <label className={styles.draftOption}>
+            Start date
+            <input
+              type="date"
+              className="focus-ring"
+              value={date}
+              min={today}
+              aria-invalid={error !== null}
+              aria-describedby={error ? errorId : undefined}
+              onChange={(e) => {
+                setDate(e.target.value);
+                setError(null);
+              }}
+            />
+          </label>
+        )}
+      </fieldset>
+      <p className={styles.promptBody}>
+        Runs a month from its start, on a calendar of its own. Lifts:{' '}
+        {pool.length > 0 ? pool.map((entry) => entry.lift).join(', ') : 'none yet; add them once it is saved'}.
+      </p>
+      {error && (
+        <p id={errorId} role="alert" className={styles.alert}>
+          {error}
+        </p>
+      )}
+      <div className={styles.row}>
+        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={disabled} onClick={save}>
+          Save focus block
+        </button>
+        <button type="button" className={`${styles.btn} ${styles.btnGhost} focus-ring`} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </section>
   );
 }
 

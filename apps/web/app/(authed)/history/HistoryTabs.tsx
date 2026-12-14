@@ -35,7 +35,8 @@ import MeasurementsTab from './MeasurementsTab';
 import EditSetForm from './EditSetForm';
 import styles from './history.module.css';
 
-type Tab = 'history' | 'timeline' | 'macrocycles' | 'measurements';
+export type HistoryTab = 'history' | 'timeline' | 'macrocycles' | 'measurements';
+type Tab = HistoryTab;
 
 const NO_CUSTOM_LIFTS: CustomLiftName[] = [];
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
@@ -54,6 +55,7 @@ export default function HistoryTabs({
   midThighDistanceCm = DEFAULT_MID_THIGH_DISTANCE_CM[lengthUnit],
   phaseStretches = NO_PHASE_STRETCHES,
   unit,
+  initialTab = 'history',
 }: {
   records: EnrichedRecord[];
   tmEntries: TrainingMaxHistoryEntryResponse[];
@@ -72,8 +74,10 @@ export default function HistoryTabs({
   /** The lifter's diet and training phases, for each Lift History row's tag (#1564). */
   phaseStretches?: readonly PhaseStretchResponse[];
   unit: WeightUnit;
+  /** The tab shown first: `/history?tab=measurements` opens Measurements, as the Physique page links it (#2276). */
+  initialTab?: Tab;
 }) {
-  const [tab, setTab] = useState<Tab>('history');
+  const [tab, setTab] = useState<Tab>(initialTab);
   // The weigh-ins read here, each time the Measurements tab opens rather than with the page (#1681),
   // so one an import's Undo removed is gone the next time. The last list stays shown while a read
   // runs; a read cut short by leaving the tab is dropped.

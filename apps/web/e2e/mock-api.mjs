@@ -428,6 +428,15 @@ function createInitialState() {
     bodyFatFormula: null,
     // The mid-thigh distance in cm (#2272), null to use the default for the length unit.
     midThighDistanceCm: null,
+    // The physique explorer (#2276). With `physique` false the lifter has no measurements, so
+    // GET /physique has no findings and every check lists what it is missing;
+    // /__reset?withPhysique=true serves the measurements of PHYSIQUE_FIXTURE instead.
+    physique: false,
+    // The lifter's age and when it was set, null until set; the Physique settings as last sent,
+    // null for every default.
+    physiqueAge: null,
+    physiqueAgeSetOn: null,
+    physiqueSettings: null,
   };
 }
 
@@ -647,6 +656,233 @@ const FOCUS_AREA_LIFT = {
   Hamstrings: 'Leg Curl',
   Forearms: 'Wrist Curl',
 };
+
+// ---------------------------------------------------------------------------
+// The physique explorer (#2276) — GET /physique and the Physique settings. The mock can't run
+// core's analyzePhysique, so it serves fixed comparisons and applies the settings to them the way
+// the checks do: a check turned off has no findings, and a comparison is a finding only past the
+// lifter's threshold. The focus offers read the mock's own focus blocks, as the API's do.
+// ---------------------------------------------------------------------------
+
+const DEFAULT_PHYSIQUE_SETTINGS = {
+  leftRight: { enabled: true, thresholdPercent: 3 },
+  frame: {
+    enabled: true,
+    sharePercent: 90,
+    areas: { chest: false, flexed_upper_arm: false, forearm: false, neck: false, thigh: false, calf: false },
+  },
+  ratio: { enabled: true, bands: {} },
+  change: { enabled: true, thresholdPercent: 1, windowMonths: 3 },
+};
+
+/** The stored settings with defaults filling anything never set, as the API's reader does. */
+function physiqueSettingsOf(stored) {
+  const s = stored ?? {};
+  const d = DEFAULT_PHYSIQUE_SETTINGS;
+  return {
+    leftRight: { ...d.leftRight, ...s.leftRight },
+    frame: { ...d.frame, ...s.frame, areas: { ...d.frame.areas, ...s.frame?.areas } },
+    ratio: { ...d.ratio, ...s.ratio, bands: { ...s.ratio?.bands } },
+    change: { ...d.change, ...s.change },
+  };
+}
+
+// core's PHYSIQUE_FOCUS_AREAS, which this mock can't import.
+const PHYSIQUE_FOCUS = {
+  shoulders: ['Shoulders'],
+  back_width: ['Back'],
+  chest: ['Chest'],
+  upper_arm: ['Biceps', 'Triceps'],
+  flexed_upper_arm: ['Biceps', 'Triceps'],
+  forearm: ['Forearms'],
+  mid_thigh: ['Quads', 'Hamstrings'],
+  thigh: ['Quads', 'Hamstrings'],
+  calf: ['Calves'],
+  hips: ['Glutes'],
+  natural_waist: [],
+};
+
+// core's PHYSIQUE_TABLE_AREAS.
+const PHYSIQUE_TABLE_AREAS = [
+  'neck', 'shoulders', 'back_width', 'chest', 'natural_waist', 'hips',
+  'upper_arm', 'flexed_upper_arm', 'forearm', 'thigh', 'mid_thigh', 'calf',
+];
+
+const PHYSIQUE_TAPE_SOURCE = 'A tape measurement repeats to within about 1 to 2%; the default clears that (docs/proposals/2026-12-13-physique-explorer.md, section 3).';
+
+/**
+ * The measured lifter's comparisons (/__reset?withPhysique=true), dated 2026-12-01: a left upper
+ * arm 6.5% under the right, a left forearm 11.5% under (so the page adds the check-with-a-
+ * professional line), calves 1.6% apart (a finding only once the threshold is lowered under it),
+ * thighs that grew 0.3% over the window, and the chest the frame check compares once it is chosen.
+ */
+const PHYSIQUE_FIXTURE = {
+  leftRight: [
+    { kind: 'upper_arm', leftCm: 36.0, rightCm: 38.5 },
+    { kind: 'forearm', leftCm: 27.0, rightCm: 30.5 },
+    { kind: 'calf', leftCm: 38.0, rightCm: 38.6 },
+  ],
+  frame: { kind: 'chest', measuredCm: 105.0, referenceCm: 120.4, heightCm: 180.0, wristCm: 17.5, ankleCm: 22.5 },
+  ratios: [
+    { ratio: 'shoulders_to_waist', label: 'Shoulders to waist', numeratorKind: 'shoulders', denominatorKind: 'natural_waist', numeratorCm: 120.0, denominatorCm: 82.0 },
+    { ratio: 'chest_to_waist', label: 'Chest to waist', numeratorKind: 'chest', denominatorKind: 'natural_waist', numeratorCm: 105.0, denominatorCm: 82.0 },
+    { ratio: 'upper_arm_to_calf', label: 'Upper arm to calf', numeratorKind: 'upper_arm', denominatorKind: 'calf', numeratorCm: 37.25, denominatorCm: 38.3 },
+  ],
+  change: [{ kind: 'thigh', side: 'none', startCm: 58.0, endCm: 58.2 }],
+  newest: {
+    neck: 40.0, shoulders: 120.0, chest: 105.0, natural_waist: 82.0, hips: 98.0, thigh: 58.2,
+  },
+};
+
+const PHYSIQUE_DATE = '2026-12-01';
+const PHYSIQUE_WINDOW_START = '2026-09-01';
+const round2 = (n) => Math.round(n * 100) / 100;
+
+/** An area's focus offers, each with its active block, else its soonest queued one. */
+function physiqueOffers(kind, today) {
+  return (PHYSIQUE_FOCUS[kind] ?? []).map((area) => {
+    const blocks = state.focusBlocks
+      .filter((b) => b.area === area)
+      .map((b) => focusResponse(b, today))
+      .filter((b) => b.status !== 'ended')
+      .sort((a, b) => (a.status === b.status ? a.rangeStart.localeCompare(b.rangeStart) : a.status === 'active' ? -1 : 1));
+    const block = blocks[0];
+    return {
+      area,
+      block: block ? { id: block.id, status: block.status, rangeStart: block.rangeStart, rangeEnd: block.rangeEnd } : null,
+    };
+  });
+}
+
+function physiqueCheck(enabled, build) {
+  if (!enabled) return { status: 'off', unavailableReason: null, findings: [], missing: [] };
+  return { status: 'on', unavailableReason: null, ...build() };
+}
+
+function physiqueResponse(today) {
+  const settings = physiqueSettingsOf(state.physiqueSettings);
+  const measured = state.physique;
+  const notRecorded = (kind, side = 'none') => ({ kind, side, reason: 'not_recorded' });
+  const leftRight = physiqueCheck(settings.leftRight.enabled, () => {
+    if (!measured) {
+      return { findings: [], missing: ['upper_arm', 'forearm', 'thigh', 'calf'].flatMap((k) => [notRecorded(k, 'left'), notRecorded(k, 'right')]) };
+    }
+    const threshold = settings.leftRight.thresholdPercent;
+    const findings = PHYSIQUE_FIXTURE.leftRight
+      .map((c) => ({ ...c, differencePercent: round2((Math.abs(c.rightCm - c.leftCm) / Math.max(c.leftCm, c.rightCm)) * 100) }))
+      .filter((c) => c.differencePercent > threshold)
+      .map((c) => ({
+        kind: c.kind,
+        date: PHYSIQUE_DATE,
+        leftCm: c.leftCm,
+        rightCm: c.rightCm,
+        smallerSide: c.leftCm < c.rightCm ? 'left' : c.rightCm < c.leftCm ? 'right' : null,
+        differencePercent: c.differencePercent,
+        thresholdPercent: threshold,
+        focus: physiqueOffers(c.kind, today),
+        reference: `Left and right within ${threshold}% of the larger side`,
+        source: PHYSIQUE_TAPE_SOURCE,
+      }));
+    return { findings, missing: [] };
+  });
+  const frame = physiqueCheck(settings.frame.enabled, () => {
+    if (!Object.values(settings.frame.areas).some(Boolean)) {
+      return { findings: [], missing: [{ kind: 'areas', side: 'none', reason: 'no_area_chosen' }] };
+    }
+    if (!measured) return { findings: [], missing: [notRecorded('height'), notRecorded('wrist'), notRecorded('ankle')] };
+    const f = PHYSIQUE_FIXTURE.frame;
+    const sharePercent = round2((f.measuredCm / f.referenceCm) * 100);
+    const findings =
+      settings.frame.areas.chest && sharePercent < settings.frame.sharePercent ?
+        [{
+          ...f,
+          date: PHYSIQUE_DATE,
+          sharePercent,
+          thresholdSharePercent: settings.frame.sharePercent,
+          unverified: true,
+          focus: physiqueOffers(f.kind, today),
+          reference: `At least ${settings.frame.sharePercent}% of the frame-scaled size of ${f.referenceCm.toFixed(1)} cm`,
+          source: "Butt C., Your Muscular Potential, http://www.weightrainer.net/potential.html (the author's own site).",
+        }]
+      : [];
+    return { findings, missing: [] };
+  });
+  const ratio = physiqueCheck(settings.ratio.enabled, () => {
+    if (!measured) {
+      return { findings: [], missing: ['shoulders', 'natural_waist', 'chest', 'upper_arm', 'calf', 'mid_thigh'].map((k) => notRecorded(k)) };
+    }
+    const findings = PHYSIQUE_FIXTURE.ratios.flatMap((r) => {
+      const band = settings.ratio.bands[r.ratio];
+      const value = round2(r.numeratorCm / r.denominatorCm);
+      if (!band) return [];
+      const outside = band.min !== undefined && value < band.min ? 'below' : band.max !== undefined && value > band.max ? 'above' : null;
+      if (outside === null) return [];
+      const lagging = outside === 'below' ? r.numeratorKind : r.denominatorKind;
+      return [{
+        ratio: r.ratio,
+        date: PHYSIQUE_DATE,
+        numeratorKind: r.numeratorKind,
+        denominatorKind: r.denominatorKind,
+        numeratorCm: r.numeratorCm,
+        denominatorCm: r.denominatorCm,
+        value,
+        band,
+        outside,
+        bandEnd: outside === 'below' ? band.min : band.max,
+        focus: physiqueOffers(lagging, today),
+        reference: `${r.label} within your band`,
+        source: 'Your own band; ratios between areas have no scientific reference',
+      }];
+    });
+    return { findings, missing: [notRecorded('mid_thigh')] };
+  });
+  const change = physiqueCheck(settings.change.enabled, () => {
+    if (!measured) return { findings: [], missing: [notRecorded('weight'), notRecorded('upper_arm'), notRecorded('thigh'), notRecorded('calf')] };
+    const threshold = settings.change.thresholdPercent;
+    const findings = PHYSIQUE_FIXTURE.change
+      .map((c) => ({ ...c, changePercent: round2(((c.endCm - c.startCm) / c.startCm) * 100) }))
+      .filter((c) => c.changePercent < threshold)
+      .map((c) => ({
+        ...c,
+        startDate: PHYSIQUE_WINDOW_START,
+        endDate: PHYSIQUE_DATE,
+        thresholdPercent: threshold,
+        windowMonths: settings.change.windowMonths,
+        fatCorrection: 'none',
+        startWeightKg: 82,
+        endWeightKg: 83,
+        bodyWeightHeldOrRose: true,
+        focus: physiqueOffers(c.kind, today),
+        reference: `Grows at least ${threshold}% over ${settings.change.windowMonths} months while body weight holds or rises`,
+        source: PHYSIQUE_TAPE_SOURCE,
+      }));
+    return { findings, missing: [] };
+  });
+  const dated = (cm) => (cm === undefined ? null : { date: PHYSIQUE_DATE, cm });
+  const areas = PHYSIQUE_TABLE_AREAS.map((kind) => {
+    const sides = measured ? PHYSIQUE_FIXTURE.leftRight.find((c) => c.kind === kind) : undefined;
+    const newest = measured ? (sides ? (sides.leftCm + sides.rightCm) / 2 : PHYSIQUE_FIXTURE.newest[kind]) : undefined;
+    return {
+      kind,
+      focusAreas: PHYSIQUE_FOCUS[kind] ?? [],
+      newest: dated(newest),
+      left: dated(sides?.leftCm),
+      right: dated(sides?.rightCm),
+      frame: null,
+      ratios:
+        measured ?
+          PHYSIQUE_FIXTURE.ratios
+            .filter((r) => r.numeratorKind === kind || r.denominatorKind === kind)
+            .map((r) => ({ ratio: r.ratio, date: PHYSIQUE_DATE, value: round2(r.numeratorCm / r.denominatorCm) }))
+        : [],
+    };
+  });
+  return { formula: state.bodyFatFormula, settings, checks: { leftRight, frame, ratio, change }, areas };
+}
+
+function physiqueSettingsResponse() {
+  return { age: state.physiqueAge, ageSetOn: state.physiqueAgeSetOn, settings: physiqueSettingsOf(state.physiqueSettings) };
+}
 
 /**
  * Mirrors core's expandRollovers as the real API runs it on every read: a started block
@@ -1090,6 +1326,9 @@ const server = createServer(async (req, res) => {
     if (url.searchParams.get('rowGroupLone') === 'true') state.rowGroupLifts = ['squat'];
     if (url.searchParams.get('withLegacyHistory') === 'true') {
       state.legacyHistory = true;
+    }
+    if (url.searchParams.get('withPhysique') === 'true') {
+      state.physique = true;
     }
     if (url.searchParams.get('withNonCycleWorkout') === 'true') {
       state.nonCycleRecords = [1, 2, 3].map((setNum) =>
@@ -2039,6 +2278,44 @@ const server = createServer(async (req, res) => {
     const stack = supplementStack();
     for (const item of stack.items.filter((i) => body.itemIds.includes(i.id))) item.status = body.status;
     json(res, stack);
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // GET /physique?today= (#2276) and GET/PATCH /users/me/settings/physique
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/physique') {
+    const today = url.searchParams.get('today');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(today ?? '')) {
+      json(res, { statusCode: 400, message: 'today is required (YYYY-MM-DD)' }, 400);
+      return;
+    }
+    json(res, physiqueResponse(today));
+    return;
+  }
+  if (method === 'GET' && url.pathname === '/users/me/settings/physique') {
+    json(res, physiqueSettingsResponse());
+    return;
+  }
+  if (method === 'PATCH' && url.pathname === '/users/me/settings/physique') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    // A body with neither would save nothing, so the API refuses it, as it does an age without a date.
+    if (body.age === undefined && body.settings === undefined) {
+      json(res, { statusCode: 400, message: 'Send age, settings or both' }, 400);
+      return;
+    }
+    const today = url.searchParams.get('today');
+    if (body.age !== undefined && body.age !== null && !/^\d{4}-\d{2}-\d{2}$/.test(today ?? '')) {
+      json(res, { statusCode: 400, message: 'today is required (YYYY-MM-DD)' }, 400);
+      return;
+    }
+    if (body.age !== undefined) {
+      state.physiqueAge = body.age;
+      state.physiqueAgeSetOn = body.age === null ? null : today;
+    }
+    if (body.settings !== undefined) state.physiqueSettings = body.settings;
+    json(res, physiqueSettingsResponse());
     return;
   }
 

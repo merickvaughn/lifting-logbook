@@ -163,6 +163,32 @@
   color: var(--color-text-muted);
 }
 
+/* ----- A new block from a physique finding (#2276) ----- */
+
+.draftStart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-3) 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--font-size-sm);
+}
+
+.draftStart legend {
+  margin-bottom: var(--space-1);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+/* 44px rows, above the 24px minimum of WCAG 2.5.8. */
+.draftOption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+
 /* ----- Focus block cards ----- */
 
 .blockList {

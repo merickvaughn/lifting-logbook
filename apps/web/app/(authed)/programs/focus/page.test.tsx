@@ -12,7 +12,9 @@ jest.mock('@/lib/preferences', () => ({ getPreferredUnit: jest.fn().mockResolved
 // Echo the lifts the page offers focus rules.
 jest.mock('./FocusSetup', () => ({
   __esModule: true,
-  default: ({ programLifts }: { programLifts: string[] }) => <div data-lifts={JSON.stringify(programLifts)} />,
+  default: ({ programLifts, prefillArea }: { programLifts: string[]; prefillArea?: string }) => (
+    <div data-lifts={JSON.stringify(programLifts)} data-prefill={prefillArea ?? 'none'} />
+  ),
 }));
 
 import { fetchCustomLifts, fetchProgramSpec } from '@/lib/api';
@@ -40,5 +42,24 @@ describe('FocusPage — program lifts', () => {
     if (encoded === undefined) throw new Error('data-lifts attribute not found');
 
     expect(JSON.parse(encoded.replace(/&quot;/g, '"'))).toEqual(['Squat', 'Belt Squat']);
+  });
+});
+
+describe('FocusPage — a new block from a physique finding (#2276)', () => {
+  beforeEach(() => {
+    jest.mocked(fetchProgramSpec).mockResolvedValue([]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
+  });
+  const prefill = async (area?: string | string[]) =>
+    renderToStaticMarkup((await FocusPage({ searchParams: Promise.resolve({ area }) })) as ReactElement).match(/data-prefill="([^"]*)"/)?.[1];
+
+  it('fills in the focus area `?area=` names', async () => {
+    expect(await prefill('Quads')).toBe('Quads');
+  });
+
+  it('fills in nothing for no area, an unknown one, or a repeated one', async () => {
+    expect(await prefill()).toBe('none');
+    expect(await prefill('Ankles')).toBe('none');
+    expect(await prefill(['Quads', 'Calves'])).toBe('none');
   });
 });

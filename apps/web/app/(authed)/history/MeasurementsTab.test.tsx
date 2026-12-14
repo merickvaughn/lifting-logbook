@@ -1,8 +1,9 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { ApiClientError } from '@lifting-logbook/api-client';
+import { DEFAULT_PHYSIQUE_SETTINGS } from '@lifting-logbook/core';
 import userEvent from '@testing-library/user-event';
 import type { BodyMeasurementResponse } from '@lifting-logbook/types';
-import { deleteMeasurement, fetchBodyFatHistory, recordMeasurements } from '@/lib/client-api';
+import { deleteMeasurement, fetchBodyFatHistory, fetchPhysiqueSettings, recordMeasurements } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { saveBodyFatFormula, saveLengthUnit } from '../settings/units/actions';
 import HistoryTabs from './HistoryTabs';
@@ -19,6 +20,7 @@ jest.mock('@/lib/client-api', () => ({
   recordMeasurements: jest.fn(),
   deleteMeasurement: jest.fn(),
   fetchBodyFatHistory: jest.fn(),
+  fetchPhysiqueSettings: jest.fn(),
 }));
 jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn(), saveBodyFatFormula: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
@@ -27,6 +29,7 @@ const mockRecord = recordMeasurements as jest.MockedFunction<typeof recordMeasur
 const mockSaveUnit = saveLengthUnit as jest.MockedFunction<typeof saveLengthUnit>;
 const mockFatHistory = fetchBodyFatHistory as jest.MockedFunction<typeof fetchBodyFatHistory>;
 const mockSaveFormula = saveBodyFatFormula as jest.MockedFunction<typeof saveBodyFatFormula>;
+const mockPhysiqueSettings = fetchPhysiqueSettings as jest.MockedFunction<typeof fetchPhysiqueSettings>;
 const NO_FAT_HISTORY = { formula: null, methods: [], method: null, readings: [] };
 
 const m = (
@@ -42,6 +45,7 @@ beforeEach(() => {
   mockSaveUnit.mockReset().mockResolvedValue({ midThighDistanceCm: 15.24 } as Awaited<ReturnType<typeof saveLengthUnit>>);
   mockFatHistory.mockReset().mockResolvedValue(NO_FAT_HISTORY);
   mockSaveFormula.mockReset().mockResolvedValue({} as Awaited<ReturnType<typeof saveBodyFatFormula>>);
+  mockPhysiqueSettings.mockReset().mockResolvedValue({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS });
 });
 
 async function openTab(measurements: BodyMeasurementResponse[] = [], lengthUnit: 'in' | 'cm' = 'in') {
@@ -429,13 +433,51 @@ describe('Body fat by method (#2072)', () => {
     expect(mockRecord).not.toHaveBeenCalled();
   });
 
-  it('offers only the tape-calculated methods, not Jackson-Pollock, which needs an age this page cannot set (#2275)', async () => {
+  it('offers the tape-calculated methods and Jackson-Pollock, now that Settings holds the age (#2276)', async () => {
     await openTab();
     const calculated = within(methodSelect())
       .getAllByRole('option')
       .map((o) => o.textContent)
       .filter((t) => t?.includes('calculated'));
-    expect(calculated).toEqual(['US Navy tape method (calculated from tape)', 'Relative Fat Mass (calculated from tape)']);
+    expect(calculated).toEqual([
+      'US Navy tape method (calculated from tape)',
+      'Relative Fat Mass (calculated from tape)',
+      'Jackson-Pollock seven-site (skinfolds) (calculated)',
+    ]);
+  });
+
+  it('points to Physique settings when Jackson-Pollock is chosen and no age is set (#2276)', async () => {
+    const user = await openTab();
+    await user.selectOptions(methodSelect(), 'Jackson-Pollock seven-site (skinfolds) (calculated)');
+    expect(await within(form()).findByText(/This method needs your age, which isn’t set\./)).toBeInTheDocument();
+    expect(within(form()).getByRole('link', { name: 'Set your age in Physique settings' })).toHaveAttribute('href', '/settings/physique');
+    expect(within(form()).getByText(/your seven skinfolds, recorded on one date, and your age/)).toBeInTheDocument();
+  });
+
+  it('says nothing about the age once one is set, and says when it could not be read (#2276)', async () => {
+    mockPhysiqueSettings.mockResolvedValue({ age: 34, ageSetOn: '2026-12-01', settings: DEFAULT_PHYSIQUE_SETTINGS });
+    const user = await openTab();
+    await user.selectOptions(methodSelect(), 'Jackson-Pollock seven-site (skinfolds) (calculated)');
+    await waitFor(() => expect(mockPhysiqueSettings).toHaveBeenCalled());
+    expect(within(form()).queryByRole('link', { name: 'Set your age in Physique settings' })).toBeNull();
+
+    cleanup();
+    mockPhysiqueSettings.mockRejectedValue(new Error('down'));
+    const again = await openTab();
+    await again.selectOptions(methodSelect(), 'Jackson-Pollock seven-site (skinfolds) (calculated)');
+    expect(await within(form()).findByText(/We couldn’t read your age just now\./)).toBeInTheDocument();
+    expect(logClientError).toHaveBeenCalledWith('fetchPhysiqueSettings', expect.any(Error));
+  });
+
+  it('opens on the Measurements tab when asked to, as the Physique page links it (#2276)', () => {
+    render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" initialTab="measurements" />);
+    expect(screen.getByRole('tab', { name: 'Measurements' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('form', { name: 'Record measurements' })).toBeInTheDocument();
+  });
+
+  it('links to the Physique page (#2276)', async () => {
+    await openTab();
+    expect(screen.getByRole('link', { name: 'See what your measurements show on the Physique page' })).toHaveAttribute('href', '/physique');
   });
 
   it('charts a Jackson-Pollock reading the API serves (#2275)', async () => {

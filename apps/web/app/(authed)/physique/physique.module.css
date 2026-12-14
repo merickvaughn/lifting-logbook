@@ -1,0 +1,338 @@
+/* The Physique page (#2276). Every color is a theme token, so each theme supplies its own. */
+
+.container {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+}
+
+.title {
+  margin: 0 0 var(--space-1);
+}
+
+.intro {
+  margin: 0 0 var(--space-5);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-wrap: pretty;
+}
+
+/* Links inherit the text color globally, so one in running text is marked by color and underline. */
+.intro a,
+.finding a,
+.offers a:not(.offerButton),
+.missing a,
+.panel a,
+.note a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
+.notice {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-warn-border);
+  border-radius: var(--radius-md);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+  font-size: var(--font-size-sm);
+}
+
+.section {
+  margin-bottom: var(--space-8);
+}
+
+.heading {
+  margin: 0 0 var(--space-3);
+}
+
+.subheading {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--font-size-base);
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.note {
+  margin: var(--space-3) 0 0;
+  font-size: var(--font-size-sm);
+}
+
+/* Body map */
+
+.map {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.figures {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.figure {
+  margin: 0;
+  text-align: center;
+}
+
+.figureSvg {
+  display: block;
+  width: 132px;
+  height: auto;
+}
+
+.figcaption {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.head {
+  fill: none;
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+}
+
+.shape {
+  fill: var(--color-surface-alt);
+  stroke: var(--color-border-strong);
+  stroke-width: 1;
+  cursor: pointer;
+}
+
+.shapeFinding {
+  fill: var(--color-warn-bg);
+  stroke: var(--color-warn-border);
+  stroke-width: 1.5;
+}
+
+.shapeSelected {
+  stroke: var(--color-accent-mark);
+  stroke-width: 3;
+}
+
+.hatchLine {
+  stroke: var(--color-warn-text);
+  stroke-width: 1.5;
+}
+
+.hatchFill {
+  pointer-events: none;
+}
+
+.sideMark {
+  font-size: 10px;
+  fill: var(--color-text-muted);
+}
+
+.key {
+  min-width: 0;
+}
+
+.key > .muted {
+  margin: 0 0 var(--space-2);
+}
+
+.keyList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 44px tall, above the 24px minimum of WCAG 2.5.8. */
+.keyButton {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.keyButton:hover {
+  background: var(--color-surface-alt);
+}
+
+/* The chosen area: a heavier accent edge as well as the pressed state, so not color alone. */
+.keyButton[aria-pressed='true'] {
+  border: 2px solid var(--color-accent-mark);
+  font-weight: 600;
+}
+
+.swatch {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.panel {
+  grid-column: 1 / -1;
+}
+
+.panelList {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--font-size-sm);
+}
+
+/* Findings */
+
+.findings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finding {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+}
+
+.finding p {
+  margin: var(--space-1) 0;
+}
+
+.findingTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+
+.rank {
+  color: var(--color-text-muted);
+}
+
+.checkTag {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.offers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-sm);
+}
+
+/* A link styled as a button: the shared button sets height and border, this sets the rest. */
+.offerButton {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.checks {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.checkRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.checkRow dt {
+  font-weight: 600;
+}
+
+.checkRow dd {
+  margin: 0;
+}
+
+/* All areas: a table wider than the screen scrolls in its own box (WCAG 1.4.10 allows it for
+   tables); the page itself stays within a phone. */
+.tableScroll {
+  position: relative;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table thead th {
+  border-bottom-width: 2px;
+  white-space: nowrap;
+}
+
+.table td {
+  white-space: nowrap;
+}
+
+.missing {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--font-size-sm);
+}
+
+.missing li {
+  margin-bottom: var(--space-1);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Phone width: the key moves under the figures, which stay side by side. */
+@media (max-width: 640px) {
+  .map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .figures {
+    justify-content: center;
+  }
+
+  .figureSvg {
+    width: 120px;
+  }
+
+  .keyList {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
