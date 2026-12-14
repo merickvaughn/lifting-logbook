@@ -1125,6 +1125,34 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261211120000_body_fat_method
 ```
 
+#### The thigh and forearm focus areas migration (#2273)
+
+`20261213210000_focus_areas_thigh_forearm` adds Quads, Hamstrings and Forearms to the areas
+`focus_block` allows, as a block's area and as its next area. The old API revision never writes
+them, so it keeps working while the new one starts. It locks `focus_block` briefly, waiting up to
+40 seconds, and runs in one transaction, so a failure changes nothing: mark it rolled back as
+above, naming this migration, and re-run the failed deploy jobs.
+
+To reverse it after it succeeded, deploy API and web revisions from before #2273 first (the old
+API refuses the new areas, so no new block can use one), then run its `down.sql` as the migrator
+(see [Connecting as the migrator](#connecting-as-the-migrator)) and mark the migration rolled back.
+`down.sql` refuses while any focus block uses a new area, rather than changing a lifter's blocks:
+it stops with a `focus_block_area_check` or `focus_block_next_area_check` violation. Count them
+as the migrator, with FORCE ROW LEVEL SECURITY lifted inside a transaction that rolls back, since
+it binds the table's owner too and would otherwise hide every row; delete or edit them deliberately
+first if going back is worth that.
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
+  -c "BEGIN" \
+  -c "ALTER TABLE focus_block NO FORCE ROW LEVEL SECURITY" \
+  -c "SELECT count(*) FROM focus_block WHERE area IN ('Quads', 'Hamstrings', 'Forearms') OR \"nextArea\" IN ('Quads', 'Hamstrings', 'Forearms')" \
+  -c "ROLLBACK"
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261213210000_focus_areas_thigh_forearm/down.sql
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261213210000_focus_areas_thigh_forearm
+```
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role

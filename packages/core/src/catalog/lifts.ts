@@ -713,4 +713,25 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Core', 'Forearms'], secondary: ['Traps'] },
     progression: MANUAL,
   },
+
+  // --- Forearm accessories (issue #2273) ---
+  // The Forearms focus area's default pool. Every other Forearms-primary accessory is timed (Dead
+  // Hang, Barbell Hold, Suitcase Carry), which a pool's sets-and-reps prescription can't use, so
+  // these two rep-based lifts give the area its pool. At the end of the catalog, like #2298's, so no
+  // other area's default pool shifts. A dumbbell or barbell curled at the wrist with the forearm
+  // resting on the thigh or a bench: palms up flexes the wrist (the forearm flexors), palms down
+  // extends it (the extensors). No primary source on their muscles was checked; they follow the
+  // joint each one moves, like Leg Curl and Calf Raise.
+  {
+    id: 'wrist-curl', name: 'Wrist Curl', classification: 'accessory',
+    movementProfile: { patterns: [], jointActions: ['flexion'], complexity: 'simple' },
+    muscles: { primary: ['Forearms'], secondary: [] },
+    progression: DOUBLE_8_12,
+  },
+  {
+    id: 'reverse-wrist-curl', name: 'Reverse Wrist Curl', classification: 'accessory',
+    movementProfile: { patterns: [], jointActions: ['extension'], complexity: 'simple' },
+    muscles: { primary: ['Forearms'], secondary: [] },
+    progression: DOUBLE_8_12,
+  },
 ];

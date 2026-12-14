@@ -183,6 +183,9 @@ a {
   --color-area-calves: oklch(0.5 0.13 70);
   --color-area-glutes: oklch(0.5 0.13 350);
   --color-area-core: oklch(0.5 0.13 115);
+  --color-area-quads: oklch(0.5 0.13 47);
+  --color-area-hamstrings: oklch(0.5 0.13 272);
+  --color-area-forearms: oklch(0.5 0.13 325);
   --color-success: #1e8449;
   --color-success-text: #14633a;
   --color-success-mark: #1e8449;
@@ -263,6 +266,9 @@ a {
   --color-area-calves: oklch(0.5 0.13 70);
   --color-area-glutes: oklch(0.5 0.13 350);
   --color-area-core: oklch(0.5 0.13 115);
+  --color-area-quads: oklch(0.5 0.13 47);
+  --color-area-hamstrings: oklch(0.5 0.13 272);
+  --color-area-forearms: oklch(0.5 0.13 325);
   --color-success: #22c55e;
   --color-success-text: #15703a;
   --color-success-mark: #15803d;
@@ -334,6 +340,9 @@ a {
   --color-area-calves: oklch(0.76 0.12 70);
   --color-area-glutes: oklch(0.76 0.12 350);
   --color-area-core: oklch(0.76 0.12 115);
+  --color-area-quads: oklch(0.76 0.12 47);
+  --color-area-hamstrings: oklch(0.76 0.12 272);
+  --color-area-forearms: oklch(0.76 0.12 325);
   --color-success: #4cc47a;
   --color-success-text: #4fd1b0;
   --color-success-mark: #4cc47a;
@@ -405,6 +414,9 @@ a {
   --color-area-calves: oklch(0.76 0.12 70);
   --color-area-glutes: oklch(0.76 0.12 350);
   --color-area-core: oklch(0.76 0.12 115);
+  --color-area-quads: oklch(0.76 0.12 47);
+  --color-area-hamstrings: oklch(0.76 0.12 272);
+  --color-area-forearms: oklch(0.76 0.12 325);
   --color-success: #22c55e;
   --color-success-text: #4ade80;
   --color-success-mark: #22c55e;

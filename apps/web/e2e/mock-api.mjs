@@ -632,6 +632,9 @@ const FOCUS_AREA_LIFT = {
   Calves: 'Standing Calf Raise',
   Glutes: 'Hip Thrust',
   Core: 'Cable Crunch',
+  Quads: 'Goblet Squat',
+  Hamstrings: 'Leg Curl',
+  Forearms: 'Wrist Curl',
 };
 
 /**

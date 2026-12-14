@@ -18,6 +18,9 @@ export const FOCUS_AREAS = [
   'Calves',
   'Glutes',
   'Core',
+  'Quads',
+  'Hamstrings',
+  'Forearms',
 ] as const;
 
 export type FocusArea = (typeof FOCUS_AREAS)[number];
@@ -35,6 +38,9 @@ export const FOCUS_AREA_MUSCLES: Readonly<Record<FocusArea, readonly MuscleGroup
   Calves: ['Calves'],
   Glutes: ['Glutes'],
   Core: ['Core'],
+  Quads: ['Quads'],
+  Hamstrings: ['Hamstrings'],
+  Forearms: ['Forearms'],
 };
 
 /** How long a block runs. */

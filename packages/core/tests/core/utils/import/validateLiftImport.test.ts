@@ -457,6 +457,9 @@ describe("validateLiftImport", () => {
       ["Bulgarian Split Squat", "bulgarian-split-squat"],
       ["Single-Leg Romanian Deadlift", "single-leg-rdl"],
       ["Suitcase Carry", "suitcase-carry"],
+      // #2273
+      ["Wrist Curl", "wrist-curl"],
+      ["Reverse Wrist Curl", "reverse-wrist-curl"],
     ])("recognizes %s as the catalog lift %s", (name, id) => {
       for (const form of [name, id]) {
         const records = [makeRecord({ lift: form as LiftRecord["lift"] })];
