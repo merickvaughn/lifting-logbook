@@ -485,11 +485,15 @@ describe('mock-api groups (#1744)', () => {
   });
 
   it('answers a PATCH of a logged set it does not keep with that set and the change', async () => {
+    const { liftRecordResponseSchema } = await import('@lifting-logbook/types/response-schemas');
     await fetch(`${BASE}/__reset`);
-    const set = { macrocycleNum: 1, workoutNum: 3, date: '2025-01-08', lift: 'deadlift', setNum: 2, weight: 300, reps: 5 };
+    // As the API client sends it: CreateLiftRecordRequest carries the program.
+    const set = { program: '5-3-1', macrocycleNum: 1, workoutNum: 3, date: '2025-01-08', lift: 'deadlift', setNum: 2, weight: 300, reps: 5 };
     const { id } = (await (await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set))).json()) as { id: string };
     const res = await jsonRequest(`/programs/5-3-1/lift-records/${id}`, 'PATCH', JSON.stringify({ holdsMax: true }));
-    expect(await res.json()).toMatchObject({ id, ...set, holdsMax: true });
+    const body = await res.json();
+    expect(body).toMatchObject({ id, ...set, holdsMax: true });
+    expect(liftRecordResponseSchema.safeParse(body).success).toBe(true);
   });
 
   it('keeps no logged set without the flag', async () => {
