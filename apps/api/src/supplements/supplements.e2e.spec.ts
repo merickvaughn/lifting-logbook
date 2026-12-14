@@ -491,6 +491,21 @@ describe('Supplements HTTP (e2e, in-memory adapters)', () => {
     expect(added.items[0]).toMatchObject({ id: mix.id, unverified: true });
   });
 
+  it('keeps a confirmed mix confirmed when another confirmed mix, made from an unconfirmed item, merges in (#2314 review 2)', async () => {
+    const { ok, add } = newUser();
+    const a = await add('Citrulline');
+    const b = await add('Beta-alanine');
+    const c = await add('Agmatine', { unverified: true });
+    const d = await add('Taurine');
+    const pump = await ok<SupplementCreatedResponse>('POST', `/supplements/mixes?today=${TODAY}`, { name: 'Pump', itemIds: [a.id, b.id] });
+    const extra = await ok<SupplementCreatedResponse>('POST', `/supplements/mixes?today=${TODAY}`, { name: 'Extra', itemIds: [c.id, d.id] });
+    expect(extra.items.find((i) => i.id === extra.id)?.unverified).toBe(true);
+    // The lifter checks Extra against its labels and confirms it.
+    await ok('PATCH', `/supplements/items/${extra.id}?today=${TODAY}`, { unverified: false });
+    const merged = await ok('POST', `/supplements/mixes/${pump.id}/parts?today=${TODAY}`, { itemIds: [extra.id] });
+    expect(merged.items.find((i) => i.id === pump.id)).toMatchObject({ unverified: false });
+  });
+
   it('bulk moves doses from one slot to another', async () => {
     const { ok, add, changes, setDayTypes } = newUser();
     await setDayTypes();

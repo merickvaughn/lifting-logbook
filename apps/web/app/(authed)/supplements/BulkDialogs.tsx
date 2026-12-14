@@ -184,25 +184,30 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
   // With several mixes the lifter picks one: none is chosen for them, so a quick submit can't add to the
   // wrong mix (#2322 usability round 3). One mix needs no pick. Read each render: the page can refresh
   // in a mix made just before the dialog opened.
-  const choosing = mixes.length > 1;
-  const [pickedId, setChosenId] = useState<string | undefined>();
-  const chosenId = choosing ? mixes.find((m) => m.id === pickedId)?.id : mixes[0]?.id;
-  const target = mixes.find((m) => m.id === chosenId) ?? items.find((i) => i.parts !== undefined);
+  const [pickedId, setPickedId] = useState<string | undefined>();
+  const target = mixes.length > 1 ? mixes.find((m) => m.id === pickedId) : (mixes[0] ?? items.find((i) => i.parts !== undefined));
   const joining = items.filter((i) => i !== target);
   const merged = joining.filter((i) => i.parts !== undefined);
+  /**
+   * What the dialog does, worked out once:
+   * - `pick`: one item, several mixes, none chosen yet;
+   * - `add`: a mix to add the rest to;
+   * - `create`: two or more items and no mix among them;
+   * - `needSecond`: nothing to combine (one item and no mix on the page, or a mix ticked alone).
+   */
+  const mode = mixes.length > 1 && !target ? 'pick' : target && joining.length > 0 ? 'add' : !target && items.length > 1 ? 'create' : 'needSecond';
   const [name, setName] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
-    if (joining.length === 0 || (!target && items.length < 2)) return setError('Pick two or more different items to combine.');
-    if (!target && name.trim() === '') return setError('Give the mix a name.');
+    if (busy || mode === 'pick' || mode === 'needSecond') return;
+    if (mode === 'create' && name.trim() === '') return setError('Give the mix a name.');
     setBusy(true);
     setError(undefined);
     try {
-      if (target) {
+      if (mode === 'add' && target) {
         await addToSupplementMix(target.id, joining.map((i) => i.id), localToday());
         router.refresh();
         onDone(`Added ${joining.length === 1 ? listNames(joining.map((i) => i.name)) : `${joining.length} items`} to ${target.name}.`);
@@ -212,39 +217,41 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
         onDone(`Combined ${items.length} items into a mix.`);
       }
     } catch (err) {
-      logClientError('supplements.combine', err, { items: items.length, toMix: target !== undefined });
-      setError(target ? `Couldn’t add them to ${target.name}. Nothing was changed; try again.` : 'Couldn’t combine them. The name is still here; try again.');
+      logClientError('supplements.combine', err, { items: items.length, toMix: mode === 'add' });
+      // A lost response can hide a write that went through, so show the page as it is now.
+      router.refresh();
+      setError(
+        mode === 'add' && target
+          ? `Couldn’t add them to ${target.name}. Check the page, then try again.`
+          : 'Couldn’t combine them. The name is still here; check the page, then try again.',
+      );
       setBusy(false);
     }
   }
 
+  const title = { pick: 'Add to a mix', add: `Add to ${target?.name}`, create: 'Combine into a mix', needSecond: 'Combine into a mix' }[mode];
+  const subtitle = {
+    pick: `Pick the mix ${lone?.name} joins; totals and overlaps still count each one.`,
+    add: `${listNames(joining.map((i) => i.name))} ${joining.length === 1 ? 'joins' : 'join'} ${target?.name}; totals and overlaps still count each one.`,
+    create: `${items.map((i) => i.name).join(', ')} become one row; totals and overlaps still count each one.`,
+    needSecond: `${items[0]?.name} needs something to combine with.`,
+  }[mode];
+
   return (
-    <BulkDialog
-      id="supp-combine-title"
-      title={target ? `Add to ${target.name}` : choosing ? 'Add to a mix' : 'Combine into a mix'}
-      subtitle={
-        target
-          ? `${listNames(joining.map((i) => i.name))} ${joining.length === 1 ? 'joins' : 'join'} ${target.name}; totals and overlaps still count each one.`
-          : choosing
-            ? `Pick the mix ${lone?.name} joins; totals and overlaps still count each one.`
-            : `${items.map((i) => i.name).join(', ')} become one row; totals and overlaps still count each one.`
-      }
-      busy={busy}
-      onCancel={onCancel}
-    >
+    <BulkDialog id="supp-combine-title" title={title} subtitle={subtitle} busy={busy} onCancel={onCancel}>
       <form className={styles.form} onSubmit={submit}>
-        {choosing && (
+        {mixes.length > 1 && (
           <fieldset>
             <legend>Add {lone?.name} to</legend>
             {mixes.map((m) => (
               <label key={m.id} className={styles.check}>
-                <input type="radio" name="supp-combine-mix" checked={m.id === chosenId} onChange={() => setChosenId(m.id)} /> {m.name}
+                <input type="radio" name="supp-combine-mix" checked={m.id === pickedId} onChange={() => setPickedId(m.id)} /> {m.name}
               </label>
             ))}
           </fieldset>
         )}
-        {lone && mixes.length > 0 && <p className={styles.muted}>To start a new mix instead, tick a second item.</p>}
-        {choosing && !target ? null : target ? (
+        {mixes.length > 0 && <p className={styles.muted}>To start a new mix instead, tick a second item.</p>}
+        {mode === 'add' && target && (
           <>
             {merged.length > 0 && (
               <p>
@@ -257,9 +264,14 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
               Split to get every part back as a separate item, with its own dose and time.
             </p>
           </>
-        ) : items.length < 2 ? (
-          <p>Tick a second item to combine with {items[0]?.name}. There’s no mix on the page to add it to yet.</p>
-        ) : (
+        )}
+        {mode === 'needSecond' && (
+          <p>
+            Tick a second item to combine with {items[0]?.name}.{' '}
+            {target ? 'To add to this mix, tick the items to add with it.' : 'There’s no mix on the page to add it to yet.'}
+          </p>
+        )}
+        {mode === 'create' && (
           <>
             <label>
               Mix name
@@ -273,15 +285,14 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
               />
             </label>
             <p className={styles.muted}>
-              The mix takes the doses and place of {items[0]?.name ?? 'the first item'}. Open the mix and choose Split to get them back
-              as separate items.
+              The mix takes the doses and place of {items[0]?.name}. Open the mix and choose Split to get them back as separate items.
             </p>
           </>
         )}
         {error && <p role="alert">{error}</p>}
         <div className={styles.formButtons}>
-          <button type="submit" disabled={busy || (!target && (choosing || items.length < 2))} autoFocus={target !== undefined && !choosing}>
-            {target ? `Add to ${target.name}` : choosing ? 'Add to mix' : 'Combine'}
+          <button type="submit" disabled={busy || mode === 'pick' || mode === 'needSecond'} autoFocus={mode === 'add' && mixes.length < 2}>
+            {mode === 'add' ? `Add to ${target?.name}` : mode === 'pick' ? 'Add to mix' : 'Combine'}
           </button>
           <button type="button" disabled={busy} onClick={onCancel}>
             Cancel

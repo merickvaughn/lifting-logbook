@@ -62,6 +62,8 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
   const suggestion = suggestedSearch(stack, item);
   const slots = [...new Set(item.doses.map((d) => SLOT_LABEL[d.slot]))].join(' · ');
   const ingredients = itemIngredients(item);
+  /** A mix's parts (#2314); a plain item has none. */
+  const parts = item.parts ?? [];
   const overlaps = overlapRows(stack, item, dayTypeId);
   const protein = ingredients.filter((i) => i.key === 'protein').reduce((n, i) => n + i.amount, 0);
 
@@ -82,8 +84,7 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
   }
 
   /** Splits a mix back into its parts (#2314); the page closes the panel, since the mix is gone. */
-  async function split() {
-    const count = item.parts?.length ?? 0;
+  async function split(count: number) {
     setSplitting(true);
     setSplitFailed(false);
     try {
@@ -92,6 +93,8 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
       onSplit(`Split ${item.name} into ${count} items.`);
     } catch (err) {
       logClientError('supplements.splitMix', err, { itemId: item.id });
+      // A lost response can hide a split that went through, so show the page as it is now.
+      router.refresh();
       setSplitFailed(true);
       setSplitting(false);
     }
@@ -223,19 +226,19 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
       </section>
 
       {/* What's in a mix, and the way back out of it (#2314). */}
-      {item.parts !== undefined && item.parts.length > 0 && (
+      {parts.length > 0 && (
         <section>
           <h3 className={styles.sectionHeading}>In this mix</h3>
           <ul className={styles.mixParts}>
-            {item.parts.map((p) => (
+            {parts.map((p) => (
               <li key={p.itemId}>{p.name}</li>
             ))}
           </ul>
           <p className={styles.muted}>Splitting puts each one back as its own item, with its own doses.</p>
-          <button type="button" disabled={splitting} onClick={() => void split()}>
-            Split into {item.parts.length} items
+          <button type="button" disabled={splitting} onClick={() => void split(parts.length)}>
+            Split into {parts.length} items
           </button>
-          {splitFailed && <p role="alert">Couldn’t split {item.name}. Nothing was changed; try again.</p>}
+          {splitFailed && <p role="alert">Couldn’t split {item.name}. Check the page, then try again.</p>}
         </section>
       )}
 

@@ -653,6 +653,13 @@ export class SupplementsController {
           continue;
         }
         changes.push({ type: 'mix_split', mixId: itemId });
+        // A confirmed mix's parts were checked with it, though each keeps the flag it was folded with;
+        // confirm them on the way back out, or they would make the mix they join unconfirmed again.
+        if (!item.unverified) {
+          for (const part of item.parts) {
+            if (state.folded.find((f) => f.item.id === part.itemId)?.item.unverified) changes.push({ type: 'confirmed', itemId: part.itemId });
+          }
+        }
         for (const part of item.parts) changes.push({ type: 'folded_into_mix', mixId: id, itemId: part.itemId });
       }
       return changes;

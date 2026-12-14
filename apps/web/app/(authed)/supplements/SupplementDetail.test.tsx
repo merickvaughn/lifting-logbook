@@ -70,7 +70,9 @@ describe('a mix (#2314)', () => {
     (splitSupplementMix as jest.Mock).mockRejectedValueOnce(new Error('down'));
     const { dialog, onSplit } = open('shake', mixStack);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Split into 2 items' }));
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t split Morning shake. Nothing was changed');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t split Morning shake. Check the page, then try again.');
+    // A lost response can hide a split that went through, so the page is refreshed to show what is true.
+    expect(refresh).toHaveBeenCalled();
     expect(logClientError).toHaveBeenCalledWith('supplements.splitMix', expect.any(Error), { itemId: 'shake' });
     expect(onSplit).not.toHaveBeenCalled();
     expect(within(dialog).getByRole('button', { name: 'Split into 2 items' })).toBeEnabled();

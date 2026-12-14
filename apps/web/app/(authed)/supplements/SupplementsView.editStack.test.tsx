@@ -380,6 +380,20 @@ describe('a failed write', () => {
     expect(announcement()).toHaveTextContent('Added Fish oil to Shake.');
   });
 
+  it('Combine with only a mix ticked asks for the items to add, and calls nothing (#2314 review 2)', async () => {
+    const stack: Stack = {
+      ...STACK,
+      items: [item('broth', 'Broth', { parts: [], doses: [dose('am', '1 cup')] }), item('fish-oil', 'Fish oil', { doses: [dose('am', '1,000 mg')] })],
+    };
+    await enterEditMode(stack);
+    await tick('Broth');
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Combine into a mix' });
+    expect(dialog).toHaveTextContent('To add to this mix, tick the items to add with it.');
+    expect(within(dialog).getByRole('button', { name: 'Combine' })).toBeDisabled();
+    expect(addToSupplementMix).not.toHaveBeenCalled();
+  });
+
   it('Combine with one plain item and one mix on the page adds it there, with no choice to make (#2314)', async () => {
     const stack: Stack = {
       ...STACK,
@@ -457,7 +471,8 @@ describe('a failed write', () => {
     const dialog = screen.getByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add to Broth' }));
     expect(logClientError).toHaveBeenCalledWith('supplements.combine', expect.any(Error), { items: 2, toMix: true });
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t add them to Broth. Nothing was changed');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t add them to Broth. Check the page, then try again.');
+    expect(refresh).toHaveBeenCalled();
     expect(bar()).toHaveTextContent('2 selected');
   });
 
