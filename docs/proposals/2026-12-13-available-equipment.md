@@ -17,8 +17,8 @@ which the lifter types in themselves. The app saves it but never reads it.
 
 The catalog records one fact about equipment: `barbell`, which exists only so the planner never
 plans below the empty bar ([#2094](https://github.com/merickvaughn/lifting-logbook/issues/2094)).
-This serves J2 (know what to do next session): a plan the lifter can follow is a precondition
-for knowing what weight to use.
+This serves J2 (know what weight to use next session): a weight is only useful for a lift the
+lifter can do.
 
 **Worked example (the owner's setup):** a place to deadlift (barbell and plates), an adjustable
 bench, a power rack with a chin-up bar and dip bars, and a single-pulley cable tower. No dumbbells,
@@ -128,7 +128,7 @@ Sub-issues of #2285: [#2286](https://github.com/merickvaughn/lifting-logbook/iss
 - [ ] A program lift the lifter can't do shows what it needs and its suggested swaps, and accepting one saves it to that lift's `substitutions`; a web component test covers it, and Playwright runs because display strings change.
 - [ ] A new focus block's pool and the + Workout Lift list respect equipment; tests in core and web check the worked example.
 - [ ] The planning agent's request includes the equipment list and doable lifts when the lifter has saved equipment; an agent spec test checks the payload.
-- [ ] `docs/domain-model.md` and `docs/glossary.md` describe equipment and setups.
+- [ ] `docs/domain-model.md` describes equipment and setups (part 1), and `docs/glossary.md` with its in-app mirror `packages/view-models/src/glossary.ts` defines Equipment once the word reaches the UI (part 2).
 
 ## Out of Scope
 
