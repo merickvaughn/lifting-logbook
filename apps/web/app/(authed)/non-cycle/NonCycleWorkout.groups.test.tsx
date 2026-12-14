@@ -101,6 +101,25 @@ beforeEach(() => {
 });
 
 describe('a superset on a non-cycle workout', () => {
+  it('leaves the page where it is when a set is logged on the card, not scrolling to the form’s message (#2253)', async () => {
+    const user = userEvent.setup();
+    renderWorkout();
+    await makeSuperset(user);
+
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      await logRow(user, 'Bench Press set 1', '135', '8');
+      const message = await screen.findByText('Logged Bench Press, set 1.');
+      expect(scrolled.filter((element) => element.contains(message))).toEqual([]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('saves each set with the group’s label, the first starting the workout', async () => {
     const user = userEvent.setup();
     renderWorkout();
