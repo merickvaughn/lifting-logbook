@@ -190,9 +190,9 @@ export function jacksonPollock7BodyDensity(formula: BodyFatFormula, sumMm: numbe
  */
 export function siriBodyFatPercent(density: number): number | null {
   if (!(density > 0 && Number.isFinite(density))) return null;
-  // Compared on density, not on the result, so 1.1 itself gives 0 rather than a rounding error below it.
   if (density > 495 / 450) return null;
-  return 495 / density - 450;
+  // At exactly 495 / 450 floating point gives about -6e-14, so clamp that rounding to 0.
+  return Math.max(0, 495 / density - 450);
 }
 
 /**

@@ -238,19 +238,14 @@ interface FrameFormula {
  * source: Butt C., Your Muscular Potential, http://www.weightrainer.net/potential.html, as widely
  * reproduced; UNVERIFIED against that page, which could not be loaded (owner decision on #2274).
  * The page's formula for each measured area is matched to the catalog kind taken the same way.
+ * Each entry holds the coefficients of size = wrist × w + ankle × a + height × h, in inches.
  */
 export const FRAME_FORMULAS: Readonly<Record<FrameArea, FrameFormula>> = {
-  // chest = 1.6817 × wrist + 1.3759 × ankle + 0.3314 × height (Butt; unverified)
   chest: { wrist: 1.6817, ankle: 1.3759, height: 0.3314 },
-  // flexed upper arm = 1.2033 × wrist + 0.1236 × height (Butt; unverified)
   flexed_upper_arm: { wrist: 1.2033, height: 0.1236 },
-  // forearm = 0.950 × wrist + 0.1041 × height (Butt; unverified)
   forearm: { wrist: 0.95, height: 0.1041 },
-  // neck = 1.1424 × wrist + 0.1236 × height (Butt; unverified)
   neck: { wrist: 1.1424, height: 0.1236 },
-  // thigh = 1.3868 × ankle + 0.1782 × height (Butt; unverified)
   thigh: { ankle: 1.3868, height: 0.1782 },
-  // calf = 0.9298 × ankle + 0.1278 × height (Butt; unverified)
   calf: { ankle: 0.9298, height: 0.1278 },
 };
 
@@ -350,9 +345,9 @@ export const DEFAULT_PHYSIQUE_SETTINGS: PhysiqueSettings = {
 
 export type PhysiqueCheckId = 'leftRight' | 'frame' | 'ratio' | 'change';
 
-/** Why a measurement is listed as missing. */
+/** Why a measurement, or for a setting the setting named in `kind`, is listed as missing. */
 export type MissingReason =
-  /** Never recorded. */
+  /** Never recorded; for weight in the change check, none on or before the window's end. */
   | 'not_recorded'
   /** Recorded, but never on the same date as the other measurement the comparison needs. */
   | 'not_on_one_date'
@@ -363,9 +358,10 @@ export type MissingReason =
   /** A setting, not a measurement: the frame check is on with no area chosen (`kind` is `areas`). */
   | 'no_area_chosen'
   /** A setting, not a measurement: the change window isn't a positive whole number of months (`kind` is `windowMonths`). */
-  | 'window_not_whole_months';
+  | 'window_not_positive_whole_months';
 
 export interface MissingMeasurement {
+  /** A measurement kind, or a setting (`areas`, `windowMonths`) when the reason is about a setting. */
   kind: string;
   side: MeasurementSide;
   reason: MissingReason;
@@ -683,7 +679,7 @@ function changeOf(index: ReadingIndex, settings: PhysiqueSettings['change']): Ch
   if (!settings.enabled) return off();
   // Zero, negative or fractional months would put the window start on or after its end.
   if (!(Number.isInteger(settings.windowMonths) && settings.windowMonths > 0)) {
-    return result([], [{ kind: 'windowMonths', side: 'none', reason: 'window_not_whole_months' }]);
+    return result([], [{ kind: 'windowMonths', side: 'none', reason: 'window_not_positive_whole_months' }]);
   }
   const comparisons: ChangeComparison[] = [];
   const missing: MissingMeasurement[] = [];

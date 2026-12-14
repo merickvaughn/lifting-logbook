@@ -280,6 +280,8 @@ describe('Jackson-Pollock seven-site method (#2274)', () => {
     expect(siriBodyFatPercent(1.1)).toBeCloseTo(0, 10);
     expect(siriBodyFatPercent(1)).toBeCloseTo(45, 10);
     expect(siriBodyFatPercent(0)).toBeNull();
+    // The bound itself: floating point would give a tiny negative without the clamp.
+    expect(siriBodyFatPercent(495 / 450)).toBeGreaterThanOrEqual(0);
   });
 
   it('lists the seven sites of Jackson and Pollock 1978', () => {

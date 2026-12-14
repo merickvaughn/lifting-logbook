@@ -405,7 +405,7 @@ describe('change over time check (#2274)', () => {
     const result = changeCheck(slow, { ...D.change, windowMonths });
     expect(result.status).toBe('on');
     expect(result.comparisons).toEqual([]);
-    expect(result.missing).toEqual([{ kind: 'windowMonths', side: 'none', reason: 'window_not_whole_months' }]);
+    expect(result.missing).toEqual([{ kind: 'windowMonths', side: 'none', reason: 'window_not_positive_whole_months' }]);
   });
 
   // The only weigh-in predates the window, so it would stand for weight at both ends and "held".
