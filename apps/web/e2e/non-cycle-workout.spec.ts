@@ -154,6 +154,9 @@ test('records and edits a set by keyboard alone', async ({ page }) => {
   await tabTo(page, lift);
   await page.keyboard.type('bench-press');
   await page.keyboard.press('Tab');
+  // The lift's how-to video link sits under the field once it names a lift (#2292): one stop.
+  await expect(main(page).getByRole('link', { name: /^How to: bench-press, / })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(main(page).getByLabel('Weight (lbs)')).toBeFocused();
   await page.keyboard.type('185');
   await page.keyboard.press('Tab');
