@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Locator } from '@playwright/test';
 
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 
@@ -519,15 +519,10 @@ test('on a phone the form’s Add and Save are in view as it opens (#2224)', asy
   await expect(edit.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
 });
 
-test('on a phone a field tabbed to is not hidden behind the form’s pinned buttons (WCAG 2.4.11)', async ({ page }) => {
-  await page.setViewportSize(PHONE);
-  await page.goto('/supplements');
-  await page.getByRole('button', { name: '+ Add daily item' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add supplement' });
-  await expect(dialog.getByRole('button', { name: 'Add', exact: true })).toBeInViewport();
-  // The hard case: a field already inside the dialog's scroll area but under the pinned buttons.
-  // A browser scrolls a focused field only when it isn't in that area, so without room kept for
-  // the buttons it would stay hidden. Focus the field before it, then Tab to it.
+// The hard case for WCAG 2.4.11: a field already inside the dialog's scroll area but under the
+// pinned footer. A browser scrolls a focused field only when it isn't in that area, so without
+// room kept for the footer it would stay hidden. Focus the field before it, then Tab to it.
+async function expectTabbedFieldClearOfFooter(page: Page, dialog: Locator) {
   const target = await dialog.evaluate((el) => {
     const footerTop = el.querySelector('button[type="submit"]')?.parentElement?.parentElement?.getBoundingClientRect().top ?? 0;
     const fields = [...el.querySelectorAll<HTMLElement>('form input, form select, form textarea')].filter((f) => !f.closest('[class*="formFooter"]'));
@@ -542,9 +537,34 @@ test('on a phone a field tabbed to is not hidden behind the form’s pinned butt
   const field = dialog.locator('[data-tab-target]');
   await expect(field).toBeFocused();
   const fieldBox = await field.boundingBox();
-  const buttonsTop = (await dialog.getByRole('button', { name: 'Add', exact: true }).boundingBox())?.y;
-  if (!fieldBox || buttonsTop === undefined) throw new Error('the field or Add has no box');
-  expect(fieldBox.y + fieldBox.height).toBeLessThanOrEqual(buttonsTop);
+  const footerTop = await dialog.evaluate((el) => el.querySelector('button[type="submit"]')?.parentElement?.parentElement?.getBoundingClientRect().top);
+  if (!fieldBox || footerTop === undefined) throw new Error('the field or the footer has no box');
+  expect(fieldBox.y + fieldBox.height).toBeLessThanOrEqual(footerTop);
+}
+
+test('on a phone a field tabbed to is not hidden behind the form’s pinned buttons (WCAG 2.4.11)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: '+ Add daily item' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add supplement' });
+  await expect(dialog.getByRole('button', { name: 'Add', exact: true })).toBeInViewport();
+  await expectTabbedFieldClearOfFooter(page, dialog);
+});
+
+test('on a phone a field tabbed to after a save error is not hidden behind the taller footer (WCAG 2.4.11)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: '+ Add daily item' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add supplement' });
+  await dialog.getByLabel('Name').fill('Zzz zinc');
+  await dialog.getByRole('button', { name: '+ Add link' }).click();
+  await dialog.getByLabel(/Web address/).fill('not a link');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  // The error sits in the footer above the buttons, and this one wraps on a phone, so the footer
+  // is at its tallest while it shows.
+  await expect(dialog.getByRole('alert')).toContainText('A product link must be a web address');
+  await dialog.evaluate((el) => { el.scrollTop = 0; });
+  await expectTabbedFieldClearOfFooter(page, dialog);
 });
 
 test('renaming an item to a name the catalog lacks doesn’t move the edit form’s fields (#2223)', async ({ page }) => {

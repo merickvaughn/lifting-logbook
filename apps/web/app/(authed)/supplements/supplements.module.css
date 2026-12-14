@@ -98,6 +98,8 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .formFooter p { margin: 0; }
 /* Room for the footer when a focused field is scrolled into view, so it never ends up behind it (WCAG 2.2 SC 2.4.11). */
 .dialog:has(.formFooter) { scroll-padding-bottom: 5rem; }
+/* A save error sits in the footer above the buttons and can wrap to two or three lines on a phone. */
+.dialog:has(.formFooter [role='alert']) { scroll-padding-bottom: 10rem; }
 .formButtons button:disabled { opacity: 0.5; cursor: not-allowed; }
 .exportColumns { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.25rem 0.75rem; }
 .exportButtons, .exportShortcuts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
