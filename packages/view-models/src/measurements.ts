@@ -98,7 +98,7 @@ export function convertMeasurement(value: number, from: BodyMeasurementUnit, to:
  */
 export function measurementHint(kind: MeasurementKindDef, lengthUnit: LengthUnit, midThighDistanceCm: number): string {
   if (kind.id !== 'mid_thigh') return kind.hint;
-  const distance = lengthUnit === 'cm' ? round(midThighDistanceCm) : round(midThighDistanceCm / CM_PER_IN);
+  const distance = round(convertMeasurement(midThighDistanceCm, 'cm', lengthUnit));
   return `${kind.hint} Your mid-thigh distance is ${distance} ${lengthUnit}.`;
 }
 

@@ -1,5 +1,6 @@
 import { fetchUserSettings } from '@/lib/api';
 import type { UserSettingsResponse } from '@lifting-logbook/types';
+import { resolveMidThighDistanceCm } from '@lifting-logbook/types/values';
 import MidThighDistanceForm from './MidThighDistanceForm';
 import UnitForm from './UnitForm';
 import styles from '../settings.module.css';
@@ -28,7 +29,11 @@ export default async function UnitsPage() {
   return (
     <div className={styles.plain}>
       <UnitForm initialUnit={settings.unit} initialLengthUnit={settings.lengthUnit} />
-      <MidThighDistanceForm initialDistanceCm={settings.midThighDistanceCm} lengthUnit={settings.lengthUnit} />
+      {/* An API from before #2272 sends no distance; fall back to the default, as History does. */}
+      <MidThighDistanceForm
+        initialDistanceCm={resolveMidThighDistanceCm(settings.midThighDistanceCm, settings.lengthUnit)}
+        lengthUnit={settings.lengthUnit}
+      />
     </div>
   );
 }

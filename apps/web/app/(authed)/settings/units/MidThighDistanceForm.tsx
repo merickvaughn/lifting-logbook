@@ -3,14 +3,15 @@
 import { useId, useState } from 'react';
 import { MID_THIGH_DISTANCE_LIMITS } from '@lifting-logbook/types/values';
 import type { LengthUnit } from '@lifting-logbook/types';
+import { convertMeasurement } from '@lifting-logbook/view-models/measurements';
 import buttons from '@/components/button.module.css';
 import { logClientError } from '@/lib/log-client-error';
 import { saveMidThighDistance } from './actions';
 
-const CM_PER_IN = 2.54;
-
-const toShown = (cm: number, unit: LengthUnit) => Math.round((unit === 'cm' ? cm : cm / CM_PER_IN) * 10) / 10;
-const toCm = (shown: number, unit: LengthUnit) => (unit === 'cm' ? shown : shown * CM_PER_IN);
+/** cm to the length unit, to a tenth, as the Measurements tab shows lengths. */
+const toShown = (cm: number, unit: LengthUnit) => Math.round(convertMeasurement(cm, 'cm', unit) * 10) / 10;
+/** Unrounded, so the saved distance is the one the lifter typed; the API stores it as given. */
+const toCm = (shown: number, unit: LengthUnit) => (unit === 'cm' ? shown : shown * 2.54);
 
 /**
  * Where the Mid-thigh measurement is taken (#2272): a distance above the top of the kneecap, set
@@ -24,12 +25,20 @@ export default function MidThighDistanceForm({
   lengthUnit: LengthUnit;
 }) {
   const [value, setValue] = useState(String(toShown(initialDistanceCm, lengthUnit)));
+  // Saving the length unit above re-renders this page with new props but keeps this form, so the
+  // shown value is converted again rather than read in the new unit.
+  const [valueUnit, setValueUnit] = useState(lengthUnit);
+  if (valueUnit !== lengthUnit) {
+    setValueUnit(lengthUnit);
+    setValue(String(toShown(initialDistanceCm, lengthUnit)));
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const errorId = useId();
-  const min = toShown(MID_THIGH_DISTANCE_LIMITS.MIN_CM, lengthUnit);
-  const max = toShown(MID_THIGH_DISTANCE_LIMITS.MAX_CM, lengthUnit);
+  // Rounded inward to a tenth, so any value between them converts to cm within the API's limits.
+  const min = Math.ceil(convertMeasurement(MID_THIGH_DISTANCE_LIMITS.MIN_CM, 'cm', lengthUnit) * 10) / 10;
+  const max = Math.floor(convertMeasurement(MID_THIGH_DISTANCE_LIMITS.MAX_CM, 'cm', lengthUnit) * 10) / 10;
 
   async function handleSave() {
     setError(null);
@@ -41,11 +50,7 @@ export default function MidThighDistanceForm({
     }
     setSaving(true);
     try {
-      // Rounded to a tenth of a millimetre, within the API's limits after converting.
-      const cm = Math.min(
-        MID_THIGH_DISTANCE_LIMITS.MAX_CM,
-        Math.max(MID_THIGH_DISTANCE_LIMITS.MIN_CM, Math.round(toCm(shown, lengthUnit) * 100) / 100),
-      );
+      const cm = Math.round(toCm(shown, lengthUnit) * 100) / 100;
       const result = await saveMidThighDistance(cm);
       setValue(String(toShown(result.midThighDistanceCm, lengthUnit)));
       setSavedAt(new Date().toLocaleTimeString());

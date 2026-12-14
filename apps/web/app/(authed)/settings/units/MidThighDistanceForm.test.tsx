@@ -28,6 +28,16 @@ describe('MidThighDistanceForm (#2272)', () => {
     expect(screen.getByLabelText('Distance above the kneecap (in)')).toHaveValue(6);
   });
 
+  it('converts the shown distance when the length unit changes on the page', async () => {
+    const user = userEvent.setup();
+    mockSave.mockResolvedValue(settings(15));
+    const { rerender } = render(<MidThighDistanceForm initialDistanceCm={15.24} lengthUnit="in" />);
+    rerender(<MidThighDistanceForm initialDistanceCm={15} lengthUnit="cm" />);
+    expect(screen.getByLabelText('Distance above the kneecap (cm)')).toHaveValue(15);
+    await user.click(screen.getByRole('button', { name: 'Save distance' }));
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith(15));
+  });
+
   it('saves a distance entered in inches as cm, and shows what the API saved', async () => {
     const user = userEvent.setup();
     mockSave.mockResolvedValue(settings(17.78));

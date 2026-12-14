@@ -1134,11 +1134,14 @@ revision never writes either, so it keeps working while the new one starts. It l
 changes nothing: mark it rolled back as above, naming this migration, and re-run the failed deploy
 jobs.
 
-To reverse it after it succeeded, deploy an API revision from before #2272 first, then run its
-`down.sql` as the migrator (see [Connecting as the migrator](#connecting-as-the-migrator)) and mark
+To reverse it after it succeeded, deploy API and web revisions from before #2272 first (the newer
+web app shows the default distance against the old API, but saving the distance there fails), then
+run its `down.sql` as the migrator (see [Connecting as the migrator](#connecting-as-the-migrator)) and mark
 the migration rolled back. `down.sql` refuses while any skinfold reading (unit `mm`) exists, rather
-than deleting a lifter's readings; delete them deliberately first if going back is worth that. It
-drops the mid-thigh distance setting; mid-thigh readings stay.
+than deleting a lifter's readings: it stops with a `body_measurement_unit_check` violation. Count
+them with `SELECT count(*) FROM body_measurement WHERE unit = 'mm'` (as the owner role, which row
+security doesn't filter), and delete them deliberately first if going back is worth that. It drops
+the mid-thigh distance setting; mid-thigh readings stay.
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \

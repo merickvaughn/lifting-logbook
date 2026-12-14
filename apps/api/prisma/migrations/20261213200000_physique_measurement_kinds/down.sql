@@ -3,7 +3,8 @@
 --
 -- It refuses while any skinfold (mm) row exists rather than deleting it: adding the CHECK without
 -- mm validates every existing row (row-level security doesn't apply to that check), so a skinfold
--- reading fails it and the transaction rolls back. A lifter's readings are not dropped by a
+-- reading fails it with a "body_measurement_unit_check" violation and the transaction rolls back.
+-- docs/deploy.md gives the query that counts those rows. A lifter's readings are not dropped by a
 -- rollback; delete them deliberately first if going back is worth that. The mid-thigh distance
 -- setting is dropped; mid-thigh readings stay, as plain lengths.
 

@@ -90,7 +90,7 @@ export default function MeasurementsTab({
   onRecorded,
   onDeleted,
   lengthUnit,
-  midThighDistanceCm,
+  midThighDistanceCm: initialMidThighCm,
   onLengthUnitChange,
   loadFailed,
 }: {
@@ -108,6 +108,8 @@ export default function MeasurementsTab({
   const [unitError, setUnitError] = useState<string | null>(null);
   const [showFlat, setShowFlat] = useState(false);
   const [savingUnit, setSavingUnit] = useState(false);
+  // An unset distance defaults by length unit, so a unit change here takes the API's new value.
+  const [midThighDistanceCm, setMidThighDistanceCm] = useState(initialMidThighCm);
   const latest = useMemo(() => latestMeasurements(measurements), [measurements]);
   const chartKinds = useMemo(() => latest.map((r) => r.kind), [latest]);
   // Deleting a latest value (#1999): the row asks to confirm first, as a weigh-in does.
@@ -197,7 +199,8 @@ export default function MeasurementsTab({
     setSavingUnit(true);
     onLengthUnitChange(next);
     try {
-      await saveLengthUnit(next);
+      const saved = await saveLengthUnit(next);
+      setMidThighDistanceCm(saved.midThighDistanceCm);
     } catch (e) {
       logClientError('saveLengthUnit', e, { lengthUnit: next });
       onLengthUnitChange(previous);

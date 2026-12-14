@@ -277,6 +277,12 @@ const GOOGLE_SHEET_LINKED = {
   syncFailed: false,
 };
 
+// The API's default when the lifter hasn't set one: 15 cm or 6 in, by length unit (#2272).
+function midThighDistanceFor(state) {
+  const lengthUnit = state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in');
+  return state.midThighDistanceCm ?? (lengthUnit === 'cm' ? 15 : 15.24);
+}
+
 function createInitialState() {
   return {
     // GET /programs/:p/lift-records, and a PATCH's change to one (#1995), so a reload shows it.
@@ -1957,8 +1963,7 @@ const server = createServer(async (req, res) => {
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
-      midThighDistanceCm:
-        state.midThighDistanceCm ?? ((state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in')) === 'cm' ? 15 : 15.24),
+      midThighDistanceCm: midThighDistanceFor(state),
     });
     return;
   }
@@ -1993,8 +1998,7 @@ const server = createServer(async (req, res) => {
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
-      midThighDistanceCm:
-        state.midThighDistanceCm ?? ((state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in')) === 'cm' ? 15 : 15.24),
+      midThighDistanceCm: midThighDistanceFor(state),
     });
     return;
   }
