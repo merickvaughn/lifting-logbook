@@ -51,7 +51,8 @@ import are unchanged: qualities are a tag, not a muscle.
 ### 3. A focus block can target a quality instead of an area
 
 A focus block targets **one** thing: a muscle area, as today, or a strength quality. The setup
-page's area picker lists the eight areas and then the eight qualities, under two headings. For a
+page's area picker lists the muscle areas (eight today; the physique explorer, #2218, proposes
+three more) and then the eight qualities, under two headings. For a
 quality block:
 
 - The default pool is the first three catalog lifts tagged with that quality, in catalog order,
@@ -75,8 +76,10 @@ it maps to Strength endurance.) The suggestion appears in two places, and the li
 every block:
 
 - **The phase form.** Saving a Strength, Peaking or Power phase offers "Also start a Power focus
-  block for these dates?", with the phase's start and end prefilled (an open-ended phase gets one
-  quarter). Declining saves only the phase.
+  block from this phase's start?". A focus block runs one month or one quarter from a start date
+  rather than between two dates, so the offer prefills the phase's start date with `custom`
+  alignment, and a quarter when the phase lasts at least ten weeks or has no end date, otherwise a
+  month. Auto-roll can carry the block on if the phase runs longer. Declining saves only the phase.
 - **The Focus page.** While a mapped phase covers today, or starts within 14 days, and no focus
   block for its quality overlaps it, the Focus page shows a card offering the same block. The card
   can be dismissed for that phase; the dismissal is stored with the phase stretch so it doesn't
@@ -101,7 +104,7 @@ the lifter chose the phase for, prefills it, and never creates it without a conf
 - [ ] The database accepts a quality as a focus block's target and still rejects an unknown value. Check: a DB e2e test inserts a Power block and fails to insert `Speed`.
 - [ ] A quality block whose default lifts include a `manual` lift defaults to the `manual` progression. Check: a core test on the Grip block's defaults.
 - [ ] Overlap detection for a quality block still uses muscles. Check: a `plan.test.ts` case where a Power block's Jump Squat flags overlap on a Back Squat day.
-- [ ] Saving a Power training phase offers a Power focus block for the same dates, and declining saves only the phase. Check: a web component test for the phase form.
+- [ ] Saving a Power training phase offers a Power focus block starting on the phase's start date, a quarter for a phase of ten weeks or more (or open-ended) and a month otherwise, and declining saves only the phase. Check: a web component test for the phase form.
 - [ ] The Focus page shows the suggestion card while a mapped phase covers today or starts within 14 days and no block for its quality overlaps it, and not after it is dismissed. Check: view-model tests for each condition and a Playwright test for show, confirm and dismiss.
 - [ ] Hypertrophy and Maintenance phases produce no suggestion. Check: view-model test.
 - [ ] `docs/glossary.md` and the in-app glossary define **Strength quality**. Check: both files contain the entry.
