@@ -893,6 +893,15 @@ side, unit and bounds before anything is stored. `/body-weight` reads and writes
 `weight`. The data export lists weight under `bodyWeights` and every other kind under
 `bodyMeasurements`.
 
+**Physique checks are computed, not stored.** `analyzePhysique` in
+`packages/core/src/measurements/physique.ts` reads the measurements and runs four checks (left
+versus right, size against frame, ratios between areas, change over time), each returning its
+comparisons, its findings and the measurements it is missing, and maps each measured area to its
+focus areas ([#2274](https://github.com/merickvaughn/lifting-logbook/issues/2274), proposal
+[physique explorer](proposals/2026-12-13-physique-explorer.md)). The Jackson-Pollock seven-site
+body fat (`jacksonPollock7BodyFatPercent` in `bodyFat.ts`) is calculable there too; it joins the
+calculated methods once the lifter's age is a setting.
+
 Weigh-ins were in a `body_weight` table until `body_measurement` took them over;
 [#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) dropped it.
 

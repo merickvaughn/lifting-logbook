@@ -135,6 +135,76 @@ export function relativeFatMassPercent(formula: BodyFatFormula, m: RelativeFatMa
   return 64 - (20 * m.heightCm) / m.waistCm + (formula === 'female' ? 12 : 0);
 }
 
+/**
+ * The seven Jackson-Pollock skinfold sites, as catalog kind ids (#2272), in the order of Jackson and
+ * Pollock 1978: chest, midaxillary, triceps, subscapular, abdomen, suprailiac and thigh.
+ */
+export const JACKSON_POLLOCK_7_SITES = [
+  'skinfold_chest',
+  'skinfold_midaxillary',
+  'skinfold_triceps',
+  'skinfold_subscapular',
+  'skinfold_abdomen',
+  'skinfold_suprailiac',
+  'skinfold_thigh',
+] as const;
+
+export type JacksonPollock7Site = (typeof JACKSON_POLLOCK_7_SITES)[number];
+
+/**
+ * Body density, g/cm³, from the sum of the seven skinfolds (mm) and age (years), with the quadratic
+ * seven-site equations (#2274):
+ *
+ * - Male formula: 1.112 − 0.00043499 × S + 0.00000055 × S² − 0.00028826 × age. Jackson A. S.,
+ *   Pollock M. L., "Generalized equations for predicting body density of men", Br J Nutr
+ *   1978;40(3):497–504, https://doi.org/10.1079/BJN19780152.
+ * - Female formula: 1.097 − 0.00046971 × S + 0.00000056 × S² − 0.00012828 × age. Jackson A. S.,
+ *   Pollock M. L., Ward A., "Generalized equations for predicting body density of women", Med Sci
+ *   Sports Exerc 1980;12(3):175–181, https://pubmed.ncbi.nlm.nih.gov/7402053/.
+ *
+ * Returns null for a sum or age that isn't a positive, finite number.
+ */
+export function jacksonPollock7BodyDensity(formula: BodyFatFormula, sumMm: number, ageYears: number): number | null {
+  if (!(sumMm > 0 && ageYears > 0 && Number.isFinite(sumMm) && Number.isFinite(ageYears))) return null;
+  if (formula === 'male') return 1.112 - 0.00043499 * sumMm + 0.00000055 * sumMm * sumMm - 0.00028826 * ageYears;
+  return 1.097 - 0.00046971 * sumMm + 0.00000056 * sumMm * sumMm - 0.00012828 * ageYears;
+}
+
+/**
+ * Percent body fat from body density: 495 / density − 450. Siri W. E., "Body composition from fluid
+ * spaces and density: analysis of methods", in Brozek J., Henschel A. (eds.), Techniques for
+ * Measuring Body Composition, National Academy of Sciences, 1961, pp. 223–244. Returns null for a
+ * density that isn't a positive, finite number.
+ */
+export function siriBodyFatPercent(density: number): number | null {
+  if (!(density > 0 && Number.isFinite(density))) return null;
+  return 495 / density - 450;
+}
+
+/**
+ * Jackson-Pollock seven-site body fat (#2274): the seven skinfolds (mm) summed, put through
+ * {@link jacksonPollock7BodyDensity}, then {@link siriBodyFatPercent}. Returns null when a site is
+ * missing or isn't a positive, finite number, or the age isn't usable.
+ *
+ * Not yet in {@link CALCULATED_BODY_FAT_METHODS}: it needs the lifter's age, which no setting holds
+ * until the physique API work (proposal docs/proposals/2026-12-13-physique-explorer.md, delivery
+ * plan row 4) adds one with the method id.
+ */
+export function jacksonPollock7BodyFatPercent(
+  formula: BodyFatFormula,
+  skinfoldsMm: Readonly<Partial<Record<JacksonPollock7Site, number>>>,
+  ageYears: number,
+): number | null {
+  let sum = 0;
+  for (const site of JACKSON_POLLOCK_7_SITES) {
+    const mm = skinfoldsMm[site];
+    if (mm === undefined || !(mm > 0 && Number.isFinite(mm))) return null;
+    sum += mm;
+  }
+  const density = jacksonPollock7BodyDensity(formula, sum, ageYears);
+  return density === null ? null : siriBodyFatPercent(density);
+}
+
 /** A stored measurement as the readings below take it, dated `YYYY-MM-DD`. */
 export interface BodyFatSourceValue {
   date: string;
