@@ -174,7 +174,8 @@ describe('LiftCombobox shows why a lift matched, and keeps the form still (#2164
     render(<Harness options={PICKER_LIFT_NAMES} />);
     await user.click(screen.getByRole('combobox', { name: 'Lift' }));
     await user.paste('romanian');
-    expect(listed()).toEqual(['Romanian Deadlift']);
+    // Both names contain the text, so neither shows the alias it might also match (Single-Leg RDL, #2298).
+    expect(listed()).toEqual(['Romanian Deadlift', 'Single-Leg Romanian Deadlift']);
   });
 
   it('draws the no-match message where the list goes, not as a line under the field', async () => {

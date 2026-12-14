@@ -16,6 +16,7 @@ const SETTINGS = {
   lengthUnit: 'cm' as const,
   defaultProgression: null,
   bodyFatFormula: null,
+  midThighDistanceCm: 15,
 };
 
 describe('UnitForm', () => {
@@ -102,6 +103,7 @@ describe('UnitForm', () => {
       lengthUnit: 'cm',
       defaultProgression: null,
       bodyFatFormula: null,
+      midThighDistanceCm: 15,
     });
 
     render(<UnitForm initialUnit="lbs" />);

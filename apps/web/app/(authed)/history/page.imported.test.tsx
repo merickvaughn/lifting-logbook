@@ -19,6 +19,7 @@ jest.mock('@/lib/api', () => ({
 jest.mock('@/lib/preferences', () => ({
   getPreferredUnit: jest.fn().mockResolvedValue('lbs'),
   getPreferredLengthUnit: jest.fn().mockResolvedValue('in'),
+  getMidThighDistanceCm: jest.fn().mockResolvedValue(15),
 }));
 jest.mock('@/lib/client-api', () => ({ undoImport: jest.fn() }));
 // MeasurementsTab saves the length unit through a server action, which Jest can't load (#1866).
