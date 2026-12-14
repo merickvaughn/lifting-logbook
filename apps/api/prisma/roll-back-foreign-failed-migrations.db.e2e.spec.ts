@@ -41,6 +41,27 @@ describeOrSkip('Staging migrate pre-step (#1522, e2e)', () => {
     return { status: result.status, output: `${result.stdout}${result.stderr}` };
   }
 
+  /**
+   * Waits until no session in this database holds Prisma Migrate's lock. The schema engine never
+   * unlocks it: the lock goes when Postgres ends the engine's session, which can come after
+   * `migrate deploy` has exited. In a loaded run the pre-step then saw the lock and, as it should
+   * while a migration may be running, rolled nothing back (#2152).
+   */
+  async function waitForMigrateLockRelease() {
+    const deadline = Date.now() + CLI_TIMEOUT_MS;
+    for (;;) {
+      const [lock] = await owner.$queryRaw<{ held: boolean }[]>`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_locks
+          WHERE locktype = 'advisory' AND classid = 0 AND objid = ${PRISMA_MIGRATE_LOCK_KEY} AND objsubid = 1
+            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+        ) AS held`;
+      if (!lock?.held) return;
+      if (Date.now() > deadline) throw new Error(`Prisma Migrate's lock was still held ${CLI_TIMEOUT_MS} ms after migrate deploy exited`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
   async function insertFailedRow(name: string, startedAt: Date) {
     await owner.$executeRaw`
       INSERT INTO _prisma_migrations (id, checksum, migration_name, logs, started_at, applied_steps_count)
@@ -68,6 +89,7 @@ describeOrSkip('Staging migrate pre-step (#1522, e2e)', () => {
       const blocked = migrateDeploy();
       expect(blocked.status).not.toBe(0);
       expect(blocked.output).toContain('P3009');
+      await waitForMigrateLockRelease();
 
       const names = await rollBackForeignFailedMigrations({
         prisma: owner,
@@ -119,6 +141,29 @@ describeOrSkip('Staging migrate pre-step (#1522, e2e)', () => {
         });
         expect(names).toEqual([]);
         expect(resolve).not.toHaveBeenCalled();
+      } finally {
+        await other.$disconnect();
+      }
+    },
+    DB_E2E_TIMEOUT_MS,
+  );
+
+  it(
+    "isn't stopped by Prisma Migrate's lock held in another database on the server (#2152)",
+    async () => {
+      await insertFailedRow(FOREIGN, new Date(Date.now() - 60 * 60 * 1000));
+      const resolve = jest.fn();
+      // Staging's two databases share one instance (#1540); `postgres` stands in for the other.
+      const elsewhere = new URL(OWNER_URL);
+      elsewhere.pathname = '/postgres';
+      const other = new PrismaClient({ datasources: { db: { url: elsewhere.toString() } } });
+      try {
+        const names = await other.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PRISMA_MIGRATE_LOCK_KEY}::bigint)`;
+          return rollBackForeignFailedMigrations({ prisma: owner, resolve, log: () => undefined });
+        });
+        expect(names).toEqual([FOREIGN]);
+        expect(resolve).toHaveBeenCalledWith(FOREIGN);
       } finally {
         await other.$disconnect();
       }

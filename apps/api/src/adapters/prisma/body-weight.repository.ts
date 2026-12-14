@@ -19,9 +19,22 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
     await this.upsert(entry);
   }
 
-  /** All or none, on the request's transaction client or in a transaction of their own. */
+  /**
+   * All or none, on the request's transaction client or in a transaction of their own. Two
+   * statements whatever the batch's size: the dates' weigh-ins are deleted, then the batch is
+   * inserted. One upsert per entry took a thousand round trips, past the request transaction's
+   * 15 s in a loaded run (#2365).
+   */
   async recordBodyWeights(entries: readonly BodyWeightEntry[]): Promise<void> {
-    await runBatch(this.prisma, (db) => entries.map((entry) => this.upsert(entry, db)));
+    const { userId } = this;
+    await runBatch(this.prisma, (db) => [
+      db.bodyMeasurement.deleteMany({
+        where: { userId, ...WEIGHT, method: 'none', date: { in: entries.map((entry) => entry.date) } },
+      }),
+      db.bodyMeasurement.createMany({
+        data: entries.map(({ date, weight, unit }) => ({ userId, date, ...WEIGHT, value: weight, unit })),
+      }),
+    ]);
   }
 
   private upsert({ date, weight, unit }: BodyWeightEntry, db: PrismaExecutor = this.prisma) {
