@@ -1,0 +1,57 @@
+name: Lift demo links
+
+# Checks every catalog lift's how-to video (`demo.url` in packages/core/src/catalog/lifts.ts)
+# against YouTube's oEmbed endpoint (https://www.youtube.com/oembed, called by
+# scripts/check-lift-demo-links.mjs) once a week, and keeps one tracking issue, labelled
+# `lift-demo-link-check`, listing the links that are gone, private or not embeddable (#2294,
+# part D of #2284). It only reports: it blocks nothing and changes no code.
+#
+# This is the only workflow that calls oEmbed, so pull-request CI never depends on YouTube.
+# PR CI runs the offline format check (`liftDemoProblems` in core) and this script's unit test.
+#
+# Runbook: docs/runbooks/repo-guards.md → "Lift how-to video links (weekly)".
+
+on:
+  schedule:
+    - cron: '23 8 * * 1'
+  workflow_dispatch:
+    inputs:
+      extra_url:
+        description: 'An extra video URL to check alongside the catalog, such as a deliberately dead link (https://www.youtube.com/watch?v=00000000000)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: lift-demo-links
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check lift demo links
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build core
+        run: npx turbo run build --filter=@lifting-logbook/core
+
+      - name: Check the links and update the tracking issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          EXTRA_DEMO_URLS: ${{ inputs.extra_url }}
+        run: node scripts/check-lift-demo-links.mjs --sync-issue
