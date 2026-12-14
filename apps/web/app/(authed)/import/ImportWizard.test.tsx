@@ -2434,7 +2434,7 @@ describe('ImportWizard', () => {
       for (const label of ['Bench Press set 1', 'Squat set 1', 'Deadlift set 1']) expect(row(label)).toBeChecked();
       expect(header().checked).toBe(true);
       expect(status()).toHaveTextContent('3 selected');
-      expect(screen.getByText('3 selected', { selector: 'span' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Exclude selected' }).parentElement).toHaveTextContent('3 selected');
 
       await user.click(header());
       expect(row('Squat set 1')).not.toBeChecked();
@@ -2448,6 +2448,15 @@ describe('ImportWizard', () => {
       await user.click(header());
       expect(header().indeterminate).toBe(false);
       expect(row('Bench Press set 1')).toBeChecked();
+    });
+
+    it('says a repeated count again: the message is replaced, not left as it was', async () => {
+      const user = await toReview();
+      await user.click(header());
+      const first = within(status()).getByText('3 selected');
+      await user.click(row('Squat set 1'));
+      await user.click(header());
+      expect(within(status()).getByText('3 selected')).not.toBe(first);
     });
 
     it('ticks only the rows the filter shows', async () => {

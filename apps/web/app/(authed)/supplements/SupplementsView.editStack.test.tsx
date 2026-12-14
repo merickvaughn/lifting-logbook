@@ -466,6 +466,16 @@ describe('Select all in a card (#2309)', () => {
     expect(screen.getByRole('checkbox', { name: 'Select Hydrolyzed collagen peptides' })).toBeChecked();
   });
 
+  it('says a repeated count again: the message is replaced, not left as it was', async () => {
+    await enterEditMode();
+    await userEvent.click(selectAll('Workout'));
+    const first = within(announcement()).getByText('3 selected');
+    await tick('Nutricost Pre-X');
+    await userEvent.click(selectAll('Workout'));
+    const second = within(announcement()).getByText('3 selected');
+    expect(second).not.toBe(first);
+  });
+
   it('a whole card ticked feeds the bulk actions', async () => {
     await enterEditMode();
     await userEvent.click(selectAll('Pending'));

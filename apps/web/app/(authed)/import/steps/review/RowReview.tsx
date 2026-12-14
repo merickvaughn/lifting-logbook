@@ -26,7 +26,8 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
     dispatch({ type: 'selectionPruned', keys: JSON.parse(shownKeyList) as string[] });
   }, [dispatch, shownKeyList]);
   // What the header checkbox's last click did, for a screen reader (#2309).
-  const [selectionNote, setSelectionNote] = useState('');
+  // `n` keys it, so a note the same as the last one is still read.
+  const [selectionNote, setSelectionNote] = useState({ text: '', n: 0 });
   return (
     <>
       {/* A program-spec, complexes or goal file's names the app doesn't know, one box per name,
@@ -155,7 +156,7 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
       </p>
 
       <p className={styles.srOnly} aria-live="polite" data-testid="review-selection-status">
-        {selectionNote}
+        <span key={selectionNote.n}>{selectionNote.text}</span>
       </p>
 
       {/* Bulk actions */}
@@ -179,7 +180,7 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
                 selected={shownKeys.filter((k) => state.selectedKeys.has(k)).length}
                 onChange={(all) => {
                   dispatch({ type: 'shownSelectionSet', keys: shownKeys, selected: all });
-                  setSelectionNote(all ? `${shownKeys.length} selected` : 'Selection cleared');
+                  setSelectionNote((s) => ({ text: all ? `${shownKeys.length} selected` : 'Selection cleared', n: s.n + 1 }));
                 }}
               />
             </th>

@@ -131,6 +131,8 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   const [writing, setWriting] = useState(false);
   const [writeError, setWriteError] = useState<string | undefined>();
   const [announcement, setAnnouncement] = useState('');
+  // Bumped by each select-all click, so a count the same as the last one is still read (#2309).
+  const [announceKey, setAnnounceKey] = useState(0);
   const router = useRouter();
   const opener = useRef<HTMLElement | null>(null);
   // What opened the form, to take focus back when it's saved or closed with ×.
@@ -298,6 +300,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           }
           setSelected(next);
           setAnnouncement(next.size === 0 ? 'Selection cleared' : `${next.size} selected`);
+          setAnnounceKey((n) => n + 1);
         }}
       />
     );
@@ -325,7 +328,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
         </button>
       </div>
       <p className={styles.srOnly} aria-live="polite" data-testid="supp-announcement">
-        {announcement}
+        <span key={announceKey}>{announcement}</span>
       </p>
       <p className={styles.subtitle}>
         {view.activeCount} active · {flagged} item{flagged === 1 ? ' has' : 's have'} a note worth a look · tap any item for details
