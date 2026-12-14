@@ -17,7 +17,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { INGREDIENT_UNITS, SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
+import { INGREDIENT_UNITS, SUPPLEMENT_IMPORT_MAX, SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import type {
   CreateSupplementMixBody,
   IngredientUnit,
@@ -25,6 +25,7 @@ import type {
   RemoveSupplementItemsBody,
   SupplementImportBody,
   SupplementImportRowBody,
+  SupplementImportUpdateBody,
   SupplementItemBody,
   SupplementNameBody,
   SupplementSettingsBody,
@@ -39,7 +40,8 @@ const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const STATUSES: SupplementStatus[] = ['active', 'pending'];
 const TEXT = SUPPLEMENT_TEXT_MAX.text;
 const NAME = SUPPLEMENT_TEXT_MAX.name;
-const LIST = 100;
+const LIST = SUPPLEMENT_IMPORT_MAX.list;
+const IMPORT_ROWS = SUPPLEMENT_IMPORT_MAX.rows;
 
 /**
  * Optional, but not nullable: `@IsOptional()` would also let an explicit `null` through, which
@@ -91,12 +93,16 @@ export class CreateSupplementItemDto extends ItemDetailsDto implements Supplemen
   @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
 }
 
-export class UpdateSupplementItemDto extends ItemDetailsDto implements SupplementItemBody {
-  @Optional() @IsString() @MinLength(1) @MaxLength(NAME) name?: string;
+/** What a PATCH and an import's update both change: the details, status and doses. */
+class ItemChangeDto extends ItemDetailsDto {
   @Optional() @IsIn(STATUSES) status?: SupplementStatus;
+  @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
+}
+
+export class UpdateSupplementItemDto extends ItemChangeDto implements SupplementItemBody {
+  @Optional() @IsString() @MinLength(1) @MaxLength(NAME) name?: string;
   /** Only `false`: confirming an item against its label can't be undone. */
   @Optional() @IsIn([false]) unverified?: false;
-  @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
 }
 
 export class DayTypeDto {
@@ -163,13 +169,29 @@ export class ImportRowDto implements SupplementImportRowBody {
   @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => LinkDto) links!: LinkDto[];
   @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses!: DoseDto[];
   @IsIn(STATUSES) status!: SupplementStatus;
+  @Optional() @IsString() @MaxLength(NAME) manufacturer?: string;
+  @Optional() @IsString() @MaxLength(NAME) keyCompound?: string;
+  @Optional() @IsString() @MaxLength(NAME) category?: string;
+  @Optional() @IsString() @MaxLength(NAME) typicalRange?: string;
+  @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => IngredientDto)
+  ingredients?: IngredientDto[];
+}
+
+/**
+ * An item the import updates (#2216): the fields a PATCH changes besides the name (the file
+ * matched the item by it), plus the item's id.
+ */
+export class ImportUpdateDto extends ItemChangeDto implements SupplementImportUpdateBody {
+  @IsString() @MinLength(1) @MaxLength(NAME) itemId!: string;
 }
 
 export class ImportSupplementsDto implements SupplementImportBody {
   @IsString() @MinLength(1) @MaxLength(NAME) source!: string;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ImportRowDto) rows!: ImportRowDto[];
+  /** Empty when the import only updates; the controller refuses an import with neither. */
+  @IsArray() @ArrayMaxSize(IMPORT_ROWS) @ValidateNested({ each: true }) @Type(() => ImportRowDto) rows!: ImportRowDto[];
+  @Optional() @IsArray() @ArrayMaxSize(IMPORT_ROWS) @ValidateNested({ each: true }) @Type(() => ImportUpdateDto) updates?: ImportUpdateDto[];
   /** Sheet rows the lifter skipped; logged, never stored. */
-  @Optional() @IsInt() @Min(0) @Max(500) skipped?: number;
+  @Optional() @IsInt() @Min(0) @Max(IMPORT_ROWS) skipped?: number;
 }
 
 /** The catalog lookup request (#1458): the typed name, empty matching nothing. */
