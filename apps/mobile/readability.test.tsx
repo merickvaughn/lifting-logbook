@@ -90,6 +90,21 @@ describe('the email address starts its own line', () => {
     }
   });
 
+  it('keeps "Signed in as you" on one line when there is no address', () => {
+    const before = clerk.email;
+    clerk.email = undefined as unknown as string;
+    try {
+      render(
+        <ThemeProvider>
+          <HomeScreen />
+        </ThemeProvider>,
+      );
+      expect(screen.getByText('Signed in as you')).toBeTruthy();
+    } finally {
+      clerk.email = before;
+    }
+  });
+
   /** Whether some Text has `lead` followed directly by a line break, the address coming next. */
   function lineBreakAfter(lead: string): boolean {
     return screen.UNSAFE_getAllByType(Text).some((text) => {
