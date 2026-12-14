@@ -48,7 +48,7 @@ export default function WorkoutTimerDock({
   const [expanded, setExpanded] = useState(false);
 
   const sheetRef = useRef<HTMLDivElement>(null);
-  const dockRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
   const shown = running && phase !== null;
 
   // The dock is fixed over the bottom of the page, so the page makes room for it: the body is
@@ -105,12 +105,27 @@ export default function WorkoutTimerDock({
       opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-timer-start]'),
   });
 
+  // While the sheet is open, announcements go to a region inside it: some screen readers don't
+  // read a live region outside an open modal (#2310). Each region gets only what is said while it
+  // is the one in use, so opening or closing the sheet repeats nothing.
+  const [pageSays, setPageSays] = useState('');
+  const [sheetSays, setSheetSays] = useState('');
+  const inSheet = expanded && running;
+  const inSheetRef = useRef(inSheet);
+  inSheetRef.current = inSheet;
+  useEffect(() => {
+    if (inSheetRef.current) setSheetSays(timer.announcement);
+    else setPageSays(timer.announcement);
+  }, [timer.announcement]);
+  useEffect(() => {
+    if (inSheet) setPageSays('');
+    else setSheetSays('');
+  }, [inSheet]);
+
   // Rendered before a session starts, so the region is in the page when the first phase is
   // announced; a live region added along with its text is often not read (#1838).
   const live = (
-    <LiveStatus className={styles.srOnly}>
-      {running || timer.finished ? timer.announcement : ''}
-    </LiveStatus>
+    <LiveStatus className={styles.srOnly}>{running || timer.finished ? pageSays : ''}</LiveStatus>
   );
 
   if (!running || !phase) return live;
@@ -125,7 +140,9 @@ export default function WorkoutTimerDock({
   return (
     <>
       {live}
-      <div ref={dockRef} className={styles.dock}>
+      {/* A named region, so a lifter moving by landmarks finds the bar, which comes after all the
+          page's content in reading order (#2312). */}
+      <section ref={dockRef} className={styles.dock} aria-label="Workout timer">
         <div className={styles.dockInner}>
           <button
             type="button"
@@ -143,7 +160,10 @@ export default function WorkoutTimerDock({
             />
           </button>
 
-          <button type="button" className={`${styles.dockMeta} focus-ring`} onClick={open}>
+          {/* Clicking the text opens the sheet too, a bigger target than the ring. It isn't a second
+              button: "Expand timer" already does this, and a button's name would be all this text
+              run together, which a screen reader instead reads as the bar's content (#2312). */}
+          <div className={styles.dockMeta} onClick={open}>
             <span className={styles.dockPhase}>
               {label}
               {/* A grouped round beside the phase, kept short so a phone's narrow bar fits it, so the
@@ -157,7 +177,7 @@ export default function WorkoutTimerDock({
               {/* A rest's sub-label already names the next set's lift (#1834). */}
               {phase.kind === 'rest' && phase.next ? sub : `${phaseSubject(phase)} — ${sub}`}
             </span>
-          </button>
+          </div>
 
           <div className={styles.dockBtns}>
             {/* Ending lives on the bar too, so stopping for the day doesn't mean finding the
@@ -185,7 +205,7 @@ export default function WorkoutTimerDock({
             </button>
           </div>
         </div>
-      </div>
+      </section>
 
       {expanded && (
         <div
@@ -196,6 +216,7 @@ export default function WorkoutTimerDock({
           aria-label="Workout timer"
         >
           <div className={styles.sheetInner}>
+            <LiveStatus className={styles.srOnly}>{sheetSays}</LiveStatus>
             <div className={styles.sheetTop}>
               <button type="button" className={`${styles.sheetCollapse} focus-ring`} onClick={close}>
                 ⌄ Back to workout

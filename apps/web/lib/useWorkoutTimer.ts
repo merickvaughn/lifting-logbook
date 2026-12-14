@@ -111,6 +111,10 @@ export const WORKOUT_FINISHED_LABEL = 'Every timed set is done';
 /** What both surfaces say when the current countdown is reset (#2187), before the phase. */
 export const RESET_ANNOUNCEMENT = 'Countdown reset';
 
+/** What both surfaces say on a pause or a resume (#2310), before the phase. */
+export const PAUSED_ANNOUNCEMENT = 'Paused';
+export const RESUMED_ANNOUNCEMENT = 'Resumed';
+
 /** Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). */
 export const TIMER_LOGS_NOTHING_HINT = "The timer logs nothing: record your sets with Start Logging";
 
@@ -425,7 +429,17 @@ export function useWorkoutTimer(
 
   const next = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
   const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
-  const togglePause = useCallback(() => dispatch({ type: 'togglePause' }), [dispatch]);
+  // The phase stays the same, so say the pause or resume: otherwise a lifter pressing Pause hears
+  // nothing until they go back to the heading (#2310).
+  const togglePause = useCallback(() => {
+    const active = activeTimerPhase(queue, runRef.current);
+    if (!active) return;
+    const pausing = runRef.current?.pausedAt == null;
+    dispatch({ type: 'togglePause' });
+    setAnnouncement(
+      `${pausing ? PAUSED_ANNOUNCEMENT : RESUMED_ANNOUNCEMENT}: ${active.phase.label}, ${phaseSubject(active.phase)}`,
+    );
+  }, [queue, dispatch]);
   const nudge = useCallback(
     (seconds: number) => dispatch({ type: 'nudge', seconds }),
     [dispatch],
