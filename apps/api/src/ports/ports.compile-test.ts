@@ -276,6 +276,22 @@ const _userSettingsRepo: IUserSettingsRepository = {
     }),
   getTimerSettings: () => Promise.resolve(null),
   setTimerSettings: () => Promise.resolve(),
+  getPhysique: () => Promise.resolve({ age: null, ageSetOn: null, settings: null }),
+  getSettingsWithPhysique: () =>
+    Promise.resolve({
+      settings: {
+        activeProgram: null,
+        workoutSchedule: null,
+        defaultWeightIncrement: null,
+        unit: null,
+        lengthUnit: 'in',
+        defaultProgression: null,
+        bodyFatFormula: null,
+        midThighDistanceCm: 15.24,
+      },
+      physique: { age: null, ageSetOn: null, settings: null },
+    }),
+  updatePhysique: () => Promise.resolve({ age: 30, ageSetOn: '2026-12-14', settings: {} }),
 };
 
 const _customProgram = { id: '', name: '', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '', specs: [] };

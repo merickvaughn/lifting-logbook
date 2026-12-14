@@ -1,6 +1,7 @@
-import { BadRequestException, Body, Controller, Get, Inject, Patch, Put } from '@nestjs/common';
-import { normalizeTimerSettings } from '@lifting-logbook/core';
+import { BadRequestException, Body, Controller, Get, Inject, Logger, Patch, Put, Query } from '@nestjs/common';
+import { normalizeTimerSettings, parsePhysiqueSettings } from '@lifting-logbook/core';
 import type {
+  PhysiqueSettingsResponse,
   TimerSettingsResponse,
   UserSettingsResponse,
 } from '@lifting-logbook/types';
@@ -9,9 +10,14 @@ import {
 } from '@lifting-logbook/types/values';
 import { PutTimerSettingsDto } from './put-timer-settings.dto';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { parseWriteToday } from '../iso-date-param';
 import { AuthUser } from '../ports/auth';
+import { InvalidRequestError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
+import { PhysiquePatch, StoredPhysique } from '../ports/IUserSettingsRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
+import { readStoredPhysiqueSettings } from '../physique/stored-physique-settings';
+import { UpdatePhysiqueSettingsDto } from './update-physique-settings.dto';
 import { UpdateSettingsDto } from './update-settings.dto';
 
 @Controller('users/me/settings')
@@ -53,6 +59,54 @@ export class UserSettingsController {
     const { userSettings } = await this.factory.forUser(user);
     await userSettings.setTimerSettings(settings);
     return { settings };
+  }
+}
+
+/**
+ * The lifter's age and Physique settings (#2275), health data kept apart from the settings most
+ * pages read. Logs count the fields changed, never name or show them.
+ */
+@Controller('users/me/settings/physique')
+export class PhysiqueSettingsController {
+  private readonly logger = new Logger(PhysiqueSettingsController.name);
+
+  constructor(@Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory) {}
+
+  @Get()
+  async getPhysiqueSettings(@CurrentUser() user: AuthUser): Promise<PhysiqueSettingsResponse> {
+    const { userSettings } = await this.factory.forUser(user);
+    return this.toResponse(await userSettings.getPhysique());
+  }
+
+  /**
+   * An age needs `today`, stored as the day it was set; `settings` replaces the whole of them. A
+   * body with neither is refused, since it would save nothing.
+   */
+  @Patch()
+  async updatePhysiqueSettings(
+    @Body() dto: UpdatePhysiqueSettingsDto,
+    @Query('today') todayParam: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ): Promise<PhysiqueSettingsResponse> {
+    if (dto.age === undefined && dto.settings === undefined) throw new InvalidRequestError('Send age, settings or both');
+    const patch: PhysiquePatch = {};
+    if (dto.age !== undefined) patch.age = dto.age === null ? null : { age: dto.age, setOn: parseWriteToday(todayParam) };
+    if (dto.settings !== undefined && dto.settings !== null) {
+      const parsed = parsePhysiqueSettings(dto.settings);
+      if (parsed.problem !== null) throw new InvalidRequestError(parsed.problem);
+      // Stored as sent, so a setting the lifter never chose keeps following its default.
+      patch.settings = dto.settings;
+    } else if (dto.settings === null) {
+      patch.settings = null;
+    }
+    const { userSettings } = await this.factory.forUser(user);
+    const stored = await userSettings.updatePhysique(patch);
+    this.logger.log({ changed: Object.keys(patch).length }, 'Physique settings saved');
+    return this.toResponse(stored);
+  }
+
+  private toResponse(stored: StoredPhysique): PhysiqueSettingsResponse {
+    return { age: stored.age, ageSetOn: stored.ageSetOn, settings: readStoredPhysiqueSettings(stored.settings, this.logger) };
   }
 }
 

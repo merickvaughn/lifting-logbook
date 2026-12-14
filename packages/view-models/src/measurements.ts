@@ -38,6 +38,7 @@ export const MEASUREMENT_GROUP_LABELS: Readonly<Record<Exclude<MeasurementGroup,
 export const BODY_FAT_METHOD_LABELS: Readonly<Record<BodyFatMethod, string>> = {
   us_navy: 'US Navy tape method',
   relative_fat_mass: 'Relative Fat Mass',
+  jackson_pollock_7: 'Jackson-Pollock seven-site (skinfolds)',
   calipers: 'Calipers (skinfold)',
   dexa: 'DEXA (dual-energy X-ray absorptiometry)',
   air_displacement: 'Air displacement (Bod Pod)',

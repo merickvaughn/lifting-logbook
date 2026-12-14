@@ -10,7 +10,12 @@ import {
   resolveLengthUnit,
   resolveMidThighDistanceCm,
 } from '@lifting-logbook/types/values';
-import { IUserSettingsRepository, UpsertSettingsPatch } from '../../ports/IUserSettingsRepository';
+import {
+  IUserSettingsRepository,
+  PhysiquePatch,
+  StoredPhysique,
+  UpsertSettingsPatch,
+} from '../../ports/IUserSettingsRepository';
 
 export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
   private activeProgram: string | null = null;
@@ -84,5 +89,27 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
   // Stored as a JSON round trip, as the Prisma column would.
   async setTimerSettings(settings: object): Promise<void> {
     this.timerSettings = JSON.parse(JSON.stringify(settings));
+  }
+
+  private physique: StoredPhysique = { age: null, ageSetOn: null, settings: null };
+
+  async getPhysique(): Promise<StoredPhysique> {
+    return { ...this.physique };
+  }
+
+  async getSettingsWithPhysique(): Promise<{ settings: UserSettingsResponse; physique: StoredPhysique }> {
+    return { settings: await this.getSettings(), physique: await this.getPhysique() };
+  }
+
+  // Mirrors PrismaUserSettingsRepository: `undefined` leaves a field unchanged, `null` clears it.
+  async updatePhysique(patch: PhysiquePatch): Promise<StoredPhysique> {
+    if (patch.age !== undefined) {
+      this.physique.age = patch.age === null ? null : patch.age.age;
+      this.physique.ageSetOn = patch.age === null ? null : patch.age.setOn;
+    }
+    if (patch.settings !== undefined) {
+      this.physique.settings = patch.settings === null ? null : JSON.parse(JSON.stringify(patch.settings));
+    }
+    return this.getPhysique();
   }
 }

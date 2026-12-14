@@ -244,4 +244,19 @@ describe('PrismaUserSettingsRepository', () => {
     await repo.upsertSettings({ lengthUnit: 'cm' });
     expect((await repo.getSettings()).lengthUnit).toBe('cm');
   });
+
+  // #2275: the settings most pages read leave the age and Physique settings, health data, unread.
+  it('selects only the settings columns, never the age, its date or the Physique settings', async () => {
+    await repo.getSettings();
+    await repo.upsertSettings({ unit: 'kg' });
+    const selects = [
+      ...jest.mocked(mock.client.userSettings.findUnique).mock.calls,
+      ...jest.mocked(mock.client.userSettings.upsert).mock.calls,
+    ].map(([args]) => (args as { select?: Record<string, boolean> }).select);
+    expect(selects).toHaveLength(2);
+    for (const select of selects) {
+      expect(select).toMatchObject({ unit: true, bodyFatFormula: true });
+      for (const column of ['age', 'ageSetOn', 'physiqueSettings', 'timerSettings']) expect(select).not.toHaveProperty(column);
+    }
+  });
 });

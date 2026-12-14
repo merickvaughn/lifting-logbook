@@ -157,6 +157,9 @@ describe('Body measurements HTTP (e2e, in-memory adapters, #1865)', () => {
       expect((await a.send('DELETE', `/measurements/${D1}/body_fat`)).statusCode).toBe(204);
       expect((await a.send('DELETE', `/measurements/${D1}/body_fat?method=calipers`)).statusCode).toBe(404);
       expect((await a.send('DELETE', `/measurements/${D1}/body_fat?method=us_navy`)).statusCode).toBe(400);
+      const jacksonPollock = await a.send('DELETE', `/measurements/${D1}/body_fat?method=jackson_pollock_7`);
+      expect(jacksonPollock.statusCode).toBe(400);
+      expect(jacksonPollock.json().message).toBe('jackson_pollock_7 is calculated by the app, not recorded');
       expect((await a.send('DELETE', `/measurements/${D1}/chest?method=dexa`)).statusCode).toBe(400);
       expect(await bodyFat(a)).toEqual([[D1, 'dexa', 14]]);
       expect((await a.send('DELETE', `/measurements/${D1}/body_fat?method=dexa`)).statusCode).toBe(204);
