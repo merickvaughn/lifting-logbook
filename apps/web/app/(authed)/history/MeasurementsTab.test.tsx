@@ -429,6 +429,31 @@ describe('Body fat by method (#2072)', () => {
     expect(mockRecord).not.toHaveBeenCalled();
   });
 
+  it('offers only the tape-calculated methods, not Jackson-Pollock, which needs an age this page cannot set (#2275)', async () => {
+    await openTab();
+    const calculated = within(methodSelect())
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+      .filter((t) => t?.includes('calculated'));
+    expect(calculated).toEqual(['US Navy tape method (calculated from tape)', 'Relative Fat Mass (calculated from tape)']);
+  });
+
+  it('charts a Jackson-Pollock reading the API serves (#2275)', async () => {
+    mockFatHistory.mockImplementation(async (method) =>
+      method === 'jackson_pollock_7'
+        ? { formula: 'male', methods: ['jackson_pollock_7', 'dexa'], method: 'jackson_pollock_7', readings: [{ date: '2026-11-02', method: 'jackson_pollock_7', percent: 14.6, calculated: true }] }
+        : { formula: 'male', methods: ['jackson_pollock_7', 'dexa'], method: 'dexa', readings: [] },
+    );
+    const user = await openTab([fat('2026-11-01', 20, 'dexa')]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Body fat');
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Body-fat method' }),
+      'Jackson-Pollock seven-site (skinfolds) (calculated)',
+    );
+    const table = await screen.findByRole('table', { name: 'Body fat, Jackson-Pollock seven-site (skinfolds) by date, newest first' });
+    expect(within(table).getAllByRole('row')[1]?.textContent).toBe('2026-11-0214.6 %');
+  });
+
   it('keeps a latest row per method, and deletes a reading by its method', async () => {
     const mockDelete = deleteMeasurement as jest.MockedFunction<typeof deleteMeasurement>;
     mockDelete.mockReset().mockResolvedValue(undefined);

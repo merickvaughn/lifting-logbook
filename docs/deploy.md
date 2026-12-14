@@ -1182,9 +1182,28 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261213210000_focus_areas_thigh_forearm
 ```
 
+#### The physique settings and age migration (#2275)
+
+`20261214120000_physique_settings_age` adds three nullable columns to `user_settings`: `age`,
+`ageSetOn` and `physiqueSettings`, each with a CHECK. The old API revision never reads or writes
+them, so it keeps working while the new one starts. It locks `user_settings` briefly, waiting up to
+40 seconds, and runs in one transaction, so a failure changes nothing: mark it rolled back as
+above, naming this migration, and re-run the failed deploy jobs.
+
+To reverse it after it succeeded, deploy an API revision from before #2275 first, since the
+current one reads the new columns, then run its `down.sql` as the migrator (see
+[Connecting as the migrator](#connecting-as-the-migrator)) and mark the migration rolled back.
+`down.sql` drops every lifter's age and Physique settings; back them up first if they matter.
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261214120000_physique_settings_age/down.sql
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261214120000_physique_settings_age
+```
+
 #### The focus block deload migration (#2234)
 
-`20261214120000_focus_block_deload` adds `focus_block.deload` (`none`, `reduce` or `skip`), with
+`20261214130000_focus_block_deload` adds `focus_block.deload` (`none`, `reduce` or `skip`), with
 `none` for every existing block, which plans as before. The old API revision never reads the column
 and its inserts take the default, so it keeps working while the new one starts. It locks
 `focus_block` briefly, waiting up to 40 seconds, and runs in one transaction, so a failure changes
@@ -1197,8 +1216,8 @@ mark the migration rolled back. Every block's deload choice is lost, so each pla
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261214120000_focus_block_deload/down.sql
-DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261214120000_focus_block_deload
+  -f apps/api/prisma/migrations/20261214130000_focus_block_deload/down.sql
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261214130000_focus_block_deload
 ```
 
 #### Connecting as the migrator

@@ -2660,6 +2660,45 @@
         }
       }
     },
+    "/v1/physique": {
+      "get": {
+        "operationId": "PhysiqueController_getPhysique",
+        "tags": [
+          "Physique"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysiqueResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/programs/{program}/macrocycles/current": {
       "get": {
         "operationId": "MacrocycleDashboardController_getCurrentMacrocycle",
@@ -6562,6 +6601,82 @@
           }
         }
       }
+    },
+    "/v1/users/me/settings/physique": {
+      "get": {
+        "operationId": "PhysiqueSettingsController_getPhysiqueSettings",
+        "tags": [
+          "PhysiqueSettings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysiqueSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "PhysiqueSettingsController_updatePhysiqueSettings",
+        "tags": [
+          "PhysiqueSettings"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePhysiqueSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysiqueSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7602,6 +7717,7 @@
                 "body_scan_3d",
                 "calipers",
                 "dexa",
+                "jackson_pollock_7",
                 "not_recorded",
                 "relative_fat_mass",
                 "underwater_weighing",
@@ -7618,6 +7734,7 @@
               "body_scan_3d",
               "calipers",
               "dexa",
+              "jackson_pollock_7",
               "not_recorded",
               "relative_fat_mass",
               "underwater_weighing",
@@ -7655,6 +7772,7 @@
               "body_scan_3d",
               "calipers",
               "dexa",
+              "jackson_pollock_7",
               "not_recorded",
               "relative_fat_mass",
               "underwater_weighing",
@@ -7702,6 +7820,7 @@
               "body_scan_3d",
               "calipers",
               "dexa",
+              "jackson_pollock_7",
               "not_recorded",
               "relative_fat_mass",
               "underwater_weighing",
@@ -7760,6 +7879,7 @@
               "body_scan_3d",
               "calipers",
               "dexa",
+              "jackson_pollock_7",
               "not_recorded",
               "relative_fat_mass",
               "underwater_weighing",
@@ -13074,6 +13194,835 @@
           "training"
         ]
       },
+      "PhysiqueAreaResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "focusAreas": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "Back",
+                "Biceps",
+                "Calves",
+                "Chest",
+                "Core",
+                "Forearms",
+                "Glutes",
+                "Hamstrings",
+                "Quads",
+                "Shoulders",
+                "Triceps"
+              ]
+            }
+          },
+          "newest": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhysiqueDatedFigure"
+              }
+            ],
+            "nullable": true
+          },
+          "left": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhysiqueDatedFigure"
+              }
+            ],
+            "nullable": true
+          },
+          "right": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhysiqueDatedFigure"
+              }
+            ],
+            "nullable": true
+          },
+          "frame": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "referenceCm": {
+                "type": "number"
+              },
+              "sharePercent": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "date",
+              "referenceCm",
+              "sharePercent"
+            ],
+            "nullable": true
+          },
+          "ratios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ratio": {
+                  "type": "string",
+                  "enum": [
+                    "chest_to_waist",
+                    "mid_thigh_to_calf",
+                    "shoulders_to_waist",
+                    "upper_arm_to_calf"
+                  ]
+                },
+                "date": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "ratio",
+                "date",
+                "value"
+              ]
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "focusAreas",
+          "newest",
+          "left",
+          "right",
+          "frame",
+          "ratios"
+        ]
+      },
+      "PhysiqueChangeFinding": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/BodyMeasurementSide"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "startCm": {
+            "type": "number"
+          },
+          "endCm": {
+            "type": "number"
+          },
+          "changePercent": {
+            "type": "number"
+          },
+          "thresholdPercent": {
+            "type": "number"
+          },
+          "windowMonths": {
+            "type": "number"
+          },
+          "fatCorrection": {
+            "type": "string",
+            "enum": [
+              "extension",
+              "none",
+              "published"
+            ]
+          },
+          "startWeightKg": {
+            "type": "number"
+          },
+          "endWeightKg": {
+            "type": "number"
+          },
+          "bodyWeightHeldOrRose": {
+            "type": "boolean"
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysiqueFocusOffer"
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "side",
+          "startDate",
+          "endDate",
+          "startCm",
+          "endCm",
+          "changePercent",
+          "thresholdPercent",
+          "windowMonths",
+          "fatCorrection",
+          "startWeightKg",
+          "endWeightKg",
+          "bodyWeightHeldOrRose",
+          "focus",
+          "reference",
+          "source"
+        ]
+      },
+      "PhysiqueDatedFigure": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "cm": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "cm"
+        ]
+      },
+      "PhysiqueFocusBlockRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "queued"
+            ]
+          },
+          "rangeStart": {
+            "type": "string"
+          },
+          "rangeEnd": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "rangeStart",
+          "rangeEnd"
+        ]
+      },
+      "PhysiqueFocusOffer": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "type": "string",
+            "enum": [
+              "Back",
+              "Biceps",
+              "Calves",
+              "Chest",
+              "Core",
+              "Forearms",
+              "Glutes",
+              "Hamstrings",
+              "Quads",
+              "Shoulders",
+              "Triceps"
+            ]
+          },
+          "block": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhysiqueFocusBlockRef"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "area",
+          "block"
+        ]
+      },
+      "PhysiqueFrameFinding": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "calf",
+              "chest",
+              "flexed_upper_arm",
+              "forearm",
+              "neck",
+              "thigh"
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "measuredCm": {
+            "type": "number"
+          },
+          "referenceCm": {
+            "type": "number"
+          },
+          "sharePercent": {
+            "type": "number"
+          },
+          "thresholdSharePercent": {
+            "type": "number"
+          },
+          "heightCm": {
+            "type": "number",
+            "nullable": true
+          },
+          "wristCm": {
+            "type": "number",
+            "nullable": true
+          },
+          "ankleCm": {
+            "type": "number",
+            "nullable": true
+          },
+          "unverified": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysiqueFocusOffer"
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "date",
+          "measuredCm",
+          "referenceCm",
+          "sharePercent",
+          "thresholdSharePercent",
+          "heightCm",
+          "wristCm",
+          "ankleCm",
+          "unverified",
+          "focus",
+          "reference",
+          "source"
+        ]
+      },
+      "PhysiqueLeftRightFinding": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "leftCm": {
+            "type": "number"
+          },
+          "rightCm": {
+            "type": "number"
+          },
+          "smallerSide": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              null
+            ],
+            "nullable": true
+          },
+          "differencePercent": {
+            "type": "number"
+          },
+          "thresholdPercent": {
+            "type": "number"
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysiqueFocusOffer"
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "date",
+          "leftCm",
+          "rightCm",
+          "smallerSide",
+          "differencePercent",
+          "thresholdPercent",
+          "focus",
+          "reference",
+          "source"
+        ]
+      },
+      "PhysiqueMissingReason": {
+        "type": "string",
+        "enum": [
+          "no_area_chosen",
+          "no_reading_at_window_start",
+          "no_reading_in_window",
+          "not_on_one_date",
+          "not_recorded",
+          "window_not_positive_whole_months"
+        ]
+      },
+      "PhysiqueMissingResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/BodyMeasurementSide"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/PhysiqueMissingReason"
+          }
+        },
+        "required": [
+          "kind",
+          "side",
+          "reason"
+        ]
+      },
+      "PhysiqueRatioBand": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          }
+        }
+      },
+      "PhysiqueRatioFinding": {
+        "type": "object",
+        "properties": {
+          "ratio": {
+            "type": "string",
+            "enum": [
+              "chest_to_waist",
+              "mid_thigh_to_calf",
+              "shoulders_to_waist",
+              "upper_arm_to_calf"
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "numeratorKind": {
+            "type": "string"
+          },
+          "denominatorKind": {
+            "type": "string"
+          },
+          "numeratorCm": {
+            "type": "number"
+          },
+          "denominatorCm": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          },
+          "band": {
+            "$ref": "#/components/schemas/PhysiqueRatioBand"
+          },
+          "outside": {
+            "type": "string",
+            "enum": [
+              "above",
+              "below"
+            ]
+          },
+          "bandEnd": {
+            "type": "number"
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysiqueFocusOffer"
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ratio",
+          "date",
+          "numeratorKind",
+          "denominatorKind",
+          "numeratorCm",
+          "denominatorCm",
+          "value",
+          "band",
+          "outside",
+          "bandEnd",
+          "focus",
+          "reference",
+          "source"
+        ]
+      },
+      "PhysiqueResponse": {
+        "type": "object",
+        "properties": {
+          "formula": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              null
+            ],
+            "nullable": true
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PhysiqueSettings"
+          },
+          "checks": {
+            "type": "object",
+            "properties": {
+              "leftRight": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "on",
+                      "unavailable"
+                    ]
+                  },
+                  "unavailableReason": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueLeftRightFinding"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueMissingResponse"
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "unavailableReason",
+                  "findings",
+                  "missing"
+                ]
+              },
+              "frame": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "on",
+                      "unavailable"
+                    ]
+                  },
+                  "unavailableReason": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueFrameFinding"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueMissingResponse"
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "unavailableReason",
+                  "findings",
+                  "missing"
+                ]
+              },
+              "ratio": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "on",
+                      "unavailable"
+                    ]
+                  },
+                  "unavailableReason": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueRatioFinding"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueMissingResponse"
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "unavailableReason",
+                  "findings",
+                  "missing"
+                ]
+              },
+              "change": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "on",
+                      "unavailable"
+                    ]
+                  },
+                  "unavailableReason": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueChangeFinding"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueMissingResponse"
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "unavailableReason",
+                  "findings",
+                  "missing"
+                ]
+              }
+            },
+            "required": [
+              "leftRight",
+              "frame",
+              "ratio",
+              "change"
+            ]
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysiqueAreaResponse"
+            }
+          }
+        },
+        "required": [
+          "formula",
+          "settings",
+          "checks",
+          "areas"
+        ]
+      },
+      "PhysiqueSettings": {
+        "type": "object",
+        "properties": {
+          "leftRight": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "thresholdPercent": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "enabled",
+              "thresholdPercent"
+            ]
+          },
+          "frame": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "sharePercent": {
+                "type": "number"
+              },
+              "areas": {
+                "type": "object",
+                "properties": {
+                  "chest": {
+                    "type": "boolean"
+                  },
+                  "flexed_upper_arm": {
+                    "type": "boolean"
+                  },
+                  "forearm": {
+                    "type": "boolean"
+                  },
+                  "neck": {
+                    "type": "boolean"
+                  },
+                  "thigh": {
+                    "type": "boolean"
+                  },
+                  "calf": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "chest",
+                  "flexed_upper_arm",
+                  "forearm",
+                  "neck",
+                  "thigh",
+                  "calf"
+                ]
+              }
+            },
+            "required": [
+              "enabled",
+              "sharePercent",
+              "areas"
+            ]
+          },
+          "ratio": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "bands": {
+                "type": "object",
+                "properties": {
+                  "shoulders_to_waist": {
+                    "$ref": "#/components/schemas/PhysiqueRatioBand"
+                  },
+                  "chest_to_waist": {
+                    "$ref": "#/components/schemas/PhysiqueRatioBand"
+                  },
+                  "upper_arm_to_calf": {
+                    "$ref": "#/components/schemas/PhysiqueRatioBand"
+                  },
+                  "mid_thigh_to_calf": {
+                    "$ref": "#/components/schemas/PhysiqueRatioBand"
+                  }
+                }
+              }
+            },
+            "required": [
+              "enabled",
+              "bands"
+            ]
+          },
+          "change": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "thresholdPercent": {
+                "type": "number"
+              },
+              "windowMonths": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "enabled",
+              "thresholdPercent",
+              "windowMonths"
+            ]
+          }
+        },
+        "required": [
+          "leftRight",
+          "frame",
+          "ratio",
+          "change"
+        ]
+      },
+      "PhysiqueSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "age": {
+            "type": "number",
+            "nullable": true
+          },
+          "ageSetOn": {
+            "type": "string",
+            "nullable": true
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PhysiqueSettings"
+          }
+        },
+        "required": [
+          "age",
+          "ageSetOn",
+          "settings"
+        ]
+      },
       "ProgramDayGroupLiftDto": {
         "type": "object",
         "properties": {
@@ -15409,6 +16358,131 @@
           },
           "endDate": {
             "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "UpdatePhysiqueSettingsDto": {
+        "type": "object",
+        "properties": {
+          "age": {
+            "type": "number",
+            "nullable": true
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "leftRight": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "thresholdPercent": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "thresholdPercent"
+                ]
+              },
+              "frame": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "sharePercent": {
+                    "type": "number"
+                  },
+                  "areas": {
+                    "type": "object",
+                    "properties": {
+                      "chest": {
+                        "type": "boolean"
+                      },
+                      "flexed_upper_arm": {
+                        "type": "boolean"
+                      },
+                      "forearm": {
+                        "type": "boolean"
+                      },
+                      "neck": {
+                        "type": "boolean"
+                      },
+                      "thigh": {
+                        "type": "boolean"
+                      },
+                      "calf": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "chest",
+                      "flexed_upper_arm",
+                      "forearm",
+                      "neck",
+                      "thigh",
+                      "calf"
+                    ]
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "sharePercent",
+                  "areas"
+                ]
+              },
+              "ratio": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "bands": {
+                    "type": "object",
+                    "properties": {
+                      "shoulders_to_waist": {
+                        "$ref": "#/components/schemas/PhysiqueRatioBand"
+                      },
+                      "chest_to_waist": {
+                        "$ref": "#/components/schemas/PhysiqueRatioBand"
+                      },
+                      "upper_arm_to_calf": {
+                        "$ref": "#/components/schemas/PhysiqueRatioBand"
+                      },
+                      "mid_thigh_to_calf": {
+                        "$ref": "#/components/schemas/PhysiqueRatioBand"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "bands"
+                ]
+              },
+              "change": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "thresholdPercent": {
+                    "type": "number"
+                  },
+                  "windowMonths": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "thresholdPercent",
+                  "windowMonths"
+                ]
+              }
+            },
             "nullable": true
           }
         }

@@ -62,7 +62,7 @@ function toFocusBlock(row: FocusBlockRow): StoredFocusBlock {
     start: toIsoDate(row.start),
     selection: row.selection as FocusSelection,
     overlap: row.overlap as FocusOverlap,
-    // CHECK constraint from migration 20261214120000_focus_block_deload.
+    // CHECK constraint from migration 20261214130000_focus_block_deload.
     deload: row.deload as FocusDeload,
     progression,
     priority: row.priority,

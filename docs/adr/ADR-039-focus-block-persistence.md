@@ -403,7 +403,7 @@ deload week [12], and a full week off cost strength in Coleman et al. [13]. No s
 full volume, but the owner wants it offered.
 
 - **The choice is stored per block.** A `deload` column (migration
-  `20261214120000_focus_block_deload`), `none`, `reduce` or `skip` under a CHECK, default `none`.
+  `20261214130000_focus_block_deload`), `none`, `reduce` or `skip` under a CHECK, default `none`.
   `none` plans exactly as before, so no existing block and no client that omits the field changes
   behaviour. There is no account default: blocks train different areas, and one more setting
   would decide nothing a block's own choice doesn't.

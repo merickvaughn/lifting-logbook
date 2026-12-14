@@ -47,9 +47,9 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
     return rows.map(toEntry);
   }
 
-  async getLatestBodyWeight(): Promise<BodyWeightEntry | null> {
+  async getLatestBodyWeight(onOrBefore?: string): Promise<BodyWeightEntry | null> {
     const row = await this.prisma.bodyMeasurement.findFirst({
-      where: { userId: this.userId, ...WEIGHT },
+      where: { userId: this.userId, ...WEIGHT, ...(onOrBefore !== undefined && { date: { lte: parseIsoDate(onOrBefore) } }) },
       orderBy: { date: 'desc' },
     });
     return row ? toEntry(row) : null;

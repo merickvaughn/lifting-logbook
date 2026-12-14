@@ -500,6 +500,13 @@ model UserSettings {
   // How far above the top of the kneecap mid-thigh is measured, in cm (#2272): 5 to 30. Null reads
   // as 15 cm, or 6 in for a lifter who measures in inches.
   midThighDistanceCm          Float?
+  // The lifter's age in whole years, 13 to 100, and the day it was entered (#2275); both null or
+  // both set. Health data, as is the next column.
+  age                         Int?
+  ageSetOn                    DateTime? @db.Date
+  // Each physique check's switch and thresholds (#2275), as core's parsePhysiqueSettings reads
+  // them. Null means every default.
+  physiqueSettings            Json?
 
   @@map("user_settings")
 }

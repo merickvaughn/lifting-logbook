@@ -915,9 +915,15 @@ side, unit and bounds before anything is stored. `/body-weight` reads and writes
 versus right, size against frame, ratios between areas, change over time), each returning its
 comparisons, its findings and the measurements it is missing, and maps each measured area to its
 focus areas ([#2274](https://github.com/merickvaughn/lifting-logbook/issues/2274), proposal
-[physique explorer](proposals/2026-12-13-physique-explorer.md)). The Jackson-Pollock seven-site
-body fat (`jacksonPollock7BodyFatPercent` in `bodyFat.ts`) is calculable there too; it joins the
-calculated methods once the lifter's age is a setting.
+[physique explorer](proposals/2026-12-13-physique-explorer.md)). `GET /physique?today=` runs them
+on every read ([#2275](https://github.com/merickvaughn/lifting-logbook/issues/2275)) and returns each
+check's findings, with the focus areas each offers and any active or queued focus block on them,
+what each check is missing, and the all-areas table (`physiqueAreaTable`). The lifter's age (whole
+years, with the day it was entered, not a birth date) and the Physique settings are three nullable
+`user_settings` columns, read and written through `/users/me/settings/physique`, apart from the
+settings most pages read; a null `physiqueSettings` means every default. The Jackson-Pollock
+seven-site method (`jackson_pollock_7`) is the third calculated body-fat method, served by `GET
+/measurements/body-fat` once the formula and the age are set.
 
 Weigh-ins were in a `body_weight` table until `body_measurement` took them over;
 [#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) dropped it.

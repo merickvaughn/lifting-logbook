@@ -25,7 +25,7 @@ function problemWith(def: MeasurementKindDef, { side = 'none', value, unit, meth
   if (method !== undefined) {
     if (def.id !== BODY_FAT_KIND) return `${def.label} has no method`;
     if (!BODY_FAT_METHODS.includes(method)) return `method must be one of ${BODY_FAT_METHODS.join(', ')}`;
-    if (isCalculatedBodyFatMethod(method)) return `${method} is calculated from tape measurements, not recorded`;
+    if (isCalculatedBodyFatMethod(method)) return `${method} is calculated by the app, not recorded`;
   }
   if (side !== 'none' && !def.limb) return `${def.label} has no sides`;
   const units = UNITS_BY_VALUE_TYPE[def.valueType];
