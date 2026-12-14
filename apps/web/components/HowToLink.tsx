@@ -23,7 +23,6 @@ export default function HowToLink({
       rel="noopener noreferrer"
       className={`${styles.link} focus-ring${className ? ` ${className}` : ''}`}
       aria-label={link.accessibleName}
-      data-kind={link.kind}
     >
       {link.label}
       <span aria-hidden="true" className={styles.arrow}>
