@@ -50,6 +50,8 @@ export const MARK_PAIRS = [
   // surface-alt: the + Workout Lift list's arrow-key bar sits on that fill (#2196).
   ['accent-mark', [...PAGE, 'surface-alt']],
   ['success-mark', PAGE],
+  // A field's edge is how you find it on the page, and fields sit on all three (#2231).
+  ['border-field', [...PAGE, 'surface-alt']],
 ];
 
 function luminance(hex) {

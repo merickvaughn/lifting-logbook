@@ -117,7 +117,7 @@
   width: 6rem;
   min-height: 44px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-base);
   text-align: center;
@@ -127,7 +127,6 @@
 }
 
 .numberInput:focus {
-  outline: none;
   border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
@@ -182,7 +181,7 @@
   width: 100%;
   min-height: 44px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-base);
   background: var(--color-bg);
@@ -191,7 +190,6 @@
 }
 
 .liftSearchInput:focus {
-  outline: none;
   border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }

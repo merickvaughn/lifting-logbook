@@ -33,7 +33,7 @@
 .input {
   padding: 0.5rem 0.75rem;
   font-size: 0.9375rem;
-  border: 1px solid var(--color-border, #e5e7eb);
+  border: 1px solid var(--color-border-field);
   border-radius: 6px;
   background: var(--color-surface, #f8f9fa);
   width: 100%;
@@ -41,7 +41,6 @@
 }
 
 .input:focus {
-  outline: none;
   border-color: var(--color-accent-mark);
 }
 

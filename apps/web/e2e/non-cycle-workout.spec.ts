@@ -268,11 +268,43 @@ test('Finish workout goes to History when no max needs resetting (#2127)', async
   await expect(page).toHaveURL(/\/non-cycle\/1$/);
 
   await main(page).getByRole('button', { name: 'Finish workout' }).click();
-  await expect(page).toHaveURL(/\/history$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Reset training maxes?' })).toHaveCount(0);
   // History is read fresh without a refresh: it lists the workout just finished.
   await expect(page.getByRole('link', { name: 'Non-cycle workout 1' }).first()).toBeVisible();
+  // It says so (#2198), and the flag that told it to is taken off the URL.
+  await expect(page.getByRole('status').filter({ hasText: 'Non-cycle workout 1 finished.' })).toBeVisible();
+  await expect(page).toHaveURL(/\/history$/);
+  // Going to the workout and Back doesn't say it again.
+  await page.getByRole('link', { name: 'Non-cycle workout 1' }).first().click();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await expect(page.getByText('Non-cycle workout 1 finished.')).toHaveCount(0);
+});
+
+// #2198: a keyboard Finish lands on the message, not on <body> at the top of the page.
+test('a keyboard Finish workout says it finished on History and puts focus on that message (#2198)', async ({ page }) => {
+  await page.goto('/non-cycle/new');
+  await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+  await main(page).getByLabel('Lift').fill('Bench Press');
+  await main(page).getByLabel('Weight (lbs)').fill('185');
+  await main(page).getByLabel('Reps').fill('5');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+
+  await tabTo(page, main(page).getByRole('button', { name: 'Finish workout' }));
+  await page.keyboard.press('Enter');
+
+  const status = page.getByRole('status').filter({ hasText: 'Non-cycle workout 1 finished.' });
+  await expect(status).toBeVisible();
+  await expect(status).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
+  await expect(page).toHaveURL(/\/history$/);
+  // A reload doesn't say it again.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await expect(page.getByText('Non-cycle workout 1 finished.')).toHaveCount(0);
 });
 
 test('deletes a workout and returns to History', async ({ page, request }) => {
@@ -366,6 +398,75 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     await main(page).getByRole('combobox', { name: 'Lift' }).fill('Zercher Squat');
     await expect(main(page).getByText(NEW_LIFT)).toBeVisible();
     expect((await weight.boundingBox())?.y).toBe(before);
+  });
+
+  // A short list or the no-match message covered the Weight and Reps labels but not their inputs,
+  // so the boxes showed with half a label (#2192). Each label is now clear of the panel, or hidden
+  // under it along with its input.
+  for (const [typed, panel] of [
+    ['RDL', 'listbox'],
+    ['Zercher Squat', 'message'],
+  ] as const) {
+    test(`at 1280 by 800 with "${typed}" typed, Weight and Reps are clear of the panel or fully under it (#2192)`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto('/non-cycle/new');
+      await main(page).getByRole('combobox', { name: 'Lift' }).fill(typed);
+      const shown =
+        panel === 'listbox'
+          ? main(page).getByRole('listbox', { name: 'Catalog matches' })
+          : main(page).getByText(NEW_LIFT);
+      await expect(shown).toBeVisible();
+      const panelBox = await box(shown);
+      const panelBottom = panelBox.y + panelBox.height;
+      for (const name of ['Weight (lbs)', 'Reps']) {
+        const label = await box(main(page).getByText(name, { exact: true }));
+        const input = await box(main(page).getByLabel(name));
+        const clear = panelBottom <= label.y;
+        const covered = panelBox.y <= label.y && panelBottom >= input.y + input.height;
+        expect(clear || covered, `${name}: panel ${panelBox.y}–${panelBottom}, label at ${label.y}, input ends at ${input.y + input.height}`).toBe(true);
+      }
+    });
+  }
+
+  test('at 1280 by 800 a click where Weight is, under a stretched panel, still reaches Weight (#2192)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/non-cycle/new');
+    const weight = main(page).getByLabel('Weight (lbs)');
+    const spot = await box(weight);
+    await main(page).getByRole('combobox', { name: 'Lift' }).fill('Zercher Squat');
+    await expect(main(page).getByText(NEW_LIFT)).toBeVisible();
+    await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    await expect(weight).toBeFocused();
+    // The note stays once the field is left, as a line under it rather than over the fields (#2199).
+    await expect(main(page).getByText(NEW_LIFT)).toHaveClass(/newLift/);
+  });
+
+  test('at 1280 by 800 Tab from the Lift field with the full list open moves to Weight (#2192)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/non-cycle/new');
+    await main(page).getByRole('combobox', { name: 'Lift' }).click();
+    await expect(main(page).getByRole('listbox', { name: 'Catalog matches' })).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(main(page).getByLabel('Weight (lbs)')).toBeFocused();
+  });
+
+  test('at 375 by 812 the empty-field list leaves the Weight input on screen (#2192)', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/non-cycle/new');
+    await main(page).getByRole('combobox', { name: 'Lift' }).click();
+    await expect(main(page).getByRole('listbox', { name: 'Catalog matches' })).toBeVisible();
+    const weight = await box(main(page).getByLabel('Weight (lbs)'));
+    expect(weight.y + weight.height).toBeLessThanOrEqual(812);
+    await expect(main(page).getByLabel('Weight (lbs)')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('at 1280 by 800 the near-miss suggestion in a stretched note still takes its click (#2192, #2199)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/non-cycle/new');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.fill('Bnech Press');
+    await main(page).getByRole('button', { name: 'Bench Press', exact: true }).click();
+    await expect(lift).toHaveValue('Bench Press');
   });
 
   test('says a name is a new lift before Save set, and still once the field is left (#2199)', async ({ page }) => {

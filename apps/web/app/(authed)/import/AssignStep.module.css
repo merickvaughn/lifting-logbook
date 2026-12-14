@@ -205,7 +205,7 @@
   min-height: 36px;
   max-width: 100%;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
   background: var(--color-bg);
   color: var(--color-text);
