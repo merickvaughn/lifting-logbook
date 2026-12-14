@@ -3,7 +3,7 @@ jest.mock('@/lib/active-program', () => ({
 }));
 
 import { getUserSettings } from '@/lib/active-program';
-import { getPreferredLengthUnit, getPreferredUnit } from '@/lib/preferences';
+import { getMidThighDistanceCm, getPreferredLengthUnit, getPreferredUnit } from '@/lib/preferences';
 
 const mockedSettings = getUserSettings as unknown as jest.Mock;
 
@@ -40,5 +40,17 @@ describe('getPreferredLengthUnit', () => {
   it('falls back to inches, without throwing, when the settings fetch fails', async () => {
     mockedSettings.mockRejectedValue(new Error('API down'));
     await expect(getPreferredLengthUnit()).resolves.toBe('in');
+  });
+});
+
+describe('getMidThighDistanceCm (#2272)', () => {
+  it('returns the distance the settings give', async () => {
+    mockedSettings.mockResolvedValue({ unit: 'lbs', lengthUnit: 'in', midThighDistanceCm: 18 });
+    await expect(getMidThighDistanceCm()).resolves.toBe(18);
+  });
+
+  it('falls back to 6 in, without throwing, when the settings fetch fails', async () => {
+    mockedSettings.mockRejectedValue(new Error('API down'));
+    await expect(getMidThighDistanceCm()).resolves.toBe(15.24);
   });
 });

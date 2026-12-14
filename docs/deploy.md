@@ -1125,6 +1125,35 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261211120000_body_fat_method
 ```
 
+#### The physique measurement kinds migration (#2272)
+
+`20261213200000_physique_measurement_kinds` adds `mm` to the units `body_measurement` allows, for
+skinfolds, and adds the nullable `midThighDistanceCm` setting to `user_settings`. The old API
+revision never writes either, so it keeps working while the new one starts. It locks
+`body_measurement` briefly, waiting up to 40 seconds, and runs in one transaction, so a failure
+changes nothing: mark it rolled back as above, naming this migration, and re-run the failed deploy
+jobs.
+
+To reverse it after it succeeded, deploy API and web revisions from before #2272 first (the newer
+web app shows the default distance against the old API, but saving the distance there fails), then
+run its `down.sql` as the migrator (see [Connecting as the migrator](#connecting-as-the-migrator)) and mark
+the migration rolled back. `down.sql` refuses while any skinfold reading (unit `mm`) exists, rather
+than deleting a lifter's readings: it stops with a `body_measurement_unit_check` violation. Count
+them as the migrator, with FORCE ROW LEVEL SECURITY lifted inside a transaction that rolls back,
+since it binds the table's owner too and would otherwise hide every row; delete them deliberately
+first if going back is worth that. It drops the mid-thigh distance setting; mid-thigh readings stay.
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
+  -c "BEGIN" \
+  -c "ALTER TABLE body_measurement NO FORCE ROW LEVEL SECURITY" \
+  -c "SELECT count(*) FROM body_measurement WHERE unit = 'mm'" \
+  -c "ROLLBACK"
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261213200000_physique_measurement_kinds/down.sql
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261213200000_physique_measurement_kinds
+```
+
 #### The thigh and forearm focus areas migration (#2273)
 
 `20261213210000_focus_areas_thigh_forearm` adds Quads, Hamstrings and Forearms to the areas

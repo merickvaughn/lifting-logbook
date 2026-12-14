@@ -21,9 +21,9 @@ test('records measurements and shows the latest values after a reload', async ({
   await form.getByRole('group', { name: 'Chest: around or flat' }).getByRole('button', { name: 'Flat' }).click();
   await form.getByRole('spinbutton', { name: 'Chest (in, flat)' }).fill('20');
   await expect(form.getByText('Flat 20 in → saves 40 in around')).toBeVisible();
-  await form.getByRole('button', { name: 'Upper arm: add other side' }).click();
-  await form.getByRole('spinbutton', { name: 'Upper arm, left (in)' }).fill('15');
-  await form.getByRole('spinbutton', { name: 'Upper arm, right (in)' }).fill('14.5');
+  await form.getByRole('button', { name: 'Upper arm: add other side', exact: true }).click();
+  await form.getByRole('spinbutton', { name: 'Upper arm, left (in)', exact: true }).fill('15');
+  await form.getByRole('spinbutton', { name: 'Upper arm, right (in)', exact: true }).fill('14.5');
 
   const putRequest = page.waitForRequest((req) => req.method() === 'PUT' && req.url().endsWith('/measurements/2026-12-01'));
   await form.getByRole('button', { name: 'Save measurements' }).click();
@@ -44,14 +44,40 @@ test('records measurements and shows the latest values after a reload', async ({
   await expect(latest.getByRole('row', { name: /Upper arm \(right\).*14\.5 in 2026-12-01/ })).toBeVisible();
 });
 
+test('records a skinfold in mm with the length unit in inches, and charts it in mm (#2272)', async ({ page }) => {
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  const form = page.getByRole('form', { name: 'Record measurements' });
+  await form.getByLabel('Measurement date').fill('2026-12-01');
+  await expect(form.getByRole('group', { name: 'Skinfolds (calipers, in mm)' })).toBeVisible();
+  await form.getByRole('spinbutton', { name: 'Triceps skinfold (mm)' }).fill('12.5');
+  await form.getByRole('spinbutton', { name: 'Wrist (in)' }).fill('7');
+
+  const putRequest = page.waitForRequest((req) => req.method() === 'PUT' && req.url().endsWith('/measurements/2026-12-01'));
+  await form.getByRole('button', { name: 'Save measurements' }).click();
+  expect((await putRequest).postDataJSON()).toEqual({
+    values: [
+      { kind: 'wrist', side: 'none', value: 7, unit: 'in' },
+      { kind: 'skinfold_triceps', side: 'none', value: 12.5, unit: 'mm' },
+    ],
+  });
+
+  await page.reload();
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  const latest = page.getByRole('table', { name: 'Latest measurements' });
+  await expect(latest.getByRole('row', { name: /Triceps skinfold.*12\.5 mm 2026-12-01/ })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Chart' }).selectOption('Triceps skinfold');
+  await expect(page.getByRole('table', { name: 'Triceps skinfold by date, newest first' })).toContainText('12.5 mm');
+});
+
 test('deletes one side of a measurement after confirming, and it stays gone after a reload (#1999)', async ({ page }) => {
   await page.goto('/history');
   await page.getByRole('tab', { name: 'Measurements' }).click();
   const form = page.getByRole('form', { name: 'Record measurements' });
   await form.getByLabel('Measurement date').fill('2026-12-01');
-  await form.getByRole('button', { name: 'Upper arm: add other side' }).click();
-  await form.getByRole('spinbutton', { name: 'Upper arm, left (in)' }).fill('15');
-  await form.getByRole('spinbutton', { name: 'Upper arm, right (in)' }).fill('14.5');
+  await form.getByRole('button', { name: 'Upper arm: add other side', exact: true }).click();
+  await form.getByRole('spinbutton', { name: 'Upper arm, left (in)', exact: true }).fill('15');
+  await form.getByRole('spinbutton', { name: 'Upper arm, right (in)', exact: true }).fill('14.5');
   await form.getByRole('button', { name: 'Save measurements' }).click();
   await expect(form.getByText('Saved 2 measurements for 2026-12-01.')).toBeVisible();
 

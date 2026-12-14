@@ -10,7 +10,14 @@ type Props = {
   disabled?: boolean;
 };
 
-/** A full-width button at least 48 dp tall, Android's minimum touch target. */
+/**
+ * A full-width button at least 48 dp tall, Android's minimum touch target.
+ *
+ * A disabled button is drawn in grey (the alternate surface, a strong border and muted text) rather
+ * than faded with opacity. Fading lowered the label's contrast against its own fill to about 2.5:1
+ * on the dark theme's accent (#2201); muted text on the alternate surface stays above 4.5:1 in every
+ * theme, so the label still says what the button will do once it's enabled.
+ */
 export function Button({ label, onPress, variant = 'primary', disabled = false }: Props) {
   const { theme } = useTheme();
   const primary = variant === 'primary';
@@ -22,13 +29,21 @@ export function Button({ label, onPress, variant = 'primary', disabled = false }
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        primary
-          ? { backgroundColor: pressed ? theme.colorAccentHover : theme.colorAccent }
-          : { borderColor: theme.colorBorderStrong, borderWidth: 1 },
-        disabled && styles.disabled,
+        disabled
+          ? { backgroundColor: theme.colorSurfaceAlt, borderColor: theme.colorBorderStrong, borderWidth: 1 }
+          : primary
+            ? { backgroundColor: pressed ? theme.colorAccentHover : theme.colorAccent }
+            : { borderColor: theme.colorBorderStrong, borderWidth: 1 },
       ]}
     >
-      <Text style={[styles.label, { color: primary ? theme.colorOnAccent : theme.colorText }]}>{label}</Text>
+      <Text
+        style={[
+          styles.label,
+          { color: disabled ? theme.colorTextMuted : primary ? theme.colorOnAccent : theme.colorText },
+        ]}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -43,5 +58,4 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   label: { fontSize: 16, fontWeight: '600' },
-  disabled: { opacity: 0.5 },
 });
