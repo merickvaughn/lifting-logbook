@@ -225,7 +225,7 @@ test('Edit stack: Remove takes the ticked items off the page in one write', asyn
 
 test('Edit stack: Combine with a mix and an item both ticked adds the item to the mix, with no split (#2314)', async ({ page }) => {
   await page.goto('/supplements');
-  await page.getByRole('button', { name: 'Edit stack' }).click();
+  await enterEditStack(page);
   const bar = page.getByRole('region', { name: 'Selected items' });
   await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
   await page.getByRole('checkbox', { name: /^Select Quest protein/ }).check();
@@ -253,7 +253,7 @@ test('Edit stack: Combine with one item ticked adds it to the page’s mix, whos
     if (r.method() === 'POST' && /\/v1\/supplements\/mixes\/[^/]+\/parts$/.test(new URL(r.url()).pathname)) adds.push(r.postData() ?? '');
   });
   await page.goto('/supplements');
-  await page.getByRole('button', { name: 'Edit stack' }).click();
+  await enterEditStack(page);
   const bar = page.getByRole('region', { name: 'Selected items' });
 
   // Make a mix first, the way the lifter would.
