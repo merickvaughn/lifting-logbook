@@ -85,6 +85,19 @@ export interface MuscleTargets {
   secondary: readonly MuscleGroup[];
 }
 
+/**
+ * A short how-to video for a lift, picked by hand for the catalog (#2284). The app links to
+ * it and never embeds it, so `url` opens outside the app.
+ */
+export interface LiftDemo {
+  /** An https YouTube watch, Shorts or youtu.be URL. */
+  url: string;
+  /** The channel or organisation, named in the link's accessible name. */
+  source: string;
+  /** The video's length in seconds: at most 120. */
+  durationSec: number;
+}
+
 /** A first-class exercise domain object. */
 export interface Lift {
   id: string;

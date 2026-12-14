@@ -107,7 +107,8 @@ test('units section saves the selected weight unit', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: 'Units' })).toBeVisible();
   await page.getByLabel('Weight unit').selectOption('kg');
-  await page.getByRole('button', { name: 'Save' }).click();
+  // Exact: the page also has "Save distance" for the mid-thigh distance (#2272).
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
 
   await expect(page.getByText(/^Saved at /)).toBeVisible();
   await expect(page.getByLabel('Weight unit')).toHaveValue('kg');

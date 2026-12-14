@@ -195,7 +195,9 @@
   color: var(--color-text-muted);
 }
 
+/* An h2 (#2207); line-height undoes the global heading rule so the sheet looks as before. */
 .bigPhase {
+  line-height: inherit;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold, 600);
   text-transform: uppercase;

@@ -1,4 +1,5 @@
-import { EquipmentSetup, Lift, MuscleTargets, ProgressionType } from '@lifting-logbook/types';
+import { EquipmentSetup, Lift, LiftDemo, MuscleTargets, ProgressionType } from '@lifting-logbook/types';
+import { parseHttpUrl } from '../utils/httpUrl';
 
 /**
  * A built-in lift's default progression: its type and, where the type needs one, its rep
@@ -42,6 +43,8 @@ const MANUAL: CatalogProgression = { type: 'manual' };
  *     them (issue #2286). A lifter who owns every item in any one setup can do the lift
  *     (`isLiftDoable`). An empty setup needs nothing, as for a bodyweight lift. Unlike `barbell`,
  *     it says what a lifter needs, not whether a set's weight includes the bar.
+ *   - demo: a short how-to video the workout links to (issue #2284). Absent means the app
+ *     links a YouTube search for the lift's form instead. See {@link CatalogLift.demo}.
  */
 export interface CatalogLift extends Lift {
   muscles: MuscleTargets;
@@ -49,6 +52,54 @@ export interface CatalogLift extends Lift {
   progression: CatalogProgression;
   barbell?: true;
   equipment: readonly EquipmentSetup[];
+  /**
+   * A video meets every point of this bar, checked by the reviewer of the catalog PR that adds
+   * it (docs/proposals/2026-12-13-lift-how-to-video-links.md, decision 6):
+   *   - 120 seconds or less;
+   *   - a demonstration of the movement, not a tips, cues or fix-your-form video;
+   *   - accurate English captions, human-written or good automatic ones;
+   *   - from a credentialed coach, physical therapist or certifying body, or a brand channel
+   *     whose video names such a presenter (Rogue's Movement Demo series). CrossFit's own
+   *     demos were first choice but carry no captions (#2291);
+   *   - shows the movement this entry means, not a variation of it;
+   *   - its owner allows embedding, so the weekly oEmbed check can tell a live video from a
+   *     removed one (#2294).
+   * Leave it unset when no video meets the bar; the search link shows instead.
+   * `liftDemoProblems` checks the format offline in CI.
+   */
+  demo?: LiftDemo;
+}
+
+/** The hosts a catalog `demo.url` may use. */
+export const LIFT_DEMO_HOSTS: readonly string[] = ['youtube.com', 'www.youtube.com', 'youtu.be'];
+
+/** The longest a catalog demo video may be, in seconds. */
+export const LIFT_DEMO_MAX_SECONDS = 120;
+
+/**
+ * What is wrong with a catalog demo's format, as plain sentences; empty when nothing is. It
+ * checks only what can be checked offline (#2291): https, an allowed host, a length within
+ * {@link LIFT_DEMO_MAX_SECONDS}, and a named source. Whether the video is still up is the
+ * weekly link check's job.
+ */
+export function liftDemoProblems(demo: LiftDemo): string[] {
+  const problems: string[] = [];
+  const url = parseHttpUrl(demo.url);
+  if (!url) {
+    problems.push(`"${demo.url}" is not an http or https URL`);
+  } else {
+    if (url.protocol !== 'https:') problems.push(`"${demo.url}" is not https`);
+    if (!LIFT_DEMO_HOSTS.includes(url.hostname)) {
+      problems.push(`"${url.hostname}" is not one of ${LIFT_DEMO_HOSTS.join(', ')}`);
+    }
+  }
+  if (!Number.isInteger(demo.durationSec) || demo.durationSec <= 0) {
+    problems.push(`durationSec ${demo.durationSec} is not a positive whole number`);
+  } else if (demo.durationSec > LIFT_DEMO_MAX_SECONDS) {
+    problems.push(`durationSec ${demo.durationSec} is over ${LIFT_DEMO_MAX_SECONDS}`);
+  }
+  if (demo.source.trim() === '') problems.push('source is empty');
+  return problems;
 }
 
 /**
@@ -91,6 +142,8 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Adductors', 'Lower Back'] },
     progression: LINEAR_5,
+    // Rogue's Movement Demo series, presented by Matt Chan (#2291).
+    demo: { url: 'https://www.youtube.com/watch?v=x0tjZRfF3Wg', source: 'Rogue Fitness', durationSec: 43 },
   },
   {
     id: 'front-squat', name: 'Front Squat', classification: 'compound', barbell: true,
@@ -138,6 +191,8 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Lower Back'], secondary: ['Quads', 'Traps', 'Upper Back', 'Forearms'] },
     progression: LINEAR_5,
+    // Rogue's Movement Demo series, presented by Mark Bell (#2291).
+    demo: { url: 'https://www.youtube.com/watch?v=1nvAUJVmFZY', source: 'Rogue Fitness', durationSec: 73 },
   },
   {
     id: 'romanian-deadlift', name: 'Romanian Deadlift', classification: 'compound', barbell: true,
@@ -214,6 +269,8 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Side Delts'] },
     progression: LINEAR_5,
+    // Rogue's Movement Demo series ("The Shoulder Press"), presented by Matt Chan (#2291).
+    demo: { url: 'https://www.youtube.com/watch?v=VF-YjKlhph0', source: 'Rogue Fitness', durationSec: 45 },
   },
   {
     id: 'push-press', name: 'Push Press', classification: 'compound', barbell: true,
@@ -256,6 +313,8 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Triceps', 'Front Delts'] },
     progression: LINEAR_5,
+    // Rogue's Movement Demo series, presented by Mark Bell (#2291).
+    demo: { url: 'https://www.youtube.com/watch?v=wzq57DB5Ppg', source: 'Rogue Fitness', durationSec: 77 },
   },
   {
     id: 'incline-bench-press', name: 'Incline Bench Press', classification: 'compound', barbell: true,
@@ -324,6 +383,8 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Upper Back', 'Lats'], secondary: ['Biceps', 'Rear Delts', 'Lower Back'] },
     progression: LINEAR_5,
+    // A short demonstration with a standard bar; Rogue's own row video uses an axle bar (#2291).
+    demo: { url: 'https://www.youtube.com/watch?v=6FZHJGzMFEc', source: 'Renaissance Periodization', durationSec: 15 },
   },
   {
     id: 'db-row', name: 'Dumbbell Row', classification: 'accessory',

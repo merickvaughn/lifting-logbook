@@ -79,6 +79,7 @@ describe('PrismaUserSettingsRepository', () => {
       lengthUnit: 'in',
       defaultProgression: null,
       bodyFatFormula: null,
+      midThighDistanceCm: 15.24,
     });
   });
 
@@ -226,6 +227,7 @@ describe('PrismaUserSettingsRepository', () => {
       lengthUnit: 'cm',
       defaultProgression: null,
       bodyFatFormula: null,
+      midThighDistanceCm: 15,
     });
   });
 

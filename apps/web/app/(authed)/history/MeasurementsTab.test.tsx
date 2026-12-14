@@ -39,7 +39,7 @@ const m = (
 
 beforeEach(() => {
   mockRecord.mockReset().mockResolvedValue(undefined);
-  mockSaveUnit.mockReset().mockResolvedValue({} as Awaited<ReturnType<typeof saveLengthUnit>>);
+  mockSaveUnit.mockReset().mockResolvedValue({ midThighDistanceCm: 15.24 } as Awaited<ReturnType<typeof saveLengthUnit>>);
   mockFatHistory.mockReset().mockResolvedValue(NO_FAT_HISTORY);
   mockSaveFormula.mockReset().mockResolvedValue({} as Awaited<ReturnType<typeof saveBodyFatFormula>>);
 });
@@ -183,6 +183,44 @@ describe('MeasurementsTab (#1866)', () => {
     ]);
   });
 
+  it('records a skinfold in mm and shows it in mm whatever the length unit (#2272)', async () => {
+    const user = await openTab([m('2026-11-01', 'skinfold_triceps', 12.5, 'none', 'mm')], 'in');
+    expect(latestRows()).toEqual([['Triceps skinfold', '12.5 mm', '2026-11-01']]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Lengths in' }), 'cm');
+    expect(latestRows()).toEqual([['Triceps skinfold', '12.5 mm', '2026-11-01']]);
+
+    expect(within(form()).getByRole('group', { name: 'Skinfolds (calipers, in mm)' })).toBeInTheDocument();
+    await user.type(within(form()).getByRole('spinbutton', { name: 'Abdomen skinfold (mm)' }), '18');
+    await user.clear(within(form()).getByLabelText('Measurement date'));
+    await user.type(within(form()).getByLabelText('Measurement date'), '2026-12-01');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await waitFor(() =>
+      expect(mockRecord).toHaveBeenCalledWith('2026-12-01', [
+        { kind: 'skinfold_abdomen', side: 'none', value: 18, unit: 'mm' },
+      ]),
+    );
+  });
+
+  it('names the mid-thigh distance from settings in the Mid-thigh hint (#2272)', async () => {
+    const user = userEvent.setup();
+    render(
+      <HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} lengthUnit="cm" midThighDistanceCm={18} unit="kg" />,
+    );
+    await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+    await user.click(within(form()).getByRole('button', { name: 'How to measure Mid-thigh' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Your mid-thigh distance is 18 cm.');
+  });
+
+  it('names the distance the API gives for the new length unit after a unit change (#2272)', async () => {
+    // Unset, the distance defaults to 6 in, or 15 cm once the length unit is cm.
+    mockSaveUnit.mockResolvedValueOnce({ midThighDistanceCm: 15 } as Awaited<ReturnType<typeof saveLengthUnit>>);
+    const user = await openTab();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Lengths in' }), 'cm');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Lengths in' })).toBeEnabled());
+    await user.click(within(form()).getByRole('button', { name: 'How to measure Mid-thigh' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Your mid-thigh distance is 15 cm.');
+  });
+
   it('shows a field’s hint from its info button by keyboard, as the button’s description', async () => {
     const user = await openTab();
     const info = within(form()).getByRole('button', { name: 'How to measure Chest' });
@@ -219,7 +257,7 @@ describe('MeasurementsTab (#1866)', () => {
     const select = screen.getByRole('combobox', { name: 'Lengths in' });
     await user.selectOptions(select, 'cm');
     expect(select).toBeDisabled();
-    finish({} as Awaited<ReturnType<typeof saveLengthUnit>>);
+    finish({ midThighDistanceCm: 15 } as Awaited<ReturnType<typeof saveLengthUnit>>);
     await waitFor(() => expect(select).toBeEnabled());
   });
 

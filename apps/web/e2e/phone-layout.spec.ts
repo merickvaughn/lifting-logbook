@@ -31,8 +31,8 @@ test('History keeps its tabs on screen and marks the link in its intro', async (
   expect(await pageWidth(page)).toBe(375);
   // The Measurements form, with a limb split into sides, fits too (#1866).
   await page.getByRole('tab', { name: 'Measurements' }).click();
-  await page.getByRole('button', { name: 'Upper arm: add other side' }).click();
-  await expect(page.getByRole('spinbutton', { name: 'Upper arm, right (in)' })).toBeVisible();
+  await page.getByRole('button', { name: 'Upper arm: add other side', exact: true }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Upper arm, right (in)', exact: true })).toBeVisible();
   expect(await pageWidth(page)).toBe(375);
   await page.getByRole('tab', { name: 'Lift History' }).click();
   await expect(page.getByRole('link', { name: 'Record a non-cycle workout' })).toHaveCSS(
