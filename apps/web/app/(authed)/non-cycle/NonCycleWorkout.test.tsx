@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
+import { liftDemoLink } from '@lifting-logbook/view-models';
 import NonCycleWorkout from './NonCycleWorkout';
 import {
   createLiftRecord,
@@ -310,6 +311,27 @@ describe('NonCycleWorkout (#1184)', () => {
     await user.type(lift, 'Zercher squat');
     await user.tab();
     await waitFor(() => expect(fetchNonCycleReference).toHaveBeenCalledWith('5-3-1', 'Zercher squat'));
+  });
+
+  it('links a how-to video for the lift the field names, not a partly typed one (#2292)', async () => {
+    const user = userEvent.setup();
+    renderWorkout(null);
+    const lift = screen.getByLabelText('Lift');
+    expect(screen.queryByRole('link', { name: /^How to/ })).not.toBeInTheDocument();
+
+    await user.type(lift, 'Ben');
+    expect(screen.queryByRole('link', { name: /^How to/ })).not.toBeInTheDocument();
+    await user.type(lift, 'ch Press');
+    const link = await screen.findByRole('link', { name: liftDemoLink('Bench Press').accessibleName });
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+    await user.clear(lift);
+    await user.type(lift, 'Zercher squat');
+    await user.tab();
+    expect(
+      await screen.findByRole('link', { name: liftDemoLink('Zercher squat').accessibleName }),
+    ).toHaveAttribute('href', liftDemoLink('Zercher squat').href);
   });
 
   it('offers the catalog’s lifts as listbox options a screen reader can find (#1945)', async () => {
