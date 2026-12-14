@@ -484,6 +484,14 @@ describe('mock-api groups (#1744)', () => {
     expect(liftRecordResponseSchema.safeParse(body).success).toBe(true);
   });
 
+  it('answers a PATCH of a logged set it does not keep with that set and the change', async () => {
+    await fetch(`${BASE}/__reset`);
+    const set = { macrocycleNum: 1, workoutNum: 3, date: '2025-01-08', lift: 'deadlift', setNum: 2, weight: 300, reps: 5 };
+    const { id } = (await (await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set))).json()) as { id: string };
+    const res = await jsonRequest(`/programs/5-3-1/lift-records/${id}`, 'PATCH', JSON.stringify({ holdsMax: true }));
+    expect(await res.json()).toMatchObject({ id, ...set, holdsMax: true });
+  });
+
   it('keeps no logged set without the flag', async () => {
     await fetch(`${BASE}/__reset`);
     const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'squat', setNum: 1, weight: 250, reps: 5 };
