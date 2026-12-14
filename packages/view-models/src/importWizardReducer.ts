@@ -231,6 +231,16 @@ export function importWizardReducer<F, O>(state: S<F, O>, action: ImportWizardAc
       };
     case 'selectedExcluded':
       return { ...state, excludedKeys: new Set([...state.excludedKeys, ...state.selectedKeys]), selectedKeys: new Set() };
+    case 'shownSelectionSet':
+      return { ...state, selectedKeys: new Set(action.selected ? action.keys : []), lastSelectedKey: null };
+    case 'selectionPruned': {
+      const shown = new Set(action.keys);
+      const kept = [...state.selectedKeys].filter((k) => shown.has(k));
+      // Unchanged state, so the effect that prunes on every render doesn't loop.
+      if (kept.length === state.selectedKeys.size) return state;
+      const last = state.lastSelectedKey;
+      return { ...state, selectedKeys: new Set(kept), lastSelectedKey: last !== null && shown.has(last) ? last : null };
+    }
     case 'needsLiftShown':
       return { ...state, needsLiftSnapshot: action.keys, reviewFilter: 'needs-lift' };
     // Always set, including '': deleting the entry would fall back to the file's text, so the

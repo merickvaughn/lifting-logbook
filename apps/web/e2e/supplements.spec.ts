@@ -155,6 +155,34 @@ test('Edit stack: ticking a row and moving it with the bulk bar puts it in the n
   await expect(daily.getByRole('heading', { name: 'Morning' })).toHaveCount(0);
 });
 
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 375, height: 812 },
+]) {
+  test(`Edit stack: Select all ticks a card's rows, at ${viewport.width}px, with a 24px target (#2309)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/supplements');
+    await page.getByRole('button', { name: 'Edit stack' }).click();
+    // The Workout card has two rows in the mock stack.
+    const card = page.getByRole('region', { name: /^Workout/ });
+    const selectAll = page.getByRole('checkbox', { name: 'Select all in Workout' });
+    // The label around the box is the target (WCAG 2.2 SC 2.5.8).
+    const target = await card.locator('label', { has: selectAll }).boundingBox();
+    expect(target?.width).toBeGreaterThanOrEqual(24);
+    expect(target?.height).toBeGreaterThanOrEqual(24);
+
+    await selectAll.check();
+    const rows = card.getByRole('checkbox', { name: /^Select (?!all)/ });
+    const count = await rows.count();
+    expect(count).toBeGreaterThan(1);
+    for (let i = 0; i < count; i++) await expect(rows.nth(i)).toBeChecked();
+    await expect(page.getByRole('region', { name: 'Selected items' })).toContainText(`${count} selected`);
+
+    await selectAll.uncheck();
+    await expect(page.getByRole('region', { name: 'Selected items' })).toBeHidden();
+  });
+}
+
 test('Edit stack: Remove takes the ticked items off the page in one write', async ({ page }) => {
   const removes: string[] = [];
   page.on('request', (r) => {

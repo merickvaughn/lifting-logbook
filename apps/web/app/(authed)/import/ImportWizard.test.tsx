@@ -2400,6 +2400,80 @@ describe('ImportWizard', () => {
   });
 
   // #1114: a row the commit would reject is neither a create nor committable.
+  describe('Select all shown rows on Review (#2309)', () => {
+    const preview: ImportPreviewResponse = {
+      ...AMBIGUOUS_LIFT_PREVIEW,
+      preview: {
+        creates: 2,
+        updates: 0,
+        skips: 1,
+        unresolved: 0,
+        deltas: [
+          { key: 'k1', label: 'Bench Press set 1', kind: 'create' },
+          { key: 'k2', label: 'Squat set 1', kind: 'create' },
+          { key: 'k3', label: 'Deadlift set 1', kind: 'skip' },
+        ],
+      },
+    };
+    const header = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Select all shown rows' });
+    const row = (label: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: `Select ${label}` });
+    const status = () => screen.getByTestId('review-selection-status');
+
+    async function toReview() {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(preview);
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+      return user;
+    }
+
+    it('ticks every shown row, says how many, and a second click clears them', async () => {
+      const user = await toReview();
+      expect(header().checked).toBe(false);
+      await user.click(header());
+      for (const label of ['Bench Press set 1', 'Squat set 1', 'Deadlift set 1']) expect(row(label)).toBeChecked();
+      expect(header().checked).toBe(true);
+      expect(status()).toHaveTextContent('3 selected');
+      expect(screen.getByText('3 selected', { selector: 'span' })).toBeInTheDocument();
+
+      await user.click(header());
+      expect(row('Squat set 1')).not.toBeChecked();
+      expect(status()).toHaveTextContent('Selection cleared');
+    });
+
+    it('is mixed with some rows ticked, and a click then ticks them all', async () => {
+      const user = await toReview();
+      await user.click(row('Squat set 1'));
+      expect(header().indeterminate).toBe(true);
+      await user.click(header());
+      expect(header().indeterminate).toBe(false);
+      expect(row('Bench Press set 1')).toBeChecked();
+    });
+
+    it('ticks only the rows the filter shows', async () => {
+      const user = await toReview();
+      await user.click(screen.getByRole('button', { name: 'Skips' }));
+      await user.click(header());
+      expect(status()).toHaveTextContent('1 selected');
+      await user.click(screen.getByRole('button', { name: 'All' }));
+      expect(row('Deadlift set 1')).toBeChecked();
+      expect(row('Bench Press set 1')).not.toBeChecked();
+    });
+
+    it('unticks rows a filter hides, so Exclude selected leaves them in', async () => {
+      const user = await toReview();
+      await user.click(row('Squat set 1'));
+      await user.click(row('Deadlift set 1'));
+      await user.click(screen.getByRole('button', { name: 'Skips' }));
+      expect(row('Deadlift set 1')).toBeChecked();
+      await user.click(screen.getByRole('button', { name: 'Exclude selected' }));
+      expect(screen.getByTestId('review-excluded-note')).toHaveTextContent('1 row is left out');
+      await user.click(screen.getByRole('button', { name: 'All' }));
+      expect(row('Squat set 1')).not.toBeChecked();
+      expect(screen.getByRole('button', { name: 'Exclude Squat set 1' })).toBeInTheDocument();
+    });
+  });
+
   describe('unresolved rows (#1114)', () => {
     function tileValue(label: string) {
       return screen.getByText(label).previousSibling?.textContent;
