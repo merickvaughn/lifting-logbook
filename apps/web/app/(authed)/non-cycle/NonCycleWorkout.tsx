@@ -161,6 +161,10 @@ export default function NonCycleWorkout({
   // What the last group change did, for the status line, and the element to move focus to for it.
   const [status, setStatus] = useState('');
   const [focusOn, setFocusOn] = useState<{ selector: string } | null>(null);
+  // The form's save confirmation, under Save set, and a count of the form's saves, each of which
+  // brings it into view (#2253).
+  const savedRef = useRef<HTMLDivElement>(null);
+  const [formSaves, setFormSaves] = useState(0);
   // Saves in flight, from the form, a card or a set's edit, each settling to whether it saved.
   // Finish workout waits for them, so a set saved just before it is read too (#1719).
   const pendingRef = useRef(new Set<Promise<boolean>>());
@@ -211,6 +215,14 @@ export default function NonCycleWorkout({
   useEffect(() => {
     if (focusOn) document.querySelector<HTMLElement>(focusOn.selector)?.focus();
   }, [focusOn]);
+
+  // A phone can show Reps but not the confirmation under Save set: the browser's bars, or the
+  // keyboard the Go key leaves open, take the rest (#2253). Scroll the least that shows it, which
+  // is nothing when it is already on screen. Only for the form's saves: a card's save leaves the
+  // page where the lifter is.
+  useEffect(() => {
+    if (formSaves > 0) savedRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [formSaves]);
 
   function changeLift(value: string) {
     setLift(value);
@@ -326,6 +338,8 @@ export default function NonCycleWorkout({
       const active = document.activeElement;
       const inField = active instanceof HTMLElement && formRef.current?.contains(active) && active.tagName !== 'BUTTON';
       if (!inField) repsRef.current?.focus();
+      // After the focus move, which scrolls to Reps if it was off screen.
+      setFormSaves((n) => n + 1);
       refreshOwnPage();
     } catch (err) {
       const started = workoutRef.current;
@@ -720,8 +734,11 @@ export default function NonCycleWorkout({
         <button type="submit" className={styles.primary} disabled={!canSave}>
           {saving ? 'Saving…' : 'Save set'}
         </button>
-        {/* Under the button, so a phone shows the save without scrolling (#2138). */}
-        <LiveStatus className={styles.saved}>{status}</LiveStatus>
+        {/* Under the button, so a phone shows the save without scrolling (#2138), and scrolled
+            into view after a save where the phone shows less (#2253). */}
+        <div ref={savedRef}>
+          <LiveStatus className={styles.saved}>{status}</LiveStatus>
+        </div>
         {/* What the stage buttons above Save set add (#2183). Below the saved message, which a
             phone must show without scrolling (#2138). The stage controls read it as their description. */}
         <p id={`${ids}-stage-hint`} className={styles.hint}>

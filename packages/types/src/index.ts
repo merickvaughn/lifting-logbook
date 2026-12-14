@@ -10,3 +10,4 @@ export type * from './supplements';
 export type * from './google-sheet';
 export type * from './errors';
 export type * from './phases';
+export type * from './equipment';
