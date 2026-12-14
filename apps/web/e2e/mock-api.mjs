@@ -2682,7 +2682,21 @@ const server = createServer(async (req, res) => {
         json(res, listed);
         return;
       }
-      json(res, { id, ...body });
+      // A set the mock doesn't keep, as Finish workout's holds are: a whole lift record with the
+      // change, so the answer passes the API client's response check (#2262).
+      json(res, {
+        id,
+        program: decodeURIComponent(parts[1]),
+        macrocycleNum: 1,
+        workoutNum: 1,
+        date: new Date().toISOString().slice(0, 10),
+        lift: 'squat',
+        setNum: 1,
+        weight: 0,
+        reps: 0,
+        notes: '',
+        ...body,
+      });
       return;
     }
 

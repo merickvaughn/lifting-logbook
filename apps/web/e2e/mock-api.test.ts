@@ -473,6 +473,17 @@ describe('mock-api groups (#1744)', () => {
     expect((await lifts()).find((l) => l.lift === 'squat')?.sets[0]).not.toHaveProperty('setGroup');
   });
 
+  // Finish workout's max reset holds sets the mock doesn't keep (#2262). The answer must pass the
+  // API client's response check, or every hold logs an invalidApiResponse client error.
+  it('answers a PATCH of a set it does not keep with a full lift record', async () => {
+    const { liftRecordResponseSchema } = await import('@lifting-logbook/types/response-schemas');
+    await fetch(`${BASE}/__reset`);
+    const res = await jsonRequest('/programs/5-3-1/lift-records/r-unknown', 'PATCH', JSON.stringify({ holdsMax: true }));
+    const body = await res.json();
+    expect(body).toMatchObject({ id: 'r-unknown', program: '5-3-1', holdsMax: true });
+    expect(liftRecordResponseSchema.safeParse(body).success).toBe(true);
+  });
+
   it('keeps no logged set without the flag', async () => {
     await fetch(`${BASE}/__reset`);
     const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'squat', setNum: 1, weight: 250, reps: 5 };
