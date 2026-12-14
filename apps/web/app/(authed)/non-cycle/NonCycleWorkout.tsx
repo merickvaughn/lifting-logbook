@@ -125,6 +125,8 @@ export default function NonCycleWorkout({
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
   const repsRef = useRef<HTMLInputElement>(null);
+  // The Weight and Reps row, which the Lift field's open list covers whole on a wide screen (#2192).
+  const weightRepsRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   // The lift whose saved weight the Weight field still carries, until the lifter edits either
   // field (#2138): choosing another lift then clears it, so one lift's weight isn't logged on
@@ -658,12 +660,13 @@ export default function NonCycleWorkout({
           options={catalog}
           onChange={changeLift}
           onBlur={() => setReferenceLift(lift)}
+          covers={weightRepsRef}
         />
         <LiveStatus className={styles.reference}>
           {/* Only while the field still names the lift it was looked up for. */}
           {lift.trim() === referenceLift.trim() ? reference : ''}
         </LiveStatus>
-        <div className={styles.row}>
+        <div ref={weightRepsRef} className={styles.row}>
           <label className={styles.field}>
             <span>Weight (lbs)</span>
             <input
