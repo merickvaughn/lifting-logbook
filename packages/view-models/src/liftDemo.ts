@@ -25,8 +25,8 @@ export function liftDemoSearchUrl(liftName: string): string {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(liftName)}+form`;
 }
 
-/** A video length in plain words: "45 seconds", "1 minute", "3 minutes". */
-function videoLength(seconds: number): string {
+/** A video length in plain words: "45 seconds" under a minute, else "1 minute", "2 minutes". */
+export function videoLengthWords(seconds: number): string {
   if (seconds < 60) return `${seconds} seconds`;
   const minutes = Math.round(seconds / 60);
   return minutes === 1 ? '1 minute' : `${minutes} minutes`;
@@ -63,7 +63,7 @@ export function liftDemoLink(liftName: string, lifterUrl?: string | null): LiftD
       href: demo.url,
       kind: 'curated',
       label: 'How to',
-      accessibleName: `How to: ${liftName}, video, ${videoLength(demo.durationSec)}, ${demo.source} on YouTube, ${NEW_TAB}`,
+      accessibleName: `How to: ${liftName}, video, ${videoLengthWords(demo.durationSec)}, ${demo.source} on YouTube, ${NEW_TAB}`,
     };
   }
   return {

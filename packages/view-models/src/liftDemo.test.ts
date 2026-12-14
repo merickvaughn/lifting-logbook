@@ -1,5 +1,5 @@
 import { builtInLiftFor, LIFT_CATALOG } from '@lifting-logbook/core';
-import { liftDemoLink, liftDemoSearchUrl } from './liftDemo';
+import { liftDemoLink, liftDemoSearchUrl, videoLengthWords } from './liftDemo';
 
 const squatDemo = builtInLiftFor('Back Squat')?.demo;
 // A catalog lift with no curated video yet, found from the data so the test doesn't go stale
@@ -34,14 +34,20 @@ describe('liftDemoLink', () => {
     expect(accessibleName).toContain('video');
     expect(accessibleName).toContain(squatDemo?.source);
     expect(accessibleName).toContain('opens in a new tab');
-    expect(accessibleName).toMatch(/\d+ (seconds|minutes?)/);
+    expect(accessibleName).toContain(`, video, ${videoLengthWords(squatDemo?.durationSec ?? 0)}, `);
+  });
+
+  it('gives a length in seconds under a minute, else in whole minutes', () => {
+    expect(videoLengthWords(15)).toBe('15 seconds');
+    expect(videoLengthWords(59)).toBe('59 seconds');
+    expect(videoLengthWords(60)).toBe('1 minute');
+    expect(videoLengthWords(89)).toBe('1 minute');
+    expect(videoLengthWords(90)).toBe('2 minutes');
+    expect(videoLengthWords(120)).toBe('2 minutes');
   });
 
   it('finds the video under an alias too', () => {
-    const bench = builtInLiftFor('Bench Press');
-    expect(bench?.demo).toBeDefined();
-    const alias = bench?.aliases?.[0];
-    if (alias) expect(liftDemoLink(alias).href).toBe(bench?.demo?.url);
+    expect(liftDemoLink('Flat Bench Press').href).toBe(builtInLiftFor('Bench Press')?.demo?.url);
   });
 
   it('searches YouTube for a catalog lift with no video', () => {
