@@ -34,8 +34,11 @@ describe('defaultFocusPool', () => {
   });
 
   // #2298 added its lifts at the end of the catalog so that no area's existing pool shifts. Core
-  // had two lifts, so it gains the first new rep-based Core lift as its third.
-  it.each(FOCUS_AREAS.filter((area) => area !== 'Core'))('keeps %s\'s pool as it was before #2298', (area) => {
+  // had two lifts, so it gains the first new rep-based Core lift as its third. Forearms (#2273) had
+  // no rep-based accessory before #2298, so its pool comes only from the wrist curls added after it.
+  // The expected pool here doesn't skip timed lifts, so this also proves that skipping them
+  // (#2273) changes no other area's pool.
+  it.each(FOCUS_AREAS.filter((area) => area !== 'Core' && area !== 'Forearms'))('keeps %s\'s pool as it was before #2298', (area) => {
     const firstNew = LIFT_CATALOG.findIndex((lift) => lift.id === 'cable-woodchop');
     expect(firstNew).toBeGreaterThan(0);
     const before = LIFT_CATALOG.slice(0, firstNew);
@@ -49,6 +52,15 @@ describe('defaultFocusPool', () => {
 
   it('gives Core Cable Woodchop as its third lift (#2298)', () => {
     expect(defaultFocusPool('Core').map((entry) => entry.lift)).toEqual(['Cable Crunch', 'Hanging Leg Raise', 'Cable Woodchop']);
+  });
+
+  // #2273: the three areas a physique finding on the thigh or forearm maps to.
+  it.each(['Quads', 'Hamstrings', 'Forearms'] as const)('gives %s at least two lifts', (area) => {
+    expect(defaultFocusPool(area).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('gives Forearms the wrist curls, skipping its timed accessories (#2273)', () => {
+    expect(defaultFocusPool('Forearms').map((entry) => entry.lift)).toEqual(['Wrist Curl', 'Reverse Wrist Curl']);
   });
 
   it('never picks a compound, even when one trains the area', () => {

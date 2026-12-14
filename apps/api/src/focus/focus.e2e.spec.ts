@@ -78,6 +78,25 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     };
   };
 
+  // #2273: a physique finding on the thigh or forearm maps to one of these areas.
+  describe('the thigh and forearm areas', () => {
+    const user = as('focus-e2e-new-areas');
+
+    it.each([
+      ['Quads', 'Hamstrings'],
+      ['Hamstrings', 'Forearms'],
+      ['Forearms', 'Quads'],
+    ] as const)('saves a %s block with %s as its next area', async (area, nextArea) => {
+      const pool = defaultFocusPool(area);
+      const res = await user.create(blockBody({ area, nextArea, pool }));
+      expect(res.statusCode).toBe(201);
+      const block = res.json() as FocusBlockResponse;
+      expect(block).toMatchObject({ area, nextArea, pool });
+      const stored = (await user.list()).find((candidate) => candidate.id === block.id);
+      expect(stored).toMatchObject({ area, nextArea });
+    });
+  });
+
   describe('focus block CRUD', () => {
     const user = as('focus-e2e-crud');
 
@@ -215,7 +234,8 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     });
 
     it.each([
-      ['an unknown area', { area: 'Forearms' }],
+      // Forearms was the unknown area here until #2273 made it a focus area.
+      ['an unknown area', { area: 'Thighs' }],
       ['a start that is not an ISO date', { start: 'October' }],
       ['a start the month does not have', { start: '2026-02-30' }],
       ['a primitive timer', { timer: 60 }],
