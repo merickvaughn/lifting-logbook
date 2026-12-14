@@ -9,7 +9,11 @@ import {
   bodyFatReadingErrorPercent,
   bodyFatReadings,
   isCalculatedBodyFatMethod,
+  JACKSON_POLLOCK_7_SITES,
+  jacksonPollock7BodyDensity,
+  jacksonPollock7BodyFatPercent,
   relativeFatMassPercent,
+  siriBodyFatPercent,
   usNavyBodyFatPercent,
 } from '../../../src/measurements';
 
@@ -238,5 +242,78 @@ describe('bodyFatHistory (#2071)', () => {
   it('has no method and no readings when there are none', () => {
     expect(bodyFatHistory([])).toEqual({ methods: [], method: null, readings: [] });
     expect(bodyFatHistory([], 'dexa')).toEqual({ methods: [], method: 'dexa', readings: [] });
+  });
+});
+
+describe('Jackson-Pollock seven-site method (#2274)', () => {
+  // Seven sites summing to 100 mm.
+  const sites = {
+    skinfold_chest: 10,
+    skinfold_midaxillary: 12,
+    skinfold_triceps: 14,
+    skinfold_subscapular: 16,
+    skinfold_abdomen: 20,
+    skinfold_suprailiac: 15,
+    skinfold_thigh: 13,
+  };
+
+  // Jackson and Pollock 1978 (Br J Nutr 40:497), men, seven sites, quadratic form with age:
+  // density = 1.112 − 0.00043499 × S + 0.00000055 × S² − 0.00028826 × age.
+  // By hand, S = 100 mm, age 30: 1.112 − 0.043499 + 0.0055 − 0.0086478 = 1.0653532.
+  // Siri 1961: 495 / 1.0653532 − 450 = 464.634639 − 450 = 14.634639.
+  it('matches a worked example of the male formula (Jackson and Pollock 1978, Siri 1961)', () => {
+    expect(jacksonPollock7BodyDensity('male', 100, 30)).toBeCloseTo(1.0653532, 7);
+    expect(jacksonPollock7BodyFatPercent('male', sites, 30)).toBeCloseTo(14.6346, 4);
+  });
+
+  // Jackson, Pollock and Ward 1980 (Med Sci Sports Exerc 12:175), women, seven sites, quadratic form:
+  // density = 1.097 − 0.00046971 × S + 0.00000056 × S² − 0.00012828 × age.
+  // By hand, S = 100 mm, age 30: 1.097 − 0.046971 + 0.0056 − 0.0038484 = 1.0517806.
+  // Siri 1961: 495 / 1.0517806 − 450 = 470.630472 − 450 = 20.630472.
+  it('matches a worked example of the female formula (Jackson, Pollock and Ward 1980, Siri 1961)', () => {
+    expect(jacksonPollock7BodyDensity('female', 100, 30)).toBeCloseTo(1.0517806, 7);
+    expect(jacksonPollock7BodyFatPercent('female', sites, 30)).toBeCloseTo(20.6305, 4);
+  });
+
+  // Siri 1961: a density of 1.1 g/cm³ is 495 / 1.1 − 450 = 0% fat; 1.0 is 45%.
+  it('converts density with the Siri equation', () => {
+    expect(siriBodyFatPercent(1.1)).toBeCloseTo(0, 10);
+    expect(siriBodyFatPercent(1)).toBeCloseTo(45, 10);
+    expect(siriBodyFatPercent(0)).toBeNull();
+    // The bound itself: floating point would give a tiny negative without the clamp.
+    expect(siriBodyFatPercent(495 / 450)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('lists the seven sites of Jackson and Pollock 1978', () => {
+    expect(JACKSON_POLLOCK_7_SITES).toEqual(Object.keys(sites));
+  });
+
+  it('returns null with a site missing or an unusable age, never throwing', () => {
+    const sixSites: Partial<typeof sites> = { ...sites };
+    delete sixSites.skinfold_thigh;
+    expect(jacksonPollock7BodyFatPercent('male', sixSites, 30)).toBeNull();
+    expect(jacksonPollock7BodyFatPercent('male', { ...sites, skinfold_chest: Number.NaN }, 30)).toBeNull();
+    expect(jacksonPollock7BodyFatPercent('male', sites, 0)).toBeNull();
+    expect(jacksonPollock7BodyDensity('female', -1, 30)).toBeNull();
+  });
+
+  // Siri 1961 is negative above a density of 495 / 450 = 1.1. Male formula, S = 10 mm, age 18, by hand:
+  // 1.112 − 0.0043499 + 0.000055 − 0.00518868 = 1.10251642, so 495 / 1.10251642 − 450 ≈ −1.0.
+  it('returns null rather than a negative percentage', () => {
+    expect(siriBodyFatPercent(1.2)).toBeNull();
+    expect(jacksonPollock7BodyDensity('male', 10, 18)).toBeCloseTo(1.10251642, 8);
+    const small = Object.fromEntries(JACKSON_POLLOCK_7_SITES.map((s) => [s, 10 / 7]));
+    expect(jacksonPollock7BodyFatPercent('male', small, 18)).toBeNull();
+  });
+
+  // The quadratic turns at sum coefficient / (2 × squared coefficient): men 0.00043499 / 0.0000011 =
+  // 395.445 mm; women 0.00046971 / 0.00000112 = 419.384 mm. Past it, more fat would read as less.
+  it('returns null at or past the quadratic turning point', () => {
+    expect(jacksonPollock7BodyDensity('male', 395, 30)).not.toBeNull();
+    expect(jacksonPollock7BodyDensity('male', 396, 30)).toBeNull();
+    expect(jacksonPollock7BodyDensity('female', 419, 30)).not.toBeNull();
+    expect(jacksonPollock7BodyDensity('female', 420, 30)).toBeNull();
+    const large = Object.fromEntries(JACKSON_POLLOCK_7_SITES.map((s) => [s, 60]));
+    expect(jacksonPollock7BodyFatPercent('male', large, 30)).toBeNull();
   });
 });
