@@ -1873,6 +1873,39 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // POST /supplements/mixes (#1410) and POST /supplements/mixes/:id/parts (#2314): a new mix takes
+  // the first item's place and doses; adding to a mix folds each item in, and merges another mix's
+  // parts in. Parts are not kept for a split, which no spec uses.
+  const partOf = (i) => ({ itemId: i.id, name: i.name, ingredients: i.ingredients });
+  if (method === 'POST' && url.pathname === '/supplements/mixes') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const stack = supplementStack();
+    const parts = body.itemIds.map((id) => stack.items.find((i) => i.id === id)).filter(Boolean);
+    const id = `supp-mix-${(state.supplementNextId = (state.supplementNextId ?? 0) + 1)}`;
+    const mix = supplementItem(id, body.name, { status: parts[0].status, doses: parts[0].doses, parts: parts.map(partOf) });
+    const at = stack.items.indexOf(parts[0]);
+    state.supplementItems = stack.items.flatMap((i, n) => (n === at ? [mix] : parts.includes(i) ? [] : [i]));
+    json(res, { ...supplementStack(), id });
+    return;
+  }
+  const mixPartsPath = url.pathname.match(/^\/supplements\/mixes\/([^/]+)\/parts$/);
+  if (method === 'POST' && mixPartsPath) {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const stack = supplementStack();
+    const mix = stack.items.find((i) => i.id === decodeURIComponent(mixPartsPath[1]));
+    if (!mix?.parts) {
+      json(res, { statusCode: 400, message: 'Not a mix' }, 400);
+      return;
+    }
+    const added = stack.items.filter((i) => i !== mix && body.itemIds.includes(i.id));
+    mix.parts = [...mix.parts, ...added.flatMap((i) => i.parts ?? [partOf(i)])];
+    state.supplementItems = stack.items.filter((i) => !added.includes(i));
+    json(res, supplementStack());
+    return;
+  }
+
   // POST /supplements/items/remove (#1414): the listed items go in one write, or a 404 removes none.
   if (method === 'POST' && url.pathname === '/supplements/items/remove') {
     const body = await readBody(req);

@@ -6,7 +6,7 @@ import { isWorkoutSlot } from '@lifting-logbook/core';
 import { SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import type { SupplementSlot } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
-import { createSupplementMix, moveSupplementDoses } from '@/lib/client-api';
+import { addToSupplementMix, createSupplementMix, moveSupplementDoses } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { SLOT_OPTION_LABEL } from '@/lib/supplementForm';
 import type { RowModel, Stack } from '@/lib/supplementsView';
@@ -163,14 +163,24 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
   );
 }
 
+/** "A", "A and B", "A, B and C". */
+const listNames = (names: string[]) =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
 /**
  * `Combine into mix…`: a Composite, after the pattern — the API makes one new item holding the
  * selected ones as parts, so totals and overlaps still count each part. Takes the name only; the
  * mix takes the first part's doses.
+ *
+ * With a mix among the selection, the others join that mix instead (#2314): no name, and it keeps
+ * its name, doses and place. Any other mix selected is merged in: its parts join, and it goes.
  */
-export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack'>) {
+export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack' | 'onDone'> & { onDone: (message: string) => void }) {
   const router = useRouter();
   const items = itemsOf(rows);
+  const target = items.find((i) => i.parts !== undefined);
+  const joining = items.filter((i) => i !== target);
+  const merged = joining.filter((i) => i.parts !== undefined);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -178,19 +188,23 @@ export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack'>) 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    const mix = items.find((i) => i.parts !== undefined);
     if (items.length < 2) return setError('Pick two or more different items to combine.');
-    if (mix) return setError(`${mix.name} is already a mix; split it first.`);
-    if (name.trim() === '') return setError('Give the mix a name.');
+    if (!target && name.trim() === '') return setError('Give the mix a name.');
     setBusy(true);
     setError(undefined);
     try {
-      await createSupplementMix(name.trim(), items.map((i) => i.id), localToday());
-      router.refresh();
-      onDone();
+      if (target) {
+        await addToSupplementMix(target.id, joining.map((i) => i.id), localToday());
+        router.refresh();
+        onDone(`Added ${joining.length === 1 ? listNames(joining.map((i) => i.name)) : `${joining.length} items`} to ${target.name}.`);
+      } else {
+        await createSupplementMix(name.trim(), items.map((i) => i.id), localToday());
+        router.refresh();
+        onDone(`Combined ${items.length} items into a mix.`);
+      }
     } catch (err) {
-      logClientError('supplements.combine', err, { items: items.length });
-      setError('Couldn’t combine them. The name is still here; try again.');
+      logClientError('supplements.combine', err, { items: items.length, toMix: target !== undefined });
+      setError(target ? `Couldn’t add them to ${target.name}. Nothing was changed; try again.` : 'Couldn’t combine them. The name is still here; try again.');
       setBusy(false);
     }
   }
@@ -198,28 +212,48 @@ export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack'>) 
   return (
     <BulkDialog
       id="supp-combine-title"
-      title="Combine into a mix"
-      subtitle={`${items.map((i) => i.name).join(', ')} become one row; totals and overlaps still count each one.`}
+      title={target ? `Add to ${target.name}` : 'Combine into a mix'}
+      subtitle={
+        target
+          ? `${listNames(joining.map((i) => i.name))} ${joining.length === 1 ? 'joins' : 'join'} ${target.name}; totals and overlaps still count each one.`
+          : `${items.map((i) => i.name).join(', ')} become one row; totals and overlaps still count each one.`
+      }
       busy={busy}
       onCancel={onCancel}
     >
       <form className={styles.form} onSubmit={submit}>
-        <label>
-          Mix name
-          <input
-            required
-            autoFocus
-            maxLength={SUPPLEMENT_TEXT_MAX.name}
-            placeholder="e.g. All-day broth"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <p className={styles.muted}>The mix takes the first item’s doses. Split the mix to get them back as separate items.</p>
+        {target ? (
+          <>
+            {merged.length > 0 && (
+              <p>
+                {listNames(merged.map((i) => i.name))} {merged.length === 1 ? 'is a mix' : 'are mixes'} too: {merged.length === 1 ? 'its' : 'their'} parts
+                move into {target.name}, and {merged.length === 1 ? 'it goes' : 'they go'}.
+              </p>
+            )}
+            <p className={styles.muted}>
+              {target.name} keeps its name and doses. Split it to get every part back as a separate item.
+            </p>
+          </>
+        ) : (
+          <>
+            <label>
+              Mix name
+              <input
+                required
+                autoFocus
+                maxLength={SUPPLEMENT_TEXT_MAX.name}
+                placeholder="e.g. All-day broth"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <p className={styles.muted}>The mix takes the first item’s doses. Split the mix to get them back as separate items.</p>
+          </>
+        )}
         {error && <p role="alert">{error}</p>}
         <div className={styles.formButtons}>
-          <button type="submit" disabled={busy}>
-            Combine
+          <button type="submit" disabled={busy} autoFocus={target !== undefined}>
+            {target ? `Add to ${target.name}` : 'Combine'}
           </button>
           <button type="button" disabled={busy} onClick={onCancel}>
             Cancel

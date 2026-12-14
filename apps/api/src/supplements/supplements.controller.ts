@@ -66,6 +66,7 @@ import { MAX_TABLE_COLUMNS, WorkbookTable, XlsxReadError, xlsxToTables } from '.
 import { SupplementSuggestionsService } from '../supplement-suggestions/supplement-suggestions.service';
 import { parseIsoDateParam, parseWriteToday } from '../iso-date-param';
 import {
+  AddToMixDto,
   CreateMixDto,
   CreateSupplementItemDto,
   ImportSupplementsDto,
@@ -624,6 +625,39 @@ export class SupplementsController {
       return [{ type: 'mix_created', mix, partIds }];
     });
     return { ...view(state), id };
+  }
+
+  /**
+   * Adds items to an existing mix (#2314). The mix keeps its name, doses and place; each item
+   * leaves the stack as a part, so splitting the mix brings it back. Another mix among the items
+   * is merged in: it is split and its parts are added, so a later split returns every part rather
+   * than a mix inside a mix.
+   */
+  @Post('mixes/:id/parts')
+  async addToMix(
+    @Param('id') id: string,
+    @Body() dto: AddToMixDto,
+    @Query('today') today: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ): Promise<SupplementStackResponse> {
+    const state = await this.write(user, today, dto, (state, body) => {
+      const mix = find(state, id).item;
+      if (mix.parts === undefined) throw new BadRequestException(`${mix.name} is not a mix`);
+      const itemIds = [...new Set(body.itemIds)].filter((itemId) => itemId !== id);
+      if (itemIds.length === 0) throw new BadRequestException('Name at least one item to add to the mix');
+      const changes: SupplementChangeBody[] = [];
+      for (const itemId of itemIds) {
+        const item = find(state, itemId).item;
+        if (item.parts === undefined) {
+          changes.push({ type: 'folded_into_mix', mixId: id, itemId });
+          continue;
+        }
+        changes.push({ type: 'mix_split', mixId: itemId });
+        for (const part of item.parts) changes.push({ type: 'folded_into_mix', mixId: id, itemId: part.itemId });
+      }
+      return changes;
+    });
+    return view(state);
   }
 
   /** Splits a mix back into its parts, in its place; the mix goes. */

@@ -112,6 +112,7 @@ import type {
   MoveSupplementDosesBody,
   RemoveSupplementItemsBody,
   CreateSupplementMixBody,
+  AddToSupplementMixBody,
   GoogleSheetCallbackRequest,
   SkipWorkoutRequest,
   InitializeMacrocycleRequest,
@@ -1152,6 +1153,15 @@ export function createApiClient(config: ApiClientConfig) {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify({ name, itemIds } satisfies CreateSupplementMixBody),
+        cache: 'no-store',
+      });
+    },
+    /** Adds items to an existing mix; another mix among them is merged in (#2314). */
+    addToSupplementMix(mixId: string, itemIds: string[], today: string): Promise<SupplementStackResponse> {
+      return request(`/supplements/mixes/${enc(mixId)}/parts?today=${enc(today)}`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ itemIds } satisfies AddToSupplementMixBody),
         cache: 'no-store',
       });
     },

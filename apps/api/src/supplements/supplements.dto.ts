@@ -20,6 +20,7 @@ import {
 import { INGREDIENT_UNITS, SUPPLEMENT_IMPORT_MAX, SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import type {
   CreateSupplementMixBody,
+  AddToSupplementMixBody,
   IngredientUnit,
   MoveSupplementDosesBody,
   RemoveSupplementItemsBody,
@@ -151,6 +152,10 @@ export class RemoveItemsDto implements RemoveSupplementItemsBody {
 export class CreateMixDto implements CreateSupplementMixBody {
   @IsString() @MinLength(1) @MaxLength(NAME) name!: string;
   @IsArray() @ArrayMinSize(2) @ArrayMaxSize(LIST) @IsString({ each: true }) itemIds!: string[];
+}
+
+export class AddToMixDto implements AddToSupplementMixBody {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(LIST) @IsString({ each: true }) itemIds!: string[];
 }
 
 export class SupplementSheetDto implements SupplementSheetBody {
