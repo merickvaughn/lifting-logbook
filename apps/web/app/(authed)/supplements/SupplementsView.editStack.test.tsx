@@ -343,15 +343,52 @@ describe('a failed write', () => {
     expect(bar()).toHaveTextContent('2 selected');
   });
 
-  it('Combine refuses a single item without calling the API', async () => {
+  it('Combine with a single item and no mix on the page asks for a second item, and calls nothing', async () => {
     await enterEditMode();
     await tick('Nutricost Pre-X');
     await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
     const dialog = screen.getByRole('dialog');
-    await userEvent.type(within(dialog).getByLabelText('Mix name'), 'Shake');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Combine' }));
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('two or more');
+    expect(dialog).toHaveTextContent('Tick a second item to combine with Nutricost Pre-X.');
+    expect(within(dialog).queryByLabelText('Mix name')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Combine' })).toBeDisabled();
     expect(createSupplementMix).not.toHaveBeenCalled();
+  });
+
+  it('Combine with one plain item ticked offers the page’s mixes, and adds it to the one chosen (#2314)', async () => {
+    const stack: Stack = {
+      ...STACK,
+      items: [
+        item('broth', 'Broth', { parts: [], doses: [dose('am', '1 cup')] }),
+        item('shake', 'Shake', { parts: [], doses: [dose('am', '1 scoop')] }),
+        item('fish-oil', 'Fish oil', { doses: [dose('am', '1,000 mg')] }),
+      ],
+    };
+    await enterEditMode(stack);
+    await tick('Fish oil');
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    let dialog = screen.getByRole('dialog', { name: 'Add to Broth' });
+    const choices = within(dialog).getByRole('group', { name: 'Add Fish oil to' });
+    expect(within(choices).getByRole('radio', { name: 'Broth' })).toBeChecked();
+    await userEvent.click(within(choices).getByRole('radio', { name: 'Shake' }));
+    dialog = screen.getByRole('dialog', { name: 'Add to Shake' });
+    expect(dialog).toHaveTextContent('Fish oil joins Shake');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add to Shake' }));
+    expect(addToSupplementMix).toHaveBeenCalledWith('shake', ['fish-oil'], DATE);
+    expect(announcement()).toHaveTextContent('Added Fish oil to Shake.');
+  });
+
+  it('Combine with one plain item and one mix on the page adds it there, with no choice to make (#2314)', async () => {
+    const stack: Stack = {
+      ...STACK,
+      items: [item('broth', 'Broth', { parts: [], doses: [dose('am', '1 cup')] }), item('fish-oil', 'Fish oil', { doses: [dose('am', '1,000 mg')] })],
+    };
+    await enterEditMode(stack);
+    await tick('Fish oil');
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add to Broth' });
+    expect(within(dialog).queryByRole('radio')).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add to Broth' }));
+    expect(addToSupplementMix).toHaveBeenCalledWith('broth', ['fish-oil'], DATE);
   });
 
   it('Combine with a mix selected adds the others to it, with no name to type (#2314)', async () => {

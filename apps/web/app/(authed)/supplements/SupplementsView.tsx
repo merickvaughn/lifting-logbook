@@ -530,7 +530,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
         <MoveDialog stack={stack} rows={selectedRows} onCancel={closeDialog} onDone={() => dialogDone(`Moved ${rowCount === 1 ? '1 row' : `${rowCount} rows`}.`)} />
       )}
       {dialog === 'combine' && (
-        <CombineDialog rows={selectedRows} onCancel={closeDialog} onDone={dialogDone} />
+        <CombineDialog stack={stack} rows={selectedRows} onCancel={closeDialog} onDone={dialogDone} />
       )}
 
       {daysOpen && (

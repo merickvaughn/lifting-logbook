@@ -192,8 +192,7 @@ test('Edit stack: Combine with a mix selected adds the item to that mix, whose p
   await combine.getByRole('button', { name: 'Combine' }).click();
   await expect(combine).toBeHidden();
 
-  // Then add Pre-X to it: the dialog names the mix and asks for no name.
-  await page.getByRole('checkbox', { name: /^Select Shake/ }).check();
+  // Then add Pre-X to it by ticking Pre-X alone: the dialog offers the page's one mix and asks for no name.
   await page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ }).check();
   await bar.getByRole('button', { name: 'Combine into mix…' }).click();
   const add = page.getByRole('dialog', { name: 'Add to Shake' });

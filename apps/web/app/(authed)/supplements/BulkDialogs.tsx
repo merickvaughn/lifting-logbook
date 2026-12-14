@@ -175,10 +175,16 @@ const listNames = (names: string[]) =>
  * With a mix among the selection, the others join that mix instead (#2314): no name, and it keeps
  * its name, doses and place. Any other mix selected is merged in: its parts join, and it goes.
  */
-export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack' | 'onDone'> & { onDone: (message: string) => void }) {
+export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'onDone'> & { onDone: (message: string) => void }) {
   const router = useRouter();
   const items = itemsOf(rows);
-  const target = items.find((i) => i.parts !== undefined);
+  // One plain item ticked: offer the page's mixes to add it to (#2314, the owner's choice).
+  const lone = items.length === 1 && items[0]?.parts === undefined ? items[0] : undefined;
+  const mixes = lone ? stack.items.filter((i) => i.parts !== undefined) : [];
+  // No choice yet means the first mix, read each render: the page can refresh in a mix made just now.
+  const [pickedId, setChosenId] = useState<string | undefined>();
+  const chosenId = mixes.some((m) => m.id === pickedId) ? pickedId : mixes[0]?.id;
+  const target = mixes.find((m) => m.id === chosenId) ?? items.find((i) => i.parts !== undefined);
   const joining = items.filter((i) => i !== target);
   const merged = joining.filter((i) => i.parts !== undefined);
   const [name, setName] = useState('');
@@ -188,7 +194,7 @@ export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack' | 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (items.length < 2) return setError('Pick two or more different items to combine.');
+    if (joining.length === 0 || (!target && items.length < 2)) return setError('Pick two or more different items to combine.');
     if (!target && name.trim() === '') return setError('Give the mix a name.');
     setBusy(true);
     setError(undefined);
@@ -224,6 +230,16 @@ export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack' | 
       <form className={styles.form} onSubmit={submit}>
         {target ? (
           <>
+            {mixes.length > 1 && (
+              <fieldset>
+                <legend>Add {lone?.name} to</legend>
+                {mixes.map((m) => (
+                  <label key={m.id}>
+                    <input type="radio" name="supp-combine-mix" checked={m.id === chosenId} onChange={() => setChosenId(m.id)} /> {m.name}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             {merged.length > 0 && (
               <p>
                 {listNames(merged.map((i) => i.name))} {merged.length === 1 ? 'is a mix' : 'are mixes'} too: {merged.length === 1 ? 'its' : 'their'} parts
@@ -234,6 +250,8 @@ export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack' | 
               {target.name} keeps its name and doses. Open it and choose Split to get every part back as a separate item.
             </p>
           </>
+        ) : items.length < 2 ? (
+          <p>Tick a second item to combine with {items[0]?.name}. There’s no mix on the page to add it to yet.</p>
         ) : (
           <>
             <label>
@@ -255,7 +273,7 @@ export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack' | 
         )}
         {error && <p role="alert">{error}</p>}
         <div className={styles.formButtons}>
-          <button type="submit" disabled={busy} autoFocus={target !== undefined}>
+          <button type="submit" disabled={busy || (!target && items.length < 2)} autoFocus={target !== undefined}>
             {target ? `Add to ${target.name}` : 'Combine'}
           </button>
           <button type="button" disabled={busy} onClick={onCancel}>
