@@ -860,12 +860,14 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // joint each one moves, like Leg Curl and Calf Raise.
   {
     id: 'wrist-curl', name: 'Wrist Curl', classification: 'accessory',
+    equipment: [['dumbbells'], ['barbell']], // the forearm rests on the thigh, so no bench needed
     movementProfile: { patterns: [], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Forearms'], secondary: [] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'reverse-wrist-curl', name: 'Reverse Wrist Curl', classification: 'accessory',
+    equipment: [['dumbbells'], ['barbell']],
     movementProfile: { patterns: [], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Forearms'], secondary: [] },
     progression: DOUBLE_8_12,
