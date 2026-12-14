@@ -1,4 +1,4 @@
-import type { CreateFocusBlockRequest } from '@lifting-logbook/types';
+import type { CreateFocusBlockRequest, NextMacrocycleResponse } from '@lifting-logbook/types';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { createApiClient } from './index';
 
@@ -290,11 +290,10 @@ describe('createApiClient', () => {
 
   describe('next macrocycle (#2316)', () => {
     it('reads the preview for a program and the program that ends', async () => {
-      mockFetch.mockResolvedValue(
-        new Response(JSON.stringify({ program: 'rpt', ending: null, maxes: [] }), { status: 200 }),
-      );
+      const preview: NextMacrocycleResponse = { program: 'rpt', ending: null, alsoEnding: null, maxes: [] };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(preview), { status: 200 }));
       const client = makeClient();
-      await expect(client.getNextMacrocycle('rpt', '5-3-1')).resolves.toEqual({ program: 'rpt', ending: null, maxes: [] });
+      await expect(client.getNextMacrocycle('rpt', '5-3-1')).resolves.toEqual(preview);
       const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
       expect(url).toContain('/macrocycles/next?program=rpt&from=5-3-1');
       expect(init.method ?? 'GET').toBe('GET');

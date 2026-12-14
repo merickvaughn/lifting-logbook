@@ -14,15 +14,15 @@ import {
 import type { StartNextMacrocycleRequest } from '@lifting-logbook/types';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { TrainingMaxEntryDto } from './update-training-maxes.dto';
+import { PROGRAM_MAX_LENGTH, PROGRAM_PATTERN } from './program.pipe';
 
 // These routes take programs in the query and body, where neither ParseProgramPipe nor
-// ReservedProgramGuard (which read `:program`) applies, so the same rules are stated here.
-const PROGRAM_PATTERN = /^[a-zA-Z0-9_-]+$/;
+// ReservedProgramGuard (which read `:program`) applies, so their rules are applied here.
 const PROGRAM_MESSAGE = 'A program must contain only letters, digits, hyphens and underscores';
 
 function ProgramId(): PropertyDecorator {
   return (target, key) => {
-    MaxLength(200)(target, key);
+    MaxLength(PROGRAM_MAX_LENGTH)(target, key);
     Matches(PROGRAM_PATTERN, { message: PROGRAM_MESSAGE })(target, key);
     NotEquals(NON_CYCLE_PROGRAM, { message: `'${NON_CYCLE_PROGRAM}' can't be used here` })(target, key);
   };
@@ -61,4 +61,9 @@ export class StartNextMacrocycleDto implements StartNextMacrocycleRequest {
   @IsInt()
   @Min(1)
   expectedMacrocycleNum?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedTargetMacrocycleNum?: number;
 }

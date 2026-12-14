@@ -12567,6 +12567,22 @@
             ],
             "nullable": true
           },
+          "alsoEnding": {
+            "type": "object",
+            "properties": {
+              "program": {
+                "type": "string"
+              },
+              "macrocycleNum": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "program",
+              "macrocycleNum"
+            ],
+            "nullable": true
+          },
           "maxes": {
             "type": "array",
             "items": {
@@ -12577,6 +12593,7 @@
         "required": [
           "program",
           "ending",
+          "alsoEnding",
           "maxes"
         ]
       },
@@ -13498,6 +13515,9 @@
             }
           },
           "expectedMacrocycleNum": {
+            "type": "number"
+          },
+          "expectedTargetMacrocycleNum": {
             "type": "number"
           }
         },

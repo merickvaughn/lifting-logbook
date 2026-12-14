@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type {
   NextMacrocycleMax,
   NextMacrocycleMaxSource,
@@ -7,11 +7,17 @@ import type {
 } from '@lifting-logbook/types';
 import { liftIdFor, toIsoDate, type MacrocycleDashboard, type TrainingMax } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../ports';
+import { RequestConflictError } from '../ports/errors';
 import { dashboardOrNull, lockForMacrocycleWrite, notCurrent } from './macrocycle-history.util';
-import { liftNamesFor } from './effective-slot-map.util';
-import { buildHistoryEntries, MacrocycleGenerationResult, MacrocycleGenerationService } from './macrocycle-generation.service';
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { liftNamesOf } from './effective-slot-map.util';
+import {
+  buildHistoryEntries,
+  type ChosenMax,
+  MacrocycleGenerationResult,
+  MacrocycleGenerationService,
+  withChosenMaxes,
+} from './macrocycle-generation.service';
+import { assertOwnsProgram } from './program.pipe';
 
 interface Candidate {
   weight: number;
@@ -27,18 +33,22 @@ interface Candidate {
  */
 @Injectable()
 export class NextMacrocycleService {
+  private readonly logger = new Logger(NextMacrocycleService.name);
+
   constructor(private readonly generation: MacrocycleGenerationService) {}
 
   async preview(repos: RepositoryBundle, program: string, from: string): Promise<NextMacrocycleResponse> {
     await assertOwnsProgram(repos, program);
-    const ending = await dashboardOrNull(repos, from);
-    const [spec, targetMaxes, allMaxes, names, recalculated] = await Promise.all([
+    const [ending, target, spec, allMaxes, customLifts] = await Promise.all([
+      dashboardOrNull(repos, from),
+      program === from ? Promise.resolve(null) : dashboardOrNull(repos, program),
       repos.liftingProgramSpec.getProgramSpec(program),
-      repos.trainingMax.getTrainingMaxes(program),
       repos.trainingMax.getAllTrainingMaxes(),
-      liftNamesFor(repos),
-      ending ? this.generation.previewEndOfMacrocycleMaxes(repos, from) : Promise.resolve([]),
+      repos.customLift.list(),
     ]);
+    const maxesOf = (p: string): TrainingMax[] =>
+      allMaxes.filter((m) => m.program === p).map(({ lift, weight, dateUpdated }) => ({ lift, weight, dateUpdated }));
+    const fromMaxes = maxesOf(from);
 
     const candidates = new Map<string, Candidate[]>();
     const add = (lift: string, candidate: Candidate) => {
@@ -52,8 +62,12 @@ export class NextMacrocycleService {
         source: { kind: 'stored', program: max.program, date: toIsoDate(max.dateUpdated) },
       });
     }
+    // Only a max the end moves is a recalculation; one it leaves is the stored max, dated as stored.
     if (ending) {
+      const storedFrom = new Map(fromMaxes.map((m) => [liftIdFor(m.lift), m.weight]));
+      const recalculated = await this.generation.previewEndOfMacrocycleMaxes(repos, ending, fromMaxes, customLifts);
       for (const max of recalculated) {
+        if (storedFrom.get(liftIdFor(max.lift)) === max.weight) continue;
         add(max.lift, {
           weight: max.weight,
           at: Number.POSITIVE_INFINITY,
@@ -69,20 +83,21 @@ export class NextMacrocycleService {
       const id = liftIdFor(row.lift);
       if (!lifts.has(id)) lifts.set(id, row.lift);
     }
-    const storedById = new Map(targetMaxes.map((m) => [liftIdFor(m.lift), m]));
+    const storedById = new Map(maxesOf(program).map((m) => [liftIdFor(m.lift), m]));
     for (const [id, max] of storedById) if (!lifts.has(id)) lifts.set(id, max.lift);
 
+    const names = liftNamesOf(customLifts);
     const maxes: NextMacrocycleMax[] = [...lifts].map(([id, specLift]) => {
       const stored = storedById.get(id);
       const newest = (candidates.get(id) ?? []).reduce<Candidate | null>(
-        (best, c) => (best === null || c.at > best.at ? c : best),
+        (best, c) => (best === null || newer(c, best, program) ? c : best),
         null,
       );
       return {
         // A stored max's spelling is what its sets and the settings page match on.
         lift: stored?.lift ?? specLift,
         name: names.get(id) ?? specLift,
-        stored: stored?.weight ?? null,
+        stored: stored ? stored.weight : null,
         suggested: newest && { weight: newest.weight, source: newest.source },
         unit: 'lbs',
       };
@@ -90,6 +105,7 @@ export class NextMacrocycleService {
     return {
       program,
       ending: ending && { program: from, macrocycleNum: ending.macrocycleNum },
+      alsoEnding: target && { program, macrocycleNum: target.macrocycleNum },
       maxes,
     };
   }
@@ -97,75 +113,96 @@ export class NextMacrocycleService {
   /**
    * Ends `fromProgram`'s current macrocycle, if any, and starts `program`'s next one, as one
    * request: its writes share the request's transaction, so a failure leaves nothing written.
+   * When `program` is another program that still has a current macrocycle, that one ends too.
    */
   async start(
     repos: RepositoryBundle,
     dto: StartNextMacrocycleRequest,
   ): Promise<{ activeProgram: string } & MacrocycleGenerationResult> {
     const { fromProgram, program, macrocycleDate } = dto;
+    const chosen: readonly ChosenMax[] = dto.trainingMaxes ?? [];
     await assertOwnsProgram(repos, program);
     await lockForMacrocycleWrite(repos);
+    const { activeProgram } = await repos.userSettings.getSettings();
+    if (activeProgram && activeProgram !== fromProgram) throw activeProgramChanged();
     const ending = await dashboardOrNull(repos, fromProgram);
-    if (dto.expectedMacrocycleNum !== undefined && ending?.macrocycleNum !== dto.expectedMacrocycleNum) {
-      throw notCurrent(fromProgram, ending?.macrocycleNum ?? 0);
-    }
+    assertCurrent(fromProgram, ending, dto.expectedMacrocycleNum);
 
-    let result: MacrocycleGenerationResult;
-    if (program === fromProgram) {
-      result = await this.startOn(repos, program, macrocycleDate, ending);
-    } else {
+    let target = ending;
+    if (program !== fromProgram) {
+      target = await dashboardOrNull(repos, program);
+      assertCurrent(program, target, dto.expectedTargetMacrocycleNum);
       if (ending) await this.generation.endMacrocycle(repos, fromProgram, new Date(macrocycleDate));
-      result = await this.startOn(repos, program, macrocycleDate, await dashboardOrNull(repos, program));
     }
-
-    if (dto.trainingMaxes && dto.trainingMaxes.length > 0) {
-      await saveChosenMaxes(repos, program, dto.trainingMaxes, result.dashboard.macrocycleDate);
-    }
+    const result = target
+      ? await this.generation.startNewMacrocycle(repos, program, { macrocycleDate }, undefined, chosen)
+      : await this.startFirst(repos, program, macrocycleDate, chosen);
     await repos.userSettings.upsertSettings({ activeProgram: program });
+
+    this.logger.log(
+      {
+        program,
+        fromProgram,
+        switched: program !== fromProgram,
+        // Absent when that program had no current macrocycle to end.
+        endedMacrocycleNum: ending?.macrocycleNum,
+        alsoEndedMacrocycleNum: program === fromProgram ? undefined : target?.macrocycleNum,
+        macrocycleNum: result.dashboard.macrocycleNum,
+        chosenMaxes: chosen.length,
+      },
+      'Started the next macrocycle (#2316)',
+    );
     return { activeProgram: program, ...result };
   }
 
-  /** The program's next macrocycle after its current one, or its first when none is current. */
-  private startOn(
+  /**
+   * The program's first macrocycle, or its next after one that ended: nothing recalculates, so
+   * the chosen maxes are stored as they are, each change a history entry dated the start.
+   */
+  private async startFirst(
     repos: RepositoryBundle,
     program: string,
     macrocycleDate: string,
-    current: MacrocycleDashboard | null,
+    chosen: readonly ChosenMax[],
   ): Promise<MacrocycleGenerationResult> {
-    return current
-      ? this.generation.startNewMacrocycle(repos, program, { macrocycleDate })
-      : this.generation.initializeFirstMacrocycle(repos, program, { macrocycleDate });
+    const result = await this.generation.initializeFirstMacrocycle(repos, program, { macrocycleDate });
+    if (chosen.length > 0) {
+      const date = result.dashboard.macrocycleDate;
+      const before = await repos.trainingMax.getTrainingMaxes(program);
+      const after = withChosenMaxes(before, chosen, date);
+      const entries = buildHistoryEntries(before, after, date, 'program');
+      if (entries.length > 0) {
+        const changed = new Set(entries.map((e) => e.lift));
+        await repos.trainingMax.saveTrainingMaxes(program, after.filter((m) => changed.has(m.lift)));
+        await repos.trainingMaxHistory.appendHistoryEntries(program, entries);
+      }
+    }
+    return result;
   }
 }
 
-/** A custom program is the caller's, or a 403 that doesn't confirm it exists (as `switch` does). */
-async function assertOwnsProgram(repos: RepositoryBundle, program: string): Promise<void> {
-  if (UUID_PATTERN.test(program) && !(await repos.customProgram.exists(program))) {
-    throw new ForbiddenException('Program not found');
-  }
+/** Equal dates go to the program being started, so the order the maxes were read in can't decide. */
+function newer(c: Candidate, best: Candidate, program: string): boolean {
+  if (c.at !== best.at) return c.at > best.at;
+  return c.source.program === program && best.source.program !== program;
 }
 
 /**
- * The lifter's chosen maxes, stored over the recalculation. Only a changed weight is an update
- * (as PATCH training-maxes does, #1118), and each change is a history entry dated the start.
+ * The request names the macrocycle it believes `program` has current, or none. Anything else is a
+ * 409 `macrocycle-not-current`, so a stale page can't end a macrocycle the lifter didn't see.
  */
-async function saveChosenMaxes(
-  repos: RepositoryBundle,
-  program: string,
-  chosen: NonNullable<StartNextMacrocycleRequest['trainingMaxes']>,
-  date: Date,
-): Promise<void> {
-  const before = await repos.trainingMax.getTrainingMaxes(program);
-  const byId = new Map(before.map((m) => [liftIdFor(m.lift), m]));
-  const now = new Date();
-  const changed: TrainingMax[] = [];
-  for (const { lift, weight } of chosen) {
-    const existing = byId.get(liftIdFor(lift));
-    if (existing?.weight === weight) continue;
-    changed.push({ lift: existing?.lift ?? lift, weight, dateUpdated: now });
-  }
-  if (changed.length === 0) return;
-  await repos.trainingMax.saveTrainingMaxes(program, changed);
-  const entries = buildHistoryEntries(before, changed, date, 'program');
-  if (entries.length > 0) await repos.trainingMaxHistory.appendHistoryEntries(program, entries);
+function assertCurrent(program: string, current: MacrocycleDashboard | null, expected: number | undefined): void {
+  if (current?.macrocycleNum === expected) return;
+  if (current) throw notCurrent(program, current.macrocycleNum);
+  throw new RequestConflictError(
+    `'${program}' has no current macrocycle now. Reload the page to see it.`,
+    { code: 'macrocycle-not-current', fields: { macrocycleNum: null } },
+  );
+}
+
+function activeProgramChanged(): RequestConflictError {
+  return new RequestConflictError(
+    'Your active program changed since this page loaded. Reload the page to see it.',
+    { code: 'data-changed' },
+  );
 }

@@ -1,11 +1,10 @@
 import { Body, Controller, Get, Inject, Post, Query } from '@nestjs/common';
 import type { NextMacrocycleResponse, StartNextMacrocycleResponse } from '@lifting-logbook/types';
-import { weekTypeForDate } from '@lifting-logbook/core';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { toMacrocycleDashboardResponse } from './mappers';
+import { toStartedMacrocycleResponse } from './mappers';
 import { NextMacrocycleQueryDto, StartNextMacrocycleDto } from './next-macrocycle.dto';
 import { NextMacrocycleService } from './next-macrocycle.service';
 
@@ -36,12 +35,7 @@ export class NextMacrocycleController {
     @CurrentUser() user: AuthUser,
   ): Promise<StartNextMacrocycleResponse> {
     const repos = await this.factory.forUser(user);
-    const { activeProgram, dashboard, programSpec, scheduledWorkouts } = await this.nextMacrocycle.start(repos, dto);
-    // A macrocycle just started has no rescheduled workouts yet.
-    const currentWeekType = weekTypeForDate(dashboard.program, dashboard.macrocycleDate, programSpec, {
-      scheduled: scheduledWorkouts,
-      overrides: new Map(),
-    });
-    return { activeProgram, dashboard: toMacrocycleDashboardResponse(dashboard, currentWeekType) };
+    const { activeProgram, ...started } = await this.nextMacrocycle.start(repos, dto);
+    return { activeProgram, dashboard: toStartedMacrocycleResponse(started) };
   }
 }

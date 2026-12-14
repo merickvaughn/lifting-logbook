@@ -1,15 +1,12 @@
-import { Controller, ForbiddenException, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common';
+import { Controller, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common';
 import { SwitchProgramResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
-import { ParseProgramPipe } from './program.pipe';
+import { assertOwnsProgram, ParseProgramPipe } from './program.pipe';
 import { ProgramNotFoundError } from '../ports/errors';
-
-// Matches a standard UUID — used to detect custom program IDs vs catalog slugs.
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Controller('programs/:program')
 export class SwitchProgramController {
@@ -26,13 +23,9 @@ export class SwitchProgramController {
   ): Promise<SwitchProgramResponse> {
     const repos = await this.factory.forUser(user);
 
-    // Custom program IDs are UUIDs. Verify ownership before using the spec: the in-memory spec
-    // repository serves a UUID's held rows with no owner check. Use ForbiddenException
-    // rather than NotFoundException to avoid confirming UUID existence. Under the Prisma factory
-    // the repository is RLS-scoped under lifting_app, as all of that factory's repositories are (#511).
-    if (UUID_PATTERN.test(program) && !(await repos.customProgram.exists(program))) {
-      throw new ForbiddenException('Program not found');
-    }
+    // Under the Prisma factory the repository is RLS-scoped under lifting_app, as all of that
+    // factory's repositories are (#511).
+    await assertOwnsProgram(repos, program);
 
     // Ensure a MacrocycleDashboard exists for this program; create if not.
     // Order is intentional: macrocycle init runs first so that if the settings write

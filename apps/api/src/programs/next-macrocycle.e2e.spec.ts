@@ -94,12 +94,16 @@ describe('/macrocycles/next (e2e, in-memory adapters)', () => {
     expect(res.program).toBe('rpt');
     expect(res.ending).toEqual({ program: '5-3-1', macrocycleNum: 1 });
     const byLift = new Map(res.maxes.map((m) => [m.lift, m]));
-    // The ending macrocycle's recalculation is newer than RPT's own Bench Press.
+    // 5/3/1's Bench Press, which the end leaves, is newer than RPT's own.
     expect(byLift.get('Bench Press')).toMatchObject({
       stored: 180,
-      suggested: { source: { kind: 'recalculated', program: '5-3-1', macrocycleNum: 1 } },
+      suggested: { weight: 200, source: { kind: 'stored', program: '5-3-1', date: '2026-09-01' } },
     });
-    expect(byLift.get('Squat')?.suggested?.source.kind).toBe('recalculated');
+    // The end moves Squat, so its recalculation beats every stored Squat.
+    expect(byLift.get('Squat')?.suggested).toEqual({
+      weight: 315,
+      source: { kind: 'recalculated', program: '5-3-1', macrocycleNum: 1 },
+    });
     // A lift only another program has a max for comes from that program, dated.
     expect(byLift.get('Romanian Deadlift')).toEqual({
       lift: 'Romanian Deadlift',
@@ -112,8 +116,11 @@ describe('/macrocycles/next (e2e, in-memory adapters)', () => {
       weight: 150,
       source: { kind: 'stored', program: 'rpt', date: '2026-08-01' },
     });
-    // A lift no program has a max for is listed with nothing to suggest.
-    expect(byLift.get('Calf Raises')).toMatchObject({ stored: null, suggested: null });
+    // A lift RPT plans and no program has a max for is listed with nothing to suggest.
+    const seeded = new Set(['Squat', 'Bench Press', 'Deadlift', 'Overhead Press', 'Barbell Row', 'Romanian Deadlift']);
+    const unseeded = res.maxes.filter((m) => !seeded.has(m.lift));
+    expect(unseeded.length).toBeGreaterThan(0);
+    for (const m of unseeded) expect(m).toMatchObject({ stored: null, suggested: null });
   });
 
   it('writes nothing', async () => {
@@ -138,7 +145,12 @@ describe('/macrocycles/next (e2e, in-memory adapters)', () => {
       .map((m) => ({ lift: m.lift, weight: m.suggested?.weight }))
       .sort((a, b) => a.lift.localeCompare(b.lift));
 
-    const res = await start({ fromProgram: '5-3-1', program: '5-3-1', macrocycleDate: '2026-12-14' });
+    const res = await start({
+      fromProgram: '5-3-1',
+      program: '5-3-1',
+      macrocycleDate: '2026-12-14',
+      expectedMacrocycleNum: 1,
+    });
 
     expect(res.status).toBe(201);
     // The recalculation moved Squat, so this compares new maxes, not the unchanged stored ones.
@@ -227,6 +239,90 @@ describe('/macrocycles/next (e2e, in-memory adapters)', () => {
     expect((await current('rpt')).status).toBe(404);
     expect(await maxes('5-3-1')).toEqual(before);
     expect((await repos.userSettings.getSettings()).activeProgram).toBe('5-3-1');
+  });
+
+  it('ranks only a max the end moves as recalculated', async () => {
+    const { preview } = await seededUser();
+
+    const byLift = new Map((await preview('5-3-1')).maxes.map((m) => [m.lift, m]));
+
+    // Squat's AMRAP set moves it; Deadlift has no sets, so the end leaves it as stored.
+    expect(byLift.get('Squat')?.suggested?.source.kind).toBe('recalculated');
+    expect(byLift.get('Deadlift')?.suggested).toEqual({
+      weight: 400,
+      source: { kind: 'stored', program: '5-3-1', date: '2026-09-01' },
+    });
+  });
+
+  it('stores a chosen max in place of the recalculation, as one history entry dated the start', async () => {
+    const { repos, start } = await seededUser();
+
+    const res = await start({
+      fromProgram: '5-3-1',
+      program: '5-3-1',
+      macrocycleDate: '2026-12-14',
+      expectedMacrocycleNum: 1,
+      trainingMaxes: [
+        { lift: 'Squat', weight: 999, unit: 'lbs' },
+        { lift: 'Squat', weight: 320, unit: 'lbs' },
+      ],
+    });
+
+    expect(res.status).toBe(201);
+    const squat = (await repos.trainingMax.getTrainingMaxes('5-3-1')).find((m) => m.lift === 'Squat');
+    // The last choice for a lift wins, and it is dated the start, so sets logged from then move it.
+    expect(squat).toMatchObject({ weight: 320, dateUpdated: day('2026-12-14') });
+    const history = (await repos.trainingMaxHistory.getHistory('5-3-1')).filter((e) => e.lift === 'Squat');
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ weight: 320, date: day('2026-12-14') });
+  });
+
+  it("ends the started program's own current macrocycle only when the request names it", async () => {
+    const { call, preview, start, current } = await seededUser();
+    // The lifter left RPT without ending its macrocycle.
+    expect((await call('POST', '/programs/rpt/macrocycles/initialize', { macrocycleDate: '2026-10-05' })).status).toBe(201);
+
+    expect((await preview('rpt')).alsoEnding).toEqual({ program: 'rpt', macrocycleNum: 1 });
+    const body: StartNextMacrocycleRequest = {
+      fromProgram: '5-3-1',
+      program: 'rpt',
+      macrocycleDate: '2026-12-14',
+      expectedMacrocycleNum: 1,
+    };
+    const unnamed = await start(body);
+    expect(unnamed.status).toBe(409);
+    expect(unnamed.body).toMatchObject({ code: 'macrocycle-not-current', macrocycleNum: 1 });
+    expect((await current('5-3-1')).status).toBe(200);
+
+    const named = await start({ ...body, expectedTargetMacrocycleNum: 1 });
+    expect(named.status).toBe(201);
+    expect((named.body as StartNextMacrocycleResponse).dashboard).toMatchObject({ program: 'rpt', macrocycleNum: 2 });
+    expect((await current('5-3-1')).status).toBe(404);
+  });
+
+  it('refuses a request that expects a macrocycle when none is current, or another active program', async () => {
+    const { repos, start } = await seededUser();
+
+    const noneCurrent = await start({
+      fromProgram: '5-3-1',
+      program: 'rpt',
+      macrocycleDate: '2026-12-14',
+      expectedMacrocycleNum: 1,
+      expectedTargetMacrocycleNum: 1,
+    });
+    expect(noneCurrent.status).toBe(409);
+    expect(noneCurrent.body).toMatchObject({ code: 'macrocycle-not-current', macrocycleNum: null });
+
+    await repos.userSettings.upsertSettings({ activeProgram: 'rpt' });
+    const moved = await start({
+      fromProgram: '5-3-1',
+      program: 'rpt',
+      macrocycleDate: '2026-12-14',
+      expectedMacrocycleNum: 1,
+    });
+    expect(moved.status).toBe(409);
+    expect((moved.body as { code: string }).code).toBe('data-changed');
+    expect((await repos.macrocycle.list('5-3-1'))[0]?.endDate).toBeNull();
   });
 
   it('refuses the reserved non-cycle program and a malformed program id', async () => {

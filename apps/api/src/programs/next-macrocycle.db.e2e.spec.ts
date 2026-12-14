@@ -8,7 +8,7 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
-import type { StartNextMacrocycleRequest } from '@lifting-logbook/types';
+import type { NextMacrocycleResponse, StartNextMacrocycleRequest } from '@lifting-logbook/types';
 import { createTestApp } from '../testing/create-test-app';
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
 
@@ -24,7 +24,9 @@ const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
 
 const USER_MOVE = 'next-macrocycle-db-move';
 const USER_FAIL = 'next-macrocycle-db-fail';
-const USERS = [USER_MOVE, USER_FAIL];
+const USER_PREVIEW = 'next-macrocycle-db-preview';
+const USER_OTHER = 'next-macrocycle-db-other';
+const USERS = [USER_MOVE, USER_FAIL, USER_PREVIEW, USER_OTHER];
 
 async function cleanup(owner: PrismaClient): Promise<void> {
   const where = { userId: { in: USERS } };
@@ -75,6 +77,11 @@ describeOrSkip('POST /macrocycles/next (full app, lifting_app role)', () => {
     app = await createTestApp();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
+  // A failed assertion mustn't leave a spy in place for the next test.
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   afterAll(async () => {
     await app?.close();
     await cleanup(owner);
@@ -122,7 +129,21 @@ describeOrSkip('POST /macrocycles/next (full app, lifting_app role)', () => {
     expect(end).toHaveBeenCalledTimes(1);
     expect(failure).toHaveBeenCalledTimes(1);
     expect(await snapshot()).toEqual(before);
-    failure.mockRestore();
-    end.mockRestore();
+  });
+
+  it("suggests from the caller's own maxes only", async () => {
+    await seed(USER_PREVIEW);
+    // Another lifter's newer, heavier Squat, which the caller's preview must not see.
+    await seed(USER_OTHER);
+    expect(
+      (await call(USER_OTHER, 'PATCH', '/programs/rpt/training-maxes', { maxes: [{ lift: 'Squat', weight: 500, unit: 'lbs' }] })).status,
+    ).toBe(200);
+
+    const res = await call(USER_PREVIEW, 'GET', '/macrocycles/next?program=rpt&from=5-3-1');
+
+    expect(res.status).toBe(200);
+    const squat = (res.body as NextMacrocycleResponse).maxes.find((m) => m.lift === 'Squat');
+    expect(squat?.suggested?.weight).toBe(300);
+    expect(squat?.suggested?.source.program).toBe('5-3-1');
   });
 });
