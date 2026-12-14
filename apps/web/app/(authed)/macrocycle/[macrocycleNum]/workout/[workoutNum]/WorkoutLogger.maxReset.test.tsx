@@ -158,7 +158,7 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
 
     await user.click(within(row).getByRole('button', { name: 'Yes, set 215 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     for (const id of ['rec-1', 'rec-2', 'rec-3']) {
       expect(mockUpdateLiftRecord).toHaveBeenCalledWith('5-3-1', id, { holdsMax: true }, 'mc-1');
     }
@@ -207,7 +207,7 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
 
     await user.click(within(row).getByRole('button', { name: 'No, keep 200 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1]).sort()).toEqual(['rec-1', 'rec-2', 'rec-3']);
     expect(mockUpdateLiftRecord).toHaveBeenCalledWith('5-3-1', 'rec-1', { holdsMax: true }, 'mc-1');
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
@@ -215,7 +215,7 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
 
   it('finishes as before, with no reset offer, when every set was logged as planned', async () => {
     await finish(squat(record(1)));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
     expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
@@ -247,7 +247,7 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
 
     // Trying again holds the sets again and writes the max.
     await user.click(within(dialog).getByRole('button', { name: 'Yes, set 215 lbs' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockUpdateTrainingMaxes).toHaveBeenCalledTimes(2);
   });
 
@@ -289,7 +289,7 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
     expect(resetDialog()).toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
     release();
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockUpdateTrainingMaxes).toHaveBeenCalledTimes(1);
   });
 
@@ -306,19 +306,19 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
   it('offers nothing for a lift already answered for, whose planned sets are held', async () => {
     await finish(squat(record(1, 210, 5, { holdsMax: true })));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
   it('offers nothing for a lift the page gave no reset basis', async () => {
     await finish({ ...squat(), resetBasis: undefined });
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
@@ -328,7 +328,7 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Not now' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
   });
@@ -348,13 +348,13 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
     // Set 1's 210 moves the modification's own max, not the squat's, so nothing changed for the squat.
     await finish(squat(record(1, 210, 5, { modifications: [{ id: 'm-wide', name: 'Wide stance' }] })));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
   it('offers no reset for a lift with no training max, which the missing-max offer asks about', async () => {
     await finish({ ...squat(), plan: { spec: SPEC, liftMax: 0 }, resetBasis: { ...BASIS, trainingMax: null } });
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
     expect(mockFetchMissingTrainingMaxes).toHaveBeenCalledWith('5-3-1', ['Back Squat']);
   });
@@ -449,7 +449,7 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
 
     await user.click(within(row).getByRole('button', { name: 'Yes, set 115 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockUpdateBarbellComplex).toHaveBeenCalledWith('c-bear', { trainingMax: 115 });
     expect(mockUpdateLiftRecord.mock.calls.map((c) => [c[1], c[2]])).toEqual([['bear-1-1', { holdsMax: true }]]);
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
@@ -463,7 +463,7 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
 
     await user.click(within(row).getByRole('button', { name: 'No, keep 100 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1])).toEqual(['bear-1-1']);
     expect(mockUpdateBarbellComplex).not.toHaveBeenCalled();
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
@@ -504,7 +504,7 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
 
     await user.click(within(row).getByRole('button', { name: 'No, keep 100 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     // Set numbers run on across rounds: round 2's sets are 3 and 4.
     expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1])).toEqual(['bear-2-3']);
   });
@@ -549,7 +549,7 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
     await within(card).findByRole('list', { name: 'Bear logged rounds' });
     await logSquatAndFinish(user);
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
@@ -577,13 +577,13 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
 
   it('offers nothing for a complex logged at its planned weight', async () => {
     await finishWithComplex(100);
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
   it('offers nothing for a complex the page gave no reset basis, as one with no max of its own', async () => {
     await finishWithComplex(115, bear({ resetBasis: undefined }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
@@ -598,14 +598,14 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
   it('offers nothing for a complex already answered for, whose sets are held', async () => {
     const held = { id: 'old', setNum: 1, weight: 120, reps: 1, lift: 'deadlift', complexRound: 1, holdsMax: true as const };
     await finishWithComplex(115, bear({ logged: [held] }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 });
@@ -652,14 +652,14 @@ describe('WorkoutLogger — Finish workout max reset for bodyweight, swapped and
 
     await user.click(within(row).getByRole('button', { name: 'Yes, set 215 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockUpdateTrainingMaxes).toHaveBeenCalledWith('5-3-1', { maxes: [{ lift: 'Dips', weight: 215, unit: 'lbs' }] });
     expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1]).sort()).toEqual(['dips-1', 'dips-2', 'dips-3']);
   });
 
   it('offers nothing for a bodyweight lift logged at its planned added load', async () => {
     await finishWith(dips(20), record(3, 20, 8, { id: 'dips-3', lift: 'Dips' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
@@ -687,7 +687,7 @@ describe('WorkoutLogger — Finish workout max reset for bodyweight, swapped and
 
     await user.click(within(row).getByRole('button', { name: 'Yes, set 165 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockUpdateTrainingMaxes).toHaveBeenCalledWith('5-3-1', {
       maxes: [{ lift: 'Front Squat', weight: 165, unit: 'lbs' }],
     });
@@ -717,14 +717,14 @@ describe('WorkoutLogger — Finish workout max reset for bodyweight, swapped and
       name: 'Front Squat',
     });
     await user.click(within(row).getByRole('button', { name: 'No, keep 150 lbs' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     unmount();
     mockPush.mockClear();
 
     render(<WorkoutLogger {...props} />);
     await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
@@ -759,7 +759,7 @@ describe('WorkoutLogger — Finish workout max reset for bodyweight, swapped and
       name: 'Front Squat',
     });
     await user.click(within(first).getByRole('button', { name: 'No, keep 150 lbs' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     unmount();
 
     // Set 1 corrected from 160 to 185 on a later visit: the answer read 160, so 185 is asked about.
@@ -806,7 +806,7 @@ describe('WorkoutLogger — Finish workout max reset for bodyweight, swapped and
     // Still its own sets at 160, not Back Squat's 210.
     expect(reset).toHaveTextContent('150 lbs → 165 lbs');
     await user.click(within(reset).getByRole('button', { name: 'No, keep 150 lbs' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     const holds = mockUpdateLiftRecord.mock.calls.filter((c) => c[2].holdsMax === true).map((c) => c[1]);
     expect(holds.sort()).toEqual(['fs-2', 'fs-3']);
   });
@@ -864,7 +864,7 @@ describe('WorkoutLogger — Finish workout reads each set against the weight it 
       expect.objectContaining({ setNum: 3, weight: 210, plannedWeight: 210 }),
       'mc-1',
     );
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
@@ -886,7 +886,7 @@ describe('WorkoutLogger — Finish workout reads each set against the weight it 
     };
     await finishWith({ ...makeProps(lift), hasBodyweightComponent: true, initialBodyWeight: 185 }, dips(3, 15));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
   });
 

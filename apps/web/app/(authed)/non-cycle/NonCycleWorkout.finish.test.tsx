@@ -112,7 +112,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     expect(await dialog()).toHaveTextContent('You lifted past these lifts');
     await user.click(within(row).getByRole('button', { name: 'Yes, set 320 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(mockUpdateLiftRecord.mock.calls).toEqual([
       ['non-cycle', 's1', { holdsMax: true }, 'mc-non-cycle'],
       ['non-cycle', 's2', { holdsMax: true }, 'mc-non-cycle'],
@@ -136,7 +136,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     expect(row).toHaveTextContent('Landmine Press: 100 lbs → 120 lbs.');
     await user.click(within(row).getByRole('button', { name: 'Yes, set 120 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(mockUpdateTrainingMaxes).toHaveBeenCalledWith('5-3-1', {
       maxes: [{ lift: 'custom-lift-7', weight: 120, unit: 'lbs' }],
     });
@@ -148,7 +148,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
     await user.click(within(await dialog()).getByRole('button', { name: 'No, keep 300 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(mockUpdateLiftRecord).toHaveBeenCalledWith('non-cycle', 's1', { holdsMax: true }, 'mc-non-cycle');
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
   });
@@ -179,7 +179,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
   });
@@ -189,7 +189,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -199,7 +199,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     // A refresh straight after the push dropped the navigation in the browser (#2127).
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -238,7 +238,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     const row = within(await dialog()).getByRole('listitem', { name: 'Squat' });
     expect(row).toHaveTextContent('300 lbs → 320 lbs');
     await user.click(within(row).getByRole('button', { name: 'No, keep 300 lbs' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(mockUpdateLiftRecord.mock.calls.map(([, id]) => id)).toEqual(['s1', 's2']);
   });
 
@@ -309,7 +309,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     expect(mockRead).not.toHaveBeenCalled();
 
     finishDelete();
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(screen.queryByRole('dialog', { name: 'Reset training maxes?' })).not.toBeInTheDocument();
     confirm.mockRestore();
   });

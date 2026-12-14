@@ -144,7 +144,7 @@ export function AddModification({
       <button className={styles.modAdd} type="button" onClick={() => setOpen(false)} disabled={submitting}>
         Cancel
       </button>
-      {error && <p className={styles.setError}>{error}</p>}
+      {error && <p role="alert" className={styles.setError}>{error}</p>}
     </form>
   );
 }

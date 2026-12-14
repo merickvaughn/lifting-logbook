@@ -205,6 +205,16 @@ describe('HistoryTabs — grouped and staged sets (#1746)', () => {
   });
 });
 
+describe('HistoryTabs — column headers (#2229)', () => {
+  it('names the last column of Lift History and of the TM Timeline', async () => {
+    const user = userEvent.setup();
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+    expect(screen.getByRole('columnheader', { name: 'Details' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'TM Timeline' }));
+    expect(screen.getByRole('columnheader', { name: 'Record' })).toBeInTheDocument();
+  });
+});
+
 describe('HistoryTabs — supplements link (#1378)', () => {
   it('links a Lift History row, PR or not, to the stack for its date', () => {
     const pr: EnrichedRecord = { ...RECORD, id: 'rec-2', date: '2026-06-08', isPR: true };

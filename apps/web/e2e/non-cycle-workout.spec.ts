@@ -7,6 +7,9 @@ import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts (#746).
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 
+// What the Lift field says about a name that is no catalog or custom lift (#2199).
+const NEW_LIFT = 'New lift: not in the catalog or your custom lifts, so the name you typed will be used.';
+
 // Next dev compiles a route on its first visit, which on Windows can exceed the default
 // timeouts (#698).
 test.beforeAll(async ({ browser }, testInfo) => {
@@ -265,11 +268,43 @@ test('Finish workout goes to History when no max needs resetting (#2127)', async
   await expect(page).toHaveURL(/\/non-cycle\/1$/);
 
   await main(page).getByRole('button', { name: 'Finish workout' }).click();
-  await expect(page).toHaveURL(/\/history$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Reset training maxes?' })).toHaveCount(0);
   // History is read fresh without a refresh: it lists the workout just finished.
   await expect(page.getByRole('link', { name: 'Non-cycle workout 1' }).first()).toBeVisible();
+  // It says so (#2198), and the flag that told it to is taken off the URL.
+  await expect(page.getByRole('status').filter({ hasText: 'Non-cycle workout 1 finished.' })).toBeVisible();
+  await expect(page).toHaveURL(/\/history$/);
+  // Going to the workout and Back doesn't say it again.
+  await page.getByRole('link', { name: 'Non-cycle workout 1' }).first().click();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await expect(page.getByText('Non-cycle workout 1 finished.')).toHaveCount(0);
+});
+
+// #2198: a keyboard Finish lands on the message, not on <body> at the top of the page.
+test('a keyboard Finish workout says it finished on History and puts focus on that message (#2198)', async ({ page }) => {
+  await page.goto('/non-cycle/new');
+  await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+  await main(page).getByLabel('Lift').fill('Bench Press');
+  await main(page).getByLabel('Weight (lbs)').fill('185');
+  await main(page).getByLabel('Reps').fill('5');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+
+  await tabTo(page, main(page).getByRole('button', { name: 'Finish workout' }));
+  await page.keyboard.press('Enter');
+
+  const status = page.getByRole('status').filter({ hasText: 'Non-cycle workout 1 finished.' });
+  await expect(status).toBeVisible();
+  await expect(status).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
+  await expect(page).toHaveURL(/\/history$/);
+  // A reload doesn't say it again.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await expect(page.getByText('Non-cycle workout 1 finished.')).toHaveCount(0);
 });
 
 test('deletes a workout and returns to History', async ({ page, request }) => {
@@ -361,8 +396,38 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     const weight = main(page).getByLabel('Weight (lbs)');
     const before = (await weight.boundingBox())?.y;
     await main(page).getByRole('combobox', { name: 'Lift' }).fill('Zercher Squat');
-    await expect(main(page).getByText('No catalog lift matches; the name you typed will be used.')).toBeVisible();
+    await expect(main(page).getByText(NEW_LIFT)).toBeVisible();
     expect((await weight.boundingBox())?.y).toBe(before);
+  });
+
+  test('says a name is a new lift before Save set, and still once the field is left (#2199)', async ({ page }) => {
+    await page.goto('/non-cycle/new');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.fill('Sled Drag');
+    await expect(main(page).getByText(NEW_LIFT)).toBeVisible();
+    await main(page).getByLabel('Weight (lbs)').fill('90');
+    await expect(main(page).getByText(NEW_LIFT)).toBeVisible();
+    await expect(main(page).getByRole('button', { name: 'Save set' })).toBeVisible();
+  });
+
+  test('offers the catalog lift for a near-miss name, and fills it in (#2199)', async ({ page }) => {
+    await page.goto('/non-cycle/new');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.fill('Bench Pres');
+    // Leave the field; on desktop the open list lies over Weight, so it isn't clicked (#2164).
+    await lift.press('Tab');
+    await main(page).getByRole('button', { name: 'Bench Press', exact: true }).click();
+    await expect(lift).toHaveValue('Bench Press');
+    await expect(main(page).getByText(/New lift/)).toHaveCount(0);
+  });
+
+  test('at 375 by 812 the near-miss suggestion is a thumb-sized target (#2199)', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/non-cycle/new');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.fill('Bench Pres');
+    await lift.press('Tab');
+    expect((await box(main(page).getByRole('button', { name: 'Bench Press', exact: true }))).height).toBeGreaterThanOrEqual(44);
   });
 });
 

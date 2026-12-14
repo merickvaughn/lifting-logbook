@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { convertWeight, displayWeight } from '@lifting-logbook/core';
 import type { UpdateLiftRecordRequest, WeightUnit } from '@lifting-logbook/types';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { updateLiftRecord } from '@/lib/client-api';
+import { deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import type { EnrichedRecord } from './page';
@@ -27,6 +27,14 @@ function saveFailureMessage(err: unknown): string {
   return writeFailureMessage(err, 'Saving the set failed. Try again in a moment.');
 }
 
+/** The message for a refused delete (#2158), such as a set in imported history. */
+function deleteFailureMessage(err: unknown): string {
+  if (err instanceof ApiClientError && err.message && err.code !== undefined && OWN_MESSAGE_CODES.has(err.code)) {
+    return err.message;
+  }
+  return writeFailureMessage(err, 'Deleting the set failed. Try again in a moment.');
+}
+
 /**
  * The form that corrects a logged set's weight, reps and notes from Lift History (#1995), for a set
  * in a `live` or `legacy` macrocycle. The weight is typed in the lifter's unit and stored in lbs; it
@@ -35,6 +43,9 @@ function saveFailureMessage(err: unknown): string {
  * The weight of a complex round or of a drop or rest-pause set is shown but not editable: a round
  * is one weight for every lift, and a set's stages are weighed against it, so changing it alone
  * would split the round or be refused.
+ *
+ * Delete removes the set (#2158), once the lifter confirms: a finished workout is read-only in the
+ * logger, so this is where a mistaken set in one is removed.
  */
 export default function EditSetForm({
   record,
@@ -42,6 +53,7 @@ export default function EditSetForm({
   macrocycleId,
   unit,
   onDone,
+  onDeleted,
   onSaving,
 }: {
   record: EnrichedRecord;
@@ -50,7 +62,9 @@ export default function EditSetForm({
   unit: WeightUnit;
   /** Closes the form: `saved` is true after a save, false on Cancel. */
   onDone: (saved: boolean) => void;
-  /** Told when a save starts and when it fails, so other rows can't open a form meanwhile. */
+  /** The set was deleted (#2158): its row leaves the list. */
+  onDeleted: () => void;
+  /** Told when a save or delete starts and when it fails, so other rows can't open a form meanwhile. */
   onSaving: (saving: boolean) => void;
 }) {
   const router = useRouter();
@@ -59,16 +73,21 @@ export default function EditSetForm({
   const [weight, setWeight] = useState(shownWeight);
   const [reps, setReps] = useState(String(record.reps));
   const [notes, setNotes] = useState(record.notes);
-  const [busy, setBusy] = useState(false);
+  /** The write in flight, if any: every button waits for it. */
+  const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The field the error is about, marked invalid and given focus. */
   const [invalid, setInvalid] = useState<'weight' | 'reps' | null>(null);
   const weightInput = useRef<HTMLInputElement>(null);
   const repsInput = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const ids = useId();
 
   useEffect(() => {
     (weightLocked ? repsInput : weightInput).current?.focus();
+    // Focus scrolls only the field into view: bring the buttons below it on screen too, which on a
+    // phone can sit at the screen's bottom edge (#2158).
+    form.current?.scrollIntoView?.({ block: 'nearest' });
   }, [weightLocked]);
 
   async function handleSubmit(event: React.FormEvent) {
@@ -94,7 +113,7 @@ export default function EditSetForm({
       notes,
     };
     setError(null);
-    setBusy(true);
+    setBusy('save');
     onSaving(true);
     try {
       await updateLiftRecord(record.program, record.id, changes, macrocycleId);
@@ -104,20 +123,43 @@ export default function EditSetForm({
     } catch (err) {
       logClientError('updateLiftRecord', err, { program: record.program, id: record.id, from: 'history' });
       setError(saveFailureMessage(err));
-      setBusy(false);
+      setBusy(null);
+      onSaving(false);
+    }
+  }
+
+  /** Deletes the set once the lifter confirms (#2158); Cancel on the prompt sends nothing. */
+  async function handleDelete() {
+    // The weight and reps tell apart two sets of one lift on one day.
+    const set = `${liftName} set of ${record.date} (${shownWeight} ${unit} × ${record.reps})`;
+    if (!window.confirm(`Delete ${set}? This can’t be undone.`)) return;
+    setInvalid(null);
+    setError(null);
+    setBusy('delete');
+    onSaving(true);
+    try {
+      await deleteLiftRecord(record.program, record.id, macrocycleId);
+      onDeleted();
+      // PRs and % of TM are worked out on the server from every set.
+      router.refresh();
+    } catch (err) {
+      logClientError('deleteLiftRecord', err, { program: record.program, id: record.id, from: 'history' });
+      setError(deleteFailureMessage(err));
+      setBusy(null);
       onSaving(false);
     }
   }
 
   return (
     <form
+      ref={form}
       className={styles.editSetForm}
       aria-label={`Edit ${liftName} set of ${record.date}`}
       // The form's own messages say what's wrong, in the alert below, rather than the browser's.
       noValidate
       onSubmit={(e) => void handleSubmit(e)}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && !busy) onDone(false);
+        if (e.key === 'Escape' && busy === null) onDone(false);
       }}
     >
       <label className={styles.editSetField}>
@@ -156,11 +198,20 @@ export default function EditSetForm({
         <input type="text" value={notes} maxLength={MAX_NOTES_LENGTH} onChange={(e) => setNotes(e.target.value)} />
       </label>
       <div className={styles.editSetActions}>
-        <button type="submit" className={styles.inlineButton} disabled={busy}>
-          {busy ? 'Saving…' : 'Save'}
+        <button type="submit" className={styles.inlineButton} disabled={busy !== null}>
+          {busy === 'save' ? 'Saving…' : 'Save'}
         </button>
-        <button type="button" className={styles.inlineButton} onClick={() => onDone(false)} disabled={busy}>
+        <button type="button" className={styles.inlineButton} onClick={() => onDone(false)} disabled={busy !== null}>
           Cancel
+        </button>
+        <button
+          type="button"
+          className={styles.deleteButton}
+          onClick={() => void handleDelete()}
+          disabled={busy !== null}
+          aria-label={`Delete ${liftName} set of ${record.date}`}
+        >
+          {busy === 'delete' ? 'Deleting…' : 'Delete'}
         </button>
       </div>
       {weightLocked && (

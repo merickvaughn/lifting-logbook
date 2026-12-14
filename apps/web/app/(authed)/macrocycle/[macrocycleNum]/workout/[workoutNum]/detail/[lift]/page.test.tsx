@@ -101,6 +101,18 @@ describe('LiftDetailPage — rows stored under another spelling (#1118)', () => 
   });
 });
 
+describe('LiftDetailPage — the training-max table (#2229)', () => {
+  it('names the record column for screen readers', async () => {
+    mockedHistory.mockResolvedValue({
+      entries: [{ id: 'h1', lift: 'bench-press', weight: 190, unit: 'lbs', date: '2025-06-01', isPR: true }],
+    });
+    mockedRecords.mockResolvedValue([]);
+    const html = await renderLift('Bench Press');
+    expect(html).toMatch(/<th><span class="[^"]*">Record<\/span><\/th>/);
+    expect(html).not.toContain('<th></th>');
+  });
+});
+
 describe('LiftDetailPage — a lift with nothing logged yet (#1060)', () => {
   beforeEach(() => {
     jest.clearAllMocks();

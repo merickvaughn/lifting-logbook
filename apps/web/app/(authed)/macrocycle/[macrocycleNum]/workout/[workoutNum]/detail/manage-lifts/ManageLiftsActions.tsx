@@ -81,7 +81,7 @@ export default function ManageLiftsActions({
 
   return (
     <>
-      {error && <p className={styles.error}>{error}</p>}
+      {error && <p role="alert" className={styles.error}>{error}</p>}
       <p className={styles.hint}>
         Remove takes a lift out of this workout only. To bring it back, add it again with Add Lift.
       </p>

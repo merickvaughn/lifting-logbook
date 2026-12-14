@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
+import FinishedNotice from '@/components/FinishedNotice';
 import GlossaryLink from '@/components/GlossaryLink';
 import VolumeSummary from '@/components/VolumeSummary';
 import { computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
@@ -109,6 +110,7 @@ export default function MacrocycleDashboardGrid({
   unit,
   mesocycleWeeks = 1,
   unlistedLogged = [],
+  finishedWorkoutNum = null,
   volumeNotes = {},
 }: {
   macrocycleNum: number;
@@ -118,6 +120,8 @@ export default function MacrocycleDashboardGrid({
   mesocycleWeeks?: number;
   /** Workouts with logged sets that the grid doesn't list, and how many sets (#1019). */
   unlistedLogged?: { workoutNum: number; sets: number }[];
+  /** The workout Finish workout just finished, to say so on arrival (#2198). */
+  finishedWorkoutNum?: number | null;
   /** Which of the lifter's muscle settings and custom lifts failed to load for the counts. */
   volumeNotes?: { muscleSettingsFailed?: boolean; customLiftsFailed?: boolean };
 }) {
@@ -187,6 +191,7 @@ export default function MacrocycleDashboardGrid({
         <h1 className={styles.heading}>Macrocycle {macrocycleNum}</h1>
         <GlossaryLink id="macrocycle" />
       </div>
+      <FinishedNotice message={finishedWorkoutNum === null ? null : `Workout ${finishedWorkoutNum} finished.`} />
       {progress.totalWorkouts > 0 && (
         <div className={styles.progressSection}>
           <div className={styles.progressHeader}>

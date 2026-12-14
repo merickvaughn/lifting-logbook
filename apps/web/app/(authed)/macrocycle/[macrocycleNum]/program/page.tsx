@@ -84,9 +84,9 @@ export default async function MacrocycleProgramPage({
         </div>
       </dl>
 
-      <h3 className={styles.sectionLabel}>
+      <h2 className={styles.sectionLabel}>
         Lifts <GlossaryLink id="lift" />
-      </h3>
+      </h2>
       <ul className={styles.exerciseList}>
         {exercises.map((name) => (
           <li key={name} className={styles.exerciseItem}>
@@ -95,7 +95,7 @@ export default async function MacrocycleProgramPage({
         ))}
       </ul>
 
-      <h3 className={styles.sectionLabel}>Sets per week</h3>
+      <h2 className={styles.sectionLabel}>Sets per week</h2>
       {/* A complex's round is a set of each of its lifts (#1818, #2082); one that didn't load goes by
           its name, so "Not counted" lists it as Lifts does. */}
       <ProgramVolume
@@ -106,7 +106,7 @@ export default async function MacrocycleProgramPage({
         inputs={volumeInputs}
       />
 
-      <h3 className={styles.sectionLabel}>Focus work</h3>
+      <h2 className={styles.sectionLabel}>Focus work</h2>
       <p className={styles.focusNote}>
         Extra accessory work for one muscle area, layered onto every workout for a month or
         quarter. <Link href="/programs/focus">Set up focus work</Link>

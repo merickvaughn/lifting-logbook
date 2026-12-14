@@ -533,9 +533,22 @@ function LiftHistoryTab({
   const macrocycleIdOf = (r: EnrichedRecord) =>
     r.program === NON_CYCLE_PROGRAM ? undefined : editableIn.get(r.macrocycleNum);
 
-  /** True while a save is in flight: no other row's form opens until it settles. */
+  /** True while a save or delete is in flight: no other row's form opens until it settles. */
   const [saving, setSaving] = useState(false);
-  /** Says a save went through, for screen readers and for a row the search now hides. */
+  /**
+   * Sets deleted here (#2158), left out of the list at once rather than when the refresh lands.
+   */
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
+  // Once the refreshed records no longer hold a deleted set, its id is let go: an id is built from
+  // the set's place in the program, so the same set logged again later comes back with it.
+  useEffect(() => {
+    setDeleted((ids) => {
+      const held = new Set(records.map((r) => r.id));
+      const kept = [...ids].filter((id) => held.has(id));
+      return kept.length === ids.size ? ids : new Set(kept);
+    });
+  }, [records]);
+  /** Says a save or delete went through, for screen readers and for a row the search now hides. */
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
 
@@ -546,7 +559,10 @@ function LiftHistoryTab({
     editButtons.current.get(refocus)?.focus();
     setRefocus(null);
   }, [refocus]);
-  /** The set last saved: a changed note can drop it out of the search once the page refreshes. */
+  /**
+   * The set last saved or deleted: a changed note can drop it out of the search once the page
+   * refreshes, and a deleted one leaves the list.
+   */
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const closeEdit = (id: string, saved: boolean) => {
     setSaving(false);
@@ -554,6 +570,20 @@ function LiftHistoryTab({
     setRefocus(id);
     setSavedNote(saved ? 'Set saved.' : null);
     setLastSaved(saved ? id : null);
+  };
+  // Focus goes to the next set's Edit (else the one before), where the deleted row was; with
+  // neither, the effect below hands it to the search box.
+  const removeDeleted = (id: string) => {
+    const at = visible.findIndex((r) => r.id === id);
+    const neighbour = [...visible.slice(at + 1), ...visible.slice(0, at).reverse()].find(
+      (r) => r.id !== id && editButtons.current.has(r.id),
+    );
+    if (neighbour) setRefocus(neighbour.id);
+    setSaving(false);
+    setEditing((open) => (open === id ? null : open));
+    setDeleted((ids) => new Set(ids).add(id));
+    setSavedNote('Set deleted.');
+    setLastSaved(id);
   };
 
   const listing = useMemo(() => liftListing(records.map((r) => r.lift), customLifts), [records, customLifts]);
@@ -567,6 +597,7 @@ function LiftHistoryTab({
   const visible = useMemo(() => {
     const q = search.toLowerCase();
     return records.filter((r) => {
+      if (deleted.has(r.id)) return false;
       if (liftFilter && listing(r.lift) !== liftFilter) return false;
       if (q) {
         const matchesLift = [r.lift, listing(r.lift), liftIdFor(r.lift)].some((name) =>
@@ -579,10 +610,11 @@ function LiftHistoryTab({
       }
       return true;
     });
-  }, [records, search, liftFilter, listing]);
+  }, [records, deleted, search, liftFilter, listing]);
 
-  // When the refreshed rows no longer hold the saved set, its Edit button took focus with it:
-  // hand focus to the search box, which is what hid the set.
+  // When the rows no longer hold the saved or deleted set, its Edit button took focus with it:
+  // hand focus to the search box, which is what hid the set, or, for a deleted set with no other
+  // Edit to go to, the top of the list.
   useEffect(() => {
     if (lastSaved === null || editButtons.current.has(lastSaved)) return;
     if (document.activeElement === document.body) searchInput.current?.focus();
@@ -642,7 +674,8 @@ function LiftHistoryTab({
                 <th>% of TM</th>
                 <th>Context</th>
                 <th>Notes</th>
-                <th></th>
+                {/* Holds the record badge, supplements link and phase tag (#2229). */}
+                <th><span className={styles.srOnly}>Details</span></th>
               </tr>
             </thead>
             <tbody>
@@ -719,6 +752,7 @@ function LiftHistoryTab({
                         macrocycleId={macrocycleId}
                         unit={unit}
                         onDone={(saved) => closeEdit(r.id, saved)}
+                        onDeleted={() => removeDeleted(r.id)}
                         onSaving={setSaving}
                       />
                     </td>
@@ -810,7 +844,7 @@ function TmTimelineTab({
                     <th>Date</th>
                     <th>Weight</th>
                     <th>Source</th>
-                    <th></th>
+                    <th><span className={styles.srOnly}>Record</span></th>
                   </tr>
                 </thead>
                 <tbody>

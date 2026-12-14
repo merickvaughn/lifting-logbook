@@ -2729,10 +2729,11 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    // DELETE /programs/:p/lift-records/:id (#1496): only the complex sets the mock keeps.
+    // DELETE /programs/:p/lift-records/:id (#1496): a complex set the mock keeps, or a listed set,
+    // as History's Edit set deletes it (#2158).
     if (method === 'DELETE' && rest[0] === 'lift-records' && rest.length === 2) {
       const id = decodeURIComponent(rest[1]);
-      if (!state.complexSets.some((x) => x.id === id)) {
+      if (!state.complexSets.some((x) => x.id === id) && !state.liftRecords.some((r) => r.id === id)) {
         json(res, { statusCode: 404, message: 'Lift record not found' }, 404);
         return;
       }

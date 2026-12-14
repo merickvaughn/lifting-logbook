@@ -1862,7 +1862,7 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
   it('leaves at once when no lift is missing a max', async () => {
     await finish();
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -1870,7 +1870,7 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
     mockFetchMissingTrainingMaxes.mockResolvedValue([{ ...RDL, dismissed: true }]);
     await finish();
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -1887,7 +1887,7 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
   it('leaves without a request when no lift it logged plans from a max', async () => {
     await finish({ lifts: [loggedLift({ progressionRule: MANUAL })] });
 
-    expect(mockPush).toHaveBeenCalledWith('/macrocycle/1');
+    expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1');
     expect(mockFetchMissingTrainingMaxes).not.toHaveBeenCalled();
   });
 
@@ -1896,7 +1896,7 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
     mockFetchMissingTrainingMaxes.mockRejectedValue(err);
     await finish();
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockLogClientError).toHaveBeenCalledWith('fetchMissingTrainingMaxes', err, {
       program: '5-3-1',
       source: 'workout',
@@ -1910,7 +1910,7 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
 
     await user.click(await screen.findByRole('button', { name: 'Not now' }));
 
-    expect(mockPush).toHaveBeenCalledWith('/macrocycle/1');
+    expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1');
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
   });
 
@@ -1921,7 +1921,7 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
     await screen.findByRole('dialog');
     await user.keyboard('{Escape}');
 
-    expect(mockPush).toHaveBeenCalledWith('/macrocycle/1');
+    expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1');
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
   });
 
@@ -1939,7 +1939,7 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
     await user.type(pressInput, '120');
     await user.click(screen.getByRole('button', { name: 'Set up all' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockUpdateTrainingMaxes).toHaveBeenCalledTimes(1);
     expect(mockUpdateTrainingMaxes).toHaveBeenCalledWith('5-3-1', {
       maxes: [
@@ -1968,7 +1968,7 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
 
     await user.click(within(dialog).getByRole('button', { name: "Don't ask again" }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockUpdateTrainingMaxes).toHaveBeenCalledWith('5-3-1', {
       maxes: [{ lift: 'romanian-deadlift', weight: 100, unit: 'lbs' }],
     });
@@ -2080,7 +2080,7 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
     await user.clear(await screen.findByLabelText('Push Press training max'));
     await user.click(screen.getByRole('button', { name: 'Set up all' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockUpdateTrainingMaxes).toHaveBeenCalledWith('5-3-1', {
       maxes: [{ lift: 'romanian-deadlift', weight: 100, unit: 'lbs' }],
     });
@@ -2113,7 +2113,7 @@ describe('WorkoutLogger — a lift without a training max, after Finish workout 
         jest.advanceTimersByTime(MISSING_MAX_READ_TIMEOUT_MS);
       });
 
-      expect(mockPush).toHaveBeenCalledWith('/macrocycle/1');
+      expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1');
       expect(mockLogClientError).toHaveBeenCalledWith('fetchMissingTrainingMaxes', expect.any(Error), {
         program: '5-3-1',
         source: 'workout',
@@ -2169,7 +2169,7 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     expect(confirmSpy).toHaveBeenCalledWith(
       'End the workout with 2 sets unlogged? They stay unlogged, and you can still log them here later.',
     );
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(mockCreateLiftRecord).not.toHaveBeenCalled();
   });
 

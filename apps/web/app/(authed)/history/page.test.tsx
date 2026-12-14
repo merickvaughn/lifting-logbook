@@ -173,6 +173,18 @@ describe('HistoryPage non-cycle workouts', () => {
     const html = renderToStaticMarkup((await historyPage()) as ReactElement);
     expect(html).toContain('href="/non-cycle/new"');
   });
+
+  // #2198: Finish workout arrives with ?finished=<workoutNum>.
+  it('says the workout Finish workout just finished, and nothing for a flag that isn’t a workout number', async () => {
+    (fetchNonCycleRecords as jest.Mock).mockResolvedValue([nonCycle]);
+    const finished = (value: string) =>
+      HistoryPage({ searchParams: Promise.resolve({ finished: value }) }).then((page) => renderToStaticMarkup(page as ReactElement));
+
+    expect(await finished('4')).toContain('Non-cycle workout 4 finished.');
+    const bad = await finished('4<script>');
+    expect(bad).not.toContain('finished.');
+    expect(bad).not.toContain('role="status"');
+  });
 });
 
 // #1197: the Macrocycles tab's list, and the notice when it can't be loaded.

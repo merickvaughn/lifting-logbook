@@ -41,6 +41,18 @@ describe('MacrocycleDashboardGrid', () => {
     );
   });
 
+  // #2198: Finish workout arrives with the workout it finished.
+  it('says the workout just finished in a status message that takes focus, and nothing otherwise', () => {
+    window.history.replaceState(null, '', '/macrocycle/2?finished=3');
+    const { unmount } = render(<MacrocycleDashboardGrid macrocycleNum={2} weeks={weeksOf(1)} unit="lbs" finishedWorkoutNum={3} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Workout 3 finished.');
+    expect(screen.getByRole('status')).toHaveFocus();
+    unmount();
+
+    render(<MacrocycleDashboardGrid macrocycleNum={2} weeks={weeksOf(1)} unit="lbs" />);
+    expect(screen.queryByText(/finished\./)).not.toBeInTheDocument();
+  });
+
   it('labels the quick-nav links so the current program and the catalog are distinct', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={2} weeks={weeksOf(1)} unit="lbs" />);
     expect(screen.getByRole('link', { name: /Current Program/ })).toHaveAttribute(

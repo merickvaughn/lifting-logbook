@@ -545,6 +545,16 @@ describe('mock-api workout journey (#2119)', () => {
     expect(await listed()).toEqual(before);
   });
 
+  it('deletes a listed set, as History does, and 404s once it is gone (#2158)', async () => {
+    await fetch(`${BASE}/__reset?withLegacyHistory=true`);
+    const listed = async () => ((await (await fetch(`${API}/programs/5-3-1/lift-records`)).json()) as { id: string }[]).map((r) => r.id);
+    const id = (await listed())[0] ?? '';
+    const del = () => fetch(`${API}/programs/5-3-1/lift-records/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    expect((await del()).status).toBe(204);
+    expect(await listed()).not.toContain(id);
+    expect((await del()).status).toBe(404);
+  });
+
   it('plans no chin-ups without the flag', async () => {
     await fetch(`${BASE}/__reset`);
     const workout = (await (await fetch(`${API}/programs/5-3-1/workouts/1`)).json()) as { lifts: { lift: string }[] };

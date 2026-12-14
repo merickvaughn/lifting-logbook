@@ -3268,6 +3268,8 @@ describe('ImportWizard', () => {
       await user.click(screen.getByRole('button', { name: 'Next' }));
 
       await waitFor(() => expect(screen.getByText('Import preview failed (HTTP 500)')).toBeInTheDocument());
+      // Announced, not only shown (#2226).
+      expect(screen.getByText('Import preview failed (HTTP 500)')).toHaveAttribute('role', 'alert');
       expect(screen.getByRole('heading', { name: 'Map columns' })).toBeInTheDocument();
     });
 

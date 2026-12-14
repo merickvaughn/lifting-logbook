@@ -45,6 +45,17 @@ async function render() {
   return renderToStaticMarkup(page as ReactElement);
 }
 
+describe('MacrocycleProgramPage — heading levels (#2230)', () => {
+  it('puts its section headings one level below the h1', async () => {
+    mockedMetadata.mockResolvedValue([]);
+    const html = await render();
+    expect(html).toMatch(/<h2[^>]*>\s*Lifts\b/);
+    expect(html).toMatch(/<h2[^>]*>Sets per week<\/h2>/);
+    expect(html).toMatch(/<h2[^>]*>Focus work<\/h2>/);
+    expect(html).not.toMatch(/<h3/);
+  });
+});
+
 describe('MacrocycleProgramPage — weekly sets (#1018)', () => {
   it("counts the program's weekly sets per muscle", async () => {
     mockedMetadata.mockResolvedValue([]);
