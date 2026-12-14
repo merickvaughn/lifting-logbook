@@ -774,18 +774,27 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect(res.statusCode).toBe(200);
       return res.json() as FocusDayPlanResponse;
     };
+    // Each test sets the choice it needs, so they share only this block and run in any order.
     let id = '';
-
-    it('defaults to none, and creates, reads and updates a choice', async () => {
-      const omitted = (await user.create(blockBody({ series: 'deload-default' }))).json() as FocusBlockResponse;
-      expect(omitted.deload).toBe('none');
+    let omitted: FocusBlockResponse;
+    let created: FocusBlockResponse;
+    beforeAll(async () => {
+      omitted = (await user.create(blockBody({ series: 'deload-default' }))).json() as FocusBlockResponse;
       await user.inject('DELETE', `/focus/blocks/${omitted.id}`);
-
       const res = await user.create(blockBody({ deload: 'reduce' }));
       expect(res.statusCode).toBe(201);
-      const created = res.json() as FocusBlockResponse;
+      created = res.json() as FocusBlockResponse;
       id = created.id;
+    });
+    const setChoice = async (deload: string) => {
+      const res = await user.inject('PATCH', `/focus/blocks/${id}?today=${TODAY}`, { deload });
+      expect(res.statusCode).toBe(200);
+    };
+
+    it('defaults to none, and creates, reads and updates a choice', async () => {
+      expect(omitted.deload).toBe('none');
       expect(created.deload).toBe('reduce');
+      await setChoice('reduce');
       expect((await user.list()).find((block) => block.id === id)?.deload).toBe('reduce');
 
       const updated = await user.inject('PATCH', `/focus/blocks/${id}?today=${TODAY}`, { deload: 'skip' });
@@ -793,11 +802,6 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect(updated.json()).toMatchObject({ deload: 'skip', overlap: 'reduce' });
       expect((await user.list()).find((block) => block.id === id)?.deload).toBe('skip');
     });
-
-    const setChoice = async (deload: string) => {
-      const res = await user.inject('PATCH', `/focus/blocks/${id}?today=${TODAY}`, { deload });
-      expect(res.statusCode).toBe(200);
-    };
 
     it('plans fewer sets per lift under reduce in a deload week', async () => {
       await setChoice('reduce');

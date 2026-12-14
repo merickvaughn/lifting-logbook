@@ -17,7 +17,7 @@ import type {
   FocusTimer,
   WeightUnit,
 } from '@lifting-logbook/types';
-import type { PlannedSet } from '@lifting-logbook/view-models';
+import { DELOAD_REDUCE_RULE, type PlannedSet } from '@lifting-logbook/view-models';
 
 export const FOCUS_SELECTION_LABEL: Record<FocusSelection, string> = {
   rules: 'Rules',
@@ -136,8 +136,11 @@ export function skipReason(
     case 'deload':
       return 'deload week';
     default: {
+      // A newer API can send a reason this build doesn't know yet (`deload` reached a browser
+      // still on the old bundle, #2234). Say the lift is out today rather than crash the page.
       const unknown: never = skip.reason;
-      throw new Error(`Unknown focus skip reason: ${String(unknown)}`);
+      void unknown;
+      return 'not planned today';
     }
   }
 }
@@ -164,7 +167,7 @@ export function overlapNote(
  * the field is missing, as from an API revision before #2234 while a deploy rolls out.
  */
 export function deloadGroupNote(group: Pick<FocusPlanGroupResponse, 'deload'>): string | null {
-  if (group.deload === 'reduce') return 'Deload week, so half the sets per lift, rounded up.';
+  if (group.deload === 'reduce') return `Deload week, so ${DELOAD_REDUCE_RULE}.`;
   if (group.deload === 'skip') return 'Deload week, so focus work is skipped to give the week to recovery.';
   return null;
 }

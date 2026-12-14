@@ -276,6 +276,7 @@ export default function FocusWorkout({
     const { block } = group;
     const override = state.modes[block.id] ?? '';
     const picks = state.picks[block.id] ?? [];
+    const deloadText = deloadGroupNote(group);
     return (
       <div className={styles.fgHead}>
         <div className={styles.fgTop}>
@@ -305,8 +306,9 @@ export default function FocusWorkout({
             {FOCUS_OVERLAP_DESCRIPTION[group.overlap.mode]}.
           </p>
         )}
-        {deloadGroupNote(group) && <p className={styles.fgNote}>{deloadGroupNote(group)}</p>}
-        {group.mode === 'pick' && (
+        {deloadText && <p className={styles.fgNote}>{deloadText}</p>}
+        {/* A Skip deload plans nothing, so there is nothing to pick. */}
+        {group.mode === 'pick' && group.deload !== 'skip' && (
           <div className={styles.pickRow}>
             <span className={styles.fieldHint}>Today:</span>
             {group.suggestions.map((entry, index) => {

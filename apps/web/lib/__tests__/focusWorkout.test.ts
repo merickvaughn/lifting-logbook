@@ -111,6 +111,12 @@ describe('skipReason and overlapNote', () => {
     expect(skipReason({ lift: 'A', reason: 'deload', detail: '' }, 'Shoulders', asStored)).toBe('deload week');
   });
 
+  it('words a reason this build does not know, rather than throwing (#2234)', () => {
+    // As a newer API's response reaches an older bundle: parsed JSON, not a typed value.
+    const fromNewerApi = JSON.parse('{"lift":"A","reason":"later","detail":""}');
+    expect(skipReason(fromNewerApi, 'Shoulders', asStored)).toBe('not planned today');
+  });
+
   it('notes what a deload week did, and nothing under No change or in another week (#2234)', () => {
     expect(deloadGroupNote({ deload: 'reduce' })).toBe('Deload week, so half the sets per lift, rounded up.');
     expect(deloadGroupNote({ deload: 'skip' })).toBe('Deload week, so focus work is skipped to give the week to recovery.');

@@ -51,8 +51,11 @@ export interface PlanFocusDayInput<B extends FocusBlock = FocusBlock> {
   /** The user's calendar day, as an ISO date. */
   today: string;
   resolveMuscles: FocusMuscleResolver;
-  /** True when the workout is in a deload week, so each block's deload choice applies. */
-  deloadWeek?: boolean;
+  /**
+   * True when the workout is in a deload week, so each block's deload choice applies. Required,
+   * so a new caller decides it rather than ignoring every block's choice.
+   */
+  deloadWeek: boolean;
 }
 
 /**
@@ -62,7 +65,7 @@ export interface PlanFocusDayInput<B extends FocusBlock = FocusBlock> {
  * that still has lifts.
  */
 export function planFocusDay<B extends FocusBlock>(input: PlanFocusDayInput<B>): FocusDayPlan<B> {
-  const { blocks, plannedLifts, rotationIndex, dayState, budget, today, resolveMuscles, deloadWeek = false } = input;
+  const { blocks, plannedLifts, rotationIndex, dayState, budget, today, resolveMuscles, deloadWeek } = input;
   const groups: FocusGroup<B>[] = blocks
     .filter((block) => blockStatus(block, today) === 'active')
     .sort((a, b) => a.priority - b.priority)

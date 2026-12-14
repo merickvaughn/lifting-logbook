@@ -530,6 +530,24 @@ describe('FocusWorkout — focus block controls', () => {
     expect(screen.getByText('Face Pull').parentElement).toHaveTextContent('Face Pull skipped: deload week');
   });
 
+  it('offers no lifts to pick when a deload week skips a pick-mode block (#2234)', () => {
+    renderFocus(
+      focusPlan({
+        groups: [
+          planGroup({
+            deload: 'skip',
+            mode: 'pick',
+            items: [],
+            suggestions: [poolEntry('Face Pull')],
+            skipped: [{ lift: 'Face Pull', reason: 'deload', detail: '' }],
+          }),
+        ],
+      }),
+    );
+    expect(screen.queryByText('Today:')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Face Pull' })).not.toBeInTheDocument();
+  });
+
   it('says a deload week halved the sets, with each lift’s count before (#2234)', () => {
     renderFocus(
       focusPlan({

@@ -11,8 +11,8 @@ export function deloadSets(sets: number): number {
 
 /**
  * A block's day selection in a deload week. `none` leaves it alone; `reduce` halves each lift's
- * sets by {@link deloadSets}, noting the count before in `deloadFrom`; `skip` plans no lifts and
- * lists each one it would have planned as skipped for the deload. Applied after the overlap
+ * sets by {@link deloadSets}, noting the count before in `deloadFrom`; `skip` plans no lifts,
+ * offers none to pick, and lists each one it would have planned as skipped for the deload. Applied after the overlap
  * response, so an overlap Reduce and a deload Reduce both apply.
  */
 export function applyDeload(selection: FocusSelectionResult, deload: FocusDeload): FocusSelectionResult {
@@ -27,9 +27,11 @@ export function applyDeload(selection: FocusSelectionResult, deload: FocusDeload
         ),
       };
     case 'skip':
+      // No pick suggestions either: a lift picked today would only be skipped again.
       return {
         ...selection,
         items: [],
+        suggestions: [],
         skipped: [...selection.skipped, ...selection.items.map((item) => ({ lift: item.lift, reason: 'deload' as const, detail: '' }))],
       };
     default: {

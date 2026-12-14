@@ -9,6 +9,7 @@ import type {
   WeightUnit,
 } from '@lifting-logbook/types';
 import {
+  DEFAULT_FOCUS_DELOAD,
   FOCUS_AREA_MUSCLES,
   FOCUS_AREAS,
   FOCUS_DELOADS,
@@ -117,6 +118,9 @@ export default function FocusBlockCard({
   }
 
   const deloadSuggestion = suggestDeload(block);
+  // Production deploys the web before the API, so for a few minutes an API from before #2234 can
+  // send no choice. It plans as No change, so show that rather than an empty control.
+  const deload = block.deload ?? DEFAULT_FOCUS_DELOAD;
   const setPool = (pool: FocusPoolEntry[]) => onPatch({ pool });
   const setTimer = (key: keyof FocusBlock['timer'], value: number) =>
     onPatch({ timer: { ...block.timer, [key]: value } });
@@ -252,13 +256,13 @@ export default function FocusBlockCard({
             </Field>
             <Field
               label="In a deload week"
-              hint={`${DELOAD_HINTS[block.deload]} Suggested: ${DELOAD_LABELS[deloadSuggestion.choice]}. ${deloadSuggestion.reason}`}
+              hint={`${DELOAD_HINTS[deload]} Suggested: ${DELOAD_LABELS[deloadSuggestion.choice]}. ${deloadSuggestion.reason}`}
               stack
             >
               <Seg
                 label="In a deload week"
                 options={FOCUS_DELOADS.map((deload) => [deload, DELOAD_LABELS[deload]] as const)}
-                value={block.deload}
+                value={deload}
                 onChange={(deload) => onPatch({ deload })}
               />
             </Field>

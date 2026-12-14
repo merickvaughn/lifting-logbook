@@ -55,10 +55,16 @@ export const DELOAD_LABELS: Readonly<Record<FocusDeload, string>> = {
   skip: 'Skip',
 };
 
+/**
+ * The Reduce rule in words, as core's `deloadSets` applies it. Every label that states the rule
+ * builds on this, so a change to the rule is one edit here.
+ */
+export const DELOAD_REDUCE_RULE = 'half the sets per lift, rounded up';
+
 /** What each choice does, for the setup card's hint. */
 export const DELOAD_HINTS: Readonly<Record<FocusDeload, string>> = {
   none: 'A deload week plans the full focus work.',
-  reduce: 'A deload week plans half the sets per lift, rounded up.',
+  reduce: `A deload week plans ${DELOAD_REDUCE_RULE}.`,
   skip: 'A deload week plans no focus work.',
 };
 

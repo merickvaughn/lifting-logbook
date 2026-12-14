@@ -58,6 +58,15 @@ describe('planFocusDay in a deload week (#2234)', () => {
     expect(plan.sets).toBe(0);
   });
 
+  it('offers no lifts to pick under Skip, so a pick-mode block has nothing to choose', () => {
+    const picking = block({ deload: 'skip', selection: 'pick', pool: [entry('Lateral Raise'), entry('Face Pull')] });
+    const training = planFocusDay({ ...base, blocks: [picking], deloadWeek: false }).groups[0];
+    expect(training?.selection.suggestions.map((s) => s.lift)).toEqual(['Lateral Raise', 'Face Pull']);
+    const deload = planFocusDay({ ...base, blocks: [picking], deloadWeek: true }).groups[0];
+    expect(deload?.selection.suggestions).toEqual([]);
+    expect(deload?.selection.items).toEqual([]);
+  });
+
   it('ignores the choice outside a deload week', () => {
     const group = groupFor('skip', false);
     expect(group?.deload).toBeNull();

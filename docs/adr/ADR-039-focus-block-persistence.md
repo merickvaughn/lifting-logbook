@@ -410,10 +410,14 @@ full volume, but the owner wants it offered.
 - **A deload week is derived.** A workout is in one when one of its program rows has
   `weekType: 'deload'`; nothing new is stored for it.
 - **Reduce halves the sets, rounded up, never below 1** (`deloadSets`: 5 → 3, 4 → 2, 3 → 2,
-  2 → 1). Reps and weight stay, so a `double` lift's progression reads the session as usual. It
-  applies after the overlap response, so an overlap Reduce and a deload Reduce both cut, and
+  2 → 1). Reps and weight stay, so a `double` lift's progression reads the session as usual: a
+  halved deload session is recorded as the lift's last session and can earn the next weight
+  increase, though fewer sets make the top of the rep range easier to reach. Whether a deload-week
+  session should count is left to
+  [#2363](https://github.com/merickvaughn/lifting-logbook/issues/2363). Reduce applies after the
+  overlap response, so an overlap Reduce and a deload Reduce both cut, and
   before the day's trims, so the guide totals count the halved sets.
-- **Skip plans no lifts** and lists each one it would have planned as skipped with reason
+- **Skip plans no lifts**, offers none to pick in `pick` mode, and lists each one it would have planned as skipped with reason
   `deload`, so the workout page can say why.
 - **The suggestion** (`suggestDeload`, `packages/view-models`) reads only what the block already
   stores: each pool lift's last recorded session. A set below the bottom of the rep range is
