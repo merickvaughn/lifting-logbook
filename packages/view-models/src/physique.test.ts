@@ -1,0 +1,306 @@
+import {
+  CHANGE_KINDS,
+  DEFAULT_PHYSIQUE_SETTINGS,
+  FRAME_AREAS,
+  LEFT_RIGHT_KINDS,
+  PHYSIQUE_RATIOS,
+  PHYSIQUE_TABLE_AREAS,
+} from '@lifting-logbook/core';
+import type { PhysiqueResponse } from '@lifting-logbook/types';
+import { PHYSIQUE_SETTING_KINDS } from '@lifting-logbook/types/values';
+import {
+  PHYSIQUE_NOT_A_HEALTH_ASSESSMENT,
+  PHYSIQUE_PROFESSIONAL_NOTE,
+  PHYSIQUE_REGIONS,
+  physiqueFindings,
+  physiqueMissing,
+  physiqueRegions,
+  physiqueRegionsOf,
+  physiqueTableRows,
+  physiqueView,
+} from './physique';
+
+function firstOf<T>(items: readonly T[]): T {
+  const first = items[0];
+  if (first === undefined) throw new Error('the fixture has no finding');
+  return first;
+}
+
+const off = { status: 'off' as const, unavailableReason: null, findings: [], missing: [] };
+const ACTIVE = { id: 'block-1', status: 'active' as const, rangeStart: '2026-12-01', rangeEnd: '2026-12-31' };
+
+/** A response with one finding from each check, of known sizes. */
+function response(overrides: Partial<PhysiqueResponse['checks']> = {}): PhysiqueResponse {
+  return {
+    formula: 'male',
+    settings: DEFAULT_PHYSIQUE_SETTINGS,
+    checks: {
+      leftRight: {
+        status: 'on',
+        unavailableReason: null,
+        // 5% apart: size 5.
+        findings: [
+          {
+            kind: 'upper_arm',
+            date: '2026-11-02',
+            leftCm: 38,
+            rightCm: 40,
+            smallerSide: 'left',
+            differencePercent: 5,
+            thresholdPercent: 3,
+            focus: [
+              { area: 'Biceps', block: ACTIVE },
+              { area: 'Triceps', block: null },
+            ],
+            reference: 'Left and right within 3% of the larger side',
+            source: 'tape',
+          },
+        ],
+        missing: [{ kind: 'calf', side: 'left', reason: 'not_recorded' }],
+      },
+      frame: {
+        status: 'on',
+        unavailableReason: null,
+        // 88% of the reference: size 12.
+        findings: [
+          {
+            kind: 'calf',
+            date: '2026-11-02',
+            measuredCm: 35.2,
+            referenceCm: 40,
+            sharePercent: 88,
+            thresholdSharePercent: 90,
+            heightCm: 180,
+            wristCm: null,
+            ankleCm: 22,
+            unverified: true,
+            focus: [{ area: 'Calves', block: null }],
+            reference: 'At least 90%',
+            source: 'Butt',
+          },
+        ],
+        missing: [],
+      },
+      ratio: {
+        status: 'on',
+        unavailableReason: null,
+        // 1.5 against a minimum of 1.6: 6.25% below.
+        findings: [
+          {
+            ratio: 'shoulders_to_waist',
+            date: '2026-11-02',
+            numeratorKind: 'shoulders',
+            denominatorKind: 'natural_waist',
+            numeratorCm: 120,
+            denominatorCm: 80,
+            value: 1.5,
+            band: { min: 1.6 },
+            outside: 'below',
+            bandEnd: 1.6,
+            focus: [{ area: 'Shoulders', block: null }],
+            reference: 'Shoulders to waist within your band of at least 1.6',
+            source: 'Your own band',
+          },
+        ],
+        missing: [],
+      },
+      change: {
+        status: 'on',
+        unavailableReason: null,
+        // 0.5% growth against 1%: size 0.5.
+        findings: [
+          {
+            kind: 'thigh',
+            side: 'none',
+            startDate: '2026-08-02',
+            endDate: '2026-11-02',
+            startCm: 60,
+            endCm: 60.3,
+            changePercent: 0.5,
+            thresholdPercent: 1,
+            windowMonths: 3,
+            fatCorrection: 'none',
+            startWeightKg: 80,
+            endWeightKg: 81,
+            bodyWeightHeldOrRose: true,
+            focus: [
+              { area: 'Quads', block: null },
+              { area: 'Hamstrings', block: null },
+            ],
+            reference: 'Grows at least 1%',
+            source: 'tape',
+          },
+        ],
+        missing: [
+          { kind: 'calf', side: 'left', reason: 'not_recorded' },
+          { kind: 'windowMonths', side: 'none', reason: 'window_not_positive_whole_months' },
+        ],
+      },
+      ...overrides,
+    },
+    areas: [
+      {
+        kind: 'upper_arm',
+        focusAreas: ['Biceps', 'Triceps'],
+        newest: { date: '2026-11-02', cm: 39 },
+        left: { date: '2026-11-02', cm: 38 },
+        right: { date: '2026-11-02', cm: 40 },
+        frame: null,
+        ratios: [],
+      },
+      {
+        kind: 'shoulders',
+        focusAreas: ['Shoulders'],
+        newest: { date: '2026-11-02', cm: 120 },
+        left: null,
+        right: null,
+        frame: null,
+        ratios: [{ ratio: 'shoulders_to_waist', date: '2026-11-02', value: 1.5 }],
+      },
+      {
+        kind: 'calf',
+        focusAreas: ['Calves'],
+        newest: { date: '2026-11-02', cm: 35.2 },
+        left: null,
+        right: null,
+        frame: { date: '2026-11-02', referenceCm: 40, sharePercent: 88 },
+        ratios: [],
+      },
+    ],
+  };
+}
+
+describe('physiqueFindings (#2275)', () => {
+  it('ranks findings by size, largest first', () => {
+    const findings = physiqueFindings(response(), 'cm');
+    expect(findings.map((f) => [f.check, Math.round(f.sizePercent * 1000) / 1000])).toEqual([
+      ['frame', 12],
+      ['ratio', 6.25],
+      ['leftRight', 5],
+      ['change', 0.5],
+    ]);
+  });
+
+  it('ranks the same check by size too', () => {
+    const base = response().checks.leftRight;
+    const small = { ...firstOf(base.findings), kind: 'forearm', differencePercent: 4 };
+    const large = { ...firstOf(base.findings), kind: 'calf', differencePercent: 9 };
+    const findings = physiqueFindings(response({ leftRight: { ...base, findings: [small, firstOf(base.findings), large] } }), 'cm');
+    expect(findings.filter((f) => f.check === 'leftRight').map((f) => f.title)).toEqual(['Calf, left', 'Upper arm, left', 'Forearm, left']);
+  });
+
+  it('marks a finding whose area has an active or queued block, and no other', () => {
+    const byCheck = Object.fromEntries(physiqueFindings(response(), 'cm').map((f) => [f.check, f.hasBlock]));
+    expect(byCheck).toEqual({ leftRight: true, frame: false, ratio: false, change: false });
+    const queued = { ...ACTIVE, status: 'queued' as const };
+    const withQueued = response({
+      frame: { ...response().checks.frame, findings: [{ ...firstOf(response().checks.frame.findings), focus: [{ area: 'Calves', block: queued }] }] },
+    });
+    expect(physiqueFindings(withQueued, 'cm').find((f) => f.check === 'frame')?.hasBlock).toBe(true);
+  });
+
+  it("puts each finding on the body map where it lags, in the lifter's unit", () => {
+    const findings = physiqueFindings(response(), 'in');
+    const leftRight = findings.find((f) => f.check === 'leftRight');
+    expect(leftRight?.regions).toEqual(['upper_arm_left']);
+    expect(leftRight?.summary).toBe('Left 15.0 in, right 15.7 in: 5.0% apart on 2026-11-02');
+    expect(findings.find((f) => f.check === 'ratio')?.regions).toEqual(['shoulders']);
+    expect(findings.find((f) => f.check === 'change')?.regions).toEqual(['thigh_left', 'thigh_right']);
+  });
+});
+
+describe('physiqueRegions (#2275)', () => {
+  it('lists every region, each shaded by its largest finding and labelled in words', () => {
+    const regions = physiqueRegions(physiqueFindings(response(), 'cm'));
+    expect(regions.map((r) => r.id)).toEqual(PHYSIQUE_REGIONS);
+    const calf = regions.find((r) => r.id === 'calf_left');
+    expect(calf?.largest?.check).toBe('frame');
+    expect(calf?.text).toBe('Calf, left: 1 finding, largest 12.0% (Size against frame)');
+    expect(regions.find((r) => r.id === 'neck')?.text).toBe('Neck: no findings');
+  });
+
+  it('maps a limb measured once to both sides and a trunk area to itself', () => {
+    expect(physiqueRegionsOf('flexed_upper_arm')).toEqual(['upper_arm_left', 'upper_arm_right']);
+    expect(physiqueRegionsOf('mid_thigh', 'right')).toEqual(['thigh_right']);
+    expect(physiqueRegionsOf('back_width')).toEqual(['back']);
+    expect(physiqueRegionsOf('height')).toEqual([]);
+  });
+
+  it('places every area a check or the table reports on, so no finding is left off the map', () => {
+    const kinds = new Set([
+      ...PHYSIQUE_TABLE_AREAS,
+      ...LEFT_RIGHT_KINDS,
+      ...FRAME_AREAS,
+      ...Object.values(PHYSIQUE_RATIOS).flatMap((r) => [r.numerator, r.denominator]),
+      ...CHANGE_KINDS,
+    ]);
+    const unplaced = [...kinds].filter((kind) => physiqueRegionsOf(kind).length === 0);
+    expect(unplaced).toEqual([]);
+  });
+});
+
+describe('physiqueTableRows (#2275)', () => {
+  it('gives every figure with its date', () => {
+    const rows = physiqueTableRows(response(), 'cm');
+    expect(rows[0]).toEqual({
+      kind: 'upper_arm',
+      label: 'Upper arm',
+      newest: '39.0 cm, 2026-11-02',
+      left: '38.0 cm, 2026-11-02',
+      right: '40.0 cm, 2026-11-02',
+      frame: null,
+      ratios: [],
+    });
+    expect(rows[1]?.ratios).toEqual(['Shoulders to waist 1.50, 2026-11-02']);
+    expect(rows[2]?.frame).toBe('88.0% of 40.0 cm, 2026-11-02');
+  });
+});
+
+describe('physiqueMissing (#2275)', () => {
+  it('lists each missing measurement or setting once, with every check it would turn on', () => {
+    expect(physiqueMissing(response())).toEqual([
+      {
+        kind: 'calf',
+        side: 'left',
+        reason: 'not_recorded',
+        isSetting: false,
+        label: 'Calf, left',
+        reasonText: 'Not recorded yet',
+        checks: ['leftRight', 'change'],
+      },
+      {
+        kind: 'windowMonths',
+        side: 'none',
+        reason: 'window_not_positive_whole_months',
+        isSetting: true,
+        label: 'Change window',
+        reasonText: 'Set the window to a whole number of months in Physique settings',
+        checks: ['change'],
+      },
+    ]);
+  });
+
+  it('labels every setting a check can name as missing as a setting, in words', () => {
+    for (const kind of PHYSIQUE_SETTING_KINDS) {
+      const res = response({ frame: { ...off, status: 'on', missing: [{ kind, side: 'none', reason: 'no_area_chosen' }] } });
+      const view = physiqueMissing(res).find((m) => m.kind === kind);
+      expect(view?.isSetting).toBe(true);
+      expect(view?.label).toMatch(/^[A-Z][a-z]+( [a-z]+)*$/);
+    }
+  });
+});
+
+describe('physiqueView (#2275)', () => {
+  it('always carries the not-a-health-assessment line, and the professional line only above a 10% gap', () => {
+    expect(physiqueView(response(), 'cm').notes).toEqual([PHYSIQUE_NOT_A_HEALTH_ASSESSMENT]);
+    const base = response().checks.leftRight;
+    const big = response({ leftRight: { ...base, findings: [{ ...firstOf(base.findings), differencePercent: 11 }] } });
+    expect(physiqueView(big, 'cm').notes).toEqual([PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, PHYSIQUE_PROFESSIONAL_NOTE]);
+  });
+
+  it('shows no findings when every check is off', () => {
+    const view = physiqueView(response({ leftRight: off, frame: off, ratio: off, change: off }), 'cm');
+    expect(view.findings).toEqual([]);
+    expect(view.regions.every((r) => r.largest === null)).toBe(true);
+  });
+});

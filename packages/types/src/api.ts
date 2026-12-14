@@ -632,12 +632,14 @@ export type BodyMeasurementSide = 'none' | 'left' | 'right';
 export type BodyMeasurementUnit = WeightUnit | LengthUnit | '%' | 'mm';
 
 /**
- * How a body-fat reading was measured (#2069). The first two are calculated by the app from tape
- * measurements and never stored; `not_recorded` is for readings saved before methods existed.
+ * How a body-fat reading was measured (#2069). The first three are calculated by the app, from tape
+ * measurements or the seven Jackson-Pollock skinfolds and age (#2275), and never stored;
+ * `not_recorded` is for readings saved before methods existed.
  */
 export const BODY_FAT_METHODS = [
   'us_navy',
   'relative_fat_mass',
+  'jackson_pollock_7',
   'calipers',
   'dexa',
   'air_displacement',

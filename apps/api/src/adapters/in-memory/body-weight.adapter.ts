@@ -25,8 +25,8 @@ export class InMemoryBodyWeightRepository implements IBodyWeightRepository {
     return (await this.measurements.listMeasurements({ ...range, kind: WEIGHT.kind })).map(toEntry);
   }
 
-  async getLatestBodyWeight(): Promise<BodyWeightEntry | null> {
-    const entries = await this.listBodyWeights();
+  async getLatestBodyWeight(onOrBefore?: string): Promise<BodyWeightEntry | null> {
+    const entries = await this.listBodyWeights(onOrBefore === undefined ? {} : { to: onOrBefore });
     return entries[entries.length - 1] ?? null;
   }
 

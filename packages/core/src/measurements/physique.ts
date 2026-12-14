@@ -6,7 +6,16 @@
 //
 // The references are conventions about proportion, not health norms.
 
-import type { BodyFatFormula, FocusArea } from '@lifting-logbook/types';
+import type {
+  BodyFatFormula,
+  FocusArea,
+  PhysiqueFrameArea,
+  PhysiqueRatioBand,
+  PhysiqueRatioId as PhysiqueRatioIdValue,
+  PhysiqueSettingKind,
+  PhysiqueSettings as PhysiqueSettingsValue,
+} from '@lifting-logbook/types';
+import { PHYSIQUE_FRAME_AREAS, PHYSIQUE_SETTINGS_LIMITS } from '@lifting-logbook/types/values';
 import type { MeasurementSide } from './catalog';
 
 const CM_PER_INCH = 2.54;
@@ -216,9 +225,10 @@ export const FRAME_REFERENCE_SOURCE =
 export const FRAME_FEMALE_UNAVAILABLE_REASON =
   "The frame reference was derived from men's measurements, so it is not used with the female body-fat formula.";
 
-export type FrameArea = 'chest' | 'flexed_upper_arm' | 'forearm' | 'neck' | 'thigh' | 'calf';
+/** The list lives in `@lifting-logbook/types`, so the settings the API stores name the same areas. */
+export type FrameArea = PhysiqueFrameArea;
 
-export const FRAME_AREAS: readonly FrameArea[] = ['chest', 'flexed_upper_arm', 'forearm', 'neck', 'thigh', 'calf'];
+export const FRAME_AREAS: readonly FrameArea[] = PHYSIQUE_FRAME_AREAS;
 
 /** The frame sizes a formula may read. */
 const FRAME_SIZES = ['wrist', 'ankle', 'height'] as const;
@@ -275,7 +285,7 @@ export function frameReferenceCm(
 // ---------------------------------------------------------------------------------------------
 // Ratios (proposal section 3, check 3)
 
-export type PhysiqueRatioId = 'shoulders_to_waist' | 'chest_to_waist' | 'upper_arm_to_calf' | 'mid_thigh_to_calf';
+export type PhysiqueRatioId = PhysiqueRatioIdValue;
 
 export const PHYSIQUE_RATIOS: Readonly<Record<PhysiqueRatioId, { numerator: string; denominator: string; label: string }>> = {
   shoulders_to_waist: { numerator: 'shoulders', denominator: 'natural_waist', label: 'Shoulders to waist' },
@@ -303,20 +313,13 @@ export const POPULAR_RATIO_CONVENTIONS: Readonly<Record<PhysiqueRatioId, { value
 };
 
 /** A lifter-set band; either end may be left open. */
-export interface RatioBand {
-  min?: number;
-  max?: number;
-}
+export type RatioBand = PhysiqueRatioBand;
 
 // ---------------------------------------------------------------------------------------------
 // Settings
 
-export interface PhysiqueSettings {
-  leftRight: { enabled: boolean; thresholdPercent: number };
-  frame: { enabled: boolean; sharePercent: number; areas: Readonly<Record<FrameArea, boolean>> };
-  ratio: { enabled: boolean; bands: Readonly<Partial<Record<PhysiqueRatioId, RatioBand>>> };
-  change: { enabled: boolean; thresholdPercent: number; windowMonths: number };
-}
+/** The settings type lives in `@lifting-logbook/types`, so the API stores and serves this shape (#2275). */
+export type PhysiqueSettings = PhysiqueSettingsValue;
 
 /**
  * The defaults. A tape measurement repeats to within about 1 to 2%, the proposal's stated
@@ -416,6 +419,14 @@ export interface RatioComparison extends ComparisonBase {
   outside: 'below' | 'above' | null;
 }
 
+/** A ratio outside its band (#2275): the band, which end, and that end's value, always set. */
+export interface RatioFinding extends RatioComparison {
+  band: RatioBand;
+  outside: 'below' | 'above';
+  /** The band end the ratio falls outside: `band.min` below it, `band.max` above it. */
+  bandEnd: number;
+}
+
 export interface ChangeComparison extends ComparisonBase {
   kind: string;
   side: MeasurementSide;
@@ -434,21 +445,21 @@ export interface ChangeComparison extends ComparisonBase {
   bodyWeightHeldOrRose: boolean;
 }
 
-export interface CheckResult<C> {
+export interface CheckResult<C, F extends C = C> {
   /** `off` by setting; `unavailable` for a reason the lifter can't set (the frame check's female case). */
   status: 'on' | 'off' | 'unavailable';
   unavailableReason: string | null;
   /** Every comparison the check could make. */
   comparisons: C[];
   /** The comparisons that flag. */
-  findings: C[];
+  findings: F[];
   missing: MissingMeasurement[];
 }
 
 export interface PhysiqueAnalysis {
   leftRight: CheckResult<LeftRightComparison>;
   frame: CheckResult<FrameComparison>;
-  ratio: CheckResult<RatioComparison>;
+  ratio: CheckResult<RatioComparison, RatioFinding>;
   change: CheckResult<ChangeComparison>;
 }
 
@@ -462,7 +473,7 @@ function result<C extends { flagged: boolean }>(comparisons: C[], missing: Missi
   };
 }
 
-function off<C>(status: 'off' | 'unavailable' = 'off', unavailableReason: string | null = null): CheckResult<C> {
+function off<C, F extends C = C>(status: 'off' | 'unavailable' = 'off', unavailableReason: string | null = null): CheckResult<C, F> {
   return { status, unavailableReason, comparisons: [], findings: [], missing: [] };
 }
 
@@ -547,7 +558,7 @@ function frameOf(index: ReadingIndex, settings: PhysiqueSettings['frame'], formu
   if (!settings.enabled) return off();
   if (formula === 'female') return off('unavailable', FRAME_FEMALE_UNAVAILABLE_REASON);
   // On, but nothing to compare: said apart from the lifter turning the check off.
-  if (!FRAME_AREAS.some((a) => settings.areas[a])) return result([], [{ kind: 'areas', side: 'none', reason: 'no_area_chosen' }]);
+  if (!FRAME_AREAS.some((a) => settings.areas[a])) return result([], [{ kind: 'areas' satisfies PhysiqueSettingKind, side: 'none', reason: 'no_area_chosen' }]);
   // Frame sizes hardly change, so the newest of each is used whatever its date.
   const heightCm = newestSize(index, 'height');
   const wristCm = newestSize(index, 'wrist');
@@ -597,7 +608,10 @@ function frameOf(index: ReadingIndex, settings: PhysiqueSettings['frame'], formu
 // ---------------------------------------------------------------------------------------------
 // Check 3: ratios between areas
 
-export function ratioCheck(readings: readonly PhysiqueReading[], settings: PhysiqueSettings['ratio']): CheckResult<RatioComparison> {
+export function ratioCheck(
+  readings: readonly PhysiqueReading[],
+  settings: PhysiqueSettings['ratio'],
+): CheckResult<RatioComparison, RatioFinding> {
   return ratioOf(indexReadings(readings), settings);
 }
 
@@ -610,9 +624,10 @@ function usableBand(band: RatioBand | undefined): RatioBand | null {
   return band;
 }
 
-function ratioOf(index: ReadingIndex, settings: PhysiqueSettings['ratio']): CheckResult<RatioComparison> {
+function ratioOf(index: ReadingIndex, settings: PhysiqueSettings['ratio']): CheckResult<RatioComparison, RatioFinding> {
   if (!settings.enabled) return off();
   const comparisons: RatioComparison[] = [];
+  const findings: RatioFinding[] = [];
   const missing: MissingMeasurement[] = [];
   for (const ratio of PHYSIQUE_RATIO_IDS) {
     const { numerator, denominator, label } = PHYSIQUE_RATIOS[ratio];
@@ -635,8 +650,10 @@ function ratioOf(index: ReadingIndex, settings: PhysiqueSettings['ratio']): Chec
     const { date, numeratorCm, denominatorCm } = pair;
     const value = numeratorCm / denominatorCm;
     const band = usableBand(settings.bands[ratio]);
-    const outside = band === null ? null : band.min !== undefined && value < band.min ? 'below' : band.max !== undefined && value > band.max ? 'above' : null;
-    comparisons.push({
+    const below = band?.min !== undefined && value < band.min ? band.min : null;
+    const above = below === null && band?.max !== undefined && value > band.max ? band.max : null;
+    const outside = below !== null ? 'below' : above !== null ? 'above' : null;
+    const comparison: RatioComparison = {
       ratio,
       date,
       numeratorKind: numerator,
@@ -651,9 +668,12 @@ function ratioOf(index: ReadingIndex, settings: PhysiqueSettings['ratio']): Chec
       focusAreas: outside === 'below' ? physiqueFocusAreas(numerator) : outside === 'above' ? physiqueFocusAreas(denominator) : [],
       reference: band === null ? `${label}: no band set, so no finding` : `${label} within your band of ${bandText(band)}`,
       source: band === null ? 'No band set' : 'Your own band; ratios between areas have no scientific reference',
-    });
+    };
+    comparisons.push(comparison);
+    if (band !== null && below !== null) findings.push({ ...comparison, band, outside: 'below', bandEnd: below });
+    if (band !== null && above !== null) findings.push({ ...comparison, band, outside: 'above', bandEnd: above });
   }
-  return result(comparisons, missing);
+  return { ...result(comparisons, missing), findings };
 }
 
 function bandText(band: RatioBand): string {
@@ -671,6 +691,64 @@ export const CHANGE_KINDS: readonly string[] = Object.keys(PHYSIQUE_FOCUS_AREAS)
 
 const SIDES: readonly MeasurementSide[] = ['none', 'left', 'right'];
 
+interface ChangeWindow {
+  kind: string;
+  side: MeasurementSide;
+  startDate: string;
+  endDate: string;
+}
+
+/**
+ * Each change kind and side's window, in check order: its newest date, and the newest date on or
+ * before `windowMonths` earlier; or why it has none.
+ */
+function changeWindowsOf(index: ReadingIndex, windowMonths: number): (ChangeWindow | MissingMeasurement)[] {
+  const windows: (ChangeWindow | MissingMeasurement)[] = [];
+  for (const kind of CHANGE_KINDS) {
+    const dates = datesOf(index, kind);
+    if (dates.length === 0) {
+      windows.push({ kind, side: 'none', reason: 'not_recorded' });
+      continue;
+    }
+    for (const side of SIDES) {
+      const sideDates = dates.filter((d) => sideOn(index, kind, d, side) !== null);
+      const endDate = sideDates.slice(-1)[0];
+      if (endDate === undefined) continue;
+      const windowStart = monthsBefore(endDate, windowMonths);
+      const startDate = sideDates.filter((d) => d <= windowStart).slice(-1)[0];
+      // A start on or after the end would compare a reading with itself.
+      if (startDate === undefined || startDate >= endDate) {
+        windows.push({ kind, side, reason: 'no_reading_at_window_start' });
+        continue;
+      }
+      windows.push({ kind, side, startDate, endDate });
+    }
+  }
+  return windows;
+}
+
+/**
+ * The weigh-ins the change check can use (#2275), so a caller can read those rather than every one.
+ * For each window it takes the newest weigh-in on or before the start date and on or before the end
+ * date, so the weigh-ins from `from` to `to` and the newest one on or before `from` are all it can
+ * use. Null when it uses none: the check is off, its window is unusable, or no area has a window.
+ * Weight in `readings` is ignored.
+ */
+export function changeWeightRange(
+  readings: readonly PhysiqueReading[],
+  settings: PhysiqueSettings['change'],
+): { from: string; to: string } | null {
+  if (!settings.enabled || !(Number.isInteger(settings.windowMonths) && settings.windowMonths > 0)) return null;
+  let from: string | null = null;
+  let to: string | null = null;
+  for (const w of changeWindowsOf(indexReadings(readings), settings.windowMonths)) {
+    if ('reason' in w) continue;
+    if (from === null || w.startDate < from) from = w.startDate;
+    if (to === null || w.endDate > to) to = w.endDate;
+  }
+  return from === null || to === null ? null : { from, to };
+}
+
 export function changeCheck(readings: readonly PhysiqueReading[], settings: PhysiqueSettings['change']): CheckResult<ChangeComparison> {
   return changeOf(indexReadings(readings), settings);
 }
@@ -679,88 +757,76 @@ function changeOf(index: ReadingIndex, settings: PhysiqueSettings['change']): Ch
   if (!settings.enabled) return off();
   // Zero, negative or fractional months would put the window start on or after its end.
   if (!(Number.isInteger(settings.windowMonths) && settings.windowMonths > 0)) {
-    return result([], [{ kind: 'windowMonths', side: 'none', reason: 'window_not_positive_whole_months' }]);
+    return result([], [{ kind: 'windowMonths' satisfies PhysiqueSettingKind, side: 'none', reason: 'window_not_positive_whole_months' }]);
   }
   const comparisons: ChangeComparison[] = [];
   const missing: MissingMeasurement[] = [];
-  for (const kind of CHANGE_KINDS) {
-    const dates = datesOf(index, kind);
-    if (dates.length === 0) {
-      missing.push({ kind, side: 'none', reason: 'not_recorded' });
+  for (const window of changeWindowsOf(index, settings.windowMonths)) {
+    if ('reason' in window) {
+      missing.push(window);
       continue;
     }
-    for (const side of SIDES) {
-      const sideDates = dates.filter((d) => sideOn(index, kind, d, side) !== null);
-      const endDate = sideDates.slice(-1)[0];
-      if (endDate === undefined) continue;
-      const windowStart = monthsBefore(endDate, settings.windowMonths);
-      const startDate = sideDates.filter((d) => d <= windowStart).slice(-1)[0];
-      // A start on or after the end would compare a reading with itself.
-      if (startDate === undefined || startDate >= endDate) {
-        missing.push({ kind, side, reason: 'no_reading_at_window_start' });
-        continue;
-      }
-      const startWeightDate = newestDateOnOrBefore(index, 'weight', startDate);
-      const endWeightDate = newestDateOnOrBefore(index, 'weight', endDate);
-      if (endWeightDate === null) {
-        // None by the end date, whether or not later ones exist.
-        missing.push({ kind: 'weight', side: 'none', reason: 'not_recorded' });
-        continue;
-      }
-      if (startWeightDate === null) {
-        missing.push({ kind: 'weight', side: 'none', reason: 'no_reading_at_window_start' });
-        continue;
-      }
-      // One weigh-in at both ends says nothing about whether weight held over the window.
-      if (endWeightDate <= startWeightDate) {
-        missing.push({ kind: 'weight', side: 'none', reason: 'no_reading_in_window' });
-        continue;
-      }
-      const startWeightKg = sizeOn(index, 'weight', startWeightDate);
-      const endWeightKg = sizeOn(index, 'weight', endWeightDate);
-      const rawStart = sideOn(index, kind, startDate, side);
-      const rawEnd = sideOn(index, kind, endDate, side);
-      if (startWeightKg === null || endWeightKg === null || rawStart === null || rawEnd === null) continue;
-
-      // Fat-corrected only when the skinfold was taken on both dates; mixing would compare unlike sizes.
-      let startCm = rawStart;
-      let endCm = rawEnd;
-      let fatCorrection: FatCorrection = 'none';
-      const correction = FAT_CORRECTIONS[kind];
-      if (correction) {
-        const startFold = sizeOn(index, correction.skinfold, startDate);
-        const endFold = sizeOn(index, correction.skinfold, endDate);
-        const correctedStart = startFold === null ? null : correction.correct(rawStart, startFold);
-        const correctedEnd = endFold === null ? null : correction.correct(rawEnd, endFold);
-        if (correctedStart !== null && correctedEnd !== null) {
-          startCm = correctedStart;
-          endCm = correctedEnd;
-          fatCorrection = correction.correction;
-        }
-      }
-
-      const changePercent = ((endCm - startCm) / startCm) * 100;
-      const bodyWeightHeldOrRose = endWeightKg >= startWeightKg;
-      comparisons.push({
-        kind,
-        side,
-        startDate,
-        endDate,
-        startCm,
-        endCm,
-        changePercent,
-        thresholdPercent: settings.thresholdPercent,
-        windowMonths: settings.windowMonths,
-        fatCorrection,
-        startWeightKg,
-        endWeightKg,
-        bodyWeightHeldOrRose,
-        flagged: bodyWeightHeldOrRose && changePercent < settings.thresholdPercent,
-        focusAreas: physiqueFocusAreas(kind),
-        reference: `Grows at least ${settings.thresholdPercent}% over ${settings.windowMonths} months while body weight holds or rises`,
-        source: `${TAPE_ERROR_SOURCE} ${correctionSource(fatCorrection)}`,
-      });
+    const { kind, side, startDate, endDate } = window;
+    const startWeightDate = newestDateOnOrBefore(index, 'weight', startDate);
+    const endWeightDate = newestDateOnOrBefore(index, 'weight', endDate);
+    if (endWeightDate === null) {
+      // None by the end date, whether or not later ones exist.
+      missing.push({ kind: 'weight', side: 'none', reason: 'not_recorded' });
+      continue;
     }
+    if (startWeightDate === null) {
+      missing.push({ kind: 'weight', side: 'none', reason: 'no_reading_at_window_start' });
+      continue;
+    }
+    // One weigh-in at both ends says nothing about whether weight held over the window.
+    if (endWeightDate <= startWeightDate) {
+      missing.push({ kind: 'weight', side: 'none', reason: 'no_reading_in_window' });
+      continue;
+    }
+    const startWeightKg = sizeOn(index, 'weight', startWeightDate);
+    const endWeightKg = sizeOn(index, 'weight', endWeightDate);
+    const rawStart = sideOn(index, kind, startDate, side);
+    const rawEnd = sideOn(index, kind, endDate, side);
+    if (startWeightKg === null || endWeightKg === null || rawStart === null || rawEnd === null) continue;
+
+    // Fat-corrected only when the skinfold was taken on both dates; mixing would compare unlike sizes.
+    let startCm = rawStart;
+    let endCm = rawEnd;
+    let fatCorrection: FatCorrection = 'none';
+    const correction = FAT_CORRECTIONS[kind];
+    if (correction) {
+      const startFold = sizeOn(index, correction.skinfold, startDate);
+      const endFold = sizeOn(index, correction.skinfold, endDate);
+      const correctedStart = startFold === null ? null : correction.correct(rawStart, startFold);
+      const correctedEnd = endFold === null ? null : correction.correct(rawEnd, endFold);
+      if (correctedStart !== null && correctedEnd !== null) {
+        startCm = correctedStart;
+        endCm = correctedEnd;
+        fatCorrection = correction.correction;
+      }
+    }
+
+    const changePercent = ((endCm - startCm) / startCm) * 100;
+    const bodyWeightHeldOrRose = endWeightKg >= startWeightKg;
+    comparisons.push({
+      kind,
+      side,
+      startDate,
+      endDate,
+      startCm,
+      endCm,
+      changePercent,
+      thresholdPercent: settings.thresholdPercent,
+      windowMonths: settings.windowMonths,
+      fatCorrection,
+      startWeightKg,
+      endWeightKg,
+      bodyWeightHeldOrRose,
+      flagged: bodyWeightHeldOrRose && changePercent < settings.thresholdPercent,
+      focusAreas: physiqueFocusAreas(kind),
+      reference: `Grows at least ${settings.thresholdPercent}% over ${settings.windowMonths} months while body weight holds or rises`,
+      source: `${TAPE_ERROR_SOURCE} ${correctionSource(fatCorrection)}`,
+    });
   }
   return result(comparisons, missing);
 }
@@ -794,5 +860,197 @@ export function analyzePhysique({ readings, formula, settings = DEFAULT_PHYSIQUE
     frame: frameOf(index, settings.frame, formula),
     ratio: ratioOf(index, settings.ratio),
     change: changeOf(index, settings.change),
+  };
+}
+
+/** Every kind the checks read, so a caller can read just those (#2275). */
+export const PHYSIQUE_SOURCE_KINDS: readonly string[] = [
+  ...new Set([
+    'weight',
+    'height',
+    'wrist',
+    'ankle',
+    ...LEFT_RIGHT_KINDS,
+    ...FRAME_AREAS,
+    ...PHYSIQUE_RATIO_IDS.flatMap((r) => [PHYSIQUE_RATIOS[r].numerator, PHYSIQUE_RATIOS[r].denominator]),
+    ...CHANGE_KINDS,
+    ...Object.values(FAT_CORRECTIONS).map((c) => c.skinfold),
+  ]),
+];
+
+// ---------------------------------------------------------------------------------------------
+// The all-areas table (#2275, proposal section 6)
+
+/** The areas the table lists, head to foot. */
+export const PHYSIQUE_TABLE_AREAS: readonly string[] = [
+  'neck',
+  'shoulders',
+  'back_width',
+  'chest',
+  'natural_waist',
+  'hips',
+  'upper_arm',
+  'flexed_upper_arm',
+  'forearm',
+  'thigh',
+  'mid_thigh',
+  'calf',
+];
+
+/** A size and the date it was recorded, cm. */
+export interface DatedSize {
+  date: string;
+  cm: number;
+}
+
+export interface PhysiqueAreaRow {
+  kind: string;
+  focusAreas: FocusArea[];
+  /** The newest size: the one value, or the mean of left and right, on the newest date. */
+  newest: DatedSize | null;
+  /** The newest left and right values, each from the newest date that side was recorded on. */
+  left: DatedSize | null;
+  right: DatedSize | null;
+  /** The frame check's comparison for the area, when it made one. */
+  frame: { date: string; referenceCm: number; sharePercent: number } | null;
+  /** The ratio check's comparisons the area is part of. */
+  ratios: { ratio: PhysiqueRatioId; date: string; value: number }[];
+}
+
+/** Every table area's newest figures, its frame reference and its ratios, each with its date. */
+export function physiqueAreaTable(readings: readonly PhysiqueReading[], analysis: PhysiqueAnalysis): PhysiqueAreaRow[] {
+  const index = indexReadings(readings);
+  const newestSide = (kind: string, side: 'left' | 'right'): DatedSize | null => {
+    for (const date of [...datesOf(index, kind)].reverse()) {
+      const cm = sideOn(index, kind, date, side);
+      if (cm !== null) return { date, cm };
+    }
+    return null;
+  };
+  return PHYSIQUE_TABLE_AREAS.map((kind) => {
+    const last = sizesOf(index, kind).slice(-1)[0];
+    const frame = analysis.frame.comparisons.find((c) => c.kind === kind);
+    return {
+      kind,
+      focusAreas: [...physiqueFocusAreas(kind)],
+      newest: last === undefined ? null : last,
+      left: newestSide(kind, 'left'),
+      right: newestSide(kind, 'right'),
+      frame: frame === undefined ? null : { date: frame.date, referenceCm: frame.referenceCm, sharePercent: frame.sharePercent },
+      ratios: analysis.ratio.comparisons
+        .filter((c) => c.numeratorKind === kind || c.denominatorKind === kind)
+        .map((c) => ({ ratio: c.ratio, date: c.date, value: c.value })),
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reading stored or sent settings (#2275)
+
+class SettingsProblem extends Error {}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** An object's fields, refusing a key no setting has; `{}` when it is left out. */
+function sectionOf(value: unknown, name: string, keys: readonly string[]): Record<string, unknown> {
+  if (value === undefined) return {};
+  if (!isPlainObject(value)) throw new SettingsProblem(`${name} must be an object`);
+  const stray = Object.keys(value).find((k) => !keys.includes(k));
+  if (stray !== undefined) throw new SettingsProblem(`${name}.${stray} is not a setting`);
+  return value;
+}
+
+function booleanOf(value: unknown, name: string, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'boolean') throw new SettingsProblem(`${name} must be true or false`);
+  return value;
+}
+
+function numberOf(value: unknown, name: string, fallback: number, limits: { min: number; max: number }, whole = false): number {
+  if (value === undefined) return fallback;
+  const problem = `${name} must be ${whole ? 'a whole number' : 'a number'} from ${limits.min} to ${limits.max}`;
+  if (typeof value !== 'number' || !Number.isFinite(value) || (whole && !Number.isInteger(value))) throw new SettingsProblem(problem);
+  if (value < limits.min || value > limits.max) throw new SettingsProblem(problem);
+  return value;
+}
+
+function bandOf(value: unknown, name: string): RatioBand | null {
+  const fields = sectionOf(value, name, ['min', 'max']);
+  const limits = PHYSIQUE_SETTINGS_LIMITS.ratioBand;
+  const min = fields['min'] === undefined ? undefined : numberOf(fields['min'], `${name}.min`, 0, limits);
+  const max = fields['max'] === undefined ? undefined : numberOf(fields['max'], `${name}.max`, 0, limits);
+  if (min !== undefined && max !== undefined && min > max) throw new SettingsProblem(`${name}.min must not be above ${name}.max`);
+  // A band with neither end is no band.
+  if (min === undefined && max === undefined) return null;
+  return { ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }) };
+}
+
+/**
+ * Physique settings as stored or sent (#2275). A field left out takes its default; one of the wrong
+ * type, outside `PHYSIQUE_SETTINGS_LIMITS`, or a key no setting has, is a problem, given in words.
+ */
+export function parsePhysiqueSettings(
+  value: unknown,
+): { settings: PhysiqueSettings; problem: null } | { settings: null; problem: string } {
+  try {
+    return { settings: readSettings(value), problem: null };
+  } catch (err) {
+    if (err instanceof SettingsProblem) return { settings: null, problem: err.message };
+    throw err;
+  }
+}
+
+/**
+ * Stored Physique settings as the checks use them: the parsed settings, or every default when the
+ * stored value is missing or no longer parses (a manual edit, or a setting since removed).
+ */
+export function storedPhysiqueSettings(value: unknown): PhysiqueSettings {
+  return parsePhysiqueSettings(value ?? undefined).settings ?? readSettings(undefined);
+}
+
+/** The settings in `value`, each field left out taking its default; throws `SettingsProblem`. */
+function readSettings(value: unknown): PhysiqueSettings {
+  const d = DEFAULT_PHYSIQUE_SETTINGS;
+  const limits = PHYSIQUE_SETTINGS_LIMITS;
+  const root = sectionOf(value, 'settings', ['leftRight', 'frame', 'ratio', 'change']);
+  const leftRight = sectionOf(root['leftRight'], 'leftRight', ['enabled', 'thresholdPercent']);
+  const frame = sectionOf(root['frame'], 'frame', ['enabled', 'sharePercent', 'areas']);
+  const areas = sectionOf(frame['areas'], 'frame.areas', FRAME_AREAS);
+  const ratio = sectionOf(root['ratio'], 'ratio', ['enabled', 'bands']);
+  const bands = sectionOf(ratio['bands'], 'ratio.bands', PHYSIQUE_RATIO_IDS);
+  const change = sectionOf(root['change'], 'change', ['enabled', 'thresholdPercent', 'windowMonths']);
+  const parsedAreas = { ...d.frame.areas };
+  for (const a of FRAME_AREAS) parsedAreas[a] = booleanOf(areas[a], `frame.areas.${a}`, d.frame.areas[a]);
+  const parsedBands: Partial<Record<PhysiqueRatioId, RatioBand>> = {};
+  for (const id of PHYSIQUE_RATIO_IDS) {
+    const band = bands[id] === undefined ? null : bandOf(bands[id], `ratio.bands.${id}`);
+    if (band !== null) parsedBands[id] = band;
+  }
+  return {
+    leftRight: {
+      enabled: booleanOf(leftRight['enabled'], 'leftRight.enabled', d.leftRight.enabled),
+      thresholdPercent: numberOf(
+        leftRight['thresholdPercent'],
+        'leftRight.thresholdPercent',
+        d.leftRight.thresholdPercent,
+        limits.leftRightThresholdPercent,
+      ),
+    },
+    frame: {
+      enabled: booleanOf(frame['enabled'], 'frame.enabled', d.frame.enabled),
+      sharePercent: numberOf(frame['sharePercent'], 'frame.sharePercent', d.frame.sharePercent, limits.frameSharePercent),
+      areas: parsedAreas,
+    },
+    ratio: { enabled: booleanOf(ratio['enabled'], 'ratio.enabled', d.ratio.enabled), bands: parsedBands },
+    change: {
+      enabled: booleanOf(change['enabled'], 'change.enabled', d.change.enabled),
+      thresholdPercent: numberOf(
+        change['thresholdPercent'],
+        'change.thresholdPercent',
+        d.change.thresholdPercent,
+        limits.changeThresholdPercent,
+      ),
+      windowMonths: numberOf(change['windowMonths'], 'change.windowMonths', d.change.windowMonths, limits.changeWindowMonths, true),
+    },
   };
 }

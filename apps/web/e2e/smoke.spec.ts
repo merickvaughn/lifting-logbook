@@ -39,7 +39,8 @@ test('no active macrocycle with training maxes starts the next one from them', a
   await page.goto('/macrocycle');
   await expect(page.getByRole('heading', { name: 'Start your next macrocycle' })).toBeVisible();
   await expect(page).toHaveURL(/\/macrocycle$/);
-  await page.getByRole('button', { name: 'Start macrocycle' }).click();
+  // The shared form (#2317) names the program it starts; the mock's '5-3-1' preset shows its slug.
+  await page.getByRole('button', { name: /^Start .+ macrocycle$/ }).click();
 
   await expect(page).toHaveURL(/\/macrocycle\/1/, { timeout: 15_000 });
   const maxesAfter = await (await request.get(`${MOCK_API}/v1/programs/5-3-1/training-maxes`)).json();
