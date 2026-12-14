@@ -158,6 +158,25 @@ test('the deload choice saves and is kept after a reload', async ({ page, reques
   ).toHaveAttribute('aria-checked', 'true');
 });
 
+test('a deload workout says what each block’s choice did to its focus work', async ({ page, request }) => {
+  // Workout 1 plays as a deload week in the mock.
+  await request.get(`${MOCK_API}/__reset?withFocusBlocks=true&deloadWorkout=1`);
+  await page.goto('/programs/focus');
+  const shoulders = /^Shoulders (Monthly|Quarterly)/;
+  await page.getByRole('button', { name: shoulders, expanded: false }).click();
+  const patched = saved(page, 'PATCH');
+  await page.getByRole('radiogroup', { name: 'In a deload week' }).getByRole('radio', { name: 'Skip' }).click();
+  await patched;
+
+  await page.goto('/macrocycle/1/workout/1/detail', { timeout: 90_000 });
+  await expect(page.getByText('Deload week, so focus work is skipped to give the week to recovery.')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.locator('p', { hasText: 'Lateral Raise skipped: deload week' })).toBeVisible();
+  // Biceps kept No change, so it plans as any other week, with no deload note of its own.
+  await expect(page.getByText(/Deload week, so half the sets/)).toHaveCount(0);
+});
+
 test('reorders focus blocks, saves the daily focus guide, and plans this week', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
   await page.goto('/programs/focus');

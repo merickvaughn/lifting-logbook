@@ -405,6 +405,8 @@ function createInitialState() {
     // /__reset?withFocusBlocks=true seeds the setup page's set (#1057), and
     // withFocusBlocks=<YYYY-MM-DD> seeds the calendar's set around that day (#1059).
     focusBlocks: [],
+    // /__reset?deloadWorkout=<N> (#2234): workout N plans focus blocks as a deload week does.
+    deloadWorkout: null,
     focusGuide: { sets: 9, minutes: 20 },
     // Never reused, so an id created after a delete can't collide with a remaining one.
     focusSeq: 0,
@@ -679,14 +681,33 @@ function materializeFocusRollovers(today) {
  * A workout's focus plan from the stored focus blocks (#1057). Simplified: every active
  * block's auto/always lifts, with no overlap handling or trims.
  */
+// Core's `applyDeload` for the mock's plan (#2234): Reduce halves each lift's sets, rounded up,
+// never below 1; Skip plans none and lists each as skipped.
+function applyMockDeload(items, deload) {
+  if (deload === 'reduce') {
+    return {
+      items: items.map((item) => {
+        const sets = Math.max(1, Math.ceil(item.sets / 2));
+        return sets < item.sets ?
+            { ...item, sets, deloadFrom: item.sets, prescription: { ...item.prescription, sets } }
+          : item;
+      }),
+      skipped: [],
+    };
+  }
+  if (deload === 'skip') {
+    return { items: [], skipped: items.map((item) => ({ lift: item.lift, reason: 'deload', detail: '' })) };
+  }
+  return { items, skipped: [] };
+}
+
 function planFromFocusBlocks(program, workoutNum, today) {
+  const deloadWeek = state.deloadWorkout === workoutNum;
   const groups = state.focusBlocks
     .filter((b) => focusStatus(b, today) === 'active')
     .sort((a, b) => a.priority - b.priority)
-    .map((b) => ({
-      block: focusResponse(b, today),
-      mode: b.selection,
-      items: b.pool
+    .map((b) => {
+      const planned = b.pool
         .filter((entry) => entry.include === 'auto' || entry.include === 'always')
         .map((entry) => ({
           lift: entry.lift,
@@ -701,14 +722,19 @@ function planFromFocusBlocks(program, workoutNum, today) {
             lastReps: null,
             progressed: false,
           },
-        })),
-      skipped: [],
-      suggestions: [],
-      overlap: null,
-      trimmed: [],
-      // The mock has no deload weeks.
-      deload: null,
-    }));
+        }));
+      const { items, skipped } = deloadWeek ? applyMockDeload(planned, b.deload) : { items: planned, skipped: [] };
+      return {
+        block: focusResponse(b, today),
+        mode: b.selection,
+        items,
+        skipped,
+        suggestions: [],
+        overlap: null,
+        trimmed: [],
+        deload: deloadWeek ? b.deload : null,
+      };
+    });
   let sets = 0;
   let seconds = 0;
   for (const group of groups) {
@@ -1016,6 +1042,10 @@ const server = createServer(async (req, res) => {
       ];
     } else if (withFocusBlocks) {
       state.focusBlocks = seedFocusBlocks(withFocusBlocks);
+    }
+    const deloadWorkout = url.searchParams.get('deloadWorkout');
+    if (deloadWorkout) {
+      state.deloadWorkout = Number(deloadWorkout);
     }
     if (url.searchParams.get('withFocus') === 'true') {
       state.focus = true;
