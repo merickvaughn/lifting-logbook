@@ -253,7 +253,8 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
               </p>
             )}
             <p className={styles.muted}>
-              {target.name} keeps its name and doses. Open it and choose Split to get every part back as a separate item.
+              {target.name} keeps its name, doses and place, so what joins it is taken on {target.name}’s schedule. Open it and choose
+              Split to get every part back as a separate item, with its own dose and time.
             </p>
           </>
         ) : items.length < 2 ? (

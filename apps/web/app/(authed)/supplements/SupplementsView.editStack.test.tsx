@@ -408,7 +408,8 @@ describe('a failed write', () => {
     await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
     const dialog = screen.getByRole('dialog', { name: 'Add to Broth' });
     expect(dialog).toHaveTextContent('Fish oil joins Broth; totals and overlaps still count each one.');
-    expect(dialog).toHaveTextContent('Broth keeps its name and doses.');
+    // Says the joining item takes the mix's schedule (usability round 4: Creatine moved without warning).
+    expect(dialog).toHaveTextContent('Broth keeps its name, doses and place, so what joins it is taken on Broth’s schedule.');
     expect(within(dialog).queryByLabelText('Mix name')).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add to Broth' }));
     expect(addToSupplementMix).toHaveBeenCalledWith('broth', ['fish-oil'], DATE);
