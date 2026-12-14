@@ -1,4 +1,4 @@
-import { Lift, MuscleTargets, ProgressionType } from '@lifting-logbook/types';
+import { EquipmentSetup, Lift, MuscleTargets, ProgressionType } from '@lifting-logbook/types';
 
 /**
  * A built-in lift's default progression: its type and, where the type needs one, its rep
@@ -38,12 +38,17 @@ const MANUAL: CatalogProgression = { type: 'manual' };
  *   - barbell: set on a lift loaded on a barbell, which the planner never plans below the empty
  *     bar (issue #2094). Absent on dumbbell, cable, machine and bodyweight lifts, and on lifts
  *     done with either a bar or another implement (Skull Crusher).
+ *   - equipment: the setups the lift can be done with, each the checklist items it needs, all of
+ *     them (issue #2286). A lifter who owns every item in any one setup can do the lift
+ *     (`isLiftDoable`). An empty setup needs nothing, as for a bodyweight lift. Unlike `barbell`,
+ *     it says what a lifter needs, not whether a set's weight includes the bar.
  */
 export interface CatalogLift extends Lift {
   muscles: MuscleTargets;
   aliases?: readonly string[];
   progression: CatalogProgression;
   barbell?: true;
+  equipment: readonly EquipmentSetup[];
 }
 
 /**
@@ -82,18 +87,21 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // --- Squat pattern ---
   {
     id: 'back-squat', name: 'Back Squat', classification: 'compound', barbell: true,
+    equipment: [['barbell', 'rack']],
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Adductors', 'Lower Back'] },
     progression: LINEAR_5,
   },
   {
     id: 'front-squat', name: 'Front Squat', classification: 'compound', barbell: true,
+    equipment: [['barbell', 'rack']],
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads'], secondary: ['Glutes', 'Upper Back', 'Core'] },
     progression: LINEAR_5,
   },
   {
     id: 'goblet-squat', name: 'Goblet Squat', classification: 'accessory',
+    equipment: [['dumbbells'], ['kettlebells']],
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads'], secondary: ['Glutes', 'Core'] },
     progression: DOUBLE_8_12,
@@ -106,6 +114,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // progression is the accessory heuristic above.
   {
     id: 'reverse-lunge', name: 'Reverse Lunge', classification: 'accessory',
+    equipment: [[]],
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings'] },
     progression: DOUBLE_8_12,
@@ -116,6 +125,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // single-leg squat pattern.
   {
     id: 'dumbbell-lunge', name: 'Dumbbell Lunge', classification: 'accessory',
+    equipment: [['dumbbells']],
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings'] },
     progression: DOUBLE_8_12,
@@ -124,12 +134,14 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // --- Hip hinge pattern ---
   {
     id: 'deadlift', name: 'Deadlift', classification: 'compound', barbell: true,
+    equipment: [['barbell']],
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Lower Back'], secondary: ['Quads', 'Traps', 'Upper Back', 'Forearms'] },
     progression: LINEAR_5,
   },
   {
     id: 'romanian-deadlift', name: 'Romanian Deadlift', classification: 'compound', barbell: true,
+    equipment: [['barbell']],
     aliases: ['RDL'], // the usual abbreviation (#2137)
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back'] },
@@ -140,6 +152,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // build the hinge, not as a main lift (issue #1555).
   {
     id: 'good-morning', name: 'Good Morning', classification: 'accessory', barbell: true,
+    equipment: [['barbell', 'rack']],
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back', 'Core'] },
     progression: DOUBLE_8_12,
@@ -149,6 +162,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // as a main lift on sets of 5 or fewer, so it is role-`compound` on the compound default (#1555).
   {
     id: 'power-clean', name: 'Power Clean', classification: 'compound', barbell: true,
+    equipment: [['barbell']],
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Quads'], secondary: ['Traps', 'Upper Back', 'Lower Back', 'Calves'] },
     progression: LINEAR_5,
@@ -160,6 +174,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // role-`compound` on the compound default. The aliases are how lifters write it.
   {
     id: 'clean-and-press', name: 'Clean and Press', classification: 'compound',
+    equipment: [['barbell']],
     movementProfile: { patterns: ['hinge', 'push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Quads', 'Front Delts'], secondary: ['Traps', 'Upper Back', 'Triceps', 'Side Delts', 'Lower Back', 'Calves'] },
     progression: LINEAR_5,
@@ -171,18 +186,21 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // on the double-progression default.
   {
     id: 'high-pull-snatch', name: 'High-pull Snatch', classification: 'accessory', barbell: true,
+    equipment: [['barbell']],
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Traps'], secondary: ['Quads', 'Upper Back', 'Side Delts', 'Lower Back', 'Calves'] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'hip-thrust', name: 'Hip Thrust', classification: 'accessory', barbell: true,
+    equipment: [['barbell', 'flat-bench']],
     movementProfile: { patterns: ['hinge'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Glutes'], secondary: ['Hamstrings'] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'kb-swing', name: 'Kettlebell Swing', classification: 'accessory',
+    equipment: [['kettlebells'], ['dumbbells']],
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings'], secondary: ['Lower Back', 'Core'] },
     progression: DOUBLE_8_12,
@@ -191,6 +209,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // --- Vertical push pattern ---
   {
     id: 'overhead-press', name: 'Overhead Press', classification: 'compound', barbell: true,
+    equipment: [['barbell', 'rack']],
     aliases: ['OHP'], // the usual abbreviation (#2137)
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Side Delts'] },
@@ -198,6 +217,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   },
   {
     id: 'push-press', name: 'Push Press', classification: 'compound', barbell: true,
+    equipment: [['barbell', 'rack']],
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Side Delts', 'Quads'] },
     progression: LINEAR_5,
@@ -210,6 +230,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // its implement, as lifters write it.
   {
     id: 'thruster', name: 'Thruster', classification: 'accessory', barbell: true,
+    equipment: [['barbell']],
     movementProfile: { patterns: ['squat', 'push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Front Delts'], secondary: ['Glutes', 'Triceps', 'Side Delts', 'Upper Back', 'Core'] },
     progression: DOUBLE_8_12,
@@ -220,6 +241,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // The chest emphasis lives in `muscles`, where it belongs.
   {
     id: 'dip', name: 'Dip', classification: 'compound',
+    equipment: [['dip-bars']],
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     isBodyweightComponent: true,
     muscles: { primary: ['Chest', 'Triceps'], secondary: ['Front Delts'] },
@@ -229,6 +251,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // --- Horizontal push pattern ---
   {
     id: 'bench-press', name: 'Bench Press', classification: 'compound', barbell: true,
+    equipment: [['barbell', 'rack', 'flat-bench']],
     aliases: ['Flat Bench Press'],
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Triceps', 'Front Delts'] },
@@ -236,6 +259,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   },
   {
     id: 'incline-bench-press', name: 'Incline Bench Press', classification: 'compound', barbell: true,
+    equipment: [['barbell', 'rack', 'adjustable-bench']],
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Front Delts', 'Triceps'] },
     progression: LINEAR_5,
@@ -243,6 +267,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   },
   {
     id: 'incline-db-press', name: 'Incline Dumbbell Press', classification: 'accessory',
+    equipment: [['dumbbells', 'adjustable-bench']],
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Front Delts', 'Triceps'] },
     progression: DOUBLE_8_12,
@@ -252,6 +277,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // profile, muscles and role follow Incline Dumbbell Press, the same press on a flat bench.
   {
     id: 'dumbbell-bench-press', name: 'Dumbbell Bench Press', classification: 'accessory',
+    equipment: [['dumbbells', 'flat-bench']],
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Triceps', 'Front Delts'] },
     progression: DOUBLE_8_12,
@@ -260,6 +286,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // --- Vertical pull pattern ---
   {
     id: 'chin-up', name: 'Chin-up', classification: 'compound',
+    equipment: [['pull-up-bar']],
     movementProfile: { patterns: ['pull', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     isBodyweightComponent: true,
     muscles: { primary: ['Lats'], secondary: ['Biceps', 'Upper Back'] },
@@ -267,6 +294,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   },
   {
     id: 'pull-up', name: 'Pull-up', classification: 'compound',
+    equipment: [['pull-up-bar']],
     movementProfile: { patterns: ['pull', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     isBodyweightComponent: true,
     muscles: { primary: ['Lats'], secondary: ['Biceps', 'Upper Back'] },
@@ -275,6 +303,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   },
   {
     id: 'lat-pulldown', name: 'Lat Pulldown', classification: 'accessory',
+    equipment: [['cable-single'], ['lat-pulldown-machine']],
     movementProfile: { patterns: ['pull', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Lats'], secondary: ['Biceps'] },
     progression: DOUBLE_8_12,
@@ -282,6 +311,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // The bar travels up along the torso — a vertical pull by the torso rule above.
   {
     id: 'upright-row', name: 'Upright Row', classification: 'accessory', barbell: true,
+    equipment: [['barbell'], ['dumbbells'], ['cable-single']],
     movementProfile: { patterns: ['pull', 'vertical'], jointActions: ['abduction'], complexity: 'compound' },
     muscles: { primary: ['Side Delts', 'Traps'], secondary: ['Biceps'] },
     progression: DOUBLE_8_12,
@@ -290,24 +320,28 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // --- Horizontal pull pattern ---
   {
     id: 'barbell-row', name: 'Barbell Row', classification: 'compound', barbell: true,
+    equipment: [['barbell']],
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Upper Back', 'Lats'], secondary: ['Biceps', 'Rear Delts', 'Lower Back'] },
     progression: LINEAR_5,
   },
   {
     id: 'db-row', name: 'Dumbbell Row', classification: 'accessory',
+    equipment: [['dumbbells']],
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Lats', 'Upper Back'], secondary: ['Biceps', 'Rear Delts'] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'cable-row', name: 'Cable Row', classification: 'accessory',
+    equipment: [['cable-single']],
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Upper Back', 'Lats'], secondary: ['Biceps', 'Rear Delts'] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'face-pull', name: 'Face Pull', classification: 'accessory',
+    equipment: [['cable-single'], ['bands']],
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['external-rotation'], complexity: 'simple' },
     muscles: { primary: ['Rear Delts'], secondary: ['Upper Back'] },
     progression: DOUBLE_8_12,
@@ -318,6 +352,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // mover driven through a range of motion — the empty `jointActions` is deliberate, not an omission.
   {
     id: 'farmers-carry', name: "Farmer's Carry", classification: 'compound',
+    equipment: [['dumbbells'], ['kettlebells']],
     movementProfile: { patterns: ['carry'], jointActions: [], complexity: 'compound' },
     muscles: { primary: ['Forearms', 'Traps'], secondary: ['Core'] },
     progression: MANUAL,
@@ -338,6 +373,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // listed, since the exercise that works them hardest, the slam, is one style among several.
   {
     id: 'battle-ropes', name: 'Battle Ropes', classification: 'accessory',
+    equipment: [['battle-ropes']],
     movementProfile: { patterns: [], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Core', 'Traps', 'Forearms'] },
     progression: MANUAL,
@@ -346,6 +382,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // --- Common accessories ---
   {
     id: 'cable-curl', name: 'Cable Curl', classification: 'accessory',
+    equipment: [['cable-single']],
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Biceps'], secondary: ['Forearms'] },
     progression: DOUBLE_8_12,
@@ -362,6 +399,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // starts from the lifter's own logged sets. The progression is the accessory heuristic above.
   {
     id: 'wide-grip-cable-curl', name: 'Wide-Grip Cable Curl', classification: 'accessory',
+    equipment: [['cable-single']],
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Biceps'], secondary: ['Forearms'] },
     progression: DOUBLE_8_12,
@@ -370,6 +408,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // A lateral raise abducts the arm; it presses nothing and pulls nothing, so it carries no tag.
   {
     id: 'lateral-raise', name: 'Lateral Raise', classification: 'accessory',
+    equipment: [['dumbbells'], ['cable-single'], ['bands']],
     movementProfile: { patterns: [], jointActions: ['abduction'], complexity: 'simple' },
     muscles: { primary: ['Side Delts'], secondary: [] },
     progression: DOUBLE_8_12,
@@ -378,12 +417,14 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // A curl, like Cable Curl above: a lone `pull` (knee flexion toward the body), no direction.
   {
     id: 'leg-curl', name: 'Leg Curl', classification: 'accessory',
+    equipment: [['leg-curl-machine']],
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Hamstrings'], secondary: [] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'calf-raise', name: 'Calf Raise', classification: 'accessory',
+    equipment: [[]],
     movementProfile: { patterns: [], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Calves'], secondary: [] },
     progression: DOUBLE_8_12,
@@ -393,18 +434,21 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // --- Focus work accessories (issue #1054) ---
   {
     id: 'arnold-press', name: 'Arnold Press', classification: 'accessory',
+    equipment: [['dumbbells']],
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension', 'external-rotation', 'internal-rotation'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Side Delts', 'Triceps'] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'hammer-curl', name: 'Hammer Curl', classification: 'accessory',
+    equipment: [['dumbbells'], ['cable-single']],
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Biceps'], secondary: ['Forearms'] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'incline-db-curl', name: 'Incline Dumbbell Curl', classification: 'accessory',
+    equipment: [['dumbbells', 'adjustable-bench']],
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Biceps'], secondary: [] },
     progression: DOUBLE_8_12,
@@ -417,6 +461,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // dumbbell curls). The alias is the LG_Modified sheet's name.
   {
     id: 'spider-curl', name: 'Spider Curl', classification: 'accessory',
+    equipment: [['dumbbells', 'adjustable-bench'], ['barbell', 'adjustable-bench']],
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Biceps'], secondary: ['Forearms'] },
     progression: DOUBLE_8_12,
@@ -426,24 +471,28 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // body), no direction row.
   {
     id: 'rope-pushdown', name: 'Rope Pushdown', classification: 'accessory',
+    equipment: [['cable-single']],
     movementProfile: { patterns: ['push'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Triceps'], secondary: [] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'overhead-extension', name: 'Overhead Extension', classification: 'accessory',
+    equipment: [['dumbbells'], ['cable-single']],
     movementProfile: { patterns: ['push'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Triceps'], secondary: [] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'skull-crusher', name: 'Skull Crusher', classification: 'accessory',
+    equipment: [['barbell', 'flat-bench'], ['dumbbells', 'flat-bench']],
     movementProfile: { patterns: ['push'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Triceps'], secondary: [] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'chest-supported-row', name: 'Chest-Supported Row', classification: 'accessory',
+    equipment: [['dumbbells', 'adjustable-bench']],
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Upper Back', 'Lats'], secondary: ['Biceps', 'Rear Delts'] },
     progression: DOUBLE_8_12,
@@ -451,6 +500,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // Single-joint shoulder extension: a lone `pull`, like a curl, with no direction row.
   {
     id: 'straight-arm-pulldown', name: 'Straight-Arm Pulldown', classification: 'accessory',
+    equipment: [['cable-single'], ['bands']],
     movementProfile: { patterns: ['pull'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Lats'], secondary: [] },
     progression: DOUBLE_8_12,
@@ -458,30 +508,35 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // A fly adducts the arm across the body; like a raise, it carries no tag.
   {
     id: 'cable-fly', name: 'Cable Fly', classification: 'accessory',
+    equipment: [['cable-single']], // one arm at a time on a single stack
     movementProfile: { patterns: [], jointActions: ['adduction'], complexity: 'simple' },
     muscles: { primary: ['Chest'], secondary: ['Front Delts'] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'seated-calf-raise', name: 'Seated Calf Raise', classification: 'accessory',
+    equipment: [['calf-raise-machine']],
     movementProfile: { patterns: [], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Calves'], secondary: [] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'cable-pull-through', name: 'Cable Pull-Through', classification: 'accessory',
+    equipment: [['cable-single']],
     movementProfile: { patterns: ['hinge'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Glutes'], secondary: ['Hamstrings'] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'cable-crunch', name: 'Cable Crunch', classification: 'accessory',
+    equipment: [['cable-single']],
     movementProfile: { patterns: [], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Core'], secondary: [] },
     progression: DOUBLE_8_12,
   },
   {
     id: 'hanging-leg-raise', name: 'Hanging Leg Raise', classification: 'accessory',
+    equipment: [['pull-up-bar']],
     movementProfile: { patterns: [], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Core'], secondary: [] },
     progression: DOUBLE_8_12,
