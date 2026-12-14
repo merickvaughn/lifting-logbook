@@ -54,7 +54,8 @@ export function liftDemoLink(liftName: string, lifterUrl?: string | null): LiftD
       href: lifterUrl,
       kind: 'lifter',
       label: `How to (${host})`,
-      accessibleName: `How to: ${liftName}, your video link on ${host}, ${NEW_TAB}`,
+      // Starts with the visible label, so a voice user can say what they see (WCAG 2.5.3).
+      accessibleName: `How to (${host}): ${liftName}, your video link, ${NEW_TAB}`,
     };
   }
   const demo = builtInLiftFor(liftName)?.demo;

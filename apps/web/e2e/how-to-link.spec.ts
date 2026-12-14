@@ -1,0 +1,99 @@
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+
+// The "How to" video link beside a lift (#2284, #2292): a plain link that opens in a new tab,
+// loads nothing from YouTube until it is tapped, and leaves the workout as it was.
+
+// Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
+// localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts (#746).
+const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
+
+const VIDEO_HOSTS = /(^|\.)(youtube\.com|youtu\.be|ytimg\.com|google\.com|googlevideo\.com|gstatic\.com)$/;
+
+test.beforeEach(async ({ request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+});
+
+/** Every request the context makes to a YouTube or Google host, from now on. */
+function videoRequests(context: BrowserContext): string[] {
+  const seen: string[] = [];
+  context.on('request', (req) => {
+    if (VIDEO_HOSTS.test(new URL(req.url()).hostname)) seen.push(req.url());
+  });
+  return seen;
+}
+
+/** Answers YouTube in the new tab without the network, so the test never reaches the real site. */
+async function stubYouTube(context: BrowserContext) {
+  await context.route(/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>video</title>' }),
+  );
+}
+
+const draft = (page: Page) =>
+  page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort(([a], [b]) => a.localeCompare(b))));
+
+test('the cycle logger links each lift’s video without loading it, and keeps the sets typed', async ({
+  page,
+  context,
+}) => {
+  const requests = videoRequests(context);
+  await stubYouTube(context);
+  await page.goto('/macrocycle/1/workout/1');
+
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  await sets.getByLabel('Weight in lbs').first().fill('245');
+
+  const link = page.getByRole('link', { name: /^How to: squat, .* opens in a new tab$/i });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+  // At least 24 by 24 CSS px (WCAG 2.2 SC 2.5.8).
+  const box = await link.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(24);
+  expect(box?.height).toBeGreaterThanOrEqual(24);
+
+  // Nothing from YouTube or Google before a tap.
+  expect(requests).toEqual([]);
+
+  const [video] = await Promise.all([context.waitForEvent('page'), link.click()]);
+  await video.waitForLoadState();
+  expect(new URL(video.url()).hostname).toMatch(/youtube\.com|youtu\.be/);
+
+  // The logger is still open with the weight typed.
+  await expect(sets.getByLabel('Weight in lbs').first()).toHaveValue('245');
+});
+
+test('offline, the link still shows and following it leaves the saved draft as it was', async ({ page, context }) => {
+  await stubYouTube(context);
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('region', { name: 'Working sets' }).getByLabel('Weight in lbs').first().fill('245');
+
+  await context.setOffline(true);
+  const link = page.getByRole('link', { name: /^How to: squat, /i });
+  await expect(link).toBeVisible();
+
+  const before = await draft(page);
+  const [video] = await Promise.all([context.waitForEvent('page'), link.click()]);
+  await video.close();
+  expect(await draft(page)).toBe(before);
+  await context.setOffline(false);
+});
+
+test('+ Workout links the video for the lift the field names', async ({ page, context }) => {
+  const requests = videoRequests(context);
+  await stubYouTube(context);
+  await page.goto('/non-cycle/new');
+
+  await page.getByRole('combobox', { name: 'Lift' }).fill('Bench Press');
+  // Leaving the field settles the name, as a lifter moving on to the weight does.
+  await page.getByRole('combobox', { name: 'Lift' }).press('Tab');
+  const link = page.getByRole('link', { name: /^How to: Bench Press, .* opens in a new tab$/ });
+  await expect(link).toBeVisible();
+  expect(requests).toEqual([]);
+
+  const [video] = await Promise.all([context.waitForEvent('page'), link.click()]);
+  await video.waitForLoadState();
+  expect(new URL(video.url()).hostname).toMatch(/youtube\.com|youtu\.be/);
+  await expect(page.getByRole('combobox', { name: 'Lift' })).toHaveValue('Bench Press');
+});

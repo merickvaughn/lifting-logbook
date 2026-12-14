@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftingProgramSpecResponse, LiftModificationResponse, LiftRecordResponse } from '@lifting-logbook/types';
+import { liftDemoLink } from '@lifting-logbook/view-models';
 import WorkoutLogger from './WorkoutLogger';
 import type { LiftData, WorkoutLoggerProps } from './types';
 import {
@@ -88,6 +89,15 @@ describe.each([
     expect(await screen.findByRole('group', { name: `${name} modifications` })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: `Go to ${name}` })).toBeInTheDocument();
     expect(screen.queryByText(stored)).not.toBeInTheDocument();
+  });
+
+  it('links a how-to video for it by its name, in a new tab (#2292)', () => {
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(stored)] })} customLifts={CUSTOM_LIFTS} />);
+
+    const link = screen.getByRole('link', { name: new RegExp(`^How to: ${name}, .* opens in a new tab$`) });
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAccessibleName(liftDemoLink(name).accessibleName);
   });
 
   it('names it as the next lift and in the overview', async () => {
