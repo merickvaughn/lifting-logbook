@@ -212,7 +212,8 @@ export default function WorkoutTimerDock({
               kind={phase.kind}
               overrun={overrun}
             >
-              <span className={styles.bigPhase}>{label}</span>
+              {/* The sheet's heading, so a screen reader moving by headings lands on the phase (#2207). */}
+              <h2 className={styles.bigPhase}>{label}</h2>
               <span role="timer" className={styles.bigTime}>
                 {time}
               </span>

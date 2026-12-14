@@ -277,6 +277,20 @@ describe('WorkoutTimerDock', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
+    // #2207: a screen reader moving by headings lands on the phase the sheet shows.
+    it('is headed by the phase it shows', async () => {
+      const user = userEvent.setup();
+      await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'Workout timer' });
+      expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent(/^Prepare$/i);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Skip' }));
+      expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent(/^Working set$/i);
+    });
+
     it('closes on Escape', async () => {
       const user = userEvent.setup();
       await renderHarness();
