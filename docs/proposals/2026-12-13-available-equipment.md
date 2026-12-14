@@ -35,8 +35,8 @@ changes for anyone until they opt in.
 Once a list is saved:
 
 - **Programs** keep their lifts. A lift the lifter can't do is marked with what it needs ("needs a
-  leg curl machine"), and the app suggests doable swaps that train the same primary muscles in the
-  same movement pattern. One tap accepts a swap, which is saved to the lift's `substitutions` list.
+  leg curl machine"), and the app suggests doable swaps that share a primary muscle, those in the
+  same movement pattern first. One tap accepts a swap, which is saved to the lift's `substitutions` list.
   Nothing is swapped without the lifter's say.
 - **Focus blocks** start their pool from doable lifts only.
 - **The + Workout Lift list** shows doable lifts first and labels the rest with what they need.
@@ -83,10 +83,10 @@ set's weight includes the bar.
 
 With the setup above, these catalog lifts would be marked not doable: Goblet Squat, Dumbbell Lunge,
 Kettlebell Swing, Incline Dumbbell Press, Dumbbell Bench Press, Dumbbell Row, Arnold Press,
-Incline Dumbbell Curl, Chest-Supported Row, Battle Ropes, Leg Curl and Seated Calf Raise. The
-barbell, rack, bench, bar and cable lifts all stay doable, including Lat Pulldown, Cable Row and
-the single-arm cable lifts. In a built-in program, Leg Curl would offer a swap such as Romanian
-Deadlift or Cable Pull-Through, both hamstring-and-glute hinges the owner can do. Dumbbell Row
+Incline Dumbbell Curl, Chest-Supported Row, Farmer's Carry, Battle Ropes, Leg Curl and Seated
+Calf Raise. The barbell, rack, bench, bar and cable lifts all stay doable, including Lat Pulldown,
+Cable Row and the single-arm cable lifts. In a built-in program, Leg Curl would offer a swap such
+as Romanian Deadlift or Good Morning, hamstring lifts the owner can do. Dumbbell Row
 would offer Barbell Row or Cable Row. The exact list comes from the setups part 1 assigns, so
 part 1's tests fix this example.
 
@@ -109,7 +109,7 @@ Sub-issues of #2285: [#2286](https://github.com/merickvaughn/lifting-logbook/iss
 [#2290](https://github.com/merickvaughn/lifting-logbook/issues/2290), in this order.
 
 1. **Core:** the checklist vocabulary, setups on every catalog lift, the doable rule, and the
-   swap suggester (same primary muscles and pattern, doable), with tests. Nothing visible changes.
+   swap suggester (doable, sharing a primary muscle, same pattern first), with tests. Nothing visible changes.
 2. **Storage and Settings:** per-user equipment stored behind a port, `GET`/`PUT` endpoints,
    export and import, a Settings → Equipment page, and the optional onboarding step.
 3. **Programs:** the not-doable mark and suggested swaps on the program and workout views, with
@@ -123,7 +123,7 @@ Sub-issues of #2285: [#2286](https://github.com/merickvaughn/lifting-logbook/iss
 - [ ] Every catalog lift has at least one setup; a core test fails if any `LIFT_CATALOG` entry has none, or if a setup names an item outside the checklist.
 - [ ] The doable rule treats an unsaved list as owning everything, an adjustable bench as a flat bench, and a dual cable as a single cable stack; core tests cover each.
 - [ ] With the owner's worked-example equipment, the doable rule marks exactly the lifts listed under "Worked example" as not doable; a core test pins the list.
-- [ ] The swap suggester returns only doable lifts sharing a primary muscle and a movement pattern with the original; a core test checks Leg Curl and Dumbbell Row for the worked example.
+- [ ] The swap suggester returns only doable lifts sharing a primary muscle with the original, those sharing a movement pattern first; a core test checks Leg Curl and Dumbbell Row for the worked example.
 - [ ] A lifter can save, change and clear their equipment in Settings → Equipment, and it survives Download My Data and re-import; an API e2e test and a web component test cover it.
 - [ ] A program lift the lifter can't do shows what it needs and its suggested swaps, and accepting one saves it to that lift's `substitutions`; a web component test covers it, and Playwright runs because display strings change.
 - [ ] A new focus block's pool and the + Workout Lift list respect equipment; tests in core and web check the worked example.
