@@ -38,6 +38,21 @@ textarea {
   color: inherit;
 }
 
+/* A field with no edge of its own gets one you can see (SC 1.4.11, #2231). :where() keeps this
+   at zero specificity, so a module rule's border still wins. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='hidden']), select, textarea) {
+  border: 1px solid var(--color-border-field);
+}
+
+/* One focus ring for every field, the same mark as .focus-ring (SC 2.4.7, #2231). A field
+   rule must not set `outline: none` on focus, or this ring is lost. */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-accent-mark);
+  outline-offset: 2px;
+}
+
 button {
   background: none;
   border: none;
@@ -116,6 +131,8 @@ a {
   --color-surface-alt: #ecf0f1;
   --color-border: #ecf0f1;
   --color-border-strong: #ddd;
+  /* The edge of an input, select or textarea: 3:1 on every surface (SC 1.4.11, #2231). */
+  --color-border-field: #7b8a8b;
   --color-text-muted: #5f6b6d;
   --color-text-heading: #2c3e50;
   --color-header-from: #2c3e50;
@@ -200,6 +217,7 @@ a {
   --color-surface-alt: #eeeeee;
   --color-border: #dddddd;
   --color-border-strong: #cccccc;
+  --color-border-field: #858585;
   --color-text-muted: #5f6673;
   --color-text-heading: #1a1a1a;
   --color-header-from: #1a1a1a;
@@ -280,6 +298,7 @@ a {
   --color-surface-alt: #252c35;
   --color-border: #2c343f;
   --color-border-strong: #3d4754;
+  --color-border-field: #6b7a8c;
   --color-text-muted: #9aa5b1;
   --color-text-heading: #f1f3f5;
   --color-header-from: #243342;
@@ -350,6 +369,7 @@ a {
   --color-surface-alt: #262626;
   --color-border: #303030;
   --color-border-strong: #444444;
+  --color-border-field: #757575;
   --color-text-muted: #a1a1aa;
   --color-text-heading: #fafafa;
   --color-header-from: #242424;

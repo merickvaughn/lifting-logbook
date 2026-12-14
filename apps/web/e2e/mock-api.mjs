@@ -1919,9 +1919,41 @@ const server = createServer(async (req, res) => {
     if (rejectIfInvalidBody(res, body)) return;
     const stack = supplementStack();
     const dayTypeIds = stack.dayTypes.map((d) => d.id);
+    // An update (#2216) sets only the fields it names, logged as the API logs a PATCH: changed
+    // details as one edit, doses as a move, status as a start or move to pending. As the API does,
+    // an import with nothing in it, two updates for one item, or an unknown id refuses all.
+    const updates = body.updates ?? [];
+    if (body.rows.length === 0 && updates.length === 0) {
+      json(res, { statusCode: 400, message: 'An import needs at least one row or update' }, 400);
+      return;
+    }
+    if (new Set(updates.map((u) => u.itemId)).size !== updates.length) {
+      json(res, { statusCode: 400, message: 'An import updates each item at most once' }, 400);
+      return;
+    }
+    if (updates.some((u) => !stack.items.some((i) => i.id === u.itemId))) {
+      json(res, { statusCode: 404, message: 'No such item' }, 404);
+      return;
+    }
+    const today = url.searchParams.get('today');
+    // Key order doesn't matter, as in the API's `isSameData`.
+    const canonical = (v) =>
+      JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0))) : x));
+    const same = (a, b) => canonical(a) === canonical(b);
+    for (const { itemId, doses, status, ...fields } of updates) {
+      const item = stack.items.find((i) => i.id === itemId);
+      const changes = Object.fromEntries(Object.entries(fields).filter(([k, v]) => !same(v, item[k])));
+      if (Object.keys(changes).length > 0) supplementLog('edited', { itemId, changes }, today);
+      if (doses !== undefined && !same(doses, item.doses)) supplementLog('moved', { itemId, doses }, today);
+      if (status !== undefined && status !== item.status) supplementLog(status === 'active' ? 'started' : 'moved_to_pending', { itemId }, today);
+      Object.assign(item, fields, doses === undefined ? {} : { doses }, status === undefined ? {} : { status });
+    }
     for (const row of body.rows) {
+      // The file's own columns (#2216), as the API keeps them; `purpose` comes with the row's text fields.
+      const fromFile = Object.fromEntries(['manufacturer', 'keyCompound', 'category', 'typicalRange', 'ingredients'].filter((k) => row[k] !== undefined).map((k) => [k, row[k]]));
       const created = supplementItem(`supp-new-${(state.supplementNextId = (state.supplementNextId ?? 0) + 1)}`, row.name, {
-        timing: row.timing, shortNote: row.shortNote, longNote: row.longNote, links: row.links, status: row.status,
+        ...fromFile,
+        timing: row.timing, purpose: row.purpose ?? '', shortNote: row.shortNote, longNote: row.longNote, links: row.links, status: row.status,
         ...(row.catalogKey === undefined ? {} : { catalogKey: row.catalogKey }),
         // A workout-slot dose takes every day type, as the API does.
         doses: row.doses.map((d) => (['pre', 'intra', 'post'].includes(d.slot) && d.dayTypes.length === 0 ? { ...d, dayTypes: dayTypeIds } : d)),

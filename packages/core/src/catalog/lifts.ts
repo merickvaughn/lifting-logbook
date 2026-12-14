@@ -541,4 +541,231 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Core'], secondary: [] },
     progression: DOUBLE_8_12,
   },
+
+  // --- Strength qualities (issue #2298) ---
+  // Lifts the owner chose on 2026-12-13 to train power, isometric and eccentric strength,
+  // strength endurance, grip, unilateral strength and rotation. They sit at the end of the
+  // catalog, not with their patterns, because a new focus block's default pool takes the first
+  // matching accessories in catalog order (`defaultFocusPool`), so placing them earlier would
+  // change existing areas' default pools. The rotational lifts come first: Core's default pool had
+  // two lifts, so the first Core-primary accessory here becomes its third, and a rep-based cable
+  // lift fits that pool's sets-and-reps prescription. Paused, tempo, eccentric-only, hang, pin and
+  // deficit variants are lift modifications of the existing lifts, not lifts of their own.
+  //
+  // The movement tags have no rotation or jump pattern. A rotational lift turns at the hips and
+  // trunk, so it carries hip internal and external rotation and no pattern; a jump carries the
+  // squat or hinge pattern its takeoff uses. Lifts measured in time or distance are on `manual`,
+  // like the carry. Where no primary source measures a lift's muscles, its comment names the
+  // catalog lift its muscles follow. The research, with every source, is in the engineering
+  // journal at sessions/lifting-logbook/reports/2026-12-13-strength-type-lifts.md.
+
+  // Rotation: the cable is pulled diagonally across the body, high to low or low to high, turning
+  // through the hips and trunk. No primary source on its muscles was found; the trunk turns the
+  // load, so Core leads, and the shoulders and hips that start the turn follow.
+  {
+    id: 'cable-woodchop', name: 'Cable Woodchop', classification: 'accessory',
+    movementProfile: { patterns: [], jointActions: ['internal-rotation', 'external-rotation'], complexity: 'compound' },
+    muscles: { primary: ['Core'], secondary: ['Front Delts', 'Glutes'] },
+    progression: DOUBLE_8_12,
+    aliases: ['Woodchop', 'Cable Chop'],
+  },
+  // Anti-rotation: standing side-on to the cable, the hands press out from the chest and the trunk
+  // resists being turned. The arms press, but the load pulls sideways, so it is no push pattern.
+  // No primary source on its muscles was found (Mullane 2020, https://doi.org/10.1519/SSC.0000000000000596,
+  // is a technique article, not data).
+  {
+    id: 'pallof-press', name: 'Pallof Press', classification: 'accessory',
+    movementProfile: { patterns: [], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Core'], secondary: [] },
+    progression: DOUBLE_8_12,
+  },
+  // One end of a barbell in a corner or landmine, the other end swung side to side at arm's length.
+  // Not `barbell`: the lifter holds one end, so the empty bar isn't the load the planner floors at.
+  // No primary source on its muscles was found; they follow Cable Woodchop.
+  {
+    id: 'landmine-rotation', name: 'Landmine Rotation', classification: 'accessory',
+    movementProfile: { patterns: [], jointActions: ['internal-rotation', 'external-rotation'], complexity: 'compound' },
+    muscles: { primary: ['Core'], secondary: ['Front Delts', 'Glutes'] },
+    progression: DOUBLE_8_12,
+  },
+  // A press up and forward along the landmine's arc. The bar travels closer to parallel with the
+  // torso than perpendicular, so by the torso rule above it is a vertical push. No primary source
+  // on its muscles was found; they follow Overhead Press, with the chest and trunk assisting.
+  {
+    id: 'landmine-press', name: 'Landmine Press', classification: 'accessory',
+    movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Chest', 'Core'] },
+    progression: DOUBLE_8_12,
+  },
+  // A medicine ball thrown sideways into a wall. Szymanski et al. 2007,
+  // https://doi.org/10.1519/R-18415.1, tested twelve weeks of medicine-ball training in baseball
+  // players; it measured no muscles, so they follow Cable Woodchop. On `manual`:
+  // a throw is progressed by ball weight and speed, not a planned load.
+  {
+    id: 'med-ball-rotational-throw', name: 'Medicine Ball Rotational Throw', classification: 'accessory',
+    movementProfile: { patterns: [], jointActions: ['internal-rotation', 'external-rotation'], complexity: 'compound' },
+    muscles: { primary: ['Core'], secondary: ['Glutes', 'Front Delts'] },
+    progression: MANUAL,
+    aliases: ['Med Ball Rotational Throw'],
+  },
+
+  // Power. A loaded countermovement jump: Soriano et al. 2015,
+  // https://doi.org/10.1007/s40279-015-0341-8, meta-analysed the load that gives peak power in
+  // lower-body lifts, the jump squat among them. It is a main
+  // power lift on low reps, so role-`compound`, but on `manual`: a linear progression would add load
+  // every session and move it away from the light loads it is for. Not `barbell`: it is also
+  // done with no bar. No primary source on its muscles was found; they follow Back Squat, with the
+  // calves finishing the takeoff.
+  {
+    id: 'jump-squat', name: 'Jump Squat', classification: 'compound',
+    movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings', 'Calves'] },
+    progression: MANUAL,
+    aliases: ['Squat Jump'],
+  },
+  // A standing jump for distance (Markovic 2007, https://doi.org/10.1136/bjsm.2007.035113, on
+  // plyometric training). Measured in distance, so `manual`. Muscles follow Jump Squat, with the
+  // hips leading a horizontal jump.
+  {
+    id: 'broad-jump', name: 'Broad Jump', classification: 'accessory',
+    movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Glutes', 'Quads'], secondary: ['Hamstrings', 'Calves'] },
+    progression: MANUAL,
+    aliases: ['Standing Long Jump'],
+  },
+  // A weightlifting pulling derivative: from the hang, the hips extend explosively into a shrug and
+  // a jump, with no catch (Suchomel, Comfort & Stone 2015, https://doi.org/10.1007/s40279-015-0314-y).
+  // A main power lift on low reps, so role-`compound`, but on `manual` like Jump Squat: it is
+  // loaded as a fraction of the clean, not raised every session. Its muscles follow High-pull
+  // Snatch, the catalog's other pull without a catch.
+  {
+    id: 'jump-shrug', name: 'Jump Shrug', classification: 'compound', barbell: true,
+    movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Glutes', 'Hamstrings', 'Traps'], secondary: ['Quads', 'Upper Back', 'Calves'] },
+    progression: MANUAL,
+  },
+  // A push-up driven hard enough that the hands leave the floor. Bodyweight, progressed by height
+  // and variation rather than load, so `manual`. No primary source on its muscles was found; they
+  // follow Push-up below.
+  {
+    id: 'plyometric-push-up', name: 'Plyometric Push-up', classification: 'accessory',
+    movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Chest', 'Triceps'], secondary: ['Front Delts', 'Core'] },
+    progression: MANUAL,
+    aliases: ['Clap Push-up'],
+  },
+
+  // Isometric and eccentric. A maximal pull on a bar pinned at mid-thigh in the rack, held for a few
+  // seconds; a training method and a standard test (Comfort et al. 2019,
+  // https://doi.org/10.1519/SSC.0000000000000433; Oranchuk et al. 2019,
+  // https://doi.org/10.1111/sms.13375). No joint moves, so `jointActions` is empty, as on the carry.
+  // Timed, so `manual`. Not `barbell`: the bar is fixed, so there is no load to floor. Its muscles
+  // follow Power Clean's pull from that position.
+  {
+    id: 'isometric-mid-thigh-pull', name: 'Isometric Mid-Thigh Pull', classification: 'accessory',
+    movementProfile: { patterns: ['hinge'], jointActions: [], complexity: 'compound' },
+    muscles: { primary: ['Glutes', 'Quads', 'Hamstrings'], secondary: ['Traps', 'Lower Back', 'Forearms'] },
+    progression: MANUAL,
+    aliases: ['IMTP'], // the standard abbreviation in the testing literature
+  },
+  // Kneeling with the ankles held, the body lowers forward as slowly as the hamstrings allow: an
+  // eccentric knee flexion, which an amateur-soccer trial found cut hamstring injuries (van der
+  // Horst et al. 2015, https://doi.org/10.1177/0363546515574057). A curl, so a lone `pull` like Leg
+  // Curl. Progressed by range and reps rather than load, so `manual`. Muscles follow Leg Curl.
+  {
+    id: 'nordic-hamstring-curl', name: 'Nordic Hamstring Curl', classification: 'accessory',
+    movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
+    muscles: { primary: ['Hamstrings'], secondary: [] },
+    progression: MANUAL,
+    aliases: ['Nordic Curl'],
+  },
+  // A side plank with the top leg on a bench, the adductors holding the body up: the core exercise
+  // of a groin-injury prevention programme (Harøy et al. 2019,
+  // https://doi.org/10.1136/bjsports-2017-098937). Timed or counted by side, so `manual`.
+  {
+    id: 'copenhagen-adduction', name: 'Copenhagen Adduction', classification: 'accessory',
+    movementProfile: { patterns: [], jointActions: ['adduction'], complexity: 'simple' },
+    muscles: { primary: ['Adductors'], secondary: ['Core'] },
+    progression: MANUAL,
+    aliases: ['Copenhagen Plank'],
+  },
+  // A timed trunk hold. Like the carry, a whole-body stabilization task with no joint moved, so
+  // movement-`compound` with empty `jointActions`, and `manual`. No primary source was checked.
+  {
+    id: 'plank', name: 'Plank', classification: 'accessory',
+    movementProfile: { patterns: [], jointActions: [], complexity: 'compound' },
+    muscles: { primary: ['Core'], secondary: [] },
+    progression: MANUAL,
+  },
+
+  // Strength endurance. A bodyweight horizontal push, usually for high reps (ACSM 2009,
+  // https://doi.org/10.1249/MSS.0b013e3181915670, on high-repetition training for local muscular
+  // endurance). Not `isBodyweightComponent`: the hands carry only part of body weight, so adding the
+  // whole of it to each set would overstate the load. No primary source on its muscles was checked;
+  // they follow Bench Press and Dip, with the trunk bracing.
+  {
+    id: 'push-up', name: 'Push-up', classification: 'accessory',
+    movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Chest', 'Triceps'], secondary: ['Front Delts', 'Core'] },
+    progression: DOUBLE_8_12,
+    aliases: ['Push-ups'],
+  },
+  // Hanging under a bar set low in the rack, the chest pulled to the bar: a bodyweight horizontal
+  // pull. Not `isBodyweightComponent`, for the push-up's reason. Muscles follow Cable Row.
+  {
+    id: 'inverted-row', name: 'Inverted Row', classification: 'accessory',
+    movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Upper Back', 'Lats'], secondary: ['Biceps', 'Rear Delts'] },
+    progression: DOUBLE_8_12,
+  },
+
+  // Grip. A timed hang from the chin-up bar. Grip strength predicts all-cause mortality (Leong et
+  // al. 2015, https://doi.org/10.1016/S0140-6736(14)62000-6), though that study tested no grip
+  // training. No joint moves, so `jointActions` is empty; timed, so `manual`.
+  {
+    id: 'dead-hang', name: 'Dead Hang', classification: 'accessory',
+    movementProfile: { patterns: [], jointActions: [], complexity: 'simple' },
+    muscles: { primary: ['Forearms'], secondary: ['Lats'] },
+    progression: MANUAL,
+  },
+  // A barbell on the rack pins at deadlift lockout, held for time, usually above the lifter's
+  // deadlift max. A static hold with no joint moved; timed, so `manual`. No primary source was
+  // found; the muscles follow Farmer's Carry.
+  {
+    id: 'barbell-hold', name: 'Barbell Hold', classification: 'accessory', barbell: true,
+    movementProfile: { patterns: [], jointActions: [], complexity: 'simple' },
+    muscles: { primary: ['Forearms'], secondary: ['Traps'] },
+    progression: MANUAL,
+    aliases: ['Rack Hold'],
+  },
+
+  // Unilateral and stability. The rear foot on a bench, a dumbbell in each hand: a single-leg squat
+  // pattern. Mausehund et al. 2019, https://doi.org/10.1519/JSC.0000000000002617, measured muscle
+  // activity in it, but only its abstract was read, so the muscles follow Reverse Lunge with the
+  // adductors added. Speirs et al. 2016, https://doi.org/10.1519/JSC.0000000000001096, compared
+  // training with it against the back squat for strength, sprints and agility.
+  {
+    id: 'bulgarian-split-squat', name: 'Bulgarian Split Squat', classification: 'accessory',
+    movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings', 'Adductors'] },
+    progression: DOUBLE_8_12,
+    aliases: ['Rear-Foot-Elevated Split Squat'],
+  },
+  // A Romanian deadlift on one leg, with a dumbbell. Its muscles follow Romanian Deadlift, with the
+  // trunk resisting the twist; no primary source was checked.
+  {
+    id: 'single-leg-rdl', name: 'Single-Leg Romanian Deadlift', classification: 'accessory',
+    movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back', 'Core'] },
+    progression: DOUBLE_8_12,
+    aliases: ['Single-Leg RDL'],
+  },
+  // A carry with one dumbbell on one side: the trunk resists bending toward it. Carry pattern and
+  // empty `jointActions` like Farmer's Carry, whose muscles it follows with the trunk leading.
+  {
+    id: 'suitcase-carry', name: 'Suitcase Carry', classification: 'accessory',
+    movementProfile: { patterns: ['carry'], jointActions: [], complexity: 'compound' },
+    muscles: { primary: ['Core', 'Forearms'], secondary: ['Traps'] },
+    progression: MANUAL,
+  },
 ];

@@ -119,11 +119,18 @@ role-`accessory`**. The two axes are independent and must stay that way.
 
 [`packages/core/src/catalog/lifts.ts`](../packages/core/src/catalog/lifts.ts) carries all
 four axes for most built-in lifts, grouped by pattern with conditioning and accessories groups
-after them. The rest leave one axis deliberately empty:
-- `farmers-carry` has no `jointActions`. A loaded carry has no prime mover driven through a range
-  of motion, and the source comment says so explicitly.
-- The raises, `cable-fly`, the core lifts and `battle-ropes` have no `patterns`. A raise or fly
-  neither pushes nor pulls, and a battle rope is moved up and down, not pressed or pulled.
+after them, then a strength-qualities group ([#2298](https://github.com/merickvaughn/lifting-logbook/issues/2298))
+kept last so that no focus area's default pool shifts. The rest leave one axis deliberately empty:
+- `farmers-carry`, `suitcase-carry`, `isometric-mid-thigh-pull` and the holds (`plank`,
+  `dead-hang`, `barbell-hold`) have no `jointActions`. A loaded carry or a hold has no prime
+  mover driven through a range of motion, and the source comments say so explicitly.
+- The raises, `cable-fly`, the core lifts, `battle-ropes`, `copenhagen-adduction`, the holds and
+  the rotational lifts (`cable-woodchop`, `pallof-press`, `landmine-rotation`,
+  `med-ball-rotational-throw`) have no `patterns`. A raise or fly neither pushes nor pulls, a
+  battle rope is moved up and down, and there is no rotation tag: a lift that turns carries hip
+  rotation in `jointActions` and no pattern, and `pallof-press`, which resists turning, carries
+  only its arms' press. There is no jump tag either: a
+  jump carries the squat or hinge pattern of its takeoff.
 
 The curls (`cable-curl`, `leg-curl`) keep a lone `pull` tag, since they flex a joint toward the
 body, but no direction. So neither a raise nor a curl earns a push/pull direction row.
