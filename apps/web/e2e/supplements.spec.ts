@@ -26,7 +26,12 @@ async function enterEditStack(page: Page) {
     }
     await expect(done).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
-  if (clicks > 1) test.info().annotations.push({ type: 'edit-stack-retry', description: `Edit stack took ${clicks} clicks (#2326)` });
+  if (clicks > 1) {
+    const description = `Edit stack took ${clicks} clicks (#2326)`;
+    test.info().annotations.push({ type: 'edit-stack-retry', description });
+    // Annotations show only in the HTML or JSON report; the line reporter prints this.
+    console.warn(`[edit-stack-retry] ${description}`);
+  }
 }
 
 test('supplements page shows the lift day, and its detail panel opens, traps focus and closes on Esc', async ({ page }) => {
