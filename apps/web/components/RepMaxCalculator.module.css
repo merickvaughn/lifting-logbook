@@ -99,7 +99,7 @@
   padding: var(--space-2);
   background: var(--color-bg);
   color: var(--color-text);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
   font: inherit;
   /* Below 16px, iOS Safari zooms the page when an input takes focus. */

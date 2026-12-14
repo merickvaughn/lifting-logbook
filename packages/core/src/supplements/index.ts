@@ -7,3 +7,4 @@ export * from './history';
 export * from './overlap';
 export * from './import';
 export * from './export';
+export * from './fileImport';

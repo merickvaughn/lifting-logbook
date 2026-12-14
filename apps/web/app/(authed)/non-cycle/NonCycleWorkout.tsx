@@ -63,6 +63,7 @@ import NonCycleSetRow from './NonCycleSetRow';
 import NonCycleSuperset from './NonCycleSuperset';
 import { useNonCyclePairings } from './useNonCyclePairings';
 import styles from './NonCycleWorkout.module.css';
+import { finishedHref } from '@/lib/finishedFlag';
 
 /** The records of a workout not started yet: one array, so memos over it hold between renders. */
 const NO_RECORDS: readonly LiftRecordResponse[] = [];
@@ -124,6 +125,8 @@ export default function NonCycleWorkout({
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
   const repsRef = useRef<HTMLInputElement>(null);
+  // The Weight and Reps row, which the Lift field's open list covers whole on a wide screen (#2192).
+  const weightRepsRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   // The lift whose saved weight the Weight field still carries, until the lifter edits either
   // field (#2138): choosing another lift then clears it, so one lift's weight isn't logged on
@@ -595,10 +598,12 @@ export default function NonCycleWorkout({
 
   /**
    * History is fetched fresh on the way in, so no refresh: a refresh made just after Finish's
-   * Server Action returned dropped the navigation, leaving the lifter on this page (#2127).
+   * Server Action returned dropped the navigation, leaving the lifter on this page (#2127). The flag
+   * has History say the workout finished (#2198).
    */
   function leaveWorkout() {
-    router.push('/history');
+    const workoutNum = workoutRef.current?.workoutNum;
+    router.push(workoutNum === undefined ? '/history' : finishedHref('/history', workoutNum));
   }
 
   async function deleteWorkout() {
@@ -655,12 +660,13 @@ export default function NonCycleWorkout({
           options={catalog}
           onChange={changeLift}
           onBlur={() => setReferenceLift(lift)}
+          covers={weightRepsRef}
         />
         <LiveStatus className={styles.reference}>
           {/* Only while the field still names the lift it was looked up for. */}
           {lift.trim() === referenceLift.trim() ? reference : ''}
         </LiveStatus>
-        <div className={styles.row}>
+        <div ref={weightRepsRef} className={styles.row}>
           <label className={styles.field}>
             <span>Weight (lbs)</span>
             <input
