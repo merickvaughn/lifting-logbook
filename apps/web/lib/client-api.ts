@@ -143,6 +143,7 @@ export const {
   createSupplementMix,
   // Adds items to an existing mix (#2314).
   addToSupplementMix,
+  splitSupplementMix,
   // Import from Google Sheets (#1379).
   fetchSupplementSheet,
   importSupplements,

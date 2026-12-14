@@ -1875,13 +1875,32 @@ const server = createServer(async (req, res) => {
 
   // POST /supplements/mixes (#1410) and POST /supplements/mixes/:id/parts (#2314): a new mix takes
   // the first item's place and doses; adding to a mix folds each item in, and merges another mix's
-  // parts in. Parts are not kept for a split, which no spec uses.
+  // parts in. Folded items are kept in `state.supplementFolded`, so POST /supplements/mixes/:id/split
+  // puts them back in the mix's place.
   const partOf = (i) => ({ itemId: i.id, name: i.name, ingredients: i.ingredients });
+  const fold = (items) => {
+    state.supplementFolded ??= {};
+    for (const i of items) if (!i.parts) state.supplementFolded[i.id] = i;
+  };
+  const mixSplitPath = url.pathname.match(/^\/supplements\/mixes\/([^/]+)\/split$/);
+  if (method === 'POST' && mixSplitPath) {
+    const stack = supplementStack();
+    const mix = stack.items.find((i) => i.id === decodeURIComponent(mixSplitPath[1]));
+    if (!mix?.parts) {
+      json(res, { statusCode: 400, message: 'Not a mix' }, 400);
+      return;
+    }
+    const back = mix.parts.map((p) => state.supplementFolded?.[p.itemId]).filter(Boolean);
+    state.supplementItems = stack.items.flatMap((i) => (i === mix ? back : [i]));
+    json(res, supplementStack());
+    return;
+  }
   if (method === 'POST' && url.pathname === '/supplements/mixes') {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
     const stack = supplementStack();
     const parts = body.itemIds.map((id) => stack.items.find((i) => i.id === id)).filter(Boolean);
+    fold(parts);
     const id = `supp-mix-${(state.supplementNextId = (state.supplementNextId ?? 0) + 1)}`;
     const mix = supplementItem(id, body.name, { status: parts[0].status, doses: parts[0].doses, parts: parts.map(partOf) });
     const at = stack.items.indexOf(parts[0]);
@@ -1900,6 +1919,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     const added = stack.items.filter((i) => i !== mix && body.itemIds.includes(i.id));
+    fold(added);
     mix.parts = [...mix.parts, ...added.flatMap((i) => i.parts ?? [partOf(i)])];
     state.supplementItems = stack.items.filter((i) => !added.includes(i));
     json(res, supplementStack());

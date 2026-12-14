@@ -193,6 +193,8 @@ describe('bulk actions', () => {
     await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
     const dialog = screen.getByRole('dialog', { name: 'Combine into a mix' });
     expect(dialog).toHaveTextContent('Nutricost Pre-X, Quest protein (vanilla milkshake) become one row');
+    // It names the item whose doses the mix takes, which is page order, not tick order (#2314 usability).
+    expect(dialog).toHaveTextContent('The mix takes Nutricost Pre-X’s doses and place.');
     await userEvent.type(within(dialog).getByLabelText('Mix name'), 'Shake');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Combine' }));
     expect(createSupplementMix).toHaveBeenCalledWith('Shake', ['pre-x', 'quest'], DATE);

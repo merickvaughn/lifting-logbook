@@ -231,7 +231,7 @@ export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack' | 
               </p>
             )}
             <p className={styles.muted}>
-              {target.name} keeps its name and doses. Split it to get every part back as a separate item.
+              {target.name} keeps its name and doses. Open it and choose Split to get every part back as a separate item.
             </p>
           </>
         ) : (
@@ -247,7 +247,10 @@ export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack' | 
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <p className={styles.muted}>The mix takes the first item’s doses. Split the mix to get them back as separate items.</p>
+            <p className={styles.muted}>
+              The mix takes {items[0]?.name ?? 'the first item'}’s doses and place. Open the mix and choose Split to get them back as
+              separate items.
+            </p>
           </>
         )}
         {error && <p role="alert">{error}</p>}

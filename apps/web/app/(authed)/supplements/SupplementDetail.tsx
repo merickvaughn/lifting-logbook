@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ADVISORY_INGREDIENTS, itemIngredients, supplementSourceUrl } from '@lifting-logbook/core';
 import type { SupplementItem } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
-import { updateSupplementItem } from '@/lib/client-api';
+import { splitSupplementMix, updateSupplementItem } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import {
   ingredientName,
@@ -34,10 +34,12 @@ interface Props {
   onEdit: () => void;
   /** Opens the Add form preset from this item, offering to replace it (#1411). */
   onReplace: () => void;
+  /** A mix was split (#2314): the page closes the panel and announces `message`. */
+  onSplit: (message: string) => void;
 }
 
 /** The detail panel: a native modal `<dialog>`, so the browser traps focus and closes it on Esc. */
-export default function SupplementDetail({ stack, item, dayTypeId, notes, onClose, onEdit, onReplace }: Props) {
+export default function SupplementDetail({ stack, item, dayTypeId, notes, onClose, onEdit, onReplace, onSplit }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -46,6 +48,8 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
   // Confirm went through: the button stays off until the refreshed, verified item replaces this one.
   const [confirmed, setConfirmed] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const [splitting, setSplitting] = useState(false);
+  const [splitFailed, setSplitFailed] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -74,6 +78,22 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
       setSaveFailed(true);
     } finally {
       setSaving(false);
+    }
+  }
+
+  /** Splits a mix back into its parts (#2314); the page closes the panel, since the mix is gone. */
+  async function split() {
+    const count = item.parts?.length ?? 0;
+    setSplitting(true);
+    setSplitFailed(false);
+    try {
+      await splitSupplementMix(item.id, localToday());
+      router.refresh();
+      onSplit(`Split ${item.name} into ${count} items.`);
+    } catch (err) {
+      logClientError('supplements.splitMix', err, { itemId: item.id });
+      setSplitFailed(true);
+      setSplitting(false);
     }
   }
 
@@ -201,6 +221,23 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
           )}
         </dl>
       </section>
+
+      {/* What's in a mix, and the way back out of it (#2314). */}
+      {item.parts !== undefined && item.parts.length > 0 && (
+        <section>
+          <h3 className={styles.sectionHeading}>In this mix</h3>
+          <ul className={styles.mixParts}>
+            {item.parts.map((p) => (
+              <li key={p.itemId}>{p.name}</li>
+            ))}
+          </ul>
+          <p className={styles.muted}>Splitting puts each one back as its own item, with its own doses.</p>
+          <button type="button" disabled={splitting} onClick={() => void split()}>
+            Split into {item.parts.length} items
+          </button>
+          {splitFailed && <p role="alert">Couldn’t split {item.name}. Nothing was changed; try again.</p>}
+        </section>
+      )}
 
       <section>
         <h3 className={styles.sectionHeading}>Where to buy</h3>
