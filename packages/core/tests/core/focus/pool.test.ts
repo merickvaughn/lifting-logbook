@@ -36,7 +36,9 @@ describe('defaultFocusPool', () => {
   // #2298 added its lifts at the end of the catalog so that no area's existing pool shifts. Core
   // had two lifts, so it gains the first new rep-based Core lift as its third.
   it.each(FOCUS_AREAS.filter((area) => area !== 'Core'))('keeps %s\'s pool as it was before #2298', (area) => {
-    const before = LIFT_CATALOG.slice(0, LIFT_CATALOG.findIndex((lift) => lift.id === 'cable-woodchop'));
+    const firstNew = LIFT_CATALOG.findIndex((lift) => lift.id === 'cable-woodchop');
+    expect(firstNew).toBeGreaterThan(0);
+    const before = LIFT_CATALOG.slice(0, firstNew);
     const groups: readonly string[] = FOCUS_AREA_MUSCLES[area];
     const expected = before
       .filter((lift) => lift.classification === 'accessory' && lift.muscles.primary.some((m) => groups.includes(m)))

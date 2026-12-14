@@ -61,9 +61,10 @@ describe("LIFT_CATALOG", () => {
     expect(byId.get("battle-ropes")).toEqual({ type: "manual" });
   });
 
-  // #2298: lifts measured in time or distance, or progressed by something other than load.
+  // #2298: lifts measured in time or distance, or progressed by something other than load, and the
+  // loaded jumps, whose load stays light rather than rising each session.
   it.each([
-    "med-ball-rotational-throw", "broad-jump", "plyometric-push-up", "isometric-mid-thigh-pull",
+    "jump-squat", "jump-shrug", "med-ball-rotational-throw", "broad-jump", "plyometric-push-up", "isometric-mid-thigh-pull",
     "nordic-hamstring-curl", "copenhagen-adduction", "plank", "dead-hang", "barbell-hold", "suitcase-carry",
   ])("defaults %s to manual", (id) => {
     expect(LIFT_CATALOG.find((l) => l.id === id)?.progression).toEqual({ type: "manual" });

@@ -557,14 +557,15 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // Power. A loaded countermovement jump: Soriano et al. 2015,
   // https://doi.org/10.1007/s40279-015-0341-8, meta-analysed the load that gives peak power in
   // lower-body lifts, the jump squat among them. It is a main
-  // power lift on low reps, so role-`compound` on the compound default. Not `barbell`: it is also
+  // power lift on low reps, so role-`compound`, but on `manual`: a linear progression would add load
+  // every session and move it away from the light loads it is for. Not `barbell`: it is also
   // done with no bar. No primary source on its muscles was found; they follow Back Squat, with the
   // calves finishing the takeoff.
   {
     id: 'jump-squat', name: 'Jump Squat', classification: 'compound',
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings', 'Calves'] },
-    progression: LINEAR_5,
+    progression: MANUAL,
     aliases: ['Squat Jump'],
   },
   // A standing jump for distance (Markovic 2007, https://doi.org/10.1136/bjsm.2007.035113, on
@@ -579,13 +580,14 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   },
   // A weightlifting pulling derivative: from the hang, the hips extend explosively into a shrug and
   // a jump, with no catch (Suchomel, Comfort & Stone 2015, https://doi.org/10.1007/s40279-015-0314-y).
-  // A main power lift on low reps, so role-`compound` on the compound default. Its muscles follow
-  // High-pull Snatch, the catalog's other pull without a catch.
+  // A main power lift on low reps, so role-`compound`, but on `manual` like Jump Squat: it is
+  // loaded as a fraction of the clean, not raised every session. Its muscles follow High-pull
+  // Snatch, the catalog's other pull without a catch.
   {
     id: 'jump-shrug', name: 'Jump Shrug', classification: 'compound', barbell: true,
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Traps'], secondary: ['Quads', 'Upper Back', 'Calves'] },
-    progression: LINEAR_5,
+    progression: MANUAL,
   },
   // A push-up driven hard enough that the hands leave the floor. Bodyweight, progressed by height
   // and variation rather than load, so `manual`. No primary source on its muscles was found; they
