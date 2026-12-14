@@ -344,23 +344,14 @@ export class MacrocycleGenerationService {
     });
     // Deliberate: flagged reductions are silently blocked here — they are not surfaced
     // to the caller when advancing a macrocycle. Use recalculateMaxes to review flagged reductions.
-    const { modes: modificationModes, lifts: modificationLifts } = await modificationModesFor(repos, liftRecords);
-    const modificationMaxes = await ownMaxesFor(repos, program, liftRecords, modificationModes);
     const settings = await repos.userSettings.getSettings();
-    // The macrocycle ends here, so an off-program percent_wave lift moves once (#1211).
-    const { maxes: newMaxes, skipped, modificationMaxes: newModificationMaxes } = updateMaxes(
-      programSpec,
-      trainingMaxes,
-      liftRecords,
-      {
-        program,
-        liftOverrides,
-        modificationModes,
-        modificationMaxes,
-        progression: await progressionSettingsFor(repos, settings, await repos.customLift.list()),
-        endOfMacrocycle: true,
-      },
-    );
+    const {
+      maxes: newMaxes,
+      skipped,
+      modificationLifts,
+      modificationMaxes,
+      newModificationMaxes,
+    } = await this.endOfMacrocycleMaxes(repos, program, programSpec, trainingMaxes, liftRecords, liftOverrides, settings);
     this.warnSkipped(program, sourceMacrocycleNum, skipped);
 
     // The new row goes first: a concurrent request that took this number makes it throw a 409
@@ -410,6 +401,119 @@ export class MacrocycleGenerationService {
     const changes = await renumberProgram(repos, program);
     const macrocycleNum = changes.get(newMacrocycle.macrocycleNum) ?? newMacrocycle.macrocycleNum;
     return { dashboard: { ...newMacrocycle, macrocycleNum }, programSpec, scheduledWorkouts };
+  }
+
+  /**
+   * The training maxes ending the program's current macrocycle would store, computed exactly as
+   * {@link startNewMacrocycle} computes them, with nothing written (#2316). Throws
+   * `ProgramNotFoundError` when no macrocycle is current.
+   */
+  async previewEndOfMacrocycleMaxes(repos: MacrocycleRepos, program: string): Promise<TrainingMax[]> {
+    const dashboard = await repos.macrocycleDashboard.getMacrocycleDashboard(program);
+    const [programSpec, trainingMaxes, liftRecords, liftOverrides, settings] = await Promise.all([
+      repos.liftingProgramSpec.getProgramSpec(program),
+      repos.trainingMax.getTrainingMaxes(program),
+      repos.liftRecord.getLiftRecords(program, dashboard.macrocycleNum),
+      repos.workoutLiftOverride.getOverridesForMacrocycle(program, dashboard.macrocycleNum),
+      repos.userSettings.getSettings(),
+    ]);
+    const { maxes } = await this.endOfMacrocycleMaxes(
+      repos,
+      program,
+      programSpec,
+      trainingMaxes,
+      liftRecords,
+      liftOverrides,
+      settings,
+    );
+    return maxes;
+  }
+
+  /**
+   * Ends the program's current macrocycle without starting its next one, for a lifter moving to
+   * another program (#2316). It ends as {@link startNewMacrocycle} ends one: the maxes are
+   * recalculated from its sets, with history dated `macrocycleDate` (the next macrocycle's start),
+   * and its row is closed. The program is then left with no current macrocycle. The caller holds
+   * the macrocycle lock and has checked the macrocycle is the one the lifter meant to end.
+   */
+  async endMacrocycle(repos: MacrocycleRepos, program: string, macrocycleDate: Date): Promise<void> {
+    const dashboard = await repos.macrocycleDashboard.getMacrocycleDashboard(program);
+    const closingRow = await ensureCurrentRow(repos, dashboard);
+    const num = dashboard.macrocycleNum;
+    const [
+      programSpec,
+      trainingMaxes,
+      liftRecords,
+      liftOverrides,
+      closingScheduled,
+      closingDateOverrides,
+      closingWorkoutNums,
+      closingRange,
+      settings,
+    ] = await Promise.all([
+      repos.liftingProgramSpec.getProgramSpec(program),
+      repos.trainingMax.getTrainingMaxes(program),
+      repos.liftRecord.getLiftRecords(program, num),
+      repos.workoutLiftOverride.getOverridesForMacrocycle(program, num),
+      repos.macrocycleScheduledWorkout.getScheduledWorkouts(program, num),
+      repos.workoutDateOverride.getOverridesForMacrocycle(program, num),
+      repos.liftRecord.getLoggedWorkoutNums(program, num),
+      repos.liftRecord.getMacrocycleDateRanges(program, num),
+      repos.userSettings.getSettings(),
+    ]);
+    const { maxes, skipped, modificationLifts, modificationMaxes, newModificationMaxes } =
+      await this.endOfMacrocycleMaxes(repos, program, programSpec, trainingMaxes, liftRecords, liftOverrides, settings);
+    this.warnSkipped(program, num, skipped);
+
+    await repos.macrocycle.close(
+      program,
+      num,
+      closingEnd(closingRow, closingRange.get(num)?.last, closingWorkoutNums, programWorkoutKeys(program, programSpec).length),
+    );
+    await repos.trainingMax.saveTrainingMaxes(program, maxes);
+    const closingWeekType = weekTypeForDate(program, dashboard.macrocycleDate, programSpec, {
+      scheduled: closingScheduled,
+      overrides: closingDateOverrides,
+    });
+    const source = closingWeekType === 'test' ? 'test' : 'program';
+    const historyEntries = buildHistoryEntries(trainingMaxes, maxes, macrocycleDate, source);
+    if (historyEntries.length > 0) {
+      await repos.trainingMaxHistory.appendHistoryEntries(program, historyEntries);
+    }
+    await saveOwnMaxes(repos, program, modificationLifts, modificationMaxes, newModificationMaxes, macrocycleDate, source);
+    await repos.macrocycleDashboard.deleteMacrocycleDashboard(program);
+  }
+
+  /**
+   * The end-of-macrocycle recalculation, shared by the start, the end and the preview so they
+   * can't disagree (#2316). The macrocycle ends here, so an off-program percent_wave lift moves
+   * once (#1211).
+   */
+  private async endOfMacrocycleMaxes(
+    repos: MacrocycleRepos,
+    program: string,
+    programSpec: LiftingProgramSpec[],
+    trainingMaxes: TrainingMax[],
+    liftRecords: Awaited<ReturnType<MacrocycleRepos['liftRecord']['getLiftRecords']>>,
+    liftOverrides: Awaited<ReturnType<MacrocycleRepos['workoutLiftOverride']['getOverridesForMacrocycle']>>,
+    settings: Awaited<ReturnType<MacrocycleRepos['userSettings']['getSettings']>>,
+  ) {
+    const { modes: modificationModes, lifts: modificationLifts } = await modificationModesFor(repos, liftRecords);
+    const modificationMaxes = await ownMaxesFor(repos, program, liftRecords, modificationModes);
+    const { maxes, skipped, modificationMaxes: newModificationMaxes } = updateMaxes(
+      programSpec,
+      trainingMaxes,
+      liftRecords,
+      {
+        program,
+        liftOverrides,
+        modificationModes,
+        modificationMaxes,
+        progression: await progressionSettingsFor(repos, settings, await repos.customLift.list()),
+        endOfMacrocycle: true,
+      },
+    );
+    return { maxes, skipped, modificationLifts, modificationMaxes, newModificationMaxes };
   }
 
   async initializeFirstMacrocycle(

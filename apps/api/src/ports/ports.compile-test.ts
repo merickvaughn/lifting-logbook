@@ -56,6 +56,8 @@ const _macrocycleDashboardRepo: IMacrocycleDashboardRepository = {
     Promise.resolve({} as MacrocycleDashboard),
   saveMacrocycleDashboard: (): Promise<void> =>
     Promise.resolve(),
+  deleteMacrocycleDashboard: (): Promise<void> =>
+    Promise.resolve(),
 };
 
 // ---------------------------------------------------------------------------
@@ -144,6 +146,7 @@ const _bodyWeightRepo: IBodyWeightRepository = {
 const _trainingMaxRepo: ITrainingMaxRepository = {
   getTrainingMaxes: (): Promise<TrainingMax[]> =>
     Promise.resolve([]),
+  getAllTrainingMaxes: () => Promise.resolve([]),
   saveTrainingMaxes: (): Promise<void> =>
     Promise.resolve(),
   importTrainingMaxes: () =>

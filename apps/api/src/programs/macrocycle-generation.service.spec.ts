@@ -119,6 +119,7 @@ describe('MacrocycleGenerationService', () => {
     macrocycleDashboardRepo = {
       getMacrocycleDashboard: jest.fn(),
       saveMacrocycleDashboard: jest.fn().mockResolvedValue(undefined),
+      deleteMacrocycleDashboard: jest.fn().mockResolvedValue(undefined),
     };
     programSpecRepo = {
       getProgramSpec: jest.fn().mockResolvedValue(stubProgramSpec()),
@@ -127,6 +128,7 @@ describe('MacrocycleGenerationService', () => {
     };
     trainingMaxRepo = {
       getTrainingMaxes: jest.fn(),
+      getAllTrainingMaxes: jest.fn().mockResolvedValue([]),
       saveTrainingMaxes: jest.fn().mockResolvedValue(undefined),
       importTrainingMaxes: jest.fn(),
       deleteTrainingMaxes: jest.fn().mockResolvedValue(undefined),

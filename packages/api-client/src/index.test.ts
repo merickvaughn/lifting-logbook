@@ -288,6 +288,48 @@ describe('createApiClient', () => {
     });
   });
 
+  describe('next macrocycle (#2316)', () => {
+    it('reads the preview for a program and the program that ends', async () => {
+      mockFetch.mockResolvedValue(
+        new Response(JSON.stringify({ program: 'rpt', ending: null, maxes: [] }), { status: 200 }),
+      );
+      const client = makeClient();
+      await expect(client.getNextMacrocycle('rpt', '5-3-1')).resolves.toEqual({ program: 'rpt', ending: null, maxes: [] });
+      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toContain('/macrocycles/next?program=rpt&from=5-3-1');
+      expect(init.method ?? 'GET').toBe('GET');
+    });
+
+    it('posts the start with its program, date and maxes', async () => {
+      mockFetch.mockResolvedValue(
+        new Response(JSON.stringify({ activeProgram: 'rpt', dashboard: { program: 'rpt', macrocycleNum: 1 } }), {
+          status: 201,
+        }),
+      );
+      const client = makeClient();
+      const body = {
+        fromProgram: '5-3-1',
+        program: 'rpt',
+        macrocycleDate: '2026-12-14',
+        trainingMaxes: [{ lift: 'Squat', weight: 305, unit: 'lbs' as const }],
+      };
+      await expect(client.startNextMacrocycle(body)).resolves.toMatchObject({ activeProgram: 'rpt' });
+      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toMatch(/\/macrocycles\/next$/);
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify(body));
+    });
+
+    it('throws the API error, such as a stale macrocycle', async () => {
+      mockFetch.mockResolvedValue(
+        new Response(JSON.stringify({ message: 'stale', code: 'macrocycle-not-current' }), { status: 409 }),
+      );
+      await expect(
+        makeClient().startNextMacrocycle({ fromProgram: '5-3-1', program: '5-3-1', macrocycleDate: '2026-12-14' }),
+      ).rejects.toMatchObject({ status: 409, code: 'macrocycle-not-current' });
+    });
+  });
+
   describe('conflict-with-reason POSTs (createCustomLift)', () => {
     // Unlike initializeMacrocycle's single conflict cause, custom-lift creation
     // 409s for two distinct, both-true reasons (a duplicate name vs. a name
