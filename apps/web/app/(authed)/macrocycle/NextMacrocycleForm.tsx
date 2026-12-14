@@ -20,7 +20,7 @@ import { getNextMacrocycle, startNextMacrocycle } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
-import { formatSchedule } from '@/lib/formatSchedule';
+import { formatDay, formatSchedule } from '@/lib/formatSchedule';
 import type { ProgramChoice } from '@/lib/programChoices';
 import styles from './NextMacrocycleForm.module.css';
 
@@ -99,21 +99,30 @@ export default function NextMacrocycleForm({
     setStartDate((current) => current || localToday());
   }, []);
 
+  const loadedOnce = useRef(false);
   useEffect(() => {
     let cancelled = false;
     setPreview(null);
     setPreviewError(false);
-    getNextMacrocycle(program, fromProgram)
-      .then((next) => {
-        if (!cancelled) setPreview(next);
-      })
-      .catch((err: unknown) => {
-        // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.test.tsx
-        logClientError('getNextMacrocycle', err, { program });
-        if (!cancelled) setPreviewError(true);
-      });
+    // Arrowing through the program radios changes the choice on every key press, so a later
+    // load waits a moment and only the program the lifter stops on is read.
+    const delay = loadedOnce.current ? 250 : 0;
+    loadedOnce.current = true;
+    const timer = setTimeout(() => {
+      getNextMacrocycle(program, fromProgram)
+        .then((next) => {
+          if (!cancelled) setPreview(next);
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.test.tsx
+          logClientError('getNextMacrocycle', err, { program });
+          setPreviewError(true);
+        });
+    }, delay);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [program, fromProgram, previewAttempt]);
 
@@ -167,28 +176,57 @@ export default function NextMacrocycleForm({
   });
 
   /**
-   * What Start sends as `trainingMaxes`. On the same program the start itself stores each
-   * suggestion (the recalculation), so only typed changes go. On another program the start
-   * doesn't know the suggestions from other programs, so every chosen max goes.
+   * What the start stores for a lift on its own, with no `trainingMaxes`: on the same program, the
+   * recalculation where the end moves the max, else the program's own stored max. A suggestion
+   * from another program, newer than this one's, is not stored unless it is sent. Another
+   * program's start stores only what it is sent.
    */
+  function storedWithoutSending(m: NextMacrocycleMax): number | null {
+    if (switching) return null;
+    return m.suggested?.source.kind === 'recalculated' ? m.suggested.weight : m.stored;
+  }
+
+  /** What Start sends as `trainingMaxes`: every chosen max the start wouldn't store anyway. */
   function maxesToSend(): StartNextMacrocycleRequest['trainingMaxes'] {
-    if (!preview) return undefined;
-    const send = preview.maxes.flatMap((m) => {
-      const weight = chosen(m);
-      if (weight === null) return [];
-      if (!switching && weight === m.suggested?.weight) return [];
-      return [{ lift: m.lift, weight, unit: 'lbs' as const }];
-    });
+    const send = preview
+      ? preview.maxes.flatMap((m) => {
+          const weight = chosen(m);
+          if (weight === null || weight === storedWithoutSending(m)) return [];
+          return [{ lift: m.lift, weight, unit: 'lbs' as const }];
+        })
+      : // A reload of the preview failed after maxes were typed: the typed ones still go.
+        Object.entries(edits).flatMap(([lift, typed]) => {
+          const weight = Number(typed);
+          return typed.trim() !== '' && Number.isFinite(weight) && weight > 0
+            ? [{ lift, weight, unit: 'lbs' as const }]
+            : [];
+        });
     return send.length > 0 ? send : undefined;
+  }
+
+  /**
+   * After a switch is refused as stale, whether the refusal was about the macrocycle this ends
+   * ('from') or the chosen program's own ('target'). The answer carries no program, so this reads
+   * the ending program again.
+   */
+  async function whichIsStale(): Promise<'from' | 'target' | 'unknown'> {
+    try {
+      const now = await getNextMacrocycle(fromProgram, fromProgram);
+      return (now.ending?.macrocycleNum ?? null) === endingMacrocycleNum ? 'target' : 'from';
+    } catch (err) {
+      logClientError('getNextMacrocycle', err, { program: fromProgram, after: 'stale-start' });
+      return 'unknown';
+    }
   }
 
   async function start() {
     if (!startDate || invalidLifts.length > 0) return;
     setStarting(true);
     setError(null);
+    let result: StartNextMacrocycleResponse;
     try {
       const trainingMaxes = maxesToSend();
-      const result = await startNextMacrocycle({
+      result = await startNextMacrocycle({
         fromProgram,
         program,
         macrocycleDate: startDate,
@@ -197,9 +235,19 @@ export default function NextMacrocycleForm({
         ...(switching && alsoEnding && { expectedTargetMacrocycleNum: alsoEnding.macrocycleNum }),
         ...(trainingMaxes && { trainingMaxes }),
       });
-      onStarted(result, preview);
     } catch (err) {
       if (err instanceof ApiClientError && err.code === 'macrocycle-not-current') {
+        // On a switch the refusal can be about the chosen program's own macrocycle, which leaves
+        // this one as it was: reload what the switch would end and ask again.
+        if (switching && (await whichIsStale()) === 'target') {
+          setError(
+            `${nameOf(program)} started or ended a macrocycle since this page loaded. Check the review and start again.`,
+          );
+          setPreviewAttempt((n) => n + 1);
+          setStarting(false);
+          if (step === 'confirm') setStep('review');
+          return;
+        }
         onNotCurrent();
         return;
       }
@@ -207,7 +255,11 @@ export default function NextMacrocycleForm({
       setError(writeFailureMessage(err, 'Failed to start the next macrocycle. Please try again.'));
       setStarting(false);
       if (step === 'confirm') setStep('review');
+      return;
     }
+    // Outside the try: the start succeeded, so a failure in what the page does next must not
+    // offer to start again.
+    onStarted(result, preview);
   }
 
   function handleStart() {
@@ -230,7 +282,7 @@ export default function NextMacrocycleForm({
         ? `Recalculated from your sets in ${which}`
         : `Recalculated from your sets in ${nameOf(source.program)} ${which}`;
     }
-    const when = formatDate(source.date);
+    const when = formatDay(source.date);
     return source.program === program ? `Your max here, set ${when}` : `From ${nameOf(source.program)}, set ${when}`;
   }
 
@@ -304,7 +356,7 @@ export default function NextMacrocycleForm({
           Each lift starts from its newest training max in any program. Change any of them; weights
           are in lbs.
         </p>
-        {previewError && <PreviewError onRetry={() => setPreviewAttempt((n) => n + 1)} />}
+        {previewError && <PreviewError switching={switching} onRetry={() => setPreviewAttempt((n) => n + 1)} />}
         {!preview && !previewError && <p className={styles.text}>Loading training maxes…</p>}
         {preview && (
           <table className={styles.table}>
@@ -402,7 +454,7 @@ export default function NextMacrocycleForm({
           Switch to {programName}?
         </SubHeading>
         <p className={styles.text}>
-          {programName} becomes your active program, and its macrocycle starts on {formatDate(startDate)}{' '}
+          {programName} becomes your active program, and its macrocycle starts on {formatDay(startDate)}{' '}
           from the training maxes you reviewed.
         </p>
         {ending ? (
@@ -475,7 +527,7 @@ export default function NextMacrocycleForm({
             <dt className={styles.rowLabel}>Training maxes</dt>
             <dd className={styles.rowValue}>
               {previewError ? (
-                <PreviewError onRetry={() => setPreviewAttempt((n) => n + 1)} />
+                <PreviewError switching={switching} onRetry={() => setPreviewAttempt((n) => n + 1)} />
               ) : !preview ? (
                 'Loading…'
               ) : preview.maxes.length === 0 ? (
@@ -511,7 +563,7 @@ export default function NextMacrocycleForm({
           <div>
             <dt className={styles.rowLabel}>Start date and training days</dt>
             <dd className={styles.rowValue}>
-              {startDate ? formatDate(startDate) : '…'} · {schedule ? formatSchedule(schedule) : 'No set training days'}
+              {startDate ? formatDay(startDate) : '…'} · {schedule ? formatSchedule(schedule) : 'No set training days'}
             </dd>
           </div>
           {changeButton('dates', 'start date and training days')}
@@ -535,7 +587,7 @@ export default function NextMacrocycleForm({
           className={buttons.primary}
           onClick={handleStart}
           // Another program starts from the maxes the lifter reviewed, so they must have loaded.
-          disabled={starting || !startDate || invalidLifts.length > 0 || (switching && !preview && !previewError)}
+          disabled={starting || !startDate || invalidLifts.length > 0 || (switching && !preview)}
         >
           {startLabel}
         </button>
@@ -549,23 +601,15 @@ export default function NextMacrocycleForm({
   );
 }
 
-function PreviewError({ onRetry }: { onRetry: () => void }) {
+function PreviewError({ switching, onRetry }: { switching: boolean; onRetry: () => void }) {
   return (
     <span className={styles.errorInline} role="alert">
-      Your training maxes couldn’t be loaded. Starting still uses them.{' '}
+      {switching
+        ? 'Your training maxes couldn’t be loaded. Load them to start this program.'
+        : 'Your training maxes couldn’t be loaded. Starting still uses them.'}{' '}
       <button type="button" className={styles.linkButton} onClick={onRetry}>
         Try again
       </button>
     </span>
   );
-}
-
-/** A YYYY-MM-DD day as "Mon, Dec 14", read in UTC so it never shifts a day. */
-function formatDate(isoDate: string): string {
-  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
 }

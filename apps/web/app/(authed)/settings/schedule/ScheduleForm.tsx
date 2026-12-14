@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { RedateMacrocycleResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
+import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';
 import { redateMacrocycle, saveSchedule } from './actions';
@@ -35,15 +36,6 @@ function toggleDay(days: number[], day: number): number[] {
   return days.includes(day)
     ? days.filter((d) => d !== day).sort((a, b) => a - b)
     : [...days, day].sort((a, b) => a - b);
-}
-
-function formatDay(isoDate: string): string {
-  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
 }
 
 /** What re-dating the current macrocycle did (#1032), in the lifter's words. */

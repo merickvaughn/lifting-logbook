@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import type { NextMacrocycleResponse } from '@lifting-logbook/types';
@@ -128,7 +128,10 @@ describe('EndMacrocycle (#1862, #2317)', () => {
     await user.click(await screen.findByRole('button', { name: 'Change program' }));
     await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
-    await user.click(await screen.findByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' }));
+    // A switch starts once the chosen program's maxes have loaded.
+    const startRpt = await screen.findByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' });
+    await waitFor(() => expect(startRpt).toBeEnabled());
+    await user.click(startRpt);
     await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training' }));
 
     expect(
@@ -156,7 +159,10 @@ describe('EndMacrocycle (#1862, #2317)', () => {
     await user.click(await screen.findByRole('button', { name: 'Change program' }));
     await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
-    await user.click(await screen.findByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' }));
+    // A switch starts once the chosen program's maxes have loaded.
+    const startRpt = await screen.findByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' });
+    await waitFor(() => expect(startRpt).toBeEnabled());
+    await user.click(startRpt);
     await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training' }));
     await user.click(await screen.findByRole('link', { name: 'Go to Macrocycle 2' }));
 

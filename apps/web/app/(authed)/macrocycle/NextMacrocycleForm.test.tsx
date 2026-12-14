@@ -184,7 +184,9 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
     // The step previews the catalog entry, whose name is longer than the choice's.
     expect(screen.getByText(/^Details of Reverse Pyramid Training/)).toBeInTheDocument();
-    expect(preview).toHaveBeenLastCalledWith('rpt', '5-3-1');
+    // A change of program reads its maxes after a short pause, so arrowing through the list
+    // reads only the program the lifter stops on.
+    await waitFor(() => expect(preview).toHaveBeenLastCalledWith('rpt', '5-3-1'));
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
 
     expect(await screen.findByText(/Barbell Row: 150 lbs/)).toBeInTheDocument();
@@ -311,5 +313,103 @@ describe('NextMacrocycleForm (#2317)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Start 5/3/1 macrocycle' }));
     expect(start).toHaveBeenCalledWith({ fromProgram: '5-3-1', program: '5-3-1', macrocycleDate: localToday() });
+  });
+
+  it('sends a max another program suggests on the same program, since the start would not store it', async () => {
+    preview.mockResolvedValue({
+      ...SAME,
+      maxes: [
+        SAME.maxes[0],
+        {
+          ...SAME.maxes[1],
+          // Newer in Reverse Pyramid Training than 5/3/1's own 200.
+          suggested: { weight: 220, source: { kind: 'stored', program: 'rpt', date: '2026-11-01' } },
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByText(/Bench Press: 220 lbs/);
+
+    await user.click(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' }));
+
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ trainingMaxes: [{ lift: 'bench-press', weight: 220, unit: 'lbs' }] }),
+    );
+  });
+
+  it('still sends a typed max when reloading the maxes fails', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+    await user.click(screen.getByRole('button', { name: 'Change training maxes' }));
+    const bench = screen.getByLabelText('Bench Press');
+    await user.clear(bench);
+    await user.type(bench, '210');
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    // Trying another program and coming back reads 5/3/1's maxes again, and that read fails:
+    // no preview is left to build the request from.
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
+    await waitFor(() => expect(preview).toHaveBeenLastCalledWith('rpt', '5-3-1'));
+    preview.mockRejectedValueOnce(new Error('down'));
+    await user.click(screen.getByRole('radio', { name: '5/3/1 (your active program)' }));
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Starting still uses them');
+
+    await user.click(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' }));
+
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ trainingMaxes: [{ lift: 'bench-press', weight: 210, unit: 'lbs' }] }),
+    );
+  });
+
+  it('keeps a switch from starting until its maxes have loaded', async () => {
+    preview.mockImplementation((program: string) =>
+      program === 'rpt' ? Promise.reject(new Error('down')) : Promise.resolve(SAME),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Load them to start this program');
+    expect(screen.getByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' })).toBeDisabled();
+  });
+
+  it("on a switch, keeps the form when the chosen program's own macrocycle moved on", async () => {
+    start.mockRejectedValue(new ApiClientError('not current', 409, 'macrocycle-not-current'));
+    const user = userEvent.setup();
+    const props = renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    await screen.findByText(/Barbell Row: 150 lbs/);
+    await user.click(screen.getByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' }));
+    await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training' }));
+
+    // 5/3/1 still ends Macrocycle 2, so the refusal was about Reverse Pyramid Training.
+    expect(await screen.findByText(/Reverse Pyramid Training started or ended a macrocycle/)).toBeInTheDocument();
+    expect(props.onNotCurrent).not.toHaveBeenCalled();
+    expect(preview).toHaveBeenCalledWith('5-3-1', '5-3-1');
+  });
+
+  it("on a switch, hands the page to onNotCurrent when this program's macrocycle moved on", async () => {
+    start.mockRejectedValue(new ApiClientError('not current', 409, 'macrocycle-not-current'));
+    const user = userEvent.setup();
+    const props = renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    await screen.findByText(/Barbell Row: 150 lbs/);
+    preview.mockResolvedValue({ ...SAME, ending: { program: '5-3-1', macrocycleNum: 3 } });
+    await user.click(screen.getByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' }));
+    await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training' }));
+
+    await waitFor(() => expect(props.onNotCurrent).toHaveBeenCalled());
   });
 });
