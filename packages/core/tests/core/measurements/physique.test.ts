@@ -64,9 +64,9 @@ describe('measurement-to-focus-area mapping (#2274, proposal section 4)', () => 
 });
 
 describe('fat corrections (#2274)', () => {
-  // Heymsfield et al. 1982 (Am J Clin Nutr 36:680), corrected arm muscle circumference = arm − π × triceps
+  // Gurney and Jelliffe 1973 (Am J Clin Nutr 26:912), arm muscle circumference = arm − π × triceps
   // skinfold. By hand: arm 30 cm, skinfold 12 mm = 1.2 cm → 30 − 3.14159265 × 1.2 = 30 − 3.769911 = 26.230089.
-  it('matches a worked example of the corrected arm muscle circumference (Heymsfield et al. 1982)', () => {
+  it('matches a worked example of the corrected arm muscle circumference (Gurney and Jelliffe 1973)', () => {
     expect(correctedArmMuscleCircumferenceCm(30, 12)).toBeCloseTo(26.230089, 6);
   });
 
@@ -180,10 +180,12 @@ describe('frame check (#2274, Casey Butt, coefficients unverified)', () => {
   ];
   const chestOn: PhysiqueSettings['frame'] = { ...D.frame, areas: { ...D.frame.areas, chest: true } };
 
-  it('ships every area off by default, so the default analysis has no frame findings', () => {
+  it('ships every area off by default, so the default analysis has no frame findings and says no area is chosen', () => {
     for (const area of FRAME_AREAS) expect(D.frame.areas[area]).toBe(false);
     const result = analyzePhysique({ readings: [...frameReadings, r('2026-03-01', 'chest', 30, 'none', 'in')], formula: 'male' });
-    expect(result.frame.status).toBe('off');
+    // On, unlike a check the lifter turned off, with the reason it compares nothing.
+    expect(result.frame.status).toBe('on');
+    expect(result.frame.missing).toEqual([{ kind: 'areas', side: 'none', reason: 'no_area_chosen' }]);
     expect(result.frame.findings).toEqual([]);
     expect(FRAME_REFERENCE_SOURCE).toContain('weightrainer.net');
     expect(FRAME_REFERENCE_SOURCE).toContain('could not be checked');
@@ -266,6 +268,15 @@ describe('ratio check (#2274)', () => {
     expect(result.findings[0]).toMatchObject({ ratio: 'upper_arm_to_calf', outside: 'above', focusAreas: ['Calves'] });
   });
 
+  // 1.5 is outside an inverted band of 1.6 to 1.4 and below a NaN minimum's band, were they used.
+  it('treats an inverted band or a non-finite end as unset', () => {
+    for (const band of [{ min: 1.6, max: 1.4 }, { min: Number.NaN, max: 1.4 }, { min: 1.6, max: Number.POSITIVE_INFINITY }]) {
+      const result = ratioCheck(readings, { enabled: true, bands: { shoulders_to_waist: band } });
+      expect(result.findings).toEqual([]);
+      expect(result.comparisons.find((c) => c.ratio === 'shoulders_to_waist')).toMatchObject({ band: null, outside: null });
+    }
+  });
+
   it('turns off', () => {
     const result = ratioCheck(readings, { enabled: false, bands: { shoulders_to_waist: { min: 1.6 } } });
     expect(result.status).toBe('off');
@@ -342,7 +353,7 @@ describe('change over time check (#2274)', () => {
   });
 
   // Upper arm 35 → 35.1 cm (raw 0.29%, would flag) while the triceps skinfold fell 12 → 10 mm.
-  // Heymsfield et al. 1982: 35 − π × 1.2 = 31.230089; 35.1 − π × 1.0 = 31.958407;
+  // Gurney and Jelliffe 1973: 35 − π × 1.2 = 31.230089; 35.1 − π × 1.0 = 31.958407;
   // change 0.728318 / 31.230089 = 2.332%, so no finding.
   it('uses the fat-corrected arm size where the triceps skinfold was taken on both dates', () => {
     const readings = [
@@ -358,7 +369,7 @@ describe('change over time check (#2274)', () => {
     expect(arm?.endCm).toBeCloseTo(31.958407, 6);
     expect(arm?.changePercent).toBeCloseTo(2.332, 3);
     expect(arm?.flagged).toBe(false);
-    expect(arm?.source).toContain('Heymsfield');
+    expect(arm?.source).toContain('Gurney and Jelliffe 1973');
   });
 
   it('labels the mid-thigh correction as an extension', () => {
@@ -387,6 +398,28 @@ describe('change over time check (#2274)', () => {
     expect(short.findings).toEqual([]);
     expect(short.missing).toContainEqual({ kind: 'calf', side: 'none', reason: 'no_reading_at_window_start' });
     expect(short.missing).toContainEqual({ kind: 'shoulders', side: 'none', reason: 'not_recorded' });
+  });
+
+  // Zero would start the window on its end date and compare a reading with itself: 0% change, flagged.
+  it.each([0, -3, 1.5, Number.NaN])('makes no comparison with a window of %p months, and says why', (windowMonths) => {
+    const result = changeCheck(slow, { ...D.change, windowMonths });
+    expect(result.status).toBe('on');
+    expect(result.comparisons).toEqual([]);
+    expect(result.missing).toEqual([{ kind: 'windowMonths', side: 'none', reason: 'window_not_whole_months' }]);
+  });
+
+  // The only weigh-in predates the window, so it would stand for weight at both ends and "held".
+  it('needs a weigh-in after the one at the window start', () => {
+    const result = changeCheck([r('2025-06-01', 'weight', 80, 'none', 'kg'), r('2026-01-01', 'calf', 38), r('2026-04-01', 'calf', 38.2)], D.change);
+    expect(result.comparisons).toEqual([]);
+    expect(result.findings).toEqual([]);
+    expect(result.missing).toContainEqual({ kind: 'weight', side: 'none', reason: 'no_reading_in_window' });
+  });
+
+  it('names weight as not recorded when every weigh-in is after the end date', () => {
+    const result = changeCheck([r('2026-05-01', 'weight', 80, 'none', 'kg'), r('2026-01-01', 'calf', 38), r('2026-04-01', 'calf', 38.2)], D.change);
+    expect(result.findings).toEqual([]);
+    expect(result.missing).toContainEqual({ kind: 'weight', side: 'none', reason: 'not_recorded' });
   });
 
   it('follows every area with a focus area, and not the waist', () => {
@@ -420,6 +453,11 @@ describe('analyzePhysique (#2274)', () => {
       r('2026-03-01', 'upper_arm', 40, 'right', 'furlongs'),
       r('2026-03-01', 'chest', -5),
       r('not-a-date', 'calf', 38),
+      r('2026-02-30', 'forearm', 30),
+      r('2026-04-01T00:00:00Z', 'forearm', 30),
+      // Usable weigh-ins: an unusable date read as the newest would be compared with itself and flag.
+      r('2026-01-01', 'weight', 80, 'none', 'kg'),
+      r('2026-04-01', 'weight', 81, 'none', 'kg'),
     ];
     const allOn: PhysiqueSettings = {
       ...D,
@@ -429,5 +467,10 @@ describe('analyzePhysique (#2274)', () => {
     const result = analyzePhysique({ readings: junk, formula: null, settings: allOn });
     expect(result.leftRight.findings).toEqual([]);
     expect(result.leftRight.missing).toContainEqual({ kind: 'upper_arm', side: 'left', reason: 'not_recorded' });
+    expect(result.change.findings).toEqual([]);
+    expect(result.change.comparisons).toEqual([]);
+    // The readings with unusable dates are dropped, so those areas were never recorded.
+    expect(result.change.missing).toContainEqual({ kind: 'calf', side: 'none', reason: 'not_recorded' });
+    expect(result.change.missing).toContainEqual({ kind: 'forearm', side: 'none', reason: 'not_recorded' });
   });
 });

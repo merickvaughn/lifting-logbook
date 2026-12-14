@@ -294,4 +294,24 @@ describe('Jackson-Pollock seven-site method (#2274)', () => {
     expect(jacksonPollock7BodyFatPercent('male', sites, 0)).toBeNull();
     expect(jacksonPollock7BodyDensity('female', -1, 30)).toBeNull();
   });
+
+  // Siri 1961 is negative above a density of 495 / 450 = 1.1. Male formula, S = 10 mm, age 18, by hand:
+  // 1.112 − 0.0043499 + 0.000055 − 0.00518868 = 1.10251642, so 495 / 1.10251642 − 450 ≈ −1.0.
+  it('returns null rather than a negative percentage', () => {
+    expect(siriBodyFatPercent(1.2)).toBeNull();
+    expect(jacksonPollock7BodyDensity('male', 10, 18)).toBeCloseTo(1.10251642, 8);
+    const small = Object.fromEntries(JACKSON_POLLOCK_7_SITES.map((s) => [s, 10 / 7]));
+    expect(jacksonPollock7BodyFatPercent('male', small, 18)).toBeNull();
+  });
+
+  // The quadratic turns at sum coefficient / (2 × squared coefficient): men 0.00043499 / 0.0000011 =
+  // 395.445 mm; women 0.00046971 / 0.00000112 = 419.384 mm. Past it, more fat would read as less.
+  it('returns null at or past the quadratic turning point', () => {
+    expect(jacksonPollock7BodyDensity('male', 395, 30)).not.toBeNull();
+    expect(jacksonPollock7BodyDensity('male', 396, 30)).toBeNull();
+    expect(jacksonPollock7BodyDensity('female', 419, 30)).not.toBeNull();
+    expect(jacksonPollock7BodyDensity('female', 420, 30)).toBeNull();
+    const large = Object.fromEntries(JACKSON_POLLOCK_7_SITES.map((s) => [s, 60]));
+    expect(jacksonPollock7BodyFatPercent('male', large, 30)).toBeNull();
+  });
 });

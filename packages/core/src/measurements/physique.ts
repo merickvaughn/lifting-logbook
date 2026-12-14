@@ -44,26 +44,44 @@ function baseValue(r: PhysiqueReading): number | null {
   }
 }
 
-/** kind → date → side → base value. A later duplicate of one date, kind and side replaces the earlier. */
-type ReadingIndex = Map<string, Map<string, Map<MeasurementSide, number>>>;
+/** Whether `date` is a real `YYYY-MM-DD` calendar date: not a timestamp, and not one like 2026-02-30. */
+function isCalendarDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const y = Number(date.slice(0, 4));
+  const m = Number(date.slice(5, 7));
+  const d = Number(date.slice(8, 10));
+  const parsed = new Date(Date.UTC(y, m - 1, d));
+  return parsed.getUTCFullYear() === y && parsed.getUTCMonth() === m - 1 && parsed.getUTCDate() === d;
+}
 
+/** The readings, indexed once for every check. */
+interface ReadingIndex {
+  /** kind → date → side → base value. A later duplicate of one date, kind and side replaces the earlier. */
+  values: Map<string, Map<string, Map<MeasurementSide, number>>>;
+  /** Each kind's dates, oldest first, sorted once. */
+  dates: Map<string, string[]>;
+}
+
+/** Indexes the usable readings; one with an unusable value, unit or date is left out. */
 function indexReadings(readings: readonly PhysiqueReading[]): ReadingIndex {
-  const index: ReadingIndex = new Map();
+  const values: ReadingIndex['values'] = new Map();
   for (const r of readings) {
     const v = baseValue(r);
-    if (v === null) continue;
-    const byDate = index.get(r.kind) ?? new Map<string, Map<MeasurementSide, number>>();
+    if (v === null || !isCalendarDate(r.date)) continue;
+    const byDate = values.get(r.kind) ?? new Map<string, Map<MeasurementSide, number>>();
     const sides = byDate.get(r.date) ?? new Map<MeasurementSide, number>();
     sides.set(r.side, v);
     byDate.set(r.date, sides);
-    index.set(r.kind, byDate);
+    values.set(r.kind, byDate);
   }
-  return index;
+  const dates: ReadingIndex['dates'] = new Map();
+  for (const [kind, byDate] of values) dates.set(kind, [...byDate.keys()].sort());
+  return { values, dates };
 }
 
 /** The dates a kind was recorded on, oldest first. */
-function datesOf(index: ReadingIndex, kind: string): string[] {
-  return [...(index.get(kind)?.keys() ?? [])].sort();
+function datesOf(index: ReadingIndex, kind: string): readonly string[] {
+  return index.dates.get(kind) ?? [];
 }
 
 /**
@@ -72,7 +90,7 @@ function datesOf(index: ReadingIndex, kind: string): string[] {
  * sides.
  */
 function sizeOn(index: ReadingIndex, kind: string, date: string): number | null {
-  const sides = index.get(kind)?.get(date);
+  const sides = index.values.get(kind)?.get(date);
   if (!sides || sides.size === 0) return null;
   let sum = 0;
   for (const v of sides.values()) sum += v;
@@ -80,7 +98,15 @@ function sizeOn(index: ReadingIndex, kind: string, date: string): number | null 
 }
 
 function sideOn(index: ReadingIndex, kind: string, date: string, side: MeasurementSide): number | null {
-  return index.get(kind)?.get(date)?.get(side) ?? null;
+  return index.values.get(kind)?.get(date)?.get(side) ?? null;
+}
+
+/** A kind's size on each date it was recorded, oldest first. */
+function sizesOf(index: ReadingIndex, kind: string): { date: string; cm: number }[] {
+  return datesOf(index, kind).flatMap((date) => {
+    const cm = sizeOn(index, kind, date);
+    return cm === null ? [] : [{ date, cm }];
+  });
 }
 
 /** The newest size of a kind on any date, or null. */
@@ -137,10 +163,11 @@ export function physiqueFocusAreas(kind: string): readonly FocusArea[] {
 // Fat corrections (proposal section 2)
 
 /**
- * Corrected arm muscle circumference, cm: arm circumference − π × triceps skinfold. The geometric
- * step of the corrected-arm-muscle-area method of Heymsfield S. B., McManus C., Smith J., Stevens V.,
- * Nixon D. W., "Anthropometric measurement of muscle mass: revised equations for calculating
- * bone-free arm muscle area", Am J Clin Nutr 1982;36(4):680–690, https://doi.org/10.1093/ajcn/36.4.680.
+ * Corrected arm muscle circumference, cm: arm circumference − π × triceps skinfold. The arm muscle
+ * circumference of Gurney J. M., Jelliffe D. B., "Arm anthropometry in nutritional assessment:
+ * nomogram for rapid calculation of muscle circumference and cross-sectional muscle and fat areas",
+ * Am J Clin Nutr 1973;26(9):912–915, https://doi.org/10.1093/ajcn/26.9.912, the step Heymsfield et
+ * al. 1982 (https://doi.org/10.1093/ajcn/36.4.680) start from before their bone-free area correction.
  * The skinfold is in mm, so it is divided by 10. Returns null for a value that isn't a positive,
  * finite number, or a skinfold so large the result isn't positive.
  */
@@ -150,7 +177,7 @@ export function correctedArmMuscleCircumferenceCm(armCm: number, tricepsSkinfold
 
 /**
  * Corrected mid-thigh muscle circumference, cm: mid-thigh circumference − π × thigh skinfold. An
- * EXTENSION of Heymsfield et al. 1982, which covers the arm only; the correction is not validated
+ * EXTENSION of Gurney and Jelliffe 1973, which covers the arm only; the correction is not validated
  * for the thigh, and a result from it is labelled as an extension.
  */
 export function correctedMidThighMuscleCircumferenceCm(midThighCm: number, thighSkinfoldMm: number): number | null {
@@ -168,10 +195,12 @@ function correctedMuscleCircumference(circumferenceCm: number, skinfoldMm: numbe
 /** `published`: the method's own site. `extension`: the arm method applied to the thigh, unvalidated. */
 export type FatCorrection = 'none' | 'published' | 'extension';
 
-/** The skinfold that corrects each area, and whether the correction is the published one. */
-const FAT_CORRECTIONS: Readonly<Record<string, { skinfold: string; correction: Exclude<FatCorrection, 'none'> }>> = {
-  upper_arm: { skinfold: 'skinfold_triceps', correction: 'published' },
-  mid_thigh: { skinfold: 'skinfold_thigh', correction: 'extension' },
+/** The skinfold that corrects each area, the function that corrects it, and whether the correction is the published one. */
+const FAT_CORRECTIONS: Readonly<
+  Record<string, { skinfold: string; correct: (cm: number, skinfoldMm: number) => number | null; correction: Exclude<FatCorrection, 'none'> }>
+> = {
+  upper_arm: { skinfold: 'skinfold_triceps', correct: correctedArmMuscleCircumferenceCm, correction: 'published' },
+  mid_thigh: { skinfold: 'skinfold_thigh', correct: correctedMidThighMuscleCircumferenceCm, correction: 'extension' },
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -191,18 +220,17 @@ export type FrameArea = 'chest' | 'flexed_upper_arm' | 'forearm' | 'neck' | 'thi
 
 export const FRAME_AREAS: readonly FrameArea[] = ['chest', 'flexed_upper_arm', 'forearm', 'neck', 'thigh', 'calf'];
 
-/** Frame size in inches: height, wrist and ankle. */
-interface FrameInches {
-  height: number;
-  wrist: number;
-  ankle: number;
-}
+/** The frame sizes a formula may read. */
+const FRAME_SIZES = ['wrist', 'ankle', 'height'] as const;
 
+/**
+ * A frame formula's coefficients: the reference size in inches is the sum of each coefficient times
+ * that frame size in inches. A size the formula doesn't read has no coefficient.
+ */
 interface FrameFormula {
-  /** The frame measurements the formula reads. */
-  needs: readonly ('height' | 'wrist' | 'ankle')[];
-  /** The reference size, inches, from frame sizes in inches. */
-  inches: (f: FrameInches) => number;
+  wrist?: number;
+  ankle?: number;
+  height: number;
 }
 
 /**
@@ -213,18 +241,23 @@ interface FrameFormula {
  */
 export const FRAME_FORMULAS: Readonly<Record<FrameArea, FrameFormula>> = {
   // chest = 1.6817 × wrist + 1.3759 × ankle + 0.3314 × height (Butt; unverified)
-  chest: { needs: ['wrist', 'ankle', 'height'], inches: (f) => 1.6817 * f.wrist + 1.3759 * f.ankle + 0.3314 * f.height },
+  chest: { wrist: 1.6817, ankle: 1.3759, height: 0.3314 },
   // flexed upper arm = 1.2033 × wrist + 0.1236 × height (Butt; unverified)
-  flexed_upper_arm: { needs: ['wrist', 'height'], inches: (f) => 1.2033 * f.wrist + 0.1236 * f.height },
+  flexed_upper_arm: { wrist: 1.2033, height: 0.1236 },
   // forearm = 0.950 × wrist + 0.1041 × height (Butt; unverified)
-  forearm: { needs: ['wrist', 'height'], inches: (f) => 0.95 * f.wrist + 0.1041 * f.height },
+  forearm: { wrist: 0.95, height: 0.1041 },
   // neck = 1.1424 × wrist + 0.1236 × height (Butt; unverified)
-  neck: { needs: ['wrist', 'height'], inches: (f) => 1.1424 * f.wrist + 0.1236 * f.height },
+  neck: { wrist: 1.1424, height: 0.1236 },
   // thigh = 1.3868 × ankle + 0.1782 × height (Butt; unverified)
-  thigh: { needs: ['ankle', 'height'], inches: (f) => 1.3868 * f.ankle + 0.1782 * f.height },
+  thigh: { ankle: 1.3868, height: 0.1782 },
   // calf = 0.9298 × ankle + 0.1278 × height (Butt; unverified)
-  calf: { needs: ['ankle', 'height'], inches: (f) => 0.9298 * f.ankle + 0.1278 * f.height },
+  calf: { ankle: 0.9298, height: 0.1278 },
 };
+
+/** The frame sizes an area's formula reads. */
+function frameNeeds(area: FrameArea): ('wrist' | 'ankle' | 'height')[] {
+  return FRAME_SIZES.filter((size) => FRAME_FORMULAS[area][size] !== undefined);
+}
 
 /** An area's frame reference size, cm, from height, wrist and ankle in cm; null when one it needs is missing. */
 export function frameReferenceCm(
@@ -233,16 +266,15 @@ export function frameReferenceCm(
 ): number | null {
   const formula = FRAME_FORMULAS[area];
   const cm = { height: frameCm.heightCm, wrist: frameCm.wristCm, ankle: frameCm.ankleCm };
-  for (const need of formula.needs) {
-    const v = cm[need];
+  let inches = 0;
+  for (const size of FRAME_SIZES) {
+    const coefficient = formula[size];
+    if (coefficient === undefined) continue;
+    const v = cm[size];
     if (v === undefined || !(v > 0 && Number.isFinite(v))) return null;
+    inches += coefficient * (v / CM_PER_INCH);
   }
-  const inches: FrameInches = {
-    height: (cm.height ?? 0) / CM_PER_INCH,
-    wrist: (cm.wrist ?? 0) / CM_PER_INCH,
-    ankle: (cm.ankle ?? 0) / CM_PER_INCH,
-  };
-  return formula.inches(inches) * CM_PER_INCH;
+  return inches * CM_PER_INCH;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -325,7 +357,13 @@ export type MissingReason =
   /** Recorded, but never on the same date as the other measurement the comparison needs. */
   | 'not_on_one_date'
   /** No reading on or before the start of the change window. */
-  | 'no_reading_at_window_start';
+  | 'no_reading_at_window_start'
+  /** Weight only: no weigh-in after the one at the window start, so the change over the window is unknown. */
+  | 'no_reading_in_window'
+  /** A setting, not a measurement: the frame check is on with no area chosen (`kind` is `areas`). */
+  | 'no_area_chosen'
+  /** A setting, not a measurement: the change window isn't a positive whole number of months (`kind` is `windowMonths`). */
+  | 'window_not_whole_months';
 
 export interface MissingMeasurement {
   kind: string;
@@ -451,15 +489,22 @@ const TAPE_ERROR_SOURCE = `A tape measurement repeats to within about 1 to 2%; t
 export const LEFT_RIGHT_KINDS: readonly string[] = ['upper_arm', 'flexed_upper_arm', 'forearm', 'thigh', 'mid_thigh', 'calf'];
 
 export function leftRightCheck(readings: readonly PhysiqueReading[], settings: PhysiqueSettings['leftRight']): CheckResult<LeftRightComparison> {
+  return leftRightOf(indexReadings(readings), settings);
+}
+
+function leftRightOf(index: ReadingIndex, settings: PhysiqueSettings['leftRight']): CheckResult<LeftRightComparison> {
   if (!settings.enabled) return off();
-  const index = indexReadings(readings);
   const comparisons: LeftRightComparison[] = [];
   const missing: MissingMeasurement[] = [];
   for (const kind of LEFT_RIGHT_KINDS) {
     const dates = datesOf(index, kind);
-    const both = dates.filter((d) => sideOn(index, kind, d, 'left') !== null && sideOn(index, kind, d, 'right') !== null);
-    const date = both.slice(-1)[0];
-    if (date === undefined) {
+    const both = dates.flatMap((date) => {
+      const leftCm = sideOn(index, kind, date, 'left');
+      const rightCm = sideOn(index, kind, date, 'right');
+      return leftCm === null || rightCm === null ? [] : [{ date, leftCm, rightCm }];
+    });
+    const newest = both.slice(-1)[0];
+    if (newest === undefined) {
       const hasLeft = dates.some((d) => sideOn(index, kind, d, 'left') !== null);
       const hasRight = dates.some((d) => sideOn(index, kind, d, 'right') !== null);
       // Both sides recorded, never on one date.
@@ -471,8 +516,7 @@ export function leftRightCheck(readings: readonly PhysiqueReading[], settings: P
       }
       continue;
     }
-    const leftCm = sideOn(index, kind, date, 'left') ?? 0;
-    const rightCm = sideOn(index, kind, date, 'right') ?? 0;
+    const { date, leftCm, rightCm } = newest;
     const larger = Math.max(leftCm, rightCm);
     const differencePercent = (Math.abs(leftCm - rightCm) / larger) * 100;
     comparisons.push({
@@ -500,10 +544,14 @@ export function frameCheck(
   settings: PhysiqueSettings['frame'],
   formula: BodyFatFormula | null,
 ): CheckResult<FrameComparison> {
+  return frameOf(indexReadings(readings), settings, formula);
+}
+
+function frameOf(index: ReadingIndex, settings: PhysiqueSettings['frame'], formula: BodyFatFormula | null): CheckResult<FrameComparison> {
   if (!settings.enabled) return off();
   if (formula === 'female') return off('unavailable', FRAME_FEMALE_UNAVAILABLE_REASON);
-  if (!FRAME_AREAS.some((a) => settings.areas[a])) return off();
-  const index = indexReadings(readings);
+  // On, but nothing to compare: said apart from the lifter turning the check off.
+  if (!FRAME_AREAS.some((a) => settings.areas[a])) return result([], [{ kind: 'areas', side: 'none', reason: 'no_area_chosen' }]);
   // Frame sizes hardly change, so the newest of each is used whatever its date.
   const heightCm = newestSize(index, 'height');
   const wristCm = newestSize(index, 'wrist');
@@ -513,21 +561,22 @@ export function frameCheck(
   const missing: MissingMeasurement[] = [];
   for (const area of FRAME_AREAS) {
     if (!settings.areas[area]) continue;
-    for (const need of FRAME_FORMULAS[area].needs) {
+    for (const need of frameNeeds(area)) {
       if (frame[need] === null) missing.push({ kind: need, side: 'none', reason: 'not_recorded' });
     }
-    const date = datesOf(index, area).slice(-1)[0];
-    if (date === undefined) {
+    const newest = sizesOf(index, area).slice(-1)[0];
+    if (newest === undefined) {
       missing.push({ kind: area, side: 'none', reason: 'not_recorded' });
       continue;
     }
+    const { date, cm: measuredCm } = newest;
     const referenceCm = frameReferenceCm(area, {
       ...(heightCm === null ? {} : { heightCm }),
       ...(wristCm === null ? {} : { wristCm }),
       ...(ankleCm === null ? {} : { ankleCm }),
     });
-    const measuredCm = sizeOn(index, area, date);
-    if (referenceCm === null || measuredCm === null) continue;
+    // A frame size it needs is missing, and listed above.
+    if (referenceCm === null) continue;
     const sharePercent = (measuredCm / referenceCm) * 100;
     comparisons.push({
       kind: area,
@@ -553,28 +602,43 @@ export function frameCheck(
 // Check 3: ratios between areas
 
 export function ratioCheck(readings: readonly PhysiqueReading[], settings: PhysiqueSettings['ratio']): CheckResult<RatioComparison> {
+  return ratioOf(indexReadings(readings), settings);
+}
+
+/** A band the check can use, or null: an inverted band or a non-finite end is treated as unset. */
+function usableBand(band: RatioBand | undefined): RatioBand | null {
+  if (band === undefined) return null;
+  if (band.min !== undefined && !Number.isFinite(band.min)) return null;
+  if (band.max !== undefined && !Number.isFinite(band.max)) return null;
+  if (band.min !== undefined && band.max !== undefined && band.min > band.max) return null;
+  return band;
+}
+
+function ratioOf(index: ReadingIndex, settings: PhysiqueSettings['ratio']): CheckResult<RatioComparison> {
   if (!settings.enabled) return off();
-  const index = indexReadings(readings);
   const comparisons: RatioComparison[] = [];
   const missing: MissingMeasurement[] = [];
   for (const ratio of PHYSIQUE_RATIO_IDS) {
     const { numerator, denominator, label } = PHYSIQUE_RATIOS[ratio];
-    const numeratorDates = datesOf(index, numerator);
-    const denominatorDates = new Set(datesOf(index, denominator));
-    const date = numeratorDates.filter((d) => denominatorDates.has(d)).slice(-1)[0];
-    if (date === undefined) {
-      if (numeratorDates.length === 0) missing.push({ kind: numerator, side: 'none', reason: 'not_recorded' });
-      if (denominatorDates.size === 0) missing.push({ kind: denominator, side: 'none', reason: 'not_recorded' });
-      if (numeratorDates.length > 0 && denominatorDates.size > 0) {
+    const numeratorSizes = sizesOf(index, numerator);
+    const denominatorSizes = new Map(sizesOf(index, denominator).map((s) => [s.date, s.cm]));
+    const pair = numeratorSizes
+      .flatMap(({ date, cm }) => {
+        const denominatorCm = denominatorSizes.get(date);
+        return denominatorCm === undefined ? [] : [{ date, numeratorCm: cm, denominatorCm }];
+      })
+      .slice(-1)[0];
+    if (pair === undefined) {
+      if (numeratorSizes.length === 0) missing.push({ kind: numerator, side: 'none', reason: 'not_recorded' });
+      if (denominatorSizes.size === 0) missing.push({ kind: denominator, side: 'none', reason: 'not_recorded' });
+      if (numeratorSizes.length > 0 && denominatorSizes.size > 0) {
         missing.push({ kind: numerator, side: 'none', reason: 'not_on_one_date' }, { kind: denominator, side: 'none', reason: 'not_on_one_date' });
       }
       continue;
     }
-    const numeratorCm = sizeOn(index, numerator, date);
-    const denominatorCm = sizeOn(index, denominator, date);
-    if (numeratorCm === null || denominatorCm === null) continue;
+    const { date, numeratorCm, denominatorCm } = pair;
     const value = numeratorCm / denominatorCm;
-    const band = settings.bands[ratio] ?? null;
+    const band = usableBand(settings.bands[ratio]);
     const outside = band === null ? null : band.min !== undefined && value < band.min ? 'below' : band.max !== undefined && value > band.max ? 'above' : null;
     comparisons.push({
       ratio,
@@ -612,8 +676,15 @@ export const CHANGE_KINDS: readonly string[] = Object.keys(PHYSIQUE_FOCUS_AREAS)
 const SIDES: readonly MeasurementSide[] = ['none', 'left', 'right'];
 
 export function changeCheck(readings: readonly PhysiqueReading[], settings: PhysiqueSettings['change']): CheckResult<ChangeComparison> {
+  return changeOf(indexReadings(readings), settings);
+}
+
+function changeOf(index: ReadingIndex, settings: PhysiqueSettings['change']): CheckResult<ChangeComparison> {
   if (!settings.enabled) return off();
-  const index = indexReadings(readings);
+  // Zero, negative or fractional months would put the window start on or after its end.
+  if (!(Number.isInteger(settings.windowMonths) && settings.windowMonths > 0)) {
+    return result([], [{ kind: 'windowMonths', side: 'none', reason: 'window_not_whole_months' }]);
+  }
   const comparisons: ChangeComparison[] = [];
   const missing: MissingMeasurement[] = [];
   for (const kind of CHANGE_KINDS) {
@@ -628,14 +699,25 @@ export function changeCheck(readings: readonly PhysiqueReading[], settings: Phys
       if (endDate === undefined) continue;
       const windowStart = monthsBefore(endDate, settings.windowMonths);
       const startDate = sideDates.filter((d) => d <= windowStart).slice(-1)[0];
-      if (startDate === undefined) {
+      // A start on or after the end would compare a reading with itself.
+      if (startDate === undefined || startDate >= endDate) {
         missing.push({ kind, side, reason: 'no_reading_at_window_start' });
         continue;
       }
       const startWeightDate = newestDateOnOrBefore(index, 'weight', startDate);
       const endWeightDate = newestDateOnOrBefore(index, 'weight', endDate);
-      if (startWeightDate === null || endWeightDate === null) {
-        missing.push({ kind: 'weight', side: 'none', reason: startWeightDate === null && datesOf(index, 'weight').length > 0 ? 'no_reading_at_window_start' : 'not_recorded' });
+      if (endWeightDate === null) {
+        // None by the end date, whether or not later ones exist.
+        missing.push({ kind: 'weight', side: 'none', reason: 'not_recorded' });
+        continue;
+      }
+      if (startWeightDate === null) {
+        missing.push({ kind: 'weight', side: 'none', reason: 'no_reading_at_window_start' });
+        continue;
+      }
+      // One weigh-in at both ends says nothing about whether weight held over the window.
+      if (endWeightDate <= startWeightDate) {
+        missing.push({ kind: 'weight', side: 'none', reason: 'no_reading_in_window' });
         continue;
       }
       const startWeightKg = sizeOn(index, 'weight', startWeightDate);
@@ -652,8 +734,8 @@ export function changeCheck(readings: readonly PhysiqueReading[], settings: Phys
       if (correction) {
         const startFold = sizeOn(index, correction.skinfold, startDate);
         const endFold = sizeOn(index, correction.skinfold, endDate);
-        const correctedStart = startFold === null ? null : correctedMuscleCircumference(rawStart, startFold);
-        const correctedEnd = endFold === null ? null : correctedMuscleCircumference(rawEnd, endFold);
+        const correctedStart = startFold === null ? null : correction.correct(rawStart, startFold);
+        const correctedEnd = endFold === null ? null : correction.correct(rawEnd, endFold);
         if (correctedStart !== null && correctedEnd !== null) {
           startCm = correctedStart;
           endCm = correctedEnd;
@@ -689,10 +771,10 @@ export function changeCheck(readings: readonly PhysiqueReading[], settings: Phys
 
 function correctionSource(fatCorrection: FatCorrection): string {
   if (fatCorrection === 'published') {
-    return 'Fat-corrected: arm − π × triceps skinfold, Heymsfield et al. 1982, https://doi.org/10.1093/ajcn/36.4.680.';
+    return 'Fat-corrected: arm − π × triceps skinfold, Gurney and Jelliffe 1973, https://doi.org/10.1093/ajcn/26.9.912.';
   }
   if (fatCorrection === 'extension') {
-    return 'Fat-corrected by an extension: mid-thigh − π × thigh skinfold applies the arm method of Heymsfield et al. 1982 to the thigh, where it is not validated.';
+    return 'Fat-corrected by an extension: mid-thigh − π × thigh skinfold applies the arm method of Gurney and Jelliffe 1973 to the thigh, where it is not validated.';
   }
   return 'Raw size: no skinfold corrects this area on both dates.';
 }
@@ -709,10 +791,12 @@ export interface PhysiqueInput {
 
 /** Runs the four checks over the lifter's measurements. */
 export function analyzePhysique({ readings, formula, settings = DEFAULT_PHYSIQUE_SETTINGS }: PhysiqueInput): PhysiqueAnalysis {
+  // Indexed once for all four checks.
+  const index = indexReadings(readings);
   return {
-    leftRight: leftRightCheck(readings, settings.leftRight),
-    frame: frameCheck(readings, settings.frame, formula),
-    ratio: ratioCheck(readings, settings.ratio),
-    change: changeCheck(readings, settings.change),
+    leftRight: leftRightOf(index, settings.leftRight),
+    frame: frameOf(index, settings.frame, formula),
+    ratio: ratioOf(index, settings.ratio),
+    change: changeOf(index, settings.change),
   };
 }

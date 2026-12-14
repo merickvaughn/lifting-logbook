@@ -151,6 +151,14 @@ export const JACKSON_POLLOCK_7_SITES = [
 
 export type JacksonPollock7Site = (typeof JACKSON_POLLOCK_7_SITES)[number];
 
+/** The coefficients of {@link jacksonPollock7BodyDensity}'s equations; `sum` and `age` are subtracted. */
+const JACKSON_POLLOCK_7_COEFFICIENTS: Readonly<Record<BodyFatFormula, { intercept: number; sum: number; sumSquared: number; age: number }>> = {
+  // Jackson and Pollock 1978.
+  male: { intercept: 1.112, sum: 0.00043499, sumSquared: 0.00000055, age: 0.00028826 },
+  // Jackson, Pollock and Ward 1980.
+  female: { intercept: 1.097, sum: 0.00046971, sumSquared: 0.00000056, age: 0.00012828 },
+};
+
 /**
  * Body density, g/cm³, from the sum of the seven skinfolds (mm) and age (years), with the quadratic
  * seven-site equations (#2274):
@@ -162,29 +170,36 @@ export type JacksonPollock7Site = (typeof JACKSON_POLLOCK_7_SITES)[number];
  *   Pollock M. L., Ward A., "Generalized equations for predicting body density of women", Med Sci
  *   Sports Exerc 1980;12(3):175–181, https://pubmed.ncbi.nlm.nih.gov/7402053/.
  *
- * Returns null for a sum or age that isn't a positive, finite number.
+ * Returns null for a sum or age that isn't a positive, finite number, and for a sum at or past the
+ * quadratic's turning point (sum coefficient / (2 × squared coefficient): about 395.4 mm for men and
+ * 419.4 mm for women), beyond which a larger sum would read as a higher density, so as less fat.
  */
 export function jacksonPollock7BodyDensity(formula: BodyFatFormula, sumMm: number, ageYears: number): number | null {
   if (!(sumMm > 0 && ageYears > 0 && Number.isFinite(sumMm) && Number.isFinite(ageYears))) return null;
-  if (formula === 'male') return 1.112 - 0.00043499 * sumMm + 0.00000055 * sumMm * sumMm - 0.00028826 * ageYears;
-  return 1.097 - 0.00046971 * sumMm + 0.00000056 * sumMm * sumMm - 0.00012828 * ageYears;
+  const c = JACKSON_POLLOCK_7_COEFFICIENTS[formula];
+  if (sumMm >= c.sum / (2 * c.sumSquared)) return null;
+  return c.intercept - c.sum * sumMm + c.sumSquared * sumMm * sumMm - c.age * ageYears;
 }
 
 /**
  * Percent body fat from body density: 495 / density − 450. Siri W. E., "Body composition from fluid
  * spaces and density: analysis of methods", in Brozek J., Henschel A. (eds.), Techniques for
  * Measuring Body Composition, National Academy of Sciences, 1961, pp. 223–244. Returns null for a
- * density that isn't a positive, finite number.
+ * density that isn't a positive, finite number, and for one above 495 / 450 = 1.1, which would give
+ * a negative percentage.
  */
 export function siriBodyFatPercent(density: number): number | null {
   if (!(density > 0 && Number.isFinite(density))) return null;
+  // Compared on density, not on the result, so 1.1 itself gives 0 rather than a rounding error below it.
+  if (density > 495 / 450) return null;
   return 495 / density - 450;
 }
 
 /**
  * Jackson-Pollock seven-site body fat (#2274): the seven skinfolds (mm) summed, put through
  * {@link jacksonPollock7BodyDensity}, then {@link siriBodyFatPercent}. Returns null when a site is
- * missing or isn't a positive, finite number, or the age isn't usable.
+ * missing or isn't a positive, finite number, the age isn't usable, or the result falls outside the
+ * equations' meaningful range (a sum at or past the turning point, or a negative percentage).
  *
  * Not yet in {@link CALCULATED_BODY_FAT_METHODS}: it needs the lifter's age, which no setting holds
  * until the physique API work (proposal docs/proposals/2026-12-13-physique-explorer.md, delivery
