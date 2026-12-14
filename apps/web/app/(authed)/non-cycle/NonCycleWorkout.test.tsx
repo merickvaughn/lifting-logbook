@@ -422,6 +422,52 @@ describe('NonCycleWorkout (#1184)', () => {
     });
   });
 
+  describe('bringing the save confirmation into view (#2253)', () => {
+    const scrolled: { element: Element; options: unknown }[] = [];
+    const original = Element.prototype.scrollIntoView;
+
+    beforeEach(() => {
+      scrolled.length = 0;
+      Element.prototype.scrollIntoView = function (this: Element, options?: boolean | ScrollIntoViewOptions) {
+        scrolled.push({ element: this, options });
+      };
+    });
+
+    afterEach(() => {
+      Element.prototype.scrollIntoView = original;
+    });
+
+    it('scrolls the least it can to show the message after each set the form saves', async () => {
+      const user = userEvent.setup();
+      mockPathname = '/non-cycle/3';
+      (createLiftRecord as jest.Mock)
+        .mockResolvedValueOnce(set('s2', 2, 235, 3))
+        .mockResolvedValueOnce(set('s3', 3, 245, 3));
+      renderWorkout(WORKOUT);
+
+      await enterSet(user, '235', '3');
+      const saved = await screen.findByText('Logged Squat, set 2.');
+      await waitFor(() => expect(scrolled).toHaveLength(1));
+      expect(scrolled[0]?.element).toContainElement(saved);
+      expect(scrolled[0]?.options).toEqual({ block: 'nearest' });
+
+      await enterSet(user, '245', '3');
+      const next = await screen.findByText('Logged Squat, set 3.');
+      await waitFor(() => expect(scrolled).toHaveLength(2));
+      expect(scrolled[1]?.element).toContainElement(next);
+    });
+
+    it('scrolls nowhere when the set fails to save', async () => {
+      const user = userEvent.setup();
+      (createLiftRecord as jest.Mock).mockRejectedValue(new Error('API 500'));
+      renderWorkout(WORKOUT);
+
+      await enterSet(user, '225', '5');
+      await screen.findByRole('alert');
+      expect(scrolled).toHaveLength(0);
+    });
+  });
+
   it('reports a failed save and says so', async () => {
     const user = userEvent.setup();
     const failure = new Error('API 500');
