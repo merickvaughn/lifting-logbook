@@ -282,8 +282,10 @@ which mocks every response (#2294, decision 5 of
 [the proposal](../proposals/2026-12-13-lift-how-to-video-links.md)).
 
 It reports through one open issue labelled `lift-demo-link-check`, titled "Lift how-to video links
-need attention": a run that finds problems opens it, or rewrites its list if it is already open,
-and a run that finds none closes it. An open issue means a catalog PR should replace or remove the
+need attention": a run that finds a gone or check-by-hand link opens it, or rewrites its list if it
+is already open, and a run that finds no problems closes it. A lone "could not check" (a timeout, a
+429 or a 5xx) neither opens nor closes it, so one bad run doesn't make it flap: it shows only in the
+run log, or refreshes the list of an issue already open. An open issue means a catalog PR should replace or remove the
 listed lifts' `demo` entries; without one, the app links a YouTube search instead. It blocks nothing.
 
 Locally the script only prints; `--sync-issue` is what touches the issue, and the workflow passes

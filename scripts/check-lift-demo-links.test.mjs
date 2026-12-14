@@ -13,6 +13,7 @@ import {
   checkLinks,
   renderIssueBody,
   decideIssueAction,
+  isActionable,
   syncTrackingIssue,
 } from './check-lift-demo-links.mjs';
 
@@ -111,6 +112,17 @@ test('decideIssueAction: create, update the oldest, close, or nothing', () => {
   assert.deepEqual(decideIssueAction([{ number: 9 }, { number: 7 }], problem), { action: 'update', number: 7 });
   assert.deepEqual(decideIssueAction([{ number: 7 }], []), { action: 'close', number: 7 });
   assert.deepEqual(decideIssueAction([], []), { action: 'none' });
+});
+
+test('decideIssueAction: "could not check" alone neither opens nor closes the issue', () => {
+  const couldNot = { lift: 'Squat', source: 'Rogue Fitness', url: LIVE, verdict: 'could not check (HTTP 503)' };
+  const gone = { lift: 'Deadlift', source: 'Rogue Fitness', url: GONE, verdict: VERDICT_GONE };
+  assert.equal(isActionable(couldNot), false);
+  assert.equal(isActionable(gone), true);
+  assert.equal(isActionable({ ...gone, verdict: VERDICT_CHECK_BY_HAND }), true);
+  assert.deepEqual(decideIssueAction([], [couldNot]), { action: 'none' });
+  assert.deepEqual(decideIssueAction([{ number: 7 }], [couldNot]), { action: 'update', number: 7 });
+  assert.deepEqual(decideIssueAction([], [couldNot, gone]), { action: 'create' });
 });
 
 /** A gh runner that records each call and answers `issue list` with the given open issues. */

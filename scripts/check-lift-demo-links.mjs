@@ -108,13 +108,23 @@ export function renderIssueBody(problems, { runUrl, repoUrl } = {}) {
   return lines.join('\n') + '\n';
 }
 
+/** True when a person has to act on the link: it is gone, or private or not embeddable. */
+export function isActionable(problem) {
+  return problem.verdict === VERDICT_GONE || problem.verdict === VERDICT_CHECK_BY_HAND;
+}
+
 /**
- * What to do with the tracking issue: `create`, `update` or `close`, or `none` when there is
- * nothing to report and no issue open. With more than one open, the oldest is the one kept.
+ * What to do with the tracking issue: `create`, `update`, `close` or `none`. With more than one
+ * open, the oldest is the one kept.
+ *   - Any gone or check-by-hand link: update the open issue, or create one.
+ *   - Only "could not check" links (a timeout, a 429, a 5xx): update an open issue, else `none`.
+ *     A transient error never opens the issue and never closes it, so the issue doesn't flap.
+ *   - No problems: close the open issue, else `none`.
  */
 export function decideIssueAction(openIssues, problems) {
   const existing = [...openIssues].sort((a, b) => a.number - b.number)[0];
-  if (problems.length > 0) return existing ? { action: 'update', number: existing.number } : { action: 'create' };
+  if (problems.some(isActionable)) return existing ? { action: 'update', number: existing.number } : { action: 'create' };
+  if (problems.length > 0) return existing ? { action: 'update', number: existing.number } : { action: 'none' };
   return existing ? { action: 'close', number: existing.number } : { action: 'none' };
 }
 
