@@ -277,6 +277,12 @@ const GOOGLE_SHEET_LINKED = {
   syncFailed: false,
 };
 
+// The API's default when the lifter hasn't set one: 15 cm or 6 in, by length unit (#2272).
+function midThighDistanceFor(state) {
+  const lengthUnit = state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in');
+  return state.midThighDistanceCm ?? (lengthUnit === 'cm' ? 15 : 15.24);
+}
+
 function createInitialState() {
   return {
     // GET /programs/:p/lift-records, and a PATCH's change to one (#1995), so a reload shows it.
@@ -417,6 +423,8 @@ function createInitialState() {
     lengthUnit: null,
     // The body-fat formula setting (#2072), null while unset.
     bodyFatFormula: null,
+    // The mid-thigh distance in cm (#2272), null to use the default for the length unit.
+    midThighDistanceCm: null,
   };
 }
 
@@ -1987,6 +1995,7 @@ const server = createServer(async (req, res) => {
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
+      midThighDistanceCm: midThighDistanceFor(state),
     });
     return;
   }
@@ -2002,6 +2011,7 @@ const server = createServer(async (req, res) => {
     if ('unit' in body) state.unit = body.unit;
     if ('lengthUnit' in body) state.lengthUnit = body.lengthUnit;
     if ('bodyFatFormula' in body) state.bodyFatFormula = body.bodyFatFormula;
+    if ('midThighDistanceCm' in body) state.midThighDistanceCm = body.midThighDistanceCm;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
       const d = body.defaultProgression;
@@ -2020,6 +2030,7 @@ const server = createServer(async (req, res) => {
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
+      midThighDistanceCm: midThighDistanceFor(state),
     });
     return;
   }

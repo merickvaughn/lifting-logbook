@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
   lengthUnit: 'in',
   defaultProgression: null,
   bodyFatFormula: null,
+  midThighDistanceCm: 15.24,
 };
 
 export default async function ProgramsPage() {

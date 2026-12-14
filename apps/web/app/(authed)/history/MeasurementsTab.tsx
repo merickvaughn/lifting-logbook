@@ -19,6 +19,7 @@ import {
   displayUnitFor,
   flatToAround,
   latestMeasurements,
+  measurementHint,
   measurementSeries,
   MEASUREMENT_GROUP_LABELS,
   RECORDABLE_MEASUREMENT_KINDS,
@@ -89,6 +90,7 @@ export default function MeasurementsTab({
   onRecorded,
   onDeleted,
   lengthUnit,
+  midThighDistanceCm: initialMidThighCm,
   onLengthUnitChange,
   loadFailed,
 }: {
@@ -98,12 +100,16 @@ export default function MeasurementsTab({
   /** Called once the API has deleted a value (#1999). */
   onDeleted: (deleted: BodyMeasurementResponse) => void;
   lengthUnit: LengthUnit;
+  /** Where mid-thigh is measured (#2272), named in its hint. */
+  midThighDistanceCm: number;
   onLengthUnitChange: (unit: LengthUnit) => void;
   loadFailed: boolean;
 }) {
   const [unitError, setUnitError] = useState<string | null>(null);
   const [showFlat, setShowFlat] = useState(false);
   const [savingUnit, setSavingUnit] = useState(false);
+  // An unset distance defaults by length unit, so a unit change here takes the API's new value.
+  const [midThighDistanceCm, setMidThighDistanceCm] = useState(initialMidThighCm);
   const latest = useMemo(() => latestMeasurements(measurements), [measurements]);
   const chartKinds = useMemo(() => latest.map((r) => r.kind), [latest]);
   // Deleting a latest value (#1999): the row asks to confirm first, as a weigh-in does.
@@ -193,7 +199,8 @@ export default function MeasurementsTab({
     setSavingUnit(true);
     onLengthUnitChange(next);
     try {
-      await saveLengthUnit(next);
+      const saved = await saveLengthUnit(next);
+      setMidThighDistanceCm(saved.midThighDistanceCm);
     } catch (e) {
       logClientError('saveLengthUnit', e, { lengthUnit: next });
       onLengthUnitChange(previous);
@@ -244,6 +251,7 @@ export default function MeasurementsTab({
 
         <RecordMeasurements
           lengthUnit={lengthUnit}
+          midThighDistanceCm={midThighDistanceCm}
           onRecorded={(date, values) => {
             setDeleted(null);
             onRecorded(date, values);
@@ -302,7 +310,7 @@ export default function MeasurementsTab({
                       <tr key={key}>
                         <th scope="row" className={styles.measureRowHeader}>
                           {name}
-                          <InfoTip label={row.kind.label} hint={row.kind.hint} />
+                          <InfoTip label={row.kind.label} hint={measurementHint(row.kind, lengthUnit, midThighDistanceCm)} />
                         </th>
                         <td>
                           {flat ? `${aroundToFlat(row.kind.id, shown)} ${unit} flat` : `${shown} ${unit}`}
@@ -380,11 +388,13 @@ type Fields = Record<string, string>;
 /** The dated form: every field optional, grouped by catalog group, limbs split on request. */
 function RecordMeasurements({
   lengthUnit,
+  midThighDistanceCm,
   onRecorded,
   formula,
   onFormulaSaved,
 }: {
   lengthUnit: LengthUnit;
+  midThighDistanceCm: number;
   onRecorded: (date: string, values: BodyMeasurementValue[]) => void;
   /** The body-fat formula setting (#2072). */
   formula: FormulaState;
@@ -490,7 +500,7 @@ function RecordMeasurements({
               <div key={kind.id} className={styles.measureRow}>
                 <span className={styles.measureName}>
                   {kind.label}
-                  <InfoTip label={kind.label} hint={kind.hint} />
+                  <InfoTip label={kind.label} hint={measurementHint(kind, lengthUnit, midThighDistanceCm)} />
                 </span>
                 {kind.id === BODY_FAT_KIND && (
                   <label className={styles.measureField}>

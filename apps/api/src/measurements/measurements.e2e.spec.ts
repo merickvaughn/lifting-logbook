@@ -64,6 +64,18 @@ describe('Body measurements HTTP (e2e, in-memory adapters, #1865)', () => {
     expect(await a.list()).toEqual([]);
   });
 
+  it('records a skinfold in mm only, and no length kind in mm (#2272)', async () => {
+    const a = newLifter();
+    expect((await a.put(D1, [{ kind: 'skinfold_triceps', value: 12.5, unit: 'mm' }])).statusCode).toBe(204);
+    expect((await a.put(D1, [{ kind: 'skinfold_chest', value: 0.5, unit: 'in' }])).statusCode).toBe(400);
+    expect((await a.put(D1, [{ kind: 'chest', value: 1000, unit: 'mm' }])).statusCode).toBe(400);
+    expect((await a.put(D1, [{ kind: 'mid_thigh', side: 'left', value: 22, unit: 'in' }])).statusCode).toBe(204);
+    expect(await a.list()).toEqual([
+      [D1, 'mid_thigh', 'left', 22, 'in'],
+      [D1, 'skinfold_triceps', 'none', 12.5, 'mm'],
+    ]);
+  });
+
   it('logs the count and kinds it recorded and deleted, never a value', async () => {
     const log = jest.spyOn(Logger.prototype, 'log');
     try {

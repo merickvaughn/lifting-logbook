@@ -13,6 +13,30 @@ describe('replacedSides (#1865)', () => {
 const ok = (values: BodyMeasurementValue[]) => expect(findMeasurementProblem(values)).toBeNull();
 const refused = (values: BodyMeasurementValue[], why: RegExp) => expect(findMeasurementProblem(values)).toMatch(why);
 
+describe('skinfolds and the physique kinds (#2272)', () => {
+  it('records a skinfold in mm only, and no length kind in mm', () => {
+    ok([{ kind: 'skinfold_triceps', value: 12.5, unit: 'mm' }]);
+    refused([{ kind: 'skinfold_triceps', value: 0.5, unit: 'in' }], /recorded in mm, not in/);
+    refused([{ kind: 'chest', value: 1000, unit: 'mm' }], /recorded in in or cm, not mm/);
+  });
+
+  it('checks a skinfold against its bounds in mm, and gives it no sides', () => {
+    refused([{ kind: 'skinfold_abdomen', value: 0.5, unit: 'mm' }], /outside its range/);
+    refused([{ kind: 'skinfold_abdomen', value: 81, unit: 'mm' }], /outside its range/);
+    refused([{ kind: 'skinfold_thigh', side: 'left', value: 10, unit: 'mm' }], /has no sides/);
+  });
+
+  it('records the new kinds, the limbs by side', () => {
+    ok([
+      { kind: 'flexed_upper_arm', side: 'left', value: 16, unit: 'in' },
+      { kind: 'mid_thigh', side: 'right', value: 55, unit: 'cm' },
+      { kind: 'wrist', value: 7, unit: 'in' },
+      { kind: 'ankle', value: 22, unit: 'cm' },
+      { kind: 'back_width', value: 18, unit: 'in' },
+    ]);
+  });
+});
+
 describe('findMeasurementProblem (#1865)', () => {
   it('accepts values inside their bounds, in a unit that fits their kind', () => {
     ok([

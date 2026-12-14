@@ -185,6 +185,8 @@ async function seedUser(
   await prisma.bodyMeasurement.createMany({
     data: [
       { userId, date: DAY, kind: 'upper_arm', side: 'right', value: 15.5, unit: 'in' },
+      // A skinfold, stored in mm (#2272).
+      { userId, date: DAY, kind: 'skinfold_triceps', side: 'none', value: 12.5, unit: 'mm' },
       // Two methods of body fat on one date (#2071).
       { userId, date: DAY, kind: 'body_fat', side: 'none', method: 'dexa', value: 18.5, unit: '%' },
       { userId, date: DAY, kind: 'body_fat', side: 'none', method: 'calipers', value: 20.5, unit: '%' },
@@ -248,7 +250,7 @@ async function seedUser(
     data: { userId, program: mark, modificationId: modification.id, weight: 185, dateUpdated: DAY },
   });
   await prisma.missingMaxDismissal.create({ data: { userId, program: mark, liftId: 'romanian-deadlift' } });
-  await prisma.userSettings.create({ data: { userId, activeProgram: program, bodyFatFormula: 'female' } });
+  await prisma.userSettings.create({ data: { userId, activeProgram: program, bodyFatFormula: 'female', midThighDistanceCm: 18 } });
   await prisma.focusBlock.create({
     data: {
       userId,
@@ -485,7 +487,11 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
 
   it("holds the owner's settings, not another user's", () => {
     // The body-fat formula is the lifter's data too (#2071).
-    expect(logbook.tables['userSettings']).toMatchObject({ activeProgram: ACTIVE_PROGRAM, bodyFatFormula: 'female' });
+    expect(logbook.tables['userSettings']).toMatchObject({
+      activeProgram: ACTIVE_PROGRAM,
+      bodyFatFormula: 'female',
+      midThighDistanceCm: 18,
+    });
   });
 
   it("keeps the owner's complex with its components in order (#1506)", async () => {
@@ -591,6 +597,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     expect(rows.map((row) => [row['kind'], row['side'], row['method'], row['value'], row['unit']])).toEqual([
       ['body_fat', 'none', 'calipers', 20.5, '%'],
       ['body_fat', 'none', 'dexa', 18.5, '%'],
+      ['skinfold_triceps', 'none', 'none', 12.5, 'mm'],
       ['upper_arm', 'right', 'none', 15.5, 'in'],
       ['chest', 'none', 'none', 104, 'cm'],
     ]);
