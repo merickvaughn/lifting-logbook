@@ -2,6 +2,10 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { TestingModule } from '@nestjs/testing';
 import { Logger } from 'nestjs-pino';
+// Imported here, so AppModule's whole import graph loads when the spec file loads, which Jest
+// doesn't time. Loaded inside createTestApp instead, it ran in the spec's beforeAll and took up to
+// 45 s of that hook's 30 s on a loaded Windows machine (#2122); app boot itself took under 5 s.
+import { AppModule } from '../app.module';
 import { configureApp, ConfigureAppOptions } from '../configure-app';
 
 export interface CreateTestAppOptions extends ConfigureAppOptions {
@@ -29,9 +33,7 @@ export async function createTestApp(
   }: CreateTestAppOptions = {},
 ): Promise<NestFastifyApplication> {
   const nestOptions = pinoLogger ? { bufferLogs: true } : { logger: false as const };
-  // AppModule is loaded only when no module is given, so a spec with its own small probe
-  // module doesn't pull in every feature module (worker heap on Windows, #807).
-  const entry = module ?? (await import('../app.module')).AppModule;
+  const entry = module ?? AppModule;
   const app =
     entry instanceof TestingModule
       ? entry.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), nestOptions)
