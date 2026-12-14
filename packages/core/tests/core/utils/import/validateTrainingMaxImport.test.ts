@@ -162,6 +162,9 @@ describe("validateTrainingMaxImport", () => {
     ["Bulgarian Split Squat", "bulgarian-split-squat"],
     ["Single-Leg Romanian Deadlift", "single-leg-rdl"],
     ["Suitcase Carry", "suitcase-carry"],
+    // #2273
+    ["Wrist Curl", "wrist-curl"],
+    ["Reverse Wrist Curl", "reverse-wrist-curl"],
   ])("imports a %s max as the catalog lift %s's", (name, id) => {
     const { valid, errors } = validateTrainingMaxImport(
       [makeMax({ lift: name as TrainingMax["lift"], weight: 95 })],

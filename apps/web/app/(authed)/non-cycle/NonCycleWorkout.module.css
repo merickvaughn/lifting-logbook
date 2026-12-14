@@ -214,6 +214,11 @@
   white-space: nowrap;
 }
 
+/* The how-to video link under the lift field (#2292): its own width, not the form's. */
+.howTo {
+  align-self: flex-start;
+}
+
 .reference,
 .hint {
   margin: 0;

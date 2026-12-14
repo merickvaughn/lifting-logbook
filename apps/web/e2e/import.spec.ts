@@ -291,3 +291,43 @@ test('import wizard REVIEW: create a new lift for an unrecognized name, resolvin
   await expect(page.getByRole('status').filter({ hasText: 'Training max set up for Drag Curls.' })).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Lifts without a training max' })).toBeHidden();
 });
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 375, height: 812 },
+]) {
+  test(`import wizard REVIEW: Select all shown rows ticks and clears every row, at ${viewport.width}px (#2309)`, async ({ page, request }, testInfo) => {
+    await request.get(`${MOCK_API}/__reset?withCustomProgram=true&withAmbiguousLift=true`);
+    await page.setViewportSize(viewport);
+    await page.goto('/import');
+    await expect(page.getByRole('heading', { name: 'Import a file' })).toBeVisible({ timeout: 15_000 });
+    await page.getByLabel('CSV file').setInputFiles({
+      name: 'lifts.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps\n' +
+          '5-3-1,1,1,2026-01-01,Drag Curls,1,90,10\n' +
+          '5-3-1,1,1,2026-01-01,Drag Curls,2,90,8',
+      ),
+    });
+    await page.getByRole('button', { name: 'Analyze' }).click();
+    await page.getByRole('button', { name: /Lift History/ }).click();
+    await page.getByRole('button', { name: 'Next', exact: true }).click(); // Map → Review
+    await expect(page.getByRole('heading', { name: 'Review' })).toBeVisible();
+
+    const selectAll = page.getByRole('checkbox', { name: 'Select all shown rows' });
+    // The label around the box is the target (WCAG 2.2 SC 2.5.8).
+    const target = await page.locator('label', { has: selectAll }).boundingBox();
+    expect(target?.width).toBeGreaterThanOrEqual(24);
+    expect(target?.height).toBeGreaterThanOrEqual(24);
+
+    await selectAll.check();
+    await expect(page.getByTestId('review-selection-status')).toHaveText('2 selected');
+    await expect(page.getByRole('button', { name: 'Exclude selected' })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`import-select-all-${viewport.width}.png`) });
+
+    await selectAll.uncheck();
+    await expect(page.getByTestId('review-selection-status')).toHaveText('Selection cleared');
+    await expect(page.getByRole('button', { name: 'Exclude selected' })).toBeHidden();
+  });
+}

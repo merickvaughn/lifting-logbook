@@ -9,6 +9,7 @@ import {
 } from '@lifting-logbook/core';
 import { fetchCustomLifts, fetchTrainingMaxes, fetchTrainingMaxHistory, fetchLiftRecords } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
+import HowToLink from '@/components/HowToLink';
 import { liftListing } from '@/lib/liftNames';
 import { getPreferredUnit } from '@/lib/preferences';
 import { groupPartners } from '@/lib/setStructureTags';
@@ -80,6 +81,7 @@ export default async function LiftDetailPage({
       </Link>
 
       <h1 className={styles.heading}>{liftName}</h1>
+      <HowToLink liftName={liftName} className={styles.howTo} />
 
       <section className={styles.section}>
         <h2 className={styles.sectionHeading}>Current Training Max</h2>

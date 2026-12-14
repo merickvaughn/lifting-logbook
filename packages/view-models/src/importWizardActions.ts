@@ -76,6 +76,10 @@ export type ImportWizardAction<F, O> =
   | { type: 'rowIncluded'; key: string }
   | { type: 'rowSelectToggled'; key: string; shift: boolean; keys: readonly string[] }
   | { type: 'selectedExcluded' }
+  /** The header checkbox: tick every shown row, or clear the selection (#2309). */
+  | { type: 'shownSelectionSet'; keys: readonly string[]; selected: boolean }
+  /** The shown rows changed: untick any row no longer shown, so nothing unseen is acted on (#2309). */
+  | { type: 'selectionPruned'; keys: readonly string[] }
   | { type: 'needsLiftShown'; keys: ReadonlySet<string> }
   | { type: 'liftTextChanged'; rowIndex: number; text: string }
   | { type: 'maxLiftTextChanged'; lift: string; text: string }

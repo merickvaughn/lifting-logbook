@@ -473,6 +473,29 @@ describe('mock-api groups (#1744)', () => {
     expect((await lifts()).find((l) => l.lift === 'squat')?.sets[0]).not.toHaveProperty('setGroup');
   });
 
+  // Finish workout's max reset holds sets the mock doesn't keep (#2262). The answer must pass the
+  // API client's response check, or every hold logs an invalidApiResponse client error.
+  it('answers a PATCH of a set it does not keep with a full lift record', async () => {
+    const { liftRecordResponseSchema } = await import('@lifting-logbook/types/response-schemas');
+    await fetch(`${BASE}/__reset`);
+    const res = await jsonRequest('/programs/5-3-1/lift-records/r-unknown', 'PATCH', JSON.stringify({ holdsMax: true }));
+    const body = await res.json();
+    expect(body).toMatchObject({ id: 'r-unknown', program: '5-3-1', holdsMax: true });
+    expect(liftRecordResponseSchema.safeParse(body).success).toBe(true);
+  });
+
+  it('answers a PATCH of a logged set it does not keep with that set and the change', async () => {
+    const { liftRecordResponseSchema } = await import('@lifting-logbook/types/response-schemas');
+    await fetch(`${BASE}/__reset`);
+    // As the API client sends it: CreateLiftRecordRequest carries the program.
+    const set = { program: '5-3-1', macrocycleNum: 1, workoutNum: 3, date: '2025-01-08', lift: 'deadlift', setNum: 2, weight: 300, reps: 5 };
+    const { id } = (await (await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set))).json()) as { id: string };
+    const res = await jsonRequest(`/programs/5-3-1/lift-records/${id}`, 'PATCH', JSON.stringify({ holdsMax: true }));
+    const body = await res.json();
+    expect(body).toMatchObject({ id, ...set, holdsMax: true });
+    expect(liftRecordResponseSchema.safeParse(body).success).toBe(true);
+  });
+
   it('keeps no logged set without the flag', async () => {
     await fetch(`${BASE}/__reset`);
     const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'squat', setNum: 1, weight: 250, reps: 5 };

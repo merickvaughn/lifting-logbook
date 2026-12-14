@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
+import { render, screen } from '@testing-library/react';
+import { liftDemoLink } from '@lifting-logbook/view-models';
 
 jest.mock('@/lib/api', () => ({
   fetchTrainingMaxes: jest.fn().mockResolvedValue([]),
@@ -221,5 +223,21 @@ describe('LiftDetailPage — grouped sets (#1746)', () => {
     resolveRecords([]);
     await page;
     expect(mockedCustomLifts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LiftDetailPage — the how-to video link (#2292)', () => {
+  beforeEach(() => mockedCustomLifts.mockResolvedValue([]));
+
+  it('links the lift’s video under its heading, by name, in a new tab', async () => {
+    const element = (await LiftDetailPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1', lift: 'bench-press' }),
+    })) as ReactElement;
+    render(element);
+
+    const link = screen.getByRole('link', { name: liftDemoLink('Bench Press').accessibleName });
+    expect(link).toHaveAttribute('href', liftDemoLink('Bench Press').href);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 });

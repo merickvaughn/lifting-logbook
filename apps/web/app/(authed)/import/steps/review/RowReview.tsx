@@ -1,6 +1,7 @@
-import { Fragment } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { ImportPreview } from '@lifting-logbook/types';
 import { writtenGoalRows, type ReviewFilter } from '@lifting-logbook/view-models/import';
+import SelectAllCheckbox from '@/components/SelectAllCheckbox';
 import SpellingCollisionNotice from '../../SpellingCollisionNotice';
 import type { ImportWizardController } from '../../wizard/useImportWizard';
 import styles from '../../import.module.css';
@@ -17,6 +18,16 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
   const { reviewFilter } = state;
   const setFilter = (filter: ReviewFilter) => dispatch({ type: 'set', patch: { reviewFilter: filter } });
   const excludedCount = previewBody.deltas.filter((d) => state.excludedKeys.has(d.key)).length;
+  const shownKeys = model.visibleDeltas.map((d) => d.key);
+  // One string, so the effect below runs when the shown rows change, not on every render.
+  const shownKeyList = JSON.stringify(shownKeys);
+  // A row the filter hides is unticked, so Exclude selected never acts on a row out of sight (#2309).
+  useEffect(() => {
+    dispatch({ type: 'selectionPruned', keys: JSON.parse(shownKeyList) as string[] });
+  }, [dispatch, shownKeyList]);
+  // What the header checkbox's last click did, for a screen reader (#2309).
+  // `n` keys it, so a note the same as the last one is still read.
+  const [selectionNote, setSelectionNote] = useState({ text: '', n: 0 });
   return (
     <>
       {/* A program-spec, complexes or goal file's names the app doesn't know, one box per name,
@@ -144,6 +155,10 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
           `${excludedCount === 1 ? '1 row is' : `${excludedCount} rows are`} left out of this import. ↩ on a row puts it back.`}
       </p>
 
+      <p className={styles.srOnly} aria-live="polite" data-testid="review-selection-status">
+        <span key={selectionNote.n}>{selectionNote.text}</span>
+      </p>
+
       {/* Bulk actions */}
       {state.selectedKeys.size > 0 && (
         <div className={styles.bulkBar}>
@@ -158,7 +173,17 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
       <table className={styles.deltaTable}>
         <thead>
           <tr>
-            <th aria-label="Select" />
+            <th>
+              <SelectAllCheckbox
+                label="Select all shown rows"
+                total={shownKeys.length}
+                selected={shownKeys.filter((k) => state.selectedKeys.has(k)).length}
+                onChange={(all) => {
+                  dispatch({ type: 'shownSelectionSet', keys: shownKeys, selected: all });
+                  setSelectionNote((s) => ({ text: all ? `${shownKeys.length} selected` : 'Selection cleared', n: s.n + 1 }));
+                }}
+              />
+            </th>
             <th>Row</th>
             <th>Kind</th>
             <th>Value</th>

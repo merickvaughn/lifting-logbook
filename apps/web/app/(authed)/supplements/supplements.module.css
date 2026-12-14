@@ -134,3 +134,6 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .importSources { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .importSources button { border: 1px solid var(--color-border-strong); border-radius: 6px; padding: 0.5rem 0.75rem; min-height: 2.75rem; cursor: pointer; font: inherit; }
 .importProblems { margin: 0; padding-left: 1.25rem; font-size: 0.85rem; color: var(--color-error-text); }
+/* A card's count, and in Edit stack mode its Select all (#2309). */
+.cardSide { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; flex-shrink: 0; }
+.pendingHeader { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }

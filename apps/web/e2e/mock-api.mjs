@@ -389,6 +389,9 @@ function createInitialState() {
     // `setGroup`, and listed in the workout response as the API lists them, so a reload shows them.
     keepSets: false,
     keptSets: [],
+    // Every set POST /lift-records logged, by id, so a PATCH of one the mock doesn't keep answers
+    // with that set (#2262). Nothing lists them.
+    loggedRecords: new Map(),
     // /__reset?withJourney=true (#2119), for the workout journey: workouts also plan chin-ups from
     // CHIN_UP_MAX, each workout is on its own day of the dashboard, the sets logged in a workout are
     // kept (as withGroups), and every set logged in a workout is listed in History (`liftRecords`)
@@ -640,6 +643,9 @@ const FOCUS_AREA_LIFT = {
   Calves: 'Standing Calf Raise',
   Glutes: 'Hip Thrust',
   Core: 'Cable Crunch',
+  Quads: 'Goblet Squat',
+  Hamstrings: 'Leg Curl',
+  Forearms: 'Wrist Curl',
 };
 
 /**
@@ -2657,6 +2663,7 @@ const server = createServer(async (req, res) => {
       }
       // Under withJourney (#2119), History lists it too.
       if (state.journey) state.liftRecords.push(record);
+      state.loggedRecords.set(record.id, { ...record });
       json(res, record, 201);
       return;
     }
@@ -2682,7 +2689,28 @@ const server = createServer(async (req, res) => {
         json(res, listed);
         return;
       }
-      json(res, { id, ...body });
+      // A set the mock doesn't keep, as Finish workout's holds are: the set as logged with the
+      // change, or for an id it never saw a whole stand-in record, so the answer passes the API
+      // client's response check (#2262).
+      const logged = state.loggedRecords.get(id);
+      if (logged) {
+        Object.assign(logged, body);
+        json(res, logged);
+        return;
+      }
+      json(res, {
+        id,
+        program: decodeURIComponent(parts[1]),
+        macrocycleNum: 1,
+        workoutNum: 1,
+        date: new Date().toISOString().slice(0, 10),
+        lift: 'squat',
+        setNum: 1,
+        weight: 0,
+        reps: 0,
+        notes: '',
+        ...body,
+      });
       return;
     }
 

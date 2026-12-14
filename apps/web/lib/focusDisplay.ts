@@ -10,6 +10,9 @@ const FOCUS_AREA_COLOR: Record<FocusArea, string> = {
   Calves: 'var(--color-area-calves)',
   Glutes: 'var(--color-area-glutes)',
   Core: 'var(--color-area-core)',
+  Quads: 'var(--color-area-quads)',
+  Hamstrings: 'var(--color-area-hamstrings)',
+  Forearms: 'var(--color-area-forearms)',
 };
 
 /** An area's bar and dot color (#1053). Text on it is `--color-text-inverted`. */

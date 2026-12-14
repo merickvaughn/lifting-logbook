@@ -120,11 +120,12 @@ role-`accessory`**. The two axes are independent and must stay that way.
 [`packages/core/src/catalog/lifts.ts`](../packages/core/src/catalog/lifts.ts) carries all
 four axes for most built-in lifts, grouped by pattern with conditioning and accessories groups
 after them, then a strength-qualities group ([#2298](https://github.com/merickvaughn/lifting-logbook/issues/2298))
-kept last so that no focus area's default pool shifts. The rest leave one axis deliberately empty:
+and the wrist curls for the Forearms focus area ([#2273](https://github.com/merickvaughn/lifting-logbook/issues/2273)),
+both kept last so that no focus area's default pool shifts. The rest leave one axis deliberately empty:
 - `farmers-carry`, `suitcase-carry`, `isometric-mid-thigh-pull` and the holds (`plank`,
   `dead-hang`, `barbell-hold`) have no `jointActions`. A loaded carry or a hold has no prime
   mover driven through a range of motion, and the source comments say so explicitly.
-- The raises, `cable-fly`, the core lifts, `battle-ropes`, `copenhagen-adduction`, the holds and
+- The raises, `cable-fly`, the wrist curls, the core lifts, `battle-ropes`, `copenhagen-adduction`, the holds and
   the rotational lifts (`cable-woodchop`, `pallof-press`, `landmine-rotation`,
   `med-ball-rotational-throw`) have no `patterns`. A raise or fly neither pushes nor pulls, a
   battle rope is moved up and down, and there is no rotation tag: a lift that turns carries hip

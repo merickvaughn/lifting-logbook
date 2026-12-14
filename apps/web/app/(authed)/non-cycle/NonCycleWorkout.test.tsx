@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
+import { liftDemoLink } from '@lifting-logbook/view-models';
 import NonCycleWorkout from './NonCycleWorkout';
 import {
   createLiftRecord,
@@ -312,6 +313,27 @@ describe('NonCycleWorkout (#1184)', () => {
     await waitFor(() => expect(fetchNonCycleReference).toHaveBeenCalledWith('5-3-1', 'Zercher squat'));
   });
 
+  it('links a how-to video for the lift the field names, not a partly typed one (#2292)', async () => {
+    const user = userEvent.setup();
+    renderWorkout(null);
+    const lift = screen.getByLabelText('Lift');
+    expect(screen.queryByRole('link', { name: /^How to/ })).not.toBeInTheDocument();
+
+    await user.type(lift, 'Ben');
+    expect(screen.queryByRole('link', { name: /^How to/ })).not.toBeInTheDocument();
+    await user.type(lift, 'ch Press');
+    const link = await screen.findByRole('link', { name: liftDemoLink('Bench Press').accessibleName });
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+    await user.clear(lift);
+    await user.type(lift, 'Zercher squat');
+    await user.tab();
+    expect(
+      await screen.findByRole('link', { name: liftDemoLink('Zercher squat').accessibleName }),
+    ).toHaveAttribute('href', liftDemoLink('Zercher squat').href);
+  });
+
   it('offers the catalog’s lifts as listbox options a screen reader can find (#1945)', async () => {
     const user = userEvent.setup();
     renderWorkout(null);
@@ -419,6 +441,52 @@ describe('NonCycleWorkout (#1184)', () => {
       expect(screen.getByRole('group', { name: 'Set 1 stages' })).toBeInTheDocument();
       await user.type(screen.getByLabelText('Lift'), 'Bench Press');
       expect(screen.getByRole('group', { name: 'Bench Press, set 1 stages' })).toBeInTheDocument();
+    });
+  });
+
+  describe('bringing the save confirmation into view (#2253)', () => {
+    const scrolled: { element: Element; options: unknown }[] = [];
+    const original = Element.prototype.scrollIntoView;
+
+    beforeEach(() => {
+      scrolled.length = 0;
+      Element.prototype.scrollIntoView = function (this: Element, options?: boolean | ScrollIntoViewOptions) {
+        scrolled.push({ element: this, options });
+      };
+    });
+
+    afterEach(() => {
+      Element.prototype.scrollIntoView = original;
+    });
+
+    it('scrolls the least it can to show the message after each set the form saves', async () => {
+      const user = userEvent.setup();
+      mockPathname = '/non-cycle/3';
+      (createLiftRecord as jest.Mock)
+        .mockResolvedValueOnce(set('s2', 2, 235, 3))
+        .mockResolvedValueOnce(set('s3', 3, 245, 3));
+      renderWorkout(WORKOUT);
+
+      await enterSet(user, '235', '3');
+      const saved = await screen.findByText('Logged Squat, set 2.');
+      await waitFor(() => expect(scrolled).toHaveLength(1));
+      expect(scrolled[0]?.element).toContainElement(saved);
+      expect(scrolled[0]?.options).toEqual({ block: 'nearest' });
+
+      await enterSet(user, '245', '3');
+      const next = await screen.findByText('Logged Squat, set 3.');
+      await waitFor(() => expect(scrolled).toHaveLength(2));
+      expect(scrolled[1]?.element).toContainElement(next);
+    });
+
+    it('scrolls nowhere when the set fails to save', async () => {
+      const user = userEvent.setup();
+      (createLiftRecord as jest.Mock).mockRejectedValueOnce(new Error('API 500'));
+      renderWorkout(WORKOUT);
+
+      await enterSet(user, '225', '5');
+      await screen.findByRole('alert');
+      expect(scrolled).toHaveLength(0);
     });
   });
 
