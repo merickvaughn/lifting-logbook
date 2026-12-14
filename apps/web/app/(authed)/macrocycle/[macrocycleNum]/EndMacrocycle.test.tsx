@@ -21,6 +21,8 @@ jest.mock('@/components/ProgramDetails', () => ({
   __esModule: true,
   default: () => null,
 }));
+const mockRefresh = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
 
 const maxes = fetchTrainingMaxes as jest.Mock;
 const preview = getNextMacrocycle as jest.Mock;
@@ -136,6 +138,29 @@ describe('EndMacrocycle (#1862, #2317)', () => {
     expect(maxes).toHaveBeenCalledWith('rpt');
     const bench = screen.getByRole('row', { name: /bench press/i });
     expect(within(bench).getAllByRole('cell').map((c) => c.textContent)).toEqual(['180 lbs', '200 lbs']);
+  });
+
+  // The page is at /macrocycle/2; a switch that starts the new program's Macrocycle 2 links to
+  // that same URL, which a plain link would leave showing this result.
+  it('reloads the page, not the URL, when the new macrocycle has this page’s number', async () => {
+    preview.mockImplementation((program: string) =>
+      Promise.resolve(program === 'rpt' ? { ...PREVIEW, program: 'rpt' } : PREVIEW),
+    );
+    start.mockResolvedValue({ activeProgram: 'rpt', dashboard: { macrocycleNum: 2 } });
+    maxes.mockResolvedValue([max('squat', 310)]);
+    mockRefresh.mockClear();
+    const user = userEvent.setup();
+    renderControl();
+
+    await user.click(screen.getByRole('button', { name: 'Start next macrocycle…' }));
+    await user.click(await screen.findByRole('button', { name: 'Change program' }));
+    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    await user.click(await screen.findByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' }));
+    await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training' }));
+    await user.click(await screen.findByRole('link', { name: 'Go to Macrocycle 2' }));
+
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 
   it('says so when another tab already started the next one', async () => {

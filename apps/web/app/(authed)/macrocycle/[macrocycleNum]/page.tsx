@@ -196,6 +196,9 @@ export default async function MacrocycleDashboardPage({
 
   return (
     <EndMacrocycle
+      // A switch can start the new program's Macrocycle 1 at this same URL; a new key drops the
+      // card's result once the page shows that macrocycle (#2317).
+      key={`${program}:${dashboard.macrocycleNum}`}
       program={program}
       macrocycleNum={dashboard.macrocycleNum}
       completedWorkouts={progress.completedWorkouts}

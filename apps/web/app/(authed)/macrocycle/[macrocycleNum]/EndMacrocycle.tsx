@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { formatWeight } from '@lifting-logbook/core';
 import type {
   CustomLiftResponse,
@@ -66,6 +67,7 @@ export default function EndMacrocycle({
   schedule,
   children,
 }: Props) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
@@ -175,7 +177,17 @@ export default function EndMacrocycle({
             Review your training maxes
           </Link>
         </p>
-        <Link className={styles.primary} href={`/macrocycle/${outcome.macrocycleNum}`}>
+        <Link
+          className={styles.primary}
+          href={`/macrocycle/${outcome.macrocycleNum}`}
+          onClick={(e) => {
+            // Switching program can start a Macrocycle with this page's number. Following a link
+            // to the URL already shown keeps the old page, so reload its data instead.
+            if (outcome.macrocycleNum !== macrocycleNum) return;
+            e.preventDefault();
+            router.refresh();
+          }}
+        >
           Go to Macrocycle {outcome.macrocycleNum}
         </Link>
       </section>

@@ -45,8 +45,9 @@ test('switches program, starts from an edited max, and opens the new macrocycle'
   await page.getByRole('button', { name: /^Switch and start Reverse Pyramid Training/ }).click();
 
   await expect(page.getByRole('heading', { name: /Macrocycle 1 has started$/ })).toBeVisible();
+  // Before is the started program's own max, and RPT had none; Now is the one the lifter typed.
   const benchRow = page.getByRole('row', { name: /bench press/i }).first();
-  await expect(benchRow.getByRole('cell')).toHaveText(['200 lbs', '225 lbs']);
+  await expect(benchRow.getByRole('cell')).toHaveText(['—', '225 lbs']);
 
   await page.getByRole('link', { name: 'Go to Macrocycle 1' }).click();
   await expect(page.getByRole('heading', { name: 'Macrocycle 1', exact: true })).toBeVisible();
