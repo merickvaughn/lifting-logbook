@@ -692,6 +692,7 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
           start,
           selection: block.selection,
           overlap: block.overlap,
+          deload: block.deload,
           progression: block.progression,
           timer: block.timer,
           onEnd: block.onEnd,
