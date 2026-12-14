@@ -12,7 +12,7 @@ import {
   linkHost,
   NO_DAY_TYPE,
   overlapRows,
-  placementText,
+  placementDays,
   storeName,
   suggestedSearch,
   SLOT_LABEL,
@@ -127,7 +127,7 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
       // `close` follows Esc and the native close alike; `cancel` alone would miss `dialog.close()`.
       onClose={onClose}
     >
-      <header className={styles.dialogHeader}>
+      <header className={`${styles.dialogHeader} ${styles.detailHeader}`}>
         <div>
           <h2 id="supp-detail-title" ref={headingRef} tabIndex={-1}>
             {item.name}
@@ -138,17 +138,18 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
             <p className={styles.muted}>Pending: not in your stack. To take it, choose Edit stack, then Start.</p>
           )}
         </div>
-        <div>
+        <div className={styles.detailActions}>
           <button type="button" onClick={onReplace}>
             Replace with…
           </button>
           <button type="button" onClick={onEdit}>
             Edit
           </button>
-          <button type="button" className={styles.close} aria-label="Close" onClick={() => ref.current?.close()}>
-            ×
-          </button>
         </div>
+        {/* Its own grid cell, so on a phone it stays on the title's line when the actions wrap (#2224). */}
+        <button type="button" className={styles.close} aria-label="Close" onClick={() => ref.current?.close()}>
+          ×
+        </button>
       </header>
       <p className={styles.srOnly} role="status">
         {announcement}
@@ -204,7 +205,9 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
             {item.doses.length === 0 && <em>no dose yet</em>}
             {item.doses.map((d, i) => (
               <div key={i}>
-                {d.amount.trim() ? d.amount : <em>no amount yet</em>} · {placementText(d, stack.dayTypes)}
+                {/* The slot is kept whole, so a narrow panel breaks between words, never inside "Pre-workout" (#2224). */}
+                {d.amount.trim() ? d.amount : <em>no amount yet</em>} · <span className={styles.nowrap}>{SLOT_LABEL[d.slot]}</span>
+                {placementDays(d, stack.dayTypes)}
               </div>
             ))}
           </dd>

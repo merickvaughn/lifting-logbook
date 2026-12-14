@@ -35,6 +35,14 @@
 .dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .dialogHeader { display: flex; justify-content: space-between; align-items: flex-start; }
 .dialogHeader h2 { margin: 0; }
+/* The detail panel's header: title, actions, × in a row; on a phone the actions go under the title and × stays beside it (#2224). */
+.detailHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.5rem; }
+.detailActions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+@media (max-width: 480px) {
+  .detailHeader { grid-template-columns: minmax(0, 1fr) auto; }
+  .detailActions { grid-row: 2; grid-column: 1 / -1; }
+}
+.nowrap { white-space: nowrap; }
 .close { background: none; border: 0; font-size: 1.5rem; line-height: 1; cursor: pointer; color: var(--color-text); }
 .sectionHeading { margin: 1rem 0 0.25rem; font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
 .callout { margin: 0.25rem 0; padding: 0.5rem 0.75rem; background: var(--color-warn-bg); border-left: 3px solid var(--color-warn-border); color: var(--color-warn-text); }
@@ -75,11 +83,19 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .aiBanner { margin: 0; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--color-surface); border-left: 3px solid var(--color-ai); font-size: 0.85rem; }
 /* The name, its lookup messages (one live region, empty until there's something to say) and Suggest with AI. */
 .lookup { display: grid; }
-.lookupStatus:not(:empty) { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
-.aiButton { justify-self: start; margin-top: 0.5rem; }
+.lookupMessages { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.lookupStatus { flex: 1 1 16rem; min-width: 0; }
+.lookupStatus:not(:empty) { display: grid; gap: 0.5rem; }
+/* On an add, room for the miss banner and Suggest with AI, so the fields below don't move when they come (#2223). */
+.lookupRoom { min-height: 2.5rem; }
+@media (max-width: 480px) { .lookupRoom { min-height: 6rem; } }
+.aiButton { flex: none; }
 .aiButton[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
 .infoBanner, .noMatchBanner { margin: 0; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--color-surface); font-size: 0.85rem; }
 .formButtons { display: flex; gap: 0.5rem; }
+/* Pinned to the dialog's foot while the form scrolls (#2224); -1rem sits it on the dialog's bottom padding. */
+.formFooter { position: sticky; bottom: -1rem; display: grid; gap: 0.5rem; margin: 0 -1.25rem -1rem; padding: 0.75rem 1.25rem 1rem; background: var(--color-bg); border-top: 1px solid var(--color-border); }
+.formFooter p { margin: 0; }
 .formButtons button:disabled { opacity: 0.5; cursor: not-allowed; }
 .exportColumns { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.25rem 0.75rem; }
 .exportButtons, .exportShortcuts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -107,6 +123,13 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .bulkButtons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .bulkBar button { background: none; color: inherit; border: 1px solid currentColor; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .bulkBar .removeButton { color: var(--color-error-text); background: var(--color-bg); }
+/* On a phone the count and the buttons share one wrapping row, a little tighter, so the bar takes
+   two lines rather than four and covers less of the page (#2320). Buttons stay at least 24 px (WCAG 2.2 SC 2.5.8). */
+@media (max-width: 480px) {
+  .bulkBar { gap: 0.4rem; padding: 0.5rem 0.6rem; font-size: 0.875rem; }
+  .bulkButtons { display: contents; }
+  .bulkBar button { padding: 0.2rem 0.45rem; min-height: 24px; }
+}
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
 
 /* Replace with… (#1411) */

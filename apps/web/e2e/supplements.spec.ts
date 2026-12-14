@@ -473,3 +473,78 @@ test('Export downloads a dated CSV of the ticked columns, one row per item (#221
   expect(rows.some((r) => r.startsWith('Nutricost Pre-X,'))).toBe(true);
   await expect(dialog.getByRole('status')).toHaveText(/^Saving supplements-.*\.csv\. Your browser shows it in its downloads\.$/);
 });
+
+const PHONE = { width: 375, height: 812 };
+
+for (const viewport of [{ width: 1280, height: 800 }, PHONE]) {
+  test(`a name the catalog lacks doesn't move the fields below Name, at ${viewport.width}px (#2223)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/supplements');
+    await page.getByRole('button', { name: '+ Add daily item' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add supplement' });
+    const manufacturer = dialog.getByLabel('Manufacturer');
+    const before = await manufacturer.boundingBox();
+    // The catalog and the product label both miss, so every miss message and Suggest with AI show.
+    await dialog.getByLabel('Name').fill('Tart cherry');
+    await expect(dialog.getByRole('status')).toContainText('No matching product label either.');
+    await expect(dialog.getByRole('button', { name: 'Suggest with AI' })).toBeVisible();
+    expect((await manufacturer.boundingBox())?.y).toBe(before?.y);
+  });
+}
+
+test('on a phone the detail panel keeps × on the title’s line (#2224)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: /Nutricost Pre-X/ }).click();
+  const detail = page.getByRole('dialog', { name: 'Nutricost Pre-X' });
+  const title = await detail.getByRole('heading', { name: 'Nutricost Pre-X' }).boundingBox();
+  const close = await detail.getByRole('button', { name: 'Close' }).boundingBox();
+  if (!title || !close) throw new Error('the title or × has no box');
+  // The × starts on the title's first line, to its right.
+  expect(Math.abs(close.y - title.y)).toBeLessThan(8);
+  expect(close.x).toBeGreaterThanOrEqual(title.x + title.width);
+});
+
+test('on a phone the form’s Add and Save are in view as it opens (#2224)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: '+ Add daily item' }).click();
+  const add = page.getByRole('dialog', { name: 'Add supplement' });
+  await expect(add.getByRole('button', { name: 'Add', exact: true })).toBeInViewport({ ratio: 1 });
+  await add.getByRole('button', { name: 'Close' }).click();
+
+  await page.getByRole('button', { name: /Nutricost Pre-X/ }).click();
+  await page.getByRole('dialog', { name: 'Nutricost Pre-X' }).getByRole('button', { name: 'Edit' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit Nutricost Pre-X' });
+  await expect(edit.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
+});
+
+test('on a phone the Edit stack selection bar takes two lines and hides no Pending row (#2320)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await enterEditStack(page);
+  await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+  const bar = page.getByRole('region', { name: 'Selected items' });
+  await expect(bar).toContainText('1 selected');
+
+  // Two lines at most: two button heights, the gap between them and the bar's padding.
+  const barBox = await bar.boundingBox();
+  const buttonBox = await bar.getByRole('button', { name: 'Clear' }).boundingBox();
+  if (!barBox || !buttonBox) throw new Error('the bar or Clear has no box');
+  const { padding, rowGap } = await bar.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { padding: parseFloat(s.paddingTop) + parseFloat(s.paddingBottom), rowGap: parseFloat(s.rowGap) || 0 };
+  });
+  expect(barBox.height).toBeLessThanOrEqual(2 * buttonBox.height + rowGap + padding + 1);
+
+  // A guard, not the fix's proof: the bar is sticky in the page's flow, so at the page's end it rests
+  // below the last card, and with this small stack the row cleared even the old four-line bar. The
+  // height check above is what failed before #2320's fix.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const lastRow = page.getByRole('region', { name: 'Pending' }).getByRole('listitem').last();
+  await expect(lastRow).toBeVisible();
+  const rowBox = await lastRow.boundingBox();
+  const barTop = (await bar.boundingBox())?.y;
+  if (!rowBox || barTop === undefined) throw new Error('the last Pending row or the bar has no box');
+  expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(barTop);
+});

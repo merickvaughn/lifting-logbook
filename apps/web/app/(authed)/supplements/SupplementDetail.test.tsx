@@ -128,6 +128,12 @@ describe('SupplementDetail for Pre-X on a lift day', () => {
     expect(dialog).toHaveTextContent('Timing30–60 min before');
   });
 
+  it('keeps a dose line’s slot whole, so a phone never breaks it inside “Pre-workout” (#2224)', () => {
+    const { dialog } = open('pre-x');
+    const slot = within(dialog).getByText('Pre-workout', { selector: 'dd span' });
+    expect(slot).toHaveClass('nowrap');
+  });
+
   it('shows the manufacturer and purpose when set, and leaves them out when blank (#2214)', () => {
     const { dialog } = open('pre-x', withItem('pre-x', { manufacturer: 'Nutricost', purpose: 'Energy' }));
     expect(dialog).toHaveTextContent('ManufacturerNutricost');
