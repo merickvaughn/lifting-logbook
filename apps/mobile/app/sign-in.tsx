@@ -116,7 +116,11 @@ export default function SignInScreen() {
         </>
       ) : (
         <>
-          <Text style={styles.body}>We sent a code to {email.trim()}.</Text>
+          {/* The address on its own line, so a long one isn't split mid-word (#2201). */}
+          <Text style={styles.body}>
+            We sent a code to{'\n'}
+            <Text style={styles.email}>{email.trim()}</Text>
+          </Text>
           <Text style={styles.label} nativeID="code-label">
             Code
           </Text>
@@ -156,6 +160,7 @@ function makeStyles(theme: Theme) {
     title: { fontSize: 24, fontWeight: 'bold', marginBottom: 24, color: theme.colorTextHeading },
     label: { fontSize: 14, fontWeight: '600', marginBottom: 6, color: theme.colorText },
     body: { fontSize: 16, marginBottom: 16, color: theme.colorText },
+    email: { fontWeight: '600' },
     input: {
       minHeight: 48,
       borderWidth: 1,
