@@ -140,3 +140,28 @@ describe('WorkoutLogger — the AMRAP badge (#2204)', () => {
     expect(createLiftRecord).not.toHaveBeenCalled();
   });
 });
+
+describe('WorkoutLogger — a logged AMRAP set (#2264)', () => {
+  const logged = {
+    id: 'rec-2', program: '5-3-1', macrocycleNum: 1, workoutNum: 1, date: '2026-12-03',
+    lift: 'Back Squat', setNum: 2, weight: 200, reps: 8, notes: '',
+  };
+
+  function renderLogged(amrap: boolean) {
+    const sets: WorkingSetData[] = [workingSets[0] as WorkingSetData, { setNum: 2, totalLoad: 200, reps: 5, amrap, existing: logged }];
+    render(<WorkoutLogger {...{ ...makeProps(), lifts: [makeLift({ workingSets: sets })] }} />);
+  }
+
+  it('tells a screen reader what its "(AMRAP)" tag means', () => {
+    renderLogged(true);
+    const row = setRow(2);
+    expect(within(row).queryByRole('button', { name: /^AMRAP/ })).not.toBeInTheDocument();
+    expect(row).toHaveTextContent('200 lbs × 8 (AMRAP)');
+    expect(row).toHaveTextContent(/as many reps as possible/);
+  });
+
+  it('says nothing about AMRAP on a logged set that isn’t one', () => {
+    renderLogged(false);
+    expect(setRow(2)).not.toHaveTextContent(/AMRAP|as many reps as possible/);
+  });
+});
