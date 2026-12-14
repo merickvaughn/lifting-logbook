@@ -182,6 +182,28 @@ Leangains, RPT and 5/3/1; `linear` for the 10×10; `percent_wave` and `manual` f
 so these defaults apply to custom rows left blank and to lifts with no spec row
 ([proposal](proposals/2026-11-10-lift-progression-types.md)).
 
+### Equipment: the setups a built-in lift can be done with
+
+Each `CatalogLift` also carries `equipment`: one or more **setups**, each a list of items from the
+equipment checklist (`EQUIPMENT_ITEMS` in `packages/types/src/equipment.ts`: barbell, rack,
+benches, bars, cables, dumbbells, kettlebells, bands, battle ropes, a medicine ball and three
+machines). A setup
+needs all of its items, and a lift needs any one of its setups: Lat Pulldown is
+`[cable-single]` or `[lat-pulldown-machine]`. An empty setup needs nothing (Reverse Lunge, Calf
+Raise). An adjustable bench counts as a flat bench, and a dual cable as a single stack
+(`EQUIPMENT_IMPLIES`).
+
+`isLiftDoable(lift, owned)` (`packages/core/src/catalog/equipment.ts`) answers whether a lifter
+owning `owned` can do a lift. `owned` undefined, a lifter who hasn't saved a list, owns
+everything, and a custom lift or complex has no setups, so it is always doable.
+`suggestSwaps(lift, owned)` lists the doable catalog lifts sharing a primary muscle with it,
+those sharing movement-pattern tags first. Both are recomputed per call; nothing reads them yet.
+Storing a lifter's equipment and using it in programs, focus pools, the lift picker and the
+planning agent are later parts of
+[#2285](https://github.com/merickvaughn/lifting-logbook/issues/2285)
+([proposal](proposals/2026-12-13-available-equipment.md)). `equipment` is separate from the
+`barbell` flag, which only says whether a planned weight includes the bar.
+
 ### Modifications change how a lift is performed
 
 A **modification** is a user-defined change to how a lift is performed, such as Wide grip on Cable
