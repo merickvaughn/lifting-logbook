@@ -194,7 +194,7 @@ describe('bulk actions', () => {
     const dialog = screen.getByRole('dialog', { name: 'Combine into a mix' });
     expect(dialog).toHaveTextContent('Nutricost Pre-X, Quest protein (vanilla milkshake) become one row');
     // It names the item whose doses the mix takes, which is page order, not tick order (#2314 usability).
-    expect(dialog).toHaveTextContent('The mix takes Nutricost Pre-X’s doses and place.');
+    expect(dialog).toHaveTextContent('The mix takes the doses and place of Nutricost Pre-X.');
     await userEvent.type(within(dialog).getByLabelText('Mix name'), 'Shake');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Combine' }));
     expect(createSupplementMix).toHaveBeenCalledWith('Shake', ['pre-x', 'quest'], DATE);
@@ -366,9 +366,12 @@ describe('a failed write', () => {
     await enterEditMode(stack);
     await tick('Fish oil');
     await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
-    let dialog = screen.getByRole('dialog', { name: 'Add to Broth' });
+    // No mix is chosen for the lifter, so a quick submit can't add to the wrong one (usability round 3).
+    let dialog = screen.getByRole('dialog', { name: 'Add to a mix' });
     const choices = within(dialog).getByRole('group', { name: 'Add Fish oil to' });
-    expect(within(choices).getByRole('radio', { name: 'Broth' })).toBeChecked();
+    expect(within(choices).getAllByRole('radio').filter((r) => (r as HTMLInputElement).checked)).toHaveLength(0);
+    expect(within(dialog).getByRole('button', { name: 'Add to mix' })).toBeDisabled();
+    expect(dialog).toHaveTextContent('To start a new mix instead, tick a second item.');
     await userEvent.click(within(choices).getByRole('radio', { name: 'Shake' }));
     dialog = screen.getByRole('dialog', { name: 'Add to Shake' });
     expect(dialog).toHaveTextContent('Fish oil joins Shake');

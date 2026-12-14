@@ -181,9 +181,12 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
   // One plain item ticked: offer the page's mixes to add it to (#2314, the owner's choice).
   const lone = items.length === 1 && items[0]?.parts === undefined ? items[0] : undefined;
   const mixes = lone ? stack.items.filter((i) => i.parts !== undefined) : [];
-  // No choice yet means the first mix, read each render: the page can refresh in a mix made just now.
+  // With several mixes the lifter picks one: none is chosen for them, so a quick submit can't add to the
+  // wrong mix (#2322 usability round 3). One mix needs no pick. Read each render: the page can refresh
+  // in a mix made just before the dialog opened.
+  const choosing = mixes.length > 1;
   const [pickedId, setChosenId] = useState<string | undefined>();
-  const chosenId = mixes.some((m) => m.id === pickedId) ? pickedId : mixes[0]?.id;
+  const chosenId = choosing ? mixes.find((m) => m.id === pickedId)?.id : mixes[0]?.id;
   const target = mixes.find((m) => m.id === chosenId) ?? items.find((i) => i.parts !== undefined);
   const joining = items.filter((i) => i !== target);
   const merged = joining.filter((i) => i.parts !== undefined);
@@ -218,28 +221,31 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
   return (
     <BulkDialog
       id="supp-combine-title"
-      title={target ? `Add to ${target.name}` : 'Combine into a mix'}
+      title={target ? `Add to ${target.name}` : choosing ? 'Add to a mix' : 'Combine into a mix'}
       subtitle={
         target
           ? `${listNames(joining.map((i) => i.name))} ${joining.length === 1 ? 'joins' : 'join'} ${target.name}; totals and overlaps still count each one.`
-          : `${items.map((i) => i.name).join(', ')} become one row; totals and overlaps still count each one.`
+          : choosing
+            ? `Pick the mix ${lone?.name} joins; totals and overlaps still count each one.`
+            : `${items.map((i) => i.name).join(', ')} become one row; totals and overlaps still count each one.`
       }
       busy={busy}
       onCancel={onCancel}
     >
       <form className={styles.form} onSubmit={submit}>
-        {target ? (
+        {choosing && (
+          <fieldset>
+            <legend>Add {lone?.name} to</legend>
+            {mixes.map((m) => (
+              <label key={m.id} className={styles.check}>
+                <input type="radio" name="supp-combine-mix" checked={m.id === chosenId} onChange={() => setChosenId(m.id)} /> {m.name}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {lone && mixes.length > 0 && <p className={styles.muted}>To start a new mix instead, tick a second item.</p>}
+        {choosing && !target ? null : target ? (
           <>
-            {mixes.length > 1 && (
-              <fieldset>
-                <legend>Add {lone?.name} to</legend>
-                {mixes.map((m) => (
-                  <label key={m.id}>
-                    <input type="radio" name="supp-combine-mix" checked={m.id === chosenId} onChange={() => setChosenId(m.id)} /> {m.name}
-                  </label>
-                ))}
-              </fieldset>
-            )}
             {merged.length > 0 && (
               <p>
                 {listNames(merged.map((i) => i.name))} {merged.length === 1 ? 'is a mix' : 'are mixes'} too: {merged.length === 1 ? 'its' : 'their'} parts
@@ -266,15 +272,15 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
               />
             </label>
             <p className={styles.muted}>
-              The mix takes {items[0]?.name ?? 'the first item'}’s doses and place. Open the mix and choose Split to get them back as
-              separate items.
+              The mix takes the doses and place of {items[0]?.name ?? 'the first item'}. Open the mix and choose Split to get them back
+              as separate items.
             </p>
           </>
         )}
         {error && <p role="alert">{error}</p>}
         <div className={styles.formButtons}>
-          <button type="submit" disabled={busy || (!target && items.length < 2)} autoFocus={target !== undefined}>
-            {target ? `Add to ${target.name}` : 'Combine'}
+          <button type="submit" disabled={busy || (!target && (choosing || items.length < 2))} autoFocus={target !== undefined && !choosing}>
+            {target ? `Add to ${target.name}` : choosing ? 'Add to mix' : 'Combine'}
           </button>
           <button type="button" disabled={busy} onClick={onCancel}>
             Cancel
