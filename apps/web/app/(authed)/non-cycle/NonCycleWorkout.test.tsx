@@ -459,7 +459,7 @@ describe('NonCycleWorkout (#1184)', () => {
 
     it('scrolls nowhere when the set fails to save', async () => {
       const user = userEvent.setup();
-      (createLiftRecord as jest.Mock).mockRejectedValue(new Error('API 500'));
+      (createLiftRecord as jest.Mock).mockRejectedValueOnce(new Error('API 500'));
       renderWorkout(WORKOUT);
 
       await enterSet(user, '225', '5');
