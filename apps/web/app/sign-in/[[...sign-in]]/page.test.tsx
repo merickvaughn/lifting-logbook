@@ -65,6 +65,12 @@ describe('sign-in page — dev-auth guard (#834)', () => {
     expect(containsType(element, SignIn)).toBe(true);
   });
 
+  it('real-Clerk mode: wraps the form in <main>, the skip link’s target (#2252)', () => {
+    const element = Page() as React.ReactElement;
+
+    expect(element.type).toBe('main');
+  });
+
   it('real-Clerk mode: offers Google One Tap (#1646)', () => {
     const element = Page() as React.ReactElement;
 

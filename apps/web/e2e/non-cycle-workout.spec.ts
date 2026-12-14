@@ -154,6 +154,9 @@ test('records and edits a set by keyboard alone', async ({ page }) => {
   await tabTo(page, lift);
   await page.keyboard.type('bench-press');
   await page.keyboard.press('Tab');
+  // The lift's how-to video link sits under the field once it names a lift (#2292): one stop.
+  await expect(main(page).getByRole('link', { name: /^How to: bench-press, / })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(main(page).getByLabel('Weight (lbs)')).toBeFocused();
   await page.keyboard.type('185');
   await page.keyboard.press('Tab');
@@ -517,3 +520,45 @@ test('at phone size the save confirmation is on screen without scrolling, and a 
   await main(page).getByLabel('Lift').fill('Bench Press');
   await expect(main(page).getByLabel('Weight (lbs)')).toHaveValue('');
 });
+
+/** Expects `locator`'s whole bounding box to come to rest inside the viewport, its top and bottom. */
+async function expectWhollyOnScreen(page: Page, locator: Locator) {
+  const height = page.viewportSize()?.height ?? 0;
+  await expect
+    .poll(async () => {
+      const box = await locator.boundingBox();
+      return box ? { top: box.y >= 0, bottom: box.y + box.height <= height } : null;
+    })
+    .toEqual({ top: true, bottom: true });
+}
+
+// 375 by 812 is the page at full height; 375 by 667 is a phone the size of an iPhone SE, or one
+// that tall once the browser's own bars take their share. A real phone's keyboard, kept open by
+// the Go key, leaves less still (#2253).
+for (const height of [812, 667]) {
+  test(`at 375 by ${height} a set saved by Enter in Reps shows its confirmation, each time (#2253)`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height });
+    await page.goto('/non-cycle/new');
+    await main(page).getByLabel('Lift').fill('Squat');
+    await main(page).getByLabel('Weight (lbs)').fill('245');
+    const reps = main(page).getByLabel('Reps');
+    // The phone keyboard's Go key: the form submits from Reps, and focus stays there (#1988).
+    await reps.fill('3');
+    await reps.press('Enter');
+
+    // Still a live region, so a screen reader hears it.
+    const status = main(page).locator('[aria-live="polite"]').filter({ hasText: 'Logged Squat, set 1.' });
+    await expect(status).toHaveText('Logged Squat, set 1.');
+    await expect(reps).toBeFocused();
+    await expect(reps).toBeInViewport({ ratio: 1 });
+    await expectWhollyOnScreen(page, status);
+
+    // The next set, now that the saved set is listed under the form.
+    await reps.fill('3');
+    await reps.press('Enter');
+    const second = main(page).locator('[aria-live="polite"]').filter({ hasText: 'Logged Squat, set 2.' });
+    await expect(second).toHaveText('Logged Squat, set 2.');
+    await expect(reps).toBeInViewport({ ratio: 1 });
+    await expectWhollyOnScreen(page, second);
+  });
+}

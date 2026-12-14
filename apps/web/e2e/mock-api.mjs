@@ -277,6 +277,12 @@ const GOOGLE_SHEET_LINKED = {
   syncFailed: false,
 };
 
+// The API's default when the lifter hasn't set one: 15 cm or 6 in, by length unit (#2272).
+function midThighDistanceFor(state) {
+  const lengthUnit = state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in');
+  return state.midThighDistanceCm ?? (lengthUnit === 'cm' ? 15 : 15.24);
+}
+
 function createInitialState() {
   return {
     // GET /programs/:p/lift-records, and a PATCH's change to one (#1995), so a reload shows it.
@@ -383,6 +389,9 @@ function createInitialState() {
     // `setGroup`, and listed in the workout response as the API lists them, so a reload shows them.
     keepSets: false,
     keptSets: [],
+    // Every set POST /lift-records logged, by id, so a PATCH of one the mock doesn't keep answers
+    // with that set (#2262). Nothing lists them.
+    loggedRecords: new Map(),
     // /__reset?withJourney=true (#2119), for the workout journey: workouts also plan chin-ups from
     // CHIN_UP_MAX, each workout is on its own day of the dashboard, the sets logged in a workout are
     // kept (as withGroups), and every set logged in a workout is listed in History (`liftRecords`)
@@ -417,6 +426,8 @@ function createInitialState() {
     lengthUnit: null,
     // The body-fat formula setting (#2072), null while unset.
     bodyFatFormula: null,
+    // The mid-thigh distance in cm (#2272), null to use the default for the length unit.
+    midThighDistanceCm: null,
   };
 }
 
@@ -632,6 +643,9 @@ const FOCUS_AREA_LIFT = {
   Calves: 'Standing Calf Raise',
   Glutes: 'Hip Thrust',
   Core: 'Cable Crunch',
+  Quads: 'Goblet Squat',
+  Hamstrings: 'Leg Curl',
+  Forearms: 'Wrist Curl',
 };
 
 /**
@@ -1873,6 +1887,59 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // POST /supplements/mixes (#1410) and POST /supplements/mixes/:id/parts (#2314): a new mix takes
+  // the first item's place and doses; adding to a mix folds each item in, and merges another mix's
+  // parts in. Folded items are kept in `state.supplementFolded`, so POST /supplements/mixes/:id/split
+  // puts them back in the mix's place.
+  const partOf = (i) => ({ itemId: i.id, name: i.name, ingredients: i.ingredients });
+  const fold = (items) => {
+    state.supplementFolded ??= {};
+    for (const i of items) if (!i.parts) state.supplementFolded[i.id] = i;
+  };
+  const mixSplitPath = url.pathname.match(/^\/supplements\/mixes\/([^/]+)\/split$/);
+  if (method === 'POST' && mixSplitPath) {
+    const stack = supplementStack();
+    const mix = stack.items.find((i) => i.id === decodeURIComponent(mixSplitPath[1]));
+    if (!mix?.parts) {
+      json(res, { statusCode: 400, message: 'Not a mix' }, 400);
+      return;
+    }
+    const back = mix.parts.map((p) => state.supplementFolded?.[p.itemId]).filter(Boolean);
+    state.supplementItems = stack.items.flatMap((i) => (i === mix ? back : [i]));
+    json(res, supplementStack());
+    return;
+  }
+  if (method === 'POST' && url.pathname === '/supplements/mixes') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const stack = supplementStack();
+    const parts = body.itemIds.map((id) => stack.items.find((i) => i.id === id)).filter(Boolean);
+    fold(parts);
+    const id = `supp-mix-${(state.supplementNextId = (state.supplementNextId ?? 0) + 1)}`;
+    const mix = supplementItem(id, body.name, { status: parts[0].status, doses: parts[0].doses, parts: parts.map(partOf) });
+    const at = stack.items.indexOf(parts[0]);
+    state.supplementItems = stack.items.flatMap((i, n) => (n === at ? [mix] : parts.includes(i) ? [] : [i]));
+    json(res, { ...supplementStack(), id });
+    return;
+  }
+  const mixPartsPath = url.pathname.match(/^\/supplements\/mixes\/([^/]+)\/parts$/);
+  if (method === 'POST' && mixPartsPath) {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const stack = supplementStack();
+    const mix = stack.items.find((i) => i.id === decodeURIComponent(mixPartsPath[1]));
+    if (!mix?.parts) {
+      json(res, { statusCode: 400, message: 'Not a mix' }, 400);
+      return;
+    }
+    const added = stack.items.filter((i) => i !== mix && body.itemIds.includes(i.id));
+    fold(added);
+    mix.parts = [...mix.parts, ...added.flatMap((i) => i.parts ?? [partOf(i)])];
+    state.supplementItems = stack.items.filter((i) => !added.includes(i));
+    json(res, supplementStack());
+    return;
+  }
+
   // POST /supplements/items/remove (#1414): the listed items go in one write, or a 404 removes none.
   if (method === 'POST' && url.pathname === '/supplements/items/remove') {
     const body = await readBody(req);
@@ -1987,6 +2054,7 @@ const server = createServer(async (req, res) => {
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
+      midThighDistanceCm: midThighDistanceFor(state),
     });
     return;
   }
@@ -2002,6 +2070,7 @@ const server = createServer(async (req, res) => {
     if ('unit' in body) state.unit = body.unit;
     if ('lengthUnit' in body) state.lengthUnit = body.lengthUnit;
     if ('bodyFatFormula' in body) state.bodyFatFormula = body.bodyFatFormula;
+    if ('midThighDistanceCm' in body) state.midThighDistanceCm = body.midThighDistanceCm;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
       const d = body.defaultProgression;
@@ -2020,6 +2089,7 @@ const server = createServer(async (req, res) => {
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
+      midThighDistanceCm: midThighDistanceFor(state),
     });
     return;
   }
@@ -2696,6 +2766,7 @@ const server = createServer(async (req, res) => {
       }
       // Under withJourney (#2119), History lists it too.
       if (state.journey) state.liftRecords.push(record);
+      state.loggedRecords.set(record.id, { ...record });
       json(res, record, 201);
       return;
     }
@@ -2721,7 +2792,28 @@ const server = createServer(async (req, res) => {
         json(res, listed);
         return;
       }
-      json(res, { id, ...body });
+      // A set the mock doesn't keep, as Finish workout's holds are: the set as logged with the
+      // change, or for an id it never saw a whole stand-in record, so the answer passes the API
+      // client's response check (#2262).
+      const logged = state.loggedRecords.get(id);
+      if (logged) {
+        Object.assign(logged, body);
+        json(res, logged);
+        return;
+      }
+      json(res, {
+        id,
+        program: decodeURIComponent(parts[1]),
+        macrocycleNum: 1,
+        workoutNum: 1,
+        date: new Date().toISOString().slice(0, 10),
+        lift: 'squat',
+        setNum: 1,
+        weight: 0,
+        reps: 0,
+        notes: '',
+        ...body,
+      });
       return;
     }
 

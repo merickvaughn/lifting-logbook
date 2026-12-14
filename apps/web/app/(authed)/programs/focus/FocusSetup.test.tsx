@@ -304,6 +304,18 @@ describe('FocusSetup', () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(newFocusBlock('Triceps', TODAY), TODAY));
   });
 
+  it('offers the thigh and forearm areas for a new focus block, and adds one (#2273)', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const area = await screen.findByRole('combobox', { name: 'Area for a new focus block' });
+    for (const name of ['Quads', 'Hamstrings', 'Forearms']) {
+      expect(within(area).getByRole('option', { name })).toBeInTheDocument();
+    }
+    await user.selectOptions(area, 'Forearms');
+    await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(newFocusBlock('Forearms', TODAY), TODAY));
+  });
+
   it('moves a focus block up by reordering every block that has not ended', async () => {
     const user = userEvent.setup();
     renderPage();

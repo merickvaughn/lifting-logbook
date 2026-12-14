@@ -3,4 +3,5 @@ export * from './import';
 export * from './mapper';
 export * from './parser';
 export * from './dates';
+export * from './httpUrl';
 export * from './weightUnit';

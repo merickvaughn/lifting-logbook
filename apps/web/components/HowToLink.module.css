@@ -1,0 +1,28 @@
+/* Sized for a thumb mid-set: at least 24 by 24 CSS px (WCAG 2.2 SC 2.5.8). */
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.75rem;
+  min-width: 1.5rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* The focus outline comes from the global .focus-ring utility. */
+.link:hover,
+.link:focus-visible {
+  border-color: var(--color-accent-mark);
+  color: var(--color-accent-text);
+}
+
+.arrow {
+  font-size: 0.85em;
+}

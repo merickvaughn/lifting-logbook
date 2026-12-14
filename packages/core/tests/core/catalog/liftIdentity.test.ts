@@ -89,6 +89,9 @@ describe("liftIdFor (#1118)", () => {
     ["Single-Leg Romanian Deadlift", "single-leg-rdl"],
     ["Single-Leg RDL", "single-leg-rdl"],
     ["Suitcase Carry", "suitcase-carry"],
+    // #2273: the Forearms focus area's accessories.
+    ["Wrist Curl", "wrist-curl"],
+    ["Reverse Wrist Curl", "reverse-wrist-curl"],
   ])("resolves %s to %s", (name, id) => {
     expect(liftIdFor(name)).toBe(id);
   });

@@ -13,7 +13,9 @@
 //
 // testTimeout: 15000 matches jest.config.base.js's win32 value (#567). Under a
 // loaded full-suite Windows run, an api DB e2e test timed out at Jest's 5 s
-// default and passed alone (#1517). Linux CI keeps the 5 s default.
+// default and passed alone (#1517). Linux CI keeps the 5 s default, except that
+// every *.db.e2e.spec.ts test gets 30 s on all platforms from
+// jest.db-e2e-timeout.setup.js (#2283).
 const apiWin32 =
   process.platform === 'win32'
     ? { workerIdleMemoryLimit: '512MB', maxWorkers: '50%', testTimeout: 15000 }
@@ -24,6 +26,8 @@ module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   setupFiles: ['<rootDir>/jest.env.setup.js'],
+  // 30 s per-test timeout for *.db.e2e.spec.ts files on every platform (#2283).
+  setupFilesAfterEnv: ['<rootDir>/jest.db-e2e-timeout.setup.js'],
   globalSetup: '<rootDir>/jest.global-setup.js',
   globalTeardown: '<rootDir>/jest.global-teardown.js',
   testMatch: ['**/*.spec.ts'],

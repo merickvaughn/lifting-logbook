@@ -112,6 +112,7 @@ import type {
   MoveSupplementDosesBody,
   RemoveSupplementItemsBody,
   CreateSupplementMixBody,
+  AddToSupplementMixBody,
   GoogleSheetCallbackRequest,
   SkipWorkoutRequest,
   InitializeMacrocycleRequest,
@@ -1173,6 +1174,19 @@ export function createApiClient(config: ApiClientConfig) {
         body: JSON.stringify({ name, itemIds } satisfies CreateSupplementMixBody),
         cache: 'no-store',
       });
+    },
+    /** Adds items to an existing mix; another mix among them is merged in (#2314). */
+    addToSupplementMix(mixId: string, itemIds: string[], today: string): Promise<SupplementStackResponse> {
+      return request(`/supplements/mixes/${enc(mixId)}/parts?today=${enc(today)}`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ itemIds } satisfies AddToSupplementMixBody),
+        cache: 'no-store',
+      });
+    },
+    /** Splits a mix back into its parts, in its place (#2314). */
+    splitSupplementMix(mixId: string, today: string): Promise<SupplementStackResponse> {
+      return request(`/supplements/mixes/${enc(mixId)}/split?today=${enc(today)}`, { method: 'POST', cache: 'no-store' });
     },
 
     /** Replaces the day types and/or sets the caffeine cutoff (#1411). A 400 names a workout dose left with no day type. */

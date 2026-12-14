@@ -261,6 +261,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       lengthUnit: 'in',
       defaultProgression: null,
       bodyFatFormula: null,
+      midThighDistanceCm: 15.24,
     }),
   upsertSettings: () =>
     Promise.resolve({
@@ -271,6 +272,7 @@ const _userSettingsRepo: IUserSettingsRepository = {
       lengthUnit: 'in',
       defaultProgression: null,
       bodyFatFormula: null,
+      midThighDistanceCm: 15.24,
     }),
   getTimerSettings: () => Promise.resolve(null),
   setTimerSettings: () => Promise.resolve(),

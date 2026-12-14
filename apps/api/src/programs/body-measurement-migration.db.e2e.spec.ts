@@ -4,7 +4,7 @@
 // nor BYPASSRLS, which FORCE ROW LEVEL SECURITY binds (#1236, as logged-body-weight-migration.db.e2e.spec.ts
 // does). Everything runs in one transaction that always rolls back.
 import 'reflect-metadata';
-import { readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import path from 'path';
 import { PrismaClient } from '@prisma/client';
 import { MEASUREMENT_SIDES, UNITS_BY_VALUE_TYPE } from '@lifting-logbook/core';
@@ -34,13 +34,16 @@ class Rollback extends Error {}
 // Needs no database: the API validates against the catalog, so a side or unit the catalog allows
 // and the CHECK refuses would be a 500 on write.
 describe('20261208213000_body_measurement CHECK constraints (#1864)', () => {
-  const sql = readFileSync(
-    path.join(__dirname, `../../prisma/migrations/${MIGRATION}/migration.sql`),
-    'utf8',
-  );
+  const dir = path.join(__dirname, '../../prisma/migrations');
+  // Every migration in order, so a later one that replaces a CHECK (#2272 added mm) wins.
+  const migrations = readdirSync(dir)
+    .filter((name) => existsSync(path.join(dir, name, 'migration.sql')))
+    .sort()
+    .map((name) => readFileSync(path.join(dir, name, 'migration.sql'), 'utf8'));
   const listed = (constraint: string): string[] => {
-    const match = new RegExp(`"${constraint}" CHECK \\("\\w+" IN \\(([^)]*)\\)\\)`).exec(sql);
-    return match?.[1]?.split(',').map((v) => v.trim().replace(/^'|'$/g, '')) ?? [];
+    const pattern = new RegExp(`"${constraint}" CHECK \\("\\w+" IN \\(([^)]*)\\)\\)`, 'g');
+    const last = migrations.flatMap((sql) => [...sql.matchAll(pattern)]).at(-1);
+    return last?.[1]?.split(',').map((v) => v.trim().replace(/^'|'$/g, '')) ?? [];
   };
 
   it('allows exactly the catalog sides', () => {

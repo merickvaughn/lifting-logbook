@@ -70,6 +70,14 @@ describe("LIFT_CATALOG", () => {
     expect(LIFT_CATALOG.find((l) => l.id === id)?.progression).toEqual({ type: "manual" });
   });
 
+  // #2273: the Forearms focus area's rep-based accessories.
+  it.each(["wrist-curl", "reverse-wrist-curl"])("%s is a Forearms accessory on double progression 8-12", (id) => {
+    const lift = LIFT_CATALOG.find((l) => l.id === id);
+    expect(lift?.classification).toBe("accessory");
+    expect(lift?.muscles.primary).toEqual(["Forearms"]);
+    expect(lift?.progression).toEqual({ type: "double", repsLow: 8, repsHigh: 12 });
+  });
+
   describe("classification and patterns — spot checks", () => {
     it("deadlift is compound with hinge pattern", () => {
       const lift = LIFT_CATALOG.find((l) => l.id === 'deadlift')!;

@@ -12,6 +12,7 @@ import {
   type LoggedSet,
   type WorkingSetData,
 } from '@lifting-logbook/view-models';
+import HowToLink from '@/components/HowToLink';
 import LiveStatus from '@/components/LiveStatus';
 import { AddModification, ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
@@ -222,6 +223,7 @@ export default function LiftView({
       <Heading className={styles.liftName} tabIndex={-1} {...(!inGroup && { 'data-position-heading': '' })}>
         {name}
       </Heading>
+      <HowToLink liftName={name} className={styles.howTo} />
       {edits && (edits.onSwap || edits.onRemove || edits.onSupersetWith) && (
         <div className={loggerStyles.liftActions} role="group" aria-label={`Change ${name} today`}>
           {edits.onSwap && (

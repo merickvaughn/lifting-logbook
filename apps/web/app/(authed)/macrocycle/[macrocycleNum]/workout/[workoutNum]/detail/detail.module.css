@@ -725,6 +725,18 @@
 .dot[data-area='Core'] {
   --area-color: var(--color-area-core);
 }
+.areaTag[data-area='Quads'],
+.dot[data-area='Quads'] {
+  --area-color: var(--color-area-quads);
+}
+.areaTag[data-area='Hamstrings'],
+.dot[data-area='Hamstrings'] {
+  --area-color: var(--color-area-hamstrings);
+}
+.areaTag[data-area='Forearms'],
+.dot[data-area='Forearms'] {
+  --area-color: var(--color-area-forearms);
+}
 
 .liftNote {
   font-size: var(--font-size-xs);

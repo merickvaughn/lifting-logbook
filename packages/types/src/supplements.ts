@@ -416,6 +416,14 @@ export interface CreateSupplementMixBody {
   itemIds: string[];
 }
 
+/**
+ * The body of `POST /supplements/mixes/:id/parts` (#2314): adds items to an existing mix. A mix
+ * among them is merged in: its parts join, and it goes.
+ */
+export interface AddToSupplementMixBody {
+  itemIds: string[];
+}
+
 /** The body of `POST /supplements/import/google-sheet` (#1379): a Google Sheets link or spreadsheet ID. */
 export interface SupplementSheetBody {
   url: string;

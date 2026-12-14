@@ -1662,6 +1662,15 @@ describe('supplements', () => {
     [url, init] = lastCall();
     expect(url).toBe('http://api.test/v1/supplements/mixes?today=2026-11-21');
     expect(JSON.parse(String(init.body))).toEqual({ name: 'Broth', itemIds: ['a', 'b'] });
+    await client.addToSupplementMix('m 1', ['c'], '2026-11-21');
+    [url, init] = lastCall();
+    expect(url).toBe('http://api.test/v1/supplements/mixes/m%201/parts?today=2026-11-21');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ itemIds: ['c'] });
+    await client.splitSupplementMix('m 1', '2026-11-21');
+    [url, init] = lastCall();
+    expect(url).toBe('http://api.test/v1/supplements/mixes/m%201/split?today=2026-11-21');
+    expect(init.method).toBe('POST');
   });
 
   it('fetchSupplementChanges reads GET /supplements/changes, with the paging params only when given, uncached', async () => {

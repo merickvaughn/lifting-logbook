@@ -15,10 +15,11 @@ jest.mock('@/lib/client-api', () => ({
   moveSupplementDoses: jest.fn().mockResolvedValue({}),
   setSupplementStatus: jest.fn().mockResolvedValue({}),
   createSupplementMix: jest.fn().mockResolvedValue({}),
+  addToSupplementMix: jest.fn().mockResolvedValue({}),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
-import { createSupplementMix, moveSupplementDoses, removeSupplementItem, removeSupplementItems, setSupplementStatus } from '@/lib/client-api';
+import { addToSupplementMix, createSupplementMix, moveSupplementDoses, removeSupplementItem, removeSupplementItems, setSupplementStatus } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 
 const DATE = expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/);
@@ -192,6 +193,8 @@ describe('bulk actions', () => {
     await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
     const dialog = screen.getByRole('dialog', { name: 'Combine into a mix' });
     expect(dialog).toHaveTextContent('Nutricost Pre-X, Quest protein (vanilla milkshake) become one row');
+    // It names the item whose doses the mix takes, which is page order, not tick order (#2314 usability).
+    expect(dialog).toHaveTextContent('The mix takes the doses and place of Nutricost Pre-X.');
     await userEvent.type(within(dialog).getByLabelText('Mix name'), 'Shake');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Combine' }));
     expect(createSupplementMix).toHaveBeenCalledWith('Shake', ['pre-x', 'quest'], DATE);
@@ -334,24 +337,126 @@ describe('a failed write', () => {
     const dialog = screen.getByRole('dialog');
     await userEvent.type(within(dialog).getByLabelText('Mix name'), 'Shake');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Combine' }));
-    expect(logClientError).toHaveBeenCalledWith('supplements.combine', expect.any(Error), { items: 2 });
+    expect(logClientError).toHaveBeenCalledWith('supplements.combine', expect.any(Error), { items: 2, toMix: false });
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t combine them');
     expect(within(dialog).getByLabelText('Mix name')).toHaveValue('Shake');
     expect(bar()).toHaveTextContent('2 selected');
   });
 
-  it('Combine refuses a single item without calling the API', async () => {
+  it('Combine with a single item and no mix on the page asks for a second item, and calls nothing', async () => {
     await enterEditMode();
     await tick('Nutricost Pre-X');
     await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
     const dialog = screen.getByRole('dialog');
-    await userEvent.type(within(dialog).getByLabelText('Mix name'), 'Shake');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Combine' }));
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('two or more');
+    expect(dialog).toHaveTextContent('Tick a second item to combine with Nutricost Pre-X.');
+    expect(within(dialog).queryByLabelText('Mix name')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Combine' })).toBeDisabled();
     expect(createSupplementMix).not.toHaveBeenCalled();
   });
 
-  it('Combine refuses a mix among the selection without calling the API', async () => {
+  it('Combine with one plain item ticked offers the page’s mixes, and adds it to the one chosen (#2314)', async () => {
+    const stack: Stack = {
+      ...STACK,
+      items: [
+        item('broth', 'Broth', { parts: [], doses: [dose('am', '1 cup')] }),
+        item('shake', 'Shake', { parts: [], doses: [dose('am', '1 scoop')] }),
+        item('fish-oil', 'Fish oil', { doses: [dose('am', '1,000 mg')] }),
+      ],
+    };
+    await enterEditMode(stack);
+    await tick('Fish oil');
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    // No mix is chosen for the lifter, so a quick submit can't add to the wrong one (usability round 3).
+    let dialog = screen.getByRole('dialog', { name: 'Add to a mix' });
+    const choices = within(dialog).getByRole('group', { name: 'Add Fish oil to' });
+    expect(within(choices).getAllByRole('radio').filter((r) => (r as HTMLInputElement).checked)).toHaveLength(0);
+    expect(within(dialog).getByRole('button', { name: 'Add to mix' })).toBeDisabled();
+    expect(dialog).toHaveTextContent('To start a new mix instead, tick a second item.');
+    await userEvent.click(within(choices).getByRole('radio', { name: 'Shake' }));
+    dialog = screen.getByRole('dialog', { name: 'Add to Shake' });
+    expect(dialog).toHaveTextContent('Fish oil joins Shake');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add to Shake' }));
+    expect(addToSupplementMix).toHaveBeenCalledWith('shake', ['fish-oil'], DATE);
+    expect(announcement()).toHaveTextContent('Added Fish oil to Shake.');
+  });
+
+  it('Combine with only a mix ticked asks for the items to add, and calls nothing (#2314 review 2)', async () => {
+    const stack: Stack = {
+      ...STACK,
+      items: [item('broth', 'Broth', { parts: [], doses: [dose('am', '1 cup')] }), item('fish-oil', 'Fish oil', { doses: [dose('am', '1,000 mg')] })],
+    };
+    await enterEditMode(stack);
+    await tick('Broth');
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Combine into a mix' });
+    expect(dialog).toHaveTextContent('To add to this mix, tick the items to add with it.');
+    expect(within(dialog).getByRole('button', { name: 'Combine' })).toBeDisabled();
+    expect(addToSupplementMix).not.toHaveBeenCalled();
+  });
+
+  it('Combine with one plain item and one mix on the page adds it there, with no choice to make (#2314)', async () => {
+    const stack: Stack = {
+      ...STACK,
+      items: [item('broth', 'Broth', { parts: [], doses: [dose('am', '1 cup')] }), item('fish-oil', 'Fish oil', { doses: [dose('am', '1,000 mg')] })],
+    };
+    await enterEditMode(stack);
+    await tick('Fish oil');
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add to Broth' });
+    expect(within(dialog).queryByRole('radio')).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add to Broth' }));
+    expect(addToSupplementMix).toHaveBeenCalledWith('broth', ['fish-oil'], DATE);
+  });
+
+  it('Combine with a mix selected adds the others to it, with no name to type (#2314)', async () => {
+    const stack: Stack = {
+      ...STACK,
+      items: [
+        item('broth', 'Broth', { parts: [], doses: [dose('am', '1 cup')] }),
+        item('fish-oil', 'Fish oil', { doses: [dose('am', '1,000 mg')] }),
+      ],
+    };
+    await enterEditMode(stack);
+    await tick('Fish oil');
+    await tick('Broth');
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add to Broth' });
+    expect(dialog).toHaveTextContent('Fish oil joins Broth; totals and overlaps still count each one.');
+    // Says the joining item takes the mix's schedule (usability round 4: Creatine moved without warning).
+    expect(dialog).toHaveTextContent('Broth keeps its name, doses and place, so what joins it is taken on Broth’s schedule.');
+    expect(within(dialog).queryByLabelText('Mix name')).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add to Broth' }));
+    expect(addToSupplementMix).toHaveBeenCalledWith('broth', ['fish-oil'], DATE);
+    expect(createSupplementMix).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(announcement()).toHaveTextContent('Added Fish oil to Broth.');
+  });
+
+  it('Combine with two mixes selected merges the second into the first (#2314)', async () => {
+    const stack: Stack = {
+      ...STACK,
+      items: [
+        item('broth', 'Broth', { parts: [], doses: [dose('am', '1 cup')] }),
+        item('stim', 'Stim', { parts: [], doses: [dose('am', '1 scoop')] }),
+        item('fish-oil', 'Fish oil', { doses: [dose('am', '1,000 mg')] }),
+      ],
+    };
+    await enterEditMode(stack);
+    await tick('Broth');
+    await tick('Stim');
+    await tick('Fish oil');
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add to Broth' });
+    expect(dialog).toHaveTextContent('Stim and Fish oil join Broth');
+    expect(dialog).toHaveTextContent('Stim is a mix too: its parts move into Broth, and it goes.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add to Broth' }));
+    expect(addToSupplementMix).toHaveBeenCalledWith('broth', ['stim', 'fish-oil'], DATE);
+    expect(announcement()).toHaveTextContent('Added 2 items to Broth.');
+  });
+
+  it('Add to a mix reports the error, keeps the selection, and logs it (#2314)', async () => {
+    (addToSupplementMix as jest.Mock).mockRejectedValueOnce(new Error('down'));
     const stack: Stack = {
       ...STACK,
       items: [
@@ -364,10 +469,11 @@ describe('a failed write', () => {
     await tick('Fish oil');
     await userEvent.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
     const dialog = screen.getByRole('dialog');
-    await userEvent.type(within(dialog).getByLabelText('Mix name'), 'Shake');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Combine' }));
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Broth is already a mix; split it first.');
-    expect(createSupplementMix).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add to Broth' }));
+    expect(logClientError).toHaveBeenCalledWith('supplements.combine', expect.any(Error), { items: 2, toMix: true });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t add them to Broth. Check the page, then try again.');
+    expect(refresh).toHaveBeenCalled();
+    expect(bar()).toHaveTextContent('2 selected');
   });
 
   it('Start reports the error and keeps the selection', async () => {
@@ -408,5 +514,78 @@ describe('a failed write', () => {
     await userEvent.click(within(bar()).getByRole('button', { name: 'Mark pending' }));
     await userEvent.click(within(bar()).getByRole('button', { name: 'Mark active' }));
     expect(screen.queryByRole('region', { name: 'Selected items' })).toBeNull();
+  });
+});
+
+describe('Select all in a card (#2309)', () => {
+  const selectAll = (card: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: `Select all in ${card}` });
+  const workoutRows = ['Nutricost Pre-X', 'Quest protein (vanilla milkshake)'];
+
+  it('isn’t shown outside Edit stack mode', () => {
+    render(<SupplementsView stack={STACK} />);
+    expect(screen.queryByRole('checkbox', { name: /^Select all/ })).toBeNull();
+  });
+
+  it('shows one per card with rows', async () => {
+    await enterEditMode();
+    for (const card of ['Workout', 'Every day', 'Pending']) expect(selectAll(card)).toBeInTheDocument();
+    // Every active item has a dose on some day, so Not scheduled has no rows and no card.
+    expect(screen.queryByRole('checkbox', { name: 'Select all in Not scheduled' })).toBeNull();
+  });
+
+  it('ticks every row in its card and none in another, says how many, and a second click clears them', async () => {
+    await enterEditMode();
+    await userEvent.click(selectAll('Workout'));
+    for (const name of workoutRows) expect(checkbox(name)).toBeChecked();
+    expect(checkbox('Creatine monohydrate', 'Pre-workout')).toBeChecked();
+    expect(checkbox('Creatine monohydrate', 'Throughout the day')).not.toBeChecked();
+    expect(checkbox('Magnesium glycinate')).not.toBeChecked();
+    expect(selectAll('Workout')).toBeChecked();
+    expect(announcement()).toHaveTextContent('3 selected');
+    expect(bar()).toHaveTextContent('3 selected');
+
+    await userEvent.click(selectAll('Workout'));
+    for (const name of workoutRows) expect(checkbox(name)).not.toBeChecked();
+    expect(announcement()).toHaveTextContent('Selection cleared');
+    expect(screen.queryByRole('region', { name: 'Selected items' })).toBeNull();
+  });
+
+  it('is mixed when some of its rows are ticked, and a click then ticks them all', async () => {
+    await enterEditMode();
+    await tick('Nutricost Pre-X');
+    expect(selectAll('Workout').checked).toBe(false);
+    expect(selectAll('Workout').indeterminate).toBe(true);
+    expect(selectAll('Every day').indeterminate).toBe(false);
+    await userEvent.click(selectAll('Workout'));
+    expect(selectAll('Workout').checked).toBe(true);
+    expect(selectAll('Workout').indeterminate).toBe(false);
+    for (const name of workoutRows) expect(checkbox(name)).toBeChecked();
+  });
+
+  it('clearing one card keeps the ticks in another, and the count covers the page', async () => {
+    await enterEditMode();
+    await userEvent.click(selectAll('Workout'));
+    await userEvent.click(selectAll('Pending'));
+    expect(announcement()).toHaveTextContent('4 selected');
+    await userEvent.click(selectAll('Workout'));
+    expect(announcement()).toHaveTextContent('1 selected');
+    expect(screen.getByRole('checkbox', { name: 'Select Hydrolyzed collagen peptides' })).toBeChecked();
+  });
+
+  it('says a repeated count again: the message is replaced, not left as it was', async () => {
+    await enterEditMode();
+    await userEvent.click(selectAll('Workout'));
+    const first = within(announcement()).getByText('3 selected');
+    await tick('Nutricost Pre-X');
+    await userEvent.click(selectAll('Workout'));
+    const second = within(announcement()).getByText('3 selected');
+    expect(second).not.toBe(first);
+  });
+
+  it('a whole card ticked feeds the bulk actions', async () => {
+    await enterEditMode();
+    await userEvent.click(selectAll('Pending'));
+    await userEvent.click(within(bar()).getByRole('button', { name: 'Mark active' }));
+    expect(setSupplementStatus).toHaveBeenCalledWith(['collagen'], 'active', DATE);
   });
 });

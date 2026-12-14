@@ -120,11 +120,12 @@ role-`accessory`**. The two axes are independent and must stay that way.
 [`packages/core/src/catalog/lifts.ts`](../packages/core/src/catalog/lifts.ts) carries all
 four axes for most built-in lifts, grouped by pattern with conditioning and accessories groups
 after them, then a strength-qualities group ([#2298](https://github.com/merickvaughn/lifting-logbook/issues/2298))
-kept last so that no focus area's default pool shifts. The rest leave one axis deliberately empty:
+and the wrist curls for the Forearms focus area ([#2273](https://github.com/merickvaughn/lifting-logbook/issues/2273)),
+both kept last so that no focus area's default pool shifts. The rest leave one axis deliberately empty:
 - `farmers-carry`, `suitcase-carry`, `isometric-mid-thigh-pull` and the holds (`plank`,
   `dead-hang`, `barbell-hold`) have no `jointActions`. A loaded carry or a hold has no prime
   mover driven through a range of motion, and the source comments say so explicitly.
-- The raises, `cable-fly`, the core lifts, `battle-ropes`, `copenhagen-adduction`, the holds and
+- The raises, `cable-fly`, the wrist curls, the core lifts, `battle-ropes`, `copenhagen-adduction`, the holds and
   the rotational lifts (`cable-woodchop`, `pallof-press`, `landmine-rotation`,
   `med-ball-rotational-throw`) have no `patterns`. A raise or fly neither pushes nor pulls, a
   battle rope is moved up and down, and there is no rotation tag: a lift that turns carries hip
@@ -181,6 +182,28 @@ result and the workout logger plans by it
 Leangains, RPT and 5/3/1; `linear` for the 10×10; `percent_wave` and `manual` for Boring But Big),
 so these defaults apply to custom rows left blank and to lifts with no spec row
 ([proposal](proposals/2026-11-10-lift-progression-types.md)).
+
+### Equipment: the setups a built-in lift can be done with
+
+Each `CatalogLift` also carries `equipment`: one or more **setups**, each a list of items from the
+equipment checklist (`EQUIPMENT_ITEMS` in `packages/types/src/equipment.ts`: barbell, rack,
+benches, bars, cables, dumbbells, kettlebells, bands, battle ropes, a medicine ball and three
+machines). A setup
+needs all of its items, and a lift needs any one of its setups: Lat Pulldown is
+`[cable-single]` or `[lat-pulldown-machine]`. An empty setup needs nothing (Reverse Lunge, Calf
+Raise). An adjustable bench counts as a flat bench, and a dual cable as a single stack
+(`EQUIPMENT_IMPLIES`).
+
+`isLiftDoable(lift, owned)` (`packages/core/src/catalog/equipment.ts`) answers whether a lifter
+owning `owned` can do a lift. `owned` undefined, a lifter who hasn't saved a list, owns
+everything, and a custom lift or complex has no setups, so it is always doable.
+`suggestSwaps(lift, owned)` lists the doable catalog lifts sharing a primary muscle with it,
+those sharing movement-pattern tags first. Both are recomputed per call; nothing reads them yet.
+Storing a lifter's equipment and using it in programs, focus pools, the lift picker and the
+planning agent are later parts of
+[#2285](https://github.com/merickvaughn/lifting-logbook/issues/2285)
+([proposal](proposals/2026-12-13-available-equipment.md)). `equipment` is separate from the
+`barbell` flag, which only says whether a planned weight includes the bar.
 
 ### Modifications change how a lift is performed
 
@@ -870,6 +893,15 @@ date, either one `none` value or a `left` and a `right`, so recording one form r
 side, unit and bounds before anything is stored. `/body-weight` reads and writes the same rows, kind
 `weight`. The data export lists weight under `bodyWeights` and every other kind under
 `bodyMeasurements`.
+
+**Physique checks are computed, not stored.** `analyzePhysique` in
+`packages/core/src/measurements/physique.ts` reads the measurements and runs four checks (left
+versus right, size against frame, ratios between areas, change over time), each returning its
+comparisons, its findings and the measurements it is missing, and maps each measured area to its
+focus areas ([#2274](https://github.com/merickvaughn/lifting-logbook/issues/2274), proposal
+[physique explorer](proposals/2026-12-13-physique-explorer.md)). The Jackson-Pollock seven-site
+body fat (`jacksonPollock7BodyFatPercent` in `bodyFat.ts`) is calculable there too; it joins the
+calculated methods once the lifter's age is a setting.
 
 Weigh-ins were in a `body_weight` table until `body_measurement` took them over;
 [#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) dropped it.

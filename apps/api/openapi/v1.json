@@ -6327,6 +6327,63 @@
         }
       }
     },
+    "/v1/supplements/mixes/{id}/parts": {
+      "post": {
+        "operationId": "SupplementsController_addToMix",
+        "tags": [
+          "Supplements"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddToMixDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementStackResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/supplements/mixes/{id}/split": {
       "post": {
         "operationId": "SupplementsController_splitMix",
@@ -6561,6 +6618,20 @@
       }
     },
     "schemas": {
+      "AddToMixDto": {
+        "type": "object",
+        "properties": {
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "itemIds"
+        ]
+      },
       "ApiErrorBody": {
         "type": "object",
         "properties": {
@@ -7662,7 +7733,8 @@
           "cm",
           "in",
           "kg",
-          "lbs"
+          "lbs",
+          "mm"
         ]
       },
       "BodyMeasurementValueDto": {
@@ -8025,7 +8097,10 @@
               "Calves",
               "Chest",
               "Core",
+              "Forearms",
               "Glutes",
+              "Hamstrings",
+              "Quads",
               "Shoulders",
               "Triceps"
             ]
@@ -8092,7 +8167,10 @@
               "Calves",
               "Chest",
               "Core",
+              "Forearms",
               "Glutes",
+              "Hamstrings",
+              "Quads",
               "Shoulders",
               "Triceps",
               null
@@ -9129,7 +9207,10 @@
               "Calves",
               "Chest",
               "Core",
+              "Forearms",
               "Glutes",
+              "Hamstrings",
+              "Quads",
               "Shoulders",
               "Triceps"
             ]
@@ -9199,7 +9280,10 @@
               "Calves",
               "Chest",
               "Core",
+              "Forearms",
               "Glutes",
+              "Hamstrings",
+              "Quads",
               "Shoulders",
               "Triceps",
               null
@@ -15108,7 +15192,10 @@
               "Calves",
               "Chest",
               "Core",
+              "Forearms",
               "Glutes",
+              "Hamstrings",
+              "Quads",
               "Shoulders",
               "Triceps"
             ]
@@ -15175,7 +15262,10 @@
               "Calves",
               "Chest",
               "Core",
+              "Forearms",
               "Glutes",
+              "Hamstrings",
+              "Quads",
               "Shoulders",
               "Triceps",
               null
@@ -15340,6 +15430,10 @@
               "male",
               null
             ],
+            "nullable": true
+          },
+          "midThighDistanceCm": {
+            "type": "number",
             "nullable": true
           },
           "defaultProgression": {
@@ -15512,6 +15606,9 @@
               null
             ],
             "nullable": true
+          },
+          "midThighDistanceCm": {
+            "type": "number"
           }
         },
         "required": [
@@ -15521,7 +15618,8 @@
           "unit",
           "lengthUnit",
           "defaultProgression",
-          "bodyFatFormula"
+          "bodyFatFormula",
+          "midThighDistanceCm"
         ]
       },
       "UserWorkoutSchedule": {

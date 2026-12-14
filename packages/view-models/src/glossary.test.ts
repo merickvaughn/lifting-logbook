@@ -36,4 +36,11 @@ describe('glossary data', () => {
     expect(wave.otherMeanings?.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('names every focus area in the focus block definition, including the thigh and forearm areas (#2273)', () => {
+    const { definition } = glossaryTerm('focus-block');
+    expect(definition).toContain(
+      'Shoulders, Biceps, Triceps, Back, Chest, Calves, Glutes, Core, Quads, Hamstrings or Forearms',
+    );
+  });
+
 });

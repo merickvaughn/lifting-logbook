@@ -24,7 +24,7 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 | 8 | [`app/sign-in.tsx`](app/sign-in.tsx) | Sign-in with a one-time code sent by email; no password is typed or stored |
 | 9 | [`config.ts`](config.ts) | Which environment a build talks to: its API URL and Clerk publishable key, both public values, picked by `EXPO_PUBLIC_APP_ENV` (default `staging`) |
 | 10 | [`auth.ts`](auth.ts), [`api.ts`](api.ts) | The auth-header strategy (the Clerk session token as a bearer header) and `useApiClient()`, the one API client |
-| 11 | [`components/Button.tsx`](components/Button.tsx) | The shared button, at least 48 dp tall |
+| 11 | [`components/Button.tsx`](components/Button.tsx) | The shared button, at least 48 dp tall. A disabled one is drawn in grey, not faded, so its label stays readable in both themes ([#2201](https://github.com/merickvaughn/lifting-logbook/issues/2201)) |
 | 12 | [`components/Screen.tsx`](components/Screen.tsx) | The frame every screen draws in: themed background, padding, centred content that moves above the keyboard and scrolls. Wrap a new screen in it rather than a bare `View`, so its form buttons stay visible with the keyboard open |
 
 ## Environments
@@ -107,6 +107,13 @@ that never settles, so a test that reads from the API stubs `fetch` itself. Cler
 the manual mock in [`__mocks__/@clerk/expo.tsx`](__mocks__/@clerk/expo.tsx), which a test steers
 through its `clerk` object. The root
 `npm run typecheck` runs it too.
+
+`jest.setup.ts` also loads every react-native component the app imports before each test file's
+tests run. React Native loads each one lazily, the first time it is read, and on a cold Jest cache
+that load used to land inside one test's 15 s limit and time it out on CI
+([#2324](https://github.com/merickvaughn/lifting-logbook/issues/2324)). When the app imports a new
+name from `react-native`, add it to `APP_REACT_NATIVE_IMPORTS` there; `jest.setup.test.ts` fails
+until you do.
 
 The app follows the device's light or dark setting through `app.json`'s
 `userInterfaceStyle: "automatic"`. Android development and production builds apply that setting
