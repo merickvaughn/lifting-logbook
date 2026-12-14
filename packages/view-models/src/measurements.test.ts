@@ -1,8 +1,12 @@
+import { getMeasurementKind } from '@lifting-logbook/core';
 import type { BodyMeasurementResponse } from '@lifting-logbook/types';
 import {
   aroundToFlat,
   convertMeasurement,
+  displayUnitFor,
   flatToAround,
+  MEASUREMENT_GROUP_LABELS,
+  measurementHint,
   latestMeasurements,
   measurementSeries,
   RECORDABLE_MEASUREMENT_KINDS,
@@ -42,6 +46,36 @@ describe('convertMeasurement', () => {
 
   it('refuses to convert between value types', () => {
     expect(() => convertMeasurement(18, '%', 'cm')).toThrow();
+    expect(() => convertMeasurement(12, 'mm', 'in')).toThrow();
+  });
+});
+
+describe('skinfolds (#2272)', () => {
+  const kind = (id: string) => {
+    const def = getMeasurementKind(id);
+    if (!def) throw new Error(id);
+    return def;
+  };
+
+  it('shows a skinfold in mm whatever the length unit, and a length in the length unit', () => {
+    expect(displayUnitFor(kind('skinfold_triceps'), 'in')).toBe('mm');
+    expect(displayUnitFor(kind('skinfold_triceps'), 'cm')).toBe('mm');
+    expect(displayUnitFor(kind('mid_thigh'), 'in')).toBe('in');
+  });
+
+  it('gives the skinfold group a legend that names the unit', () => {
+    expect(MEASUREMENT_GROUP_LABELS.skinfold).toMatch(/mm/);
+  });
+
+  it('names the lifter\'s mid-thigh distance in the length unit, and leaves other hints as they are', () => {
+    expect(measurementHint(kind('mid_thigh'), 'in', 15.24)).toMatch(/Your mid-thigh distance is 6 in\.$/);
+    expect(measurementHint(kind('mid_thigh'), 'cm', 18)).toMatch(/Your mid-thigh distance is 18 cm\.$/);
+    expect(measurementHint(kind('thigh'), 'cm', 18)).toBe(kind('thigh').hint);
+  });
+
+  it('charts a skinfold in mm, unconverted', () => {
+    const series = measurementSeries([m('2026-01-01', 'skinfold_abdomen', 18.5, 'none', 'mm')], 'skinfold_abdomen', 'mm');
+    expect(series).toEqual([{ side: 'none', points: [{ date: '2026-01-01', value: 18.5 }] }]);
   });
 });
 

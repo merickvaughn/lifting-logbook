@@ -23,6 +23,7 @@ export default function HomeScreen() {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { signOut } = useAuth();
   const { user } = useUser();
+  const email = user?.primaryEmailAddress?.emailAddress;
   const client = useApiClient();
   const [latest, setLatest] = useState<Latest>({ status: 'loading' });
   const [signOutFailed, setSignOutFailed] = useState(false);
@@ -60,7 +61,15 @@ export default function HomeScreen() {
       <Text accessibilityRole="header" style={styles.title}>
         Lifting Logbook
       </Text>
-      <Text style={styles.body}>Signed in as {user?.primaryEmailAddress?.emailAddress ?? 'you'}</Text>
+      {/* The address on its own line, so a long one isn't split mid-word (#2201). */}
+      {email ? (
+        <Text style={styles.body}>
+          Signed in as{'\n'}
+          <Text style={styles.email}>{email}</Text>
+        </Text>
+      ) : (
+        <Text style={styles.body}>Signed in as you</Text>
+      )}
       <View style={styles.card}>
         <Text style={styles.label}>Latest weigh-in</Text>
         {latest.status === 'loading' ? (
@@ -104,6 +113,7 @@ function makeStyles(theme: Theme) {
       fontSize: 16,
       color: theme.colorText,
     },
+    email: { fontWeight: '600' },
     card: {
       backgroundColor: theme.colorSurface,
       borderColor: theme.colorBorder,

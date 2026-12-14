@@ -7649,7 +7649,8 @@
           "cm",
           "in",
           "kg",
-          "lbs"
+          "lbs",
+          "mm"
         ]
       },
       "BodyMeasurementValueDto": {
@@ -15142,6 +15143,10 @@
             ],
             "nullable": true
           },
+          "midThighDistanceCm": {
+            "type": "number",
+            "nullable": true
+          },
           "defaultProgression": {
             "allOf": [
               {
@@ -15312,6 +15317,9 @@
               null
             ],
             "nullable": true
+          },
+          "midThighDistanceCm": {
+            "type": "number"
           }
         },
         "required": [
@@ -15321,7 +15329,8 @@
           "unit",
           "lengthUnit",
           "defaultProgression",
-          "bodyFatFormula"
+          "bodyFatFormula",
+          "midThighDistanceCm"
         ]
       },
       "UserWorkoutSchedule": {

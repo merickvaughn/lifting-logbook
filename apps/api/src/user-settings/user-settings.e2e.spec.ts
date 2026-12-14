@@ -53,6 +53,7 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       lengthUnit: 'in',
       defaultProgression: null,
       bodyFatFormula: null,
+      midThighDistanceCm: 15.24,
     });
   });
 
@@ -75,6 +76,7 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       lengthUnit: 'cm',
       defaultProgression: { type: 'double', increment: null, repsLow: 8, repsHigh: 12 },
       bodyFatFormula: null,
+      midThighDistanceCm: 15,
     });
 
     const fetched = await get('/users/me/settings', token);
@@ -132,6 +134,24 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
 
     it('refuses a formula other than male or female', async () => {
       expect((await patchJson('/users/me/settings', 'settings-formula-bad', { bodyFatFormula: 'other' })).statusCode).toBe(400);
+    });
+  });
+
+  describe('midThighDistanceCm (#2272)', () => {
+    it('reads 6 in (15.24 cm) or 15 cm by length unit while unset, returns a chosen distance, and clears', async () => {
+      const token = 'settings-mid-thigh';
+      expect((await get('/users/me/settings', token)).json().midThighDistanceCm).toBe(15.24);
+      expect((await patchJson('/users/me/settings', 'settings-mid-thigh-kg', { unit: 'kg' })).json().midThighDistanceCm).toBe(15);
+      expect((await patchJson('/users/me/settings', token, { midThighDistanceCm: 18 })).statusCode).toBe(200);
+      expect((await get('/users/me/settings', token)).json().midThighDistanceCm).toBe(18);
+      await patchJson('/users/me/settings', token, { midThighDistanceCm: null });
+      expect((await get('/users/me/settings', token)).json().midThighDistanceCm).toBe(15.24);
+    });
+
+    it('refuses a distance outside 5 to 30 cm, or not a number', async () => {
+      for (const midThighDistanceCm of [4.9, 30.1, '15']) {
+        expect((await patchJson('/users/me/settings', 'settings-mid-thigh-bad', { midThighDistanceCm })).statusCode).toBe(400);
+      }
     });
   });
 

@@ -13,7 +13,7 @@ import {
 
 const CM_PER_IN = 2.54;
 
-/** `value` in its kind's base unit (lb, in or %), where the catalog's bounds are. */
+/** `value` in its kind's base unit (lb, in, % or mm), where the catalog's bounds are. */
 function inBaseUnit(value: number, unit: string): number {
   if (unit === 'kg') return convertWeight(value, 'kg', 'lbs');
   if (unit === 'cm') return value / CM_PER_IN;

@@ -12,6 +12,7 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
   lengthUnit: 'in',
   defaultProgression: null,
   bodyFatFormula: null,
+  midThighDistanceCm: 15.24,
 };
 
 export const metadata: Metadata = { title: sectionTitle('/settings/schedule') };

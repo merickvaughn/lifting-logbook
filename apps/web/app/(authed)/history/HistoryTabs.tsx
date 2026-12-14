@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor, replacedSides } from '@lifting-logbook/core';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
+import { DEFAULT_MID_THIGH_DISTANCE_CM, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { bodyFatMethodOf } from '@lifting-logbook/view-models/measurements';
 import type {
   BodyMeasurementResponse,
@@ -51,6 +51,7 @@ export default function HistoryTabs({
   measurements = NO_MEASUREMENTS,
   measurementsFailed = false,
   lengthUnit = 'in',
+  midThighDistanceCm = DEFAULT_MID_THIGH_DISTANCE_CM[lengthUnit],
   phaseStretches = NO_PHASE_STRETCHES,
   unit,
 }: {
@@ -66,6 +67,8 @@ export default function HistoryTabs({
   /** The page couldn't read the measurements, which the Measurements tab says. */
   measurementsFailed?: boolean;
   lengthUnit?: LengthUnit;
+  /** Where mid-thigh is measured, in cm (#2272); the default for the length unit when not given. */
+  midThighDistanceCm?: number;
   /** The lifter's diet and training phases, for each Lift History row's tag (#1564). */
   phaseStretches?: readonly PhaseStretchResponse[];
   unit: WeightUnit;
@@ -229,6 +232,7 @@ export default function HistoryTabs({
             onRecorded={onRecorded}
             onDeleted={onMeasurementDeleted}
             lengthUnit={shownLengthUnit}
+            midThighDistanceCm={midThighDistanceCm}
             onLengthUnitChange={(next) => setLengthPick({ from: lengthUnit, unit: next })}
             loadFailed={measurementsFailed}
           />

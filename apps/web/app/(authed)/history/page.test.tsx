@@ -20,6 +20,7 @@ jest.mock('@/lib/api', () => ({
 jest.mock('@/lib/preferences', () => ({
   getPreferredUnit: jest.fn().mockResolvedValue('lbs'),
   getPreferredLengthUnit: jest.fn().mockResolvedValue('cm'),
+  getMidThighDistanceCm: jest.fn().mockResolvedValue(15),
 }));
 jest.mock('./HistoryTabs', () => ({
   __esModule: true,
