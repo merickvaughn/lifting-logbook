@@ -108,6 +108,13 @@ the manual mock in [`__mocks__/@clerk/expo.tsx`](__mocks__/@clerk/expo.tsx), whi
 through its `clerk` object. The root
 `npm run typecheck` runs it too.
 
+`jest.setup.ts` also loads every react-native component the app imports before each test file's
+tests run. React Native loads each one lazily, the first time it is read, and on a cold Jest cache
+that load used to land inside one test's 15 s limit and time it out on CI
+([#2324](https://github.com/merickvaughn/lifting-logbook/issues/2324)). When the app imports a new
+name from `react-native`, add it to `APP_REACT_NATIVE_IMPORTS` there; `jest.setup.test.ts` fails
+until you do.
+
 The app follows the device's light or dark setting through `app.json`'s
 `userInterfaceStyle: "automatic"`. Android development and production builds apply that setting
 only with `expo-system-ui` installed, which is why it is a dependency
