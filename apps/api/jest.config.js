@@ -24,6 +24,8 @@ module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   setupFiles: ['<rootDir>/jest.env.setup.js'],
+  // 30 s per-test timeout for *.db.e2e.spec.ts files on every platform (#2283).
+  setupFilesAfterEnv: ['<rootDir>/jest.db-e2e-timeout.setup.js'],
   globalSetup: '<rootDir>/jest.global-setup.js',
   globalTeardown: '<rootDir>/jest.global-teardown.js',
   testMatch: ['**/*.spec.ts'],
