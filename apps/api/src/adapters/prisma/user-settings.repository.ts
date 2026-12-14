@@ -1,4 +1,4 @@
-import { Prisma, UserSettings } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type {
   BodyFatFormula,
   DefaultProgressionSetting,
@@ -48,7 +48,25 @@ function parseBodyFatFormula(value: unknown): BodyFatFormula | null {
   return BODY_FAT_FORMULAS.find((formula) => formula === value) ?? null;
 }
 
-function toResponse(row: UserSettings | null): UserSettingsResponse {
+/**
+ * The columns {@link toResponse} reads, so a settings read leaves out the timer settings and the
+ * age and Physique settings, which are health data (#2275).
+ */
+const SETTINGS_COLUMNS = {
+  activeProgram: true,
+  workoutSchedule: true,
+  defaultWeightIncrement: true,
+  unit: true,
+  lengthUnit: true,
+  defaultProgression: true,
+  defaultProgressionIncrement: true,
+  defaultProgressionRepsLow: true,
+  defaultProgressionRepsHigh: true,
+  bodyFatFormula: true,
+  midThighDistanceCm: true,
+} as const satisfies Prisma.UserSettingsSelect;
+
+function toResponse(row: Prisma.UserSettingsGetPayload<{ select: typeof SETTINGS_COLUMNS }> | null): UserSettingsResponse {
   const unit = parseUnit(row?.unit);
   const lengthUnit = resolveLengthUnit(parseLengthUnit(row?.lengthUnit), unit);
   return {
@@ -94,8 +112,17 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
   async getSettings(): Promise<UserSettingsResponse> {
     const row = await this.prisma.userSettings.findUnique({
       where: { userId: this.userId },
+      select: SETTINGS_COLUMNS,
     });
     return toResponse(row);
+  }
+
+  async getSettingsWithPhysique(): Promise<{ settings: UserSettingsResponse; physique: StoredPhysique }> {
+    const row = await this.prisma.userSettings.findUnique({
+      where: { userId: this.userId },
+      select: { ...SETTINGS_COLUMNS, ...PHYSIQUE_COLUMNS },
+    });
+    return { settings: toResponse(row), physique: toStoredPhysique(row) };
   }
 
   async upsertSettings(patch: UpsertSettingsPatch): Promise<UserSettingsResponse> {
@@ -146,6 +173,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
       where: { userId: this.userId },
       create,
       update,
+      select: SETTINGS_COLUMNS,
     });
     return toResponse(row);
   }

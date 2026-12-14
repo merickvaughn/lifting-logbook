@@ -13403,21 +13403,17 @@
             "type": "number"
           },
           "band": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PhysiqueRatioBand"
-              }
-            ],
-            "nullable": true
+            "$ref": "#/components/schemas/PhysiqueRatioBand"
           },
           "outside": {
             "type": "string",
             "enum": [
               "above",
-              "below",
-              null
-            ],
-            "nullable": true
+              "below"
+            ]
+          },
+          "bandEnd": {
+            "type": "number"
           },
           "focus": {
             "type": "array",
@@ -13442,6 +13438,7 @@
           "value",
           "band",
           "outside",
+          "bandEnd",
           "focus",
           "reference",
           "source"

@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Inject, Logger, Patch, Put, Query } from '@nestjs/common';
-import { normalizeTimerSettings, parsePhysiqueSettings, storedPhysiqueSettings } from '@lifting-logbook/core';
+import { normalizeTimerSettings, parsePhysiqueSettings } from '@lifting-logbook/core';
 import type {
   PhysiqueSettingsResponse,
   TimerSettingsResponse,
@@ -16,6 +16,7 @@ import { InvalidRequestError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { PhysiquePatch, StoredPhysique } from '../ports/IUserSettingsRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
+import { readStoredPhysiqueSettings } from '../physique/stored-physique-settings';
 import { UpdatePhysiqueSettingsDto } from './update-physique-settings.dto';
 import { UpdateSettingsDto } from './update-settings.dto';
 
@@ -74,16 +75,20 @@ export class PhysiqueSettingsController {
   @Get()
   async getPhysiqueSettings(@CurrentUser() user: AuthUser): Promise<PhysiqueSettingsResponse> {
     const { userSettings } = await this.factory.forUser(user);
-    return toPhysiqueSettingsResponse(await userSettings.getPhysique());
+    return this.toResponse(await userSettings.getPhysique());
   }
 
-  /** An age needs `today`, stored as the day it was set; `settings` replaces the whole of them. */
+  /**
+   * An age needs `today`, stored as the day it was set; `settings` replaces the whole of them. A
+   * body with neither is refused, since it would save nothing.
+   */
   @Patch()
   async updatePhysiqueSettings(
     @Body() dto: UpdatePhysiqueSettingsDto,
     @Query('today') todayParam: string | undefined,
     @CurrentUser() user: AuthUser,
   ): Promise<PhysiqueSettingsResponse> {
+    if (dto.age === undefined && dto.settings === undefined) throw new InvalidRequestError('Send age, settings or both');
     const patch: PhysiquePatch = {};
     if (dto.age !== undefined) patch.age = dto.age === null ? null : { age: dto.age, setOn: parseWriteToday(todayParam) };
     if (dto.settings !== undefined && dto.settings !== null) {
@@ -97,12 +102,12 @@ export class PhysiqueSettingsController {
     const { userSettings } = await this.factory.forUser(user);
     const stored = await userSettings.updatePhysique(patch);
     this.logger.log({ changed: Object.keys(patch).length }, 'Physique settings saved');
-    return toPhysiqueSettingsResponse(stored);
+    return this.toResponse(stored);
   }
-}
 
-function toPhysiqueSettingsResponse(stored: StoredPhysique): PhysiqueSettingsResponse {
-  return { age: stored.age, ageSetOn: stored.ageSetOn, settings: storedPhysiqueSettings(stored.settings) };
+  private toResponse(stored: StoredPhysique): PhysiqueSettingsResponse {
+    return { age: stored.age, ageSetOn: stored.ageSetOn, settings: readStoredPhysiqueSettings(stored.settings, this.logger) };
+  }
 }
 
 // The normalized settings as the plain JSON object the wire type describes.

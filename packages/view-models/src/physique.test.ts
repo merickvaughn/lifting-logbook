@@ -1,5 +1,13 @@
-import { DEFAULT_PHYSIQUE_SETTINGS } from '@lifting-logbook/core';
+import {
+  CHANGE_KINDS,
+  DEFAULT_PHYSIQUE_SETTINGS,
+  FRAME_AREAS,
+  LEFT_RIGHT_KINDS,
+  PHYSIQUE_RATIOS,
+  PHYSIQUE_TABLE_AREAS,
+} from '@lifting-logbook/core';
 import type { PhysiqueResponse } from '@lifting-logbook/types';
+import { PHYSIQUE_SETTING_KINDS } from '@lifting-logbook/types/values';
 import {
   PHYSIQUE_NOT_A_HEALTH_ASSESSMENT,
   PHYSIQUE_PROFESSIONAL_NOTE,
@@ -88,6 +96,7 @@ function response(overrides: Partial<PhysiqueResponse['checks']> = {}): Physique
             value: 1.5,
             band: { min: 1.6 },
             outside: 'below',
+            bandEnd: 1.6,
             focus: [{ area: 'Shoulders', block: null }],
             reference: 'Shoulders to waist within your band of at least 1.6',
             source: 'Your own band',
@@ -216,6 +225,18 @@ describe('physiqueRegions (#2275)', () => {
     expect(physiqueRegionsOf('back_width')).toEqual(['back']);
     expect(physiqueRegionsOf('height')).toEqual([]);
   });
+
+  it('places every area a check or the table reports on, so no finding is left off the map', () => {
+    const kinds = new Set([
+      ...PHYSIQUE_TABLE_AREAS,
+      ...LEFT_RIGHT_KINDS,
+      ...FRAME_AREAS,
+      ...Object.values(PHYSIQUE_RATIOS).flatMap((r) => [r.numerator, r.denominator]),
+      ...CHANGE_KINDS,
+    ]);
+    const unplaced = [...kinds].filter((kind) => physiqueRegionsOf(kind).length === 0);
+    expect(unplaced).toEqual([]);
+  });
 });
 
 describe('physiqueTableRows (#2275)', () => {
@@ -257,6 +278,15 @@ describe('physiqueMissing (#2275)', () => {
         checks: ['change'],
       },
     ]);
+  });
+
+  it('labels every setting a check can name as missing as a setting, in words', () => {
+    for (const kind of PHYSIQUE_SETTING_KINDS) {
+      const res = response({ frame: { ...off, status: 'on', missing: [{ kind, side: 'none', reason: 'no_area_chosen' }] } });
+      const view = physiqueMissing(res).find((m) => m.kind === kind);
+      expect(view?.isSetting).toBe(true);
+      expect(view?.label).toMatch(/^[A-Z][a-z]+( [a-z]+)*$/);
+    }
   });
 });
 

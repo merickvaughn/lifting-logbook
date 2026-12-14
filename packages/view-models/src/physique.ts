@@ -9,8 +9,9 @@ import type {
   PhysiqueFocusOffer,
   PhysiqueMissingReason,
   PhysiqueResponse,
+  PhysiqueSettingKind,
 } from '@lifting-logbook/types';
-import { PHYSIQUE_CHECK_IDS } from '@lifting-logbook/types/values';
+import { PHYSIQUE_CHECK_IDS, PHYSIQUE_SETTING_KINDS } from '@lifting-logbook/types/values';
 
 const CM_PER_IN = 2.54;
 
@@ -204,14 +205,13 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
       focus: f.focus,
     })),
     ...ratio.findings.map((f) => {
-      const end = f.outside === 'below' ? f.band?.min : f.band?.max;
       const lagging = f.outside === 'above' ? f.denominatorKind : f.numeratorKind;
       return {
         id: `ratio:${f.ratio}:none`,
         check: 'ratio' as const,
         title: PHYSIQUE_RATIOS[f.ratio].label,
         summary: `${kindLabel(f.numeratorKind)} ${formatLength(f.numeratorCm, unit)} to ${kindLabel(f.denominatorKind)} ${formatLength(f.denominatorCm, unit)}: ${f.value.toFixed(2)} on ${f.date}, ${f.outside} your band`,
-        sizePercent: end === undefined || end === 0 ? 0 : (Math.abs(f.value - end) / end) * 100,
+        sizePercent: (Math.abs(f.value - f.bandEnd) / f.bandEnd) * 100,
         reference: f.reference,
         source: f.source,
         regions: physiqueRegionsOf(lagging),
@@ -270,7 +270,7 @@ export function physiqueTableRows(res: PhysiqueResponse, unit: LengthUnit): Phys
   }));
 }
 
-const SETTING_LABELS: Readonly<Record<string, string>> = {
+const SETTING_LABELS: Readonly<Record<PhysiqueSettingKind, string>> = {
   areas: 'Frame check areas',
   windowMonths: 'Change window',
 };
@@ -303,13 +303,13 @@ export function physiqueMissing(res: PhysiqueResponse): PhysiqueMissingView[] {
         if (!held.checks.includes(check)) held.checks.push(check);
         continue;
       }
-      const setting = SETTING_LABELS[m.kind];
+      const setting = PHYSIQUE_SETTING_KINDS.find((k) => k === m.kind);
       byKey.set(key, {
         kind: m.kind,
         side: m.side,
         reason: m.reason,
         isSetting: setting !== undefined,
-        label: setting ?? sideLabel(m.kind, m.side),
+        label: setting === undefined ? sideLabel(m.kind, m.side) : SETTING_LABELS[setting],
         reasonText: reasonText(m.kind, m.reason),
         checks: [check],
       });

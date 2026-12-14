@@ -131,6 +131,39 @@ describe('Physique HTTP (e2e, in-memory adapters, #2275)', () => {
     expect((await a.physique()).settings).toEqual(DEFAULT_PHYSIQUE_SETTINGS);
   });
 
+  it('refuses a settings save with nothing in it, and saves nothing (#2275)', async () => {
+    const a = newLifter();
+    const empty = await a.patchSettings({});
+    expect(empty.statusCode).toBe(400);
+    expect(empty.json()).toMatchObject({ statusCode: 400, message: 'Send age, settings or both' });
+    expect((await a.send('GET', '/users/me/settings/physique')).json()).toEqual({
+      age: null,
+      ageSetOn: null,
+      settings: DEFAULT_PHYSIQUE_SETTINGS,
+    });
+  });
+
+  it('finds slow growth from the weigh-ins at the window ends, those before the window included (#2275)', async () => {
+    const a = newLifter();
+    // Weigh-ins long before, at, inside and after the calf's window of 2026-06-01 to 2026-09-01.
+    for (const [date, weight] of [
+      ['2025-01-01', 70],
+      ['2026-05-20', 80],
+      ['2026-07-15', 80.5],
+      ['2026-08-25', 81],
+      ['2026-11-01', 75],
+    ] as const) {
+      expect((await a.put(date, [{ kind: 'weight', value: weight, unit: 'kg' }])).statusCode).toBe(204);
+    }
+    await a.put('2026-06-01', [{ kind: 'calf', value: 38, unit: 'cm' }]);
+    await a.put('2026-09-01', [{ kind: 'calf', value: 38.2, unit: 'cm' }]);
+    const { checks } = await a.physique();
+    // The start weigh-in is 2026-05-20, before the window's first date, and the end one 2026-08-25.
+    expect(checks.change.findings).toEqual([
+      expect.objectContaining({ kind: 'calf', startDate: '2026-06-01', endDate: '2026-09-01', startWeightKg: 80, endWeightKg: 81 }),
+    ]);
+  });
+
   it('stores the age with the day it was set, and clears both together', async () => {
     const a = newLifter();
     const empty = await a.send('GET', '/users/me/settings/physique');

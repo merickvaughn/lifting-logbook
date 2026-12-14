@@ -83,8 +83,12 @@ export type PhysiqueMissingReason =
   | 'no_area_chosen'
   | 'window_not_positive_whole_months';
 
+/** The settings a missing entry names in `kind`, in place of a measurement, when its reason is about a setting. */
+export const PHYSIQUE_SETTING_KINDS = ['areas', 'windowMonths'] as const;
+export type PhysiqueSettingKind = (typeof PHYSIQUE_SETTING_KINDS)[number];
+
 export interface PhysiqueMissingResponse {
-  /** A measurement kind, or a setting (`areas`, `windowMonths`) when the reason is about a setting. */
+  /** A measurement kind, or a setting (one of `PHYSIQUE_SETTING_KINDS`) when the reason is about a setting. */
   kind: string;
   side: BodyMeasurementSide;
   reason: PhysiqueMissingReason;
@@ -148,8 +152,11 @@ export interface PhysiqueRatioFinding extends PhysiqueFindingBase {
   numeratorCm: number;
   denominatorCm: number;
   value: number;
-  band: PhysiqueRatioBand | null;
-  outside: 'below' | 'above' | null;
+  /** A finding is outside the lifter's band, so the band is always set. */
+  band: PhysiqueRatioBand;
+  outside: 'below' | 'above';
+  /** The band end the ratio falls outside: `band.min` below it, `band.max` above it. */
+  bandEnd: number;
 }
 
 export interface PhysiqueChangeFinding extends PhysiqueFindingBase {

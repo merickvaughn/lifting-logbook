@@ -87,10 +87,9 @@ export class MeasurementsController {
   ): Promise<BodyFatHistoryResponse> {
     const requested = methodParam === undefined ? undefined : parseMethod(methodParam);
     const { bodyMeasurement, userSettings } = await this.factory.forUser(user);
-    const [values, settings, physique] = await Promise.all([
+    const [values, { settings, physique }] = await Promise.all([
       bodyMeasurement.listMeasurements({ kinds: BODY_FAT_SOURCE_KINDS }),
-      userSettings.getSettings(),
-      userSettings.getPhysique(),
+      userSettings.getSettingsWithPhysique(),
     ]);
     const formula = settings.bodyFatFormula;
     const readings = bodyFatReadings(
@@ -151,7 +150,7 @@ export class MeasurementsController {
     if (methodParam !== undefined && kind !== BODY_FAT_KIND) throw new InvalidRequestError(`${kind} has no method`);
     const method = kind === BODY_FAT_KIND ? (methodParam === undefined ? 'not_recorded' : parseMethod(methodParam)) : undefined;
     if (method !== undefined && isCalculatedBodyFatMethod(method)) {
-      throw new InvalidRequestError(`${method} is calculated from tape measurements, not recorded`);
+      throw new InvalidRequestError(`${method} is calculated by the app, not recorded`);
     }
     const { bodyMeasurement } = await this.factory.forUser(user);
     if (!(await bodyMeasurement.deleteMeasurement(date, kind, side, method))) {

@@ -72,5 +72,7 @@ export interface IUserSettingsRepository {
   setTimerSettings(settings: object): Promise<void>;
   /** The lifter's age and Physique settings (#2275); all null before any is saved. */
   getPhysique(): Promise<StoredPhysique>;
+  /** {@link getSettings} and {@link getPhysique} in one read of the row, for a route that needs both. */
+  getSettingsWithPhysique(): Promise<{ settings: UserSettingsResponse; physique: StoredPhysique }>;
   updatePhysique(patch: PhysiquePatch): Promise<StoredPhysique>;
 }

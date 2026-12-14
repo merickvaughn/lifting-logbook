@@ -52,7 +52,12 @@ function rowName(row: { kind: { label: string }; side: BodyMeasurementSide; meth
 
 /** The recordable methods the form offers, then the two the app calculates (#2072). */
 const FORM_BODY_FAT_METHODS = BODY_FAT_METHODS.filter((m) => m !== 'not_recorded' && !isCalculatedBodyFatMethod(m));
-const CALCULATED_METHODS = BODY_FAT_METHODS.filter(isCalculatedBodyFatMethod);
+/**
+ * The calculated methods the form offers, all worked out from tape. Jackson-Pollock seven-site also
+ * needs the lifter's age, which this app has no field for until #2276, so the form leaves it out;
+ * its readings still show in the chart when the API serves them.
+ */
+const TAPE_CALCULATED_METHODS = BODY_FAT_METHODS.filter((m) => isCalculatedBodyFatMethod(m) && m !== 'jackson_pollock_7');
 /** What a calculated method is worked out from, by formula setting (null while unknown). */
 function calculatedFrom(method: BodyFatMethod, formula: BodyFatFormula | null): string {
   if (method === 'us_navy') {
@@ -61,7 +66,6 @@ function calculatedFrom(method: BodyFatMethod, formula: BodyFatFormula | null): 
     return 'your height, neck and natural waist, and your hips too with the female formula';
   }
   if (method === 'relative_fat_mass') return 'your height and natural waist';
-  if (method === 'jackson_pollock_7') return 'your seven skinfolds and your age';
   return 'your tape measurements';
 }
 const FORMULA_LABEL: Record<BodyFatFormula, string> = { male: 'Male', female: 'Female' };
@@ -520,7 +524,7 @@ function RecordMeasurements({
                           {BODY_FAT_METHOD_LABELS[m]}
                         </option>
                       ))}
-                      {CALCULATED_METHODS.map((m) => (
+                      {TAPE_CALCULATED_METHODS.map((m) => (
                         <option key={m} value={m}>
                           {`${BODY_FAT_METHOD_LABELS[m]} (calculated from tape)`}
                         </option>

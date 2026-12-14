@@ -4,11 +4,12 @@ import {
   analyzePhysique,
   blockRange,
   blockStatus,
+  changeWeightRange,
   PHYSIQUE_SOURCE_KINDS,
   physiqueAreaTable,
-  storedPhysiqueSettings,
   toIsoDate,
   type CheckResult,
+  type PhysiqueReading,
 } from '@lifting-logbook/core';
 import type {
   FocusArea,
@@ -23,7 +24,20 @@ import { loadFocusBlocks } from '../focus/focus.util';
 import { parseToday } from '../iso-date-param';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
+import { BodyMeasurementEntry, WEIGHT } from '../ports/IBodyMeasurementRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
+import { readStoredPhysiqueSettings } from './stored-physique-settings';
+
+/** The kinds read in full; weight is read for the change check's windows only. */
+const SOURCE_KINDS_BUT_WEIGHT = PHYSIQUE_SOURCE_KINDS.filter((kind) => kind !== WEIGHT.kind);
+
+const toReading = (v: BodyMeasurementEntry): PhysiqueReading => ({
+  date: toIsoDate(v.date),
+  kind: v.kind,
+  side: v.side,
+  value: v.value,
+  unit: v.unit,
+});
 
 /**
  * The physique explorer (#2275): core's four checks over the lifter's measurements, computed on
@@ -45,15 +59,31 @@ export class PhysiqueController {
   async getPhysique(@Query('today') todayParam: string | undefined, @CurrentUser() user: AuthUser): Promise<PhysiqueResponse> {
     const today = parseToday(todayParam);
     const repos = await this.factory.forUser(user);
-    const [values, settings, physique] = await Promise.all([
-      repos.bodyMeasurement.listMeasurements({ kinds: PHYSIQUE_SOURCE_KINDS }),
-      repos.userSettings.getSettings(),
-      repos.userSettings.getPhysique(),
+    const [values, { settings, physique }] = await Promise.all([
+      repos.bodyMeasurement.listMeasurements({ kinds: SOURCE_KINDS_BUT_WEIGHT }),
+      repos.userSettings.getSettingsWithPhysique(),
     ]);
-    const blocks = focusBlocksByArea(await loadFocusBlocks(repos, today), today);
+    const physiqueSettings = readStoredPhysiqueSettings(physique.settings, this.logger);
+    const tape = values.map(toReading);
+    // Only the change check reads weight, and only the weigh-ins it can use, so a lifter's whole
+    // weigh-in history isn't read on every request (#2275): those from the earliest window start
+    // to the latest window end, and the newest on or before that start.
+    const range = changeWeightRange(tape, physiqueSettings.change);
+    const [weights, focusBlocks] = await Promise.all([
+      range === null
+        ? Promise.resolve([])
+        : Promise.all([
+            repos.bodyMeasurement.listMeasurements({ kind: WEIGHT.kind, from: range.from, to: range.to }),
+            repos.bodyWeight.getLatestBodyWeight(range.from),
+          ]).then(([inRange, before]) => [
+            ...(before === null ? [] : [toReading({ ...WEIGHT, date: before.date, value: before.weight, unit: before.unit })]),
+            ...inRange.map(toReading),
+          ]),
+      loadFocusBlocks(repos, today),
+    ]);
+    const blocks = focusBlocksByArea(focusBlocks, today);
 
-    const readings = values.map((v) => ({ date: toIsoDate(v.date), kind: v.kind, side: v.side, value: v.value, unit: v.unit }));
-    const physiqueSettings = storedPhysiqueSettings(physique.settings);
+    const readings = [...tape, ...weights];
     const formula = settings.bodyFatFormula;
     const analysis = analyzePhysique({ readings, formula, settings: physiqueSettings });
     const response: PhysiqueResponse = {
@@ -103,10 +133,10 @@ function focusBlocksByArea(blocks: readonly StoredFocusBlock[], today: string): 
 }
 
 /** A check's result as the API sends it: findings only, each with its focus offers. */
-function toCheck<C extends { flagged: boolean; focusAreas: readonly FocusArea[] }>(
-  result: CheckResult<C>,
+function toCheck<C extends { flagged: boolean; focusAreas: readonly FocusArea[] }, F extends C>(
+  result: CheckResult<C, F>,
   blocks: ReadonlyMap<FocusArea, PhysiqueFocusBlockRef>,
-): PhysiqueCheckResponse<Omit<C, 'flagged' | 'focusAreas'> & { focus: PhysiqueFocusOffer[] }> {
+): PhysiqueCheckResponse<Omit<F, 'flagged' | 'focusAreas'> & { focus: PhysiqueFocusOffer[] }> {
   return {
     status: result.status,
     unavailableReason: result.unavailableReason,

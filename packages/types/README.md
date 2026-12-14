@@ -22,6 +22,8 @@ compiled JavaScript exports nothing and an import from it is always erased (#166
 | 7 | [`src/google-sheet.ts`](src/google-sheet.ts) | Google Sheets link and import types |
 | 8 | [`src/errors.ts`](src/errors.ts) | The API error contract: `ApiErrorBody` and the `ApiErrorCode` union, grouped by status (ADR-053) |
 | 9 | [`src/phases.ts`](src/phases.ts) | Diet and training phase types and constants (`DietPhase`, `TrainingPhase`, `PHASES_BY_SETTING`) and the `/phases` request and response types (#1562) |
+| 10 | [`src/equipment.ts`](src/equipment.ts) | Available-equipment types and constants (`EquipmentItem`, `EquipmentSetup`, `EQUIPMENT_ITEMS`, `EQUIPMENT_IMPLIES`) (#2286) |
+| 11 | [`src/physique.ts`](src/physique.ts) | Physique explorer types and constants: the Physique settings and age request and response types, the `GET /physique` response, and `PHYSIQUE_FRAME_AREAS`, `PHYSIQUE_RATIO_IDS`, `PHYSIQUE_CHECK_IDS`, `PHYSIQUE_SETTINGS_LIMITS` and `AGE_LIMITS` (#2275) |
 
 A response type with a domain counterpart is derived from it rather than written out again:
 `LiftRecordResponse` is `Serialized<LiftRecord>` (each `Date` becomes its ISO string) with the

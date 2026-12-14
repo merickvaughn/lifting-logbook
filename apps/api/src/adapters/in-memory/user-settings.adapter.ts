@@ -97,6 +97,10 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
     return { ...this.physique };
   }
 
+  async getSettingsWithPhysique(): Promise<{ settings: UserSettingsResponse; physique: StoredPhysique }> {
+    return { settings: await this.getSettings(), physique: await this.getPhysique() };
+  }
+
   // Mirrors PrismaUserSettingsRepository: `undefined` leaves a field unchanged, `null` clears it.
   async updatePhysique(patch: PhysiquePatch): Promise<StoredPhysique> {
     if (patch.age !== undefined) {

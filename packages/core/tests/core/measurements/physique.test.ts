@@ -11,6 +11,7 @@ import {
   type PhysiqueSettings,
   analyzePhysique,
   changeCheck,
+  changeWeightRange,
   correctedArmMuscleCircumferenceCm,
   correctedMidThighMuscleCircumferenceCm,
   frameCheck,
@@ -251,7 +252,7 @@ describe('ratio check (#2274)', () => {
   it('flags a ratio below a lifter-set band, offering the first area', () => {
     const result = ratioCheck(readings, { enabled: true, bands: { shoulders_to_waist: { min: 1.6, max: 1.7 } } });
     expect(result.findings).toHaveLength(1);
-    expect(result.findings[0]).toMatchObject({ ratio: 'shoulders_to_waist', outside: 'below', focusAreas: ['Shoulders'] });
+    expect(result.findings[0]).toMatchObject({ ratio: 'shoulders_to_waist', outside: 'below', bandEnd: 1.6, focusAreas: ['Shoulders'] });
     expect(result.findings[0]?.reference).toContain('1.6 to 1.7');
   });
 
@@ -265,7 +266,7 @@ describe('ratio check (#2274)', () => {
       enabled: true,
       bands: { upper_arm_to_calf: { max: 1.05 } },
     });
-    expect(result.findings[0]).toMatchObject({ ratio: 'upper_arm_to_calf', outside: 'above', focusAreas: ['Calves'] });
+    expect(result.findings[0]).toMatchObject({ ratio: 'upper_arm_to_calf', outside: 'above', bandEnd: 1.05, focusAreas: ['Calves'] });
   });
 
   // 1.5 is outside an inverted band of 1.6 to 1.4 and below a NaN minimum's band, were they used.
@@ -425,6 +426,50 @@ describe('change over time check (#2274)', () => {
   it('follows every area with a focus area, and not the waist', () => {
     expect(CHANGE_KINDS).not.toContain('natural_waist');
     expect(CHANGE_KINDS).toContain('back_width');
+  });
+
+  describe('the weigh-ins it can use (#2275)', () => {
+    // Calf on two dates three months apart, upper arm on two others, then a long weigh-in history.
+    const tape = [
+      r('2026-01-01', 'calf', 38),
+      r('2026-04-01', 'calf', 38.2),
+      r('2025-10-10', 'upper_arm', 40, 'left'),
+      r('2026-02-20', 'upper_arm', 40.1, 'left'),
+    ];
+    const daily: PhysiqueReading[] = [];
+    for (let day = Date.UTC(2024, 0, 1); day <= Date.UTC(2026, 11, 14); day += 86_400_000 * 3) {
+      daily.push(r(new Date(day).toISOString().slice(0, 10), 'weight', 80 + (day % 7), 'none', 'kg'));
+    }
+
+    it('spans the earliest window start to the latest window end', () => {
+      expect(changeWeightRange(tape, D.change)).toEqual({ from: '2025-10-10', to: '2026-04-01' });
+      expect(changeWeightRange([...tape, ...daily], D.change)).toEqual({ from: '2025-10-10', to: '2026-04-01' });
+    });
+
+    it('is null when the check uses no weigh-in', () => {
+      expect(changeWeightRange(tape, { ...D.change, enabled: false })).toBeNull();
+      expect(changeWeightRange(tape, { ...D.change, windowMonths: 0 })).toBeNull();
+      expect(changeWeightRange([r('2026-03-01', 'calf', 38), r('2026-04-01', 'calf', 38)], D.change)).toBeNull();
+    });
+
+    it('gives the same comparisons and missing list from the weigh-ins in range and the newest on or before it', () => {
+      const range = changeWeightRange(tape, D.change);
+      if (range === null) throw new Error('the fixture has a window');
+      const before = daily.filter((w) => w.date <= range.from).slice(-1);
+      const bounded = [...before, ...daily.filter((w) => w.date >= range.from && w.date <= range.to)];
+      expect(bounded.length).toBeLessThan(daily.length / 4);
+      for (const settings of [D.change, { ...D.change, windowMonths: 4 }, { ...D.change, windowMonths: 2 }]) {
+        const boundedRange = changeWeightRange(tape, settings);
+        if (boundedRange === null) throw new Error('the fixture has a window');
+        const weights = [
+          ...daily.filter((w) => w.date <= boundedRange.from).slice(-1),
+          ...daily.filter((w) => w.date >= boundedRange.from && w.date <= boundedRange.to),
+        ];
+        const full = changeCheck([...tape, ...daily], settings);
+        expect(full.comparisons.length).toBeGreaterThan(0);
+        expect(changeCheck([...tape, ...weights], settings)).toEqual(full);
+      }
+    });
   });
 
   it('moves a date back by whole months, clamping to the month end', () => {
