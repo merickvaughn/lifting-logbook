@@ -60,7 +60,11 @@ export default function HomeScreen() {
       <Text accessibilityRole="header" style={styles.title}>
         Lifting Logbook
       </Text>
-      <Text style={styles.body}>Signed in as {user?.primaryEmailAddress?.emailAddress ?? 'you'}</Text>
+      {/* The address on its own line, so a long one isn't split mid-word (#2201). */}
+      <Text style={styles.body}>
+        Signed in as{'\n'}
+        <Text style={styles.email}>{user?.primaryEmailAddress?.emailAddress ?? 'you'}</Text>
+      </Text>
       <View style={styles.card}>
         <Text style={styles.label}>Latest weigh-in</Text>
         {latest.status === 'loading' ? (
@@ -104,6 +108,7 @@ function makeStyles(theme: Theme) {
       fontSize: 16,
       color: theme.colorText,
     },
+    email: { fontWeight: '600' },
     card: {
       backgroundColor: theme.colorSurface,
       borderColor: theme.colorBorder,
