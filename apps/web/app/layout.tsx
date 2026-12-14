@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { ClerkApiInitializer } from '@/components/ClerkApiInitializer';
 import { PublicConfigProvider } from '@/components/PublicConfigProvider';
 import { SignedInUserButton } from '@/components/SignedInUserButton';
+import { SkipLink } from '@/components/SkipLink';
 import { ThemeScript } from '@/components/ThemeScript';
 import { themeInitScript } from '@/lib/color-mode';
 import {
@@ -77,6 +78,8 @@ export default function RootLayout({
       </head>
       <body>
         <ThemeScript />
+        {/* First focusable element, ahead of the avatar button and the header (#2252). */}
+        <SkipLink />
         <PublicConfigProvider config={publicConfig}>
           {!devAuthMode && <ClerkApiInitializer />}
           {!devAuthMode && <SignedInUserButton />}
