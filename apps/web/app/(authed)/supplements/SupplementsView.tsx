@@ -568,7 +568,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
         <MoveDialog stack={stack} rows={selectedRows} onCancel={closeDialog} onDone={() => dialogDone(`Moved ${rowCount === 1 ? '1 row' : `${rowCount} rows`}.`)} />
       )}
       {dialog === 'combine' && (
-        <CombineDialog rows={selectedRows} onCancel={closeDialog} onDone={() => dialogDone(`Combined ${plural(itemIds.length)} into a mix.`)} />
+        <CombineDialog stack={stack} rows={selectedRows} onCancel={closeDialog} onDone={dialogDone} />
       )}
 
       {daysOpen && (
@@ -642,6 +642,12 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           }}
           onEdit={() => openForm({ kind: 'edit', item: openItem }, opener.current)}
           onReplace={() => openForm({ kind: 'replace', item: openItem }, opener.current)}
+          onSplit={(message) => {
+            // The mix's row goes with it, so focus moves to the page's Edit stack button.
+            setOpenId(null);
+            setAnnouncement(message);
+            modeToggle.current?.focus();
+          }}
         />
       )}
 

@@ -202,6 +202,73 @@ test('Edit stack: Remove takes the ticked items off the page in one write', asyn
   expect(removes).toHaveLength(1);
 });
 
+test('Edit stack: Combine with a mix and an item both ticked adds the item to the mix, with no split (#2314)', async ({ page }) => {
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: 'Edit stack' }).click();
+  const bar = page.getByRole('region', { name: 'Selected items' });
+  await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+  await page.getByRole('checkbox', { name: /^Select Quest protein/ }).check();
+  await bar.getByRole('button', { name: 'Combine into mix…' }).click();
+  const combine = page.getByRole('dialog', { name: 'Combine into a mix' });
+  await combine.getByLabel('Mix name').fill('Shake');
+  await combine.getByRole('button', { name: 'Combine' }).click();
+  await expect(combine).toBeHidden();
+
+  await page.getByRole('checkbox', { name: /^Select Shake/ }).check();
+  await page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ }).check();
+  await bar.getByRole('button', { name: 'Combine into mix…' }).click();
+  const add = page.getByRole('dialog', { name: 'Add to Shake' });
+  await expect(add).toContainText('Nutricost Pre-X joins Shake');
+  await expect(add.getByLabel('Mix name')).toHaveCount(0);
+  await add.getByRole('button', { name: 'Add to Shake' }).click();
+  await expect(add).toBeHidden();
+  await expect(page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ })).toHaveCount(0);
+  await expect(page.getByTestId('supp-announcement')).toHaveText('Added Nutricost Pre-X to Shake.');
+});
+
+test('Edit stack: Combine with one item ticked adds it to the page’s mix, whose panel lists it and splits it back (#2314)', async ({ page }) => {
+  const adds: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/v1\/supplements\/mixes\/[^/]+\/parts$/.test(new URL(r.url()).pathname)) adds.push(r.postData() ?? '');
+  });
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: 'Edit stack' }).click();
+  const bar = page.getByRole('region', { name: 'Selected items' });
+
+  // Make a mix first, the way the lifter would.
+  await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+  await page.getByRole('checkbox', { name: /^Select Quest protein/ }).check();
+  await bar.getByRole('button', { name: 'Combine into mix…' }).click();
+  const combine = page.getByRole('dialog', { name: 'Combine into a mix' });
+  await combine.getByLabel('Mix name').fill('Shake');
+  await combine.getByRole('button', { name: 'Combine' }).click();
+  await expect(combine).toBeHidden();
+
+  // Then add Pre-X to it by ticking Pre-X alone: the dialog offers the page's one mix and asks for no name.
+  await page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ }).check();
+  await bar.getByRole('button', { name: 'Combine into mix…' }).click();
+  const add = page.getByRole('dialog', { name: 'Add to Shake' });
+  await expect(add).toContainText('Nutricost Pre-X joins Shake');
+  await expect(add.getByLabel('Mix name')).toHaveCount(0);
+  await add.getByRole('button', { name: 'Add to Shake' }).click();
+
+  await expect(add).toBeHidden();
+  await expect(page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: /^Select Shake/ }).first()).toBeVisible();
+  expect(adds).toHaveLength(1);
+
+  // The mix's panel lists all three, and Split puts them back as separate items.
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: /^Shake/ }).first().click();
+  const panel = page.getByRole('dialog', { name: 'Shake' });
+  const inMix = panel.locator('section', { has: page.getByRole('heading', { name: 'In this mix' }) });
+  await expect(inMix.getByRole('listitem')).toHaveText([/Quest protein|Glycine/, /Quest protein|Glycine/, 'Nutricost Pre-X']);
+  await panel.getByRole('button', { name: 'Split into 3 items' }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByTestId('supp-announcement')).toHaveText('Split Shake into 3 items.');
+  await expect(page.getByRole('button', { name: /Nutricost Pre-X/ })).toBeVisible();
+});
+
 test('replaces an item into Pending: the new item is added and the replaced one moves to Pending', async ({ page }) => {
   await page.goto('/supplements');
   await page.getByRole('button', { name: /Nutricost Pre-X/ }).click();
