@@ -22,6 +22,8 @@ import {
   FOCUS_OVERLAP_DESCRIPTION,
   FOCUS_PROGRESSION_LABEL,
   FOCUS_SELECTION_LABEL,
+  deloadGroupNote,
+  deloadNote,
   describePrescription,
   focusRowIds,
   interleavedOrder,
@@ -87,7 +89,9 @@ function focusRows(
       hint: `${rx.hint} ${timerHint(block.timer)}`,
       // `workoutOrder` leaves out a focus lift already on the day's list under the same
       // name, so it has no place in the timer's queue and isn't logged separately.
-      note: overlapNote(item, group, liftName) ?? (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
+      note:
+        [overlapNote(item, group, liftName), deloadNote(item)].filter((n) => n !== null).join('. ') ||
+        (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
       area: null,
     };
   });
@@ -301,6 +305,7 @@ export default function FocusWorkout({
             {FOCUS_OVERLAP_DESCRIPTION[group.overlap.mode]}.
           </p>
         )}
+        {deloadGroupNote(group) && <p className={styles.fgNote}>{deloadGroupNote(group)}</p>}
         {group.mode === 'pick' && (
           <div className={styles.pickRow}>
             <span className={styles.fieldHint}>Today:</span>

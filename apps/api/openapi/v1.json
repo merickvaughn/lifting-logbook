@@ -7999,6 +7999,14 @@
       "CreateFocusBlockDto": {
         "type": "object",
         "properties": {
+          "deload": {
+            "type": "string",
+            "enum": [
+              "none",
+              "reduce",
+              "skip"
+            ]
+          },
           "series": {
             "type": "string"
           },
@@ -9166,6 +9174,14 @@
               "swap"
             ]
           },
+          "deload": {
+            "type": "string",
+            "enum": [
+              "none",
+              "reduce",
+              "skip"
+            ]
+          },
           "progression": {
             "type": "string",
             "enum": [
@@ -9226,6 +9242,7 @@
           "start",
           "selection",
           "overlap",
+          "deload",
           "progression",
           "priority",
           "timer",
@@ -9555,6 +9572,7 @@
                 "reason": {
                   "type": "string",
                   "enum": [
+                    "deload",
                     "fixed",
                     "overlap",
                     "rotation",
@@ -9571,6 +9589,16 @@
                 "detail"
               ]
             }
+          },
+          "deload": {
+            "type": "string",
+            "enum": [
+              "none",
+              "reduce",
+              "skip",
+              null
+            ],
+            "nullable": true
           },
           "suggestions": {
             "type": "array",
@@ -9615,6 +9643,7 @@
           "mode",
           "items",
           "skipped",
+          "deload",
           "suggestions",
           "overlap",
           "trimmed"
@@ -9634,6 +9663,9 @@
           },
           "swappedFrom": {
             "type": "string"
+          },
+          "deloadFrom": {
+            "type": "number"
           },
           "entry": {
             "$ref": "#/components/schemas/FocusPoolEntry"
@@ -14962,6 +14994,14 @@
               "reduce",
               "skip",
               "swap"
+            ]
+          },
+          "deload": {
+            "type": "string",
+            "enum": [
+              "none",
+              "reduce",
+              "skip"
             ]
           },
           "progression": {

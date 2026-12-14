@@ -40,6 +40,7 @@ export function block(overrides: Partial<FocusBlock> = {}): FocusBlock {
     start: '2026-10-01',
     selection: 'rules',
     overlap: 'anyway',
+    deload: 'none',
     progression: 'double',
     priority: 1,
     timer: { prep: 10, set: 45, rest: 60 },

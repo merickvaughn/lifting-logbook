@@ -134,6 +134,30 @@ test.describe('the lift pool', () => {
   });
 });
 
+// What a deload week does to a block's focus work (#2234).
+test('the deload choice saves and is kept after a reload', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
+  await page.goto('/programs/focus');
+  const shoulders = /^Shoulders (Monthly|Quarterly)/;
+  await page.getByRole('button', { name: shoulders, expanded: false }).click();
+
+  const deload = page.getByRole('radiogroup', { name: 'In a deload week' });
+  await expect(deload.getByRole('radio', { name: 'No change' })).toHaveAttribute('aria-checked', 'true');
+  // The seeded pool has no recorded session, so the suggestion is Reduce.
+  await expect(page.getByText(/Suggested: Reduce\. No focus session recorded yet to judge from\./)).toBeVisible();
+
+  const patched = saved(page, 'PATCH');
+  await deload.getByRole('radio', { name: 'Skip' }).click();
+  expect((await patched).request().postDataJSON()).toMatchObject({ deload: 'skip' });
+  await expect(page.getByText('A deload week plans no focus work.', { exact: false })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('button', { name: shoulders, expanded: false }).click();
+  await expect(
+    page.getByRole('radiogroup', { name: 'In a deload week' }).getByRole('radio', { name: 'Skip' }),
+  ).toHaveAttribute('aria-checked', 'true');
+});
+
 test('reorders focus blocks, saves the daily focus guide, and plans this week', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
   await page.goto('/programs/focus');

@@ -510,6 +510,41 @@ describe('FocusWorkout — focus block controls', () => {
     expect(screen.getByText('Reduced 3 → 2 sets: Bench Press trains shoulders today')).toBeInTheDocument();
   });
 
+  it('says a deload week skipped the focus work, lift by lift (#2234)', () => {
+    renderFocus(
+      focusPlan({
+        groups: [
+          planGroup({
+            deload: 'skip',
+            items: [],
+            skipped: [
+              { lift: 'Lateral Raise', reason: 'deload', detail: '' },
+              { lift: 'Face Pull', reason: 'deload', detail: '' },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByText('Deload week, so focus work is skipped to give the week to recovery.')).toBeInTheDocument();
+    expect(screen.getByText('Lateral Raise').parentElement).toHaveTextContent('Lateral Raise skipped: deload week');
+    expect(screen.getByText('Face Pull').parentElement).toHaveTextContent('Face Pull skipped: deload week');
+  });
+
+  it('says a deload week halved the sets, with each lift’s count before (#2234)', () => {
+    renderFocus(
+      focusPlan({
+        groups: [planGroup({ deload: 'reduce', items: [planItem('Lateral Raise', 2, { deloadFrom: 3 })] })],
+      }),
+    );
+    expect(screen.getByText('Deload week, so half the sets per lift, rounded up.')).toBeInTheDocument();
+    expect(screen.getByText('Deload week: 3 → 2 sets')).toBeInTheDocument();
+  });
+
+  it('adds no deload note under No change or outside a deload week (#2234)', () => {
+    renderFocus(focusPlan({ groups: [planGroup({ deload: 'none' })] }));
+    expect(screen.queryByText(/Deload week/)).not.toBeInTheDocument();
+  });
+
   it('shows each focus lift’s prescription when expanded', async () => {
     renderFocus(focusPlan({ groups: [planGroup({ block: focusBlock(), items: [planItem('Lateral Raise')] })] }));
     await userEvent.click(screen.getByRole('button', { name: /Lateral Raise/ }));

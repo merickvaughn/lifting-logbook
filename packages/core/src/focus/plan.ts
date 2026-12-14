@@ -1,5 +1,6 @@
-import type { FocusBlock, FocusBudget, FocusDayState, FocusTimer } from '@lifting-logbook/types';
+import type { FocusBlock, FocusBudget, FocusDayState, FocusDeload, FocusTimer } from '@lifting-logbook/types';
 import { blockStatus } from './dates';
+import { applyDeload } from './deload';
 import { selectForDay, type FocusMuscleResolver, type FocusSelectionResult } from './select';
 
 /** Seconds to run `sets` sets on a block's timer: prep and set each time, rest between. */
@@ -19,6 +20,8 @@ export interface FocusGroup<B extends FocusBlock = FocusBlock> {
   selection: FocusSelectionResult;
   /** Lifts the user trimmed for today. */
   trimmed: string[];
+  /** The block's deload choice when the day is in a deload week; null in any other week. */
+  deload: FocusDeload | null;
 }
 
 /** What trimming the lowest-priority lift would bring the day to. */
@@ -48,20 +51,24 @@ export interface PlanFocusDayInput<B extends FocusBlock = FocusBlock> {
   /** The user's calendar day, as an ISO date. */
   today: string;
   resolveMuscles: FocusMuscleResolver;
+  /** True when the workout is in a deload week, so each block's deload choice applies. */
+  deloadWeek?: boolean;
 }
 
 /**
  * Focus work for one workout: every block active on `today`, highest priority first, each
- * with its selection and the day's trims applied. When the totals are over the guide, the
- * suggestion is the last lift of the lowest-priority block that still has lifts.
+ * with its selection, its deload choice in a deload week, and the day's trims applied. When
+ * the totals are over the guide, the suggestion is the last lift of the lowest-priority block
+ * that still has lifts.
  */
 export function planFocusDay<B extends FocusBlock>(input: PlanFocusDayInput<B>): FocusDayPlan<B> {
-  const { blocks, plannedLifts, rotationIndex, dayState, budget, today, resolveMuscles } = input;
+  const { blocks, plannedLifts, rotationIndex, dayState, budget, today, resolveMuscles, deloadWeek = false } = input;
   const groups: FocusGroup<B>[] = blocks
     .filter((block) => blockStatus(block, today) === 'active')
     .sort((a, b) => a.priority - b.priority)
     .map((block) => {
-      const selection = selectForDay(block, plannedLifts, rotationIndex, dayState, resolveMuscles);
+      const selected = selectForDay(block, plannedLifts, rotationIndex, dayState, resolveMuscles);
+      const selection = deloadWeek ? applyDeload(selected, block.deload) : selected;
       const trims = dayState && Object.prototype.hasOwnProperty.call(dayState.trims, block.id)
         ? dayState.trims[block.id] ?? []
         : [];
@@ -69,6 +76,7 @@ export function planFocusDay<B extends FocusBlock>(input: PlanFocusDayInput<B>):
         block,
         selection: { ...selection, items: selection.items.filter((item) => !trims.includes(item.lift)) },
         trimmed: selection.items.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
+        deload: deloadWeek ? block.deload : null,
       };
     });
 

@@ -133,6 +133,8 @@ export function skipReason(
       return `fixed mode uses ${name(skip.detail)}`;
     case 'overlap':
       return `${name(skip.detail)} already trains ${area.toLowerCase()}`;
+    case 'deload':
+      return 'deload week';
     default: {
       const unknown: never = skip.reason;
       throw new Error(`Unknown focus skip reason: ${String(unknown)}`);
@@ -154,6 +156,22 @@ export function overlapNote(
   if (item.reducedFrom !== undefined) return `Reduced ${item.reducedFrom} → ${item.sets} sets: ${why}`;
   if (item.swappedFrom !== undefined) return `Swapped from ${name(item.swappedFrom)}: ${why}`;
   return null;
+}
+
+/**
+ * The note under a block's heading in a deload week (#2234): what the block's deload choice did
+ * to its focus work, or null in any other week and when the choice is No change. Also null when
+ * the field is missing, as from an API revision before #2234 while a deploy rolls out.
+ */
+export function deloadGroupNote(group: Pick<FocusPlanGroupResponse, 'deload'>): string | null {
+  if (group.deload === 'reduce') return 'Deload week, so half the sets per lift, rounded up.';
+  if (group.deload === 'skip') return 'Deload week, so focus work is skipped to give the week to recovery.';
+  return null;
+}
+
+/** The note under a focus lift a deload week's Reduce cut, or null when it didn't. */
+export function deloadNote(item: Pick<FocusPlanItemResponse, 'deloadFrom' | 'sets'>): string | null {
+  return item.deloadFrom === undefined ? null : `Deload week: ${item.deloadFrom} → ${item.sets} sets`;
 }
 
 // ---------------------------------------------------------------------------

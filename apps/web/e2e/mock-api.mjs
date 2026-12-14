@@ -482,6 +482,7 @@ function focusBlock(fields) {
   return {
     selection: 'rules',
     overlap: 'reduce',
+    deload: 'none',
     progression: 'double',
     timer: { prep: 10, set: 45, rest: 60 },
     onEnd: 'prompt',
@@ -705,6 +706,8 @@ function planFromFocusBlocks(program, workoutNum, today) {
       suggestions: [],
       overlap: null,
       trimmed: [],
+      // The mock has no deload weeks.
+      deload: null,
     }));
   let sets = 0;
   let seconds = 0;
@@ -751,6 +754,7 @@ function seedFocusBlock(id, area, priority, lifts) {
     start: thisQuarterStart(),
     selection: 'rules',
     overlap: 'reduce',
+    deload: 'none',
     progression: 'double',
     priority,
     timer: { prep: 10, set: 45, rest: 60 },
@@ -826,6 +830,7 @@ const FOCUS_BLOCK = {
   start: '2026-10-01',
   selection: 'rules',
   overlap: 'reduce',
+  deload: 'none',
   progression: 'double',
   priority: 1,
   timer: FOCUS_TIMER,
@@ -915,6 +920,8 @@ function buildFocusPlan(workoutNum, today, dayState) {
         suggestions: [],
         overlap: null,
         trimmed: all.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
+        // The mock has no deload weeks.
+        deload: null,
       },
     ],
     sets,
@@ -1149,7 +1156,8 @@ const server = createServer(async (req, res) => {
         json(res, { statusCode: 400, message: ['property version should not exist'], error: 'Bad Request' }, 400);
         return;
       }
-      const created = { ...body, id, series: body.series ?? id, priority, version: 1 };
+      // An omitted deload choice is 'none', as the API's DEFAULT_FOCUS_DELOAD.
+      const created = { deload: 'none', ...body, id, series: body.series ?? id, priority, version: 1 };
       state.focusBlocks.push(created);
       json(res, focusResponse(created, today), 201);
       return;
