@@ -500,9 +500,9 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
                 });
               }} />
             </label>
-            {/* Room kept for the miss messages and Suggest with AI, so they don't push the fields below
-                down as the lookup answers and move the field the lifter is about to tap (#2223). */}
-            <div className={editing ? styles.lookupMessages : `${styles.lookupMessages} ${styles.lookupRoom}`}>
+            {/* Room kept for the miss messages and, on an add, Suggest with AI, so they don't push the
+                fields below down as the lookup answers and move the field the lifter is about to tap (#2223). */}
+            <div className={`${styles.lookupMessages} ${styles.lookupRoom}${editing ? '' : ` ${styles.lookupRoomAdd}`}`}>
             {/* One live region, always there, so each message added to it is announced. */}
             <div role="status" className={styles.lookupStatus}>
               {matched && filledCount > 0 && (

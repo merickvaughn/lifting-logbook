@@ -519,6 +519,47 @@ test('on a phone the form’s Add and Save are in view as it opens (#2224)', asy
   await expect(edit.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
 });
 
+test('on a phone a field tabbed to is not hidden behind the form’s pinned buttons (WCAG 2.4.11)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: '+ Add daily item' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add supplement' });
+  await expect(dialog.getByRole('button', { name: 'Add', exact: true })).toBeInViewport();
+  // The hard case: a field already inside the dialog's scroll area but under the pinned buttons.
+  // A browser scrolls a focused field only when it isn't in that area, so without room kept for
+  // the buttons it would stay hidden. Focus the field before it, then Tab to it.
+  const target = await dialog.evaluate((el) => {
+    const footerTop = el.querySelector('button[type="submit"]')?.parentElement?.parentElement?.getBoundingClientRect().top ?? 0;
+    const fields = [...el.querySelectorAll<HTMLElement>('form input, form select, form textarea')].filter((f) => !f.closest('[class*="formFooter"]'));
+    const i = fields.findIndex((f) => f.getBoundingClientRect().bottom > footerTop);
+    if (i < 1) return null;
+    fields[i - 1].focus();
+    fields[i].setAttribute('data-tab-target', '');
+    return fields[i].getBoundingClientRect().top < el.getBoundingClientRect().bottom ? 'in scroll area' : 'below';
+  });
+  expect(target).toBe('in scroll area');
+  await page.keyboard.press('Tab');
+  const field = dialog.locator('[data-tab-target]');
+  await expect(field).toBeFocused();
+  const fieldBox = await field.boundingBox();
+  const buttonsTop = (await dialog.getByRole('button', { name: 'Add', exact: true }).boundingBox())?.y;
+  if (!fieldBox || buttonsTop === undefined) throw new Error('the field or Add has no box');
+  expect(fieldBox.y + fieldBox.height).toBeLessThanOrEqual(buttonsTop);
+});
+
+test('renaming an item to a name the catalog lacks doesn’t move the edit form’s fields (#2223)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: /Nutricost Pre-X/ }).click();
+  await page.getByRole('dialog', { name: 'Nutricost Pre-X' }).getByRole('button', { name: 'Edit' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit Nutricost Pre-X' });
+  const manufacturer = dialog.getByLabel('Manufacturer');
+  const before = await manufacturer.boundingBox();
+  await dialog.getByLabel('Name').fill('Zzz pre-workout');
+  await expect(dialog.getByRole('status')).toContainText('Not in the shared catalog.');
+  expect((await manufacturer.boundingBox())?.y).toBe(before?.y);
+});
+
 test('on a phone the Edit stack selection bar takes two lines and hides no Pending row (#2320)', async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto('/supplements');
