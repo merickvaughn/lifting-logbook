@@ -54,6 +54,8 @@ for (const size of SIZES) {
       const main = page.getByRole('main');
       await expect(main).toBeFocused();
       await expect(skipLink).not.toBeInViewport();
+      // The page stays put, so the sticky header doesn't cover the page's title.
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
       // The next Tab reaches the page's own content, not the header.
       await page.keyboard.press('Tab');
       expect(await main.evaluate((el) => el.contains(document.activeElement) && el !== document.activeElement)).toBe(

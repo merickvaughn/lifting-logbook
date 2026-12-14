@@ -16,7 +16,9 @@ export function SkipLink() {
     if (!main) return;
     // Makes <main> focusable by script only, so it never becomes a Tab stop of its own.
     if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
-    main.focus();
+    // Without preventScroll the browser scrolls a tall <main> to the very top of the viewport,
+    // under the sticky header, hiding the page's title.
+    main.focus({ preventScroll: true });
   };
   return (
     <a href="#main" className={styles.skipLink} onClick={skip}>
