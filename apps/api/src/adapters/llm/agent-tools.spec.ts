@@ -25,6 +25,7 @@ const mkRepos = (): RepositoryBundle => ({
   macrocycleDashboard: {
     getMacrocycleDashboard: jest.fn().mockResolvedValue({ program: '5-3-1', programType: '5-3-1' }),
     saveMacrocycleDashboard: jest.fn(),
+    deleteMacrocycleDashboard: jest.fn(),
   },
   liftingProgramSpec: {
     getProgramSpec: jest.fn().mockResolvedValue([{ lift: 'Squat' }]),

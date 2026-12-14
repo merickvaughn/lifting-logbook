@@ -73,6 +73,72 @@ export interface StartNewMacrocycleRequest {
   expectedMacrocycleNum?: number;
 }
 
+/** Where a suggested training max for the next macrocycle comes from (#2316). */
+export type NextMacrocycleMaxSource =
+  /** Recalculated from the sets logged in the macrocycle that is ending. */
+  | { kind: 'recalculated'; program: string; macrocycleNum: number }
+  /** A max stored in a program, as of `date` (YYYY-MM-DD). */
+  | { kind: 'stored'; program: string; date: string };
+
+/** One lift's training max for the next macrocycle (#2316). Weights are in `unit`. */
+export interface NextMacrocycleMax {
+  /** The lift as the target program stores it: the value to send back in `trainingMaxes`. */
+  lift: LiftName;
+  /** The lift's display name. */
+  name: string;
+  /** The target program's own stored max, or null with none. */
+  stored: number | null;
+  /** The newest max for this lift in any program, the ending macrocycle's recalculation included. */
+  suggested: { weight: number; source: NextMacrocycleMaxSource } | null;
+  unit: WeightUnit;
+}
+
+/**
+ * Response from GET /macrocycles/next?program=&from=: what the next macrocycle on `program` would
+ * start from when `from`'s current macrocycle (if any) ends.
+ */
+export interface NextMacrocycleResponse {
+  /** The program the preview is for. */
+  program: string;
+  /** `from`'s current macrocycle, which starting the next one ends; null with none. */
+  ending: { program: string; macrocycleNum: number } | null;
+  /**
+   * A macrocycle `program` itself still has current, when it isn't `from` (the lifter switched
+   * away from it without ending it). Starting `program` ends it too; null with none.
+   */
+  alsoEnding: { program: string; macrocycleNum: number } | null;
+  /** One entry per lift the program plans or has a max for, in plan order. */
+  maxes: NextMacrocycleMax[];
+}
+
+/** Request body for POST /macrocycles/next: ends the current macrocycle and starts the next (#2316). */
+export interface StartNextMacrocycleRequest {
+  /** The program whose current macrocycle, if any, ends: the lifter's active program. */
+  fromProgram: string;
+  /** The program to start: `fromProgram` or another. It becomes the active program. */
+  program: string;
+  /** The first workout's date (YYYY-MM-DD). */
+  macrocycleDate: string;
+  /**
+   * Maxes to store on `program`, in place of what its recalculation stores. Each change is one
+   * history entry, dated `macrocycleDate`. Two entries for one lift: the last wins.
+   */
+  trainingMaxes?: UpdateTrainingMaxesRequest['maxes'];
+  /**
+   * `fromProgram`'s current macrocycle, from the preview's `ending`; omitted when it has none. Any
+   * other state is the 409 `macrocycle-not-current`, and nothing is written.
+   */
+  expectedMacrocycleNum?: number;
+  /** The same for `program`'s own current macrocycle, from the preview's `alsoEnding`. */
+  expectedTargetMacrocycleNum?: number;
+}
+
+/** Response from POST /macrocycles/next. */
+export interface StartNextMacrocycleResponse {
+  activeProgram: string;
+  dashboard: MacrocycleDashboardResponse;
+}
+
 /** Request body for POST /macrocycle-plan: asks the planning agent for a macrocycle plan. */
 export interface MacrocyclePlanRequest {
   program: string;

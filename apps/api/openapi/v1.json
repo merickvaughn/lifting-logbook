@@ -5208,6 +5208,90 @@
         }
       }
     },
+    "/v1/macrocycles/next": {
+      "get": {
+        "operationId": "NextMacrocycleController_preview",
+        "tags": [
+          "NextMacrocycle"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextMacrocycleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "NextMacrocycleController_start",
+        "tags": [
+          "NextMacrocycle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartNextMacrocycleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartNextMacrocycleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/users/me/training-data/counts": {
       "get": {
         "operationId": "SnapshotsController_counts",
@@ -12456,6 +12540,147 @@
           "vertical"
         ]
       },
+      "NextMacrocycleMax": {
+        "type": "object",
+        "properties": {
+          "lift": {
+            "$ref": "#/components/schemas/LiftName"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stored": {
+            "type": "number",
+            "nullable": true
+          },
+          "suggested": {
+            "type": "object",
+            "properties": {
+              "weight": {
+                "type": "number"
+              },
+              "source": {
+                "$ref": "#/components/schemas/NextMacrocycleMaxSource"
+              }
+            },
+            "required": [
+              "weight",
+              "source"
+            ],
+            "nullable": true
+          },
+          "unit": {
+            "$ref": "#/components/schemas/WeightUnit"
+          }
+        },
+        "required": [
+          "lift",
+          "name",
+          "stored",
+          "suggested",
+          "unit"
+        ]
+      },
+      "NextMacrocycleMaxSource": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "recalculated"
+                ]
+              },
+              "program": {
+                "type": "string"
+              },
+              "macrocycleNum": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "program",
+              "macrocycleNum"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "stored"
+                ]
+              },
+              "program": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "program",
+              "date"
+            ]
+          }
+        ]
+      },
+      "NextMacrocycleResponse": {
+        "type": "object",
+        "properties": {
+          "program": {
+            "type": "string"
+          },
+          "ending": {
+            "type": "object",
+            "properties": {
+              "program": {
+                "type": "string"
+              },
+              "macrocycleNum": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "program",
+              "macrocycleNum"
+            ],
+            "nullable": true
+          },
+          "alsoEnding": {
+            "type": "object",
+            "properties": {
+              "program": {
+                "type": "string"
+              },
+              "macrocycleNum": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "program",
+              "macrocycleNum"
+            ],
+            "nullable": true
+          },
+          "maxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NextMacrocycleMax"
+            }
+          }
+        },
+        "required": [
+          "program",
+          "ending",
+          "alsoEnding",
+          "maxes"
+        ]
+      },
       "NonCycleReferenceResponse": {
         "type": "object",
         "properties": {
@@ -13354,6 +13579,52 @@
             "type": "number"
           }
         }
+      },
+      "StartNextMacrocycleDto": {
+        "type": "object",
+        "properties": {
+          "fromProgram": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          },
+          "macrocycleDate": {
+            "type": "string"
+          },
+          "trainingMaxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainingMaxEntryDto"
+            }
+          },
+          "expectedMacrocycleNum": {
+            "type": "number"
+          },
+          "expectedTargetMacrocycleNum": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fromProgram",
+          "program",
+          "macrocycleDate"
+        ]
+      },
+      "StartNextMacrocycleResponse": {
+        "type": "object",
+        "properties": {
+          "activeProgram": {
+            "type": "string"
+          },
+          "dashboard": {
+            "$ref": "#/components/schemas/MacrocycleDashboardResponse"
+          }
+        },
+        "required": [
+          "activeProgram",
+          "dashboard"
+        ]
       },
       "SupplementAiSuggestionDto": {
         "type": "object",
