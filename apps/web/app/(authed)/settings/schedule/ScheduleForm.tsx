@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { RedateMacrocycleResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
+import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';
 import { redateMacrocycle, saveSchedule } from './actions';
@@ -37,15 +38,6 @@ function toggleDay(days: number[], day: number): number[] {
     : [...days, day].sort((a, b) => a - b);
 }
 
-function formatDay(isoDate: string): string {
-  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-}
-
 /** What re-dating the current macrocycle did (#1032), in the lifter's words. */
 export function redateMessage(result: RedateMacrocycleResponse): string {
   if (result.macrocycleNum === null) return 'You have no current macrocycle, so there was nothing to re-date.';
@@ -67,10 +59,16 @@ export function redateMessage(result: RedateMacrocycleResponse): string {
 export default function ScheduleForm({
   initialSchedule,
   activeProgram,
+  headingLevel: Heading = 'h2',
+  onSaved,
 }: {
   initialSchedule: UserWorkoutSchedule | null;
   /** The program whose current macrocycle saving can re-date; null offers no re-dating. */
   activeProgram: string | null;
+  /** Where the form sits in its page's outline; the next-macrocycle form nests it (#2317). */
+  headingLevel?: 'h2' | 'h3' | 'h4';
+  /** Told the schedule as stored, after each save. */
+  onSaved?: (schedule: UserWorkoutSchedule | null) => void;
 }) {
   const init = initialState(initialSchedule);
   const [mode, setMode] = useState<Mode>(init.mode);
@@ -138,6 +136,7 @@ export default function ScheduleForm({
         setFixedDays(next.fixedDays);
         setRotatingWeeks(next.rotatingWeeks);
         setSavedAt(new Date().toLocaleTimeString());
+        onSaved?.(result.workoutSchedule);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to save schedule.');
         return;
@@ -162,7 +161,7 @@ export default function ScheduleForm({
 
   return (
     <section>
-      <h2>Workout Schedule</h2>
+      <Heading>Workout Schedule</Heading>
       <p>
         Choose which days of the week you usually train. Lifting Logbook uses this to
         distribute upcoming workouts across the calendar.
