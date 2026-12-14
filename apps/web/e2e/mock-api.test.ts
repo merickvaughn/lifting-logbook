@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
+import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 
 // The Playwright mock API (e2e/mock-api.mjs) must mirror the real Fastify API's rejection of an
 // empty or malformed JSON body with a 400 (FST_ERR_CTP_EMPTY_JSON_BODY / parse error — #667).
@@ -576,6 +577,13 @@ describe('mock-api workout journey (#2119)', () => {
     expect((await del()).status).toBe(204);
     expect(await listed()).not.toContain(id);
     expect((await del()).status).toBe(404);
+  });
+
+  it('serves the lift catalog by name, as the API does, not by catalog id (#2328)', async () => {
+    await fetch(`${BASE}/__reset`);
+    const catalog = (await (await fetch(`${API}/programs/5-3-1/lifts`)).json()) as string[];
+    expect(catalog).toEqual(PICKER_LIFT_NAMES.slice(0, catalog.length));
+    expect(catalog.length).toBeGreaterThan(0);
   });
 
   it('plans no chin-ups without the flag', async () => {

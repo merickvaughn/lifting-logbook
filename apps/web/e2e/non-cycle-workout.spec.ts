@@ -174,6 +174,16 @@ test('records and edits a set by keyboard alone', async ({ page }) => {
   await expect(main(page).getByText('Bench Press set 1: 185 lbs × 6')).toBeVisible();
 });
 
+test('a picked suggestion reads and fills in as the lift’s name, not its catalog id (#2328)', async ({ page }) => {
+  await page.goto('/non-cycle/new');
+  const lift = main(page).getByRole('combobox', { name: 'Lift' });
+  await lift.fill('bench');
+  const option = main(page).getByRole('option', { name: 'Bench Press', exact: true });
+  await expect(option).toHaveText('Bench Press');
+  await option.click();
+  await expect(lift).toHaveValue('Bench Press');
+});
+
 test('fits a phone screen with no horizontal scroll', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
   await page.setViewportSize({ width: 375, height: 812 });
