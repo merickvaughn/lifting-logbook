@@ -46,6 +46,10 @@ export class InMemoryTrainingMaxRepository implements ITrainingMaxRepository, Tr
     return this.maxesByProgram.get(program) ?? [];
   }
 
+  async getAllTrainingMaxes(): Promise<(TrainingMax & { program: string })[]> {
+    return this.allByProgram();
+  }
+
   async saveTrainingMaxes(program: string, maxes: TrainingMax[]): Promise<void> {
     // Upsert-by-lift, mirroring the Prisma adapter's per-lift `upsert`: incoming
     // lifts overwrite, omitted lifts are preserved. A prior full-replace here

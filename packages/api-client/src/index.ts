@@ -117,6 +117,9 @@ import type {
   SkipWorkoutRequest,
   InitializeMacrocycleRequest,
   StartNewMacrocycleRequest,
+  NextMacrocycleResponse,
+  StartNextMacrocycleRequest,
+  StartNextMacrocycleResponse,
 } from '@lifting-logbook/types';
 import { IDEMPOTENCY_KEY_HEADER, IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import type { ApiErrorCode } from '@lifting-logbook/types';
@@ -576,6 +579,22 @@ export function createApiClient(config: ApiClientConfig) {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify(options),
+        cache: 'no-store',
+      });
+    },
+    /**
+     * What the next macrocycle on `program` would start from when `from`'s current macrocycle
+     * ends (#2316). Writes nothing.
+     */
+    getNextMacrocycle(program: string, from: string): Promise<NextMacrocycleResponse> {
+      return request(`/macrocycles/next?program=${enc(program)}&from=${enc(from)}`, { cache: 'no-store' });
+    },
+    /** Ends `fromProgram`'s current macrocycle, if any, and starts `program`'s next one (#2316). */
+    startNextMacrocycle(body: StartNextMacrocycleRequest): Promise<StartNextMacrocycleResponse> {
+      return request('/macrocycles/next', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
         cache: 'no-store',
       });
     },

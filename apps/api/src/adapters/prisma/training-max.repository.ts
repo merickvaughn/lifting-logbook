@@ -22,6 +22,19 @@ export class PrismaTrainingMaxRepository implements ITrainingMaxRepository {
     }));
   }
 
+  async getAllTrainingMaxes(): Promise<(TrainingMax & { program: string })[]> {
+    const rows = await this.prisma.trainingMax.findMany({
+      where: { userId: this.userId },
+      orderBy: [{ program: 'asc' }, { lift: 'asc' }],
+    });
+    return rows.map((r: { program: string; lift: string; weight: number; dateUpdated: Date }) => ({
+      program: r.program,
+      lift: r.lift,
+      weight: r.weight,
+      dateUpdated: r.dateUpdated,
+    }));
+  }
+
   async saveTrainingMaxes(program: string, maxes: TrainingMax[]): Promise<void> {
     await runBatch(this.prisma, (db) =>
       maxes.map((m) =>
