@@ -111,12 +111,14 @@ export default function WorkoutTimerDock({
   const [pageSays, setPageSays] = useState('');
   const [sheetSays, setSheetSays] = useState('');
   const inSheet = expanded && running;
-  const inSheetRef = useRef(inSheet);
-  inSheetRef.current = inSheet;
+  const routed = useRef(timer.announcement);
   useEffect(() => {
-    if (inSheetRef.current) setSheetSays(timer.announcement);
-    else setPageSays(timer.announcement);
-  }, [timer.announcement]);
+    if (timer.announcement !== routed.current) {
+      routed.current = timer.announcement;
+      if (inSheet) setSheetSays(timer.announcement);
+      else setPageSays(timer.announcement);
+    }
+  }, [timer.announcement, inSheet]);
   useEffect(() => {
     if (inSheet) setPageSays('');
     else setSheetSays('');
