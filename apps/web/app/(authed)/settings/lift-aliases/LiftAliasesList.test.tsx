@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftAliasResponse } from '@lifting-logbook/types';
 import { deleteLiftAlias } from '@/lib/client-api';
@@ -51,7 +51,8 @@ describe('LiftAliasesList (#1574)', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Sqaut' }));
 
     expect(mockedDelete).toHaveBeenCalledWith('a-1');
-    expect(screen.queryByRole('button', { name: 'Remove Sqaut' })).toBeNull();
+    // The list and status update after the delete settles, possibly after the click's act() (#2270).
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Sqaut' })).toBeNull());
     expect(screen.getByRole('button', { name: 'Remove Incl. Bench' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Removed Sqaut.');
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Lift Aliases' }));
@@ -65,8 +66,11 @@ describe('LiftAliasesList (#1574)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove Sqaut' }));
 
-    expect(screen.getByRole('alert').textContent).toBe('Couldn’t remove the alias. Try again.');
-    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    // setError runs after the rejected delete settles, so the render and the effect that focuses
+    // the alert can land after the click's act() scope ends. Wait for both (#2270).
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Couldn’t remove the alias. Try again.');
+    await waitFor(() => expect(alert).toHaveFocus());
     expect(screen.getByRole('button', { name: 'Remove Sqaut' })).toBeTruthy();
     expect(logClientError).toHaveBeenCalledWith('deleteLiftAlias', failure, { aliasId: 'a-1' });
   });
@@ -78,10 +82,10 @@ describe('LiftAliasesList (#1574)', () => {
     render(<LiftAliasesList initialAliases={[INCLINE, SQAUT]} />);
 
     await user.click(screen.getByRole('button', { name: 'Remove Sqaut' }));
-    expect(screen.getByRole('status').textContent).toBe('Removed Sqaut.');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Removed Sqaut.'));
     await user.click(screen.getByRole('button', { name: 'Remove Incl. Bench' }));
 
-    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('');
   });
 });
