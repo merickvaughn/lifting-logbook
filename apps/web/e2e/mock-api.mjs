@@ -3353,6 +3353,11 @@ const PORT = process.env.MOCK_API_PORT ? Number(process.env.MOCK_API_PORT) : 300
 // address: on Windows the default bind is non-deterministic (sometimes ::1-only), so a
 // client dialing 127.0.0.1 can get ECONNREFUSED. Pinning the bind and every client to
 // 127.0.0.1 keeps them in agreement on every platform. See CLAUDE.md / issue #741.
+// Never close an idle keep-alive socket (#1781). Playwright's request fixture and Next's fetches
+// pool their sockets. With Node's default 5 s timeout, a mock stalled by a loaded machine could
+// let that timer fire after a client had sent a request on the socket but before the mock read it:
+// the socket closed with the request unread, and the client got `read ECONNRESET` at random.
+server.keepAliveTimeout = 0;
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`[mock-api] Listening on http://127.0.0.1:${server.address().port}`);
 });
