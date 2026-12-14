@@ -178,13 +178,42 @@
   min-width: 48px;
 }
 
+/*
+ * A button that opens .amrapExplanation (#2204); as tall as the row's 44px inputs. It
+ * keeps the old badge's width, which leaves weight × reps beside it on a 375px phone with no room
+ * for a chevron, so the dotted underline, the usual mark of an abbreviation with an explanation,
+ * says it opens one.
+ */
 .amrapBadge {
+  min-height: 44px;
   font-size: var(--font-size-xs);
+  color: inherit;
   background: var(--color-warn-bg);
   border: 1px solid var(--color-warn-border);
   border-radius: var(--radius-sm);
   padding: 1px var(--space-2);
   font-weight: 600;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Open: the warning colour's text tone as a heavier border, so the badge shows it's on. */
+.amrapBadge[aria-expanded='true'] {
+  border-color: var(--color-warn-text);
+  box-shadow: inset 0 0 0 1px var(--color-warn-text);
+}
+
+.amrapExplanation {
+  width: 100%;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.amrapExplanation a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
 }
 
 .setInput {
