@@ -63,7 +63,7 @@
   min-height: 44px;
   padding: 0 var(--space-3);
   font-size: var(--font-size-base);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-md);
   box-sizing: border-box;
   width: 100%;
@@ -92,8 +92,22 @@
      at 1280 by 800; capped for short screens (#2164). */
   max-height: min(21.25rem, 60vh);
   overflow-y: auto;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
+}
+
+/* A short list or the message is stretched to cover Weight and Reps whole (#2192). The stretched
+   part lets a click through to the field under it; an option or the note's suggestion still takes
+   its own click. */
+.comboList[data-stretched],
+.comboMessage[data-stretched] {
+  pointer-events: none;
+}
+
+.comboList[data-stretched] > .comboOption,
+.comboMessage[data-stretched] .suggestion {
+  pointer-events: auto;
 }
 
 /* The no-match message sits where the list does, so it doesn't push the fields below down
@@ -111,6 +125,28 @@
   font-size: var(--font-size-sm);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
+}
+
+/* Once the field is left, the new-lift note is a line under it, not over the fields (#2199). */
+.newLift {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* The lift a near-miss name offers, as a link-style button inside the note (#2199). */
+.suggestion {
+  /* At least 24 px tall (WCAG 2.2 target size), 44 px on a phone below. */
+  display: inline-block;
+  min-height: 24px;
+  vertical-align: middle;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .comboOption {
@@ -150,9 +186,15 @@
     position: static;
   }
 
-  /* Taller rows for a thumb: 5.5 rows of 3rem, so the list ends on screen under the field. */
+  /* Taller rows for a thumb: 4.5 rows of 3rem, so the half row shows the list scrolls and the
+     Weight field below it is still on a 375 by 812 screen with the empty-field list open (#2192). */
   .comboList {
-    max-height: 16.5rem;
+    max-height: 13.5rem;
+  }
+
+  /* A thumb-sized target for the near-miss suggestion (#2199). */
+  .suggestion {
+    min-height: 44px;
   }
 
   .comboOption {

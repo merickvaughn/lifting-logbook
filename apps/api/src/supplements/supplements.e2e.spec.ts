@@ -780,6 +780,61 @@ describe('Supplements HTTP (e2e, in-memory adapters)', () => {
       expect((await get()).items).toEqual([]);
       expect(await changes()).toEqual([]);
     });
+
+    it('adds a new row with the file’s own columns and updates a matched item in one write, logged as a PATCH would be (#2216)', async () => {
+      const { ok, add, changes } = newUser();
+      const glycine = await add('Glycine', { shortNote: 'In tea', timing: 'Bedtime' });
+      const stack = await ok('POST', `/supplements/import?today=${TODAY}`, {
+        source: 'supplements-2026-12-13.csv',
+        rows: [row('Zinc', { manufacturer: 'Thorne', keyCompound: 'Zinc', category: 'Mineral', typicalRange: '15-30 mg', ingredients: [{ key: 'zinc', amount: 15, unit: 'mg' }] })],
+        updates: [{ itemId: glycine.id, shortNote: 'In tea, before bed', timing: 'Bedtime', status: 'pending', doses: [{ slot: 'pm', amount: '3 g', servings: 1, dayTypes: [] }] }],
+      });
+      expect(stack.items.find((i) => i.name === 'Zinc')).toMatchObject({
+        manufacturer: 'Thorne',
+        keyCompound: 'Zinc',
+        category: 'Mineral',
+        typicalRange: '15-30 mg',
+        ingredients: [{ key: 'zinc', amount: 15, unit: 'mg' }],
+      });
+      expect(stack.items.find((i) => i.id === glycine.id)).toMatchObject({ shortNote: 'In tea, before bed', timing: 'Bedtime', status: 'pending', doses: [{ slot: 'pm', amount: '3 g' }] });
+      // Only what differs is logged: the note, not the unchanged timing.
+      const logged = (await changes()).filter((c) => 'itemId' in c && c.itemId === glycine.id);
+      expect(logged.map((c) => c.type)).toEqual(['edited', 'moved', 'moved_to_pending']);
+      expect(logged[0]).toMatchObject({ changes: { shortNote: 'In tea, before bed' } });
+      expect(logged[0] && 'changes' in logged[0] ? Object.keys(logged[0].changes) : []).toEqual(['shortNote']);
+    });
+
+    it('takes an import of updates only, and refuses one with neither rows nor updates (#2216)', async () => {
+      const { ok, add, inject } = newUser();
+      const item = await add('Glycine');
+      const stack = await ok('POST', `/supplements/import?today=${TODAY}`, { source: 'S', rows: [], updates: [{ itemId: item.id, manufacturer: 'NOW' }] });
+      expect(stack.items[0]).toMatchObject({ manufacturer: 'NOW' });
+      expect((await inject('POST', `/supplements/import?today=${TODAY}`, { source: 'S', rows: [] })).statusCode).toBe(400);
+    });
+
+    it('is all or nothing with updates: an unknown item id saves nothing (#2216)', async () => {
+      const { inject, get } = newUser();
+      const res = await inject('POST', `/supplements/import?today=${TODAY}`, { source: 'S', rows: [row('A')], updates: [{ itemId: 'nope', shortNote: 'x' }] });
+      expect(res.statusCode).toBe(404);
+      expect((await get()).items).toEqual([]);
+    });
+
+    it('refuses two updates for one item, and an update naming the item, saving nothing (#2216 review)', async () => {
+      const { inject, add, get } = newUser();
+      const item = await add('Glycine');
+      const twice = await inject('POST', `/supplements/import?today=${TODAY}`, {
+        source: 'S',
+        rows: [row('A')],
+        updates: [
+          { itemId: item.id, shortNote: 'a' },
+          { itemId: item.id, shortNote: 'b' },
+        ],
+      });
+      expect(twice.statusCode).toBe(400);
+      const renamed = await inject('POST', `/supplements/import?today=${TODAY}`, { source: 'S', rows: [], updates: [{ itemId: item.id, name: 'Other' }] });
+      expect(renamed.statusCode).toBe(400);
+      expect((await get()).items).toEqual([expect.objectContaining({ name: 'Glycine', shortNote: '' })]);
+    });
   });
 
   describe('POST /supplements/import/google-sheet (#1379)', () => {

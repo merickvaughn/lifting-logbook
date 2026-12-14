@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
@@ -226,9 +227,10 @@ test('History: restores a removed item, which returns to the stack', async ({ pa
 
 test('Import from Google Sheets: reviewed rows are added, focus returns to Import, and History notes the import', async ({ page }) => {
   await page.goto('/supplements');
-  const importButton = page.getByRole('button', { name: 'Import from Google Sheets' });
+  const importButton = page.getByRole('button', { name: 'Import', exact: true });
   await importButton.click();
-  const dialog = page.getByRole('dialog', { name: 'Import from Google Sheets' });
+  const dialog = page.getByRole('dialog', { name: 'Import supplements' });
+  await dialog.getByRole('button', { name: 'From Google Sheets' }).click();
   await dialog.getByLabel('Google Sheets link').fill('https://docs.google.com/spreadsheets/d/abc/edit');
   await dialog.getByRole('button', { name: 'Read sheet' }).click();
 
@@ -253,6 +255,31 @@ test('Import from Google Sheets: reviewed rows are added, focus returns to Impor
   const history = page.getByRole('dialog', { name: 'Supplement history' });
   const added = history.getByRole('region', { name: 'Changes' }).getByRole('listitem').filter({ hasText: 'Added Melatonin' });
   await expect(added).toContainText('Imported from Supplements');
+});
+
+test('Import from a pasted CSV: a new row is added and a row naming an item updates it (#2216)', async ({ page }) => {
+  await page.goto('/supplements');
+  const importButton = page.getByRole('button', { name: 'Import', exact: true });
+  await importButton.click();
+  const dialog = page.getByRole('dialog', { name: 'Import supplements' });
+  await dialog.getByRole('button', { name: 'From a CSV file or pasted copy' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Choose a file or paste' })).toBeFocused();
+  await dialog
+    .getByLabel(/^Or paste/)
+    .fill('Product,Manufacturer,Purpose,Dosage\r\nZinc picolinate,Thorne,Immune support,Night 15 mg\r\nGlycine,,Sleep quality,Morning 3 g\r\n');
+  await dialog.getByRole('button', { name: 'Read pasted copy' }).click();
+
+  await expect(dialog.getByRole('heading', { name: 'Review rows' })).toBeFocused();
+  await expect(dialog.getByLabel('Zinc picolinate (line 2)')).toHaveValue('active');
+  await expect(dialog.getByLabel('Glycine (line 3)')).toHaveValue('update');
+  await dialog.getByRole('button', { name: 'Import 2 rows' }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(importButton).toBeFocused();
+  await expect(page.getByTestId('supp-announcement')).toHaveText('Imported 1 item and updated 1 item.');
+  await expect(page.getByRole('button', { name: /^Zinc picolinate/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Glycine/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Glycine' }).getByText('Sleep quality')).toBeVisible();
 });
 
 test('History: a Lift History link opens it at the date, which before the log starts says so', async ({ page }) => {
@@ -307,4 +334,21 @@ test('an edit saves the manufacturer and purpose, and the detail panel shows the
   await row.click();
   await expect(detail.getByText('Manufacturer', { exact: true })).toBeVisible();
   await expect(detail.getByText('Energy before training')).toBeVisible();
+});
+
+test('Export downloads a dated CSV of the ticked columns, one row per item (#2215)', async ({ page }) => {
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export your supplements' });
+  await expect(dialog.getByRole('checkbox', { name: 'Product' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Links' })).not.toBeChecked();
+
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download CSV' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^supplements-\d{4}-\d{2}-\d{2}\.csv$/);
+  const path = await download.path();
+  const text = readFileSync(path, 'utf8');
+  const [header, ...rows] = text.replace(/^\u{FEFF}/u, '').trimEnd().split('\r\n');
+  expect(header).toBe('Product,Manufacturer,Compound,Purpose,Dosage,Timing,Short note,Long note');
+  expect(rows.some((r) => r.startsWith('Nutricost Pre-X,'))).toBe(true);
+  await expect(dialog.getByRole('status')).toHaveText(/^Saving supplements-.*\.csv\. Your browser shows it in its downloads\.$/);
 });

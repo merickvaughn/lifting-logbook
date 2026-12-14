@@ -100,7 +100,7 @@ export default async function LiftDetailPage({
               <tr>
                 <th>Date</th>
                 <th>Weight</th>
-                <th></th>
+                <th><span className={styles.srOnly}>Record</span></th>
               </tr>
             </thead>
             <tbody>

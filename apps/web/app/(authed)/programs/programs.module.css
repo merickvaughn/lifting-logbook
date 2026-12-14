@@ -242,6 +242,11 @@
   box-shadow: 0 20px 40px rgba(0,0,0,0.15);
 }
 
+/* Holds focus only while a switch runs (#2227); the box isn't a control, so no ring. */
+.dialog:focus {
+  outline: none;
+}
+
 .dialogTitle { font-size: 1.125rem; font-weight: 600; margin-bottom: 0.75rem; }
 .dialogBody { font-size: 0.9375rem; color: var(--color-text, #111827); margin-bottom: 1.25rem; }
 .dialogActions { display: flex; gap: 0.5rem; justify-content: flex-end; }
@@ -292,7 +297,7 @@
 .formTextarea,
 .formSelect {
   padding: 0.375rem 0.625rem;
-  border: 1px solid var(--color-border, #d1d5db);
+  border: 1px solid var(--color-border-field);
   border-radius: 4px;
   font-size: 0.875rem;
   background: var(--color-surface, #fff);
@@ -320,7 +325,7 @@
 .specInput {
   width: 56px;
   padding: 0.125rem 0.25rem;
-  border: 1px solid var(--color-border, #d1d5db);
+  border: 1px solid var(--color-border-field);
   border-radius: 3px;
   font-size: 0.8125rem;
   text-align: center;

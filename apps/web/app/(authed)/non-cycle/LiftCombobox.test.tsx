@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { useState } from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { useRef, useState } from 'react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 import LiftCombobox from './LiftCombobox';
@@ -15,7 +15,9 @@ function Harness({ options }: { options: readonly string[] }) {
   return <LiftCombobox value={value} options={options} onChange={setValue} onBlur={() => {}} />;
 }
 
-const ALPHABETICAL = [...PICKER_LIFT_NAMES].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+const NEW_LIFT = 'New lift: not in the catalog or your custom lifts, so the name you typed will be used.';
+
+const ALPHABETICAL =[...PICKER_LIFT_NAMES].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
 
 function listed(): string[] {
   return within(screen.getByRole('listbox', { name: 'Catalog matches' }))
@@ -130,7 +132,7 @@ describe('LiftCombobox order and empty state (#2137)', () => {
     await user.click(screen.getByRole('combobox', { name: 'Lift' }));
     await user.paste('zzzz');
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(screen.getByText('No catalog lift matches; the name you typed will be used.')).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByText(NEW_LIFT)).toHaveAttribute('aria-live', 'polite');
   });
 
   it('keeps the typed name in the field after blur when nothing matches', async () => {
@@ -149,10 +151,10 @@ describe('LiftCombobox order and empty state (#2137)', () => {
     const field = screen.getByRole('combobox', { name: 'Lift' });
     await user.click(field);
     await user.paste('squ');
-    expect(screen.queryByText(/No catalog lift matches/)).toBeNull();
+    expect(screen.queryByText(/New lift/)).toBeNull();
     await user.clear(field);
     await user.paste('Squat');
-    expect(screen.queryByText(/No catalog lift matches/)).toBeNull();
+    expect(screen.queryByText(/New lift/)).toBeNull();
   });
 });
 
@@ -181,6 +183,182 @@ describe('LiftCombobox shows why a lift matched, and keeps the form still (#2164
     await user.click(screen.getByRole('combobox', { name: 'Lift' }));
     await user.paste('zzzz');
     // identity-obj-proxy maps a CSS module class to its own name.
-    expect(screen.getByText('No catalog lift matches; the name you typed will be used.')).toHaveClass('comboMessage');
+    expect(screen.getByText(NEW_LIFT)).toHaveClass('comboMessage');
+  });
+});
+
+describe('LiftCombobox says when a name is a new lift, and offers the lift a slip was for (#2199)', () => {
+  it('keeps saying a name is a new lift once the field is left, as a line under it', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('Sled Drag');
+    await user.tab();
+    // identity-obj-proxy maps a CSS module class to its own name.
+    expect(screen.getByText(NEW_LIFT)).toHaveClass('newLift');
+  });
+
+  it('says it when a partly typed name is left while the list showed matches', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('Bench Pres');
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(screen.queryByText(/New lift/)).toBeNull();
+    await user.tab();
+    expect(screen.getByText(/New lift: not in the catalog or your custom lifts\. Did you mean/)).toBeInTheDocument();
+  });
+
+  it('fills in the lift a near-miss offers and returns focus to the field', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    const field = screen.getByRole('combobox', { name: 'Lift' });
+    await user.click(field);
+    await user.paste('Bench Pres');
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Bench Press' }));
+    expect(field).toHaveValue('Bench Press');
+    expect(field).toHaveFocus();
+    expect(screen.queryByText(/New lift/)).toBeNull();
+  });
+
+  it('offers the lift while typing a slip that matches nothing, and keeps focus in the field', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    const field = screen.getByRole('combobox', { name: 'Lift' });
+    await user.click(field);
+    await user.paste('Bnech Press');
+    await user.click(screen.getByRole('button', { name: 'Bench Press' }));
+    expect(field).toHaveValue('Bench Press');
+    expect(field).toHaveFocus();
+  });
+
+  it('says nothing about a custom lift or a name when the lift list failed to load', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Harness options={[...PICKER_LIFT_NAMES, 'Trap Bar Deadlift']} />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('trap bar deadlift');
+    await user.tab();
+    expect(screen.queryByText(/New lift/)).toBeNull();
+    unmount();
+    render(<Harness options={[]} />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('Sled Drag');
+    await user.tab();
+    expect(screen.queryByText(/New lift/)).toBeNull();
+  });
+});
+
+// A short list or the no-match message hid the Weight and Reps labels but not their inputs on a
+// wide screen (#2192). jsdom has no layout, so the boxes are given here: the panel starts at y=100
+// and is 40 px tall, and the row it covers ends at y=230.
+describe('LiftCombobox covers the fields below whole on a wide screen (#2192)', () => {
+  const realMatchMedia = window.matchMedia;
+  let heightSpy: jest.SpyInstance;
+  let rectSpy: jest.SpyInstance;
+
+  function screenIsWide(wide: boolean) {
+    window.matchMedia = ((query: string) => ({ matches: wide, media: query })) as unknown as typeof window.matchMedia;
+  }
+
+  beforeEach(() => {
+    heightSpy = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(40);
+    rectSpy = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const rect = this.dataset.testid === 'row' ? { top: 170, bottom: 230 } : { top: 100, bottom: 140 };
+      return { ...rect, left: 0, right: 0, width: 0, height: rect.bottom - rect.top, x: 0, y: rect.top, toJSON: () => rect } as DOMRect;
+    });
+  });
+
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+    heightSpy.mockRestore();
+    rectSpy.mockRestore();
+  });
+
+  function CoverHarness() {
+    const [value, setValue] = useState('');
+    const row = useRef<HTMLDivElement>(null);
+    return (
+      <>
+        <LiftCombobox value={value} options={PICKER_LIFT_NAMES} onChange={setValue} onBlur={() => {}} covers={row} />
+        <div ref={row} data-testid="row" />
+      </>
+    );
+  }
+
+  it('stretches the no-match message to the bottom of the row and marks it stretched', async () => {
+    screenIsWide(true);
+    const user = userEvent.setup();
+    render(<CoverHarness />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('zzzz');
+    const message = screen.getByText(NEW_LIFT);
+    expect(message.style.minHeight).toBe('130px');
+    expect(message).toHaveAttribute('data-stretched');
+  });
+
+  it('stretches a short list the same way', async () => {
+    screenIsWide(true);
+    const user = userEvent.setup();
+    render(<CoverHarness />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('romanian');
+    expect(screen.getByRole('listbox', { name: 'Catalog matches' }).style.minHeight).toBe('130px');
+  });
+
+  it('leaves the panel its own height on a phone, where it pushes the row down instead', async () => {
+    screenIsWide(false);
+    const user = userEvent.setup();
+    render(<CoverHarness />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('zzzz');
+    const message = screen.getByText(NEW_LIFT);
+    expect(message.style.minHeight).toBe('');
+    expect(message).not.toHaveAttribute('data-stretched');
+  });
+
+  it('drops the stretch when the window turns narrow while the message is open', async () => {
+    screenIsWide(true);
+    const user = userEvent.setup();
+    render(<CoverHarness />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('zzzz');
+    const message = screen.getByText(NEW_LIFT);
+    expect(message.style.minHeight).toBe('130px');
+    screenIsWide(false);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(message.style.minHeight).toBe('');
+    expect(message).not.toHaveAttribute('data-stretched');
+  });
+
+  it('drops the stretch once the field is left and the note becomes a line under it (#2199)', async () => {
+    screenIsWide(true);
+    const user = userEvent.setup();
+    render(<CoverHarness />);
+    await user.click(screen.getByRole('combobox', { name: 'Lift' }));
+    await user.paste('zzzz');
+    const message = screen.getByText(NEW_LIFT);
+    expect(message.style.minHeight).toBe('130px');
+    await user.tab();
+    expect(message).toHaveClass('newLift');
+    expect(message.style.minHeight).toBe('');
+    expect(message).not.toHaveAttribute('data-stretched');
+  });
+
+  it('clears the stretch from the message once a list replaces it', async () => {
+    screenIsWide(true);
+    const user = userEvent.setup();
+    render(<CoverHarness />);
+    const field = screen.getByRole('combobox', { name: 'Lift' });
+    await user.click(field);
+    await user.paste('zzzz');
+    await user.clear(field);
+    await user.paste('romanian');
+    expect(screen.getByRole('listbox', { name: 'Catalog matches' })).toBeInTheDocument();
+    const message = document.querySelector('[aria-live="polite"]') as HTMLElement;
+    expect(message.style.minHeight).toBe('');
+    expect(message).not.toHaveAttribute('data-stretched');
   });
 });

@@ -52,6 +52,88 @@ test('the program page links to focus work', async ({ page, request }) => {
   await expect(page.getByRole('link', { name: 'Set up focus work' })).toHaveAttribute('href', '/programs/focus');
 });
 
+// The lift pool autosaves every edit as a PATCH of the whole pool (#2233).
+test.describe('the lift pool', () => {
+  const shoulders = /^Shoulders (Monthly|Quarterly)/;
+
+  /** Opens the seeded Shoulders block (Lateral Raise, Face Pull) for editing. */
+  async function openShoulders(page: Page) {
+    await page.getByRole('button', { name: shoulders, expanded: false }).click();
+    await expect(page.getByRole('button', { name: shoulders, expanded: true })).toBeVisible();
+  }
+
+  type PoolEntry = { lift: string; include: string; swapTo: string; sets: number; repsLow: number; repsHigh: number; weight: number };
+
+  /** Runs `edit`, waits for the PATCH it sends, and returns that PATCH's body. */
+  async function patchFrom(page: Page, edit: () => Promise<unknown>) {
+    const patched = saved(page, 'PATCH');
+    await edit();
+    return (await patched).request().postDataJSON() as { overlap?: string; pool?: PoolEntry[] };
+  }
+
+  const useSwap = (page: Page) =>
+    patchFrom(page, () =>
+      page.getByRole('radiogroup', { name: 'When planned work trains shoulders' }).getByRole('radio', { name: 'Swap' }).click(),
+    );
+  const swapLateralRaiseTo = (page: Page, lift: string) =>
+    patchFrom(page, () => page.getByRole('combobox', { name: 'On overlap, swap Lateral Raise to' }).selectOption(lift));
+
+  test.beforeEach(async ({ page, request }) => {
+    await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
+    await page.goto('/programs/focus');
+    await openShoulders(page);
+  });
+
+  test('adds a lift from the catalog', async ({ page }) => {
+    const body = await patchFrom(page, () =>
+      page.getByRole('combobox', { name: 'Add a lift to the Shoulders pool' }).selectOption('Overhead Press'),
+    );
+    expect(body.pool?.map((entry) => entry.lift)).toEqual(['Lateral Raise', 'Face Pull', 'Overhead Press']);
+
+    await page.reload();
+    await openShoulders(page);
+    await expect(page.getByRole('button', { name: 'Remove Overhead Press from the pool' })).toBeVisible();
+  });
+
+  test('removing a lift clears the swap target that named it', async ({ page }) => {
+    expect((await useSwap(page)).overlap).toBe('swap');
+    const target = await swapLateralRaiseTo(page, 'Face Pull');
+    expect(target.pool?.find((entry) => entry.lift === 'Lateral Raise')?.swapTo).toBe('Face Pull');
+
+    const removed = await patchFrom(page, () => page.getByRole('button', { name: 'Remove Face Pull from the pool' }).click());
+    expect(removed.pool).toEqual([expect.objectContaining({ lift: 'Lateral Raise', swapTo: '' })]);
+
+    await page.reload();
+    await openShoulders(page);
+    await expect(page.getByRole('button', { name: 'Remove Face Pull from the pool' })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'On overlap, swap Lateral Raise to' })).toHaveValue('');
+  });
+
+  test("a lift's include rule, swap target, sets, rep range and weight save", async ({ page }) => {
+    await useSwap(page);
+    const include = await patchFrom(page, () =>
+      page.getByRole('combobox', { name: 'Include Lateral Raise' }).selectOption('always'),
+    );
+    expect(include.pool?.[0]).toMatchObject({ lift: 'Lateral Raise', include: 'always' });
+    expect((await swapLateralRaiseTo(page, 'Face Pull')).pool?.[0]).toMatchObject({ swapTo: 'Face Pull' });
+    // Seeded at 3 sets of 10–12 at 25.
+    const step = (name: string) => patchFrom(page, () => page.getByRole('button', { name: `Increase ${name} (Lateral Raise)` }).click());
+    expect((await step('Sets')).pool?.[0]).toMatchObject({ sets: 4 });
+    expect((await step('Most reps')).pool?.[0]).toMatchObject({ repsHigh: 13 });
+    expect((await step('Fewest reps')).pool?.[0]).toMatchObject({ repsLow: 11 });
+    expect((await step('Weight')).pool?.[0]).toMatchObject({ weight: 27.5 });
+
+    await page.reload();
+    await openShoulders(page);
+    await expect(page.getByRole('combobox', { name: 'Include Lateral Raise' })).toHaveValue('always');
+    await expect(page.getByRole('combobox', { name: 'On overlap, swap Lateral Raise to' })).toHaveValue('Face Pull');
+    await expect(page.getByRole('status', { name: 'Sets (Lateral Raise)' })).toHaveText('4');
+    await expect(page.getByRole('status', { name: 'Fewest reps (Lateral Raise)' })).toHaveText('11');
+    await expect(page.getByRole('status', { name: 'Most reps (Lateral Raise)' })).toHaveText('13');
+    await expect(page.getByRole('status', { name: 'Weight (Lateral Raise)' })).toHaveText(/27\.5/);
+  });
+});
+
 test('reorders focus blocks, saves the daily focus guide, and plans this week', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
   await page.goto('/programs/focus');

@@ -55,6 +55,10 @@ test('leaves without saving on Not now', async ({ page }) => {
 
   await page.getByRole('dialog').getByRole('button', { name: 'Not now' }).click();
 
+  // The dashboard says the workout finished, with focus on the message rather than <body> (#2198).
+  const status = page.getByRole('status').filter({ hasText: 'Workout 1 finished.' });
+  await expect(status).toBeVisible();
+  await expect(status).toBeFocused();
   await expect(page).toHaveURL(/\/macrocycle\/1$/);
 });
 

@@ -79,6 +79,19 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .aiButton[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
 .infoBanner, .noMatchBanner { margin: 0; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--color-surface); font-size: 0.85rem; }
 .formButtons { display: flex; gap: 0.5rem; }
+.formButtons button:disabled { opacity: 0.5; cursor: not-allowed; }
+.exportColumns { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.25rem 0.75rem; }
+.exportButtons, .exportShortcuts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.exportShortcuts { margin-bottom: 0.5rem; }
+/* Buttons carry no style app-wide; outlined like the bulk bar's, so they read as buttons on a phone. */
+.exportButtons button, .exportShortcuts button { border: 1px solid currentColor; border-radius: 6px; padding: 0.3rem 0.7rem; min-height: 2rem; }
+.exportButtons button:disabled { opacity: 0.5; cursor: not-allowed; }
+/* 24 px tall at least: the WCAG 2.2 target size (SC 2.5.8). */
+.exportColumns label { min-height: 24px; }
+/* Room for one message, so the dialog doesn't shift when one appears. */
+.exportMessage { min-height: 3em; }
+.exportMessage p { margin: 0; }
+.exportError { color: var(--color-error-text); }
 .danger { margin-left: auto; color: var(--color-error-text); background: none; border: 0; cursor: pointer; }
 .addLink { display: block; background: none; border: 0; padding: 0.5rem 0 0; cursor: pointer; color: var(--color-accent-text); font: inherit; }
 
@@ -117,3 +130,7 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 /* Import from Google Sheets (#1379) */
 .importRow { display: grid; gap: 0.25rem; justify-items: start; padding: 0.5rem 0; border-top: 1px solid var(--color-border); }
 .importRow p { margin: 0; }
+/* Import from a CSV file or pasted copy (#2216). */
+.importSources { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.importSources button { border: 1px solid var(--color-border-strong); border-radius: 6px; padding: 0.5rem 0.75rem; min-height: 2.75rem; cursor: pointer; font: inherit; }
+.importProblems { margin: 0; padding-left: 1.25rem; font-size: 0.85rem; color: var(--color-error-text); }

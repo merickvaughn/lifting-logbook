@@ -8,6 +8,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { SLOT_LABEL, buildView, type RowModel, type Stack } from '@/lib/supplementsView';
 import { CombineDialog, MoveDialog } from './BulkDialogs';
 import { DayTypesDialog, type DaySettings } from './DayTypesDialog';
+import ExportDialog from './ExportDialog';
 import HistoryDialog from './HistoryDialog';
 import ImportDialog from './ImportDialog';
 import SupplementDetail from './SupplementDetail';
@@ -119,6 +120,8 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   const importOpener = useRef<HTMLButtonElement>(null);
   const importWasOpen = useRef(false);
   const historyOpener = useRef<HTMLButtonElement>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportOpener = useRef<HTMLButtonElement>(null);
   // The day types just saved, until the refresh brings a stack that has them: reopening Edit days
   // before then must start from what was saved, or a second Save would write the old ones back.
   const [savedDays, setSavedDays] = useState<{ against: Stack; settings: DaySettings }>();
@@ -283,6 +286,9 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
         <button ref={historyOpener} type="button" onClick={() => setHistoryOpen(true)}>
           History
         </button>
+        <button ref={exportOpener} type="button" onClick={() => setExportOpen(true)}>
+          Export
+        </button>
         <button
           ref={modeToggle}
           type="button"
@@ -322,7 +328,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           Edit days
         </button>
         <button ref={importOpener} type="button" onClick={() => setImportOpen(true)}>
-          Import from Google Sheets
+          Import
         </button>
       </div>
 
@@ -548,11 +554,26 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
 
       {importOpen && (
         <ImportDialog
-          items={stack.items}
+          stack={stack}
           onCancel={() => setImportOpen(false)}
-          onDone={(count) => {
+          onDone={(added, updated = 0) => {
             setImportOpen(false);
-            setAnnouncement(`Imported ${plural(count)}.`);
+            setAnnouncement(
+              updated === 0
+                ? `Imported ${plural(added)}.`
+                : added === 0
+                  ? `Updated ${plural(updated)}.`
+                  : `Imported ${plural(added)} and updated ${plural(updated)}.`,
+            );
+          }}
+        />
+      )}
+      {exportOpen && (
+        <ExportDialog
+          stack={stack}
+          onClose={() => {
+            setExportOpen(false);
+            exportOpener.current?.focus();
           }}
         />
       )}

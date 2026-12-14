@@ -1,7 +1,9 @@
 import type {
   SupplementChange,
   SupplementDayType,
+  SupplementDose,
   SupplementItem,
+  SupplementItemDetails,
   SupplementPart,
   SupplementReplayAnomalyReason,
 } from '@lifting-logbook/types';
@@ -202,6 +204,35 @@ export function applyChange(state: SupplementStackState, change: SupplementChang
  */
 export function isSameData(a: unknown, b: unknown): boolean {
   return canonicalJson(a) === canonicalJson(b);
+}
+
+const DETAIL_KEYS = ['name', 'manufacturer', 'keyCompound', 'purpose', 'timing', 'shortNote', 'longNote', 'links', 'ingredients', 'category', 'typicalRange'] as const;
+
+/**
+ * The changes that bring `item` to `body`: one per kind (edited details, moved doses, started or
+ * pended, confirmed), each only when something differs from what's stored. A PATCH and an import's
+ * update (#2216) both log through this, so an import's edit reads in History as a PATCH's does, and
+ * the file import's review uses it to tell a row that changes nothing.
+ */
+export function itemChanges(
+  item: SupplementItem,
+  body: Partial<SupplementItemDetails> & { doses?: SupplementDose[]; status?: SupplementItem['status']; unverified?: boolean },
+): SupplementChangeBody[] {
+  const changes: SupplementChangeBody[] = [];
+  const details: Partial<SupplementItemDetails> = {};
+  for (const key of DETAIL_KEYS) {
+    const value = body[key];
+    if (value !== undefined && !isSameData(value, item[key])) Object.assign(details, { [key]: value });
+  }
+  if (Object.keys(details).length > 0) changes.push({ type: 'edited', itemId: item.id, changes: details });
+  if (body.doses !== undefined && !isSameData(body.doses, item.doses)) {
+    changes.push({ type: 'moved', itemId: item.id, doses: body.doses });
+  }
+  if (body.status !== undefined && body.status !== item.status) {
+    changes.push({ type: body.status === 'active' ? 'started' : 'moved_to_pending', itemId: item.id });
+  }
+  if (body.unverified === false && item.unverified) changes.push({ type: 'confirmed', itemId: item.id });
+  return changes;
 }
 
 function canonicalJson(value: unknown): string {

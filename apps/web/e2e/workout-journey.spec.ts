@@ -216,7 +216,7 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
 
     // The goal's target follows the latest weigh-in: 1.5 × 200.
     await page.goto('/settings/strength-goals');
-    await expect(page.getByRole('button', { name: 'Record new body weight' })).toContainText('200 lbs');
+    await expect(page.getByRole('button', { name: /Record new weight/ })).toContainText('200 lbs');
     await page.getByLabel('Body weight ratio for Chin-up').fill('1.5');
     await expect(page.getByTitle('1.5× BW = 300 lbs at current weight')).toBeVisible();
 

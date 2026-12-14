@@ -31,6 +31,14 @@ test("holds marks to 3:1, and fails on iron's bright green that #1946 reported",
   );
 });
 
+test('holds field edges to 3:1, and fails on the soft edge #2231 reported', () => {
+  const old = css.replace('--color-border-field: #858585', '--color-border-field: #dddddd');
+  assert.notEqual(old, css);
+  assert.ok(
+    findFailures(old).some((f) => f.startsWith('iron: --color-border-field #dddddd on --color-surface-alt') && f.endsWith('below 3:1')),
+  );
+});
+
 test('holds the accent mark to 3:1 on the surface-alt fill under the Lift list bar (#2196)', () => {
   const dim = css.replace('--color-surface-alt: #eeeeee', '--color-surface-alt: #2e7d4a');
   assert.notEqual(dim, css);

@@ -103,7 +103,7 @@ export default function EditorTab({
         ))}
       </div>
 
-      {error && <p className={styles.errorNote}>{error}</p>}
+      {error && <p role="alert" className={styles.errorNote}>{error}</p>}
 
       {subTab === 'new' && (
         <ProgramEditor

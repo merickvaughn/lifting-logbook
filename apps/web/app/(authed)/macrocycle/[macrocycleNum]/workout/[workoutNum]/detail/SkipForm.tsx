@@ -92,7 +92,7 @@ export default function SkipForm({ program, macrocycleNum, macrocycleId, workout
         </>
       )}
       {error && (
-        <p id="skip-error" className={styles.error}>
+        <p id="skip-error" role="alert" className={styles.error}>
           {error}
         </p>
       )}

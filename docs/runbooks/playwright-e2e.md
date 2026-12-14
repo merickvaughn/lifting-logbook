@@ -1,6 +1,6 @@
 # Runbook: Playwright e2e (`apps/web`) local runs
 
-**Triggers:** `npm run test:e2e -w @lifting-logbook/web` fails locally: a webServer that never starts or times out, a click stuck at `waiting for element to be visible, enabled and stable`, every test failing with `ECONNREFUSED`, or a cold-compile timeout
+**Triggers:** `npm run test:e2e -w @lifting-logbook/web` fails locally: a webServer that never starts or times out, a click stuck at `waiting for element to be visible, enabled and stable`, every test failing with `ECONNREFUSED`, a Finish workout test left on the workout page, or a cold-compile timeout
 **Default severity:** N/A: local development only
 **Dashboard:** N/A
 
@@ -30,6 +30,10 @@ The rule (run the suite before pushing UI-string changes) and the command are in
 Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-WerKernel/Operational'; Id=1001; StartTime=(Get-Date).AddHours(-2)} | Where-Object Message -match 'WATCHDOG'
 Get-WinEvent -FilterHashtable @{LogName='System'; Id=2004; StartTime=(Get-Date).AddHours(-2)}
 ```
+
+## Troubleshooting — Finish workout stays on the workout page during a loaded run
+
+**Troubleshooting — Finish workout stays on the workout page during a loaded run.** If a spec that finishes a cycle workout fails `toHaveURL(/\/macrocycle\/1$/)` with `Received string: …/macrocycle/1/workout/1`, the page is most likely waiting on a slow server, not dropping the navigation. It has been seen only when the machine was short of memory or CPU, for example during another full `npm test`. The shared warmup has already compiled `/macrocycle/1`, so it isn't a cold compile. The cycle workout leaves with `router.push` alone (`useFinishWorkout.ts`). Its only other router calls are the background `router.refresh()` calls after writes ([#1773](https://github.com/merickvaughn/lifting-logbook/issues/1773)), which all come before Finish. That is a different order from the non-cycle Finish bug ([#2127](https://github.com/merickvaughn/lifting-logbook/issues/2127)), where a `refresh()` straight after the `push()` cancelled the navigation. [#2194](https://github.com/merickvaughn/lifting-logbook/issues/2194) slowed those refreshes and the destination page by 1.5 to 4 s with `page.route`: `main`'s code left in 15 of 16 runs, and the one that stayed came while the machine was overloaded enough that Chromium's network service crashed at launch in the run before. The spec itself passed 10 of 10 with another session's full suite running and 0.5 GB of memory free. Check memory and disk as in the [disk-pressure section](windows-local-dev.md#windows-disk-pressure-native-crashes-under-concurrent-turbo-runs-local-only-no-code-fix), then re-run the spec alone. If it fails with the machine quiet, reopen #2194 with a trace (`--trace retain-on-failure`).
 
 ## Troubleshooting — `ECONNREFUSED` on Windows (all e2e tests fail at once)
 
