@@ -937,19 +937,19 @@ describe('MacrocycleGenerationService', () => {
         defaultWeightIncrement: null,
         defaultProgression: { type: 'linear' },
       } as Awaited<ReturnType<IUserSettingsRepository['getSettings']>>);
-      trainingMaxRepo.getTrainingMaxes.mockResolvedValue([...stubTrainingMaxes(), curlMax('Landmine Press')]);
-      liftRecordRepo.getLiftRecords.mockResolvedValue([...stubLiftRecords(), ...curlSets('Landmine Press', [10, 10])]);
+      trainingMaxRepo.getTrainingMaxes.mockResolvedValue([...stubTrainingMaxes(), curlMax('Garage Sled Push')]);
+      liftRecordRepo.getLiftRecords.mockResolvedValue([...stubLiftRecords(), ...curlSets('Garage Sled Push', [10, 10])]);
 
       try {
         const result = await service.recalculateMaxes(repos, PROGRAM);
 
-        expect(result.skipped).toEqual([{ lift: 'Landmine Press', reason: 'no-target-reps' }]);
+        expect(result.skipped).toEqual([{ lift: 'Garage Sled Push', reason: 'no-target-reps' }]);
         expect(result.maxes).toEqual([
           expect.objectContaining({ lift: 'Squat', weight: 270 }),
-          expect.objectContaining({ lift: 'Landmine Press', weight: 40 }),
+          expect.objectContaining({ lift: 'Garage Sled Push', weight: 40 }),
         ]);
         expect(warnSpy).toHaveBeenCalledWith(
-          { program: PROGRAM, macrocycleNum: 1, lift: 'Landmine Press', liftId: 'Landmine Press', reason: 'no-target-reps' },
+          { program: PROGRAM, macrocycleNum: 1, lift: 'Garage Sled Push', liftId: 'Garage Sled Push', reason: 'no-target-reps' },
           expect.stringContaining('#1211'),
         );
       } finally {

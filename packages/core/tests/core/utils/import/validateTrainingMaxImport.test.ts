@@ -141,6 +141,27 @@ describe("validateTrainingMaxImport", () => {
     ["Battle Ropes", "battle-ropes"],
     // #2117
     ["Clean and Press", "clean-and-press"],
+    // #2298: the strength-quality lifts.
+    ["Cable Woodchop", "cable-woodchop"],
+    ["Pallof Press", "pallof-press"],
+    ["Landmine Rotation", "landmine-rotation"],
+    ["Landmine Press", "landmine-press"],
+    ["Medicine Ball Rotational Throw", "med-ball-rotational-throw"],
+    ["Jump Squat", "jump-squat"],
+    ["Broad Jump", "broad-jump"],
+    ["Jump Shrug", "jump-shrug"],
+    ["Plyometric Push-up", "plyometric-push-up"],
+    ["Isometric Mid-Thigh Pull", "isometric-mid-thigh-pull"],
+    ["Nordic Hamstring Curl", "nordic-hamstring-curl"],
+    ["Copenhagen Adduction", "copenhagen-adduction"],
+    ["Plank", "plank"],
+    ["Push-up", "push-up"],
+    ["Inverted Row", "inverted-row"],
+    ["Dead Hang", "dead-hang"],
+    ["Barbell Hold", "barbell-hold"],
+    ["Bulgarian Split Squat", "bulgarian-split-squat"],
+    ["Single-Leg Romanian Deadlift", "single-leg-rdl"],
+    ["Suitcase Carry", "suitcase-carry"],
   ])("imports a %s max as the catalog lift %s's", (name, id) => {
     const { valid, errors } = validateTrainingMaxImport(
       [makeMax({ lift: name as TrainingMax["lift"], weight: 95 })],
