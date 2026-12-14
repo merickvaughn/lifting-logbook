@@ -23,6 +23,32 @@ describe('defaultFocusPool', () => {
     expect(defaultFocusPool('Biceps')).toEqual(expected);
   });
 
+  // #2298: every pool entry gets a sets-and-reps-at-a-weight prescription, which a timed lift
+  // (Battle Ropes, Plank, Dead Hang) can't use. The catalog's order keeps them out of every pool:
+  // this fails if a timed accessory lands among an area's first matches.
+  it.each(FOCUS_AREAS)('never picks a timed (manual-progression) lift for %s', (area) => {
+    for (const entry of defaultFocusPool(area)) {
+      const lift = LIFT_CATALOG.find((candidate) => candidate.name === entry.lift);
+      expect(lift?.progression.type).not.toBe('manual');
+    }
+  });
+
+  // #2298 added its lifts at the end of the catalog so that no area's existing pool shifts. Core
+  // had two lifts, so it gains the first new rep-based Core lift as its third.
+  it.each(FOCUS_AREAS.filter((area) => area !== 'Core'))('keeps %s\'s pool as it was before #2298', (area) => {
+    const before = LIFT_CATALOG.slice(0, LIFT_CATALOG.findIndex((lift) => lift.id === 'cable-woodchop'));
+    const groups: readonly string[] = FOCUS_AREA_MUSCLES[area];
+    const expected = before
+      .filter((lift) => lift.classification === 'accessory' && lift.muscles.primary.some((m) => groups.includes(m)))
+      .slice(0, DEFAULT_FOCUS_POOL_SIZE)
+      .map((lift) => lift.name);
+    expect(defaultFocusPool(area).map((entry) => entry.lift)).toEqual(expected);
+  });
+
+  it('gives Core Cable Woodchop as its third lift (#2298)', () => {
+    expect(defaultFocusPool('Core').map((entry) => entry.lift)).toEqual(['Cable Crunch', 'Hanging Leg Raise', 'Cable Woodchop']);
+  });
+
   it('never picks a compound, even when one trains the area', () => {
     const lifts = defaultFocusPool('Chest').map((entry) => entry.lift);
     expect(lifts).not.toContain('Bench Press');
