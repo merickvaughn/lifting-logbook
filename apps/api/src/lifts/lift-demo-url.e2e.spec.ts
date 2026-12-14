@@ -78,7 +78,10 @@ describe('Lift how-to link HTTP (e2e, in-memory adapters, #2293)', () => {
 
     const res = await send('PATCH', '/lifts/Squat/metadata', { demoUrl });
     expect(res.statusCode).toBe(400);
-    expect(JSON.stringify(res.json())).toContain('demoUrl');
+    // Worded for the Manage Lifts form, which shows a 400's message as it is.
+    expect((res.json() as { message: unknown }).message).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^Your how-to video link /)]),
+    );
     expect(((await send('GET', '/lifts/Squat/metadata')).json() as LiftMetadataResponse).demoUrl).toBe(LINK);
   });
 

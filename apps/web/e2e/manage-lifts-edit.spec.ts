@@ -50,7 +50,40 @@ test("shows a lift's built-in default muscles and where they came from", async (
   await expect(page.getByRole('button', { name: 'Remove Glutes' })).toBeVisible();
 });
 
-test("gives a lift's modification its own max (#1153)", async ({ page, request }) => {
+// #2293: the lifter's own how-to link saves with the lift's settings, reads back into the form,
+// clears, and a link the API refuses shows its reason without leaving the page.
+test("sets, refuses and clears the lifter's how-to video link (#2293)", async ({ page, request }) => {
+  const LINK = 'https://www.instagram.com/p/squat-form/';
+  const link = () => page.getByLabel('Your how-to video link (optional)');
+  const save = async () => {
+    const patched = page.waitForRequest((req) => req.method() === 'PATCH' && req.url().endsWith('/lifts/squat/metadata'));
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    return (await patched).postDataJSON() as { demoUrl: string | null };
+  };
+
+  await page.goto(`${EDIT}/squat`);
+  await link().fill('http://example.com/squat');
+  expect((await save()).demoUrl).toBe('http://example.com/squat');
+  // Filtered by text: Next's route announcer is an empty alert too.
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Your how-to video link must be a web address starting with https://' }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Edit Lift: squat' })).toBeVisible();
+
+  await link().fill(LINK);
+  expect((await save()).demoUrl).toBe(LINK);
+  await expect(page).toHaveURL(/\/detail\/manage-lifts$/);
+  expect(await (await request.get(`${MOCK_API}/v1/lifts/squat/metadata`)).json()).toMatchObject({ demoUrl: LINK });
+
+  await page.goto(`${EDIT}/squat`);
+  await expect(link()).toHaveValue(LINK);
+  await link().fill('');
+  expect((await save()).demoUrl).toBeNull();
+  await expect(page).toHaveURL(/\/detail\/manage-lifts$/);
+  expect(await (await request.get(`${MOCK_API}/v1/lifts/squat/metadata`)).json()).toMatchObject({ demoUrl: null });
+});
+
+test("gives a lift's modification its own max (#1153)",async ({ page, request }) => {
   await request.post(`${MOCK_API}/v1/lifts/modifications`, { data: { lift: 'squat', name: 'Paused' } });
   await page.goto(`${EDIT}/squat`);
 

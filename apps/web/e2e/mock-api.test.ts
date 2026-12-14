@@ -379,6 +379,40 @@ describe('mock-api focus blocks (#1059)', () => {
   });
 });
 
+describe("mock-api lift metadata and the lifter's how-to link (#2293)", () => {
+  beforeEach(async () => {
+    await fetch(`${BASE}/__reset`);
+  });
+
+  const LINK = 'https://www.instagram.com/p/squat-form/';
+  const patch = (body: unknown) => jsonRequest('/lifts/Squat/metadata', 'PATCH', JSON.stringify(body));
+
+  it('stores a patch, so the lift and the list read it back, and clears the link with null', async () => {
+    expect((await patch({ demoUrl: `  ${LINK} ` })).status).toBe(200);
+    expect(await (await fetch(`${API}/lifts/Squat/metadata`)).json()).toMatchObject({ lift: 'Squat', demoUrl: LINK });
+    expect(await (await fetch(`${API}/lifts/metadata`)).json()).toEqual([expect.objectContaining({ lift: 'Squat', demoUrl: LINK })]);
+
+    await patch({ demoUrl: null });
+    expect(await (await fetch(`${API}/lifts/Squat/metadata`)).json()).toMatchObject({ demoUrl: null });
+  });
+
+  it("refuses a link that is not https with the API's 400, and keeps the stored one",async () => {
+    await patch({ demoUrl: LINK });
+    const res = await patch({ demoUrl: 'javascript:alert(1)' });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string[] }).message).toEqual([
+      'Your how-to video link must be a web address starting with https://',
+    ]);
+    expect(await (await fetch(`${API}/lifts/Squat/metadata`)).json()).toMatchObject({ demoUrl: LINK });
+  });
+
+  it('stores nothing after a reset', async () => {
+    await patch({ demoUrl: LINK });
+    await fetch(`${BASE}/__reset`);
+    expect(await (await fetch(`${API}/lifts/metadata`)).json()).toEqual([]);
+  });
+});
+
 describe('mock-api barbell complexes (#1495)', () => {
   beforeEach(async () => {
     await fetch(`${BASE}/__reset`);

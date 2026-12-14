@@ -58,6 +58,7 @@ describe('ProgramVolume (#1018)', () => {
       progressionIncrement: null,
       repsLow: null,
       repsHigh: null,
+      demoUrl: null,
     };
     render(
       <ProgramVolume

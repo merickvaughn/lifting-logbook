@@ -41,7 +41,7 @@ const IsLifterDemoUrl = () =>
     name: 'isLifterDemoUrl',
     validator: {
       validate: isLifterDemoUrl,
-      defaultMessage: () => 'demoUrl must be a link starting with https://',
+      defaultMessage: () => 'Your how-to video link must be a web address starting with https://',
     },
   });
 
@@ -101,7 +101,9 @@ export class PatchLiftMetadataDto implements PatchLiftMetadataRequest {
   @Transform(trimString, { toClassOnly: true })
   @IsOptional()
   @IsString()
-  @MaxLength(MAX_DEMO_URL_LENGTH)
+  @MaxLength(MAX_DEMO_URL_LENGTH, {
+    message: `Your how-to video link can be at most ${MAX_DEMO_URL_LENGTH} characters`,
+  })
   @IsLifterDemoUrl()
   demoUrl?: string | null;
 }

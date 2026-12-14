@@ -103,5 +103,6 @@ function emptyMetadata(lift: string): LiftMetadataResponse {
     progressionIncrement: null,
     repsLow: null,
     repsHigh: null,
+    demoUrl: null,
   };
 }

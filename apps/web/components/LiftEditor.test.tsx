@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { ResolvedMuscleTargets } from '@lifting-logbook/core';
 import type { LiftMetadataResponse, MuscleTargets } from '@lifting-logbook/types';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import LiftEditor from './LiftEditor';
 import { patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -39,6 +40,7 @@ const metadata = (overrides: Partial<LiftMetadataResponse> = {}): LiftMetadataRe
   progressionIncrement: null,
   repsLow: null,
   repsHigh: null,
+  demoUrl: null,
   ...overrides,
 });
 
@@ -105,6 +107,7 @@ describe('LiftEditor progression (#1210)', () => {
         progressionIncrement: 2.5,
         repsLow: 8,
         repsHigh: 12,
+        demoUrl: null,
       }),
     );
   });
@@ -288,5 +291,58 @@ describe('LiftEditor muscles (#1017)', () => {
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(mockPatch).toHaveBeenCalled());
     expect(saved()).toMatchObject({ muscleGroups: ['Biceps'], secondaryMuscleGroups: [] });
+  });
+});
+
+describe("LiftEditor — the lifter's how-to video link (#2293)", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const LINK = 'https://www.instagram.com/p/squat-form/';
+  const input = () => screen.getByLabelText('Your how-to video link (optional)');
+
+  it('is a labelled url input described by its hint', () => {
+    renderEditor();
+    expect(input()).toHaveAttribute('type', 'url');
+    expect(input()).toHaveAccessibleDescription(/opens in a new tab and must start with https:\/\//);
+  });
+
+  it('sets the link through its label, trimmed', async () => {
+    const user = userEvent.setup();
+    mockPatch.mockResolvedValue(metadata({ demoUrl: LINK }));
+    renderEditor();
+    await user.click(input());
+    await user.paste(`  ${LINK} `);
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('Cable Curl', expect.objectContaining({ demoUrl: LINK })));
+  });
+
+  it('shows the stored link and clears it to null when emptied', async () => {
+    const user = userEvent.setup();
+    mockPatch.mockResolvedValue(metadata());
+    renderEditor(metadata({ demoUrl: LINK }));
+    expect(input()).toHaveValue(LINK);
+    await user.clear(input());
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('Cable Curl', expect.objectContaining({ demoUrl: null })));
+  });
+
+  it("shows the API's reason for refusing a link in an alert, and stays on the page", async () => {
+    const user = userEvent.setup();
+    const message = 'Your how-to video link must be a web address starting with https://';
+    mockPatch.mockRejectedValue(new ApiClientError(message, 400));
+    renderEditor();
+    await user.click(input());
+    await user.paste('http://example.com/squat');
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(push).not.toHaveBeenCalled();
+    expect(input()).toHaveValue('http://example.com/squat');
+  });
+
+  it('Reset empties the link', async () => {
+    const user = userEvent.setup();
+    renderEditor(metadata({ demoUrl: LINK }));
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(input()).toHaveValue('');
   });
 });

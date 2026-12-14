@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import { patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { EMPTY_PROGRESSION_DRAFT, parseProgressionDraft, progressionDraft } from '@lifting-logbook/view-models';
@@ -57,6 +58,8 @@ export default function LiftEditor({
       repsHigh: initialMetadata.repsHigh,
     }),
   );
+  // The lifter's own how-to video link (#2293); blank saves as none.
+  const [demoUrl, setDemoUrl] = useState(initialMetadata.demoUrl ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,6 +94,7 @@ export default function LiftEditor({
         progressionIncrement: parsed.values.increment,
         repsLow: parsed.values.repsLow,
         repsHigh: parsed.values.repsHigh,
+        demoUrl: demoUrl.trim() === '' ? null : demoUrl.trim(),
       });
       router.refresh();
       router.push(
@@ -98,7 +102,10 @@ export default function LiftEditor({
       );
     } catch (err) {
       logClientError('patchLiftMetadata', err, { lift: initialMetadata.lift });
-      setError('Failed to save. Please try again.');
+      // A 400 says what to fix, such as a how-to link that isn't https (#2293).
+      setError(
+        err instanceof ApiClientError && err.status === 400 ? err.message : 'Failed to save. Please try again.',
+      );
     } finally {
       setSaving(false);
     }
@@ -110,6 +117,7 @@ export default function LiftEditor({
     setSubstitutions([]);
     setFoundational(false);
     setProgression(EMPTY_PROGRESSION_DRAFT);
+    setDemoUrl('');
   }
 
   return (
@@ -189,6 +197,29 @@ export default function LiftEditor({
         How this lift&apos;s training max moves. A program row that sets its own progression still
         wins inside that program; every built-in program does. The increment applies outside a
         program, even when the lift follows your default.
+      </p>
+
+      <div className={styles.field}>
+        <label className={styles.label} htmlFor="demoUrl">
+          Your how-to video link (optional)
+        </label>
+        <input
+          id="demoUrl"
+          className={styles.input}
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="https://"
+          value={demoUrl}
+          onChange={(e) => setDemoUrl(e.target.value)}
+          aria-describedby="demoUrl-hint"
+          disabled={saving}
+        />
+      </div>
+      <p id="demoUrl-hint" className={styles.hint}>
+        Shown as this lift&apos;s How to link in your workouts, in place of the built-in video. It
+        opens in a new tab and must start with https://. Leave it blank to use the built-in video.
       </p>
 
       {error && <p className={styles.error} role="alert">{error}</p>}
