@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DEFAULT_PHYSIQUE_SETTINGS, defaultFocusPool } from '@lifting-logbook/core';
 import type { BodyFatHistoryResponse, PhysiqueResponse, PhysiqueSettingsResponse } from '@lifting-logbook/types';
@@ -162,6 +163,29 @@ describe('Physique HTTP (e2e, in-memory adapters, #2275)', () => {
     expect(checks.change.findings).toEqual([
       expect.objectContaining({ kind: 'calf', startDate: '2026-06-01', endDate: '2026-09-01', startWeightKg: 80, endWeightKg: 81 }),
     ]);
+  });
+
+  it('reads a weigh-in on the window start once, not twice (#2275)', async () => {
+    const a = newLifter();
+    // A weigh-in on the calf window's first date is both in the range read and the newest on or
+    // before its start; it must reach the analysis once.
+    await a.put('2026-06-01', [
+      { kind: 'weight', value: 80, unit: 'kg' },
+      { kind: 'calf', value: 38, unit: 'cm' },
+    ]);
+    await a.put('2026-09-01', [
+      { kind: 'weight', value: 81, unit: 'kg' },
+      { kind: 'calf', value: 38.2, unit: 'cm' },
+    ]);
+    const log = jest.spyOn(Logger.prototype, 'log');
+    try {
+      await a.physique();
+      const counts = log.mock.calls.find((call) => call[1] === 'Physique read')?.[0];
+      // Two calf readings and two weigh-ins.
+      expect(counts).toMatchObject({ readings: 4 });
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('stores the age with the day it was set, and clears both together', async () => {

@@ -76,7 +76,11 @@ export class PhysiqueController {
             repos.bodyMeasurement.listMeasurements({ kind: WEIGHT.kind, from: range.from, to: range.to }),
             repos.bodyWeight.getLatestBodyWeight(range.from),
           ]).then(([inRange, before]) => [
-            ...(before === null ? [] : [toReading({ ...WEIGHT, date: before.date, value: before.weight, unit: before.unit })]),
+            // The range read already includes a weigh-in dated `from`, so skip it here. A weigh-in's
+            // `date` is a UTC-midnight `Date`, so compare its calendar date.
+            ...(before === null || before.date.toISOString().slice(0, 10) === range.from
+              ? []
+              : [toReading({ ...WEIGHT, date: before.date, value: before.weight, unit: before.unit })]),
             ...inRange.map(toReading),
           ]),
       loadFocusBlocks(repos, today),
@@ -99,6 +103,8 @@ export class PhysiqueController {
     };
 
     const checks = Object.values(response.checks);
+    // `readings` counts the readings the analysis received: every non-weight measurement plus only
+    // the weigh-ins the change check reads, not the lifter's whole weigh-in history.
     const counts = {
       readings: readings.length,
       findings: checks.reduce((n, c) => n + c.findings.length, 0),
