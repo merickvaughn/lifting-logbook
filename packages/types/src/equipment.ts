@@ -20,6 +20,7 @@ export type EquipmentItem =
   | 'kettlebells'
   | 'bands'
   | 'battle-ropes'
+  | 'medicine-ball'
   | 'leg-curl-machine'
   | 'calf-raise-machine'
   | 'lat-pulldown-machine';
@@ -38,6 +39,7 @@ export const EQUIPMENT_ITEMS: readonly { id: EquipmentItem; label: string }[] = 
   { id: 'kettlebells', label: 'Kettlebells' },
   { id: 'bands', label: 'Resistance bands' },
   { id: 'battle-ropes', label: 'Battle ropes' },
+  { id: 'medicine-ball', label: 'Medicine ball' },
   { id: 'leg-curl-machine', label: 'Leg curl machine' },
   { id: 'calf-raise-machine', label: 'Calf raise machine' },
   { id: 'lat-pulldown-machine', label: 'Lat pulldown machine' },

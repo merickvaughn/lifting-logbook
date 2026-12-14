@@ -5,9 +5,9 @@ import { LIFT_CATALOG, complexLift, isLiftDoable, suggestSwaps } from "../../../
 const OWNER: EquipmentItem[] = ["barbell", "rack", "adjustable-bench", "pull-up-bar", "dip-bars", "cable-single"];
 
 describe("the equipment checklist (#2286)", () => {
-  it("has 15 items with unique ids and a label each", () => {
-    expect(EQUIPMENT_ITEMS).toHaveLength(15);
-    expect(new Set(EQUIPMENT_ITEMS.map((i) => i.id)).size).toBe(15);
+  it("has 16 items with unique ids and a label each", () => {
+    expect(EQUIPMENT_ITEMS).toHaveLength(16);
+    expect(new Set(EQUIPMENT_ITEMS.map((i) => i.id)).size).toBe(16);
     for (const item of EQUIPMENT_ITEMS) expect(item.label.length).toBeGreaterThan(0);
   });
 });
@@ -72,6 +72,7 @@ describe("isLiftDoable (#2286)", () => {
         "Chest-Supported Row",
         "Farmer's Carry",
         "Battle Ropes",
+        "Medicine Ball Rotational Throw",
         "Leg Curl",
         "Seated Calf Raise",
       ].sort(),
@@ -101,7 +102,7 @@ describe("suggestSwaps (#2286)", () => {
   });
 
   it("puts the closest hamstring lifts first for Leg Curl", () => {
-    expect(suggestSwaps("Leg Curl", OWNER).slice(0, 2).map((l) => l.name)).toEqual(["Good Morning", "Romanian Deadlift"]);
+    expect(suggestSwaps("Leg Curl", OWNER).slice(0, 2).map((l) => l.name)).toEqual(["Nordic Hamstring Curl", "Good Morning"]);
   });
 
   it("returns nothing for a name that isn't a catalog lift", () => {

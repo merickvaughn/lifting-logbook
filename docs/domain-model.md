@@ -186,7 +186,8 @@ so these defaults apply to custom rows left blank and to lifts with no spec row
 
 Each `CatalogLift` also carries `equipment`: one or more **setups**, each a list of items from the
 equipment checklist (`EQUIPMENT_ITEMS` in `packages/types/src/equipment.ts`: barbell, rack,
-benches, bars, cables, dumbbells, kettlebells, bands, battle ropes and three machines). A setup
+benches, bars, cables, dumbbells, kettlebells, bands, battle ropes, a medicine ball and three
+machines). A setup
 needs all of its items, and a lift needs any one of its setups: Lat Pulldown is
 `[cable-single]` or `[lat-pulldown-machine]`. An empty setup needs nothing (Reverse Lunge, Calf
 Raise). An adjustable bench counts as a flat bench, and a dual cable as a single stack
