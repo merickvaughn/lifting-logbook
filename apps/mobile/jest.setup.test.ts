@@ -3,14 +3,18 @@ import { join } from 'path';
 
 import { APP_REACT_NATIVE_IMPORTS } from './jest.setup';
 
-/** Every name the app's own source (not its tests) imports from react-native. */
+/**
+ * Every name the app's own source (not its tests) imports from react-native: the workspace's
+ * top-level files, `app/` and `components/`. Listed, not walked from the root, which would also
+ * walk node_modules.
+ */
 function appReactNativeImports(): string[] {
-  const files = readdirSync(__dirname, { recursive: true, encoding: 'utf8' }).filter(
-    (file) =>
-      /\.tsx?$/.test(file) &&
-      !/(^|[\\/])(node_modules|__mocks__|scripts)[\\/]/.test(file) &&
-      !/\.test\.tsx?$/.test(file) &&
-      !/(^|[\\/])jest\.setup\.ts$/.test(file),
+  const top = readdirSync(__dirname, { encoding: 'utf8' });
+  const nested = ['app', 'components'].flatMap((dir) =>
+    readdirSync(join(__dirname, dir), { recursive: true, encoding: 'utf8' }).map((file) => join(dir, file)),
+  );
+  const files = [...top, ...nested].filter(
+    (file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && file !== 'jest.setup.ts',
   );
   const names = new Set<string>();
   for (const file of files) {
