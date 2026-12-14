@@ -17,8 +17,18 @@ describe('liftDemoLink', () => {
       href: 'https://www.instagram.com/p/abc123/',
       kind: 'lifter',
       label: 'How to (instagram.com)',
-      accessibleName: 'How to: Back Squat, your video link on instagram.com, opens in a new tab',
+      accessibleName: 'How to (instagram.com): Back Squat, your video link, opens in a new tab',
     });
+  });
+
+  it('starts every accessible name with the visible label (WCAG 2.5.3)', () => {
+    for (const link of [
+      liftDemoLink('Back Squat', 'https://youtu.be/abc'),
+      liftDemoLink('Back Squat'),
+      liftDemoLink('My Odd Lift'),
+    ]) {
+      expect(link.accessibleName.startsWith(link.label)).toBe(true);
+    }
   });
 
   it("links the catalog's video when the lifter has no link", () => {

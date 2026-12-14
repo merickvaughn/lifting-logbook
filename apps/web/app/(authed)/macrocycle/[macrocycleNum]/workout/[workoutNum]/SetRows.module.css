@@ -11,7 +11,12 @@
 .liftName {
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-2);
+}
+
+/* The how-to video link under the lift's name (#2292). */
+.howTo {
+  margin-bottom: var(--space-3);
 }
 
 /* ---------------------------------------------------------------------------
