@@ -51,7 +51,8 @@ describe('LiftAliasesList (#1574)', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Sqaut' }));
 
     expect(mockedDelete).toHaveBeenCalledWith('a-1');
-    expect(screen.queryByRole('button', { name: 'Remove Sqaut' })).toBeNull();
+    // The list and status update after the delete settles, possibly after the click's act() (#2270).
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Sqaut' })).toBeNull());
     expect(screen.getByRole('button', { name: 'Remove Incl. Bench' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Removed Sqaut.');
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Lift Aliases' }));
@@ -81,10 +82,10 @@ describe('LiftAliasesList (#1574)', () => {
     render(<LiftAliasesList initialAliases={[INCLINE, SQAUT]} />);
 
     await user.click(screen.getByRole('button', { name: 'Remove Sqaut' }));
-    expect(screen.getByRole('status').textContent).toBe('Removed Sqaut.');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Removed Sqaut.'));
     await user.click(screen.getByRole('button', { name: 'Remove Incl. Bench' }));
 
-    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('');
   });
 });
