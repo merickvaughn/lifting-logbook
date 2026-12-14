@@ -56,8 +56,8 @@ const _macrocycleDashboardRepo: IMacrocycleDashboardRepository = {
     Promise.resolve({} as MacrocycleDashboard),
   saveMacrocycleDashboard: (): Promise<void> =>
     Promise.resolve(),
-  deleteMacrocycleDashboard: (): Promise<void> =>
-    Promise.resolve(),
+  deleteMacrocycleDashboard: (): Promise<boolean> =>
+    Promise.resolve(true),
 };
 
 // ---------------------------------------------------------------------------

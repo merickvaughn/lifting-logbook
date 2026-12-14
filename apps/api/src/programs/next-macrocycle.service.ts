@@ -5,7 +5,13 @@ import type {
   NextMacrocycleResponse,
   StartNextMacrocycleRequest,
 } from '@lifting-logbook/types';
-import { liftIdFor, toIsoDate, type MacrocycleDashboard, type TrainingMax } from '@lifting-logbook/core';
+import {
+  currentMaxLookup,
+  liftIdFor,
+  toIsoDate,
+  type MacrocycleDashboard,
+  type TrainingMax,
+} from '@lifting-logbook/core';
 import { RepositoryBundle } from '../ports';
 import { RequestConflictError } from '../ports/errors';
 import { dashboardOrNull, lockForMacrocycleWrite, notCurrent } from './macrocycle-history.util';
@@ -15,6 +21,7 @@ import {
   type ChosenMax,
   MacrocycleGenerationResult,
   MacrocycleGenerationService,
+  round2dp,
   withChosenMaxes,
 } from './macrocycle-generation.service';
 import { assertOwnsProgram } from './program.pipe';
@@ -64,10 +71,12 @@ export class NextMacrocycleService {
     }
     // Only a max the end moves is a recalculation; one it leaves is the stored max, dated as stored.
     if (ending) {
-      const storedFrom = new Map(fromMaxes.map((m) => [liftIdFor(m.lift), m.weight]));
+      // The stored max the end recalculates from: the newest of a lift's spellings, as updateMaxes picks.
+      const storedFrom = currentMaxLookup(fromMaxes);
       const recalculated = await this.generation.previewEndOfMacrocycleMaxes(repos, ending, fromMaxes, customLifts);
       for (const max of recalculated) {
-        if (storedFrom.get(liftIdFor(max.lift)) === max.weight) continue;
+        const before = storedFrom(max.lift);
+        if (before && round2dp(before.weight) === round2dp(max.weight)) continue;
         add(max.lift, {
           weight: max.weight,
           at: Number.POSITIVE_INFINITY,
@@ -83,12 +92,16 @@ export class NextMacrocycleService {
       const id = liftIdFor(row.lift);
       if (!lifts.has(id)) lifts.set(id, row.lift);
     }
-    const storedById = new Map(maxesOf(program).map((m) => [liftIdFor(m.lift), m]));
-    for (const [id, max] of storedById) if (!lifts.has(id)) lifts.set(id, max.lift);
+    const targetMaxes = maxesOf(program);
+    const storedFor = currentMaxLookup(targetMaxes);
+    for (const max of targetMaxes) {
+      const id = liftIdFor(max.lift);
+      if (!lifts.has(id)) lifts.set(id, max.lift);
+    }
 
     const names = liftNamesOf(customLifts);
     const maxes: NextMacrocycleMax[] = [...lifts].map(([id, specLift]) => {
-      const stored = storedById.get(id);
+      const stored = storedFor(specLift);
       const newest = (candidates.get(id) ?? []).reduce<Candidate | null>(
         (best, c) => (best === null || newer(c, best, program) ? c : best),
         null,

@@ -325,6 +325,22 @@ describe('/macrocycles/next (e2e, in-memory adapters)', () => {
     expect((await repos.macrocycle.list('5-3-1'))[0]?.endDate).toBeNull();
   });
 
+  it('refuses, writing nothing, when another request ended the macrocycle first', async () => {
+    const { repos, start, maxes, current } = await seededUser();
+    const before = await maxes('5-3-1');
+    // What the second of two simultaneous switches finds once the first has committed.
+    jest.spyOn(repos.macrocycleDashboard, 'deleteMacrocycleDashboard').mockResolvedValueOnce(false);
+
+    const res = await start({ fromProgram: '5-3-1', program: 'rpt', macrocycleDate: '2026-12-14', expectedMacrocycleNum: 1 });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ code: 'macrocycle-not-current', macrocycleNum: null });
+    expect((await current('rpt')).status).toBe(404);
+    expect(await maxes('5-3-1')).toEqual(before);
+    expect((await repos.macrocycle.list('5-3-1'))[0]?.endDate).toBeNull();
+    jest.restoreAllMocks();
+  });
+
   it('refuses the reserved non-cycle program and a malformed program id', async () => {
     const { call, start } = await seededUser();
 

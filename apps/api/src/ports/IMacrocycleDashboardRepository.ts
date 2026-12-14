@@ -7,8 +7,8 @@ export interface IMacrocycleDashboardRepository {
 
   /**
    * Leaves the program with no current macrocycle, as ending one without starting the next does
-   * when the lifter moves to another program (#2316). The macrocycle's own rows stay. A no-op with
-   * none.
+   * when the lifter moves to another program (#2316). The macrocycle's own rows stay. Says whether
+   * there was one to remove: false means another request ended it first.
    */
-  deleteMacrocycleDashboard(program: string): Promise<void>;
+  deleteMacrocycleDashboard(program: string): Promise<boolean>;
 }

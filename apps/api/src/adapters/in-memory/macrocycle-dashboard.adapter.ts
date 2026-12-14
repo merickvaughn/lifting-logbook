@@ -69,7 +69,7 @@ export class InMemoryMacrocycleDashboardRepository
     this.dashboards.set(dashboard.program, dashboard);
   }
 
-  async deleteMacrocycleDashboard(program: string): Promise<void> {
-    this.dashboards.delete(program);
+  async deleteMacrocycleDashboard(program: string): Promise<boolean> {
+    return this.dashboards.delete(program);
   }
 }

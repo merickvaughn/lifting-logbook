@@ -119,7 +119,7 @@ describe('MacrocycleGenerationService', () => {
     macrocycleDashboardRepo = {
       getMacrocycleDashboard: jest.fn(),
       saveMacrocycleDashboard: jest.fn().mockResolvedValue(undefined),
-      deleteMacrocycleDashboard: jest.fn().mockResolvedValue(undefined),
+      deleteMacrocycleDashboard: jest.fn().mockResolvedValue(true),
     };
     programSpecRepo = {
       getProgramSpec: jest.fn().mockResolvedValue(stubProgramSpec()),

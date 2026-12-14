@@ -240,7 +240,8 @@ function rotatedBy(schedule: UserWorkoutSchedule, weeks: number): UserWorkoutSch
   return { ...schedule, weeks: [...pattern.slice(k), ...pattern.slice(0, k)] };
 }
 
-function round2dp(w: number): number {
+/** Weights equal to the cent are the same max; the history and the preview compare this way. */
+export function round2dp(w: number): number {
   return Math.round(w * 100) / 100;
 }
 
@@ -275,20 +276,24 @@ type CustomLifts = Awaited<ReturnType<MacrocycleRepos['customLift']['list']>>;
 
 /**
  * `maxes` with each chosen weight in place of its lift's, matched by lift id, and any chosen lift
- * with no max added. A changed max is dated `date`, the new macrocycle's start, so the sets logged
- * in it can still move it (a max ignores sets older than it). Two choices for one lift: the last
- * wins.
+ * with no max added. Every row is kept: a lift stored under two spellings has the choice on each.
+ * A changed max is dated `date`, the new macrocycle's start, so the sets logged in it can still
+ * move it (a max ignores sets older than it). Two choices for one lift: the last wins.
  */
 export function withChosenMaxes(maxes: TrainingMax[], chosen: readonly ChosenMax[], date: Date): TrainingMax[] {
-  const byId = new Map(maxes.map((m) => [liftIdFor(m.lift), { ...m }]));
-  for (const { lift, weight } of chosen) {
-    const id = liftIdFor(lift);
-    const existing = byId.get(id);
-    if (existing && round2dp(existing.weight) === round2dp(weight)) continue;
+  if (chosen.length === 0) return maxes;
+  const choices = new Map(chosen.map((c) => [liftIdFor(c.lift), c]));
+  const result = maxes.map((m) => {
+    const choice = choices.get(liftIdFor(m.lift));
+    if (!choice || round2dp(choice.weight) === round2dp(m.weight)) return m;
     // A stored max keeps its spelling, which its sets and the settings page match on.
-    byId.set(id, { lift: existing?.lift ?? lift, weight, dateUpdated: date });
+    return { lift: m.lift, weight: choice.weight, dateUpdated: date };
+  });
+  const stored = new Set(maxes.map((m) => liftIdFor(m.lift)));
+  for (const [id, { lift, weight }] of choices) {
+    if (!stored.has(id)) result.push({ lift, weight, dateUpdated: date });
   }
-  return [...byId.values()];
+  return result;
 }
 
 export interface MacrocycleGenerationResult {
@@ -373,9 +378,8 @@ export class MacrocycleGenerationService {
       status: 'in-progress',
       origin: 'live',
     });
-    // Write order: maxes → scheduled dates → dashboard. If dashboard write fails,
-    // macrocycleNum hasn't advanced in the dashboard so a retry is safe. Scheduled date
-    // rows use replace-all semantics and are idempotent across retries.
+    // Every write here shares the request's transaction, so a failure at any step leaves none of
+    // them; the order only puts the dashboard, which other reads key on, last.
     await this.closeMacrocycle(repos, {
       dashboard,
       closingRow,
@@ -438,6 +442,15 @@ export class MacrocycleGenerationService {
     const dashboard = await repos.macrocycleDashboard.getMacrocycleDashboard(program);
     const closingRow = await ensureCurrentRow(repos, dashboard);
     const num = dashboard.macrocycleNum;
+    // The lock is shared, so two requests can both read this macrocycle as current. Removing the
+    // dashboard first makes the second wait for the first, then find nothing to remove and stop
+    // before writing anything.
+    if (!(await repos.macrocycleDashboard.deleteMacrocycleDashboard(program))) {
+      throw new RequestConflictError(
+        `Macrocycle ${num} of '${program}' was just ended by another request. Reload the page to see it.`,
+        { code: 'macrocycle-not-current', fields: { macrocycleNum: null } },
+      );
+    }
     const [programSpec, trainingMaxes, liftRecords, liftOverrides, settings, customLifts] = await Promise.all([
       repos.liftingProgramSpec.getProgramSpec(program),
       repos.trainingMax.getTrainingMaxes(program),
@@ -449,7 +462,6 @@ export class MacrocycleGenerationService {
     const ended = await this.endOfMacrocycleMaxes(repos, program, programSpec, trainingMaxes, liftRecords, liftOverrides, settings, customLifts);
     this.warnSkipped(program, num, ended.skipped);
     await this.closeMacrocycle(repos, { dashboard, closingRow, programSpec, trainingMaxes, ended, date: macrocycleDate });
-    await repos.macrocycleDashboard.deleteMacrocycleDashboard(program);
   }
 
   /**
