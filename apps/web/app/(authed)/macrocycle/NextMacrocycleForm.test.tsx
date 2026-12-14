@@ -105,7 +105,8 @@ describe('NextMacrocycleForm (#2317)', () => {
 
     const review = screen.getByRole('region', { name: 'Next macrocycle' });
     expect(await within(review).findByText(/Squat: 315 lbs/)).toBeInTheDocument();
-    expect(within(review).getByText(/\(now 300 lbs\)/)).toBeInTheDocument();
+    // A changed max says where the new figure came from.
+    expect(within(review).getByText(/\(now 300 lbs; recalculated from your sets in Macrocycle 2\)/)).toBeInTheDocument();
     expect(within(review).getByText(/Mon \/ Wed \/ Fri/)).toBeInTheDocument();
     expect(within(review).getByText(/with 5 of 12 workouts logged/)).toBeInTheDocument();
     expect(preview).toHaveBeenCalledWith('5-3-1', '5-3-1');
@@ -134,6 +135,7 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
 
     expect(screen.getByText(/Squat: 320 lbs/)).toBeInTheDocument();
+    expect(screen.getByText(/\(now 300 lbs; your change\)/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' }));
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({ trainingMaxes: [{ lift: 'squat', weight: 320, unit: 'lbs' }] }),

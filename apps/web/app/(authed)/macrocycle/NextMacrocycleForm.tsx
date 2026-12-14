@@ -485,11 +485,18 @@ export default function NextMacrocycleForm({
                   {preview.maxes.map((m) => {
                     const value = chosen(m);
                     const changed = value !== null && m.stored !== null && value !== m.stored;
+                    // Say why it moved, so the lifter needn't open the step to find out (#2317 usability).
+                    const typed = edits[m.lift] !== undefined && value !== m.suggested?.weight;
+                    const source = sourceText(m);
+                    const why = typed ? 'your change' : source.charAt(0).toLowerCase() + source.slice(1);
                     return (
                       <li key={m.lift}>
                         {m.name}: {value === null ? 'no max yet' : show(value)}
                         {changed && m.stored !== null && (
-                          <span className={styles.muted}> (now {show(m.stored)})</span>
+                          <span className={styles.muted}>
+                            {' '}
+                            (now {show(m.stored)}; {why})
+                          </span>
                         )}
                       </li>
                     );
