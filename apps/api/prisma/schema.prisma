@@ -525,6 +525,8 @@ model FocusBlock {
   start       DateTime @db.Date
   selection   String
   overlap     String
+  // What a deload week does to the block's work: none, reduce or skip (#2234).
+  deload      String   @default("none")
   progression String
   // 1 is the highest priority.
   priority    Int

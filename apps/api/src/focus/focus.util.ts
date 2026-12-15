@@ -204,7 +204,7 @@ function startAfter(after: FocusBlock, followOn: FocusBlock): FocusBlockPatch {
 }
 
 /**
- * What a queued successor takes from its block's edit. Selection, overlap, progression,
+ * What a queued successor takes from its block's edit. Selection, overlap, deload, progression,
  * period, align and each timer value follow when the successor still holds the block's value
  * from before the edit; one the lifter changed on the successor stays. Under `percent_wave`,
  * each shared lift's max moves by the same amount the block's did, which keeps an edit already
@@ -213,10 +213,11 @@ function startAfter(after: FocusBlock, followOn: FocusBlock): FocusBlockPatch {
  */
 function successorPatch(before: FocusBlock, after: FocusBlock, successor: FocusBlock): FocusBlockPatch {
   const patch: FocusBlockPatch = {};
-  const follows = (field: 'selection' | 'overlap' | 'progression' | 'period' | 'align') =>
+  const follows = (field: 'selection' | 'overlap' | 'deload' | 'progression' | 'period' | 'align') =>
     before[field] !== after[field] && successor[field] === before[field];
   if (follows('selection')) patch.selection = after.selection;
   if (follows('overlap')) patch.overlap = after.overlap;
+  if (follows('deload')) patch.deload = after.deload;
   if (follows('progression')) patch.progression = after.progression;
   if (follows('period')) patch.period = after.period;
   if (follows('align')) patch.align = after.align;
@@ -303,6 +304,8 @@ export interface FocusWorkoutContext {
   plannedLifts: string[];
   /** The plate increment a percent-of-training-max focus weight rounds to. */
   increment: number;
+  /** One of the day's program rows is in a deload week, so each block's deload choice applies (#2234). */
+  deloadWeek: boolean;
 }
 
 /**
@@ -333,5 +336,6 @@ export async function loadFocusWorkoutContext(
   // The program's own increment, as for its planned lifts; the user's default when the
   // day has none.
   const increment = dayRows[0]?.increment ?? settings.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
-  return { macrocycleNum, plannedLifts, increment };
+  const deloadWeek = dayRows.some((row) => row.weekType === 'deload');
+  return { macrocycleNum, plannedLifts, increment, deloadWeek };
 }

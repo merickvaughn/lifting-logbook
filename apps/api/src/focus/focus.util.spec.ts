@@ -17,6 +17,7 @@ const october: FocusBlock = {
   start: '2026-10-01',
   selection: 'rules',
   overlap: 'reduce',
+  deload: 'none',
   progression: 'double',
   priority: 1,
   timer: { prep: 10, set: 40, rest: 45 },

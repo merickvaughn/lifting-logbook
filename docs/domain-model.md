@@ -850,8 +850,24 @@ A `double` entry's next weight is **derived** in `prescribe` from the `lastReps`
 a workout's focus plan read writes each `double` entry's last session before that day into the
 pool, as `lastReps`, `weight` and `lastDate` (ADR-039, Amendment 3), so that read is not
 side-effect free. While the successor is queued, an edit to the block's selection, overlap,
-progression or timer follows into it unless the successor's own value was already changed
-(Amendment 4).
+deload choice, progression or timer follows into it unless the successor's own value was already
+changed (Amendment 4).
+
+**A deload week and focus work** ([#2234](https://github.com/merickvaughn/lifting-logbook/issues/2234),
+ADR-039 Amendment 8). Each focus block **stores** a `deload` choice, `none`, `reduce` or `skip`
+(`FocusDeload`, default `none`). A workout is in a deload week when one of its program rows has
+`weekType: 'deload'` (only Boring But Big's week 4 among the built-in programs); that is **derived**
+per request in `loadFocusWorkoutContext`, and the deload week of a program never changes a max
+(below). In such a workout `planFocusDay` applies the choice after the overlap response and before
+the day's trims: `none` plans as any other week; `reduce` plans half of each focus lift's sets,
+rounded up and never below 1 (`deloadSets`: 5 → 3, as Wendler's 5×10 → 3×10), with reps and weight
+unchanged and the count before in `deloadFrom`; `skip` plans no focus work, offers no lifts to
+pick, and lists each lift it would have planned as skipped for `deload`. A `double` lift's halved
+deload session still counts as its last session for progression; whether it should is
+[#2363](https://github.com/merickvaughn/lifting-logbook/issues/2363). The setup card suggests a choice from the block's last
+recorded sessions (`suggestDeload` in `packages/view-models`): Skip when a lift's last session had a
+set below the bottom of its rep range, otherwise Reduce. It never suggests No change. An auto-roll
+successor copies the choice with the block's other settings.
 
 ### Weigh-ins belong to the lifter, keyed by date
 
@@ -1011,7 +1027,7 @@ branches on `WeekType`:
 |---|---|
 | `training` | By the lift's resolved progression type (below) |
 | `test` | Uses the final set; new TM = that weight, no increment. The same for every type |
-| `deload` | No set moves a max, for every type |
+| `deload` | No set moves a max, for every type. Focus work follows each focus block's deload choice (§3) |
 
 In a training week the type comes from `resolveProgression`
 ([#1211](https://github.com/merickvaughn/lifting-logbook/issues/1211)):
