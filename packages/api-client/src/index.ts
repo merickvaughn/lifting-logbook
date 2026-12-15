@@ -1602,10 +1602,18 @@ export function createApiClient(config: ApiClientConfig) {
     fetchFocusBlocks(today: string): Promise<FocusBlockResponse[]> {
       return request(`/focus/blocks?today=${enc(today)}`, { cache: 'no-store' });
     },
-    createFocusBlock(body: CreateFocusBlockRequest, today: string): Promise<FocusBlockResponse> {
+    createFocusBlock(
+      body: CreateFocusBlockRequest,
+      today: string,
+      /**
+       * Sent as the `Idempotency-Key` header (#2404): the same create sent again with the same key
+       * gets the first answer instead of storing a second block. A new block needs a new key.
+       */
+      idempotencyKey?: string,
+    ): Promise<FocusBlockResponse> {
       return request(`/focus/blocks?today=${enc(today)}`, {
         method: 'POST',
-        headers: JSON_HEADERS,
+        headers: { ...JSON_HEADERS, ...(idempotencyKey ? { [IDEMPOTENCY_KEY_HEADER]: idempotencyKey } : {}) },
         body: JSON.stringify(body),
         cache: 'no-store',
       });

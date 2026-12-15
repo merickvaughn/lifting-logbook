@@ -505,6 +505,19 @@ describe('the focus blocks step (#2318)', () => {
     expect(row('Focus blocks')).toHaveTextContent(/^Quads/);
   });
 
+  it('lists a block once when the save returns one already listed, as a repeated create does (#2404)', async () => {
+    mocks.blocks.mockResolvedValue([ACTIVE]);
+    mocks.addBlock.mockResolvedValue(ACTIVE);
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'focus blocks');
+    await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
+    await user.click(screen.getByRole('button', { name: 'Save focus block' }));
+
+    expect(await screen.findByText(/^Saved the .* focus block/)).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  });
+
   it('offers only today and another date when the macrocycle starts today', async () => {
     const user = userEvent.setup();
     renderForm();

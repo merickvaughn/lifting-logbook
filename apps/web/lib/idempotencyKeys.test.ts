@@ -1,4 +1,10 @@
-import { KEY_TTL_MS, forgetIdempotencyKey, idempotencyKeyFor, sendWithIdempotencyKey } from './idempotencyKeys';
+import {
+  KEY_TTL_MS,
+  forgetIdempotencyKey,
+  forgetIdempotencyKeysOf,
+  idempotencyKeyFor,
+  sendWithIdempotencyKey,
+} from './idempotencyKeys';
 
 const ADD = ['5-3-1', 1, 2, 'mc-a', { action: 'add', lift: 'Dips' }];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -20,6 +26,27 @@ describe('idempotency keys (#1662)', () => {
     expect(later).not.toBe(key);
     forgetIdempotencyKey(ADD);
     expect(idempotencyKeyFor(ADD, KEY_TTL_MS)).not.toBe(later);
+  });
+
+  describe.each([
+    ['sessionStorage', () => undefined],
+    [
+      'memory, where sessionStorage is refused',
+      () => void jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('refused'); }),
+    ],
+  ])('forgetting every key of one kind, kept in %s', (_where, arrange) => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('drops those and keeps the others', () => {
+      arrange();
+      const blocks = ['POST /focus/blocks', { area: 'Calves' }];
+      const others = ['POST /focus/blocks', { area: 'Biceps' }];
+      const [first, second, add] = [idempotencyKeyFor(blocks), idempotencyKeyFor(others), idempotencyKeyFor(ADD)];
+      forgetIdempotencyKeysOf('POST /focus/blocks');
+      expect(idempotencyKeyFor(blocks)).not.toBe(first);
+      expect(idempotencyKeyFor(others)).not.toBe(second);
+      expect(idempotencyKeyFor(ADD)).toBe(add);
+    });
   });
 
   it('keeps the key in sessionStorage, so it outlives the component that made it', () => {

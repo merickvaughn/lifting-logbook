@@ -11,6 +11,8 @@ import type {
 import {
   DEFAULT_FOCUS_BUDGET,
   FOCUS_BLOCK_STALE_CODE,
+  IDEMPOTENCY_KEY_HEADER,
+  IDEMPOTENT_REPLAYED_HEADER,
   emptyFocusDayState,
 } from '@lifting-logbook/types/values';
 import { injectPage } from '../testing/macrocycle-id';
@@ -94,6 +96,39 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect(block).toMatchObject({ area, nextArea, pool });
       const stored = (await user.list()).find((candidate) => candidate.id === block.id);
       expect(stored).toMatchObject({ area, nextArea });
+    });
+  });
+
+  describe('creates with an Idempotency-Key (#2404)', () => {
+    const keyed = (user: string, key: string, body: unknown, today = TODAY) =>
+      injectPage(app, {
+        method: 'POST',
+        url: `/focus/blocks?today=${today}`,
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${user}`,
+          [IDEMPOTENCY_KEY_HEADER]: key,
+        },
+        payload: JSON.stringify(body),
+      });
+
+    it('stores one block for a create sent twice with one key, and answers both with it', async () => {
+      const user = 'focus-e2e-key-twice';
+      const first = await keyed(user, 'key-1', blockBody());
+      // The retry comes after midnight: the day isn't part of what the key stands for.
+      const second = await keyed(user, 'key-1', blockBody(), '2026-10-26');
+      expect([first.statusCode, second.statusCode]).toEqual([201, 201]);
+      expect(second.json()).toEqual(first.json());
+      expect(second.headers[IDEMPOTENT_REPLAYED_HEADER.toLowerCase()]).toBe('true');
+      expect((await as(user).list()).map((block) => block.id)).toEqual([(first.json() as FocusBlockResponse).id]);
+    });
+
+    it('stores two blocks for the same create sent with two keys', async () => {
+      const user = 'focus-e2e-key-two';
+      const first = (await keyed(user, 'key-1', blockBody())).json() as FocusBlockResponse;
+      const second = (await keyed(user, 'key-2', blockBody())).json() as FocusBlockResponse;
+      expect(second.id).not.toBe(first.id);
+      expect(await as(user).list()).toHaveLength(2);
     });
   });
 
