@@ -40,7 +40,7 @@ import {
   updateLiftRecord,
 } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
-import { liftListing, type CustomLiftName } from '@/lib/liftNames';
+import { isKnownLift, liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
@@ -121,8 +121,8 @@ export default function NonCycleWorkout({
   const [date, setDate] = useState(initial?.date ?? '');
   // The last set's lift, by name: import may have stored it under an id (#1737).
   const [lift, setLift] = useState(() => lastLiftName(initial, customLifts));
-  // The lift the reference line is for: set from a catalog name or when the field is left, so
-  // a partly typed name isn't looked up.
+  // The lift the reference line is for: set once the field names a known lift, or when the field
+  // is left, so a partly typed name isn't looked up.
   const [referenceLift, setReferenceLift] = useState(lift);
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
@@ -236,8 +236,8 @@ export default function NonCycleWorkout({
       setWeight('');
       setCarriedFrom(null);
     }
-    const match = catalog.find((name) => name.toLowerCase() === value.trim().toLowerCase());
-    if (match) setReferenceLift(value);
+    // By its id or an alias too, so its how-to link is there before Tab leaves the field (#2381).
+    if (isKnownLift(value, catalog)) setReferenceLift(value);
   }
 
   const records = workout?.records ?? NO_RECORDS;
