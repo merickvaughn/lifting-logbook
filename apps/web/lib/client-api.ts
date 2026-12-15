@@ -2,6 +2,8 @@
 // Auth token is provided by ClerkApiInitializer via setAuthTokenGetter.
 
 import { createApiClient } from '@lifting-logbook/api-client';
+import type { CreateFocusBlockRequest, FocusBlockResponse } from '@lifting-logbook/types';
+import { forgetIdempotencyKeysOf, sendWithIdempotencyKey } from './idempotencyKeys';
 import { INVALID_API_RESPONSE, logClientError } from './log-client-error';
 import { getClientPublicConfig } from './public-config';
 import { CLERK_TOKEN_TIMEOUT_MS, withTimeout } from './with-timeout';
@@ -66,6 +68,16 @@ async function getClientAuthHeaders(): Promise<Record<string, string>> {
   }
   return {};
 }
+
+const client = createApiClient({
+  baseUrl: getApiUrl,
+  getAuthHeaders: getClientAuthHeaders,
+  // A response that breaks its schema is reported here once, by route and field, whichever form
+  // made the call: logClientError skips the same error when a caller's catch passes it on
+  // (#1695). Never the response itself: it can carry the lifter's notes.
+  onInvalidResponse: (error) =>
+    logClientError(INVALID_API_RESPONSE, error, { route: error.route, field: error.field }),
+});
 
 // Endpoints are defined once in @lifting-logbook/api-client. This module is a thin
 // wrapper that binds them to the browser auth strategy above and re-exports the
@@ -204,9 +216,7 @@ export const {
   fetchFocusBlockSummary,
   fetchFocusSettings,
   fetchFocusPlan,
-  createFocusBlock,
   updateFocusBlock,
-  deleteFocusBlock,
   reorderFocusBlocks,
   updateFocusSettings,
   saveFocusDayState,
@@ -236,12 +246,26 @@ export const {
   upsertStrengthGoal,
   deleteStrengthGoal,
   fetchLatestBodyWeight,
-} = createApiClient({
-  baseUrl: getApiUrl,
-  getAuthHeaders: getClientAuthHeaders,
-  // A response that breaks its schema is reported here once, by route and field, whichever form
-  // made the call: logClientError skips the same error when a caller's catch passes it on
-  // (#1695). Never the response itself: it can carry the lifter's notes.
-  onInvalidResponse: (error) =>
-    logClientError(INVALID_API_RESPONSE, error, { route: error.route, field: error.field }),
-});
+} = client;
+
+const FOCUS_BLOCK_CREATE = 'POST /focus/blocks';
+
+/**
+ * Creates a focus block with one idempotency key per intended block (#2404), so a create that
+ * reaches the API twice stores one block. The browser can send it twice by itself, when a reused
+ * connection closes before any answer, and the lifter can by trying again after a failed save.
+ * The key is made here, not by each caller, because the focus page, the next-macrocycle form and
+ * the calendar all create blocks.
+ */
+export function createFocusBlock(body: CreateFocusBlockRequest, today: string): Promise<FocusBlockResponse> {
+  return sendWithIdempotencyKey([FOCUS_BLOCK_CREATE, body], (key) => client.createFocusBlock(body, today, key));
+}
+
+/**
+ * Deletes a focus block, and drops the keys of failed creates: one of them may have stored the
+ * block just deleted, and its key would answer a new create with that block instead of storing one.
+ */
+export async function deleteFocusBlock(id: string): Promise<void> {
+  await client.deleteFocusBlock(id);
+  forgetIdempotencyKeysOf(FOCUS_BLOCK_CREATE);
+}

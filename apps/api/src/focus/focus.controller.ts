@@ -14,6 +14,7 @@ import {
   Post,
   Put,
   Query,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   blockRange,
@@ -43,6 +44,7 @@ import {
 } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
+import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 import { FocusBlockNotFoundError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { FocusBlockPatch } from '../ports/IFocusRepository';
@@ -84,6 +86,9 @@ export class FocusController {
 
   @Post('blocks')
   @HttpCode(HttpStatus.CREATED)
+  // A create sent twice with one Idempotency-Key stores one block, and both get that block's answer
+  // (#2404, ADR-051 Amendment 3). `today` isn't in the fingerprint, so a retry after midnight matches.
+  @UseInterceptors(IdempotencyInterceptor)
   async create(
     @Body() dto: CreateFocusBlockDto,
     @Query('today') todayParam: string | undefined,

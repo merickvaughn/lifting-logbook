@@ -400,8 +400,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           setCreating((count) => count - 1);
         } catch (error) {
           outcome?.failed();
-          // Counted until the re-read shows whether it was stored all the same: the API stores a
-          // second block for a repeated create (#2385 review 40).
+          // Counted until the re-read shows whether it was stored all the same, so the lifter
+          // doesn't ask again for a block that is there (#2385 review 40). Asking again for the
+          // same block is safe either way: it carries the same key (#2404).
           void rereadDone().then(() => setCreating((count) => count - 1));
           throw error;
         }
@@ -420,8 +421,8 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   /**
    * Says it saved, and leaves the draft, only once the API has stored the block; a failed save
    * keeps the draft and its choices open with the error, so the lifter can try again. The error
-   * waits for the blocks to be re-read, since a lost answer can follow a stored block and a second
-   * Save would store it twice (#2385 review 38).
+   * waits for the blocks to be re-read, since a lost answer can follow a stored block (#2385
+   * review 38).
    */
   function saveDraft(area: FocusArea, start: string) {
     if (!today) return;

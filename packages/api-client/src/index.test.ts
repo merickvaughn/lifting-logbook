@@ -1574,6 +1574,16 @@ describe('createApiClient', () => {
       expect(headersOf()).not.toHaveProperty('Idempotency-Key');
     });
 
+    it('sends the idempotency key of a focus block create as a header, and none without one (#2404)', async () => {
+      ok();
+      const client = makeClient();
+      const body = { area: 'Calves' } as CreateFocusBlockRequest;
+      await client.createFocusBlock(body, '2026-10-25', 'key-1');
+      expect(headersOf()).toEqual(expect.objectContaining({ 'Content-Type': 'application/json', 'Idempotency-Key': 'key-1' }));
+      await client.createFocusBlock(body, '2026-10-25');
+      expect(headersOf()).not.toHaveProperty('Idempotency-Key');
+    });
+
     it('names the occurrence of a lift-override delete in the query, and none for the first (#1778)', async () => {
       ok();
       const client = makeClient();

@@ -22,6 +22,7 @@ import type {
 } from '@lifting-logbook/types';
 import {
   FOCUS_BLOCK_STALE_CODE,
+  IDEMPOTENCY_KEY_HEADER,
   emptyFocusDayState,
 } from '@lifting-logbook/types/values';
 import { PrismaLiftRecordRepository } from '../adapters/prisma/lift-record.repository';
@@ -38,7 +39,10 @@ const USER_SUCCESSOR = 'db-e2e-focus-successor';
 const USER_RACE = 'db-e2e-focus-race';
 // The successor date-edit tests' user (#1226).
 const USER_DATES = 'db-e2e-focus-dates';
-const USERS = [USER_OWNER, USER_OTHER, USER_SUCCESSOR, USER_RACE, USER_DATES];
+// The idempotency key tests' users (#2404).
+const USER_KEYS = 'db-e2e-focus-keys';
+const USER_KEYS_OTHER = 'db-e2e-focus-keys-other';
+const USERS = [USER_OWNER, USER_OTHER, USER_SUCCESSOR, USER_RACE, USER_DATES, USER_KEYS, USER_KEYS_OTHER];
 const PROGRAM = '5-3-1';
 const TODAY = '2026-10-25';
 
@@ -74,6 +78,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.focusDayState.deleteMany({ where: { userId: { in: USERS } } });
   await prisma.userSettings.deleteMany({ where: { userId: { in: USERS } } });
   await prisma.liftRecord.deleteMany({ where: { userId: { in: USERS } } });
+  await prisma.idempotencyKey.deleteMany({ where: { userId: { in: USERS } } });
 }
 
 describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
@@ -725,6 +730,49 @@ describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
       expect(day((await row(october.id))?.start)).toBe('2026-11-01');
       expect(await row(successor.id)).toMatchObject({ align: 'custom' });
       expect(day((await row(successor.id))?.start)).toBe('2026-12-01');
+    });
+  });
+
+  describe('creates with an Idempotency-Key, under the restricted role (#2404)', () => {
+    const keyed = (user: string, key: string) =>
+      app.getHttpAdapter().getInstance().inject({
+        method: 'POST',
+        url: `/focus/blocks?today=${TODAY}`,
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${user}`,
+          [IDEMPOTENCY_KEY_HEADER]: key,
+        },
+        payload: JSON.stringify(blockBody()),
+      });
+    const storedIds = async (userId: string) =>
+      (await prisma.focusBlock.findMany({ where: { userId }, select: { id: true } })).map((row) => row.id);
+
+    beforeEach(async () => {
+      const users = { userId: { in: [USER_KEYS, USER_KEYS_OTHER] } };
+      await prisma.focusBlock.deleteMany({ where: users });
+      await prisma.idempotencyKey.deleteMany({ where: users });
+    });
+
+    it('stores one block for two sends of one create at the same moment, as a browser resend makes', async () => {
+      const [first, second] = await Promise.all([keyed(USER_KEYS, 'key-1'), keyed(USER_KEYS, 'key-1')]);
+      expect([first.statusCode, second.statusCode]).toEqual([201, 201]);
+      expect(second.json()).toEqual(first.json());
+      expect(await storedIds(USER_KEYS)).toEqual([(first.json() as FocusBlockResponse).id]);
+    });
+
+    it('stores two blocks for the same create with two keys', async () => {
+      expect((await keyed(USER_KEYS, 'key-1')).statusCode).toBe(201);
+      expect((await keyed(USER_KEYS, 'key-2')).statusCode).toBe(201);
+      expect(await storedIds(USER_KEYS)).toHaveLength(2);
+    });
+
+    it("stores a block of its own for another user's create with the same key", async () => {
+      const mine = (await keyed(USER_KEYS, 'key-1')).json() as FocusBlockResponse;
+      const theirs = (await keyed(USER_KEYS_OTHER, 'key-1')).json() as FocusBlockResponse;
+      expect(theirs.id).not.toBe(mine.id);
+      expect(await storedIds(USER_KEYS)).toEqual([mine.id]);
+      expect(await storedIds(USER_KEYS_OTHER)).toEqual([theirs.id]);
     });
   });
 });
