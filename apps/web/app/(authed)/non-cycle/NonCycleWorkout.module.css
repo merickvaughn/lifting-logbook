@@ -335,3 +335,8 @@
 .set > .editForm {
   flex: 1;
 }
+
+/* A long set's text wraps; its Edit button keeps its width, so the label isn't split (#2395). */
+.set > .secondary {
+  flex-shrink: 0;
+}

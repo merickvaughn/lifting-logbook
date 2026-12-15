@@ -389,6 +389,22 @@ describe('NonCycleWorkout (#1184)', () => {
     ).toHaveAttribute('href', liftDemoLink('Zercher squat').href);
   });
 
+  it('links the how-to video for a lift’s alias or id while it is typed, not for part of a name (#2381)', async () => {
+    const user = userEvent.setup();
+    renderWorkout(null);
+    const lift = screen.getByLabelText('Lift');
+
+    await user.type(lift, 'Bench');
+    expect(screen.queryByRole('link', { name: /^How to/ })).not.toBeInTheDocument();
+
+    for (const spelling of ['RDL', 'bench-press']) {
+      await user.clear(lift);
+      await user.type(lift, spelling);
+      expect(lift).toHaveFocus();
+      expect(screen.getByRole('link', { name: liftDemoLink(spelling).accessibleName })).toBeInTheDocument();
+    }
+  });
+
   it('offers the catalog’s lifts as listbox options a screen reader can find (#1945)', async () => {
     const user = userEvent.setup();
     renderWorkout(null);
