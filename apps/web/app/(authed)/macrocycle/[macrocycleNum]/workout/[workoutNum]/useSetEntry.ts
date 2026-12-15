@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { initialSetEntry, type LoggedSet, type WorkingSetData } from '@lifting-logbook/view-models';
-import { buildDraftKey, clearDraft, readDraft, writeDraft } from './workoutDraftStorage';
+import { initialSetEntry, type LoggedSet, type StageEntries, type WorkingSetData } from '@lifting-logbook/view-models';
+import { buildDraftKey, clearDraft, readDraft, readStagesDraft, writeDraft, writeStagesDraft } from './workoutDraftStorage';
 
 /** Where a set's draft is kept: the set's place in the workout. */
 interface SetDraftPlace {
@@ -86,6 +86,11 @@ export function useSetEntry({
     changeNotes(value: string) {
       setNotes(value);
       if (shouldDraft) writeDraft(draftKey, { weight, reps, notes: value, weightTyped, repsTyped });
+    },
+    /** The stages typed before the page was left (#2293), or null. */
+    savedStages: () => (shouldDraft ? readStagesDraft(draftKey) : null),
+    saveStages(stages: StageEntries) {
+      if (shouldDraft) writeStagesDraft(draftKey, stages);
     },
     /** Drops the set's draft once it's logged. */
     clearDraft() {

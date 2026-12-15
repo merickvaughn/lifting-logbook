@@ -1217,6 +1217,28 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
       expect(await screen.findByText('225 lbs × 5 · Vest 25 lb')).toBeInTheDocument();
     });
 
+    it('keeps an amount typed before the page was left, until a set logs it (#2293)', async () => {
+      const user = userEvent.setup();
+      mockFetchLiftModifications.mockResolvedValue([VEST]);
+      const first = render(<WorkoutLogger {...makeProps({ lifts: [twoSets()] })} />);
+      await user.click(await screen.findByRole('button', { name: 'Vest', pressed: false }));
+      await user.clear(screen.getByLabelText('Vest amount (lb)'));
+      await user.type(screen.getByLabelText('Vest amount (lb)'), '25');
+      first.unmount();
+
+      const second = render(<WorkoutLogger {...makeProps({ lifts: [twoSets()] })} />);
+      expect(await screen.findByLabelText('Vest amount (lb)')).toHaveValue(25);
+      mockCreateLiftRecord.mockResolvedValue({ ...LOGGED, modifications: VEST_REF });
+      const [logSet1] = screen.getAllByRole('button', { name: 'Log' });
+      if (!logSet1) throw new Error('expected a Log button for set 1');
+      await user.click(logSet1);
+      expect(await screen.findByText('225 lbs × 5 · Vest 30 lb')).toBeInTheDocument();
+      second.unmount();
+
+      render(<WorkoutLogger {...makeProps({ lifts: [twoSets({ ...LOGGED, modifications: VEST_REF })] })} />);
+      expect(await screen.findByLabelText('Vest amount (lb)')).toHaveValue(30);
+    });
+
     it("starts from the last logged set's amount, ahead of the default", async () => {
       mockFetchLiftModifications.mockResolvedValue([VEST]);
       render(<WorkoutLogger {...makeProps({ lifts: [twoSets({ ...LOGGED, modifications: VEST_REF })] })} />);

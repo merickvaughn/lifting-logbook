@@ -85,10 +85,14 @@ function allSetsLogged(lifts: readonly LiftData[]): boolean {
 
 export default async function WorkoutLoggingPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ macrocycleNum: string; workoutNum: string }>;
+  searchParams?: Promise<{ lift?: string | string[] }>;
 }) {
   const { macrocycleNum: macrocycleNumParam, workoutNum: workoutNumParam } = await params;
+  // The lift to open on, coming back from its settings (#2293); one the workout lacks is ignored.
+  const openLift = (await searchParams)?.lift;
   const macrocycleNum = Number(macrocycleNumParam);
   const workoutNum = Number(workoutNumParam);
 
@@ -395,6 +399,7 @@ export default async function WorkoutLoggingPage({
     unit,
     ownMaxes,
     ...(complexes.length > 0 && { complexes }),
+    ...(typeof openLift === 'string' && { openLift }),
   };
 
   return <WorkoutLogger {...props} />;

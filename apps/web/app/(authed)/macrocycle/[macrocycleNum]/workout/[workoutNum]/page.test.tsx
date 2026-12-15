@@ -58,7 +58,9 @@ jest.mock('./WorkoutLogger', () => ({
     offset,
     dayNumber,
     timerAvailable,
+    openLift,
   }: {
+    openLift?: string;
     lifts: LiftData[];
     isReadOnly: boolean;
     timerAvailable?: boolean;
@@ -71,6 +73,7 @@ jest.mock('./WorkoutLogger', () => ({
     dayNumber?: number;
   }) => (
     <div
+      data-open-lift={JSON.stringify(openLift ?? null)}
       data-day={JSON.stringify({ offset: offset ?? null, dayNumber: dayNumber ?? null })}
       data-custom-lifts={JSON.stringify(customLifts ?? [])}
       data-initial-body-weight={JSON.stringify(initialBodyWeight)}
@@ -1425,5 +1428,20 @@ describe('WorkoutLoggingPage — the lifter’s own how-to video links (#2293)',
       expect.any(Error),
     );
     errSpy.mockRestore();
+  });
+});
+
+describe('WorkoutLoggingPage — coming back from a lift’s settings (#2293)', () => {
+  it.each([
+    { query: { lift: 'Front Squat' }, opens: 'Front Squat' },
+    { query: { lift: ['Front Squat', 'Squat'] }, opens: null },
+    { query: {}, opens: null },
+  ])('opens on $opens for $query', async ({ query, opens }) => {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+      searchParams: Promise.resolve(query),
+    })) as ReactElement;
+    expect(attrOf(renderToStaticMarkup(element), 'data-open-lift')).toBe(opens);
   });
 });

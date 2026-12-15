@@ -209,3 +209,56 @@ describe('WorkoutLogger — the lifter’s own how-to video link (#2293)', () =>
     expect(link).toHaveAccessibleName(liftDemoLink('Back Squat', OWN).accessibleName);
   });
 });
+
+describe('WorkoutLogger — Change, beside the how-to link (#2293)', () => {
+  const change = () => screen.getByRole('link', { name: /^Change the how-to link/ });
+  const EDIT = '/macrocycle/1/workout/1/detail/manage-lifts/edit';
+
+  it.each([
+    { stored: CUSTOM_ID, name: 'Landmine Press', path: CUSTOM_ID, kind: 'a custom lift' },
+    { stored: 'Back Squat', name: 'Back Squat', path: 'Back%20Squat', kind: 'a name of several words' },
+  ])('names $kind and opens its settings by the stored lift', ({ stored, name, path }) => {
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(stored)] })} customLifts={CUSTOM_LIFTS} />);
+
+    expect(change()).toHaveAccessibleName(`Change the how-to link for ${name}`);
+    expect(change()).toHaveTextContent(/^Change$/);
+    expect(change()).toHaveAttribute('href', `${EDIT}/${path}?from=workout`);
+    // Next to the pill, after it.
+    expect(screen.getByRole('link', { name: /^How to/ }).nextElementSibling).toBe(change());
+  });
+
+  it('names the lift swapped in, not the one it replaced', () => {
+    render(<WorkoutLogger {...makeProps({ lifts: [{ ...makeLift('Front Squat'), replaces: 'Back Squat' }] })} />);
+    expect(change()).toHaveAttribute('href', `${EDIT}/Front%20Squat?from=workout`);
+  });
+
+  // The lift's settings page answers 404 for a lift the workout doesn't plan.
+  it('is not shown on focus work, whose How to link stays', () => {
+    const lift = { ...makeLift('Lateral Raise'), focus: { area: 'Shoulders' as const, summary: '3 sets' } };
+    render(<WorkoutLogger {...makeProps({ lifts: [lift] })} />);
+
+    expect(screen.getByRole('link', { name: /^How to/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Change the how-to link/ })).not.toBeInTheDocument();
+  });
+
+  it('is on each lift of a superset', () => {
+    const group = 'A';
+    const lifts = ['Bench Press', 'Barbell Row'].map((lift) => ({ ...makeLift(lift), group }));
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+
+    expect(screen.getAllByRole('link', { name: /^Change the how-to link/ }).map((a) => a.getAttribute('href'))).toEqual([
+      `${EDIT}/Bench%20Press?from=workout`,
+      `${EDIT}/Barbell%20Row?from=workout`,
+    ]);
+  });
+
+  it('opens on the lift whose link was changed, and on the first for one the workout lacks', () => {
+    const lifts = [makeLift('Back Squat'), makeLift('Deadlift')];
+    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Deadlift' })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Deadlift' })).toBeInTheDocument();
+    unmount();
+
+    render(<WorkoutLogger {...makeProps({ lifts, openLift: 'Zercher Carry' })} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Back Squat' })).toBeInTheDocument();
+  });
+});

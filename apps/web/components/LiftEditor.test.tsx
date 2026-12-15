@@ -346,3 +346,38 @@ describe("LiftEditor — the lifter's how-to video link (#2293)", () => {
     expect(input()).toHaveValue('');
   });
 });
+
+describe('LiftEditor — opened by the workout’s Change link (#2293)', () => {
+  const HREF = '/macrocycle/1/workout/2?lift=Cable%20Curl';
+  const input = () => screen.getByLabelText('Your how-to video link (optional)');
+  const save = async () => {
+    mockPatch.mockResolvedValue(metadata());
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+  };
+  beforeEach(() => push.mockClear());
+
+  it('starts in the video field and saves back to the workout', async () => {
+    render(
+      <LiftEditor
+        program="5-3-1"
+        macrocycleNum={1}
+        workoutNum={2}
+        initialMetadata={metadata()}
+        muscles={NONE}
+        defaultMuscles={null}
+        workoutHref={HREF}
+      />,
+    );
+    expect(input()).toHaveFocus();
+    await save();
+    expect(push).toHaveBeenCalledWith(HREF);
+  });
+
+  it('from Manage Lifts, leaves the focus alone and saves back there', async () => {
+    renderEditor();
+    expect(document.body).toHaveFocus();
+    await save();
+    expect(push).toHaveBeenCalledWith('/macrocycle/1/workout/2/detail/manage-lifts');
+  });
+});

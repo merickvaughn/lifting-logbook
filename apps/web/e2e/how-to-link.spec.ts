@@ -134,3 +134,58 @@ test('a link set in Manage Lifts shows in the logger, on the lift’s page and i
     page.getByRole('link', { name: 'How to (instagram.com): Bench Press, your video link, opens in a new tab' }),
   ).toHaveAttribute('href', BENCH_LINK);
 });
+
+// #2293: the whole trip from a lift in the logger to its video link and back. Deadlift is the
+// workout's second lift, so landing back on it isn't only the logger opening on its first.
+test('Change sets and clears a lift’s link from the workout, and keeps the sets typed', async ({ page }) => {
+  const LINK = 'https://www.instagram.com/p/deadlift-form/';
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Go to Deadlift' }).click();
+  const weight = page.getByRole('region', { name: 'Working sets' }).getByLabel('Weight in lbs').first();
+  await weight.fill('275');
+
+  const heading = page.getByRole('heading', { level: 2, name: 'Deadlift' });
+  const change = page.getByRole('link', { name: 'Change the how-to link for Deadlift' });
+  const input = page.getByLabel('Your how-to video link (optional)');
+  const save = page.getByRole('button', { name: 'Save Changes' });
+
+  // At least 24 by 24 CSS px (WCAG 2.2 SC 2.5.8).
+  const box = await change.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(24);
+  expect(box?.height).toBeGreaterThanOrEqual(24);
+
+  await change.click();
+  await expect(page).toHaveURL(/\/detail\/manage-lifts\/edit\/deadlift\?from=workout$/);
+  await expect(input).toBeFocused();
+  await expect(input).toBeInViewport({ ratio: 1 });
+  // Nothing, the sticky header included, is over the field.
+  const uncovered = await input.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [r.top + 1, r.bottom - 1].every((y) => document.elementFromPoint(r.left + r.width / 2, y) === el);
+  });
+  expect(uncovered).toBe(true);
+  await page.keyboard.type(LINK);
+  await save.click();
+
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\?lift=deadlift$/);
+  await expect(heading).toBeVisible();
+  const own = page.getByRole('link', { name: /^How to \(instagram\.com\): Deadlift, your video link/ });
+  await expect(own).toHaveAttribute('href', LINK);
+  await expect(weight).toHaveValue('275');
+
+  await change.click();
+  await expect(input).toHaveValue(LINK);
+  await input.fill('');
+  await save.click();
+
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\?lift=deadlift$/);
+  await expect(page.getByRole('link', { name: /^How to: Deadlift, / })).toBeVisible();
+  await expect(own).toHaveCount(0);
+  await expect(weight).toHaveValue('275');
+
+  // Leaving without saving goes back to the same lift too.
+  await change.click();
+  await page.getByRole('link', { name: '← Back to workout' }).click();
+  await expect(heading).toBeVisible();
+  await expect(weight).toHaveValue('275');
+});

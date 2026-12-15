@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { LiftingProgramSpecResponse, LiftRecordResponse } from '@lifting-logbook/types';
 import WorkoutLogger from './WorkoutLogger';
 import type { LiftData, WorkingSetData, WorkoutLoggerProps } from './types';
+import { buildDraftKey } from './workoutDraftStorage';
 import {
   createLiftRecord,
   fetchLiftModificationsByLift,
@@ -576,5 +577,38 @@ describe('WorkoutLogger — stage button names (#1741)', () => {
       'Drop set 1',
       'Drop set 2',
     ]);
+  });
+});
+
+describe('WorkoutLogger — stages typed, then the page left (#2293)', () => {
+  it('shows them again on return, and not once the set is logged', async () => {
+    const user = userEvent.setup();
+    const first = render(<WorkoutLogger {...makeProps()} />);
+    await user.click(stagesOf(1).getByRole('button', { name: 'Add a drop' }));
+    await user.type(stagesOf(1).getByLabelText('Stage 2 reps'), '6');
+    first.unmount();
+
+    const second = render(<WorkoutLogger {...makeProps()} />);
+    expect(stagesOf(1).getByLabelText('Stage 2 weight in lbs')).toHaveValue(190);
+    expect(stagesOf(1).getByLabelText('Stage 2 reps')).toHaveValue(6);
+    expect(stagesOf(2).queryByLabelText('Stage 2 reps')).not.toBeInTheDocument();
+
+    const saved = record(1, { setStyle: 'drop', stages: [{ weight: 190, reps: 6 }] });
+    mockCreateLiftRecord.mockResolvedValueOnce(saved);
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Log' }));
+    expect(await within(setRow(1)).findByText(/then 190 lbs × 6/)).toBeInTheDocument();
+    second.unmount();
+
+    render(<WorkoutLogger {...makeProps()} />);
+    expect(stagesOf(1).queryByLabelText('Stage 2 reps')).not.toBeInTheDocument();
+  });
+
+  it('opens with the plan when what is saved is not stages', () => {
+    const first = render(<WorkoutLogger {...makeProps()} />);
+    first.unmount();
+    window.localStorage.setItem(`${buildDraftKey('5-3-1', 1, 1, 'Back Squat', 1)}:stages`, '{"setStyle":"drop","stages":[{"reps":6}]}');
+
+    render(<WorkoutLogger {...makeProps()} />);
+    expect(stagesOf(1).queryByLabelText('Stage 2 reps')).not.toBeInTheDocument();
   });
 });

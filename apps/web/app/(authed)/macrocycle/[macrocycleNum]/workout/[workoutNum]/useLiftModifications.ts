@@ -21,9 +21,12 @@ import {
 import { fetchLiftModifications, fetchLiftModificationsByLift } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import {
+  clearAmountsDraft,
   clearDraft,
   liftModificationsDraftKey,
+  readAmountsDraft,
   readModificationsDraft,
+  writeAmountsDraft,
   writeModificationsDraft,
   type DraftWorkout,
 } from './workoutDraftStorage';
@@ -59,7 +62,8 @@ export function useLiftModifications({
   // on this device since the occurrence's last log, then its last logged set, then off (`chosen`).
   const [toggled, setToggled] = useState<ReadonlyMap<string, string[]>>(new Map());
   // The amounts the lifter typed, by lift occurrence then modification id. One not typed starts
-  // from the occurrence's last logged amount, then the modification's default (#2157).
+  // from an amount saved on this device since the occurrence's last log (#2293), then its last
+  // logged amount, then the modification's default (#2157).
   const [typedAmounts, setTypedAmounts] = useState<ReadonlyMap<string, Readonly<Record<string, string>>>>(new Map());
   // False for the server render and the first client one, which must match it (`ownMaxFor`).
   const [mounted, setMounted] = useState(false);
@@ -94,7 +98,7 @@ export function useLiftModifications({
     activeModifications(modificationsByLift.get(lift.lift), toggled.get(occurrenceKey(lift)) ?? starting(lift));
   // The amount field's text for each amount-taking modification in the lift's list.
   const amounts = (lift: LiftData): Record<string, string> => {
-    const typed = typedAmounts.get(occurrenceKey(lift)) ?? {};
+    const typed = typedAmounts.get(occurrenceKey(lift)) ?? readAmountsDraft(draftKey(lift)) ?? {};
     const shown: Record<string, string> = {};
     for (const m of modificationsByLift.get(lift.lift) ?? []) {
       if (m.takesAmount) shown[m.id] = typed[m.id] ?? startingAmount(lift, m, loggedSets);
@@ -116,7 +120,9 @@ export function useLiftModifications({
       amountsToSend(modificationsByLift.get(lift.lift), active(lift), amounts(lift)),
     setAmount(lift: LiftData, id: string, value: string) {
       const key = occurrenceKey(lift);
-      setTypedAmounts((prev) => new Map(prev).set(key, { ...(prev.get(key) ?? {}), [id]: value }));
+      const typed = { ...(typedAmounts.get(key) ?? readAmountsDraft(draftKey(lift)) ?? {}), [id]: value };
+      setTypedAmounts((prev) => new Map(prev).set(key, typed));
+      writeAmountsDraft(draftKey(lift), typed);
     },
     /** Says which max the lift, shown as `name`, planned from while an `own` toggle is on. */
     ownMaxNote: (lift: LiftData, name: string) => ownMaxNote(lift, own(lift), ownMaxes, name),
@@ -168,6 +174,7 @@ export function useLiftModifications({
      * toggle changed while the log was in flight differs from the set, and stays saved.
      */
     logged(lift: LiftData, record: LoggedSet) {
+      clearAmountsDraft(draftKey(lift));
       const saved = readModificationsDraft(draftKey(lift));
       if (saved && sameIds(saved, modificationIds(record))) clearDraft(draftKey(lift));
     },

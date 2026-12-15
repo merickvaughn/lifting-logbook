@@ -18,7 +18,7 @@
 // for a benign, expected browser condition rather than a production incident.
 
 import { liftRecordSetSegment, withOccurrence } from '@lifting-logbook/core';
-import type { LiftData, SetEntryDraft } from '@lifting-logbook/view-models';
+import { savedStageEntries, type LiftData, type SetEntryDraft, type StageEntries } from '@lifting-logbook/view-models';
 
 /** A set form's draft, the shape `initialSetEntry` reads (#1666). */
 export type WorkoutSetDraft = SetEntryDraft;
@@ -102,6 +102,31 @@ export function writeDraft(key: string, draft: WorkoutSetDraft): void {
 }
 
 /**
+ * Where a set's typed drop or rest-pause stages are kept, beside its draft at `key` (#2293): apart
+ * from it, so a stage typed alone doesn't freeze the set's planned weight.
+ */
+const stagesKey = (key: string) => `${key}:stages`;
+
+export function readStagesDraft(key: string): StageEntries | null {
+  if (!isBrowser()) return null;
+  try {
+    const raw = window.localStorage.getItem(stagesKey(key));
+    return raw === null ? null : savedStageEntries(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+export function writeStagesDraft(key: string, stages: StageEntries): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(stagesKey(key), JSON.stringify(stages));
+  } catch {
+    // Same rationale as writeDraft.
+  }
+}
+
+/**
  * The key of a lift occurrence's toggled modifications, kept beside its set drafts so a toggle
  * changed before a set is logged survives a reload (#1152).
  */
@@ -138,12 +163,48 @@ export function writeModificationsDraft(key: string, ids: readonly string[]): vo
   }
 }
 
+/** Where the amounts typed for an occurrence's modifications are kept, beside its toggles at `key` (#2293). */
+const amountsKey = (key: string) => `${key}:amounts`;
+
+/** The typed amounts by modification id, or `null` when there are none or they can't be read. */
+export function readAmountsDraft(key: string): Record<string, string> | null {
+  if (!isBrowser()) return null;
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(amountsKey(key)) ?? 'null');
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const typed = Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === 'string');
+    return Object.fromEntries(typed);
+  } catch {
+    return null;
+  }
+}
+
+export function writeAmountsDraft(key: string, amounts: Readonly<Record<string, string>>): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(amountsKey(key), JSON.stringify(amounts));
+  } catch {
+    // Same rationale as writeDraft.
+  }
+}
+
+export function clearAmountsDraft(key: string): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.removeItem(amountsKey(key));
+  } catch {
+    // Same rationale as writeDraft.
+  }
+}
+
 // The day's edits to a workout's set list are kept by `@/lib/workoutDayEdits` (#1744).
 
 export function clearDraft(key: string): void {
   if (!isBrowser()) return;
   try {
     window.localStorage.removeItem(key);
+    window.localStorage.removeItem(stagesKey(key));
+    window.localStorage.removeItem(amountsKey(key));
   } catch {
     // Same rationale as writeDraft.
   }

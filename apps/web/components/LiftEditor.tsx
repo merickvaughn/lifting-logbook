@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { patchLiftMetadata } from '@/lib/client-api';
@@ -25,6 +25,11 @@ interface Props {
   muscles: ResolvedMuscleTargets;
   /** The built-in defaults for the lift's name, or null when it has none. */
   defaultMuscles: MuscleTargets | null;
+  /**
+   * The workout, when the lifter came from its Change link (#2293): the cursor starts in the video
+   * field, and Save goes back there rather than to Manage Lifts.
+   */
+  workoutHref?: string;
 }
 
 const NO_MUSCLES: MuscleTargets = { primary: [], secondary: [] };
@@ -43,6 +48,7 @@ export default function LiftEditor({
   initialMetadata,
   muscles,
   defaultMuscles,
+  workoutHref,
 }: Props) {
   const router = useRouter();
   const defaults = defaultMuscles ?? NO_MUSCLES;
@@ -60,6 +66,14 @@ export default function LiftEditor({
   );
   // The lifter's own how-to video link (#2293); blank saves as none.
   const [demoUrl, setDemoUrl] = useState(initialMetadata.demoUrl ?? '');
+  const demoUrlInput = useRef<HTMLInputElement>(null);
+  const toVideoLink = workoutHref !== undefined;
+  useEffect(() => {
+    if (!toVideoLink) return;
+    demoUrlInput.current?.focus({ preventScroll: true });
+    // Centered, so the sticky header doesn't cover the field and its hint shows.
+    demoUrlInput.current?.scrollIntoView?.({ block: 'center' });
+  }, [toVideoLink]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,7 +112,7 @@ export default function LiftEditor({
       });
       router.refresh();
       router.push(
-        `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`,
+        workoutHref ?? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`,
       );
     } catch (err) {
       logClientError('patchLiftMetadata', err, { lift: initialMetadata.lift });
@@ -204,6 +218,7 @@ export default function LiftEditor({
           Your how-to video link (optional)
         </label>
         <input
+          ref={demoUrlInput}
           id="demoUrl"
           className={styles.input}
           type="url"

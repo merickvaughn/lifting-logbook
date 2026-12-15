@@ -6,13 +6,16 @@ import { fetchAllLiftMetadata, fetchWorkout } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import LiftEditor from '@/components/LiftEditor';
 import { plannedLiftName } from '@/lib/liftNames';
+import { FROM_WORKOUT, liftVideoLinkPath, workoutAtLiftPath } from '@/lib/liftVideoLink';
 import { loadCustomLiftNames } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 
 export default async function EditLiftPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ macrocycleNum: string; workoutNum: string; lift: string }>;
+  searchParams: Promise<{ from?: string | string[] }>;
 }) {
   const { macrocycleNum: macrocycleNumParam, workoutNum: workoutNumParam, lift: liftParam } = await params;
   const macrocycleNum = Number(macrocycleNumParam);
@@ -23,6 +26,8 @@ export default async function EditLiftPage({
   }
 
   const lift = decodeURIComponent(liftParam);
+  // Opened by the workout's Change link (#2293), which it goes back to; otherwise from Manage Lifts.
+  const fromWorkout = (await searchParams).from === FROM_WORKOUT;
 
   // The metadata API answers for any lift name, so it can't say a lift is unknown (#1190).
   // A lift is editable here when this workout plans it, which is where Manage Lifts links
@@ -40,7 +45,9 @@ export default async function EditLiftPage({
     notFound();
   }
   const moved = movedWorkoutPath(
-    `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts/edit/${liftParam}`,
+    fromWorkout
+      ? liftVideoLinkPath(macrocycleNum, workoutNum, lift)
+      : `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts/edit/${liftParam}`,
     macrocycleNum,
     workout.macrocycleNum,
   );
@@ -67,13 +74,15 @@ export default async function EditLiftPage({
   const muscles = buildMuscleTargetResolver(row ? [metadata] : [])(lift);
   const defaultMuscles = defaultMuscleTargetsFor(lift) ?? null;
 
+  const workoutHref = fromWorkout ? workoutAtLiftPath(macrocycleNum, workoutNum, lift) : undefined;
+
   return (
     <div style={{ maxWidth: '600px', margin: '0 auto', padding: '1.5rem 1rem' }}>
       <Link
-        href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`}
+        href={workoutHref ?? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`}
         style={{ fontSize: '0.875rem', color: 'var(--color-accent-text)', textDecoration: 'none' }}
       >
-        ← Back to Manage Lifts
+        {workoutHref ? '← Back to workout' : '← Back to Manage Lifts'}
       </Link>
 
       <h1 style={{ marginTop: '1rem', marginBottom: '1.5rem', fontSize: '1.25rem', fontWeight: 600 }}>
@@ -87,6 +96,7 @@ export default async function EditLiftPage({
         initialMetadata={metadata}
         muscles={muscles}
         defaultMuscles={defaultMuscles}
+        {...(workoutHref !== undefined && { workoutHref })}
       />
     </div>
   );
