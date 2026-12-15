@@ -14,12 +14,14 @@ export function lifterDemoUrlFor(
   links: readonly LifterDemoLink[],
   customLifts: readonly CustomLiftName[],
 ): (lift: string) => string | undefined {
-  const exact = new Map(links.map((link) => [link.lift, link]));
-  const bySpelling = lookupByLift(links.map((link) => [link.lift, link] as const));
+  // Only rows with a link, so a row stored without one (a progression set at import, say) doesn't
+  // hide a link under the lift's other spelling.
+  const entries = links.flatMap(({ lift, demoUrl }) => (demoUrl ? [[lift, demoUrl] as const] : []));
+  const exact = new Map(entries);
+  const bySpelling = lookupByLift(entries);
   return (lift) => {
     // A custom lift named like a catalog one is the lifter's own lift, not the catalog's.
     const { custom } = lookupLift(lift, customLifts);
-    const link = custom ? (exact.get(lift) ?? exact.get(custom.id) ?? exact.get(custom.name)) : bySpelling(lift);
-    return link?.demoUrl ?? undefined;
+    return custom ? (exact.get(lift) ?? exact.get(custom.id) ?? exact.get(custom.name)) : bySpelling(lift);
   };
 }

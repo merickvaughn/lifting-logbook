@@ -30,6 +30,16 @@ describe('lifterDemoUrlFor (#2293)', () => {
     expect(urlFor(CUSTOM.name)).toBe(LINK);
   });
 
+  it('finds a link past a row with none stored under another spelling of the lift', () => {
+    const urlFor = lifterDemoUrlFor([{ lift: 'Bench Press', demoUrl: null }, { lift: 'bench-press', demoUrl: LINK }], []);
+    expect([urlFor('Bench Press'), urlFor('Barbell Bench Press')]).toEqual([LINK, LINK]);
+  });
+
+  it('finds a custom lift’s link under its id past a row with none under its name', () => {
+    const urlFor = lifterDemoUrlFor([{ lift: CUSTOM.name, demoUrl: null }, { lift: CUSTOM.id, demoUrl: LINK }], [CUSTOM]);
+    expect([urlFor(CUSTOM.name), urlFor(CUSTOM.id)]).toEqual([LINK, LINK]);
+  });
+
   it('keeps a custom lift named like a catalog lift apart from the catalog’s', () => {
     const custom = { id: 'custom-8', name: 'Face Pull' };
     const urlFor = lifterDemoUrlFor([{ lift: 'face-pull', demoUrl: LINK }], [custom]);
