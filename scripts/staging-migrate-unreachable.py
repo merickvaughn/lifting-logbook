@@ -18,7 +18,8 @@ Two things make (4) more than a search for "P1001":
 - The shared job's first step is a Node script, and Prisma Client prints P1001's message without
   its code. So the message is what's matched.
 - The PR job carries on when its first step (ending other sessions) fails. A P1001 there can come
-  before a real migration failure, so everything up to that step's own warning is ignored.
+  before a real migration failure, so everything up to that step's own warning is ignored. If the
+  warning hasn't arrived, that step's wording gives it away: the code alone on its line.
 
 Usage:
   python3 scripts/staging-migrate-unreachable.py --job <job> --region <region> --project <project>
@@ -38,7 +39,7 @@ TOLERATED = "[staging-migrate] Could not end other sessions on"
 EXITED = "Container called exit("
 LOG_LIMIT = 1000
 # 90s of waits covers Cloud Logging's usual delay. With every call timing out, each of the two polls
-# below gives up after about 5 minutes, which still fits the job's 30.
+# below gives up after about 5 minutes, and the step then fails.
 TRIES = 7
 POLL_SEC = 15
 CALL_TIMEOUT_SEC = 30
@@ -62,6 +63,8 @@ def only_unreachable(lines):
         if TOLERATED in lines[i]:
             lines = lines[i + 1 :]
             break
+    if any(line.strip() == "Error: P1001" for line in lines):
+        return False, "its log shows P1001 only in a step the job carries on past"
     for line in lines:
         other_code = set(re.findall(r"\bP\d{4}\b", line)) - {"P1001"}
         other_error = re.match(r"\s*(Error|ERROR)\b", line) and not ("P1001" in line or UNREACHABLE in line)

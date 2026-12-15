@@ -101,6 +101,10 @@ class Decision(unittest.TestCase):
         # Nothing recognizable after it, so the P1001 that was carried past must not count.
         self.assertFalse(decide([*TOLERATED_P1001, *PRISMA_START, "Killed", EXIT]))
 
+    def test_tolerated_p1001_whose_warning_is_late_is_not_retried(self):
+        self.assertFalse(decide([*TOLERATED_P1001[:-1], EXIT]))
+        self.assertFalse(decide([*TOLERATED_P1001[:-1], *PRISMA_START, EXIT]))
+
     def test_p1001_beside_another_error_is_not_retried(self):
         self.assertFalse(decide([*P1001, *P3018, EXIT]))
         self.assertFalse(decide([*P1001, "Error: spawn ENOMEM", EXIT]))
@@ -225,15 +229,18 @@ def step_script():
     return re.sub(r"\$\{\{.*?\}\}", "x", script)
 
 
-def run_step(logs):
-    """(exit code, output, executions started) of the migrate step when execution i+1 logs logs[i]."""
+def run_step(logs, seconds=0):
+    """(exit code, output, executions started) of the migrate step when execution i+1 logs logs[i].
+
+    `seconds` is how long the step has already run when it starts.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         state = os.path.join(tmp, "state.json")
         with open(state, "w", encoding="utf-8") as f:
             json.dump({"logs": logs, "started": 0}, f)
         script = os.path.join(tmp, "step.sh")
         with open(script, "w", encoding="utf-8", newline="\n") as f:
-            f.write(PRELUDE + step_script())
+            f.write(f"SECONDS={seconds}\n" + PRELUDE + step_script())
         env = {**os.environ, "STATE": state, "PY": sys.executable.replace("\\", "/"),
                "TEST_FILE": os.path.abspath(__file__).replace("\\", "/"), "STAGING_MIGRATE_JOB": JOB}
         # GitHub runs a step with no `shell:` as `bash -e`.
@@ -260,6 +267,11 @@ class StagingStep(unittest.TestCase):
         code, out, started = run_step([PR_UNREACHABLE] * 4)
         self.assertEqual((code, started), (1, 3), out)
         self.assertEqual(out.count("::warning title=Retrying"), 2)
+        self.assertIn("::error title=Staging database unreachable::", out)
+
+    def test_no_retry_once_the_step_has_run_15_minutes(self):
+        code, out, started = run_step([PR_UNREACHABLE, None], seconds=901)
+        self.assertEqual((code, started), (1, 1), out)
         self.assertIn("::error title=Staging database unreachable::", out)
 
     def test_migration_failure_fails_at_once(self):

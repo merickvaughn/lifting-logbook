@@ -95,7 +95,8 @@ The pipeline now self-heals the transient classes; manual action is the exceptio
 database server". It says nothing about the PR's migrations.
 
 - **Symptom:** the `Run database migrations (staging)` step shows the warning "Retrying the staging
-  migration", or fails with "Staging database unreachable" after 3 attempts.
+  migration", or fails with "Staging database unreachable" after 3 attempts (fewer if the step has
+  already run 15 minutes).
 - **Confirm it** from the execution's log. The step's log names the execution:
   ```bash
   gcloud logging read \
@@ -108,8 +109,14 @@ database server". It says nothing about the PR's migrations.
   script. And the PR job (`lifting-logbook-stg-migrate-pr`) carries on after its first step fails,
   so a P1001 *above* `Could not end other sessions on` isn't what failed the execution.
 - **Fix:** none after a warning: the retry handled it. After "Staging database unreachable", re-run
-  the failed jobs with `gh run rerun <run-id> --failed`. If that fails the same way, the outage
-  isn't brief: check Cloud SQL (Diagnosis, step 2) and the VPC connector, whose state should be
+  the failed jobs with `gh run rerun <run-id> --failed`. Two cases differ:
+  - *Merge-queue run:* the failure took the PR out of the queue, and a re-run doesn't put it back.
+    Queue it again with `gh pr merge <N> --squash`.
+  - *The re-run fails with "this job doesn't wait":* another run has taken staging. Re-run all jobs
+    with `gh run rerun <run-id>` ([the staging environment
+    lock](ci-and-merge-queue.md#staging-overwritten-mid-test--the-staging-environment-lock)).
+
+  If it fails with P1001 again, the outage isn't brief: check Cloud SQL (Diagnosis, step 2) and the VPC connector, whose state should be
   `READY`:
   ```bash
   gcloud compute networks vpc-access connectors list --region=us-central1 --project=lifting-logbook-staging
