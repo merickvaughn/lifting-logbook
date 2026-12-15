@@ -306,6 +306,25 @@ describe('FocusSetup', () => {
       expect(within(moved).queryByRole('alert')).not.toBeInTheDocument();
     });
 
+    it('says to reload first when the blocks couldn’t be re-read either, since the list is out of date (#2385 review 36)', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      mocks.list.mockRejectedValueOnce(new Error('network'));
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      expect(
+        await within(section).findByText(
+          'Couldn’t confirm the Quads focus block was saved, and your focus blocks couldn’t be reloaded. Press Try again at the top of the page first, to see whether it was.',
+        ),
+      ).toBeInTheDocument();
+      expect(section).not.toHaveTextContent('press Save focus block again');
+
+      // Once the list is current, what it shows can be relied on.
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(section).toHaveTextContent('If it isn’t listed under Active focus blocks below, press Save focus block again.'));
+    });
+
     it('brings the saved message into view, since the saved block opens expanded below it (#2276)', async () => {
       const user = userEvent.setup();
       const scrolled = jest.fn();

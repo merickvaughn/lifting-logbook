@@ -563,6 +563,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           nextStart={nextMacrocycleStart(workouts, today)}
           disabled={creating > 0}
           saveFailed={draftFailed}
+          listStale={loadFailed}
           onArea={(next) => {
             // The error names the draft's area, so a new area clears it (#2385 re-review 21).
             setDraftArea(next);
@@ -713,6 +714,7 @@ function NewBlockDraft({
   nextStart,
   disabled,
   saveFailed,
+  listStale,
   onArea,
   onSave,
   onCancel,
@@ -724,6 +726,8 @@ function NewBlockDraft({
   disabled: boolean;
   /** The last Save didn't store the block; the draft stays as it was. */
   saveFailed: boolean;
+  /** The block list couldn't be re-read, so a block missing from it may still have been stored. */
+  listStale: boolean;
   onArea: (area: FocusArea) => void;
   onSave: (area: FocusArea, start: string) => void;
   onCancel: () => void;
@@ -811,8 +815,9 @@ function NewBlockDraft({
       )}
       {saveFailed && !disabled && (
         <p role="alert" className={styles.alert}>
-          Couldn’t confirm the {area} focus block was saved. If it isn’t listed under{' '}
-          {triedStart <= today ? 'Active focus blocks' : 'Up next'} below, press Save focus block again.
+          {listStale ?
+            `Couldn’t confirm the ${area} focus block was saved, and your focus blocks couldn’t be reloaded. Press Try again at the top of the page first, to see whether it was.`
+          : `Couldn’t confirm the ${area} focus block was saved. If it isn’t listed under ${triedStart <= today ? 'Active focus blocks' : 'Up next'} below, press Save focus block again.`}
         </p>
       )}
       <div className={styles.row}>
