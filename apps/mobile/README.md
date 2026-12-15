@@ -136,8 +136,8 @@ The app runs on Hermes, which has no Node built-ins, no `Buffer` and no DOM.
 - **Workspace packages built to run on Hermes:** `@lifting-logbook/types`,
   `@lifting-logbook/design-tokens`, `@lifting-logbook/core` (the root barrel),
   `@lifting-logbook/api-client` and `@lifting-logbook/view-models` (screen data built from API
-  responses). Add each to `package.json` before importing it; today `types`, `design-tokens`,
-  `api-client` and `view-models` are there.
+  responses). Add each to `package.json` before importing it; today all five
+  are there.
 - **Colors come from `useTheme()` in [`theme.tsx`](theme.tsx)**, never a literal in a screen, so
   they can't drift from web's and they follow the device's dark setting ([ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md) §5).
 - **Never import `@lifting-logbook/core/csv`.** It loads `csv-parse`, which needs `Buffer`

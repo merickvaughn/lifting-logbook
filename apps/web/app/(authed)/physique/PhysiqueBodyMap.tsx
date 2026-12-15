@@ -115,7 +115,7 @@ export default function PhysiqueBodyMap({
           <>
             <h3 className={styles.subheading}>{chosen.label}</h3>
             {chosen.findingIds.length === 0 ?
-              <p className={styles.muted}>No findings for this area.</p>
+              <p className={styles.muted}>{chosen.measured ? 'No findings for this area.' : 'This area isn’t measured yet.'}</p>
             : <ul className={styles.panelList}>
                 {chosen.findingIds.map((id) => {
                   const finding = findings.find((f) => f.id === id);

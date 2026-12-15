@@ -16,18 +16,15 @@ const SCALE = 1.1;
  * The simplified body map (#2277): the web map's front and back figures drawn with plain views. The
  * figures are only a picture with a pointer shortcut, hidden from screen readers; every area with a
  * finding is also a labelled button below them that opens its findings, and the areas without one
- * are named in a line. An area with a finding carries its count and a heavier outline as well as a
+ * are named in a line, the unmeasured ones apart. An area with a finding carries its count and a heavier outline as well as a
  * tint, so the state is never color alone.
  */
 export function PhysiqueBodyMap({
   regions,
   findings,
-  incomplete,
 }: {
   regions: readonly PhysiqueRegionView[];
   findings: readonly PhysiqueFindingView[];
-  /** Something is still to record, so an area without findings may only be unmeasured. */
-  incomplete: boolean;
 }) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -35,7 +32,8 @@ export function PhysiqueBodyMap({
   const toggle = (id: PhysiqueRegionId) => setSelected((current) => (current === id ? null : id));
 
   const withFindings = regions.filter((r) => r.largest !== null);
-  const without = regions.filter((r) => r.largest === null);
+  const without = regions.filter((r) => r.largest === null && r.measured);
+  const unmeasured = regions.filter((r) => !r.measured);
   const chosen = regions.find((r) => r.id === selected);
 
   const figure = (view: 'front' | 'back') => (
@@ -125,10 +123,10 @@ export function PhysiqueBodyMap({
         );
       })}
       {without.length > 0 ? (
-        <Text style={styles.muted}>
-          No findings: {without.map((r) => r.label).join('; ')}.
-          {incomplete ? ' Some may not be measured yet; see What’s missing.' : ''}
-        </Text>
+        <Text style={styles.muted}>No findings: {without.map((r) => r.label).join('; ')}.</Text>
+      ) : null}
+      {unmeasured.length > 0 ? (
+        <Text style={styles.muted}>Not measured yet: {unmeasured.map((r) => r.label).join('; ')}.</Text>
       ) : null}
     </View>
   );

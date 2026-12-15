@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { PhysiqueResponse } from '@lifting-logbook/types';
 import {
+  missingText,
   physiqueView,
-  PHYSIQUE_CHECK_LABELS,
+  PHYSIQUE_INTRO,
+  PHYSIQUE_NOTHING_MISSING,
   PHYSIQUE_RECORD_PATH,
   PHYSIQUE_SETTINGS_PATH,
 } from '@lifting-logbook/view-models/physique';
@@ -39,8 +41,7 @@ export default async function PhysiquePage() {
     <>
       <h1 className={styles.title}>Physique</h1>
       <p className={styles.intro}>
-        Compares your body measurements side by side, against your frame, between areas and over time, and
-        suggests a focus block for an area that lags. <Link href={PHYSIQUE_RECORD_PATH}>Record measurements</Link> ·{' '}
+        {PHYSIQUE_INTRO} <Link href={PHYSIQUE_RECORD_PATH}>Record measurements</Link> ·{' '}
         <Link href={PHYSIQUE_SETTINGS_PATH}>Physique settings</Link>
       </p>
     </>
@@ -131,12 +132,11 @@ export default async function PhysiquePage() {
           What’s missing
         </h2>
         {view.missing.length === 0 ?
-          <p className={styles.muted}>Nothing: every check that is on has the measurements it needs.</p>
+          <p className={styles.muted}>{PHYSIQUE_NOTHING_MISSING}</p>
         : <ul className={styles.missing}>
             {view.missing.map((m) => (
               <li key={`${m.kind}|${m.side}|${m.reason}`}>
-                <Link href={m.isSetting ? PHYSIQUE_SETTINGS_PATH : PHYSIQUE_RECORD_PATH}>{m.label}</Link>: {m.reasonText}. Turns on:{' '}
-                {m.checks.map((c) => PHYSIQUE_CHECK_LABELS[c]).join(', ')}.
+                <Link href={m.path}>{m.label}</Link>: {missingText(m)}
               </li>
             ))}
           </ul>

@@ -25,6 +25,18 @@ export const PHYSIQUE_CHECK_LABELS: Readonly<Record<PhysiqueCheckId, string>> = 
   change: 'Change over time',
 };
 
+/** What the page is for, at its top. */
+export const PHYSIQUE_INTRO =
+  'Compares your body measurements side by side, against your frame, between areas and over time, and suggests a focus block for an area that lags.';
+
+/** Shown in place of the What's missing list when it is empty. */
+export const PHYSIQUE_NOTHING_MISSING = 'Nothing: every check that is on has the measurements it needs.';
+
+/** Said under a finding no focus block can act on: "Natural waist has no focus area, …". */
+export function noFocusAreaText(title: string): string {
+  return `${title} has no focus area, so this finding is for information.`;
+}
+
 /** Shown under the findings, always (proposal section 6). */
 export const PHYSIQUE_NOT_A_HEALTH_ASSESSMENT =
   "These compare your measurements with proportion conventions. They aren't a health assessment.";
@@ -37,6 +49,8 @@ export const PROFESSIONAL_NOTE_GAP_PERCENT = 10;
 
 /** The web app's pages the findings lead to. Web links to them; mobile opens them in the browser (#2277). */
 export const PHYSIQUE_RECORD_PATH = '/history?tab=measurements#measurements-heading';
+/** The weigh-in form, which comes before the body form on the same tab. */
+export const PHYSIQUE_WEIGH_IN_PATH = '/history?tab=measurements#weight-heading';
 export const PHYSIQUE_SETTINGS_PATH = '/settings/physique';
 
 /** Focus setup with a new block for `area` filled in and not saved (#2276). */
@@ -200,6 +214,8 @@ export interface PhysiqueRegionView {
   /** Its largest finding, which shades it; null with none. */
   largest: PhysiqueFindingView | null;
   findingIds: string[];
+  /** Whether the lifter has measured it; without a size, "no findings" would read as "it's fine" (#2277). */
+  measured: boolean;
   /** The region's state in words, so the shading is never colour alone. */
   text: string;
 }
@@ -226,6 +242,8 @@ export interface PhysiqueMissingView {
   reasonText: string;
   /** The checks it would turn on, in page order. */
   checks: PhysiqueCheckId[];
+  /** The web page where it is recorded or set. */
+  path: string;
 }
 
 export interface PhysiqueCheckStateView {
@@ -325,23 +343,39 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
   return views.sort((a, b) => b.sizePercent - a.sizePercent);
 }
 
+/** The body-map regions with a recorded size: a limb's side on its own, or both from one unsided size. */
+function measuredRegions(res: PhysiqueResponse): ReadonlySet<PhysiqueRegionId> {
+  return new Set(
+    res.areas.flatMap(({ kind, newest, left, right }) => {
+      if (newest === null) return [];
+      // Neither side was recorded on the newest date, so that size is one value for the whole area.
+      if (newest.date !== left?.date && newest.date !== right?.date) return physiqueRegionsOf(kind);
+      return [...(left ? physiqueRegionsOf(kind, 'left') : []), ...(right ? physiqueRegionsOf(kind, 'right') : [])];
+    }),
+  );
+}
+
 /** Every body-map region, each with its largest finding and the state in words. */
-export function physiqueRegions(findings: readonly PhysiqueFindingView[]): PhysiqueRegionView[] {
+export function physiqueRegions(
+  findings: readonly PhysiqueFindingView[],
+  measuredIds: ReadonlySet<PhysiqueRegionId>,
+): PhysiqueRegionView[] {
   return PHYSIQUE_REGIONS.map((id) => {
     // `findings` is largest first, so the first is the largest.
     const own = findings.filter((f) => f.regions.includes(id));
     const first = own[0];
     const largest = first === undefined ? null : first;
     const label = REGION_LABELS[id];
+    const measured = largest !== null || measuredIds.has(id);
     const text =
       largest === null
-        ? `${label}: no findings`
+        ? `${label}: ${measured ? 'no findings' : 'not measured yet'}`
         : // No percentage here: `sizePercent` ranks findings but means something different per check
           // (a gap, a shortfall, points short of a threshold), so it disagreed with the finding's own
           // figure (#2276 usability test). The finding in the list carries the numbers.
           // Several findings are listed by check, unranked: their sizes aren't comparable (#2385 re-review 22).
           `${label}: ${own.length} finding${own.length === 1 ? '' : 's'} (${[...new Set(own.map((f) => f.checkLabel))].join(', ')})`;
-    return { id, label, largest, findingIds: own.map((f) => f.id), text };
+    return { id, label, largest, findingIds: own.map((f) => f.id), measured, text };
   });
 }
 
@@ -405,10 +439,16 @@ export function physiqueMissing(res: PhysiqueResponse): PhysiqueMissingView[] {
         label: setting === undefined ? sideLabel(m.kind, m.side) : SETTING_LABELS[setting],
         reasonText: reasonText(m.kind, m.reason),
         checks: [check],
+        path: setting !== undefined ? PHYSIQUE_SETTINGS_PATH : m.kind === 'weight' ? PHYSIQUE_WEIGH_IN_PATH : PHYSIQUE_RECORD_PATH,
       });
     }
   }
   return [...byKey.values()];
+}
+
+/** Why an item is missing and what it would turn on: "Not recorded yet. Turns on: Left and right." */
+export function missingText({ reasonText: reason, checks }: PhysiqueMissingView): string {
+  return `${reason}. Turns on: ${checks.map((c) => PHYSIQUE_CHECK_LABELS[c]).join(', ')}.`;
 }
 
 /**
@@ -457,7 +497,7 @@ export function physiqueView(res: PhysiqueResponse, unit: LengthUnit): PhysiqueV
       'No findings: nothing the checks could compare is past your thresholds.' +
       (missing.length > 0 ? ` Some checks need ${missingWhat(missing)} first; see What’s missing below.` : ''),
     checks: PHYSIQUE_CHECK_IDS.map((id) => ({ id, label: PHYSIQUE_CHECK_LABELS[id], text: checkStateText(res.checks[id]) })),
-    regions: physiqueRegions(findings),
+    regions: physiqueRegions(findings, measuredRegions(res)),
     rows: physiqueTableRows(res, unit),
     missing,
     notes: [PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, ...(largeGap ? [PHYSIQUE_PROFESSIONAL_NOTE] : [])],

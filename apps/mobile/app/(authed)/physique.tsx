@@ -1,10 +1,15 @@
+import { localToday } from '@lifting-logbook/core';
 import type { PhysiqueFocusOffer } from '@lifting-logbook/types';
 import {
   focusBlockPath,
   focusBlockText,
-  PHYSIQUE_CHECK_LABELS,
+  missingText,
+  noFocusAreaText,
+  PHYSIQUE_INTRO,
+  PHYSIQUE_NOTHING_MISSING,
   PHYSIQUE_RECORD_PATH,
   PHYSIQUE_SETTINGS_PATH,
+  PHYSIQUE_WEIGH_IN_PATH,
   physiqueView,
   sourceParts,
   startFocusPath,
@@ -21,7 +26,6 @@ import { Button } from '../../components/Button';
 import { PhysiqueBodyMap } from '../../components/PhysiqueBodyMap';
 import { Screen } from '../../components/Screen';
 import { resolveConfig } from '../../config';
-import { localToday } from '../../localToday';
 import { useTheme, type Theme } from '../../theme';
 
 const { webUrl } = resolveConfig();
@@ -52,12 +56,13 @@ export default function PhysiqueScreen() {
   const load = useCallback(() => {
     const id = ++request.current;
     setState((s) => ({ ...s, loading: true, failed: false }));
-    Promise.all([client.fetchPhysique(localToday()), client.fetchUserSettings()]).then(
-      ([res, settings]) =>
-        id === request.current &&
-        setState({ view: physiqueView(res, settings.lengthUnit), loading: false, failed: false }),
-      () => id === request.current && setState((s) => ({ ...s, loading: false, failed: true })),
-    );
+    Promise.all([client.fetchPhysique(localToday()), client.fetchUserSettings()])
+      // In its own step, so an answer this version can't draw (a newer API's) is a failed read too.
+      .then(([res, settings]) => physiqueView(res, settings.lengthUnit))
+      .then(
+        (next) => id === request.current && setState({ view: next, loading: false, failed: false }),
+        () => id === request.current && setState((s) => ({ ...s, loading: false, failed: true })),
+      );
   }, [client]);
 
   useEffect(() => {
@@ -77,19 +82,31 @@ export default function PhysiqueScreen() {
     };
   }, [load]);
 
-  return (
-    <Screen testID="physique-screen">
-      <View style={styles.page}>
-        <Text style={styles.text}>
-          Compares your body measurements side by side, against your frame, between areas and over time, and suggests a
-          focus block for an area that lags.
+  // A refresh's state stays in view above the findings: the lifter comes back to wherever they had
+  // scrolled, and an old finding can offer a block they have just saved.
+  const refresh =
+    view === null ? null
+    : failed ?
+      <View style={styles.refreshFailed}>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
+          Couldn’t refresh. These findings may be out of date.
         </Text>
-        {failed ? (
+        <Button label="Retry" onPress={load} />
+      </View>
+    : loading ?
+      <Text accessibilityLiveRegion="polite" style={styles.refreshing}>
+        Refreshing…
+      </Text>
+    : null;
+
+  return (
+    <Screen testID="physique-screen" top={refresh}>
+      <View style={styles.page}>
+        <Text style={styles.text}>{PHYSIQUE_INTRO}</Text>
+        {view === null && failed ? (
           <View style={styles.notice}>
             <Text accessibilityRole="alert" style={styles.error}>
-              {view === null
-                ? 'Couldn’t load your physique findings. Check your connection and try again.'
-                : 'Couldn’t refresh. These findings may be out of date.'}
+              Couldn’t load your physique findings. Check your connection and try again.
             </Text>
             <Button label="Retry" onPress={load} />
           </View>
@@ -134,7 +151,7 @@ function Loaded({ view, styles }: { view: PhysiqueView; styles: Styles }) {
       </Section>
 
       <Section title="Body map" styles={styles}>
-        <PhysiqueBodyMap regions={view.regions} findings={view.findings} incomplete={view.missing.length > 0} />
+        <PhysiqueBodyMap regions={view.regions} findings={view.findings} />
       </Section>
 
       <Section title="Checks" styles={styles}>
@@ -153,16 +170,18 @@ function Loaded({ view, styles }: { view: PhysiqueView; styles: Styles }) {
 
       <Section title="What’s missing" styles={styles}>
         {view.missing.length === 0 ? (
-          <Text style={styles.text}>Nothing: every check that is on has the measurements it needs.</Text>
+          <Text style={styles.text}>{PHYSIQUE_NOTHING_MISSING}</Text>
         ) : (
           view.missing.map((m) => (
             <Text key={`${m.kind}|${m.side}|${m.reason}`} style={styles.text}>
-              <Text style={styles.strong}>{m.label}:</Text> {m.reasonText}. Turns on:{' '}
-              {m.checks.map((c) => PHYSIQUE_CHECK_LABELS[c]).join(', ')}.
+              <Text style={styles.strong}>{m.label}:</Text> {missingText(m)}
             </Text>
           ))
         )}
         <Button label="Record measurements" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_RECORD_PATH)} />
+        {view.missing.some((m) => m.kind === 'weight') ? (
+          <Button label="Record a weigh-in" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_WEIGH_IN_PATH)} />
+        ) : null}
         <Button label="Physique settings" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_SETTINGS_PATH)} />
       </Section>
     </>
@@ -190,7 +209,7 @@ function Finding({ finding, rank, styles }: { finding: PhysiqueFindingView; rank
         )}
       </Text>
       {finding.focus.length === 0 ? (
-        <Text style={styles.muted}>{finding.title} has no focus area, so this finding is for information.</Text>
+        <Text style={styles.muted}>{noFocusAreaText(finding.title)}</Text>
       ) : (
         finding.focus.map((offer) => <FocusOffer key={offer.area} offer={offer} styles={styles} />)
       )}
@@ -243,6 +262,29 @@ function makeStyles(theme: Theme) {
     page: { gap: 24, paddingBottom: 32 },
     section: { gap: 12 },
     notice: { gap: 12 },
+    refreshFailed: {
+      gap: 8,
+      paddingHorizontal: 24,
+      paddingVertical: 12,
+      backgroundColor: theme.colorSurface,
+      borderBottomWidth: 1,
+      borderColor: theme.colorBorderStrong,
+    },
+    // Laid over the page, so the findings don't jump down and back on every return to the app.
+    refreshing: {
+      position: 'absolute',
+      top: 8,
+      alignSelf: 'center',
+      zIndex: 1,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: theme.colorBorderStrong,
+      backgroundColor: theme.colorSurface,
+      fontSize: 14,
+      color: theme.colorText,
+    },
     heading: { fontSize: 20, fontWeight: 'bold', color: theme.colorTextHeading },
     card: {
       backgroundColor: theme.colorSurface,

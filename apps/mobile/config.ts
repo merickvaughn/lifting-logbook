@@ -1,5 +1,5 @@
 /**
- * Which deployed environment a build talks to (ADR-050 decision 2). Both values are public: the API
+ * Which deployed environment a build talks to (ADR-050 decision 2). Its values are public: the API
  * URL is a Cloud Run service open to all callers, which checks the Clerk token itself, and a Clerk
  * publishable key is published on every sign-in page. Secrets never go here.
  *

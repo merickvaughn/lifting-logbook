@@ -6,6 +6,8 @@ import { useTheme } from '../theme';
 type Props = {
   children: ReactNode;
   testID?: string;
+  /** Drawn above the content and outside its scrolling, so it is seen however far down the page is. */
+  top?: ReactNode;
 };
 
 /**
@@ -20,7 +22,7 @@ type Props = {
  * the window's own color under it after the keyboard closed. `keyboardShouldPersistTaps="handled"`
  * lets the first tap on a button press it rather than only close the keyboard.
  */
-export function Screen({ children, testID }: Props) {
+export function Screen({ children, testID, top }: Props) {
   const { theme } = useTheme();
   return (
     <KeyboardAvoidingView
@@ -28,6 +30,7 @@ export function Screen({ children, testID }: Props) {
       behavior="padding"
       style={[styles.fill, { backgroundColor: theme.colorBg }]}
     >
+      {top}
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"

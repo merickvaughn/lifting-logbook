@@ -11,6 +11,7 @@ import { PHYSIQUE_SETTING_KINDS } from '@lifting-logbook/types/values';
 import {
   focusBlockPath,
   focusBlockText,
+  missingText,
   PHYSIQUE_NOT_A_HEALTH_ASSESSMENT,
   PHYSIQUE_PROFESSIONAL_NOTE,
   PHYSIQUE_REGIONS,
@@ -216,19 +217,36 @@ describe('physiqueFindings (#2275)', () => {
 
 describe('physiqueRegions (#2275)', () => {
   it('lists every region, each shaded by its largest finding and labelled in words', () => {
-    const regions = physiqueRegions(physiqueFindings(response(), 'cm'));
+    const { regions } = physiqueView(response(), 'cm');
     expect(regions.map((r) => r.id)).toEqual(PHYSIQUE_REGIONS);
     const calf = regions.find((r) => r.id === 'calf_left');
     expect(calf?.largest?.check).toBe('frame');
     expect(calf?.text).toBe('Calf, left: 1 finding (Size against frame)');
-    expect(regions.find((r) => r.id === 'neck')?.text).toBe('Neck: no findings');
+    // Measured without a finding, and never measured: "no findings" would read as "it's fine" (#2277).
+    expect(regions.find((r) => r.id === 'upper_arm_right')).toMatchObject({ measured: true, text: 'Upper arm, right: no findings' });
+    expect(regions.find((r) => r.id === 'neck')).toMatchObject({ measured: false, text: 'Neck: not measured yet' });
+  });
+
+  it('counts a limb side as measured from its own value, or from a later value for the whole limb (#2277)', () => {
+    const base = response({ leftRight: off, frame: off, ratio: off, change: off });
+    const [arm] = base.areas;
+    if (arm === undefined) throw new Error('the fixture has no area');
+    const at = (date: string) => ({ date, cm: 38 });
+    const measured = (area: Pick<typeof arm, 'newest' | 'left' | 'right'>) =>
+      physiqueView({ ...base, areas: [{ ...arm, ...area }] }, 'cm')
+        .regions.filter((r) => r.measured)
+        .map((r) => r.id);
+    expect(measured({ newest: at('2026-11-02'), left: at('2026-11-02'), right: null })).toEqual(['upper_arm_left']);
+    expect(measured({ newest: at('2026-11-02'), left: null, right: null })).toEqual(['upper_arm_left', 'upper_arm_right']);
+    expect(measured({ newest: at('2026-11-02'), left: at('2026-10-02'), right: null })).toEqual(['upper_arm_left', 'upper_arm_right']);
+    expect(measured({ newest: null, left: null, right: null })).toEqual([]);
   });
 
   it('names the largest finding by its check, never by a percentage that differs from the finding’s own figure (#2276)', () => {
     const [first] = physiqueFindings(response(), 'cm');
     if (first === undefined) throw new Error('fixture has no findings');
     const second = { ...first, id: `${first.id}-2`, check: 'change' as const, checkLabel: 'Change over time', sizePercent: 0.1 };
-    const region = physiqueRegions([first, second]).find((r) => r.id === first.regions[0]);
+    const region = physiqueRegions([first, second], new Set()).find((r) => r.id === first.regions[0]);
     expect(region?.text).toBe(`${region?.label}: 2 findings (${first.checkLabel}, Change over time)`);
     expect(region?.text).not.toMatch(/largest/);
     expect(region?.text).not.toMatch(/%/);
@@ -282,6 +300,7 @@ describe('physiqueMissing (#2275)', () => {
         label: 'Calf, left',
         reasonText: 'Not recorded yet',
         checks: ['leftRight', 'change'],
+        path: '/history?tab=measurements#measurements-heading',
       },
       {
         kind: 'windowMonths',
@@ -291,8 +310,17 @@ describe('physiqueMissing (#2275)', () => {
         label: 'Change window',
         reasonText: 'Set the window to a whole number of months in Physique settings',
         checks: ['change'],
+        path: '/settings/physique',
       },
     ]);
+  });
+
+  it('sends a missing weigh-in to the weigh-in form, which the body form comes after (#2277)', () => {
+    const res = response({ change: { ...off, status: 'on', missing: [{ kind: 'weight', side: 'none', reason: 'not_recorded' }] } });
+    const weight = physiqueMissing(res).find((m) => m.kind === 'weight');
+    if (weight === undefined) throw new Error('weight is not listed as missing');
+    expect(weight.path).toBe('/history?tab=measurements#weight-heading');
+    expect(missingText(weight)).toBe('No weigh-in by the end of the change window. Turns on: Change over time.');
   });
 
   it('labels every setting a check can name as missing as a setting, in words', () => {

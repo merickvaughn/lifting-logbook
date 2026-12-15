@@ -155,8 +155,10 @@ describe('PhysiquePage (#2276)', () => {
       'No findings: nothing the checks could compare is past your thresholds. Some checks need a measurement or a setting first; see What’s missing below.',
     );
     expect(screen.getByRole('region', { name: 'Findings' })).toHaveTextContent(PHYSIQUE_NOT_A_HEALTH_ASSESSMENT);
-    expect(within(screen.getByRole('region', { name: 'What’s missing' })).getAllByRole('listitem').length).toBeGreaterThan(0);
-    expect(within(screen.getByRole('list', { name: 'Body map areas' })).getByRole('button', { name: 'Chest: no findings' })).toBeInTheDocument();
+    const missing = within(screen.getByRole('region', { name: 'What’s missing' }));
+    expect(missing.getAllByRole('listitem').length).toBeGreaterThan(0);
+    expect(missing.getByRole('link', { name: 'Weight' })).toHaveAttribute('href', '/history?tab=measurements#weight-heading');
+    expect(within(screen.getByRole('list', { name: 'Body map areas' })).getByRole('button', { name: 'Chest: not measured yet' })).toBeInTheDocument();
   });
 
   it.each([

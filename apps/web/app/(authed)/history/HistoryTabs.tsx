@@ -103,6 +103,15 @@ export default function HistoryTabs({
   const bodyWeights = readWeighIns?.entries ?? NO_BODY_WEIGHTS;
   const weighInsLoading = readWeighIns === null;
   const weighInsFailed = readWeighIns?.failed ?? false;
+  // A link can open the tab at the body form (#2277). The weigh-ins arrive later, above it, and push
+  // it off screen, so go back to it once, unless the lifter has started typing somewhere.
+  const weighInsWereLoading = useRef(weighInsLoading);
+  useEffect(() => {
+    if (!weighInsWereLoading.current || weighInsLoading) return;
+    weighInsWereLoading.current = false;
+    if (window.location.hash !== '#measurements-heading' || document.activeElement?.matches('input, select, textarea')) return;
+    document.getElementById('measurements-heading')?.scrollIntoView();
+  }, [weighInsLoading]);
   // The lifter's saved changes by date (null for a delete), held here, not in the tab, which
   // unmounts on a tab switch, and laid over the page's list. A refresh of the page can have read its
   // list before a save (the time zone cookie's first-visit refresh, #1732), so a change stays until a

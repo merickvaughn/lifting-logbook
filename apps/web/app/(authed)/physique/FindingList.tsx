@@ -3,6 +3,7 @@ import type { PhysiqueFocusOffer } from '@lifting-logbook/types';
 import {
   focusBlockPath,
   focusBlockText,
+  noFocusAreaText,
   sourceParts,
   startFocusPath,
   type PhysiqueFindingView,
@@ -52,7 +53,7 @@ function SourceText({ text }: { text: string }) {
 
 function FocusOffers({ title, offers }: { title: string; offers: readonly PhysiqueFocusOffer[] }) {
   if (offers.length === 0) {
-    return <p className={styles.muted}>{title} has no focus area, so this finding is for information.</p>;
+    return <p className={styles.muted}>{noFocusAreaText(title)}</p>;
   }
   return (
     <ul className={styles.offers}>

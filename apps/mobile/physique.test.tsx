@@ -1,3 +1,4 @@
+import { localToday } from '@lifting-logbook/core';
 import type { PhysiqueResponse } from '@lifting-logbook/types';
 import {
   PHYSIQUE_NOT_A_HEALTH_ASSESSMENT,
@@ -6,14 +7,13 @@ import {
 } from '@lifting-logbook/view-models/physique';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { Alert, AppState, Linking } from 'react-native';
+import { Alert, AppState, Linking, ScrollView } from 'react-native';
 
 import AuthedLayout from './app/(authed)/_layout';
 import HomeScreen from './app/(authed)/index';
 import PhysiqueScreen from './app/(authed)/physique';
 import RootLayout from './app/_layout';
 import { ENVIRONMENTS } from './config';
-import { localToday } from './localToday';
 import { ThemeProvider } from './theme';
 
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
@@ -95,24 +95,33 @@ function physique({ largeGap = true, empty = false } = {}): PhysiqueResponse {
         frame: null,
         ratios: [],
       },
+      {
+        kind: 'back_width',
+        focusAreas: [],
+        newest: { date: '2026-12-01', cm: 45 },
+        left: null,
+        right: null,
+        frame: null,
+        ratios: [],
+      },
       { kind: 'neck', focusAreas: [], newest: null, left: null, right: null, frame: null, ratios: [] },
     ],
   };
 }
 
 let res: PhysiqueResponse;
-/** Makes the physique read fail while true. */
-let failing: boolean;
+/** Makes the physique read, or the settings read, fail while it names it. */
+let failing: 'physique' | 'settings' | null;
 const realFetch = global.fetch;
 
 beforeEach(() => {
   resetClerk();
   res = physique();
-  failing = false;
+  failing = null;
   global.fetch = jest.fn((input: unknown) => {
     const isSettings = String(input).endsWith('/users/me/settings');
-    const status = failing && !isSettings ? 500 : 200;
-    const body = isSettings ? { unit: 'lbs', lengthUnit: 'in' } : status === 500 ? { code: 'internal-error', message: 'x' } : res;
+    const status = failing === (isSettings ? 'settings' : 'physique') ? 500 : 200;
+    const body = status === 500 ? { code: 'internal-error', message: 'x' } : isSettings ? { unit: 'lbs', lengthUnit: 'in' } : res;
     return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
   }) as typeof fetch;
   jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
@@ -135,12 +144,6 @@ async function show() {
 const physiqueReads = () =>
   jest.mocked(global.fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/physique?'));
 
-it('reads the day from the phone’s own calendar, not from UTC', () => {
-  // A date with only its local parts: reading UTC's would throw.
-  const evening = { getFullYear: () => 2026, getMonth: () => 0, getDate: () => 5 } as Date;
-  expect(localToday(evening)).toBe('2026-01-05');
-});
-
 describe('the Physique screen (#2277)', () => {
   it('opens from home under its own header', async () => {
     const router = renderRouter(
@@ -150,6 +153,9 @@ describe('the Physique screen (#2277)', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Physique' }));
     expect(await screen.findByTestId('physique-screen')).toBeTruthy();
     expect(router.getPathname()).toBe('/physique');
+    // The native header is a host element with its title as a prop, `hidden` when the layout turns it off.
+    const headers = screen.root.findAll((n: { type: unknown; props: Record<string, unknown> }) => String(n.type) === 'RNSScreenStackHeaderConfig' && n.props.title === 'Physique');
+    expect(headers.map((h: { props: { hidden?: boolean } }) => h.props.hidden ?? false)).toEqual([false]);
   });
 
   it('shows the shared view-model’s findings in its order, for the phone’s own date and the lifter’s length unit', async () => {
@@ -186,19 +192,13 @@ describe('the Physique screen (#2277)', () => {
       fireEvent.press(button);
       expect(screen.getByRole('button', { name: region.text }).props.accessibilityState.expanded).toBe(true);
     }
-    const without = regions.filter((r) => r.findingIds.length === 0);
-    const line = `No findings: ${without.map((r) => r.label).join('; ')}.`;
-    expect(screen.getByText(`${line} Some may not be measured yet; see What’s missing.`)).toBeTruthy();
+    // The fixture measured a back width too, and nothing else without a finding.
+    expect(screen.getByText('No findings: Back.')).toBeTruthy();
+    expect(screen.getByText(/^Not measured yet: Neck; Shoulders; Chest; .*Calf, right\.$/)).toBeTruthy();
 
     const figures = screen.getByTestId('body-map-figures', { includeHiddenElements: true });
     expect(figures.props.importantForAccessibility).toBe('no-hide-descendants');
     expect(figures.props.accessibilityElementsHidden).toBe(true);
-  });
-
-  it('doesn’t suggest an area may be unmeasured when nothing is missing', async () => {
-    for (const check of Object.values(res.checks)) check.missing = [];
-    await show();
-    expect(screen.getByText(/^No findings: .*Calf, right\.$/)).toBeTruthy();
   });
 
   it('opens an area from the figure, and says so when it has no findings', async () => {
@@ -208,7 +208,7 @@ describe('the Physique screen (#2277)', () => {
     const finding = physiqueView(res, 'in').findings.find((f) => f.title === 'Forearm, left');
     expect(screen.getByText(`${finding?.title}, ${finding?.checkLabel}: ${finding?.summary}`)).toBeTruthy();
     tap('map-back-calf_left');
-    expect(screen.getByText('Calf, left: no findings')).toBeTruthy();
+    expect(screen.getByText('Calf, left: not measured yet')).toBeTruthy();
     const count = within(screen.getByTestId('map-front-waist', { includeHiddenElements: true }));
     expect(count.getByText('1', { includeHiddenElements: true })).toBeTruthy();
   });
@@ -237,6 +237,16 @@ describe('the Physique screen (#2277)', () => {
     expect(Linking.openURL).toHaveBeenLastCalledWith('https://example.org/tape');
   });
 
+  it('offers the weigh-in form only when a weigh-in is missing', async () => {
+    await show();
+    expect(screen.queryByRole('link', { name: 'Record a weigh-in' })).toBeNull();
+    screen.unmount();
+    res.checks.change = { status: 'on', unavailableReason: null, findings: [], missing: [{ kind: 'weight', side: 'none', reason: 'not_recorded' }] };
+    await show();
+    fireEvent.press(screen.getByRole('link', { name: 'Record a weigh-in' }));
+    expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/history?tab=measurements#weight-heading`);
+  });
+
   it('gives the address when no browser opens', async () => {
     jest.mocked(Linking.openURL).mockRejectedValue(new Error('no browser'));
     await show();
@@ -258,8 +268,8 @@ describe('the Physique screen (#2277)', () => {
     expect(screen.getByText(/^Frame check areas: Choose at least one area/)).toBeTruthy();
   });
 
-  it('shows an error with a retry when the first read fails, and the retry loads it', async () => {
-    failing = true;
+  it.each(['physique', 'settings'] as const)('shows an error with a retry when the first %s read fails, and the retry loads it', async (read) => {
+    failing = read;
     render(
       <ThemeProvider>
         <PhysiqueScreen />
@@ -267,10 +277,47 @@ describe('the Physique screen (#2277)', () => {
     );
     expect(await screen.findByText(/^Couldn’t load your physique findings/)).toBeTruthy();
     expect(screen.queryByRole('header', { name: 'Findings' })).toBeNull();
-    failing = false;
+    failing = null;
     fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('header', { name: 'Findings' })).toBeTruthy();
     expect(screen.queryByText(/^Couldn’t/)).toBeNull();
+  });
+
+  it('shows the error, not an endless spinner, for an answer it can’t draw', async () => {
+    const [finding] = res.checks.ratio.findings;
+    res.checks.ratio.findings = [{ ...finding, ratio: 'a_newer_apis_ratio' } as unknown as typeof finding];
+    render(
+      <ThemeProvider>
+        <PhysiqueScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText(/^Couldn’t load your physique findings/)).toBeTruthy();
+    expect(screen.queryByLabelText('Loading your physique findings')).toBeNull();
+  });
+
+  it('keeps the newest read’s findings when an older one answers late', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    await show();
+    const change = (state: string) =>
+      listen.mock.calls.forEach(([event, tell]) => event === 'change' && (tell as (s: string) => void)(state));
+    const answer = jest.mocked(global.fetch).getMockImplementation() as typeof fetch;
+    const held: (() => void)[] = [];
+    jest.mocked(global.fetch).mockImplementation((input) => {
+      const now = answer(input);
+      return String(input).includes('/physique?') ? new Promise((resolve) => held.push(() => resolve(now))) : now;
+    });
+    // Two refreshes: the older one's answer, with the large gap, arrives last.
+    const goAndReturn = () => act(() => ['background', 'active'].forEach(change));
+    goAndReturn();
+    res = physique({ largeGap: false });
+    goAndReturn();
+    await waitFor(() => expect(held).toHaveLength(2));
+    expect(screen.getByText('Refreshing…')).toBeTruthy();
+    await act(async () => held[1]?.());
+    await waitFor(() => expect(screen.queryAllByText(PHYSIQUE_PROFESSIONAL_NOTE).length).toBe(0));
+    await act(async () => held[0]?.());
+    expect(screen.queryAllByText(PHYSIQUE_PROFESSIONAL_NOTE).length).toBe(0);
+    expect(screen.queryByText('Refreshing…')).toBeNull();
   });
 
   it('reads again on coming back to the app, keeping the findings on screen if that fails', async () => {
@@ -290,10 +337,13 @@ describe('the Physique screen (#2277)', () => {
     await waitFor(() => expect(screen.queryAllByText(PHYSIQUE_PROFESSIONAL_NOTE).length).toBe(0));
     expect(physiqueReads()).toHaveLength(2);
 
-    failing = true;
+    failing = 'physique';
     act(() => change('background'));
     act(() => change('active'));
     expect(await screen.findByText('Couldn’t refresh. These findings may be out of date.')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Findings' })).toBeTruthy();
+    // Outside the scrolled page, so it is seen wherever the lifter had scrolled to.
+    const page = screen.UNSAFE_getByType(ScrollView);
+    expect(within(page).queryByText(/^Couldn’t refresh/)).toBeNull();
   });
 });

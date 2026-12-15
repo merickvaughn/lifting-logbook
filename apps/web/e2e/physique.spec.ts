@@ -212,6 +212,32 @@ for (const [how, open] of [
   });
 }
 
+// The weigh-ins load after the page, above the form: 60 of them pushed it 3,000 px off screen.
+test('Record measurements stays on the body form once many weigh-ins have loaded above it', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  const entries = Array.from({ length: 60 }, (_, i) => ({
+    date: new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10),
+    weight: 180 + (i % 5),
+    unit: 'lbs',
+  }));
+  // Held until the page has settled on the form, as a slow connection would.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/body-weight(\?|$)/, async (route) => {
+    await held;
+    await route.fulfill({ json: entries, headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/history?tab=measurements#measurements-heading');
+  const heading = page.getByRole('heading', { name: 'Body measurements' });
+  await expect(heading).toBeInViewport();
+  release();
+  await expect(page.getByRole('table', { name: 'Weigh-ins, newest first' })).toBeAttached();
+  await expect(heading).toBeInViewport();
+  const header = await page.getByRole('banner').boundingBox();
+  await expect.poll(async () => (await heading.boundingBox())?.y ?? -1).toBeGreaterThanOrEqual(header?.height ?? 0);
+});
+
 test('History links to the Physique page, which links back to the Measurements tab', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.goto('/physique');
