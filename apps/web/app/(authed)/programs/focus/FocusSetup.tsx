@@ -394,7 +394,8 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         try {
           const created = await createFocusBlock(request, day);
           if (request.series) queuedHere.current.add(created.id);
-          setBlocks((current) => [...(current ?? []), created]);
+          // A repeat of a create that was stored without an answer returns the block already listed (#2404).
+          setBlocks((current) => [...(current ?? []).filter((block) => block.id !== created.id), created]);
           if (open) setOpenId(created.id);
           outcome?.saved();
           setCreating((count) => count - 1);

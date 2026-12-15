@@ -17,6 +17,10 @@ let stored: FocusBlockResponse[];
 let keys: (string | undefined)[];
 /** What happens to the next creates: `lost` stores the block and loses the answer. */
 let outcomes: ('refused' | 'lost')[];
+/** The block stored for each key, which the API answers a repeated key with. */
+let byKey: Map<string, FocusBlockResponse>;
+/** Leaves reads of the blocks unanswered. */
+let holdReads: boolean;
 
 const ok = (body: unknown, status = 200) => ({ ok: true, status, json: async () => body });
 
@@ -24,6 +28,8 @@ beforeEach(() => {
   stored = [];
   keys = [];
   outcomes = [];
+  byKey = new Map();
+  holdReads = false;
   window.sessionStorage.clear();
   window.__PUBLIC_CONFIG__ = { apiUrl: 'http://api.test', defaultProgram: '5-3-1' };
   global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
@@ -32,13 +38,17 @@ beforeEach(() => {
       stored = stored.filter((block) => !url.includes(`/focus/blocks/${block.id}`));
       return ok(undefined, 204);
     }
-    if (init?.method !== 'POST') return ok(stored);
-    keys.push((init.headers as Record<string, string>)['Idempotency-Key']);
+    if (init?.method !== 'POST') return holdReads ? new Promise(() => undefined) : ok(stored);
+    const key = (init.headers as Record<string, string>)['Idempotency-Key'];
+    keys.push(key);
     const outcome = outcomes.shift();
     if (outcome === 'refused') throw new TypeError('Failed to fetch');
+    const repeated = key === undefined ? undefined : byKey.get(key);
+    if (repeated) return ok(repeated, 201);
     const request = JSON.parse(String(init.body)) as CreateFocusBlockRequest;
     const created = makeBlock({ ...request, id: `new-${keys.length}`, series: `new-${keys.length}`, priority: 1 });
     stored = [...stored, created];
+    if (key !== undefined) byKey.set(key, created);
     if (outcome === 'lost') throw new TypeError('Failed to fetch');
     return ok(created, 201);
   }) as unknown as typeof fetch;
@@ -73,6 +83,24 @@ describe('the key each focus block create carries (#2404)', () => {
     await waitFor(() => expect(keys).toHaveLength(3));
     expect(keys[2]).toEqual(expect.any(String));
     expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('lists a block once when it was stored without an answer and the lifter saves it again', async () => {
+    const user = userEvent.setup();
+    outcomes = ['lost'];
+    renderPage('Quads');
+    const draft = await screen.findByRole('region', { name: 'New Quads focus block' });
+    const save = within(draft).getByRole('button', { name: 'Save focus block' });
+    await user.click(save);
+    await within(draft).findByRole('alert');
+    expect(stored).toHaveLength(1);
+
+    // The re-read after the second save never answers, so the list is what the save itself put there.
+    holdReads = true;
+    await user.click(save);
+    await screen.findByText(/^Saved the Quads focus block/);
+    expect(keys).toEqual([expect.any(String), keys[0]]);
+    expect(screen.getAllByRole('button', { name: /Quads.*Monthly/ })).toHaveLength(1);
   });
 
   it('is new when the block a lost answer stored has been removed, so adding it again stores one', async () => {
