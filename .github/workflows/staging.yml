@@ -520,7 +520,9 @@ jobs:
           # log proves that it failed with P1001 (can't reach database server) or its status says that
           # Cloud Run never started its container (#2428), which takes Cloud Run 10 minutes to report.
           # Any other failure, or one the script can't read, fails here at once (#2382). No attempt
-          # starts after the step has run 15 minutes, so the last one ends inside the job's 30.
+          # starts after the step has run 15 minutes, so the last one normally ends inside the job's 30.
+          # One that needs most of 10 minutes to start and then most of 10 to run may not; the next run
+          # waits it out above.
           for attempt in 1 2 3; do
             if gcloud run jobs execute "$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" --wait; then
               break
