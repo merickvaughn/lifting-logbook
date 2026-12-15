@@ -37,7 +37,8 @@ interface Props {
 /**
  * Weekly working sets as a table: a row per muscle group or movement pattern and a column per
  * breakdown (weeks, or Planned and Done). `toVolumeTable` orders the rows and joins keys across
- * columns. Lifts no row counts are listed under "Not counted" rather than dropped.
+ * columns. Lifts no row counts are listed under "No muscle assigned" (or "No pattern assigned")
+ * rather than dropped.
  */
 export default function SetVolumeTable({ caption, rowHeader, order, columns }: Props) {
   const table = toVolumeTable(
@@ -78,7 +79,7 @@ export default function SetVolumeTable({ caption, rowHeader, order, columns }: P
         <tfoot className={styles.uncounted}>
           <tr>
             <th scope="colgroup" colSpan={columns.length + 1}>
-              Not counted
+              No {rowHeader.toLowerCase()} assigned
             </th>
           </tr>
           {table.uncounted.map((lift) => (

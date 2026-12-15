@@ -51,6 +51,7 @@ jest.mock('./MacrocycleDashboardGrid', () => ({
 
 import {
   fetchBarbellComplexes,
+  fetchCustomLifts,
   fetchCustomPrograms,
   fetchMacrocycleDashboard,
   fetchProgramSpec,
@@ -342,6 +343,24 @@ describe('MacrocycleDashboardPage (#1118)', () => {
           { lift: 'Front Squat', sets: 2 },
         ]),
       );
+    });
+
+    it('names a lift stored by its id, on the card and in the counts (#1963)', async () => {
+      (fetchCustomLifts as unknown as jest.Mock).mockResolvedValueOnce([
+        { id: 'cl-1', name: 'Sled Drag', classification: 'accessory', muscles: [], createdAt: '2026-12-01T00:00:00.000Z' },
+      ]);
+      (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([row(0, 'bench-press', 3), row(0, 'cl-1', 2)]);
+      (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
+        program: 'p',
+        macrocycleNum: 1,
+        macrocycleStartDate: '2026-01-05',
+        weeks: [],
+      });
+
+      const { weeks } = await render();
+
+      expect(weeks[0]?.workouts[0]?.lifts.map((l) => l.name)).toEqual(['Bench Press', 'Sled Drag']);
+      expect(weeks[0]?.volume?.planned.muscles.uncounted).toEqual([{ lift: 'Sled Drag', sets: 2 }]);
     });
 
     it("leaves a complex that didn't load as not counted, under its name", async () => {

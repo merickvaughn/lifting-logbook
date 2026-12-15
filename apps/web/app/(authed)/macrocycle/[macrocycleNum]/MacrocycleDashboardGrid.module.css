@@ -118,6 +118,17 @@
   transition: background var(--transition-fast);
 }
 
+/* Said in words beside the week's number, not by color alone (#1976). */
+.currentWeek {
+  margin-left: var(--space-3);
+  margin-right: auto;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  color: var(--color-accent-text);
+  font-size: var(--font-size-xs);
+}
+
 .weekToggle:hover {
   background: var(--color-surface-alt);
 }
@@ -261,7 +272,14 @@
   color: var(--color-text-muted);
 }
 
-/* The week's set counts take a row of their own under the cards (#1019). */
-.weekVolume {
+/* The week's set counts take a row of their own under the cards (#1019), as does the note on
+   missed workouts above them (#1963). */
+.weekVolume,
+.missedNote {
   flex-basis: 100%;
+}
+
+.missedNote {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
 }
