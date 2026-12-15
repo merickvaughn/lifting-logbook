@@ -23,22 +23,32 @@ export function defaultPoolEntry(lift: string): FocusPoolEntry {
 }
 
 /**
- * The pool a new focus block for `area` starts with: the first catalog accessory lifts, in
- * catalog order, with a primary muscle in the area. Also the pool an auto-roll successor
- * gets, since a new area needs new lifts (`expandRollovers`' `poolFor`).
+ * The pool a new focus block for `area` starts with: the catalog accessory lifts that train the
+ * area most specifically (#2336). A lift with fewer primary muscles outside the area comes first;
+ * between two with as many, one that lists the area first; then catalog order. Also the pool an
+ * auto-roll successor gets, since a new area needs new lifts (`expandRollovers`' `poolFor`).
  *
  * Timed (`manual`-progression) lifts are skipped: a pool entry's sets-and-reps-at-a-weight
  * prescription can't describe a hang or a carry. Forearms' first catalog accessories are all
- * timed (#2273); no other area's first matches include one, so their pools are unchanged.
+ * timed (#2273).
  */
 export function defaultFocusPool(area: FocusArea): FocusPoolEntry[] {
   const groups: readonly string[] = FOCUS_AREA_MUSCLES[area];
+  const trainsArea = (muscle: string) => groups.includes(muscle);
   return LIFT_CATALOG.filter(
     (lift) =>
       lift.classification === 'accessory' &&
       lift.progression.type !== 'manual' &&
-      lift.muscles.primary.some((m) => groups.includes(m)),
+      lift.muscles.primary.some(trainsArea),
   )
+    .map((lift) => ({
+      lift,
+      others: lift.muscles.primary.filter((muscle) => !trainsArea(muscle)).length,
+      // 0 when the lift lists the area first, so those sort ahead.
+      listedLater: lift.muscles.primary.slice(0, 1).some(trainsArea) ? 0 : 1,
+    }))
+    // The sort is stable, so lifts that tie keep catalog order.
+    .sort((a, b) => a.others - b.others || a.listedLater - b.listedLater)
     .slice(0, DEFAULT_FOCUS_POOL_SIZE)
-    .map((lift) => defaultPoolEntry(lift.name));
+    .map(({ lift }) => defaultPoolEntry(lift.name));
 }

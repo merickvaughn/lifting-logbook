@@ -57,7 +57,7 @@ Five questions needed an answer:
    `(userId, series, start)`. Concurrent reads therefore store a successor once, and a block
    that ended while nobody opened the app still gets its successor on the next read. A
    successor's pool is `defaultFocusPool(area)`: the first catalog accessory lifts with a
-   primary muscle in the area. **Declining** a successor is deleting it: `DELETE
+   primary muscle in the area (ranked since Amendment 11). **Declining** a successor is deleting it: `DELETE
    /focus/blocks/:id` also sets to `onEnd: 'prompt'` every predecessor the deleted block was
    keeping from rolling, so the next read does not create a successor in its place. "Keeping
    from rolling" is decided by `expandRollovers` itself (owed without the block, not with it),
@@ -484,6 +484,29 @@ rule, but a lifter who kept full volume under No change would lose a session the
 Counting every one, as Amendment 8 did, keeps the unearned increase. Storing on each record whether
 its session was cut would fix the past exactly, but it adds a column to every lift record for a
 case that lasts until the next session.
+
+## Amendment 11 — default lifts are ranked by how specifically they train the area (#2336)
+
+`defaultFocusPool(area)` took the first three catalog accessories with *any* primary muscle in the
+area. A lift that mostly trains another area could take the place of one that trains only this one:
+Hamstrings started with High-pull Snatch and left out Leg Curl, and Back started with Upright Row.
+
+It now orders the candidates by:
+
+1. fewest primary muscles outside the area;
+2. the area's muscle listed first among the primaries;
+3. catalog order.
+
+No two areas share a default lift. The owner chose this rule on 2026-12-15. A stored block keeps its
+pool; the rule applies to new blocks, to a change of area, and to auto-roll successors not yet
+stored. A `percent_wave` successor keeps a lift's training max only when the new pool also holds that
+lift (Amendment 2), so a block rolling into its own area can lose the max of a lift the new pool
+leaves out.
+
+**Alternatives considered.** Putting every lift that lists the area first ahead of the rest, without
+counting the other muscles, gives Glutes High-pull Snatch, which also trains hamstrings and traps. A
+curated list for each area gives the most control, but has to be kept up by hand as the catalog
+grows.
 
 ## References
 

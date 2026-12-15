@@ -121,7 +121,7 @@ role-`accessory`**. The two axes are independent and must stay that way.
 four axes for most built-in lifts, grouped by pattern with conditioning and accessories groups
 after them, then a strength-qualities group ([#2298](https://github.com/merickvaughn/lifting-logbook/issues/2298))
 and the wrist curls for the Forearms focus area ([#2273](https://github.com/merickvaughn/lifting-logbook/issues/2273)),
-both kept last so that no focus area's default pool shifts. The rest leave one axis deliberately empty:
+both kept last because catalog order breaks ties between a focus area's default lifts. The rest leave one axis deliberately empty:
 - `farmers-carry`, `suitcase-carry`, `isometric-mid-thigh-pull` and the holds (`plank`,
   `dead-hang`, `barbell-hold`) have no `jointActions`. A loaded carry or a hold has no prime
   mover driven through a range of motion, and the source comments say so explicitly.
