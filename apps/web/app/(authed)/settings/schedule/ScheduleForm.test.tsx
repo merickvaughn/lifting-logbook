@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { UserSettingsResponse } from '@lifting-logbook/types';
 import ScheduleForm, { redateMessage } from './ScheduleForm';
@@ -44,8 +44,10 @@ describe('ScheduleForm re-dating the current macrocycle (#1032)', () => {
 
     expect(mockSave).toHaveBeenCalledWith({ workoutSchedule: { type: 'fixed', days: [0, 2, 4] } });
     expect(mockRedate).toHaveBeenCalledWith('5-3-1', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      /Re-dated 21 workouts in your current macrocycle, starting Thu, May 21/,
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /Re-dated 21 workouts in your current macrocycle, starting Thu, May 21/,
+      ),
     );
   });
 
@@ -74,7 +76,7 @@ describe('ScheduleForm re-dating the current macrocycle (#1032)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save schedule' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent(/no current macrocycle/);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/no current macrocycle/));
     expect(screen.getByRole('button', { name: 'Save schedule' })).toBeEnabled();
   });
 
