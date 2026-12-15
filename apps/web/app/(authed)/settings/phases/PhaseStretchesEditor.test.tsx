@@ -97,7 +97,8 @@ describe('PhaseStretchesEditor (#1563)', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Saved Bulk, Apr 1, 2026 onward. Cut now ends Mar 31, 2026.',
     );
-    expect(screen.getByRole('button', { name: 'Add diet phase' })).toHaveFocus();
+    // Focus moves in an effect after the save and the read back.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add diet phase' })).toHaveFocus());
 
     // Edit the new stretch's end date.
     const ended = { ...bulk, endDate: '2026-06-30' };
@@ -109,6 +110,8 @@ describe('PhaseStretchesEditor (#1563)', () => {
 
     expect(mockedUpdate).toHaveBeenCalledWith('bulk-1', { phase: 'bulk', startDate: '2026-04-01', endDate: '2026-06-30' });
     expect(list.getByText('Apr 1, 2026 to Jun 30, 2026')).toBeInTheDocument();
+    // Until the save has moved focus back, it would take it from the delete's confirm button.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add diet phase' })).toHaveFocus());
 
     // Delete it, after confirming.
     mockedDelete.mockResolvedValue(undefined);
@@ -217,7 +220,7 @@ describe('PhaseStretchesEditor (#1563)', () => {
       'This overlaps Bulk, Sep 1, 2025 to Dec 31, 2025. Change the dates, or edit that one first.',
     );
     expect(screen.getByLabelText('Start date')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByLabelText('Start date')).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText('Start date')).toHaveFocus());
     expect(screen.getByRole('form', { name: 'New diet phase' })).toBeInTheDocument();
     expect(logClientError).not.toHaveBeenCalled();
   });

@@ -91,7 +91,8 @@ describe('SwitchProgramDialog — focus and name', () => {
     await user.click(screen.getByRole('button', { name: 'Choose This Program' }));
     await user.click(screen.getByRole('button', { name: 'Confirm Switch' }));
     await screen.findByRole('alert');
-    await user.click(screen.getByRole('button', { name: 'Confirm Switch' }));
+    // The error can show before the button stops reading "Switching…" (#2391).
+    await user.click(await screen.findByRole('button', { name: 'Confirm Switch' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
     finish();
