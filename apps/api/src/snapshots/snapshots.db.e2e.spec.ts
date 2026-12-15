@@ -31,7 +31,8 @@ const USER_LONG = 'db-e2e-snapshots-long';
 const USER_PAGE_WRITE = 'db-e2e-snapshots-page-write';
 const USER_ROW_WRITE = 'db-e2e-snapshots-row-write';
 const USER_UNKNOWN_KIND = 'db-e2e-snapshots-unknown-kind';
-const USERS = [USER_CLEARED, USER_OTHER, USER_NEWER, USER_NO_BACKUP, USER_ISOLATED, USER_LONG, USER_PAGE_WRITE, USER_ROW_WRITE, USER_UNKNOWN_KIND];
+const USER_DEADLOCK = 'db-e2e-snapshots-deadlock';
+const USERS = [USER_CLEARED, USER_OTHER, USER_NEWER, USER_NO_BACKUP, USER_ISOLATED, USER_LONG, USER_PAGE_WRITE, USER_ROW_WRITE, USER_UNKNOWN_KIND, USER_DEADLOCK];
 const PROGRAM = '5-3-1';
 const CUSTOM_PROGRAM_IDS: Record<string, string> = {
   [USER_CLEARED]: '0e130900-0000-4000-8000-000000000001',
@@ -724,6 +725,34 @@ describeOrSkip('Clear data and snapshots (#1309, e2e, PrismaRepositoryFactory)',
 
     expect(status).toBe(503);
     expect(await countsOf(prisma, USER_NO_BACKUP)).toEqual(before);
+  });
+
+  it('answers 409, not 500, when Postgres ends a restore to break a deadlock, and restores nothing (#2407)', async () => {
+    const snapshot = await clear(USER_DEADLOCK);
+    const cleared = await countsOf(prisma, USER_DEADLOCK);
+    // Raises deadlock_detected from the restore's insert, for this test's user only. Two real
+    // transactions would race Postgres's one check per wait, which a loaded machine can miss.
+    let res: Awaited<ReturnType<typeof inject>>;
+    try {
+      await prisma.$executeRawUnsafe(`
+        CREATE OR REPLACE FUNCTION snapshots_e2e_deadlock() RETURNS trigger AS $$
+        BEGIN
+          IF NEW."userId" = '${USER_DEADLOCK}' THEN RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01'; END IF;
+          RETURN NEW;
+        END $$ LANGUAGE plpgsql`);
+      await prisma.$executeRawUnsafe(
+        'CREATE OR REPLACE TRIGGER snapshots_e2e_deadlock BEFORE INSERT ON "training_max" FOR EACH ROW EXECUTE FUNCTION snapshots_e2e_deadlock()',
+      );
+      res = await inject(USER_DEADLOCK, 'POST', `/users/me/snapshots/${snapshot.id}/restore`);
+    } finally {
+      await prisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS snapshots_e2e_deadlock ON "training_max"');
+      await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS snapshots_e2e_deadlock()');
+    }
+
+    expect(res.json()).toMatchObject({ statusCode: 409, code: 'data-changed' });
+    expect(await countsOf(prisma, USER_DEADLOCK)).toEqual(cleared);
+    // Trying again, as the message says to, works.
+    await restore(USER_DEADLOCK, snapshot.id);
   });
 
   describe('a write committed while clear runs', () => {
