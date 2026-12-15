@@ -392,7 +392,7 @@ function createInitialState() {
     keepSets: false,
     keptSets: [],
     // Every set POST /lift-records logged, by id, so a PATCH of one the mock doesn't keep answers
-    // with that set (#2262). Nothing lists them.
+    // with that set (#2262). Nothing lists them; a focus block's lifts progress from them (#2236).
     loggedRecords: new Map(),
     // /__reset?withJourney=true (#2119), for the workout journey: workouts also plan chin-ups from
     // CHIN_UP_MAX, each workout is on its own day of the dashboard, the sets logged in a workout are
@@ -680,6 +680,37 @@ function materializeFocusRollovers(today) {
 }
 
 /**
+ * `entry` with its last session, from the sets POST /lift-records logged: a mirror of core's
+ * `recordLastSessions` (packages/core/src/focus/lastSession.ts, #2236). The session is the lift's
+ * latest day in the block's range and before `today`, so today's sets don't move today's plan.
+ * Simplified: lifts match by exact name, and nothing is stored on the block.
+ */
+function withLastSession(block, entry, today) {
+  const { start } = focusRange(block);
+  const sets = [...state.loggedRecords.values()].filter((r) => r.lift === entry.lift && r.date >= start && r.date < today);
+  if (sets.length === 0) return entry;
+  const lastDate = sets.map((r) => r.date).sort().at(-1);
+  const session = sets.filter((r) => r.date === lastDate).sort((a, b) => a.workoutNum - b.workoutNum || a.setNum - b.setNum);
+  return { ...entry, weight: Math.min(...session.map((r) => r.weight)), lastReps: session.map((r) => r.reps), lastDate };
+}
+
+/** As core's `prescribe`: up by the program's increment once every rep of the last session hit the top. */
+function doublePrescription(entry) {
+  const last = entry.lastReps ?? [];
+  const progressed = last.length > 0 && last.every((reps) => reps >= entry.repsHigh);
+  return {
+    progression: 'double',
+    sets: entry.sets,
+    repsLow: entry.repsLow,
+    repsHigh: entry.repsHigh,
+    // Every PROGRAM_SPEC row has the same increment.
+    weight: progressed ? entry.weight + PROGRAM_SPEC[0].increment : entry.weight,
+    lastReps: entry.lastReps ?? null,
+    progressed,
+  };
+}
+
+/**
  * A workout's focus plan from the stored focus blocks (#1057). Simplified: every active
  * block's auto/always lifts, with no overlap handling or trims.
  */
@@ -711,20 +742,8 @@ function planFromFocusBlocks(program, workoutNum, today) {
     .map((b) => {
       const planned = b.pool
         .filter((entry) => entry.include === 'auto' || entry.include === 'always')
-        .map((entry) => ({
-          lift: entry.lift,
-          sets: entry.sets,
-          entry,
-          prescription: {
-            progression: 'double',
-            sets: entry.sets,
-            repsLow: entry.repsLow,
-            repsHigh: entry.repsHigh,
-            weight: entry.weight,
-            lastReps: null,
-            progressed: false,
-          },
-        }));
+        .map((stored) => withLastSession(b, stored, today))
+        .map((entry) => ({ lift: entry.lift, sets: entry.sets, entry, prescription: doublePrescription(entry) }));
       const { items, skipped } = deloadWeek ? applyMockDeload(planned, b.deload) : { items: planned, skipped: [] };
       return {
         block: focusResponse(b, today),
