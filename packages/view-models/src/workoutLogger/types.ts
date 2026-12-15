@@ -72,6 +72,8 @@ export interface WorkingSetData {
 
 export interface LiftData {
   lift: string;
+  /** The lifter's own how-to video link (#2293), which wins over the catalog's; absent when unset. */
+  demoUrl?: string;
   /**
    * Which occurrence of `lift` in the workout, from 0 (`WorkoutLiftResponse.occurrence`);
    * absent means 0. A program can plan one lift twice in a day, and each occurrence logs

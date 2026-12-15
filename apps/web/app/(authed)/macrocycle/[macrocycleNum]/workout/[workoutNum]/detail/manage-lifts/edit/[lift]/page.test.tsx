@@ -27,16 +27,22 @@ jest.mock('@/components/LiftEditor', () => ({
     initialMetadata,
     muscles,
     defaultMuscles,
+    otherLinks,
+    workoutHref,
   }: {
+    workoutHref?: string;
     program: string;
-    initialMetadata: { lift: string; foundational: boolean };
+    initialMetadata: { lift: string; foundational: boolean; progression: string | null; demoUrl: string | null };
+    otherLinks: string[];
     muscles: { primary: string[]; secondary: string[]; source: string };
     defaultMuscles: { primary: string[] } | null;
   }) => (
     <div>
       lift-editor:{program}:{initialMetadata.lift}:{String(initialMetadata.foundational)}|muscles:
       {muscles.source}:{muscles.primary.join(',')}/{muscles.secondary.join(',')}|defaults:
-      {defaultMuscles ? defaultMuscles.primary.join(',') : 'none'}
+      {defaultMuscles ? defaultMuscles.primary.join(',') : 'none'}|returns:{workoutHref ?? 'manage-lifts'}
+      |progression:{initialMetadata.progression ?? 'none'}|link:{initialMetadata.demoUrl ?? 'none'}|others:
+      {otherLinks.join(',') || 'none'}|
     </div>
   ),
 }));
@@ -68,9 +74,10 @@ const row = (lift: string, muscleGroups: string[], foundational = true) => ({
   repsHigh: null,
 });
 
-async function renderEdit(lift: string): Promise<string> {
+async function renderEdit(lift: string, query: { from?: string | string[] } = {}): Promise<string> {
   const element = (await EditLiftPage({
     params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1', lift: encodeURIComponent(lift) }),
+    searchParams: Promise.resolve(query),
   })) as ReactElement;
   // renderToStaticMarkup separates adjacent text nodes with comments; drop them.
   return renderToStaticMarkup(element).replace(/<!-- -->/g, '');
@@ -146,15 +153,40 @@ describe('EditLiftPage (#1190)', () => {
     expect(html).toContain('muscles:default:Chest/Triceps,Front Delts');
   });
 
-  // The muscles come from the row the form fills from, so the editor never shows one row's
-  // muscles beside another row's settings, and what it shows is what a save writes.
-  it('takes the muscles from the same row as the rest of the form', async () => {
+  // A save gives the lift a row of its own, which outranks the other spelling's, so the form
+  // starts from what applies now (#2293).
+  it('fills a lift with no row of its own from the one under its other spelling', async () => {
     mockedWorkout.mockResolvedValue(workout('Bench Press'));
-    mockedMetadata.mockResolvedValue([row('Bench Press', ['Triceps'])]);
+    mockedMetadata.mockResolvedValue([{ ...row('Bench Press', ['Triceps']), progression: 'double' }]);
 
     const html = await renderEdit('bench-press');
-    expect(html).toContain('lift-editor:5-3-1:bench-press:false');
-    expect(html).toContain('muscles:default:Chest/');
+    expect(html).toContain('lift-editor:5-3-1:bench-press:true');
+    expect(html).toContain('muscles:custom:Triceps/');
+    expect(html).toContain('|progression:double|');
+  });
+
+  it('fills the form from the lift’s own row ahead of another spelling’s', async () => {
+    mockedWorkout.mockResolvedValue(workout('Back Squat'));
+    mockedMetadata.mockResolvedValue([
+      { ...row('Squat', ['Core']), progression: 'double' },
+      { ...row('Back Squat', ['Glutes'], false), progression: 'linear' },
+    ]);
+
+    const html = await renderEdit('Back Squat');
+    expect(html).toContain('lift-editor:5-3-1:Back Squat:false');
+    expect(html).toContain('muscles:custom:Glutes/');
+    expect(html).toContain('|progression:linear|');
+  });
+
+  // Set counts keep two names of one lift apart (`lookupByStoredId`, #1135), so Squat's muscles
+  // don't count for Back Squat, and a save of Back Squat mustn't start counting them.
+  it('shows the muscles the set counts use, when only another name of the lift has its own', async () => {
+    mockedWorkout.mockResolvedValue(workout('Back Squat'));
+    mockedMetadata.mockResolvedValue([{ ...row('Squat', ['Core']), progression: 'double' }]);
+
+    const html = await renderEdit('Back Squat');
+    expect(html).toContain('|progression:double|');
+    expect(html).toContain('muscles:default:');
   });
 
   it('ignores a row whose name only looks encoded', async () => {
@@ -235,5 +267,99 @@ describe('EditLiftPage — a lift stored under an id (#1807)', () => {
     expect(await renderEdit('custom-lift-zc')).toContain('Edit Lift: custom-lift-zc<');
     expect(errSpy).toHaveBeenCalledWith('[EditLiftPage] custom lifts fetch failed, showing custom lifts by id', expect.any(Error));
     errSpy.mockRestore();
+  });
+});
+
+describe('EditLiftPage — the how-to link the workout shows (#2293)', () => {
+  const LINK = 'https://example.com/form';
+  const linked = (lift: string, demoUrl: string | null = LINK) => ({ ...row(lift, []), demoUrl });
+  const NAMESAKE = { id: 'custom-lift-fp', name: 'Face Pull' };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedCustomLifts.mockResolvedValue([]);
+  });
+
+  it('shows a link stored under another spelling, and names the row to clear it from', async () => {
+    mockedWorkout.mockResolvedValue(workout('Back Squat'));
+    mockedMetadata.mockResolvedValue([linked('Squat'), linked('Deadlift')]);
+
+    expect(await renderEdit('Back Squat')).toContain(`|link:${LINK}|others:Squat|`);
+  });
+
+  it('shows it too when the lift’s own row has none', async () => {
+    mockedWorkout.mockResolvedValue(workout('Back Squat'));
+    mockedMetadata.mockResolvedValue([linked('Back Squat', null), linked('Squat')]);
+
+    expect(await renderEdit('Back Squat')).toContain(`|link:${LINK}|others:Squat|`);
+  });
+
+  it('names no other row when only the lift’s own has a link', async () => {
+    mockedWorkout.mockResolvedValue(workout('Back Squat'));
+    mockedMetadata.mockResolvedValue([linked('Back Squat'), linked('Squat', null)]);
+
+    expect(await renderEdit('Back Squat')).toContain(`|link:${LINK}|others:none|`);
+  });
+
+  it('shows a custom lift’s link stored under its name when the workout plans its id', async () => {
+    mockedWorkout.mockResolvedValue(workout(NAMESAKE.id));
+    mockedMetadata.mockResolvedValue([linked(NAMESAKE.name), linked('face-pull')]);
+    mockedCustomLifts.mockResolvedValue([NAMESAKE]);
+
+    expect(await renderEdit(NAMESAKE.id)).toContain(`|link:${LINK}|others:Face Pull|`);
+  });
+
+  // Every lift here is a catalog spelling, which alone gives no reason to read the custom lifts.
+  it('keeps a custom lift named like a catalog one apart from the catalog’s', async () => {
+    mockedWorkout.mockResolvedValue(workout(NAMESAKE.name));
+    mockedMetadata.mockResolvedValue([linked('face-pull')]);
+    mockedCustomLifts.mockResolvedValue([NAMESAKE]);
+
+    expect(await renderEdit(NAMESAKE.name)).toContain('|link:none|others:none|');
+  });
+
+  it('names no row to clear when the custom-lift read fails', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedWorkout.mockResolvedValue(workout('face-pull'));
+    mockedMetadata.mockResolvedValue([linked('face-pull'), linked(NAMESAKE.name)]);
+    mockedCustomLifts.mockRejectedValue(new Error('API down'));
+
+    expect(await renderEdit('face-pull')).toContain(`|link:${LINK}|others:none|`);
+    errSpy.mockRestore();
+  });
+});
+
+describe('EditLiftPage — where it goes back to (#2293)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedWorkout.mockResolvedValue(workout('Front Squat'));
+    mockedMetadata.mockResolvedValue([]);
+  });
+
+  it('goes back to the workout, on the lift, when its Change link opened it', async () => {
+    const html = await renderEdit('Front Squat', { from: 'workout' });
+    expect(html).toMatch(/<a[^>]* href="\/macrocycle\/1\/workout\/1\?lift=Front%20Squat"[^>]*>← Back to workout<\/a>/);
+    expect(html).toContain('returns:/macrocycle/1/workout/1?lift=Front%20Squat');
+    expect(html).not.toContain('Back to Manage Lifts');
+  });
+
+  it.each([
+    { from: undefined },
+    { from: 'Workout' },
+    { from: 'https://example.com/' },
+    { from: '/settings' },
+    { from: ['workout', 'workout'] },
+  ])('goes back to Manage Lifts for from=$from', async ({ from }) => {
+    const html = await renderEdit('Front Squat', from === undefined ? {} : { from });
+    expect(html).toMatch(/<a[^>]* href="\/macrocycle\/1\/workout\/1\/detail\/manage-lifts"[^>]*>← Back to Manage Lifts<\/a>/);
+    expect(html).toContain('returns:manage-lifts');
+    expect(html).not.toContain('example.com');
+  });
+
+  it('still goes back to the workout after a moved macrocycle’s redirect', async () => {
+    mockedWorkout.mockResolvedValue({ ...workout('Front Squat'), macrocycleNum: 2 });
+    await expect(renderEdit('Front Squat', { from: 'workout' })).rejects.toThrow(
+      'REDIRECT:/macrocycle/2/workout/1/detail/manage-lifts/edit/Front%20Squat?from=workout',
+    );
   });
 });

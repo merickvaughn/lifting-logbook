@@ -14,6 +14,7 @@ import {
 } from '@lifting-logbook/view-models';
 import HowToLink from '@/components/HowToLink';
 import LiveStatus from '@/components/LiveStatus';
+import { liftVideoLinkPath } from '@/lib/liftVideoLink';
 import { AddModification, ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
 import WorkingSetRow from './WorkingSetRow';
@@ -223,7 +224,20 @@ export default function LiftView({
       <Heading className={styles.liftName} tabIndex={-1} {...(!inGroup && { 'data-position-heading': '' })}>
         {name}
       </Heading>
-      <HowToLink liftName={name} className={styles.howTo} />
+      <div className={styles.howTo}>
+        <HowToLink liftName={name} lifterUrl={lift.demoUrl} />
+        {/* Where the lifter sets their own link (#2293). Not on focus work: the page edits only the
+            workout's own lifts, and answers 404 for any other. */}
+        {!lift.focus && (
+          <Link
+            href={liftVideoLinkPath(context.macrocycleNum, context.workoutNum, lift.lift)}
+            className={`${styles.changeHowTo} focus-ring`}
+            aria-label={`Change the how-to link for ${name}`}
+          >
+            Change
+          </Link>
+        )}
+      </div>
       {edits && (edits.onSwap || edits.onRemove || edits.onSupersetWith) && (
         <div className={loggerStyles.liftActions} role="group" aria-label={`Change ${name} today`}>
           {edits.onSwap && (

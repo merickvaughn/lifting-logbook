@@ -202,8 +202,9 @@ async function seedUser(
   await prisma.workoutDateOverride.create({ data: { ...workout, newDate: DAY } });
   await prisma.workoutSkipOverride.create({ data: { ...workout, reason: mark } });
   await prisma.workoutLiftOverride.create({ data: { ...workout, lift: 'Squat', action: mark } });
+  // With the lifter's own how-to link (#2293), which Download My Data carries with the rest.
   await prisma.liftMetadata.create({
-    data: { userId, lift: 'Squat', muscleGroups: [mark], substitutions: [] },
+    data: { userId, lift: 'Squat', muscleGroups: [mark], substitutions: [], demoUrl: `https://example.com/${mark}-squat` },
   });
   const customLift = await prisma.customLift.create({
     data: {
@@ -587,6 +588,12 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     expect(rest).toEqual([]);
     expect(Object.keys(row!).sort()).toEqual(['createdAt', 'lastMirroredAt', 'spreadsheetUrl', 'status']);
     expect(files['logbook.json']).not.toMatch(/refreshToken|owner-marker-ciphertext|owner-marker-spreadsheet-id/);
+  });
+
+  it("exports the owner's lift metadata with the lifter's how-to link (#2293)", () => {
+    expect(logbook.tables['liftMetadata']).toEqual([
+      expect.objectContaining({ lift: 'Squat', muscleGroups: ['owner-marker'], demoUrl: 'https://example.com/owner-marker-squat' }),
+    ]);
   });
 
   it('leaves the user id out of logbook.json', () => {

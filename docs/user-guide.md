@@ -81,6 +81,7 @@ This is the page you'll use most. For each lift in the workout it shows:
 - **Warm-up sets** — computed from your training max and the program spec. These are reference numbers; you don't log them.
 - **Working sets** — what you actually perform. Each row is a weight and a rep count.
 - **AMRAP** ("as many reps as possible") — one working set of certain lifts is flagged AMRAP: the heaviest, or the last when they all use the same weight. You enter the rep count you actually hit; AMRAP performance is what the app uses to decide whether to bump your training max later.
+- **How to** — a link under each lift's name that opens a short video of the lift in a new tab, or a YouTube search for its form when the app has no video for it. The sets you've typed stay as they are. **Change** beside it sets your own link, such as a clip from your coach: it opens the lift's settings at the video field, and saving brings you back. The link then shows the site it opens, for example "How to (instagram.com)".
 
 If any lift in the workout is a bodyweight component (chin-ups, pull-ups, dips), a **body weight gate** asks you to confirm or enter your body weight for this workout before the form unlocks. The gate is keyed on the workout's date, not on today — so if you enter a body weight, then later open a different-dated workout (e.g., backfilling last week or logging a rescheduled session), the gate fires again for that date.
 
@@ -98,7 +99,7 @@ Actions available from here:
 
 - **Manage Lifts** (`.../detail/manage-lifts`) — edit the lifts in the workout. The list lets you add, remove, or reorder lifts. From there you can:
   - **Pick** (`.../manage-lifts/pick?action=add|replace&replacing=<lift>`) — type-ahead search the built-in catalog of ~20 barbell, dumbbell, and bodyweight movements by name. Confirm to add to the workout or replace an existing slot.
-  - **Edit** (`.../manage-lifts/edit/<lift>`) — change sets, reps, or intensity modifiers for a specific lift.
+  - **Edit** (`.../manage-lifts/edit/<lift>`) — change a lift's own settings: the muscles it counts toward, substitutions, whether it is foundational, how its training max progresses, and its modifications. You can also set your own how-to video link, which must start with https://; leave it blank to go back to the app's own.
 - **Start Logging** — shortcut to the logging page above. Hidden once the workout is completed or skipped.
 - **Reschedule** — set a different date for this workout. The new date is treated as the effective date everywhere (dashboard cell, status calculation, etc.) and the original is shown in a "(rescheduled)" annotation.
 - **Skip** — mark the workout skipped with a reason. Skipped workouts show the **⊘ Skipped** badge and stay in the macrocycle for the record. Hidden once the workout is completed.

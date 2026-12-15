@@ -287,6 +287,8 @@ function createInitialState() {
   return {
     // GET /programs/:p/lift-records, and a PATCH's change to one (#1995), so a reload shows it.
     liftRecords: LIFT_RECORDS.map((r) => ({ ...r })),
+    // PATCH /lifts/:lift/metadata, by lift, so GET reads a saved row back (#2293).
+    liftMetadata: {},
     // /__reset?withLegacyHistory=true (#1995): macrocycle 1 is `legacy`, not `imported`, so History
     // offers its sets for editing.
     legacyHistory: false,
@@ -1531,11 +1533,11 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
-  // GET /lifts/metadata — every lift the user has stored metadata for (#1211). The mock
-  // stores none, so every lift reads its built-in defaults (#1017).
+  // GET /lifts/metadata — every lift the user has stored metadata for (#1211). Empty after a
+  // reset, so every lift reads its built-in defaults (#1017) until a PATCH stores a row.
   // -------------------------------------------------------------------------
   if (method === 'GET' && url.pathname === '/lifts/metadata') {
-    json(res, []);
+    json(res, Object.values(state.liftMetadata));
     return;
   }
 
@@ -1554,18 +1556,41 @@ const server = createServer(async (req, res) => {
     progressionIncrement: null,
     repsLow: null,
     repsHigh: null,
+    demoUrl: null,
   });
   if (method === 'GET' && metadataMatch) {
-    json(res, emptyLiftMetadata(decodeURIComponent(metadataMatch[1])));
+    const lift = decodeURIComponent(metadataMatch[1]);
+    json(res, state.liftMetadata[lift] ?? emptyLiftMetadata(lift));
     return;
   }
 
-  // PATCH /lifts/:lift/metadata — the import's Assign step saves a progression change (#1212).
-  // Not stored: nothing in the mock reads it back.
+  // PATCH /lifts/:lift/metadata — the import's Assign step saves a progression change (#1212), and
+  // Manage Lifts saves the lift's settings with its how-to link (#2293). Stored, so GET reads it
+  // back. The link is checked as the API's PatchLiftMetadataDto does: a string, trimmed, https://
+  // only, with no character core's parseHttpUrl refuses, at most 500 characters, null to clear.
   if (method === 'PATCH' && metadataMatch) {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
-    json(res, { ...emptyLiftMetadata(decodeURIComponent(metadataMatch[1])), ...body });
+    const lift = decodeURIComponent(metadataMatch[1]);
+    const patch = { ...body };
+    if (patch.demoUrl !== undefined && patch.demoUrl !== null) {
+      const link = typeof patch.demoUrl === 'string' ? patch.demoUrl.trim() : '';
+      patch.demoUrl = link;
+      const message = [];
+      if (/^https:\/\/.*[\s"<>\\^`{|}]/i.test(link)) {
+        message.push('Your how-to video link can\'t contain a space or any of these characters: " < > \\ ^ ` { | }');
+      } else if (!/^https:\/\//i.test(link) || !URL.canParse(link)) {
+        message.push('Your how-to video link must be a web address starting with https://');
+      }
+      if (link.length > 500) message.push('Your how-to video link can be at most 500 characters');
+      if (message.length > 0) {
+        json(res, { statusCode: 400, message, error: 'Bad Request' }, 400);
+        return;
+      }
+    }
+    const saved = { ...(state.liftMetadata[lift] ?? emptyLiftMetadata(lift)), ...patch, lift };
+    state.liftMetadata[lift] = saved;
+    json(res, saved);
     return;
   }
 

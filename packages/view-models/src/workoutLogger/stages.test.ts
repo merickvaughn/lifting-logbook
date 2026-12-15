@@ -1,4 +1,4 @@
-import { addStage, initialStageEntries, NO_STAGES, parseStageEntries, stagesSummary, type StageEntry } from './stages';
+import { addStage, initialStageEntries, NO_STAGES, parseStageEntries, savedStageEntries, stagesSummary, type StageEntry } from './stages';
 import type { LoggedSet } from './types';
 
 // #1741: a drop or rest-pause set's later stages in the logger.
@@ -153,4 +153,30 @@ describe('stagesSummary', () => {
   it('is empty for a set of one stage', () => {
     expect(stagesSummary({}, lbs)).toBe('');
   });
+});
+
+describe('savedStageEntries (#2293)', () => {
+  it('reads saved rows back, with new ids', () => {
+    const saved = { setStyle: 'rest_pause', stages: [{ id: 1, weight: '', reps: '3', restSeconds: 20 }, { id: 1, weight: '', reps: '' }] };
+    const read = savedStageEntries(JSON.parse(JSON.stringify(saved)));
+    expect(read).toEqual({
+      setStyle: 'rest_pause',
+      stages: [
+        { id: expect.any(Number), weight: '', reps: '3', restSeconds: 20 },
+        { id: expect.any(Number), weight: '', reps: '' },
+      ],
+    });
+    expect(new Set(read?.stages.map((s) => s.id)).size).toBe(2);
+  });
+
+  it('keeps that the planned stages were all removed', () => {
+    expect(savedStageEntries({ setStyle: null, stages: [] })).toEqual(NO_STAGES);
+  });
+
+  it.each([null, 'drop', {}, { setStyle: 'cluster', stages: [] }, { setStyle: 'drop', stages: [{ reps: '6' }] }, { setStyle: 'drop', stages: [null] }])(
+    'is null for %j',
+    (value) => {
+      expect(savedStageEntries(value)).toBeNull();
+    },
+  );
 });

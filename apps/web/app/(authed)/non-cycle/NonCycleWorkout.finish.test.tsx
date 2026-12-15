@@ -90,6 +90,7 @@ function renderWorkout(records: LiftRecordResponse[]) {
       catalog={['Squat']}
       complexes={[]}
       customLifts={[]}
+      demoLinks={[]}
       unit="lbs"
       workout={workout(records)}
     />,
@@ -332,7 +333,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     jest.mocked(createNonCycleWorkout).mockResolvedValueOnce(workout([set('s1', 'Squat', 1, 225, 5)]));
     const user = userEvent.setup();
     render(
-      <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={[]} customLifts={[]} unit="lbs" workout={null} />,
+      <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={[]} customLifts={[]} demoLinks={[]} unit="lbs" workout={null} />,
     );
     await user.type(screen.getByLabelText('Lift'), 'Squat');
     await user.type(screen.getByLabelText('Weight (lbs)'), '225');

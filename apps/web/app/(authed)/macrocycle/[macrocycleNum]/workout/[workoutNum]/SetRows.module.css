@@ -14,9 +14,32 @@
   margin: 0 0 var(--space-2);
 }
 
-/* The how-to video link under the lift's name (#2292). */
+/* The how-to video link under the lift's name (#2292), and Change beside it (#2293). */
 .howTo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
   margin-bottom: var(--space-3);
+}
+
+/* Plain text beside the How to pill, so it reads as second to it, at the pill's height: at least
+   24 by 24 CSS px (WCAG 2.2 SC 2.5.8). The focus outline comes from .focus-ring. */
+.changeHowTo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  min-width: 1.5rem;
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.changeHowTo:hover,
+.changeHowTo:focus-visible {
+  color: var(--color-accent-text);
 }
 
 /* ---------------------------------------------------------------------------

@@ -27,7 +27,8 @@ import { effectiveDateOf } from '@/lib/workoutStatus';
  * `lookupByLift` as `updateMaxes` does. The lifter's settings are read only when some lift's row
  * names no type. A `double` lift plans from its last session, which the workout carries on each
  * lift (`WorkoutLiftResponse.lastSession`, #1252), so planning one reads nothing more; without
- * one it plans as right after a bump.
+ * one it plans as right after a bump. `liftMetadata` reads the lifter's lift settings, also only
+ * when needed; the logger passes the read it shares with the how-to links (#2293).
  *
  * In a workout dated before today, a lift with no spec row that it logged keeps its logged sets as
  * they are, with no plan and no reads for it, so a finished workout stays read-only. Today's, or a
@@ -42,6 +43,7 @@ export async function loadProgressionPlans(
   maxes: readonly Pick<TrainingMaxResponse, 'lift' | 'weight' | 'dateUpdated'>[],
   caller: WorkoutPlanCaller | 'WorkoutLoggingPage',
   customLifts: () => ReturnType<typeof fetchCustomLifts> = fetchCustomLifts,
+  liftMetadata: () => ReturnType<typeof fetchAllLiftMetadata> = fetchAllLiftMetadata,
 ): Promise<(ProgressionPlan | undefined)[]> {
   const PAGE = `[${caller}]`;
   const date = effectiveDateOf(workout);
@@ -51,7 +53,7 @@ export async function loadProgressionPlans(
 
   const needsSettings = plans.some(({ spec }) => !spec?.progression);
   const settings = needsSettings
-    ? await Promise.all([getUserSettings(), customLifts(), fetchAllLiftMetadata()]).then(
+    ? await Promise.all([getUserSettings(), customLifts(), liftMetadata()]).then(
         ([user, customLifts, metas]) => ({ user, customLifts, metaFor: lookupByLift(metas.map((m) => [m.lift, m] as const)) }),
         // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/page.test.tsx
         (err: unknown) => {

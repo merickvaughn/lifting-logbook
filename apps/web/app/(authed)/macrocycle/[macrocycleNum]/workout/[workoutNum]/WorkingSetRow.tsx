@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type {
   CreateLiftRecordRequest,
   LiftModificationResponse,
@@ -170,6 +170,14 @@ export default function WorkingSetRow({
     setLastStagePlanKey(stagePlanKey);
     if (!stagesTyped && !loggedRecord) setStageEntries(initialStageEntries(undefined, set.stagePlan, stageInput));
   }
+  // Stages typed before the page was left (#2293). Read after mount, since they add rows the server
+  // didn't render.
+  useEffect(() => {
+    const saved = entry.savedStages();
+    if (!saved) return;
+    setStageEntries(saved);
+    setStagesTyped(true);
+  }, []);
 
   const isLogged = !!loggedRecord && !isEditing;
   // On a group's card, the set is named with its lift (#1744).
@@ -462,6 +470,7 @@ export default function WorkingSetRow({
           onChange={(entries) => {
             setStageEntries(entries);
             setStagesTyped(true);
+            if (!isEdit) entry.saveStages(entries);
             // The error and its marker were about the stages as they were: the marker is by position,
             // so after a remove it would point at another stage.
             setError(null);

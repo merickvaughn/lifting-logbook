@@ -308,6 +308,9 @@ model LiftMetadata {
   progressionIncrement Float?
   repsLow              Int?
   repsHigh             Int?
+  // The lifter's own how-to video link (#2293). An https URL on any host, checked by the DTO;
+  // null means the catalog's video or the search link shows.
+  demoUrl              String?
 
   @@unique([userId, lift])
   @@index([userId])

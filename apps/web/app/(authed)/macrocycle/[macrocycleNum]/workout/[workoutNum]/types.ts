@@ -68,4 +68,6 @@ export interface WorkoutLoggerProps {
    * out of `lifts`, so nothing is logged under a `complex:<id>` key.
    */
   complexes?: ComplexSlot[];
+  /** The stored lift to open on (#2293). Absent, or not in the workout, it opens on the first. */
+  openLift?: string;
 }

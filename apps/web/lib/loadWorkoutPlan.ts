@@ -186,16 +186,28 @@ export async function loadCustomLiftNames(
   const mayBeCustomId = (lift: string) => complexIdOf(lift) === undefined && builtInLiftFor(lift) === undefined;
   if (!lifts.some(mayBeCustomId)) return [];
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const read = fetchCustomLifts().catch((err: unknown): Awaited<CustomLifts> => {
+  return (await readCustomLiftNames(caller)) ?? [];
+}
+
+/**
+ * Every custom lift's id and name, bounded the same way, or `null` when the read failed or ran
+ * slow. For the lift's settings page (#2293), which must know a custom lift named like a catalog
+ * one from the catalog's, and that the read failed, before it writes to the lift's other rows.
+ */
+export async function readCustomLiftNames(
+  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage',
+): Promise<CustomLiftName[] | null> {
+  // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
+  const read = fetchCustomLifts().catch((err: unknown) => {
     console.error(`[${caller}] custom lifts fetch failed, showing custom lifts by id`, err);
-    return [];
+    return null;
   });
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const customLifts = await withTimeout(read, CUSTOM_LIFTS_TIMEOUT_MS, [], () =>
+  const customLifts = await withTimeout<Awaited<CustomLifts> | null>(read, CUSTOM_LIFTS_TIMEOUT_MS, null, () =>
     console.warn(`[${caller}] custom lifts fetch slow, showing custom lifts by id`),
   );
   // Only the id and name, which is all naming needs and all that crosses to a client component.
-  return customLifts.map(({ id, name }) => ({ id, name }));
+  return customLifts?.map(({ id, name }) => ({ id, name })) ?? null;
 }
 
 /**

@@ -11846,6 +11846,10 @@
           "repsHigh": {
             "type": "number",
             "nullable": true
+          },
+          "demoUrl": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -11857,7 +11861,8 @@
           "progression",
           "progressionIncrement",
           "repsLow",
-          "repsHigh"
+          "repsHigh",
+          "demoUrl"
         ]
       },
       "LiftModificationRef": {
@@ -12946,6 +12951,10 @@
           },
           "repsHigh": {
             "type": "number",
+            "nullable": true
+          },
+          "demoUrl": {
+            "type": "string",
             "nullable": true
           }
         }

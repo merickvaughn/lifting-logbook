@@ -59,7 +59,7 @@ const saved = (records: LiftRecordResponse[]): NonCycleWorkoutResponse => ({
 
 function renderWorkout(workout: NonCycleWorkoutResponse | null = null) {
   return render(
-    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={[]} customLifts={[]} unit="lbs" workout={workout} />,
+    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={[]} customLifts={[]} demoLinks={[]} unit="lbs" workout={workout} />,
   );
 }
 

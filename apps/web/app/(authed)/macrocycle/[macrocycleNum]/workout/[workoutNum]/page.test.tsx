@@ -58,7 +58,9 @@ jest.mock('./WorkoutLogger', () => ({
     offset,
     dayNumber,
     timerAvailable,
+    openLift,
   }: {
+    openLift?: string;
     lifts: LiftData[];
     isReadOnly: boolean;
     timerAvailable?: boolean;
@@ -71,6 +73,7 @@ jest.mock('./WorkoutLogger', () => ({
     dayNumber?: number;
   }) => (
     <div
+      data-open-lift={JSON.stringify(openLift ?? null)}
       data-day={JSON.stringify({ offset: offset ?? null, dayNumber: dayNumber ?? null })}
       data-custom-lifts={JSON.stringify(customLifts ?? [])}
       data-initial-body-weight={JSON.stringify(initialBodyWeight)}
@@ -717,6 +720,20 @@ describe('WorkoutLoggingPage — a renumbered macrocycle (#1198)', () => {
     mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), macrocycleNum: 2, macrocycleId: 'mc-a' });
 
     await expect(renderPage()).rejects.toThrow('REDIRECT:/macrocycle/2/workout/1');
+  });
+
+  it.each([
+    { lift: 'Front Squat', url: '/macrocycle/2/workout/1?lift=Front%20Squat' },
+    { lift: ['Squat', 'Deadlift'], url: '/macrocycle/2/workout/1' },
+  ])('redirects to $url for lift=$lift (#2293)', async ({ lift, url }) => {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), macrocycleNum: 2, macrocycleId: 'mc-a' });
+
+    const page = WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+      searchParams: Promise.resolve({ lift }),
+    });
+    await expect(page).rejects.toThrow(new Error(`REDIRECT:${url}`));
   });
 
   it('renders at the current number, with no redirect, and hands the id to the logger', async () => {
@@ -1372,5 +1389,73 @@ describe('WorkoutLoggingPage — a work/rest lift (#2150)', () => {
       params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
     })) as ReactElement;
     expect(renderToStaticMarkup(element)).toContain(`data-timer-available="${available}"`);
+  });
+});
+
+describe('WorkoutLoggingPage — the lifter’s own how-to video links (#2293)', () => {
+  const OWN = 'https://www.instagram.com/p/form/';
+
+  beforeEach(() => mockedLiftMetadata.mockClear());
+
+  it('gives each lift its own link, by another spelling or a custom lift’s id, in one read', async () => {
+    seedWorkout([
+      { lift: 'Bench P.', planned: true, sets: [] },
+      { lift: 'custom-7', planned: true, sets: [] },
+      { lift: 'Deadlift', planned: true, sets: [] },
+    ]);
+    mockedCustomLifts.mockResolvedValueOnce([{ id: 'custom-7', name: 'Landmine Press' }]);
+    const row = { progression: null, progressionIncrement: null, repsLow: null, repsHigh: null };
+    mockedLiftMetadata.mockResolvedValueOnce([
+      { ...row, lift: 'Bench Press', demoUrl: OWN },
+      { ...row, lift: 'Landmine Press', demoUrl: `${OWN}landmine` },
+      { ...row, lift: 'Deadlift', demoUrl: null },
+    ]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts.map((l) => l.demoUrl)).toEqual([OWN, `${OWN}landmine`, undefined]);
+    // Shared with the progression plans, which read it too: no row names a type here.
+    expect(mockedLiftMetadata).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a focus lift its own link too', async () => {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
+    mockedFocusPlan.mockResolvedValueOnce(focusPlan({ groups: [planGroup({ items: [planItem('Lateral Raise')] })] }));
+    mockedLiftMetadata.mockResolvedValueOnce([{ lift: 'Lateral Raise', demoUrl: OWN }]);
+
+    const { lifts } = await renderPage();
+
+    expect(lifts.find((l) => l.focus)).toMatchObject({ lift: 'Lateral Raise', demoUrl: OWN });
+  });
+
+  it('still opens, with no link of the lifter’s own, when the metadata read fails', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
+    mockedLiftMetadata.mockRejectedValueOnce(new Error('API down'));
+
+    const { lifts } = await renderPage();
+
+    expect(lifts.map((l) => l.lift)).toEqual(['Squat']);
+    expect(lifts[0]).not.toHaveProperty('demoUrl');
+    expect(errSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[WorkoutLoggingPage] lift metadata fetch failed'),
+      expect.any(Error),
+    );
+    errSpy.mockRestore();
+  });
+});
+
+describe('WorkoutLoggingPage — coming back from a lift’s settings (#2293)', () => {
+  it.each([
+    { query: { lift: 'Front Squat' }, opens: 'Front Squat' },
+    { query: { lift: ['Front Squat', 'Squat'] }, opens: null },
+    { query: {}, opens: null },
+  ])('opens on $opens for $query', async ({ query, opens }) => {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+      searchParams: Promise.resolve(query),
+    })) as ReactElement;
+    expect(attrOf(renderToStaticMarkup(element), 'data-open-lift')).toBe(opens);
   });
 });

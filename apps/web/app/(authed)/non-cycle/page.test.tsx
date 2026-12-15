@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import type { NonCycleWorkoutResponse } from '@lifting-logbook/types';
 
 jest.mock('@/lib/api', () => ({
+  fetchAllLiftMetadata: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
   fetchCustomLifts: jest.fn(),
   fetchLiftCatalog: jest.fn(),
@@ -22,6 +23,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('./NonCycleWorkout', () => ({ __esModule: true, default: () => null }));
 
 import {
+  fetchAllLiftMetadata,
   fetchBarbellComplexes,
   fetchCustomLifts,
   fetchLiftCatalog,
@@ -37,6 +39,7 @@ const props = (element: unknown) => (element as ReactElement<Record<string, unkn
 describe('non-cycle workout pages (#1184)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (fetchAllLiftMetadata as jest.Mock).mockResolvedValue([]);
     (fetchBarbellComplexes as jest.Mock).mockResolvedValue([]);
     (fetchCustomLifts as jest.Mock).mockResolvedValue([]);
     (fetchPhaseStretches as jest.Mock).mockResolvedValue([]);
@@ -77,6 +80,7 @@ describe('non-cycle workout pages (#1184)', () => {
       catalog: ['Squat'],
       complexes: [],
       customLifts: [],
+      demoLinks: [],
       unit: 'kg',
       workout: null,
     });
@@ -107,6 +111,26 @@ describe('non-cycle workout pages (#1184)', () => {
     expect(props(await NewNonCycleWorkoutPage())).toMatchObject({
       customLifts: [{ id: 'custom-lift-7', name: 'Banded Pull-Apart' }],
     });
+    errorSpy.mockRestore();
+  });
+
+  it('passes the lifter’s own how-to links, in one read, and opens with none when they can’t be loaded (#2293)', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const link = { lift: 'Squat', demoUrl: 'https://www.instagram.com/p/squat-form/' };
+    const open = () => [NewNonCycleWorkoutPage(), NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) })];
+    (fetchLiftCatalog as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleWorkout as jest.Mock).mockResolvedValue(WORKOUT);
+    (fetchAllLiftMetadata as jest.Mock).mockResolvedValue([{ ...link, foundational: false }]);
+    for (const page of await Promise.all(open())) expect(props(page)).toMatchObject({ demoLinks: [link] });
+    // One read per page.
+    expect(fetchAllLiftMetadata).toHaveBeenCalledTimes(2);
+
+    (fetchAllLiftMetadata as jest.Mock).mockRejectedValue(new Error('API unavailable'));
+    for (const page of await Promise.all(open())) expect(props(page)).toMatchObject({ demoLinks: [], program: '5-3-1' });
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[NonCycleWorkoutPage] lift metadata fetch failed'),
+      expect.any(Error),
+    );
     errorSpy.mockRestore();
   });
 

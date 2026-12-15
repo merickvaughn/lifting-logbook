@@ -5576,6 +5576,7 @@ describe('ImportWizard Assign lift progressions (#1212)', () => {
     progressionIncrement: null,
     repsLow: null,
     repsHigh: null,
+    demoUrl: null,
   });
 
   beforeEach(() => {

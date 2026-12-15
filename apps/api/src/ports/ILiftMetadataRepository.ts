@@ -12,6 +12,8 @@ export interface LiftMetadata {
   progressionIncrement: number | null;
   repsLow: number | null;
   repsHigh: number | null;
+  /** The lifter's own how-to video link (#2293): an https URL, or null for the catalog's. */
+  demoUrl: string | null;
 }
 
 /** An omitted field is left unchanged; `null` clears a progression field. */
@@ -24,6 +26,7 @@ export interface LiftMetadataPatch {
   progressionIncrement?: number | null;
   repsLow?: number | null;
   repsHigh?: number | null;
+  demoUrl?: string | null;
 }
 
 export interface ILiftMetadataRepository {

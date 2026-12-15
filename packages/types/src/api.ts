@@ -938,6 +938,11 @@ export interface LiftMetadataResponse {
   progressionIncrement: number | null;
   repsLow: number | null;
   repsHigh: number | null;
+  /**
+   * The lifter's own how-to video link (#2293): an https URL on any host, which wins over the
+   * catalog's video. Null means none, so the catalog's video or the search link shows.
+   */
+  demoUrl: string | null;
 }
 
 /**
@@ -953,6 +958,8 @@ export interface PatchLiftMetadataRequest {
   progressionIncrement?: number | null;
   repsLow?: number | null;
   repsHigh?: number | null;
+  /** An https URL of at most 500 characters, trimmed; `null` clears it. */
+  demoUrl?: string | null;
 }
 
 // ---------------------------------------------------------------------------

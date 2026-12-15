@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import { patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { EMPTY_PROGRESSION_DRAFT, parseProgressionDraft, progressionDraft } from '@lifting-logbook/view-models';
@@ -24,6 +25,16 @@ interface Props {
   muscles: ResolvedMuscleTargets;
   /** The built-in defaults for the lift's name, or null when it has none. */
   defaultMuscles: MuscleTargets | null;
+  /**
+   * The lift's other names with a how-to link stored (#2293). A changed link is cleared from them,
+   * so the one saved here shows whichever name a workout uses.
+   */
+  otherLinks: readonly string[];
+  /**
+   * The workout, when the lifter came from its Change link (#2293): the cursor starts in the video
+   * field, and Save goes back there rather than to Manage Lifts.
+   */
+  workoutHref?: string;
 }
 
 const NO_MUSCLES: MuscleTargets = { primary: [], secondary: [] };
@@ -35,6 +46,16 @@ function sameMuscles(a: readonly string[], b: readonly string[]): boolean {
   return key(a) === key(b);
 }
 
+/**
+ * The how-to link to save (#2293): `https://` goes in front of one typed with no scheme, as
+ * "www.instagram.com/p/x". One with a scheme goes as typed, for the API to accept or refuse.
+ */
+function demoUrlToSave(typed: string): string | null {
+  const url = typed.trim();
+  if (url === '') return null;
+  return /^[a-z][a-z\d+.-]*:/i.test(url) ? url : `https://${url}`;
+}
+
 export default function LiftEditor({
   program,
   macrocycleNum,
@@ -42,6 +63,8 @@ export default function LiftEditor({
   initialMetadata,
   muscles,
   defaultMuscles,
+  otherLinks,
+  workoutHref,
 }: Props) {
   const router = useRouter();
   const defaults = defaultMuscles ?? NO_MUSCLES;
@@ -57,6 +80,16 @@ export default function LiftEditor({
       repsHigh: initialMetadata.repsHigh,
     }),
   );
+  // The lifter's own how-to video link (#2293); blank saves as none.
+  const [demoUrl, setDemoUrl] = useState(initialMetadata.demoUrl ?? '');
+  const demoUrlInput = useRef<HTMLInputElement>(null);
+  const toVideoLink = workoutHref !== undefined;
+  useEffect(() => {
+    if (!toVideoLink) return;
+    demoUrlInput.current?.focus({ preventScroll: true });
+    // Centered, so the sticky header doesn't cover the field and its hint shows.
+    demoUrlInput.current?.scrollIntoView?.({ block: 'center' });
+  }, [toVideoLink]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,6 +112,8 @@ export default function LiftEditor({
       setError(parsed.error);
       return;
     }
+    const link = demoUrlToSave(demoUrl);
+    const linkChanged = link !== (initialMetadata.demoUrl ?? null);
     setSaving(true);
     setError(null);
     try {
@@ -91,14 +126,23 @@ export default function LiftEditor({
         progressionIncrement: parsed.values.increment,
         repsLow: parsed.values.repsLow,
         repsHigh: parsed.values.repsHigh,
+        demoUrl: link,
       });
+      // After the lift's own save, so a refused one loses no stored link. A failure here shows the
+      // error, and saving again repeats both steps.
+      if (linkChanged) {
+        await Promise.all(otherLinks.map((lift) => patchLiftMetadata(lift, { demoUrl: null })));
+      }
       router.refresh();
       router.push(
-        `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`,
+        workoutHref ?? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`,
       );
     } catch (err) {
       logClientError('patchLiftMetadata', err, { lift: initialMetadata.lift });
-      setError('Failed to save. Please try again.');
+      // A 400 says what to fix, such as a how-to link that isn't https (#2293).
+      setError(
+        err instanceof ApiClientError && err.status === 400 ? err.message : 'Failed to save. Please try again.',
+      );
     } finally {
       setSaving(false);
     }
@@ -110,6 +154,7 @@ export default function LiftEditor({
     setSubstitutions([]);
     setFoundational(false);
     setProgression(EMPTY_PROGRESSION_DRAFT);
+    setDemoUrl('');
   }
 
   return (
@@ -189,6 +234,31 @@ export default function LiftEditor({
         How this lift&apos;s training max moves. A program row that sets its own progression still
         wins inside that program; every built-in program does. The increment applies outside a
         program, even when the lift follows your default.
+      </p>
+
+      <div className={styles.field}>
+        <label className={styles.label} htmlFor="demoUrl">
+          Your how-to video link (optional)
+        </label>
+        <input
+          ref={demoUrlInput}
+          id="demoUrl"
+          className={styles.input}
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="https://"
+          value={demoUrl}
+          onChange={(e) => setDemoUrl(e.target.value)}
+          aria-describedby="demoUrl-hint"
+          disabled={saving}
+        />
+      </div>
+      <p id="demoUrl-hint" className={styles.hint}>
+        Shown as this lift&apos;s How to link in your workouts, in place of the app&apos;s own
+        video or YouTube search. It opens in a new tab and must use https://. Leave it blank to go
+        back to the app&apos;s own.
       </p>
 
       {error && <p className={styles.error} role="alert">{error}</p>}

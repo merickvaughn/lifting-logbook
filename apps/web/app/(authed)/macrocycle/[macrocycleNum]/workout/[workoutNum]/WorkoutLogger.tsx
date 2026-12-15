@@ -85,6 +85,7 @@ export default function WorkoutLogger({
   unit,
   ownMaxes,
   complexes = [],
+  openLift,
 }: WorkoutLoggerProps) {
   const workout = { program, macrocycleNum, macrocycleId, workoutNum };
   const sets = useLoggedSets(lifts);
@@ -169,7 +170,7 @@ export default function WorkoutLogger({
 
   const positions = useMemo(() => loggerPositions(lifts, groups), [lifts, groups]);
   // Which position is shown, what the last grouping did, and where focus goes once the page has it.
-  const focus = useLoggerFocus(positions, lifts, complexes);
+  const focus = useLoggerFocus(positions, lifts, complexes, openLift);
   const { container, shownPosition, setShownPosition, shownComplex, setShownComplex } = focus;
 
   const ungroup = useUngroup({
