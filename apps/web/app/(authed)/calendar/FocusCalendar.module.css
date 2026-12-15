@@ -206,9 +206,9 @@
   text-decoration: underline;
 }
 
-/* Before the status classes, which set its edge. */
+/* Grey, so a swatch shows a status and not an area. Before the status classes, which set its edge. */
 .swatch {
-  --area-color: var(--color-accent-mark);
+  --area-color: var(--color-text-muted);
   display: inline-block;
   box-sizing: border-box;
   width: 20px;
