@@ -17,7 +17,7 @@ import {
   fetchTrainingMaxes,
 } from '@/lib/api';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
-import { loadProgramChoices } from '@/lib/programChoices';
+import { programChoices } from '@/lib/programChoices';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
@@ -52,14 +52,13 @@ export default async function MacrocycleDashboardPage({
   const requestedMacrocycleNum = Number(macrocycleNumParam);
   const program = await getActiveProgram();
 
-  const [dashboard, specs, maxes, unit, today, volumeInputs, programs, schedule] = await Promise.all([
+  const [dashboard, specs, maxes, unit, today, volumeInputs, schedule] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchTrainingMaxes(program),
     getPreferredUnit(),
     getUserToday(),
     loadVolumeResolvers('MacrocycleDashboardPage'),
-    loadProgramChoices(program, 'MacrocycleDashboardPage'),
     // The next-macrocycle form shows the schedule (#2317). The dashboard still renders when the
     // settings can't be read; the form then shows no training days, and the macrocycle it starts
     // is still dated by the schedule the API has stored.
@@ -205,7 +204,8 @@ export default async function MacrocycleDashboardPage({
       totalWorkouts={progress.totalWorkouts}
       unit={unit}
       customLifts={volumeInputs.customLifts}
-      programs={programs}
+      // The form reads the lifter's custom programs itself, when it needs them (#2368).
+      programs={programChoices([], program)}
       schedule={schedule}
     >
       <MacrocycleDashboardGrid

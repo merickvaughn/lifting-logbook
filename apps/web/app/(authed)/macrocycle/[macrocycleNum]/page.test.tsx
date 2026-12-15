@@ -49,7 +49,13 @@ jest.mock('./MacrocycleDashboardGrid', () => ({
   ),
 }));
 
-import { fetchBarbellComplexes, fetchMacrocycleDashboard, fetchProgramSpec, fetchTrainingMaxes } from '@/lib/api';
+import {
+  fetchBarbellComplexes,
+  fetchCustomPrograms,
+  fetchMacrocycleDashboard,
+  fetchProgramSpec,
+  fetchTrainingMaxes,
+} from '@/lib/api';
 import { getUserSettings } from '@/lib/active-program';
 import MacrocycleDashboardPage from './page';
 
@@ -81,6 +87,11 @@ describe('MacrocycleDashboardPage: the next-macrocycle card (#2317)', () => {
     const html = await renderCard();
     expect(attr(html, 'data-schedule')).toEqual({ type: 'fixed', days: [0, 2, 4] });
     expect((attr(html, 'data-programs') as { id: string }[])[0]?.id).toBe('p');
+  });
+
+  it('leaves the custom programs to the form, reading none on render (#2368)', async () => {
+    await renderCard();
+    expect(fetchCustomPrograms).not.toHaveBeenCalled();
   });
 
   it('still renders, with no schedule, when the settings cannot be read', async () => {

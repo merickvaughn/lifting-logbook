@@ -1,8 +1,9 @@
 import { redirect } from 'next/navigation';
+import type { CustomProgramSummaryResponse } from '@lifting-logbook/types';
 import { fetchCustomPrograms, fetchMacrocycleDashboard, fetchTrainingMaxes } from '@/lib/api';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
 import { getPreferredUnit } from '@/lib/preferences';
-import { loadProgramChoices } from '@/lib/programChoices';
+import { programChoices } from '@/lib/programChoices';
 import { isCustomProgramId, userPrograms } from '@/lib/user-programs';
 import StartNextMacrocycle from './StartNextMacrocycle';
 
@@ -22,10 +23,9 @@ export default async function MacrocyclePage() {
 
   // A lifter with training maxes starts the next macrocycle from them (#1550). Onboarding is for
   // one with none.
-  const [maxes, programName, programs, unit] = await Promise.all([
+  const [maxes, customPrograms, unit] = await Promise.all([
     fetchTrainingMaxes(program),
-    nameOf(program),
-    loadProgramChoices(program, 'MacrocyclePage'),
+    customProgramsToName(program),
     getPreferredUnit(),
   ]);
   if (maxes.length === 0) redirect('/onboarding');
@@ -33,25 +33,26 @@ export default async function MacrocyclePage() {
   return (
     <StartNextMacrocycle
       program={program}
-      programName={programName}
+      programName={userPrograms(customPrograms, program).find((p) => p.id === program)?.name ?? program}
       maxCount={maxes.length}
-      programs={programs}
+      programs={programChoices(customPrograms, program)}
       schedule={settings.workoutSchedule}
       unit={unit}
     />
   );
 }
 
-/** The program's name, or for a custom program its id when the custom programs can't be read. */
-async function nameOf(program: string): Promise<string> {
-  let customPrograms: Awaited<ReturnType<typeof fetchCustomPrograms>> = [];
-  if (isCustomProgramId(program)) {
-    try {
-      customPrograms = await fetchCustomPrograms();
-    } catch (err) {
-      // fallback-covered-by: apps/web/app/(authed)/macrocycle/page.test.tsx
-      console.error('[MacrocyclePage] custom programs fetch failed, naming the program by id', err);
-    }
+/**
+ * The custom programs when the active program is one, to name it; the form reads the list itself for
+ * its Program step (#2368). None when they can't be read, which leaves the program named by its id.
+ */
+async function customProgramsToName(program: string): Promise<CustomProgramSummaryResponse[]> {
+  if (!isCustomProgramId(program)) return [];
+  try {
+    return await fetchCustomPrograms();
+  } catch (err) {
+    // fallback-covered-by: apps/web/app/(authed)/macrocycle/page.test.tsx
+    console.error('[MacrocyclePage] custom programs fetch failed, naming the program by id', err);
+    return [];
   }
-  return userPrograms(customPrograms, program).find((p) => p.id === program)?.name ?? program;
 }

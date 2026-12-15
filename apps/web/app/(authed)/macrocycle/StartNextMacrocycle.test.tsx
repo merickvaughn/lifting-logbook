@@ -14,6 +14,7 @@ jest.mock('next/navigation', () => ({
 // Only the next-macrocycle calls are provided: a call to any other write, such as the training-max
 // PATCH, would fail the test as "not a function".
 jest.mock('@/lib/client-api', () => ({
+  fetchCustomPrograms: () => Promise.resolve([]),
   getNextMacrocycle: jest.fn(),
   startNextMacrocycle: jest.fn(),
 }));

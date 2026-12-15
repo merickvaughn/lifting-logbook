@@ -85,7 +85,11 @@ export default function EndMacrocycle({
     wasOpen.current = open;
   }, [open]);
 
-  async function handleStarted(result: StartNextMacrocycleResponse, preview: NextMacrocycleResponse | null) {
+  async function handleStarted(
+    result: StartNextMacrocycleResponse,
+    preview: NextMacrocycleResponse | null,
+    programName: string,
+  ) {
     // The maxes the target program had before the start; null when the preview never loaded.
     const before =
       preview?.maxes.flatMap((m) => (m.stored === null ? [] : [{ lift: m.lift, weight: m.stored, unit: m.unit }])) ??
@@ -98,10 +102,7 @@ export default function EndMacrocycle({
     setOutcome({
       kind: 'started',
       macrocycleNum: result.dashboard.macrocycleNum,
-      switchedTo:
-        result.activeProgram === program
-          ? null
-          : (programs.find((p) => p.id === result.activeProgram)?.name ?? result.activeProgram),
+      switchedTo: result.activeProgram === program ? null : programName,
       before,
       after,
     });
@@ -206,7 +207,7 @@ export default function EndMacrocycle({
           schedule={schedule}
           unit={unit}
           heading={{ text: 'Next macrocycle', level: 'h2' }}
-          onStarted={(result, preview) => void handleStarted(result, preview)}
+          onStarted={(result, preview, programName) => void handleStarted(result, preview, programName)}
           onNotCurrent={() => setOutcome({ kind: 'alreadyStarted' })}
           onCancel={() => setOpen(false)}
           focusOnOpen

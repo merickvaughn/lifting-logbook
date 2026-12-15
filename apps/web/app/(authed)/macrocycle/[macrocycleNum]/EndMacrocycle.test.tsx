@@ -8,6 +8,7 @@ import { logClientError } from '@/lib/log-client-error';
 import EndMacrocycle from './EndMacrocycle';
 
 jest.mock('@/lib/client-api', () => ({
+  fetchCustomPrograms: () => Promise.resolve([]),
   fetchTrainingMaxes: jest.fn(),
   getNextMacrocycle: jest.fn(),
   startNextMacrocycle: jest.fn(),

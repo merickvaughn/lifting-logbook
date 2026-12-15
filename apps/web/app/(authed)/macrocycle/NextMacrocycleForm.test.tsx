@@ -2,12 +2,13 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import type { NextMacrocycleResponse } from '@lifting-logbook/types';
-import { getNextMacrocycle, startNextMacrocycle } from '@/lib/client-api';
+import { fetchCustomPrograms, getNextMacrocycle, startNextMacrocycle } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import NextMacrocycleForm from './NextMacrocycleForm';
 
 jest.mock('@/lib/client-api', () => ({
+  fetchCustomPrograms: jest.fn(),
   getNextMacrocycle: jest.fn(),
   startNextMacrocycle: jest.fn(),
 }));
@@ -23,6 +24,9 @@ jest.mock('@/components/ProgramDetails', () => ({
 
 const preview = getNextMacrocycle as jest.Mock;
 const start = startNextMacrocycle as jest.Mock;
+const customPrograms = fetchCustomPrograms as jest.Mock;
+
+const CUSTOM_ID = '0b9f6a4e-3c1d-4f7a-9e2b-1a2b3c4d5e6f';
 
 const SAME: NextMacrocycleResponse = {
   program: '5-3-1',
@@ -96,6 +100,54 @@ beforeEach(() => {
   jest.resetAllMocks();
   preview.mockImplementation((program: string) => Promise.resolve(program === 'rpt' ? RPT : SAME));
   start.mockResolvedValue(STARTED);
+  customPrograms.mockResolvedValue([]);
+});
+
+describe('NextMacrocycleForm, the custom programs (#2368)', () => {
+  it('reads them once, when the Program step first opens, and lists them', async () => {
+    customPrograms.mockResolvedValue([{ id: CUSTOM_ID, name: 'My Block' }]);
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByText(/Squat: 315 lbs/);
+    expect(customPrograms).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+    expect(await screen.findByRole('radio', { name: 'My Block' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+
+    expect(screen.getByRole('radio', { name: 'My Block' })).toBeInTheDocument();
+    expect(customPrograms).toHaveBeenCalledTimes(1);
+  });
+
+  it('still offers the catalog programs, and logs, when they cannot be read, then tries again', async () => {
+    customPrograms.mockRejectedValueOnce(new Error('down'));
+    customPrograms.mockResolvedValue([{ id: CUSTOM_ID, name: 'My Block' }]);
+    const user = userEvent.setup();
+    renderForm();
+
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+    await waitFor(() => expect(logClientError).toHaveBeenCalledWith('fetchCustomPrograms', expect.any(Error)));
+    expect(screen.getByRole('radio', { name: 'Reverse Pyramid Training' })).toBeEnabled();
+    // A value the success path can't show: the custom program is missing.
+    expect(screen.queryByRole('radio', { name: 'My Block' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+    expect(await screen.findByRole('radio', { name: 'My Block' })).toBeInTheDocument();
+  });
+
+  it('reads them at once to name an active custom program the page could not', async () => {
+    customPrograms.mockResolvedValue([{ id: CUSTOM_ID, name: 'My Block' }]);
+    const user = userEvent.setup();
+    start.mockResolvedValue({ activeProgram: CUSTOM_ID, dashboard: { macrocycleNum: 3 } });
+    const props = renderForm({ fromProgram: CUSTOM_ID, endingMacrocycleNum: null });
+    expect(screen.queryByText(new RegExp(CUSTOM_ID))).not.toBeInTheDocument();
+
+    await user.click(await screen.findByRole('button', { name: 'Start My Block macrocycle' }));
+
+    await waitFor(() => expect(props.onStarted).toHaveBeenCalledWith(expect.anything(), SAME, 'My Block'));
+  });
 });
 
 describe('NextMacrocycleForm (#2317)', () => {
@@ -120,7 +172,7 @@ describe('NextMacrocycleForm (#2317)', () => {
       macrocycleDate: localToday(),
       expectedMacrocycleNum: 2,
     });
-    await waitFor(() => expect(props.onStarted).toHaveBeenCalledWith(STARTED, SAME));
+    await waitFor(() => expect(props.onStarted).toHaveBeenCalledWith(STARTED, SAME, '5/3/1'));
   });
 
   it('sends only the maxes the lifter changed', async () => {
