@@ -26,7 +26,7 @@ interface Props {
   macrocycleNum: number;
   workoutNum: number;
   /**
-   * Where **Full timer & settings** goes: the workout's timer page by default. `null` leaves the
+   * Where **Timer settings** goes: the workout's timer page by default. `null` leaves the
    * link out, for a page with no timer page of its own, such as a non-cycle workout (#1571).
    */
   timerHref?: string | null;
@@ -308,7 +308,8 @@ export default function WorkoutTimerDock({
 
             {timerHref !== null && (
               <Link href={timerHref} className={styles.sheetLink}>
-                Full timer &amp; settings
+                {/* The same words as the page's link to the same page (#2313). */}
+                Timer settings
               </Link>
             )}
           </div>

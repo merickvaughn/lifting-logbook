@@ -120,7 +120,7 @@ describe('CollapsibleLiftList with the timer', () => {
 
     // The dock opens on that set's prep phase and names the set it is preparing for.
     expect(screen.getByRole('button', { name: 'Expand timer' })).toBeInTheDocument();
-    expect(screen.getByText(/Bench Press — Set 2 · 3 × 230 lbs/)).toBeInTheDocument();
+    expect(screen.getByText(/Bench Press — Get ready: Set 2 · 3 × 230 lbs/)).toBeInTheDocument();
   });
 
   it('starts and marks the second occurrence of a repeated lift, not the first (#971)', async () => {
@@ -314,13 +314,13 @@ describe('CollapsibleLiftList with the timer', () => {
       if (!focusItem || !plannedItem) throw new Error('expected two lift items');
 
       await user.click(within(focusItem).getByRole('button', { name: 'Start timer at Lateral Raise Set 2' }));
-      expect(screen.getByText(/Lateral Raise — Set 2 · 10–12 reps @ 25 lbs/)).toBeInTheDocument();
+      expect(screen.getByText(/Lateral Raise — Get ready: Set 2 · 10–12 reps @ 25 lbs/)).toBeInTheDocument();
 
       // Bench Press is `liftDetails[0]` but the timer's lift 1: its ▶ must start Bench
       // Press, not the focus lift that sits at index 0 of the queue.
       await user.click(within(plannedItem).getByRole('button', { name: /1 warm-up/ }));
       await user.click(within(plannedItem).getByRole('button', { name: 'Start timer at Bench Press Set 2' }));
-      expect(screen.getByText(/Bench Press — Set 2 · 3 × 230 lbs/)).toBeInTheDocument();
+      expect(screen.getByText(/Bench Press — Get ready: Set 2 · 3 × 230 lbs/)).toBeInTheDocument();
     });
 
     it('marks the focus lift’s active set and links to its history', async () => {

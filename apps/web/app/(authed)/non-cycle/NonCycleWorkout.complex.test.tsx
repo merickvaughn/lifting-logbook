@@ -213,7 +213,7 @@ describe('NonCycleWorkout — barbell complexes (#1571)', () => {
 
     // The dock shows the running round; there is no timer page to link to.
     expect(await screen.findByText(/Round 1/)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Full timer/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Timer settings' })).not.toBeInTheDocument();
   });
 
   it('offers no timer for a complex without timing, and leaves its weight empty without a max of its own', async () => {

@@ -70,7 +70,8 @@ export function phaseLabel(phase: TimerPhase, paused: boolean): string {
 const setCopy = (phase: TimerPhase): string => `${phase.set.setLabel} · ${phase.set.spec}`;
 
 const PHASE_SUB_LABEL = {
-  prep: setCopy,
+  // A prep lasts seconds, so it says outright that it leads into the set (#2313).
+  prep: (phase) => `Get ready: ${setCopy(phase)}`,
   set: setCopy,
   // An activation carries the movement name and no prescription, so the
   // `label · spec` form would render a dangling separator.
@@ -116,9 +117,12 @@ export function workoutProgressLabel(
   phase: TimerPhase | null,
   ordinal: { current: number; total: number },
 ): string {
-  return phase?.kind === 'rest' ?
-      `${ordinal.current} of ${ordinal.total} workout sets done`
-    : `Workout set ${ordinal.current} of ${ordinal.total}`;
+  if (phase?.kind === 'rest') return `${ordinal.current} of ${ordinal.total} workout sets done`;
+  // An activation or a prep comes before the set, so it isn't called one (#2313).
+  if (phase?.kind === 'activation' || phase?.kind === 'prep') {
+    return `Before workout set ${ordinal.current} of ${ordinal.total}`;
+  }
+  return `Workout set ${ordinal.current} of ${ordinal.total}`;
 }
 
 /**
