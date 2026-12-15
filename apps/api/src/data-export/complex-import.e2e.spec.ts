@@ -18,6 +18,12 @@ import { createCustomProgram } from '../testing/custom-program';
 const PROGRAM = '5-3-1';
 const USER = 'complex-import-e2e';
 
+// The first hook boots the whole app. Loading AppModule's imports is most of that, about 10 s on
+// a busy Windows machine even after #2006 stopped it loading the OpenTelemetry SDK, so a loaded
+// win32 full run can take it past the 15 s default. saved-group-import.e2e.spec.ts and the DB
+// suites give their beforeAll the same 30 s (#1901).
+const APP_HOOK_TIMEOUT_MS = 30_000;
+
 // One complex per outcome: a name the account uses with other lifts, the same name with the same
 // lifts (case differs), a lift's name, a lift the account lacks, and one that imports.
 const FILE = [
@@ -81,7 +87,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     ]) {
       expect((await json('POST', '/lifts/complexes', body)).statusCode).toBe(201);
     }
-  });
+  }, APP_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await app.close();

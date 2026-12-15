@@ -6,10 +6,11 @@ import { isWorkoutSlot } from '@lifting-logbook/core';
 import { SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import type { SupplementSlot } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
-import { createSupplementMix, moveSupplementDoses } from '@/lib/client-api';
+import { addToSupplementMix, createSupplementMix, moveSupplementDoses } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { SLOT_OPTION_LABEL } from '@/lib/supplementForm';
 import type { RowModel, Stack } from '@/lib/supplementsView';
+import DayTypesHint from './DayTypesHint';
 import styles from './supplements.module.css';
 
 interface Props {
@@ -143,7 +144,7 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
                   {t.name}
                 </label>
               ))}
-              <span className={styles.muted}>{isWorkoutSlot(slot) ? 'Pick at least one.' : 'None ticked = every day.'}</span>
+              <DayTypesHint slot={slot} ticked={dayTypes.length} />
             </div>
           </fieldset>
         ) : (
@@ -163,63 +164,136 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
   );
 }
 
+/** "A", "A and B", "A, B and C". */
+const listNames = (names: string[]) =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
 /**
  * `Combine into mix…`: a Composite, after the pattern — the API makes one new item holding the
  * selected ones as parts, so totals and overlaps still count each part. Takes the name only; the
  * mix takes the first part's doses.
+ *
+ * With a mix among the selection, the others join that mix instead (#2314): no name, and it keeps
+ * its name, doses and place. Any other mix selected is merged in: its parts join, and it goes.
  */
-export function CombineDialog({ rows, onCancel, onDone }: Omit<Props, 'stack'>) {
+export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'onDone'> & { onDone: (message: string) => void }) {
   const router = useRouter();
   const items = itemsOf(rows);
+  // One plain item ticked: offer the page's mixes to add it to (#2314, the owner's choice).
+  const lone = items.length === 1 && items[0]?.parts === undefined ? items[0] : undefined;
+  const mixes = lone ? stack.items.filter((i) => i.parts !== undefined) : [];
+  // With several mixes the lifter picks one: none is chosen for them, so a quick submit can't add to the
+  // wrong mix (#2322 usability round 3). One mix needs no pick. Read each render: the page can refresh
+  // in a mix made just before the dialog opened.
+  const [pickedId, setPickedId] = useState<string | undefined>();
+  const target = mixes.length > 1 ? mixes.find((m) => m.id === pickedId) : (mixes[0] ?? items.find((i) => i.parts !== undefined));
+  const joining = items.filter((i) => i !== target);
+  const merged = joining.filter((i) => i.parts !== undefined);
+  /**
+   * What the dialog does, worked out once:
+   * - `pick`: one item, several mixes, none chosen yet;
+   * - `add`: a mix to add the rest to;
+   * - `create`: two or more items and no mix among them;
+   * - `needSecond`: nothing to combine (one item and no mix on the page, or a mix ticked alone).
+   */
+  const mode = mixes.length > 1 && !target ? 'pick' : target && joining.length > 0 ? 'add' : !target && items.length > 1 ? 'create' : 'needSecond';
   const [name, setName] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
-    const mix = items.find((i) => i.parts !== undefined);
-    if (items.length < 2) return setError('Pick two or more different items to combine.');
-    if (mix) return setError(`${mix.name} is already a mix; split it first.`);
-    if (name.trim() === '') return setError('Give the mix a name.');
+    if (busy || mode === 'pick' || mode === 'needSecond') return;
+    if (mode === 'create' && name.trim() === '') return setError('Give the mix a name.');
     setBusy(true);
     setError(undefined);
     try {
-      await createSupplementMix(name.trim(), items.map((i) => i.id), localToday());
-      router.refresh();
-      onDone();
+      if (mode === 'add' && target) {
+        await addToSupplementMix(target.id, joining.map((i) => i.id), localToday());
+        router.refresh();
+        onDone(`Added ${joining.length === 1 ? listNames(joining.map((i) => i.name)) : `${joining.length} items`} to ${target.name}.`);
+      } else {
+        await createSupplementMix(name.trim(), items.map((i) => i.id), localToday());
+        router.refresh();
+        onDone(`Combined ${items.length} items into a mix.`);
+      }
     } catch (err) {
-      logClientError('supplements.combine', err, { items: items.length });
-      setError('Couldn’t combine them. The name is still here; try again.');
+      logClientError('supplements.combine', err, { items: items.length, toMix: mode === 'add' });
+      // A lost response can hide a write that went through, so show the page as it is now.
+      router.refresh();
+      setError(
+        mode === 'add' && target
+          ? `Couldn’t add them to ${target.name}. Check the page, then try again.`
+          : 'Couldn’t combine them. The name is still here; check the page, then try again.',
+      );
       setBusy(false);
     }
   }
 
+  const title = { pick: 'Add to a mix', add: `Add to ${target?.name}`, create: 'Combine into a mix', needSecond: 'Combine into a mix' }[mode];
+  const subtitle = {
+    pick: `Pick the mix ${lone?.name} joins; totals and overlaps still count each one.`,
+    add: `${listNames(joining.map((i) => i.name))} ${joining.length === 1 ? 'joins' : 'join'} ${target?.name}; totals and overlaps still count each one.`,
+    create: `${items.map((i) => i.name).join(', ')} become one row; totals and overlaps still count each one.`,
+    needSecond: `${items[0]?.name} needs something to combine with.`,
+  }[mode];
+
   return (
-    <BulkDialog
-      id="supp-combine-title"
-      title="Combine into a mix"
-      subtitle={`${items.map((i) => i.name).join(', ')} become one row; totals and overlaps still count each one.`}
-      busy={busy}
-      onCancel={onCancel}
-    >
+    <BulkDialog id="supp-combine-title" title={title} subtitle={subtitle} busy={busy} onCancel={onCancel}>
       <form className={styles.form} onSubmit={submit}>
-        <label>
-          Mix name
-          <input
-            required
-            autoFocus
-            maxLength={SUPPLEMENT_TEXT_MAX.name}
-            placeholder="e.g. All-day broth"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <p className={styles.muted}>The mix takes the first item’s doses. Split the mix to get them back as separate items.</p>
+        {mixes.length > 1 && (
+          <fieldset>
+            <legend>Add {lone?.name} to</legend>
+            {mixes.map((m) => (
+              <label key={m.id} className={styles.check}>
+                <input type="radio" name="supp-combine-mix" checked={m.id === pickedId} onChange={() => setPickedId(m.id)} /> {m.name}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {mixes.length > 0 && <p className={styles.muted}>To start a new mix instead, tick a second item.</p>}
+        {mode === 'add' && target && (
+          <>
+            {merged.length > 0 && (
+              <p>
+                {listNames(merged.map((i) => i.name))} {merged.length === 1 ? 'is a mix' : 'are mixes'} too: {merged.length === 1 ? 'its' : 'their'} parts
+                move into {target.name}, and {merged.length === 1 ? 'it goes' : 'they go'}.
+              </p>
+            )}
+            <p className={styles.muted}>
+              {target.name} keeps its name, doses and place, so what joins it is taken on {target.name}’s schedule. Open it and choose
+              Split to get every part back as a separate item, with its own dose and time.
+            </p>
+          </>
+        )}
+        {mode === 'needSecond' && (
+          <p>
+            Tick a second item to combine with {items[0]?.name}.{' '}
+            {target ? 'To add to this mix, tick the items to add with it.' : 'There’s no mix on the page to add it to yet.'}
+          </p>
+        )}
+        {mode === 'create' && (
+          <>
+            <label>
+              Mix name
+              <input
+                required
+                autoFocus
+                maxLength={SUPPLEMENT_TEXT_MAX.name}
+                placeholder="e.g. All-day broth"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <p className={styles.muted}>
+              The mix takes the doses and place of {items[0]?.name}. Open the mix and choose Split to get them back as separate items.
+            </p>
+          </>
+        )}
         {error && <p role="alert">{error}</p>}
         <div className={styles.formButtons}>
-          <button type="submit" disabled={busy}>
-            Combine
+          <button type="submit" disabled={busy || mode === 'pick' || mode === 'needSecond'} autoFocus={mode === 'add' && mixes.length < 2}>
+            {mode === 'add' ? `Add to ${target?.name}` : mode === 'pick' ? 'Add to mix' : 'Combine'}
           </button>
           <button type="button" disabled={busy} onClick={onCancel}>
             Cancel

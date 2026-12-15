@@ -5,14 +5,14 @@ import { useRouter } from 'next/navigation';
 import { ADVISORY_INGREDIENTS, itemIngredients, supplementSourceUrl } from '@lifting-logbook/core';
 import type { SupplementItem } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
-import { updateSupplementItem } from '@/lib/client-api';
+import { splitSupplementMix, updateSupplementItem } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import {
   ingredientName,
   linkHost,
   NO_DAY_TYPE,
   overlapRows,
-  placementText,
+  placementDays,
   storeName,
   suggestedSearch,
   SLOT_LABEL,
@@ -34,10 +34,12 @@ interface Props {
   onEdit: () => void;
   /** Opens the Add form preset from this item, offering to replace it (#1411). */
   onReplace: () => void;
+  /** A mix was split (#2314): the page closes the panel and announces `message`. */
+  onSplit: (message: string) => void;
 }
 
 /** The detail panel: a native modal `<dialog>`, so the browser traps focus and closes it on Esc. */
-export default function SupplementDetail({ stack, item, dayTypeId, notes, onClose, onEdit, onReplace }: Props) {
+export default function SupplementDetail({ stack, item, dayTypeId, notes, onClose, onEdit, onReplace, onSplit }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -46,6 +48,8 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
   // Confirm went through: the button stays off until the refreshed, verified item replaces this one.
   const [confirmed, setConfirmed] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const [splitting, setSplitting] = useState(false);
+  const [splitFailed, setSplitFailed] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -58,6 +62,8 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
   const suggestion = suggestedSearch(stack, item);
   const slots = [...new Set(item.doses.map((d) => SLOT_LABEL[d.slot]))].join(' · ');
   const ingredients = itemIngredients(item);
+  /** A mix's parts (#2314); a plain item has none. */
+  const parts = item.parts ?? [];
   const overlaps = overlapRows(stack, item, dayTypeId);
   const protein = ingredients.filter((i) => i.key === 'protein').reduce((n, i) => n + i.amount, 0);
 
@@ -74,6 +80,23 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
       setSaveFailed(true);
     } finally {
       setSaving(false);
+    }
+  }
+
+  /** Splits a mix back into its parts (#2314); the page closes the panel, since the mix is gone. */
+  async function split(count: number) {
+    setSplitting(true);
+    setSplitFailed(false);
+    try {
+      await splitSupplementMix(item.id, localToday());
+      router.refresh();
+      onSplit(`Split ${item.name} into ${count} items.`);
+    } catch (err) {
+      logClientError('supplements.splitMix', err, { itemId: item.id });
+      // A lost response can hide a split that went through, so show the page as it is now.
+      router.refresh();
+      setSplitFailed(true);
+      setSplitting(false);
     }
   }
 
@@ -104,7 +127,7 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
       // `close` follows Esc and the native close alike; `cancel` alone would miss `dialog.close()`.
       onClose={onClose}
     >
-      <header className={styles.dialogHeader}>
+      <header className={`${styles.dialogHeader} ${styles.detailHeader}`}>
         <div>
           <h2 id="supp-detail-title" ref={headingRef} tabIndex={-1}>
             {item.name}
@@ -115,17 +138,18 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
             <p className={styles.muted}>Pending: not in your stack. To take it, choose Edit stack, then Start.</p>
           )}
         </div>
-        <div>
+        <div className={styles.detailActions}>
           <button type="button" onClick={onReplace}>
             Replace with…
           </button>
           <button type="button" onClick={onEdit}>
             Edit
           </button>
-          <button type="button" className={styles.close} aria-label="Close" onClick={() => ref.current?.close()}>
-            ×
-          </button>
         </div>
+        {/* Its own grid cell, so on a phone it stays on the title's line when the actions wrap (#2224). */}
+        <button type="button" className={styles.close} aria-label="Close" onClick={() => ref.current?.close()}>
+          ×
+        </button>
       </header>
       <p className={styles.srOnly} role="status">
         {announcement}
@@ -181,7 +205,9 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
             {item.doses.length === 0 && <em>no dose yet</em>}
             {item.doses.map((d, i) => (
               <div key={i}>
-                {d.amount.trim() ? d.amount : <em>no amount yet</em>} · {placementText(d, stack.dayTypes)}
+                {/* The slot is kept whole, so a narrow panel breaks between words, never inside "Pre-workout" (#2224). */}
+                {d.amount.trim() ? d.amount : <em>no amount yet</em>} · <span className={styles.nowrap}>{SLOT_LABEL[d.slot]}</span>
+                {placementDays(d, stack.dayTypes)}
               </div>
             ))}
           </dd>
@@ -201,6 +227,23 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
           )}
         </dl>
       </section>
+
+      {/* What's in a mix, and the way back out of it (#2314). */}
+      {parts.length > 0 && (
+        <section>
+          <h3 className={styles.sectionHeading}>In this mix</h3>
+          <ul className={styles.mixParts}>
+            {parts.map((p) => (
+              <li key={p.itemId}>{p.name}</li>
+            ))}
+          </ul>
+          <p className={styles.muted}>Splitting puts each one back as its own item, with its own doses.</p>
+          <button type="button" disabled={splitting} onClick={() => void split(parts.length)}>
+            Split into {parts.length} items
+          </button>
+          {splitFailed && <p role="alert">Couldn’t split {item.name}. Check the page, then try again.</p>}
+        </section>
+      )}
 
       <section>
         <h3 className={styles.sectionHeading}>Where to buy</h3>

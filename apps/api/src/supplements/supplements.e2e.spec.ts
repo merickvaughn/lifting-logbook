@@ -437,6 +437,75 @@ describe('Supplements HTTP (e2e, in-memory adapters)', () => {
     expect((await ok('GET', '/supplements')).items).toEqual([a, b]);
   });
 
+  it('adds items to an existing mix in its place, and a split brings them back', async () => {
+    const { ok, add, inject, changes } = newUser();
+    const dose = { slot: 'am', amount: '1', servings: 1, dayTypes: [] };
+    const a = await add('Citrulline', { doses: [dose] });
+    const b = await add('Beta-alanine');
+    const c = await add('Creatine', { doses: [{ ...dose, slot: 'pm' }] });
+    const mix = await ok<SupplementCreatedResponse>('POST', `/supplements/mixes?today=${TODAY}`, { name: 'Pump', itemIds: [a.id, b.id] });
+
+    const added = await ok('POST', `/supplements/mixes/${mix.id}/parts?today=${TODAY}`, { itemIds: [c.id] });
+    expect(added.items.map((i) => i.id)).toEqual([mix.id]);
+    expect(added.items[0]).toMatchObject({ name: 'Pump', doses: [dose] });
+    expect(added.items[0].parts.map((p) => p.itemId)).toEqual([a.id, b.id, c.id]);
+    expect((await changes()).slice(-1)).toEqual([{ type: 'folded_into_mix', date: TODAY, seq: expect.any(Number), mixId: mix.id, itemId: c.id }]);
+
+    const split = await ok('POST', `/supplements/mixes/${mix.id}/split?today=${TODAY}`);
+    expect(split.items).toEqual([a, b, c]);
+
+    // Refusals: a target that isn't a mix, nothing to add, an unknown item.
+    expect((await inject('POST', `/supplements/mixes/${a.id}/parts?today=${TODAY}`, { itemIds: [b.id] })).statusCode).toBe(400);
+    const again = await ok<SupplementCreatedResponse>('POST', `/supplements/mixes?today=${TODAY}`, { name: 'Pump', itemIds: [a.id, b.id] });
+    expect((await inject('POST', `/supplements/mixes/${again.id}/parts?today=${TODAY}`, { itemIds: [] })).statusCode).toBe(400);
+    expect((await inject('POST', `/supplements/mixes/${again.id}/parts?today=${TODAY}`, { itemIds: [again.id] })).statusCode).toBe(400);
+    expect((await inject('POST', `/supplements/mixes/${again.id}/parts?today=${TODAY}`, { itemIds: ['nope'] })).statusCode).toBe(404);
+  });
+
+  it('merges a second mix into the first, so a split returns every part', async () => {
+    const { ok, add } = newUser();
+    const a = await add('Citrulline');
+    const b = await add('Beta-alanine');
+    const c = await add('Caffeine');
+    const d = await add('Taurine');
+    const e = await add('Tyrosine');
+    const pump = await ok<SupplementCreatedResponse>('POST', `/supplements/mixes?today=${TODAY}`, { name: 'Pump', itemIds: [a.id, b.id] });
+    const stim = await ok<SupplementCreatedResponse>('POST', `/supplements/mixes?today=${TODAY}`, { name: 'Stim', itemIds: [c.id, d.id] });
+
+    const merged = await ok('POST', `/supplements/mixes/${pump.id}/parts?today=${TODAY}`, { itemIds: [stim.id, e.id] });
+    expect(merged.items.map((i) => i.name)).toEqual(['Pump']);
+    expect(merged.items[0].parts.map((p) => p.itemId)).toEqual([a.id, b.id, c.id, d.id, e.id]);
+
+    const split = await ok('POST', `/supplements/mixes/${pump.id}/split?today=${TODAY}`);
+    expect(split.items).toEqual([a, b, c, d, e]);
+  });
+
+  it('leaves a mix unconfirmed when an unconfirmed item joins it, so its totals wait (#2314 review)', async () => {
+    const { ok, add } = newUser();
+    const a = await add('Citrulline');
+    const b = await add('Beta-alanine');
+    const ai = await add('Agmatine', { unverified: true });
+    const mix = await ok<SupplementCreatedResponse>('POST', `/supplements/mixes?today=${TODAY}`, { name: 'Pump', itemIds: [a.id, b.id] });
+    expect(mix.items[0]?.unverified).toBe(false);
+    const added = await ok('POST', `/supplements/mixes/${mix.id}/parts?today=${TODAY}`, { itemIds: [ai.id] });
+    expect(added.items[0]).toMatchObject({ id: mix.id, unverified: true });
+  });
+
+  it('keeps a confirmed mix confirmed when another confirmed mix, made from an unconfirmed item, merges in (#2314 review 2)', async () => {
+    const { ok, add } = newUser();
+    const a = await add('Citrulline');
+    const b = await add('Beta-alanine');
+    const c = await add('Agmatine', { unverified: true });
+    const d = await add('Taurine');
+    const pump = await ok<SupplementCreatedResponse>('POST', `/supplements/mixes?today=${TODAY}`, { name: 'Pump', itemIds: [a.id, b.id] });
+    const extra = await ok<SupplementCreatedResponse>('POST', `/supplements/mixes?today=${TODAY}`, { name: 'Extra', itemIds: [c.id, d.id] });
+    expect(extra.items.find((i) => i.id === extra.id)?.unverified).toBe(true);
+    // The lifter checks Extra against its labels and confirms it.
+    await ok('PATCH', `/supplements/items/${extra.id}?today=${TODAY}`, { unverified: false });
+    const merged = await ok('POST', `/supplements/mixes/${pump.id}/parts?today=${TODAY}`, { itemIds: [extra.id] });
+    expect(merged.items.find((i) => i.id === pump.id)).toMatchObject({ unverified: false });
+  });
+
   it('bulk moves doses from one slot to another', async () => {
     const { ok, add, changes, setDayTypes } = newUser();
     await setDayTypes();

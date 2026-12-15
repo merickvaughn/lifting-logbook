@@ -76,7 +76,8 @@ export class MeasurementsController {
 
   /**
    * One method's body-fat history (#2071): recorded readings, and when the body-fat formula is set,
-   * the US Navy and Relative Fat Mass values calculated from each date's tape measurements. Without
+   * the US Navy and Relative Fat Mass values calculated from each date's tape measurements, and with
+   * the lifter's age too, Jackson-Pollock seven-site from each date's skinfolds (#2275). Without
    * `method`, the newest reading's method. Calculated values are never stored.
    */
   @Get('body-fat')
@@ -86,14 +87,15 @@ export class MeasurementsController {
   ): Promise<BodyFatHistoryResponse> {
     const requested = methodParam === undefined ? undefined : parseMethod(methodParam);
     const { bodyMeasurement, userSettings } = await this.factory.forUser(user);
-    const [values, settings] = await Promise.all([
+    const [values, { settings, physique }] = await Promise.all([
       bodyMeasurement.listMeasurements({ kinds: BODY_FAT_SOURCE_KINDS }),
-      userSettings.getSettings(),
+      userSettings.getSettingsWithPhysique(),
     ]);
     const formula = settings.bodyFatFormula;
     const readings = bodyFatReadings(
       values.map((v) => ({ ...v, date: toIsoDate(v.date) })),
       formula,
+      physique.age,
     );
     const history = bodyFatHistory(readings, requested);
     this.logger.log({ count: history.readings.length, methods: history.methods.length }, 'Body-fat history read');
@@ -148,7 +150,7 @@ export class MeasurementsController {
     if (methodParam !== undefined && kind !== BODY_FAT_KIND) throw new InvalidRequestError(`${kind} has no method`);
     const method = kind === BODY_FAT_KIND ? (methodParam === undefined ? 'not_recorded' : parseMethod(methodParam)) : undefined;
     if (method !== undefined && isCalculatedBodyFatMethod(method)) {
-      throw new InvalidRequestError(`${method} is calculated from tape measurements, not recorded`);
+      throw new InvalidRequestError(`${method} is calculated by the app, not recorded`);
     }
     const { bodyMeasurement } = await this.factory.forUser(user);
     if (!(await bodyMeasurement.deleteMeasurement(date, kind, side, method))) {

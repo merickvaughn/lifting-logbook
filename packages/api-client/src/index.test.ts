@@ -1,4 +1,4 @@
-import type { CreateFocusBlockRequest } from '@lifting-logbook/types';
+import type { CreateFocusBlockRequest, NextMacrocycleResponse } from '@lifting-logbook/types';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { createApiClient } from './index';
 
@@ -285,6 +285,47 @@ describe('createApiClient', () => {
       expect(url).toContain('/programs/rpt/macrocycles');
       expect(init.method).toBe('POST');
       expect(init.body).toBe(JSON.stringify({ macrocycleDate: '2026-03-02' }));
+    });
+  });
+
+  describe('next macrocycle (#2316)', () => {
+    it('reads the preview for a program and the program that ends', async () => {
+      const preview: NextMacrocycleResponse = { program: 'rpt', ending: null, alsoEnding: null, maxes: [] };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(preview), { status: 200 }));
+      const client = makeClient();
+      await expect(client.getNextMacrocycle('rpt', '5-3-1')).resolves.toEqual(preview);
+      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toContain('/macrocycles/next?program=rpt&from=5-3-1');
+      expect(init.method ?? 'GET').toBe('GET');
+    });
+
+    it('posts the start with its program, date and maxes', async () => {
+      mockFetch.mockResolvedValue(
+        new Response(JSON.stringify({ activeProgram: 'rpt', dashboard: { program: 'rpt', macrocycleNum: 1 } }), {
+          status: 201,
+        }),
+      );
+      const client = makeClient();
+      const body = {
+        fromProgram: '5-3-1',
+        program: 'rpt',
+        macrocycleDate: '2026-12-14',
+        trainingMaxes: [{ lift: 'Squat', weight: 305, unit: 'lbs' as const }],
+      };
+      await expect(client.startNextMacrocycle(body)).resolves.toMatchObject({ activeProgram: 'rpt' });
+      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toMatch(/\/macrocycles\/next$/);
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify(body));
+    });
+
+    it('throws the API error, such as a stale macrocycle', async () => {
+      mockFetch.mockResolvedValue(
+        new Response(JSON.stringify({ message: 'stale', code: 'macrocycle-not-current' }), { status: 409 }),
+      );
+      await expect(
+        makeClient().startNextMacrocycle({ fromProgram: '5-3-1', program: '5-3-1', macrocycleDate: '2026-12-14' }),
+      ).rejects.toMatchObject({ status: 409, code: 'macrocycle-not-current' });
     });
   });
 
@@ -1621,6 +1662,15 @@ describe('supplements', () => {
     [url, init] = lastCall();
     expect(url).toBe('http://api.test/v1/supplements/mixes?today=2026-11-21');
     expect(JSON.parse(String(init.body))).toEqual({ name: 'Broth', itemIds: ['a', 'b'] });
+    await client.addToSupplementMix('m 1', ['c'], '2026-11-21');
+    [url, init] = lastCall();
+    expect(url).toBe('http://api.test/v1/supplements/mixes/m%201/parts?today=2026-11-21');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ itemIds: ['c'] });
+    await client.splitSupplementMix('m 1', '2026-11-21');
+    [url, init] = lastCall();
+    expect(url).toBe('http://api.test/v1/supplements/mixes/m%201/split?today=2026-11-21');
+    expect(init.method).toBe('POST');
   });
 
   it('fetchSupplementChanges reads GET /supplements/changes, with the paging params only when given, uncached', async () => {

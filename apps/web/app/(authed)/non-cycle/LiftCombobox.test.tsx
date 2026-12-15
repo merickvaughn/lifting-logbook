@@ -85,17 +85,17 @@ describe('LiftCombobox offers every catalog lift (#2117)', () => {
     }
   });
 
-  it('offers each lift as its name is typed', async () => {
+  // One test per lift, so each has its own time budget and a failure names the lift. A single test
+  // looping over the catalog grew with it, ran past CI's 5 s limit once #2302 made it 70 lifts, and left its
+  // typing in the next test's field (#2171). Focus, not a click: a click on the empty field opens every
+  // catalog lift, which the tests above cover, and it was most of each lift's time.
+  it.each(PICKER_LIFT_NAMES)('offers %s as its name is typed', async (name) => {
     const user = userEvent.setup();
     render(<Harness options={PICKER_LIFT_NAMES} />);
-    const field = screen.getByRole('combobox', { name: 'Lift' });
-    for (const name of PICKER_LIFT_NAMES) {
-      await user.clear(field);
-      // All but the last character: the full name is the field's value, so it lists nothing.
-      await user.click(field);
-      await user.paste(name.slice(0, -1));
-      expect(listed()).toContain(name);
-    }
+    screen.getByRole('combobox', { name: 'Lift' }).focus();
+    // All but the last character: the full name is the field's value, so it lists nothing.
+    await user.paste(name.slice(0, -1));
+    expect(listed()).toContain(name);
   });
 
   // The option shows the spelling that matched, so the lifter sees why it's offered (#2164).
@@ -167,6 +167,18 @@ describe('LiftCombobox shows why a lift matched, and keeps the form still (#2164
     await user.paste('RDL');
     await user.click(screen.getByRole('option', { name: 'Romanian Deadlift (RDL)' }));
     expect(field).toHaveValue('Romanian Deadlift');
+  });
+
+  it('offers a catalog lift by its name, with no slug, and fills in that name (#2328)', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    const field = screen.getByRole('combobox', { name: 'Lift' });
+    await user.click(field);
+    await user.paste('Bench');
+    const option = screen.getByRole('option', { name: 'Bench Press' });
+    expect(option).toHaveAccessibleName('Bench Press');
+    await user.click(option);
+    expect(field).toHaveValue('Bench Press');
   });
 
   it('shows no bracket when the name itself contains what was typed', async () => {

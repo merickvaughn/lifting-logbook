@@ -353,6 +353,8 @@ export default function WorkingSetRow({
               formatLoggedWeight({ ...loggedRecord, weight }, bodyWeight, isBodyweightComponent, unit),
             )}
         </span>
+        {/* The badge spells AMRAP out until the set is logged; after that only the letters show, so say what they mean (#2264). Outside the summary, which keeps its visible wording. */}
+        {set.amrap && <span className={styles.srOnly}> AMRAP means as many reps as possible.</span>}
         {loggedRecord?.notes && (
           <span className={styles.setNotes}>{loggedRecord.notes}</span>
         )}

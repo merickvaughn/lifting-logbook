@@ -182,6 +182,31 @@ describe('importWizardReducer', () => {
       expect([...state.excludedKeys].sort()).toEqual(['a', 'b', 'c']);
       expect(state.selectedKeys.size).toBe(0);
     });
+
+    it('ticks every shown row from the header checkbox, and clears them (#2309)', () => {
+      const all = reduce(start(), { type: 'shownSelectionSet', keys: ['b', 'c'], selected: true });
+      expect([...all.selectedKeys].sort()).toEqual(['b', 'c']);
+      const none = reduce(all, { type: 'shownSelectionSet', keys: ['b', 'c'], selected: false });
+      expect(none.selectedKeys.size).toBe(0);
+    });
+
+    it('unticks rows a filter hides and keeps the rows still shown (#2309)', () => {
+      const ticked = reduce(
+        start(),
+        { type: 'rowSelectToggled', key: 'a', shift: false, keys },
+        { type: 'rowSelectToggled', key: 'c', shift: false, keys },
+      );
+      const pruned = reduce(ticked, { type: 'selectionPruned', keys: ['b', 'c', 'd'] });
+      expect([...pruned.selectedKeys]).toEqual(['c']);
+      expect(pruned.lastSelectedKey).toBe('c');
+      // Exclude selected then leaves the hidden row alone.
+      expect([...reduce(pruned, { type: 'selectedExcluded' }).excludedKeys]).toEqual(['c']);
+    });
+
+    it('returns the same state when the prune hides nothing ticked (#2309)', () => {
+      const ticked = reduce(start(), { type: 'rowSelectToggled', key: 'b', shift: false, keys });
+      expect(reduce(ticked, { type: 'selectionPruned', keys })).toBe(ticked);
+    });
   });
 
   describe('resolving a created lift across matching rows', () => {

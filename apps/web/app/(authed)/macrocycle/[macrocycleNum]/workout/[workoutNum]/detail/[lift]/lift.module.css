@@ -19,6 +19,11 @@
 .heading {
   font-size: var(--font-size-xl);
   font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+
+/* The how-to video link under the heading (#2292), keeping the heading's old gap to the page. */
+.howTo {
   margin-bottom: var(--space-6);
 }
 

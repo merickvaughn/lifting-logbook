@@ -18,6 +18,9 @@ export const FOCUS_AREAS = [
   'Calves',
   'Glutes',
   'Core',
+  'Quads',
+  'Hamstrings',
+  'Forearms',
 ] as const;
 
 export type FocusArea = (typeof FOCUS_AREAS)[number];
@@ -35,6 +38,9 @@ export const FOCUS_AREA_MUSCLES: Readonly<Record<FocusArea, readonly MuscleGroup
   Calves: ['Calves'],
   Glutes: ['Glutes'],
   Core: ['Core'],
+  Quads: ['Quads'],
+  Hamstrings: ['Hamstrings'],
+  Forearms: ['Forearms'],
 };
 
 /** How long a block runs. */
@@ -64,6 +70,18 @@ export type FocusSelection = (typeof FOCUS_SELECTIONS)[number];
  */
 export const FOCUS_OVERLAPS = ['swap', 'reduce', 'skip', 'anyway'] as const;
 export type FocusOverlap = (typeof FOCUS_OVERLAPS)[number];
+
+/**
+ * What a block does in a workout of a deload week (#2234):
+ * - `none` — plans as in any other week;
+ * - `reduce` — half the sets per lift, rounded up, never below 1 (core's `deloadSets`);
+ * - `skip` — no focus work that day.
+ */
+export const FOCUS_DELOADS = ['none', 'reduce', 'skip'] as const;
+export type FocusDeload = (typeof FOCUS_DELOADS)[number];
+
+/** A block's deload choice until the lifter picks one: plans as before the choice existed. */
+export const DEFAULT_FOCUS_DELOAD: FocusDeload = 'none';
 
 /**
  * How a pool lift's sets are prescribed and progress: the shared `PROGRESSION_TYPES`
@@ -148,6 +166,8 @@ export interface FocusBlock {
   start: string;
   selection: FocusSelection;
   overlap: FocusOverlap;
+  /** What a deload week does to this block's focus work. */
+  deload: FocusDeload;
   progression: FocusProgression;
   /** 1 is the highest priority. */
   priority: number;
@@ -261,6 +281,8 @@ export interface CreateFocusBlockRequest {
   start: string;
   selection: FocusSelection;
   overlap: FocusOverlap;
+  /** Defaults to `DEFAULT_FOCUS_DELOAD`. */
+  deload?: FocusDeload;
   progression: FocusProgression;
   priority?: number;
   timer: FocusTimer;
@@ -310,6 +332,8 @@ export interface FocusPlanItemResponse {
   reducedFrom?: number;
   /** The pool lift an overlap Swap replaced. */
   swappedFrom?: string;
+  /** Set count before a deload week's Reduce halved it. */
+  deloadFrom?: number;
   entry: FocusPoolEntry;
   prescription: FocusPrescriptionResponse;
 }
@@ -319,7 +343,10 @@ export interface FocusPlanGroupResponse {
   /** The selection mode used today: the day's override, or the block's own. */
   mode: FocusSelection;
   items: FocusPlanItemResponse[];
-  skipped: { lift: string; reason: 'rule' | 'rotation' | 'fixed' | 'overlap'; detail: string }[];
+  /** `deload`: a deload week's Skip; its `detail` is empty. */
+  skipped: { lift: string; reason: 'rule' | 'rotation' | 'fixed' | 'overlap' | 'deload'; detail: string }[];
+  /** The block's deload choice when the workout is in a deload week; null in any other week. */
+  deload: FocusDeload | null;
   /** In `pick` mode, the lifts offered to choose from. Empty otherwise. */
   suggestions: FocusPoolEntry[];
   overlap: { lifts: string[]; mode: FocusOverlap } | null;

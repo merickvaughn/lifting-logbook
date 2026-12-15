@@ -41,6 +41,25 @@ export interface UpsertSettingsPatch {
   midThighDistanceCm?: number | null;
 }
 
+/**
+ * The lifter's age and Physique settings as stored (#2275). Health data: kept off
+ * `UserSettingsResponse`, which most pages read, and never logged.
+ */
+export interface StoredPhysique {
+  age: number | null;
+  /** `YYYY-MM-DD`; null exactly when `age` is. */
+  ageSetOn: string | null;
+  /** As stored: the caller reads it with core's `storedPhysiqueSettings`. Null when never saved. */
+  settings: unknown;
+}
+
+/** `undefined` leaves a field unchanged; `age` and `ageSetOn` are written together. */
+export interface PhysiquePatch {
+  age?: { age: number; setOn: string } | null;
+  /** Already checked by core's `parsePhysiqueSettings`; `null` clears it, so every default applies. */
+  settings?: object | null;
+}
+
 export interface IUserSettingsRepository {
   getSettings(): Promise<UserSettingsResponse>;
   upsertSettings(patch: UpsertSettingsPatch): Promise<UserSettingsResponse>;
@@ -51,4 +70,9 @@ export interface IUserSettingsRepository {
   getTimerSettings(): Promise<unknown>;
   /** Replaces the rest timer's settings; the caller has already normalized them. */
   setTimerSettings(settings: object): Promise<void>;
+  /** The lifter's age and Physique settings (#2275); all null before any is saved. */
+  getPhysique(): Promise<StoredPhysique>;
+  /** {@link getSettings} and {@link getPhysique} in one read of the row, for a route that needs both. */
+  getSettingsWithPhysique(): Promise<{ settings: UserSettingsResponse; physique: StoredPhysique }>;
+  updatePhysique(patch: PhysiquePatch): Promise<StoredPhysique>;
 }

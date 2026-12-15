@@ -15,8 +15,8 @@ export interface IBodyWeightRepository {
   /** Weigh-ins in date order, limited to `from`..`to` (inclusive) when given. */
   listBodyWeights(range?: { from?: string; to?: string }): Promise<BodyWeightEntry[]>;
 
-  /** The weigh-in with the latest date, or null if there are none. */
-  getLatestBodyWeight(): Promise<BodyWeightEntry | null>;
+  /** The weigh-in with the latest date, on or before `onOrBefore` when given, or null if there are none. */
+  getLatestBodyWeight(onOrBefore?: string): Promise<BodyWeightEntry | null>;
 
   /** Deletes the weigh-in for `date`; returns false when there was none. */
   deleteBodyWeight(date: string): Promise<boolean>;

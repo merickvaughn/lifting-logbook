@@ -121,8 +121,9 @@ describe('body-fat methods in findMeasurementProblem (#2071)', () => {
   });
 
   it('refuses a calculated method, a method that is not on the list, and a method on another kind', () => {
-    refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'us_navy' }], /calculated from tape measurements/);
+    refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'us_navy' }], /is calculated by the app, not recorded/);
     refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'relative_fat_mass' }], /calculated/);
+    refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'jackson_pollock_7' }], /jackson_pollock_7 is calculated by the app, not recorded/);
     refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'guess' as unknown as 'dexa' }], /method must be one of/);
     refused([{ kind: 'chest', value: 40, unit: 'in', method: 'dexa' }], /Chest has no method/);
   });

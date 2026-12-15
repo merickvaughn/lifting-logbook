@@ -53,7 +53,8 @@ male/female body-fat formula setting and needs the lifter's age, asked once when
 first used.
 
 Skinfolds also correct limb sizes for fat. The triceps skinfold gives a corrected upper-arm muscle
-size by the corrected-arm-muscle-area method of Heymsfield et al. (1982). The thigh skinfold gives a
+size by the arm muscle circumference of Gurney and Jelliffe (1973), the step Heymsfield et al. (1982) build
+on. The thigh skinfold gives a
 corrected mid-thigh muscle size by extending the same geometric correction (muscle circumference =
 circumference − π × skinfold) to the thigh; that paper covers the arm only, so the thigh form is an
 extension and the page labels it as one. Areas without a skinfold site are compared on raw size, and
@@ -195,6 +196,7 @@ Six pull requests under one top-level issue, each closing its own sub-issue:
 - Jackson AS, Pollock ML. 1978. Generalized equations for predicting body density of men. *British Journal of Nutrition* 40(3):497–504. https://doi.org/10.1079/BJN19780152
 - Jackson AS, Pollock ML, Ward A. 1980. Generalized equations for predicting body density of women. *Medicine and Science in Sports and Exercise* 12(3):175–181. https://pubmed.ncbi.nlm.nih.gov/7402053/
 - Siri WE. 1961. Body composition from fluid spaces and density: analysis of methods. In *Techniques for Measuring Body Composition*, National Academy of Sciences, 223–244.
+- Gurney JM, Jelliffe DB. 1973. Arm anthropometry in nutritional assessment: nomogram for rapid calculation of muscle circumference and cross-sectional muscle and fat areas. *American Journal of Clinical Nutrition* 26(9):912–915. https://doi.org/10.1093/ajcn/26.9.912
 - Heymsfield SB, McManus C, Smith J, Stevens V, Nixon DW. 1982. Anthropometric measurement of muscle mass: revised equations for calculating bone-free arm muscle area. *American Journal of Clinical Nutrition* 36(4):680–690. https://doi.org/10.1093/ajcn/36.4.680
 - Butt C. *Your Muscular Potential*. http://www.weightrainer.net/potential.html (author's own site; see Open Question 1).
 - ISO 8559-1:2017, Size designation of clothes — Part 1: Anthropometric definitions for body measurement. https://www.iso.org/standard/61686.html

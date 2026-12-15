@@ -39,6 +39,7 @@ export function focusBlock(overrides: Partial<FocusBlockResponse> = {}): FocusBl
     start: '2026-10-01',
     selection: 'rules',
     overlap: 'reduce',
+    deload: 'none',
     progression: 'double',
     priority: 1,
     timer: { ...DEFAULT_FOCUS_TIMER },
@@ -73,6 +74,7 @@ export function planGroup(overrides: Partial<FocusPlanGroupResponse> = {}): Focu
     suggestions: [],
     overlap: null,
     trimmed: [],
+    deload: null,
     ...overrides,
   };
 }

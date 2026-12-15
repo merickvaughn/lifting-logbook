@@ -112,10 +112,14 @@ import type {
   MoveSupplementDosesBody,
   RemoveSupplementItemsBody,
   CreateSupplementMixBody,
+  AddToSupplementMixBody,
   GoogleSheetCallbackRequest,
   SkipWorkoutRequest,
   InitializeMacrocycleRequest,
   StartNewMacrocycleRequest,
+  NextMacrocycleResponse,
+  StartNextMacrocycleRequest,
+  StartNextMacrocycleResponse,
 } from '@lifting-logbook/types';
 import { IDEMPOTENCY_KEY_HEADER, IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import type { ApiErrorCode } from '@lifting-logbook/types';
@@ -575,6 +579,22 @@ export function createApiClient(config: ApiClientConfig) {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify(options),
+        cache: 'no-store',
+      });
+    },
+    /**
+     * What the next macrocycle on `program` would start from when `from`'s current macrocycle
+     * ends (#2316). Writes nothing.
+     */
+    getNextMacrocycle(program: string, from: string): Promise<NextMacrocycleResponse> {
+      return request(`/macrocycles/next?program=${enc(program)}&from=${enc(from)}`, { cache: 'no-store' });
+    },
+    /** Ends `fromProgram`'s current macrocycle, if any, and starts `program`'s next one (#2316). */
+    startNextMacrocycle(body: StartNextMacrocycleRequest): Promise<StartNextMacrocycleResponse> {
+      return request('/macrocycles/next', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
         cache: 'no-store',
       });
     },
@@ -1154,6 +1174,19 @@ export function createApiClient(config: ApiClientConfig) {
         body: JSON.stringify({ name, itemIds } satisfies CreateSupplementMixBody),
         cache: 'no-store',
       });
+    },
+    /** Adds items to an existing mix; another mix among them is merged in (#2314). */
+    addToSupplementMix(mixId: string, itemIds: string[], today: string): Promise<SupplementStackResponse> {
+      return request(`/supplements/mixes/${enc(mixId)}/parts?today=${enc(today)}`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ itemIds } satisfies AddToSupplementMixBody),
+        cache: 'no-store',
+      });
+    },
+    /** Splits a mix back into its parts, in its place (#2314). */
+    splitSupplementMix(mixId: string, today: string): Promise<SupplementStackResponse> {
+      return request(`/supplements/mixes/${enc(mixId)}/split?today=${enc(today)}`, { method: 'POST', cache: 'no-store' });
     },
 
     /** Replaces the day types and/or sets the caffeine cutoff (#1411). A 400 names a workout dose left with no day type. */

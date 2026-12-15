@@ -29,6 +29,7 @@ import {
   programLengthWeeks,
   programWorkoutKeys,
   toIsoDate,
+  weekTypeForDate,
 } from '@lifting-logbook/core';
 import {
   MacrocycleDashboardResponse,
@@ -235,6 +236,23 @@ export const toMacrocycleDashboardResponse = (
   liftOverrides,
   loggedSetCounts,
 });
+
+/**
+ * The response for a macrocycle that has just started, from what the start returns. It has no
+ * rescheduled workouts yet, so its week type comes from its scheduled dates alone.
+ */
+export const toStartedMacrocycleResponse = (started: {
+  dashboard: MacrocycleDashboard;
+  programSpec: LiftingProgramSpec[];
+  scheduledWorkouts: ScheduledWorkout[];
+}): MacrocycleDashboardResponse =>
+  toMacrocycleDashboardResponse(
+    started.dashboard,
+    weekTypeForDate(started.dashboard.program, started.dashboard.macrocycleDate, started.programSpec, {
+      scheduled: started.scheduledWorkouts,
+      overrides: new Map(),
+    }),
+  );
 
 /**
  * What {@link buildMacrocycleDashboardResponse} builds a response from besides the

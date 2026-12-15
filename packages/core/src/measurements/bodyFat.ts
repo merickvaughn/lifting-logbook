@@ -6,8 +6,11 @@ import type { BodyFatFormula, BodyFatMethod } from '@lifting-logbook/types';
 import { BODY_FAT_METHODS } from '@lifting-logbook/types/values';
 import { getMeasurementKind } from './catalog';
 
-/** The methods the app calculates on read from tape measurements; their values are never stored. */
-export const CALCULATED_BODY_FAT_METHODS: readonly BodyFatMethod[] = ['us_navy', 'relative_fat_mass'];
+/**
+ * The methods the app calculates on read, from tape measurements or, for Jackson-Pollock, the seven
+ * skinfolds and age (#2275); their values are never stored.
+ */
+export const CALCULATED_BODY_FAT_METHODS: readonly BodyFatMethod[] = ['us_navy', 'relative_fat_mass', 'jackson_pollock_7'];
 
 export function isCalculatedBodyFatMethod(method: BodyFatMethod): boolean {
   return CALCULATED_BODY_FAT_METHODS.includes(method);
@@ -82,6 +85,11 @@ export const BODY_FAT_READING_ERROR_PERCENT: Readonly<Partial<Record<BodyFatMeth
    * estimate 3.7 to 4.0 points on cross-validation against underwater weighing; the larger is used.
    */
   calipers: 4.0,
+  /**
+   * The same seven-site equations the app works out from the lifter's own skinfolds (#2275), so the
+   * same cited figure as `calipers`: Jackson, Pollock and Ward 1980, 3.7 to 4.0 points, the larger used.
+   */
+  jackson_pollock_7: 4.0,
   /** Tinsley 2021, rows "DXAREG" 2.8 and "DXATISS" 3.6 (GE Lunar Prodigy). */
   dexa: 3.6,
   /** Tinsley 2021, rows "ADPBROZEK" 2.3 and "ADPSIRI" 2.6 (Bod Pod). */
@@ -135,6 +143,88 @@ export function relativeFatMassPercent(formula: BodyFatFormula, m: RelativeFatMa
   return 64 - (20 * m.heightCm) / m.waistCm + (formula === 'female' ? 12 : 0);
 }
 
+/**
+ * The seven Jackson-Pollock skinfold sites, as catalog kind ids (#2272), in the order of Jackson and
+ * Pollock 1978: chest, midaxillary, triceps, subscapular, abdomen, suprailiac and thigh.
+ */
+export const JACKSON_POLLOCK_7_SITES = [
+  'skinfold_chest',
+  'skinfold_midaxillary',
+  'skinfold_triceps',
+  'skinfold_subscapular',
+  'skinfold_abdomen',
+  'skinfold_suprailiac',
+  'skinfold_thigh',
+] as const;
+
+export type JacksonPollock7Site = (typeof JACKSON_POLLOCK_7_SITES)[number];
+
+/** The coefficients of {@link jacksonPollock7BodyDensity}'s equations; `sum` and `age` are subtracted. */
+const JACKSON_POLLOCK_7_COEFFICIENTS: Readonly<Record<BodyFatFormula, { intercept: number; sum: number; sumSquared: number; age: number }>> = {
+  // Jackson and Pollock 1978.
+  male: { intercept: 1.112, sum: 0.00043499, sumSquared: 0.00000055, age: 0.00028826 },
+  // Jackson, Pollock and Ward 1980.
+  female: { intercept: 1.097, sum: 0.00046971, sumSquared: 0.00000056, age: 0.00012828 },
+};
+
+/**
+ * Body density, g/cm³, from the sum of the seven skinfolds (mm) and age (years), with the quadratic
+ * seven-site equations (#2274):
+ *
+ * - Male formula: 1.112 − 0.00043499 × S + 0.00000055 × S² − 0.00028826 × age. Jackson A. S.,
+ *   Pollock M. L., "Generalized equations for predicting body density of men", Br J Nutr
+ *   1978;40(3):497–504, https://doi.org/10.1079/BJN19780152.
+ * - Female formula: 1.097 − 0.00046971 × S + 0.00000056 × S² − 0.00012828 × age. Jackson A. S.,
+ *   Pollock M. L., Ward A., "Generalized equations for predicting body density of women", Med Sci
+ *   Sports Exerc 1980;12(3):175–181, https://pubmed.ncbi.nlm.nih.gov/7402053/.
+ *
+ * Returns null for a sum or age that isn't a positive, finite number, and for a sum at or past the
+ * quadratic's turning point (sum coefficient / (2 × squared coefficient): about 395.4 mm for men and
+ * 419.4 mm for women), beyond which a larger sum would read as a higher density, so as less fat.
+ */
+export function jacksonPollock7BodyDensity(formula: BodyFatFormula, sumMm: number, ageYears: number): number | null {
+  if (!(sumMm > 0 && ageYears > 0 && Number.isFinite(sumMm) && Number.isFinite(ageYears))) return null;
+  const c = JACKSON_POLLOCK_7_COEFFICIENTS[formula];
+  if (sumMm >= c.sum / (2 * c.sumSquared)) return null;
+  return c.intercept - c.sum * sumMm + c.sumSquared * sumMm * sumMm - c.age * ageYears;
+}
+
+/**
+ * Percent body fat from body density: 495 / density − 450. Siri W. E., "Body composition from fluid
+ * spaces and density: analysis of methods", in Brozek J., Henschel A. (eds.), Techniques for
+ * Measuring Body Composition, National Academy of Sciences, 1961, pp. 223–244. Returns null for a
+ * density that isn't a positive, finite number, and for one above 495 / 450 = 1.1, which would give
+ * a negative percentage.
+ */
+export function siriBodyFatPercent(density: number): number | null {
+  if (!(density > 0 && Number.isFinite(density))) return null;
+  if (density > 495 / 450) return null;
+  // At exactly 495 / 450 floating point gives about -6e-14, so clamp that rounding to 0.
+  return Math.max(0, 495 / density - 450);
+}
+
+/**
+ * Jackson-Pollock seven-site body fat (#2274): the seven skinfolds (mm) summed, put through
+ * {@link jacksonPollock7BodyDensity}, then {@link siriBodyFatPercent}. Returns null when a site is
+ * missing or isn't a positive, finite number, the age isn't usable, or the result falls outside the
+ * equations' meaningful range (a sum at or past the turning point, or a negative percentage).
+ * {@link bodyFatReadings} serves it as the calculated method `jackson_pollock_7` (#2275).
+ */
+export function jacksonPollock7BodyFatPercent(
+  formula: BodyFatFormula,
+  skinfoldsMm: Readonly<Partial<Record<JacksonPollock7Site, number>>>,
+  ageYears: number,
+): number | null {
+  let sum = 0;
+  for (const site of JACKSON_POLLOCK_7_SITES) {
+    const mm = skinfoldsMm[site];
+    if (mm === undefined || !(mm > 0 && Number.isFinite(mm))) return null;
+    sum += mm;
+  }
+  const density = jacksonPollock7BodyDensity(formula, sum, ageYears);
+  return density === null ? null : siriBodyFatPercent(density);
+}
+
 /** A stored measurement as the readings below take it, dated `YYYY-MM-DD`. */
 export interface BodyFatSourceValue {
   date: string;
@@ -163,8 +253,15 @@ function lengthCm(v: BodyFatSourceValue): number | null {
 /** The kind whose values carry a method (#2071). */
 export const BODY_FAT_KIND = 'body_fat';
 
-/** The kinds {@link bodyFatReadings} reads: recorded body fat and the tape measurements it calculates from. */
-export const BODY_FAT_SOURCE_KINDS: readonly string[] = [BODY_FAT_KIND, 'height', 'neck', 'natural_waist', 'hips'];
+/** The kinds {@link bodyFatReadings} reads: recorded body fat and the tape measurements and skinfolds it calculates from. */
+export const BODY_FAT_SOURCE_KINDS: readonly string[] = [
+  BODY_FAT_KIND,
+  'height',
+  'neck',
+  'natural_waist',
+  'hips',
+  ...JACKSON_POLLOCK_7_SITES,
+];
 
 const BODY_FAT_BOUNDS = (() => {
   const kind = getMeasurementKind(BODY_FAT_KIND);
@@ -178,10 +275,16 @@ const methodOrder = (m: BodyFatMethod) => BODY_FAT_METHODS.indexOf(m);
  * the two calculated methods on each date with a complete set of their tape measurements. Those are
  * the natural waist (and for US Navy the neck, and hips for its female formula) on that date, with
  * the newest height on or before it, or the earliest height when none is that old, since height
- * rarely changes. A calculated value outside body fat's bounds is left out as a mismeasurement.
- * On one date, recorded readings come before calculated ones, then methods in list order.
+ * rarely changes. With a formula and the lifter's age, Jackson-Pollock seven-site on each date with
+ * all seven skinfolds recorded in mm (#2275); the one age is used for every date. A calculated value
+ * outside body fat's bounds is left out as a mismeasurement. On one date, recorded readings come
+ * before calculated ones, then methods in list order.
  */
-export function bodyFatReadings(values: readonly BodyFatSourceValue[], formula: BodyFatFormula | null): BodyFatReading[] {
+export function bodyFatReadings(
+  values: readonly BodyFatSourceValue[],
+  formula: BodyFatFormula | null,
+  ageYears: number | null = null,
+): BodyFatReading[] {
   const readings: BodyFatReading[] = values
     .filter((v) => v.kind === BODY_FAT_KIND)
     .map((v) => ({ date: v.date, method: v.method ?? 'not_recorded', percent: v.value, calculated: false }));
@@ -224,6 +327,20 @@ export function bodyFatReadings(values: readonly BodyFatSourceValue[], formula: 
       for (const [method, percent] of calculated) {
         if (percent === null || percent < BODY_FAT_BOUNDS.min || percent > BODY_FAT_BOUNDS.max) continue;
         readings.push({ date, method, percent, calculated: true });
+      }
+    }
+
+    if (ageYears !== null) {
+      const skinfolds = new Map<string, Partial<Record<JacksonPollock7Site, number>>>();
+      for (const v of values) {
+        const site = JACKSON_POLLOCK_7_SITES.find((s) => s === v.kind);
+        if (site === undefined || v.side !== 'none' || v.unit !== 'mm') continue;
+        skinfolds.set(v.date, { ...skinfolds.get(v.date), [site]: v.value });
+      }
+      for (const [date, sites] of skinfolds) {
+        const percent = jacksonPollock7BodyFatPercent(formula, sites, ageYears);
+        if (percent === null || percent < BODY_FAT_BOUNDS.min || percent > BODY_FAT_BOUNDS.max) continue;
+        readings.push({ date, method: 'jackson_pollock_7', percent, calculated: true });
       }
     }
   }

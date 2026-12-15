@@ -12,6 +12,8 @@ import { ImportController } from './import.controller';
 import { LiftRecordsController } from './lift-records.controller';
 import { RecordedProgramsController } from './recorded-programs.controller';
 import { ManageLiftsController } from './manage-lifts.controller';
+import { NextMacrocycleController } from './next-macrocycle.controller';
+import { NextMacrocycleService } from './next-macrocycle.service';
 import { NonCycleReferenceController, NonCycleWorkoutsController } from './non-cycle-workouts.controller';
 import { ProgramDayGroupController } from './program-day-group.controller';
 import { ProgramSpecController } from './program-spec.controller';
@@ -45,12 +47,14 @@ import { WorkoutsController } from './workouts.controller';
     ProgramSpecController,
     ProgramDayGroupController,
     ImportController,
+    NextMacrocycleController,
   ],
   providers: [
     macrocyclePlanningAgentProvider,
     importSuggestionUsageProvider,
     ImportSuggestionsService,
     MacrocycleGenerationService,
+    NextMacrocycleService,
     // After AuthModule's guard, which AppModule imports first, so an unauthenticated
     // request is still a 401.
     { provide: APP_GUARD, useClass: ReservedProgramGuard },

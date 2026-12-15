@@ -38,6 +38,7 @@ import type {
   StoredFocusBlock,
 } from '@lifting-logbook/types';
 import {
+  DEFAULT_FOCUS_DELOAD,
   emptyFocusDayState,
 } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -106,6 +107,7 @@ export class FocusController {
       start: dto.start,
       selection: dto.selection,
       overlap: dto.overlap,
+      deload: dto.deload ?? DEFAULT_FOCUS_DELOAD,
       progression: dto.progression,
       priority,
       timer: { ...dto.timer },
@@ -158,6 +160,7 @@ export class FocusController {
     if (dto.start !== undefined) patch.start = dto.start;
     if (dto.selection !== undefined) patch.selection = dto.selection;
     if (dto.overlap !== undefined) patch.overlap = dto.overlap;
+    if (dto.deload !== undefined) patch.deload = dto.deload;
     if (dto.progression !== undefined) patch.progression = dto.progression;
     if (dto.timer !== undefined) patch.timer = { ...dto.timer };
     if (dto.onEnd !== undefined) patch.onEnd = dto.onEnd;
@@ -308,6 +311,7 @@ export class FocusWorkoutController {
       budget,
       today,
       resolveMuscles: buildMuscleTargetResolver(metadata),
+      deloadWeek: context.deloadWeek,
     });
 
     return {
@@ -345,7 +349,7 @@ function notEnded(blocks: readonly FocusBlock[], today: string): FocusBlock[] {
 }
 
 function toGroupResponse(group: FocusGroup<StoredFocusBlock>, today: string, increment: number): FocusPlanGroupResponse {
-  const { block, selection, trimmed } = group;
+  const { block, selection, trimmed, deload } = group;
   return {
     block: toFocusBlockResponse(block, today),
     mode: selection.mode,
@@ -354,6 +358,7 @@ function toGroupResponse(group: FocusGroup<StoredFocusBlock>, today: string, inc
       sets: item.sets,
       ...(item.reducedFrom !== undefined ? { reducedFrom: item.reducedFrom } : {}),
       ...(item.swappedFrom !== undefined ? { swappedFrom: item.swappedFrom } : {}),
+      ...(item.deloadFrom !== undefined ? { deloadFrom: item.deloadFrom } : {}),
       entry: item.entry,
       prescription: prescribe(block, item.entry, item.sets, increment),
     })),
@@ -361,5 +366,6 @@ function toGroupResponse(group: FocusGroup<StoredFocusBlock>, today: string, inc
     suggestions: selection.suggestions,
     overlap: selection.overlap,
     trimmed,
+    deload,
   };
 }

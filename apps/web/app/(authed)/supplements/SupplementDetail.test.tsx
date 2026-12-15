@@ -8,14 +8,14 @@ import SupplementDetail from './SupplementDetail';
 
 const refresh = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-jest.mock('@/lib/client-api', () => ({ updateSupplementItem: jest.fn() }));
+jest.mock('@/lib/client-api', () => ({ updateSupplementItem: jest.fn(), splitSupplementMix: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 jest.mock('@/lib/calendarDay', () => ({ localToday: () => '2026-11-21' }));
 
-import { updateSupplementItem } from '@/lib/client-api';
+import { splitSupplementMix, updateSupplementItem } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 
-function open(id: string, stack: Stack = STACK, onClose = jest.fn(), onEdit = jest.fn(), onReplace = jest.fn()) {
+function open(id: string, stack: Stack = STACK, onClose = jest.fn(), onEdit = jest.fn(), onReplace = jest.fn(), onSplit = jest.fn()) {
   const item = stack.items.find((i) => i.id === id) as SupplementItem;
   render(
     <SupplementDetail
@@ -26,9 +26,10 @@ function open(id: string, stack: Stack = STACK, onClose = jest.fn(), onEdit = je
       onClose={onClose}
       onEdit={onEdit}
       onReplace={onReplace}
+      onSplit={onSplit}
     />,
   );
-  return { dialog: screen.getByRole('dialog', { name: item.name }), onClose, onEdit, onReplace };
+  return { dialog: screen.getByRole('dialog', { name: item.name }), onClose, onEdit, onReplace, onSplit };
 }
 
 const withItem = (id: string, over: Partial<SupplementItem>): Stack => ({
@@ -37,6 +38,51 @@ const withItem = (id: string, over: Partial<SupplementItem>): Stack => ({
 });
 
 beforeEach(() => jest.clearAllMocks());
+
+describe('a mix (#2314)', () => {
+  const mixStack: Stack = {
+    ...STACK,
+    items: [
+      ...STACK.items,
+      {
+        ...(STACK.items[0] as SupplementItem),
+        id: 'shake',
+        name: 'Morning shake',
+        parts: [
+          { itemId: 'g', name: 'Glycine', ingredients: [] },
+          { itemId: 'q', name: 'Quest protein', ingredients: [] },
+        ],
+      },
+    ],
+  };
+
+  it('lists what is in it, and splits it back into its parts', async () => {
+    const { dialog, onSplit } = open('shake', mixStack);
+    const parts = within(dialog).getByRole('heading', { name: 'In this mix' }).parentElement as HTMLElement;
+    expect(within(parts).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Glycine', 'Quest protein']);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Split into 2 items' }));
+    expect(splitSupplementMix).toHaveBeenCalledWith('shake', '2026-11-21');
+    expect(refresh).toHaveBeenCalled();
+    expect(onSplit).toHaveBeenCalledWith('Split Morning shake into 2 items.');
+  });
+
+  it('reports a failed split, logs it, and keeps the panel open', async () => {
+    (splitSupplementMix as jest.Mock).mockRejectedValueOnce(new Error('down'));
+    const { dialog, onSplit } = open('shake', mixStack);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Split into 2 items' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t split Morning shake. Check the page, then try again.');
+    // A lost response can hide a split that went through, so the page is refreshed to show what is true.
+    expect(refresh).toHaveBeenCalled();
+    expect(logClientError).toHaveBeenCalledWith('supplements.splitMix', expect.any(Error), { itemId: 'shake' });
+    expect(onSplit).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole('button', { name: 'Split into 2 items' })).toBeEnabled();
+  });
+
+  it('shows no mix section for a plain item', () => {
+    const { dialog } = open((STACK.items[0] as SupplementItem).id);
+    expect(within(dialog).queryByRole('heading', { name: 'In this mix' })).toBeNull();
+  });
+});
 
 // #1884: the panel never said a pending item was pending.
 describe('SupplementDetail for a pending item', () => {
@@ -80,6 +126,12 @@ describe('SupplementDetail for Pre-X on a lift day', () => {
     expect(dialog).toHaveTextContent('Key compound300 mg caffeine · 4 g citrulline');
     expect(dialog).toHaveTextContent('1 scoop · Pre-workout (Lift day)');
     expect(dialog).toHaveTextContent('Timing30–60 min before');
+  });
+
+  it('keeps a dose line’s slot whole, so a phone never breaks it inside “Pre-workout” (#2224)', () => {
+    const { dialog } = open('pre-x');
+    const slot = within(dialog).getByText('Pre-workout', { selector: 'dd span' });
+    expect(slot).toHaveClass('nowrap');
   });
 
   it('shows the manufacturer and purpose when set, and leaves them out when blank (#2214)', () => {
@@ -141,7 +193,7 @@ describe('SupplementDetail with no day types', () => {
     const stack: Stack = { ...STACK, dayTypes: [] };
     const item = stack.items.find((i) => i.id === 'trans4orm') as SupplementItem;
     const withB6 = { ...stack, items: [...stack.items, { ...item, id: 'b6', name: 'B6 tab', ingredients: [{ key: 'vitamin-b6', amount: 2, unit: 'mg' as const }] }] };
-    render(<SupplementDetail stack={withB6} item={item} dayTypeId="" notes={[]} onClose={jest.fn()} onEdit={jest.fn()} onReplace={jest.fn()} />);
+    render(<SupplementDetail stack={withB6} item={item} dayTypeId="" notes={[]} onClose={jest.fn()} onEdit={jest.fn()} onReplace={jest.fn()} onSplit={jest.fn()} />);
     const dialog = screen.getByRole('dialog', { name: 'EVL Trans4orm' });
     expect(within(dialog).getByRole('heading', { name: 'Overlaps · Every day' })).toBeInTheDocument();
     expect(dialog).toHaveTextContent('Day total = everything you take in a day.');
@@ -250,7 +302,7 @@ describe('an unverified item (#1381)', () => {
   it('after Confirm, says so, focuses the heading, and keeps Confirm off until the refreshed item arrives', async () => {
     (updateSupplementItem as jest.Mock).mockResolvedValue({});
     const stack = withItem(id, { unverified: true });
-    const props = { stack, dayTypeId: 'lift', notes: [], onClose: jest.fn(), onEdit: jest.fn(), onReplace: jest.fn() };
+    const props = { stack, dayTypeId: 'lift', notes: [], onClose: jest.fn(), onEdit: jest.fn(), onReplace: jest.fn(), onSplit: jest.fn() };
     const item = stack.items.find((i) => i.id === id) as SupplementItem;
     const { rerender } = render(<SupplementDetail {...props} item={item} />);
     const region = screen.getByRole('status');

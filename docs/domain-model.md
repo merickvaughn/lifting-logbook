@@ -120,11 +120,12 @@ role-`accessory`**. The two axes are independent and must stay that way.
 [`packages/core/src/catalog/lifts.ts`](../packages/core/src/catalog/lifts.ts) carries all
 four axes for most built-in lifts, grouped by pattern with conditioning and accessories groups
 after them, then a strength-qualities group ([#2298](https://github.com/merickvaughn/lifting-logbook/issues/2298))
-kept last so that no focus area's default pool shifts. The rest leave one axis deliberately empty:
+and the wrist curls for the Forearms focus area ([#2273](https://github.com/merickvaughn/lifting-logbook/issues/2273)),
+both kept last so that no focus area's default pool shifts. The rest leave one axis deliberately empty:
 - `farmers-carry`, `suitcase-carry`, `isometric-mid-thigh-pull` and the holds (`plank`,
   `dead-hang`, `barbell-hold`) have no `jointActions`. A loaded carry or a hold has no prime
   mover driven through a range of motion, and the source comments say so explicitly.
-- The raises, `cable-fly`, the core lifts, `battle-ropes`, `copenhagen-adduction`, the holds and
+- The raises, `cable-fly`, the wrist curls, the core lifts, `battle-ropes`, `copenhagen-adduction`, the holds and
   the rotational lifts (`cable-woodchop`, `pallof-press`, `landmine-rotation`,
   `med-ball-rotational-throw`) have no `patterns`. A raise or fly neither pushes nor pulls, a
   battle rope is moved up and down, and there is no rotation tag: a lift that turns carries hip
@@ -849,8 +850,24 @@ A `double` entry's next weight is **derived** in `prescribe` from the `lastReps`
 a workout's focus plan read writes each `double` entry's last session before that day into the
 pool, as `lastReps`, `weight` and `lastDate` (ADR-039, Amendment 3), so that read is not
 side-effect free. While the successor is queued, an edit to the block's selection, overlap,
-progression or timer follows into it unless the successor's own value was already changed
-(Amendment 4).
+deload choice, progression or timer follows into it unless the successor's own value was already
+changed (Amendment 4).
+
+**A deload week and focus work** ([#2234](https://github.com/merickvaughn/lifting-logbook/issues/2234),
+ADR-039 Amendment 8). Each focus block **stores** a `deload` choice, `none`, `reduce` or `skip`
+(`FocusDeload`, default `none`). A workout is in a deload week when one of its program rows has
+`weekType: 'deload'` (only Boring But Big's week 4 among the built-in programs); that is **derived**
+per request in `loadFocusWorkoutContext`, and the deload week of a program never changes a max
+(below). In such a workout `planFocusDay` applies the choice after the overlap response and before
+the day's trims: `none` plans as any other week; `reduce` plans half of each focus lift's sets,
+rounded up and never below 1 (`deloadSets`: 5 → 3, as Wendler's 5×10 → 3×10), with reps and weight
+unchanged and the count before in `deloadFrom`; `skip` plans no focus work, offers no lifts to
+pick, and lists each lift it would have planned as skipped for `deload`. A `double` lift's halved
+deload session still counts as its last session for progression; whether it should is
+[#2363](https://github.com/merickvaughn/lifting-logbook/issues/2363). The setup card suggests a choice from the block's last
+recorded sessions (`suggestDeload` in `packages/view-models`): Skip when a lift's last session had a
+set below the bottom of its rep range, otherwise Reduce. It never suggests No change. An auto-roll
+successor copies the choice with the block's other settings.
 
 ### Weigh-ins belong to the lifter, keyed by date
 
@@ -892,6 +909,21 @@ date, either one `none` value or a `left` and a `right`, so recording one form r
 side, unit and bounds before anything is stored. `/body-weight` reads and writes the same rows, kind
 `weight`. The data export lists weight under `bodyWeights` and every other kind under
 `bodyMeasurements`.
+
+**Physique checks are computed, not stored.** `analyzePhysique` in
+`packages/core/src/measurements/physique.ts` reads the measurements and runs four checks (left
+versus right, size against frame, ratios between areas, change over time), each returning its
+comparisons, its findings and the measurements it is missing, and maps each measured area to its
+focus areas ([#2274](https://github.com/merickvaughn/lifting-logbook/issues/2274), proposal
+[physique explorer](proposals/2026-12-13-physique-explorer.md)). `GET /physique?today=` runs them
+on every read ([#2275](https://github.com/merickvaughn/lifting-logbook/issues/2275)) and returns each
+check's findings, with the focus areas each offers and any active or queued focus block on them,
+what each check is missing, and the all-areas table (`physiqueAreaTable`). The lifter's age (whole
+years, with the day it was entered, not a birth date) and the Physique settings are three nullable
+`user_settings` columns, read and written through `/users/me/settings/physique`, apart from the
+settings most pages read; a null `physiqueSettings` means every default. The Jackson-Pollock
+seven-site method (`jackson_pollock_7`) is the third calculated body-fat method, served by `GET
+/measurements/body-fat` once the formula and the age are set.
 
 Weigh-ins were in a `body_weight` table until `body_measurement` took them over;
 [#1867](https://github.com/merickvaughn/lifting-logbook/issues/1867) dropped it.
@@ -995,7 +1027,7 @@ branches on `WeekType`:
 |---|---|
 | `training` | By the lift's resolved progression type (below) |
 | `test` | Uses the final set; new TM = that weight, no increment. The same for every type |
-| `deload` | No set moves a max, for every type |
+| `deload` | No set moves a max, for every type. Focus work follows each focus block's deload choice (§3) |
 
 In a training week the type comes from `resolveProgression`
 ([#1211](https://github.com/merickvaughn/lifting-logbook/issues/1211)):

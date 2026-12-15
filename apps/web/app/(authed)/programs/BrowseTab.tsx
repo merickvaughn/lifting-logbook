@@ -7,23 +7,11 @@ import {
   type Experience,
   type Goal,
   type Program,
-  type Purpose,
 } from '@lifting-logbook/view-models';
-import { PRESET_BASE_SPECS } from '@lifting-logbook/core';
-import ProgramVolume from '@/components/ProgramVolume';
+import ProgramDetails from '@/components/ProgramDetails';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import SwitchProgramDialog from './SwitchProgramDialog';
 import styles from './programs.module.css';
-
-const PURPOSE_COLORS: Record<Purpose, string> = {
-  Strength: '#d63031',
-  Hypertrophy: '#2471a3',
-  Bodybuilding: '#8e44ad',
-  Powerlifting: '#c0392b',
-  Sports: '#1e8449',
-  Beginner: '#1e8449',
-  Intermediate: '#b45309',
-};
 
 const EXPERIENCE_LEVELS: Experience[] = ['beginner', 'intermediate', 'advanced'];
 const GOAL_OPTIONS: { label: string; value: 'all' | Goal }[] = [
@@ -139,51 +127,7 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
 
         {isExpanded && (
           <div id={detailId} className={styles.programDetail}>
-            <p className={styles.programDescription}>{p.description}</p>
-            <div className={styles.purposeTags}>
-              {p.purposes.map((tag) => (
-                <span
-                  key={tag}
-                  className={styles.purposeTag}
-                  style={{ backgroundColor: PURPOSE_COLORS[tag] }}
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-            <div className={styles.metaGrid}>
-              <div className={styles.metaCell}>
-                <div className={styles.metaCellLabel}>Duration</div>
-                <div className={styles.metaCellValue}>{p.weeks}w</div>
-              </div>
-              <div className={styles.metaCell}>
-                <div className={styles.metaCellLabel}>Frequency</div>
-                <div className={styles.metaCellValue}>{p.daysPerWeek}×/week</div>
-              </div>
-            </div>
-            <SectionHeading className={styles.sectionLabel}>Progression</SectionHeading>
-            <p className={styles.infoText}>{p.progression}</p>
-            <SectionHeading className={styles.sectionLabel}>Deload Strategy</SectionHeading>
-            <p className={styles.infoText}>{p.deloads}</p>
-            <SectionHeading className={styles.sectionLabel}>Core Lifts</SectionHeading>
-            <div className={styles.liftChips}>
-              {p.lifts.map((l) => <span key={l} className={styles.liftChip}>{l}</span>)}
-            </div>
-            {PRESET_BASE_SPECS[p.id] && (
-              <>
-                <SectionHeading className={styles.sectionLabel}>Sets per week</SectionHeading>
-                <ProgramVolume specs={PRESET_BASE_SPECS[p.id]} inputs={volumeInputs} />
-              </>
-            )}
-            <SectionHeading className={styles.sectionLabel}>Sample Schedule</SectionHeading>
-            <div className={styles.scheduleList}>
-              {p.schedule.map((day) => (
-                <div key={day.day} className={styles.scheduleDay}>
-                  <span className={styles.scheduleDayName}>{day.day}:</span>
-                  {day.lifts.join(' · ')}
-                </div>
-              ))}
-            </div>
+            <ProgramDetails program={p} headingLevel={SectionHeading} volumeInputs={volumeInputs} />
           </div>
         )}
       </div>

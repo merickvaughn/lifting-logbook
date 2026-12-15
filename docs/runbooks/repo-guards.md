@@ -264,3 +264,38 @@ lines that shipped and truncated, taken from git history, and pass the fixed for
 It doesn't check that the cached board IDs are live: `check-board-id-sync.mjs` checks the caches
 agree with each other, and a scheduled check against the live board is tracked separately.
 
+## Lift how-to video links (weekly)
+
+```bash
+npx turbo run build --filter=@lifting-logbook/core
+node scripts/check-lift-demo-links.mjs https://www.youtube.com/watch?v=00000000000
+node --test scripts/check-lift-demo-links.test.mjs
+```
+
+Not a PR guard. [`.github/workflows/lift-demo-links.yml`](../../.github/workflows/lift-demo-links.yml)
+runs every Monday at 08:23 UTC and by hand. It asks YouTube's oEmbed endpoint about every catalog
+`demo.url` in [`packages/core/src/catalog/lifts.ts`](../../packages/core/src/catalog/lifts.ts): a
+404 is "gone", a 401 or 403 is "private or embedding turned off: check by hand", and any other
+answer or no answer is "could not check". It is the only workflow that calls oEmbed, so a YouTube
+outage can't turn a PR red; PR CI runs only the offline format check and the script's unit test,
+which mocks every response (#2294, decision 5 of
+[the proposal](../proposals/2026-12-13-lift-how-to-video-links.md)).
+
+It reports through one open issue labelled `lift-demo-link-check`, titled "Lift how-to video links
+need attention": a run that finds a gone or check-by-hand link opens it, or rewrites its list if it
+is already open, and a run that finds no problems closes it. A lone "could not check" (a timeout, a
+429 or a 5xx) neither opens nor closes it, so one bad run doesn't make it flap: it shows only in the
+run log, or refreshes the list of an issue already open. An open issue means a catalog PR should replace or remove the
+listed lifts' `demo` entries; without one, the app links a YouTube search instead. It blocks nothing.
+
+Locally the script only prints; `--sync-issue` is what touches the issue, and the workflow passes
+it. To test the issue handling, run the workflow with a dead link (`00000000000` answers 404; some
+made-up ids answer 400, which reads as "could not check"):
+
+```bash
+gh workflow run lift-demo-links.yml --repo merickvaughn/lifting-logbook -f extra_url=https://www.youtube.com/watch?v=00000000000
+```
+
+The first run opens the issue and a second updates it. A run without `extra_url` then closes it,
+as long as every catalog link is still public.
+

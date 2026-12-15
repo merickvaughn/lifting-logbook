@@ -22,6 +22,7 @@ import {
 import {
   FOCUS_ALIGNS,
   FOCUS_AREAS,
+  FOCUS_DELOADS,
   FOCUS_INCLUDES,
   FOCUS_LIMITS,
   FOCUS_ON_ENDS,
@@ -34,6 +35,7 @@ import type {
   CreateFocusBlockRequest,
   FocusAlign,
   FocusArea,
+  FocusDeload,
   FocusInclude,
   FocusOnEnd,
   FocusOverlap,
@@ -140,6 +142,10 @@ class FocusBlockFieldsDto {
 }
 
 export class CreateFocusBlockDto extends FocusBlockFieldsDto implements CreateFocusBlockRequest {
+  // Omitted: DEFAULT_FOCUS_DELOAD, so a client from before #2234 creates a block that plans as
+  // before. @ValidateIf rather than @IsOptional, so an explicit null is rejected.
+  @ValidateIf((o: CreateFocusBlockDto) => o.deload !== undefined) @IsIn(FOCUS_DELOADS) deload?: FocusDeload;
+
   @IsOptional()
   @IsString()
   @MinLength(1)
@@ -172,6 +178,7 @@ export class UpdateFocusBlockDto implements UpdateFocusBlockRequest {
   selection?: FocusSelection;
 
   @ValidateIf((o: UpdateFocusBlockDto) => o.overlap !== undefined) @IsIn(FOCUS_OVERLAPS) overlap?: FocusOverlap;
+  @ValidateIf((o: UpdateFocusBlockDto) => o.deload !== undefined) @IsIn(FOCUS_DELOADS) deload?: FocusDeload;
 
   @ValidateIf((o: UpdateFocusBlockDto) => o.progression !== undefined)
   @IsIn(FOCUS_PROGRESSION_TYPES)

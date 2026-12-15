@@ -1,35 +1,52 @@
 /** @jest-environment node */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { connect, type Socket } from 'node:net';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
+// Imported here, not inside a test: loading either module transpiles it under ts-jest, which
+// holds this worker's event loop for seconds under load. Inside a test, the mock closed the
+// idle keep-alive connection meanwhile (Node's 5 s keepAliveTimeout), and the next fetch went
+// out on the closed socket and failed with ECONNRESET (#2169). The mock no longer closes idle
+// sockets (#2374), so the ECONNRESET can't recur, but a test still shouldn't pay for the load.
+import { COMPLEX_CATALOG, PICKER_LIFT_NAMES } from '@lifting-logbook/core';
+import { liftRecordResponseSchema } from '@lifting-logbook/types/response-schemas';
 
 // The Playwright mock API (e2e/mock-api.mjs) must mirror the real Fastify API's rejection of an
 // empty or malformed JSON body with a 400 (FST_ERR_CTP_EMPTY_JSON_BODY / parse error — #667).
 // Before #699 it swallowed both into `{}` and returned 200/201, so a client bug that sent a
 // broken body passed the mock-backed tests while failing against the real API. This exercises
-// the mock over real HTTP (it starts a listener on import, so it is spawned as a child process
-// rather than imported). See #687 / #699.
+// the mock over real HTTP. It starts a listener when loaded and is an ES module Jest can't
+// import, so it runs in a worker thread. A thread, not a child process: under load a new
+// Node process took 2 to 8 s to start here, a thread under 2 s (#2249). See #687 / #699.
 
 // MOCK_API_PORT=0 lets the OS pick a free port, so this test never collides with a running
 // Playwright/dev mock on 3004 or with this test running in another worktree (#1671). The port
-// is the one the spawned mock reports binding, so every request below reaches that mock and no
-// other server.
+// is the one the mock reports binding, so every request below reaches that mock and no other
+// server.
 // 127.0.0.1 (not localhost): IPv4-only mock bind + Windows localhost -> ::1 (#741, CLAUDE.md).
 let BASE = '';
 // API paths carry the version prefix, as the real API's do (#1658); /__reset stays on BASE.
 let API = '';
-let mock: ChildProcess | undefined;
+let mock: Worker | undefined;
 
-// Resolves with the port in the mock's "Listening on" line, which it prints once bound.
-function listeningPort(child: ChildProcess, timeoutMs = 15000): Promise<number> {
+// Resolves with the port in the mock's "Listening on" line, which it prints once bound. A
+// failure says how long the mock ran, whether it was still running, and what it wrote to
+// stdout and stderr, so a slow start can be told apart from a mock that crashed (#2249).
+function listeningPort(worker: Worker, timeoutMs = 15000): Promise<number> {
   return new Promise((resolve, reject) => {
+    const started = Date.now();
     let out = '';
+    let err = '';
+    let exit = 'still running';
     let found = false;
+    const state = () =>
+      `after ${Date.now() - started} ms; ${exit}; ` +
+      `stdout: ${JSON.stringify(out.slice(-2000))}; stderr: ${JSON.stringify(err.slice(-2000))}`;
     const timer = setTimeout(
-      () => reject(new Error(`mock-api reported no listening port within ${timeoutMs} ms`)),
+      () => reject(new Error(`mock-api reported no listening port within ${timeoutMs} ms (${state()})`)),
       timeoutMs,
     );
-    // Keeps reading after the match too, so the mock never blocks on a full stdout pipe.
-    child.stdout?.on('data', (chunk: Buffer) => {
+    // Keeps reading after the match too, so the mock never blocks on a full stream.
+    worker.stdout.on('data', (chunk: Buffer) => {
       if (found) return;
       out += chunk.toString();
       const match = /Listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(out);
@@ -39,9 +56,17 @@ function listeningPort(child: ChildProcess, timeoutMs = 15000): Promise<number> 
         resolve(Number(match[1]));
       }
     });
-    child.on('exit', (code) => {
+    worker.stderr.on('data', (chunk: Buffer) => {
+      if (!found) err += chunk.toString();
+    });
+    // An uncaught error in the mock, such as a failed listen.
+    worker.on('error', (e) => {
+      err += `${e.stack ?? e}\n`;
+    });
+    worker.on('exit', (code) => {
+      exit = `exited (code ${code})`;
       clearTimeout(timer);
-      reject(new Error(`mock-api exited (code ${code}) before reporting a listening port`));
+      reject(new Error(`mock-api exited (code ${code}) before reporting a listening port (${state()})`));
     });
   });
 }
@@ -55,8 +80,9 @@ function jsonRequest(path: string, method: string, body?: string): Promise<Respo
 }
 
 beforeAll(async () => {
-  mock = spawn(process.execPath, [join(__dirname, 'mock-api.mjs')], {
-    stdio: ['ignore', 'pipe', 'ignore'],
+  mock = new Worker(join(__dirname, 'mock-api.mjs'), {
+    stdout: true,
+    stderr: true,
     env: { ...process.env, MOCK_API_PORT: '0' },
   });
   const port = await listeningPort(mock);
@@ -66,8 +92,39 @@ beforeAll(async () => {
   if (!res.ok) throw new Error(`mock-api on :${port} answered /__reset with ${res.status}`);
 }, 25000);
 
-afterAll(() => {
-  mock?.kill();
+afterAll(async () => {
+  await mock?.terminate();
+});
+
+// Sends `GET /__reset` on `socket` and resolves with the status line of the answer.
+function resetOn(socket: Socket): Promise<string> {
+  return new Promise((resolve, reject) => {
+    socket.once('data', (chunk: Buffer) => resolve(chunk.toString().split('\r\n')[0]));
+    socket.once('error', reject);
+    socket.write('GET /__reset HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n');
+  });
+}
+
+describe('mock-api idle keep-alive sockets (#2374)', () => {
+  // The mock closing a pooled socket on a timer races a client that has just sent a request on it:
+  // a stalled mock read the request after its timer had closed the socket, and the client got
+  // `read ECONNRESET` at random under load. So the mock never closes an idle socket itself.
+  it('keeps an idle socket open past Node’s 5 s default, and answers on it', async () => {
+    const socket = connect(Number(new URL(BASE).port), '127.0.0.1');
+    let closed = false;
+    socket.on('close', () => {
+      closed = true;
+    });
+    try {
+      expect(await resetOn(socket)).toBe('HTTP/1.1 200 OK');
+      // Past Node's default keepAliveTimeout (5 s) and the 1 s server buffer Node 24 adds to it.
+      await new Promise((resolve) => setTimeout(resolve, 7_000));
+      expect(closed).toBe(false);
+      expect(await resetOn(socket)).toBe('HTTP/1.1 200 OK');
+    } finally {
+      socket.destroy();
+    }
+  }, 15_000);
 });
 
 describe('mock-api version prefix (#1658)', () => {
@@ -437,7 +494,6 @@ describe('mock-api barbell complexes (#1495)', () => {
   });
 
   it("lists the built-in complexes as core's COMPLEX_CATALOG defines them (#1818)", async () => {
-    const { COMPLEX_CATALOG } = await import('@lifting-logbook/core');
     const listed = (await (await fetch(`${API}/lifts/complexes`)).json()) as {
       id: string;
       name: string;
@@ -505,6 +561,27 @@ describe('mock-api groups (#1744)', () => {
     const patched = await jsonRequest(`/programs/5-3-1/lift-records/${id}`, 'PATCH', JSON.stringify({ setGroup: null }));
     expect(await patched.json()).not.toHaveProperty('setGroup');
     expect((await lifts()).find((l) => l.lift === 'squat')?.sets[0]).not.toHaveProperty('setGroup');
+  });
+
+  // Finish workout's max reset holds sets the mock doesn't keep (#2262). The answer must pass the
+  // API client's response check, or every hold logs an invalidApiResponse client error.
+  it('answers a PATCH of a set it does not keep with a full lift record', async () => {
+    await fetch(`${BASE}/__reset`);
+    const res = await jsonRequest('/programs/5-3-1/lift-records/r-unknown', 'PATCH', JSON.stringify({ holdsMax: true }));
+    const body = await res.json();
+    expect(body).toMatchObject({ id: 'r-unknown', program: '5-3-1', holdsMax: true });
+    expect(liftRecordResponseSchema.safeParse(body).success).toBe(true);
+  });
+
+  it('answers a PATCH of a logged set it does not keep with that set and the change', async () => {
+    await fetch(`${BASE}/__reset`);
+    // As the API client sends it: CreateLiftRecordRequest carries the program.
+    const set = { program: '5-3-1', macrocycleNum: 1, workoutNum: 3, date: '2025-01-08', lift: 'deadlift', setNum: 2, weight: 300, reps: 5 };
+    const { id } = (await (await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set))).json()) as { id: string };
+    const res = await jsonRequest(`/programs/5-3-1/lift-records/${id}`, 'PATCH', JSON.stringify({ holdsMax: true }));
+    const body = await res.json();
+    expect(body).toMatchObject({ id, ...set, holdsMax: true });
+    expect(liftRecordResponseSchema.safeParse(body).success).toBe(true);
   });
 
   it('keeps no logged set without the flag', async () => {
@@ -587,6 +664,13 @@ describe('mock-api workout journey (#2119)', () => {
     expect((await del()).status).toBe(204);
     expect(await listed()).not.toContain(id);
     expect((await del()).status).toBe(404);
+  });
+
+  it('serves the lift catalog by name, as the API does, not by catalog id (#2328)', async () => {
+    await fetch(`${BASE}/__reset`);
+    const catalog = (await (await fetch(`${API}/programs/5-3-1/lifts`)).json()) as string[];
+    expect(catalog).toEqual(PICKER_LIFT_NAMES.slice(0, catalog.length));
+    expect(catalog.length).toBeGreaterThan(0);
   });
 
   it('plans no chin-ups without the flag', async () => {

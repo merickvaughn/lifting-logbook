@@ -27,6 +27,7 @@ import {
 } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import PhaseTag from '@/components/PhaseTag';
+import HowToLink from '@/components/HowToLink';
 import LiveStatus from '@/components/LiveStatus';
 import type { PhaseTagText } from '@/lib/phases';
 import {
@@ -676,6 +677,10 @@ export default function NonCycleWorkout({
           onBlur={() => setReferenceLift(lift)}
           covers={weightRepsRef}
         />
+        {/* The how-to link for the lift the field names, once it has been looked up (#2292). */}
+        {referenceLift.trim() && lift.trim() === referenceLift.trim() && (
+          <HowToLink liftName={lift.trim()} className={styles.howTo} />
+        )}
         <LiveStatus className={styles.reference}>
           {/* Only while the field still names the lift it was looked up for. */}
           {lift.trim() === referenceLift.trim() ? reference : ''}

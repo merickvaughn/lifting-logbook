@@ -112,7 +112,10 @@ export default defineConfig({
       ],
       origins: [],
     },
-    trace: 'on-first-retry',
+    // CI retries a failed test once and traces the retry. Local runs don't retry, so they keep
+    // the trace of each failing test instead, in test-results/<test>/trace.zip (#2351). A flake
+    // that shows only under a loaded local run then leaves more than its one-line call log.
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
   },
   projects: [
     {

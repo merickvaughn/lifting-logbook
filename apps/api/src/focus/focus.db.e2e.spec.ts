@@ -144,6 +144,18 @@ describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
     expect(row?.pool).toEqual([entry('Rope Pushdown')]);
   });
 
+  it('stores the deload choice, none until one is chosen, and the CHECK refuses another (#2234)', async () => {
+    expect((await prisma.focusBlock.findUnique({ where: { id: blockId } }))?.deload).toBe('none');
+    const res = await owner('PATCH', `/focus/blocks/${blockId}?today=${TODAY}`, { deload: 'skip' });
+    expect(res.statusCode).toBe(200);
+    expect((await prisma.focusBlock.findUnique({ where: { id: blockId } }))?.deload).toBe('skip');
+    const list = (await owner('GET', `/focus/blocks?today=${TODAY}`)).json() as FocusBlockResponse[];
+    expect(list.find((block) => block.id === blockId)?.deload).toBe('skip');
+    await expect(prisma.focusBlock.update({ where: { id: blockId }, data: { deload: 'half' } })).rejects.toThrow(
+      /focus_block_deload_check/,
+    );
+  });
+
   it('maps the (series, start) unique constraint to 409', async () => {
     const res = await owner('POST', `/focus/blocks?today=${TODAY}`, blockBody({ series: blockId }));
     expect(res.statusCode).toBe(409);
