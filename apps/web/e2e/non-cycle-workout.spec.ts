@@ -543,6 +543,70 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
   });
 });
 
+// On a phone the open list or message pushes the fields down (#2164). It closed as a tap elsewhere
+// pressed, so the fields moved before the tap was released and its click missed: Save set saved
+// nothing (#2244).
+test.describe('at 375 by 812 a tap below the open list or message lands where it was aimed (#2244)', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  test.beforeEach(async ({ request }) => {
+    const query = PICKER_LIFT_NAMES.map((name) => `lifts=${encodeURIComponent(name)}`).join('&');
+    await request.get(`${MOCK_API}/__reset?${query}`);
+  });
+
+  /** Taps once at the middle of where `target` is shown now, as a finger does. */
+  async function tapWhereShown(page: Page, target: Locator) {
+    const { x, y, width, height } = await box(target);
+    await page.touchscreen.tap(x + width / 2, y + height / 2);
+  }
+
+  for (const [state, typed] of [
+    ['a short list', 'RDL'],
+    ['a list for a near-miss name', 'Bench Pres'],
+    ['the new-lift message', 'Zercher Squat'],
+  ] as const) {
+    for (const target of ['Reps', 'Save set'] as const) {
+      test(`${target} takes the first tap with ${state} open`, async ({ page }) => {
+        await page.goto('/non-cycle/new');
+        await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+        const lift = main(page).getByRole('combobox', { name: 'Lift' });
+        const reps = main(page).getByLabel('Reps', { exact: true });
+        await main(page).getByLabel('Weight (lbs)').fill('100');
+        await reps.fill('5');
+        await lift.tap();
+        await lift.fill(typed);
+        await expect(
+          state === 'the new-lift message' ?
+            main(page).getByText(NEW_LIFT)
+          : main(page).getByRole('listbox', { name: 'Catalog matches' }),
+        ).toBeVisible();
+
+        if (target === 'Reps') {
+          await tapWhereShown(page, reps);
+          await expect(reps).toBeFocused();
+        } else {
+          await tapWhereShown(page, main(page).getByRole('button', { name: 'Save set' }));
+          await expect(main(page).getByText(/^Logged .*, set 1: 100 lbs × 5\.$/)).toBeVisible();
+        }
+        // Closed once the tap is over.
+        await expect(lift).toHaveAttribute('aria-expanded', 'false');
+      });
+    }
+  }
+
+  test('a tap on a lift picks that lift and nothing under the list', async ({ page }) => {
+    await page.goto('/non-cycle/new');
+    await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.tap();
+    await lift.fill('RDL');
+    await tapWhereShown(page, main(page).getByRole('option', { name: 'Romanian Deadlift (RDL)' }));
+    await expect(lift).toHaveValue('Romanian Deadlift');
+    await expect(lift).toBeFocused();
+    await expect(main(page).getByRole('listbox')).toHaveCount(0);
+  });
+});
+
 test('at phone size the save confirmation is on screen without scrolling, and a new lift starts with no weight (#2138)', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/non-cycle/new');

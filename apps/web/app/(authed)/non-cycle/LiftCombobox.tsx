@@ -97,6 +97,50 @@ export default function LiftCombobox({
     return () => window.removeEventListener('resize', remeasure);
   }, [expanded, notePanel]);
 
+  // Leaving the field closes the list or message, which moves the fields below. A tap elsewhere
+  // takes focus as it presses, so closing then moved its target before the release and the click
+  // missed: Save set saved nothing (#2244). So a press that takes focus is let finish first. Tab
+  // has no press to protect and closes at once.
+  const pressing = useRef(false);
+  const leaveAfterPress = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    function onPress() {
+      pressing.current = true;
+    }
+    function onRelease() {
+      pressing.current = false;
+      const leave = leaveAfterPress.current;
+      leaveAfterPress.current = null;
+      // The click comes straight after the release, so leave once it has been handled.
+      if (leave) setTimeout(leave, 0);
+    }
+    window.addEventListener('mousedown', onPress, true);
+    window.addEventListener('mouseup', onRelease, true);
+    // A drag ends with `dragend` in place of a mouseup, and on a Mac a right-click's menu takes it.
+    window.addEventListener('dragend', onRelease, true);
+    window.addEventListener('contextmenu', onRelease, true);
+    return () => {
+      window.removeEventListener('mousedown', onPress, true);
+      window.removeEventListener('mouseup', onRelease, true);
+      window.removeEventListener('dragend', onRelease, true);
+      window.removeEventListener('contextmenu', onRelease, true);
+    };
+  }, []);
+
+  function leaveField() {
+    const leave = () => {
+      setOpen(false);
+      setActive(-1);
+      onBlur();
+    };
+    if (!pressing.current) leave();
+    else
+      leaveAfterPress.current = () => {
+        // A press on the field's own label puts focus back, so the field wasn't left.
+        if (document.activeElement !== inputRef.current) leave();
+      };
+  }
+
   function pick(name: string) {
     onChange(name);
     setOpen(false);
@@ -151,11 +195,7 @@ export default function LiftCombobox({
           onKeyDown={onKeyDown}
           // A click or tap opens the list, so it can be browsed without a keyboard (#2117).
           onClick={() => setOpen(true)}
-          onBlur={() => {
-            setOpen(false);
-            setActive(-1);
-            onBlur();
-          }}
+          onBlur={leaveField}
           maxLength={100}
           autoComplete="off"
           required
