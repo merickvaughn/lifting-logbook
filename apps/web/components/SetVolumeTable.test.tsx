@@ -47,7 +47,7 @@ describe('SetVolumeTable (#1017)', () => {
         columns={[{ label: 'Sets / week', volume: week(1, [['Chest', 3]], [['Zercher Carry', 2.5]]) }]}
       />,
     );
-    const footer = screen.getByRole('columnheader', { name: 'No muscle assigned' }).closest('tfoot');
+    const footer = screen.getByRole('columnheader', { name: 'No muscle assigned, so not in the totals above' }).closest('tfoot');
     expect(footer).not.toBeNull();
     expect(screen.getByRole('rowheader', { name: 'Zercher Carry' }).closest('tfoot')).toBe(footer);
     expect(rows(screen.getByRole('table')).at(-1)).toEqual(['Zercher Carry', '2.5']);
