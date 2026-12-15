@@ -62,6 +62,16 @@ describe('globalTeardown (#1671)', () => {
     expect(mockQueries).toEqual([]);
   });
 
+  it("warns rather than failing the run when the container can't be stopped (#1726)", async () => {
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    globals.__LL_PG_CONTAINER__ = { stop: jest.fn().mockRejectedValue(new Error('(HTTP code 500) server error')) };
+    await expect(globalTeardown({ maxWorkers: 3 })).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      '[jest.global-teardown] Could not stop the Postgres testcontainer: (HTTP code 500) server error',
+    );
+  });
+
   it('warns rather than failing the run when the server is unreachable', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     mockFailConnect = true;
