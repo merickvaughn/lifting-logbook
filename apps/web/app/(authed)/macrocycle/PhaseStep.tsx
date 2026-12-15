@@ -109,6 +109,11 @@ export default function PhaseStep({
           <WhenLoaded read={read} what="Your training phases">
             {(stretches) => {
               const current = trainingPhaseOn(stretches, startDate);
+              const plan = planStretch(
+                stretches.filter((s) => s.setting === 'training'),
+                { startDate, endDate: null },
+              );
+              const inTheWay = plan.kind === 'overlap' ? plan.with : null;
               return (
                 <div className={styles.stack}>
                   <p className={styles.current}>
@@ -141,6 +146,13 @@ export default function PhaseStep({
                       <span className={styles.hint}>{stretchLabel(current)} ends the day before.</span>
                     )}
                   </div>
+                  {inTheWay && !error && (
+                    <p>
+                      To begin another phase on {day}, first change the dates of {stretchLabel(inTheWay)} (from{' '}
+                      {formatDay(inTheWay.startDate)}
+                      {inTheWay.endDate !== null && `, until ${formatDay(inTheWay.endDate)}`}) on Settings → Phases.
+                    </p>
+                  )}
                   {error && (
                     <p id={`${id}-error`} className={styles.error} role="alert">
                       {error}

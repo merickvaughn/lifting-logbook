@@ -167,7 +167,7 @@ describe('StrengthGoalsForm across stored spellings', () => {
       const user = userEvent.setup();
       (removeStrengthGoal as jest.Mock).mockResolvedValue(undefined);
       renderForm([max('back-squat')], [goal('back-squat'), backSquat]);
-      await user.click(screen.getByRole('button', { name: '✕ Remove' }));
+      await user.click(screen.getByRole('button', { name: 'Remove goal for back-squat' }));
       await waitFor(() => expect(removeStrengthGoal).toHaveBeenCalledWith('5-3-1', 'back-squat'));
       await waitFor(() => expect(screen.getByLabelText('Target weight for back-squat')).toHaveValue(300));
       expect(screen.queryByRole('list')).not.toBeInTheDocument();
@@ -177,7 +177,7 @@ describe('StrengthGoalsForm across stored spellings', () => {
       const user = userEvent.setup();
       (removeStrengthGoal as jest.Mock).mockResolvedValue(undefined);
       renderForm([max('back-squat')], [goal('back-squat'), backSquat]);
-      await user.click(screen.getByRole('button', { name: '✕ Remove' }));
+      await user.click(screen.getByRole('button', { name: 'Remove goal for back-squat' }));
       await waitFor(() => expect(screen.getByLabelText('Target weight for back-squat')).toHaveValue(300));
       await user.click(screen.getByRole('button', { name: /save/i }));
       await waitFor(() => expect(saveStrengthGoal).toHaveBeenCalledWith('5-3-1', 'Back Squat', expect.anything()));

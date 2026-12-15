@@ -248,6 +248,17 @@ describe('the training phase step (#2318)', () => {
     expect(screen.getByRole('link', { name: 'Settings → Phases' })).toHaveAttribute('target', '_blank');
   });
 
+  it('says which phase is in the way before anything is pressed', async () => {
+    mocks.phases.mockResolvedValue([{ ...HYPERTROPHY, endDate: '2026-12-20' }]);
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'training phase');
+
+    expect(
+      await screen.findByText(/^To begin another phase on Mon, Dec 14, first change the dates of Hypertrophy \(from .*, until Sun, Dec 20\)/),
+    ).toBeInTheDocument();
+  });
+
   it('reads the phases again when the lifter comes back from Settings, keeping the phase they chose', async () => {
     const user = userEvent.setup();
     renderForm();
@@ -415,7 +426,7 @@ describe('the strength goals step (#2318)', () => {
     await user.click(screen.getByRole('button', { name: 'Absolute (lbs/kg)' }));
     await user.type(screen.getByLabelText('Target weight for Squat'), '300');
     expect(screen.getByRole('button', { name: 'Back without saving' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '✓ Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save goal for / }));
 
     await waitFor(() =>
       expect(mocks.saveGoal).toHaveBeenCalledWith('rpt', 'squat', { goalType: 'absolute', target: 300, unit: 'lbs' }),
@@ -452,7 +463,7 @@ describe('the strength goals step (#2318)', () => {
     const target = screen.getByLabelText('Target weight for Squat');
     await user.clear(target);
     await user.type(target, '425');
-    await user.click(screen.getByRole('button', { name: '✓ Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save goal for / }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
     expect(mocks.log).toHaveBeenCalledWith('saveStrengthGoal', expect.any(Error), { program: CUSTOM, lift: 'squat' });

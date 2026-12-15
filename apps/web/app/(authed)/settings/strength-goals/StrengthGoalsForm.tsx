@@ -527,11 +527,23 @@ export default function StrengthGoalsForm({
 
               {/* Save / delete */}
               <div className={styles.actions}>
-                <button type="button" className={buttons.primary} onClick={() => handleSave(m.lift)} disabled={row.saving}>
+                <button
+                  type="button"
+                  className={buttons.primary}
+                  onClick={() => handleSave(m.lift)}
+                  disabled={row.saving}
+                  aria-label={`Save goal for ${name}`}
+                >
                   {row.saving ? '…' : '✓ Save'}
                 </button>
                 {hasGoal && (
-                  <button type="button" className={buttons.button} onClick={() => handleDelete(m.lift)} disabled={row.saving}>
+                  <button
+                    type="button"
+                    className={buttons.button}
+                    onClick={() => handleDelete(m.lift)}
+                    disabled={row.saving}
+                    aria-label={`Remove goal for ${name}`}
+                  >
                     ✕ Remove
                   </button>
                 )}
