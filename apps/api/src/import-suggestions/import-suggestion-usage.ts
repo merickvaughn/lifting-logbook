@@ -19,10 +19,10 @@ type TransactionalClient = {
 
 /**
  * How long a count may run, and how long it may wait for a pooled connection to start (#1767).
- * Requests from one lifter queue on the per-user lock while each holds a connection, so a burst
- * of them leaves the rest waiting for one. Prisma's default wait (2 s) failed such a burst under
- * load with "Unable to start a transaction in the given time"; the wait now matches the
- * transaction's own budget.
+ * Before #2370 a lifter's requests queued on the per-user lock while each held a connection, so a
+ * burst of them left the rest waiting for one. Prisma's default wait (2 s) failed such a burst
+ * under load with "Unable to start a transaction in the given time"; the wait now matches the
+ * transaction's own budget. Other users' counts and other code still share the pool.
  */
 const COUNT_TX_OPTIONS = { timeout: 5_000, maxWait: 5_000 } as const;
 
@@ -60,9 +60,17 @@ export const SUPPLEMENT_COUNT: UsageCountConfig = {
  * The hourly count in `import_suggestion_usage` (#1174, decision 12), or with `SUPPLEMENT_COUNT` the one in `supplement_suggestion_usage` (#1381). Each call runs its own short
  * transaction as the user, outside any request transaction, and takes a per-user advisory lock so
  * two instances counting at once can't both take the tenth request.
+ *
+ * Within one instance, a lifter's counts also wait their turn in memory before their transaction
+ * starts (#2370). The transaction's `timeout` runs from its start, so a count that waited on the
+ * advisory lock behind its own instance's queue spent its budget waiting: under load, 20 at once
+ * ran past 5 s while each one's own work took tens of milliseconds. Now the lock waits only on
+ * other instances' counts, and a queued count holds no pooled connection.
  */
 export class PrismaImportSuggestionUsage implements IImportSuggestionUsage {
   private readonly tracer = trace.getTracer('import-suggestion-usage');
+  /** Each lifter's last queued count in this instance, removed once it settles with none behind it. */
+  private readonly queues = new Map<string, Promise<unknown>>();
 
   constructor(
     private readonly prisma: TransactionalClient,
@@ -70,6 +78,20 @@ export class PrismaImportSuggestionUsage implements IImportSuggestionUsage {
   ) {}
 
   tryConsume(userId: string, now: Date, limit: number): Promise<{ allowed: true } | { allowed: false; retryAt: Date }> {
+    const previous = this.queues.get(userId) ?? Promise.resolve();
+    const count = previous.then(
+      () => this.count(userId, now, limit),
+      () => this.count(userId, now, limit),
+    );
+    this.queues.set(userId, count);
+    const forget = () => {
+      if (this.queues.get(userId) === count) this.queues.delete(userId);
+    };
+    count.then(forget, forget);
+    return count;
+  }
+
+  private count(userId: string, now: Date, limit: number): Promise<{ allowed: true } | { allowed: false; retryAt: Date }> {
     return this.prisma.$transaction(
       async (tx) => {
         await setRlsUserContext(this.tracer, tx, userId);
