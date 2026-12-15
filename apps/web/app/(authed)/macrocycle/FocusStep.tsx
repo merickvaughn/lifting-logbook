@@ -136,7 +136,8 @@ export default function FocusStep({
     setStatus('');
     try {
       const created = await createFocusBlock(prefilledFocusBlock(chosen, start, today), today);
-      read.setData([...blocks, created]);
+      // A repeat of a create that was stored without an answer returns the block already listed (#2404).
+      read.setData([...blocks.filter((b) => b.id !== created.id), created]);
       setStatus(savedText(chosen, start));
       close();
     } catch (err) {
