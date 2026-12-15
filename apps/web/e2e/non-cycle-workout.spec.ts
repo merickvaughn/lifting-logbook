@@ -511,7 +511,7 @@ test('at phone size the save confirmation is on screen without scrolling, and a 
   await main(page).getByLabel('Reps').fill('3');
   await main(page).getByRole('button', { name: 'Save set' }).click();
 
-  const confirmation = main(page).getByText('Logged Squat, set 1.');
+  const confirmation = main(page).getByText('Logged Squat, set 1: 245 lbs × 3.');
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toBeInViewport();
   await expect(main(page).getByLabel('Weight (lbs)')).toHaveValue('245');
@@ -547,8 +547,9 @@ for (const height of [812, 667]) {
     await reps.press('Enter');
 
     // Still a live region, so a screen reader hears it.
-    const status = main(page).locator('[aria-live="polite"]').filter({ hasText: 'Logged Squat, set 1.' });
-    await expect(status).toHaveText('Logged Squat, set 1.');
+    // It says what was saved, so the set needn't be looked up in the list below the form (#2330).
+    const status = main(page).locator('[aria-live="polite"]').filter({ hasText: 'Logged Squat, set 1:' });
+    await expect(status).toHaveText('Logged Squat, set 1: 245 lbs × 3.');
     await expect(reps).toBeFocused();
     await expect(reps).toBeInViewport({ ratio: 1 });
     await expectWhollyOnScreen(page, status);
@@ -556,9 +557,11 @@ for (const height of [812, 667]) {
     // The next set, now that the saved set is listed under the form.
     await reps.fill('3');
     await reps.press('Enter');
-    const second = main(page).locator('[aria-live="polite"]').filter({ hasText: 'Logged Squat, set 2.' });
-    await expect(second).toHaveText('Logged Squat, set 2.');
+    const second = main(page).locator('[aria-live="polite"]').filter({ hasText: 'Logged Squat, set 2:' });
+    await expect(second).toHaveText('Logged Squat, set 2: 245 lbs × 3.');
     await expect(reps).toBeInViewport({ ratio: 1 });
     await expectWhollyOnScreen(page, second);
+    // A repeat save is marked new: its line carries the highlight, not just a changed digit (#2329).
+    expect(await second.locator('span').evaluate((el) => getComputedStyle(el).animationName)).toContain('savedFlash');
   });
 }

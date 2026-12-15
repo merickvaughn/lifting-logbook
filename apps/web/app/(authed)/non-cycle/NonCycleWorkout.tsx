@@ -20,6 +20,7 @@ import {
   nonCycleMaxResets,
   occurrenceKey,
   parseStageEntries,
+  stagesSummary,
   type InvalidStageInput,
   type LoggerGroup,
   type MaxResetRow,
@@ -166,6 +167,9 @@ export default function NonCycleWorkout({
   // brings it into view (#2253).
   const savedRef = useRef<HTMLDivElement>(null);
   const [formSaves, setFormSaves] = useState(0);
+  // A count of every save, from the form or a card. Its confirmation is drawn anew for each, so a
+  // repeat save shows a fresh highlight rather than one changed digit (#2329).
+  const [saveCount, setSaveCount] = useState(0);
   // Saves in flight, from the form, a card or a set's edit, each settling to whether it saved.
   // Finish workout waits for them, so a set saved just before it is read too (#1719).
   const pendingRef = useRef(new Set<Promise<boolean>>());
@@ -364,7 +368,13 @@ export default function NonCycleWorkout({
     track(
       save.then(
         (record) => {
-          setStatus(`Logged ${listing(record.lift)}, set ${record.setNum}.`);
+          // What was saved, as the set list words it, since on a phone the list is off screen
+          // while the lifter logs (#2330).
+          const load = (weight: number) => formatWeight(weight, 'lbs', unit);
+          setStatus(
+            `Logged ${listing(record.lift)}, set ${record.setNum}: ${load(record.weight)} × ${record.reps}${stagesSummary(record, load)}.`,
+          );
+          setSaveCount((n) => n + 1);
           return true;
         },
         () => false,
@@ -742,7 +752,14 @@ export default function NonCycleWorkout({
         {/* Under the button, so a phone shows the save without scrolling (#2138), and scrolled
             into view after a save where the phone shows less (#2253). */}
         <div ref={savedRef}>
-          <LiveStatus className={styles.saved}>{status}</LiveStatus>
+          <LiveStatus className={styles.saved}>
+            {/* Keyed by the save, so each one is a new element and its highlight runs again (#2329). */}
+            {status && (
+              <span key={saveCount} className={saveCount > 0 ? styles.savedNew : undefined}>
+                {status}
+              </span>
+            )}
+          </LiveStatus>
         </div>
         {/* What the stage buttons above Save set add (#2183). Below the saved message, which a
             phone must show without scrolling (#2138). The stage controls read it as their description. */}

@@ -113,7 +113,7 @@ describe('a superset on a non-cycle workout', () => {
     };
     try {
       await logRow(user, 'Bench Press set 1', '135', '8');
-      const message = await screen.findByText('Logged Bench Press, set 1.');
+      const message = await screen.findByText(/^Logged Bench Press, set 1:/);
       expect(scrolled.filter((element) => element.contains(message))).toEqual([]);
     } finally {
       Element.prototype.scrollIntoView = original;
@@ -145,10 +145,10 @@ describe('a superset on a non-cycle workout', () => {
       setGroup: 'A',
     });
     // A save on the card is announced, as one from the single-set form is (#1915).
-    expect((await screen.findByText('Logged Bench Press, set 1.')).closest('[aria-live]')).not.toBeNull();
+    expect((await screen.findByText(/^Logged Bench Press, set 1:/)).closest('[aria-live]')).not.toBeNull();
     await logRow(user, 'Barbell Row set 1', '95', '10');
     await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByText('Logged Barbell Row, set 1.').closest('[aria-live]')).not.toBeNull());
+    await waitFor(() => expect(screen.getByText(/^Logged Barbell Row, set 1:/).closest('[aria-live]')).not.toBeNull());
     expect((createLiftRecord as jest.Mock).mock.calls[0][1]).toMatchObject({
       workoutNum: 7,
       lift: 'Barbell Row',
