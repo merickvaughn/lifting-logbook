@@ -130,9 +130,9 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 /* On a phone the count and the buttons share one wrapping row, a little tighter, so the bar takes
    two lines rather than four and covers less of the page (#2320). Buttons stay at least 24 px (WCAG 2.2 SC 2.5.8). */
 @media (max-width: 480px) {
-  .bulkBar { gap: 0.4rem; padding: 0.5rem 0.6rem; font-size: 0.875rem; }
+  .bulkBar { gap: 0.4rem 0.3rem; padding: 0.5rem; font-size: 0.8125rem; }
   .bulkButtons { display: contents; }
-  .bulkBar button { padding: 0.2rem 0.45rem; min-height: 24px; }
+  .bulkBar button { padding: 0.2rem 0.35rem; min-height: 24px; }
 }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
 
