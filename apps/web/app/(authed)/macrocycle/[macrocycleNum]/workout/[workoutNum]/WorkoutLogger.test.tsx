@@ -1220,22 +1220,28 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     it('keeps an amount typed before the page was left, until a set logs it (#2293)', async () => {
       const user = userEvent.setup();
       mockFetchLiftModifications.mockResolvedValue([VEST]);
-      const first = render(<WorkoutLogger {...makeProps({ lifts: [twoSets()] })} />);
-      await user.click(await screen.findByRole('button', { name: 'Vest', pressed: false }));
-      await user.clear(screen.getByLabelText('Vest amount (lb)'));
-      await user.type(screen.getByLabelText('Vest amount (lb)'), '25');
+      // Set 1 is logged with the vest, so the toggle is on with no draft of its own.
+      const lifts = [twoSets({ ...LOGGED, modifications: VEST_REF })];
+      const first = render(<WorkoutLogger {...makeProps({ lifts })} />);
+      const field = await screen.findByLabelText('Vest amount (lb)');
+      await user.clear(field);
+      await user.type(field, '25');
       first.unmount();
 
-      const second = render(<WorkoutLogger {...makeProps({ lifts: [twoSets()] })} />);
+      const second = render(<WorkoutLogger {...makeProps({ lifts })} />);
       expect(await screen.findByLabelText('Vest amount (lb)')).toHaveValue(25);
-      mockCreateLiftRecord.mockResolvedValue({ ...LOGGED, modifications: VEST_REF });
-      const [logSet1] = screen.getAllByRole('button', { name: 'Log' });
-      if (!logSet1) throw new Error('expected a Log button for set 1');
-      await user.click(logSet1);
-      expect(await screen.findByText('225 lbs × 5 · Vest 30 lb')).toBeInTheDocument();
+      mockCreateLiftRecord.mockResolvedValue({
+        ...LOGGED,
+        id: 'rec-2',
+        setNum: 2,
+        modifications: [{ id: 'm-vest', name: 'Vest', amount: 25 }],
+      });
+      await user.click(screen.getByRole('button', { name: 'Log' }));
+      expect(await screen.findByText('225 lbs × 5 · Vest 25 lb')).toBeInTheDocument();
       second.unmount();
 
-      render(<WorkoutLogger {...makeProps({ lifts: [twoSets({ ...LOGGED, modifications: VEST_REF })] })} />);
+      // Set 1's amount again, as the server holds it here: the typed one went with the set it logged.
+      render(<WorkoutLogger {...makeProps({ lifts })} />);
       expect(await screen.findByLabelText('Vest amount (lb)')).toHaveValue(30);
     });
 
