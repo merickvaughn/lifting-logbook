@@ -192,8 +192,14 @@ test('a focus lift logged at the top of its range plans more weight in the next 
   for (let left = 3; left > 0; left--) {
     await expect(log).toHaveCount(left);
     const posted = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
+    // Each log reloads the plan (`useRefreshAfterWrite`). The next tap waits for it, as a lifter
+    // does, so a plan that this workout's own sets raised would be logged here every time (#2439).
+    const reloaded = page.waitForResponse(
+      (res) => res.request().headers()['rsc'] === '1' && new URL(res.url()).pathname === '/macrocycle/1/workout/1',
+    );
     await log.first().click();
     expect((await posted).postDataJSON()).toMatchObject({ lift: 'Lateral Raise', weight: 25, reps: 12, date: session });
+    await (await reloaded).finished();
   }
   await expect(log).toHaveCount(0);
 

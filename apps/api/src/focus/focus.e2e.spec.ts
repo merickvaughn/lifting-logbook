@@ -1060,10 +1060,11 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
         expect(res.statusCode).toBe(201);
       }
     };
+    // Workout 1's plan: the sessions are logged in later workouts, as its own sets never move it (#2439).
     const prescription = async (today = TODAY) => (await user.plan(1, today)).groups[0]?.items[0]?.prescription;
 
     it('plans the weight plus the increment once every set hit repsHigh, and stores the session', async () => {
-      await logSession(1, '2026-10-20', 25, [12, 12, 12]);
+      await logSession(2, '2026-10-20', 25, [12, 12, 12]);
       expect(await prescription()).toEqual({
         progression: 'double',
         sets: 3,
@@ -1078,12 +1079,12 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     });
 
     it('holds the new weight after a session at it below repsHigh', async () => {
-      await logSession(2, '2026-10-22', 25 + increment, [10, 9, 9]);
+      await logSession(3, '2026-10-22', 25 + increment, [10, 9, 9]);
       expect(await prescription()).toMatchObject({ weight: 25 + increment, lastReps: [10, 9, 9], progressed: false });
     });
 
     it("doesn't move today's plan for sets logged today", async () => {
-      await logSession(3, TODAY, 25 + increment, [12, 12, 12]);
+      await logSession(4, TODAY, 25 + increment, [12, 12, 12]);
       expect(await prescription()).toMatchObject({ weight: 25 + increment, lastReps: [10, 9, 9], progressed: false });
     });
 
@@ -1097,6 +1098,59 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       });
       expect(patched.statusCode).toBe(200);
       expect(await prescription(tomorrow)).toMatchObject({ weight: 40, lastReps: null, progressed: false });
+    });
+  });
+
+  // A workout dated in the past, part way through logging. Each test acts as its own user.
+  describe('the focus plan of a back-dated workout being logged (#2439)', () => {
+    const lift = 'Standing Calf Raise';
+
+    async function lifter(name: string) {
+      const user = as(`focus-e2e-back-dated-${name}`);
+      expect((await user.inject('POST', `/programs/${PROGRAM}/macrocycles/initialize`, {})).statusCode).toBe(201);
+      expect((await user.create(blockBody({ pool: [entry(lift)] }))).statusCode).toBe(201);
+      const log = async (setNum: number, reps: number) => {
+        const res = await user.inject('POST', `/programs/${PROGRAM}/lift-records`, {
+          macrocycleNum: 1,
+          workoutNum: 1,
+          date: '2026-10-20',
+          lift,
+          setNum,
+          weight: 25,
+          reps,
+        });
+        expect(res.statusCode).toBe(201);
+      };
+      const planned = async (workoutNum: number) => (await user.plan(workoutNum)).groups[0]?.items[0]?.prescription;
+      return { log, planned };
+    }
+
+    it('stays as it opened while its sets are logged, then the next workout goes up', async () => {
+      const { log, planned } = await lifter('own');
+      const opened = await planned(1);
+      expect(opened).toMatchObject({ weight: 25, progressed: false });
+      for (const setNum of [1, 2, 3]) {
+        await log(setNum, 12);
+        expect(await planned(1)).toEqual(opened);
+      }
+      expect(await planned(2)).toMatchObject({ lastReps: [12, 12, 12], progressed: true });
+    });
+
+    it('stays as it opened when another workout is opened part way through', async () => {
+      const { log, planned } = await lifter('other');
+      const opened = await planned(1);
+      await log(1, 12);
+      await planned(2);
+      expect(await planned(1)).toEqual(opened);
+    });
+
+    it('counts the sets logged after another workout was opened part way through', async () => {
+      const { log, planned } = await lifter('late');
+      await log(1, 12);
+      await planned(2);
+      await log(2, 10);
+      await log(3, 9);
+      expect(await planned(2)).toMatchObject({ weight: 25, lastReps: [12, 10, 9], progressed: false });
     });
   });
 });

@@ -179,7 +179,7 @@ the day as a new `lastDate`. The block is stored only when an entry changed.
 - **Before `today`, not including it.** The details page, the logger and the timer all re-read the
   plan during a session. If today's sets counted, logging the last set at the top of the range
   would raise the weight of the sets still to do. Two workouts on one day see the same last
-  session.
+  session. Amendment 9 covers a workout dated before `today`.
 - **Once per session.** A session later than the entry's `lastDate` is recorded once. A weight the
   user edits in setup afterwards stands until the next session, rather than being reset from the
   same records on the next read. A correction to that session's sets after it was recorded isn't
@@ -431,6 +431,34 @@ three-set lift and leaves a one-set lift alone. Lowering the weight would move a
 recorded weight and so its progression. Defaulting to Reduce would change every existing block's
 plan without the lifter choosing it. Suggesting from the block summary's PRs or volume would need
 a read of the lift records on every card render; the last session is already on the pool entry.
+
+## Amendment 9 — a workout's own sets never move its own plan (#2439)
+
+Amendment 3 kept a session in progress from moving its own plan by counting only sets dated before
+`today`. That misses a workout dated in the past: one the lifter back-dates, or starts one day and
+finishes the next. Its first set at the top of the range raised the weight of the sets still to
+do. The read also stored that one set as the whole session, and Amendment 3's "once per session"
+then ignored the rest, so the next workout went up even when the later sets fell short.
+
+- **The planned workout's own sets are left out.** `recordFocusSessions` takes the workout being
+  planned (program, macrocycle and workout number) and neither records its sets nor progresses
+  from them, whatever their date. The next workout's plan records them.
+- **A session recorded part way through is recorded again** when its day has gained sets. Another
+  workout's plan can be read while this one is being logged: the focus setup page reads the whole
+  week's plans. A corrected or deleted set still isn't picked up, and a weight edited in setup
+  still stands, because that edit drops `lastReps`.
+- **A session another workout's plan already recorded** is taken out of the workout's own plan
+  (`withoutOwnSession`), in the response only. The weight stays at the lightest of the sets logged
+  so far. The reps the lifter sees come from the top of the range again, so a workout that opened
+  on a raised weight suggests the top, not the bottom, for its last sets. Keeping the bottom would
+  need the previous session stored beside the new one, for a case that needs both a past date and
+  another workout's plan read between two sets.
+
+**Alternatives considered.** Counting only sets dated before the workout's own date needs the date
+before any set is logged, which the plan read doesn't have: the lifter picks it on the page.
+Freezing the plan in the browser when the page opens would leave the timer, a reload and a second
+device raising it, and would leave the stored half session wrong. Recording a session only once
+every planned set is logged would never record a workout the lifter ended early.
 
 ## References
 

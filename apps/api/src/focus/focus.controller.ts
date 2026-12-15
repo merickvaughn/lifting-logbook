@@ -293,7 +293,7 @@ export class FocusWorkoutController {
     const repos = await this.factory.forUser(user);
     const context = await loadFocusWorkoutContext(repos, program, workoutNum);
     const [blocks, budget, savedState, metadata] = await Promise.all([
-      loadFocusBlocks(repos, today).then((loaded) => recordFocusSessions(repos, loaded, today)),
+      loadFocusBlocks(repos, today).then((loaded) => recordFocusSessions(repos, loaded, today, { program, macrocycleNum: context.macrocycleNum, workoutNum })),
       repos.focus.getBudget(),
       repos.focus.getDayState(program, context.macrocycleNum, workoutNum),
       // All of the user's rows, as buildMuscleTargetResolver requires: it maps legacy
