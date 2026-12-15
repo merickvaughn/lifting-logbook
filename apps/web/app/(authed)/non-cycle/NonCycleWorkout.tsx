@@ -39,6 +39,7 @@ import {
   updateLiftRecord,
 } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
+import { lifterDemoUrlFor, type LifterDemoLink } from '@/lib/lifterDemoUrl';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -84,6 +85,8 @@ interface Props {
   complexes: BarbellComplexResponse[];
   /** The lifter's custom lifts, whose ids an imported set may be stored under (#1290). */
   customLifts: readonly CustomLiftName[];
+  /** The lifter's own how-to links, which win over the catalog's videos (#2293). */
+  demoLinks: readonly LifterDemoLink[];
   unit: WeightUnit;
   /** The workout being added to; none on a new one, which its first set starts. */
   workout: NonCycleWorkoutResponse | null;
@@ -108,6 +111,7 @@ export default function NonCycleWorkout({
   catalog,
   complexes,
   customLifts,
+  demoLinks,
   unit,
   workout: initial,
   phaseTag = null,
@@ -116,6 +120,7 @@ export default function NonCycleWorkout({
   const refreshAfterWrite = useRefreshAfterWrite();
   const pathname = usePathname();
   const ids = useId();
+  const demoUrlFor = useMemo(() => lifterDemoUrlFor(demoLinks, customLifts), [demoLinks, customLifts]);
   const [workout, setWorkout] = useState(initial);
   const [date, setDate] = useState(initial?.date ?? '');
   // The last set's lift, by name: import may have stored it under an id (#1737).
@@ -679,7 +684,7 @@ export default function NonCycleWorkout({
         />
         {/* The how-to link for the lift the field names, once it has been looked up (#2292). */}
         {referenceLift.trim() && lift.trim() === referenceLift.trim() && (
-          <HowToLink liftName={lift.trim()} className={styles.howTo} />
+          <HowToLink liftName={lift.trim()} lifterUrl={demoUrlFor(lift.trim())} className={styles.howTo} />
         )}
         <LiveStatus className={styles.reference}>
           {/* Only while the field still names the lift it was looked up for. */}

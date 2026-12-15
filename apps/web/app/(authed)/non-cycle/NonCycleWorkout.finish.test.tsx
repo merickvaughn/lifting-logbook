@@ -83,6 +83,7 @@ function renderWorkout(records: LiftRecordResponse[]) {
       catalog={['Squat']}
       complexes={[]}
       customLifts={[]}
+      demoLinks={[]}
       unit="lbs"
       workout={workout(records)}
     />,

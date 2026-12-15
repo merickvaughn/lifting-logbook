@@ -9,6 +9,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { parseHttpUrl } from '@lifting-logbook/core';
 import type { LiftProgressionType, PatchLiftMetadataRequest } from '@lifting-logbook/types';
 import { trimString } from './create-lift-modification.dto';
 import { IsLiftProgression, IsProgressionIncrement, IsProgressionReps } from './progression.validation';
@@ -23,7 +24,8 @@ export const MAX_DEMO_URL_LENGTH = 500;
 /**
  * An https URL with a host (#2284 decision 8). Any host is allowed, since it is the lifter's own
  * choice; every other scheme is refused, `http:`, `javascript:` and `data:` among them, because the
- * web renders it as a link.
+ * web renders it as a link. Core's parser must read it too, since `liftDemoLink` shows only a link
+ * that parser accepts: `new URL` alone takes `https:example.com`, which would save and never show.
  */
 export function isLifterDemoUrl(value: unknown): boolean {
   if (typeof value !== 'string') return false;
@@ -33,7 +35,7 @@ export function isLifterDemoUrl(value: unknown): boolean {
   } catch {
     return false;
   }
-  return url.protocol === 'https:' && url.hostname !== '';
+  return url.protocol === 'https:' && url.hostname !== '' && parseHttpUrl(value) !== undefined;
 }
 
 const IsLifterDemoUrl = () =>

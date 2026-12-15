@@ -18,6 +18,7 @@ import {
   DEFAULT_WEIGHT_INCREMENT,
 } from '@lifting-logbook/types/values';
 import {
+  fetchAllLiftMetadata,
   fetchBodyWeights,
   fetchCustomLifts,
   fetchModificationMaxes,
@@ -26,6 +27,8 @@ import {
   fetchWorkout,
 } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
+import { lifterDemoUrlFor } from '@/lib/lifterDemoUrl';
+import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
@@ -99,9 +102,13 @@ export default async function WorkoutLoggingPage({
   // plans (#1319). A failed read leaves bodyweight to the built-ins.
   const customLiftsRead = fetchCustomLifts();
 
+  // One read of the lifter's lift settings, shared by the progression plans and the how-to links
+  // (#2293). Each handles its failure: the plans go by row and catalog, the links by the catalog.
+  const liftMetadataRead = fetchAllLiftMetadata();
+
   const workoutRead = fetchWorkout(program, workoutNum);
 
-  const [workout, specs, maxes, ownMaxes, dayBodyWeight, unit, focus, customLifts] = await Promise.all([
+  const [workout, specs, maxes, ownMaxes, dayBodyWeight, unit, focus, customLifts, demoLinks] = await Promise.all([
     workoutRead,
     fetchProgramSpec(program),
     fetchTrainingMaxes(program),
@@ -135,6 +142,7 @@ export default async function WorkoutLoggingPage({
       console.error('[WorkoutLoggingPage] custom lift read failed, reading bodyweight from built-ins only', err);
       return [];
     }),
+    loadLifterDemoLinks('WorkoutLoggingPage', liftMetadataRead),
   ]);
 
   if (!workout) {
@@ -156,7 +164,7 @@ export default async function WorkoutLoggingPage({
   // What each lift plans by besides its row: its progression type and last session (#1211).
   // A complex slot is logged on its own card (#1496): it stays out of `lifts`.
   const [progressions, complexList] = await Promise.all([
-    loadProgressionPlans(workout, liftSpecs, maxes, 'WorkoutLoggingPage', () => customLiftsRead),
+    loadProgressionPlans(workout, liftSpecs, maxes, 'WorkoutLoggingPage', () => customLiftsRead, () => liftMetadataRead),
     loadComplexes(workout.lifts, 'WorkoutLoggingPage'),
   ]);
   // A test or deload week, read from any row: a lift added for the day has none of its own (#1580).
@@ -354,7 +362,12 @@ export default async function WorkoutLoggingPage({
     (!anyLogged ||
       effectiveDateOf(workout) === focus.plan.today ||
       hasLoggedFocusWork(workoutLifts, focus.plan));
-  const lifts = offerFocus && focus.plan ? withFocusLifts(workoutLifts, focus.plan, unit) : workoutLifts;
+  // The lifter's own how-to links go on last, so a focus lift gets its own too (#2293).
+  const demoUrlFor = lifterDemoUrlFor(demoLinks, customLifts);
+  const lifts = (offerFocus && focus.plan ? withFocusLifts(workoutLifts, focus.plan, unit) : workoutLifts).map((l) => {
+    const demoUrl = demoUrlFor(l.lift);
+    return demoUrl === undefined ? l : { ...l, demoUrl };
+  });
 
   const hasBodyweightComponent = lifts.some((l) => l.isBodyweightComponent);
 

@@ -70,6 +70,8 @@ describe('Lift how-to link HTTP (e2e, in-memory adapters, #2293)', () => {
     ['a javascript: link', 'javascript:alert(1)'],
     ['a data: link', 'data:text/html,<script>alert(1)</script>'],
     ['text that is not a link', 'squat video'],
+    // `new URL` accepts it, but the How to link wouldn't show it.
+    ['a link without its slashes', 'https:example.com/squat'],
     ['an empty string', '   '],
     ['a number', 42],
     [`a link over ${MAX_DEMO_URL_LENGTH} characters`, `https://example.com/${'a'.repeat(MAX_DEMO_URL_LENGTH)}`],

@@ -223,7 +223,7 @@ export default function LiftView({
       <Heading className={styles.liftName} tabIndex={-1} {...(!inGroup && { 'data-position-heading': '' })}>
         {name}
       </Heading>
-      <HowToLink liftName={name} className={styles.howTo} />
+      <HowToLink liftName={name} lifterUrl={lift.demoUrl} className={styles.howTo} />
       {edits && (edits.onSwap || edits.onRemove || edits.onSupersetWith) && (
         <div className={loggerStyles.liftActions} role="group" aria-label={`Change ${name} today`}>
           {edits.onSwap && (

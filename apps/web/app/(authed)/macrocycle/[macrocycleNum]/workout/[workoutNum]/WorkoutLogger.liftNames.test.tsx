@@ -195,3 +195,17 @@ describe.each([
     );
   });
 });
+
+describe('WorkoutLogger — the lifter’s own how-to video link (#2293)', () => {
+  const OWN = 'https://www.instagram.com/p/squat-form/';
+
+  it('wins over the catalog’s video', () => {
+    // Back Squat has a catalog video, so this link is chosen over one.
+    expect(liftDemoLink('Back Squat').kind).toBe('curated');
+    render(<WorkoutLogger {...makeProps({ lifts: [{ ...makeLift('Back Squat'), demoUrl: OWN }] })} />);
+
+    const link = screen.getByRole('link', { name: /^How to/ });
+    expect(link).toHaveAttribute('href', OWN);
+    expect(link).toHaveAccessibleName(liftDemoLink('Back Squat', OWN).accessibleName);
+  });
+});

@@ -97,3 +97,32 @@ test('+ Workout links the video for the lift the field names', async ({ page, co
   expect(new URL(video.url()).hostname).toMatch(/youtube\.com|youtu\.be/);
   await expect(page.getByRole('combobox', { name: 'Lift' })).toHaveValue('Bench Press');
 });
+
+// #2293: the lifter's own link, set in Manage Lifts, shows in place of the catalog's everywhere.
+test('a link set in Manage Lifts shows in the logger, on the lift’s page and in + Workout', async ({ page, context }) => {
+  const LINK = 'https://www.instagram.com/p/squat-form/';
+  await context.route(/^https:\/\/www\.instagram\.com\//, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>own video</title>' }),
+  );
+
+  await page.goto('/macrocycle/1/workout/1/detail/manage-lifts/edit/squat');
+  await page.getByLabel('Your how-to video link (optional)').fill(LINK);
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page).toHaveURL(/\/detail\/manage-lifts$/);
+
+  await page.goto('/macrocycle/1/workout/1');
+  const own = page.getByRole('link', { name: /^How to \(instagram\.com\): .*squat, your video link, opens in a new tab$/i });
+  await expect(own).toHaveAttribute('href', LINK);
+  const [video] = await Promise.all([context.waitForEvent('page'), own.click()]);
+  await video.waitForLoadState();
+  expect(video.url()).toBe(LINK);
+  await video.close();
+
+  await page.goto('/macrocycle/1/workout/1/detail/squat');
+  await expect(own).toHaveAttribute('href', LINK);
+
+  await page.goto('/non-cycle/new');
+  await page.getByRole('combobox', { name: 'Lift' }).fill('Squat');
+  await page.getByRole('combobox', { name: 'Lift' }).press('Tab');
+  await expect(own).toHaveAttribute('href', LINK);
+});

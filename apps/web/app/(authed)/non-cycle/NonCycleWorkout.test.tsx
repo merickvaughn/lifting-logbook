@@ -58,6 +58,7 @@ function renderWorkout(
   workout: NonCycleWorkoutResponse | null,
   unit: 'lbs' | 'kg' = 'lbs',
   customLifts: { id: string; name: string }[] = [],
+  demoLinks: { lift: string; demoUrl: string | null }[] = [],
 ) {
   return render(
     <NonCycleWorkout
@@ -65,6 +66,7 @@ function renderWorkout(
       catalog={['Squat', 'Bench Press']}
       complexes={[]}
       customLifts={customLifts}
+      demoLinks={demoLinks}
       unit={unit}
       workout={workout}
     />,
@@ -332,6 +334,34 @@ describe('NonCycleWorkout (#1184)', () => {
     expect(
       await screen.findByRole('link', { name: liftDemoLink('Zercher squat').accessibleName }),
     ).toHaveAttribute('href', liftDemoLink('Zercher squat').href);
+  });
+
+  it('links the lifter’s own video over the catalog’s, for the lift the field names (#2293)', async () => {
+    const own = 'https://www.instagram.com/p/bench-form/';
+    const user = userEvent.setup();
+    renderWorkout(null, 'lbs', [{ id: 'custom-7', name: 'Landmine Press' }], [
+      { lift: 'bench-press', demoUrl: own },
+      { lift: 'custom-7', demoUrl: 'https://coach.example/landmine' },
+    ]);
+    const lift = screen.getByLabelText('Lift');
+    const shown = () => screen.findByRole('link', { name: /^How to/ });
+
+    await user.type(lift, 'Bench Press');
+    await user.tab();
+    expect(await shown()).toHaveAttribute('href', own);
+    expect(await shown()).toHaveAccessibleName(liftDemoLink('Bench Press', own).accessibleName);
+
+    // A custom lift's link is stored under its id; the field holds its name.
+    await user.clear(lift);
+    await user.type(lift, 'Landmine Press');
+    await user.tab();
+    expect(await shown()).toHaveAttribute('href', 'https://coach.example/landmine');
+
+    // A lift with no link of the lifter's own keeps the catalog's.
+    await user.clear(lift);
+    await user.type(lift, 'Squat');
+    await user.tab();
+    expect(await shown()).toHaveAttribute('href', liftDemoLink('Squat').href);
   });
 
   it('offers the catalog’s lifts as listbox options a screen reader can find (#1945)', async () => {
@@ -658,6 +688,7 @@ describe('NonCycleWorkout (#1184)', () => {
         catalog={[]}
         complexes={[]}
         customLifts={[]}
+        demoLinks={[]}
         unit="lbs"
         workout={WORKOUT}
         phaseTag={{

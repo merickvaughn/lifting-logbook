@@ -7,6 +7,7 @@ import {
   fetchPhaseStretches,
 } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
+import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { phaseTag } from '@/lib/phases';
 import { getPreferredUnit } from '@/lib/preferences';
 import NonCycleWorkout from '../NonCycleWorkout';
@@ -16,7 +17,7 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
   const workoutNum = Number((await params).workoutNum);
   if (!Number.isInteger(workoutNum) || workoutNum < 1) notFound();
   const program = await getActiveProgram();
-  const [workout, catalog, unit, complexes, customLifts, stretches] = await Promise.all([
+  const [workout, catalog, unit, complexes, customLifts, stretches, demoLinks] = await Promise.all([
     fetchNonCycleWorkout(workoutNum),
     // Suggestions only: any lift name can be typed, so the page works without them.
     // fallback-covered-by: apps/web/app/(authed)/non-cycle/page.test.tsx
@@ -41,6 +42,7 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
       console.error('[NonCycleWorkoutPage] phase stretches fetch failed, showing no phase tag', err);
       return null;
     }),
+    loadLifterDemoLinks('NonCycleWorkoutPage'),
   ]);
   if (!workout) notFound();
   return (
@@ -49,6 +51,7 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
       catalog={catalog}
       complexes={complexes}
       customLifts={customLifts.map(({ id, name }) => ({ id, name }))}
+      demoLinks={demoLinks}
       unit={unit}
       workout={workout}
       phaseTag={stretches ? phaseTag(stretches, workout.date) : null}

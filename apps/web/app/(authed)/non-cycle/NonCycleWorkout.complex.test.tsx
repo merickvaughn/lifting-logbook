@@ -88,7 +88,7 @@ function renderWorkout(workout: NonCycleWorkoutResponse | null, complexes = [COM
   (fetchBarbellComplexes as jest.Mock).mockResolvedValue(complexes);
   (fetchSavedGroups as jest.Mock).mockResolvedValue([]);
   return render(
-    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={complexes} customLifts={[]} unit="lbs" workout={workout} />,
+    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={complexes} customLifts={[]} demoLinks={[]} unit="lbs" workout={workout} />,
   );
 }
 
