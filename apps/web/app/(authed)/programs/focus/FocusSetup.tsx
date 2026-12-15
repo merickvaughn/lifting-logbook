@@ -53,6 +53,7 @@ import {
 } from '@lifting-logbook/view-models';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
+import ConfirmRemove from './ConfirmRemove';
 import FocusBlockCard, { AreaDot, focusBlockCardId } from './FocusBlockCard';
 import NewFocusBlockForm from './NewFocusBlockForm';
 import styles from './focus.module.css';
@@ -123,7 +124,7 @@ interface Props {
  * Every edit shows at once and saves in the background. Saves run one at a time, in the
  * order made, and once the last one finishes the page re-reads the focus blocks and this
  * week's plans, so it ends up showing what the API stored — including what the API does
- * on its own, like creating an auto-roll successor or declining one on Cancel.
+ * on its own, like creating an auto-roll successor or declining one when it is removed.
  */
 export default function FocusSetup({ program, macrocycleNum, programLifts, workouts, unit, requestedBlock, prefillArea }: Props) {
   const [today, setToday] = useState<string | null>(null);
@@ -166,6 +167,12 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const [draftSaved, setDraftSaved] = useState<string | null>(null);
   const [draftFailed, setDraftFailed] = useState(false);
   const draftSavedRef = useRef<HTMLDivElement>(null);
+  /** What the last add, queue, move, removal or new start date did, for a screen reader; the page itself shows it (#2337). */
+  const [announcement, setAnnouncement] = useState<string | null>(null);
+  const activeHeading = useRef<HTMLHeadingElement>(null);
+  const queuedHeading = useRef<HTMLHeadingElement>(null);
+  /** A block whose new start date moved it to Up next, until its row there has been shown. */
+  const movedToQueue = useRef<string | null>(null);
   /** The draft's last save failed and the blocks are being re-read, to see whether it was stored. */
   const [draftChecking, setDraftChecking] = useState(false);
   // The saved block opens expanded below, which on a phone pushes the confirmation off screen;
@@ -269,6 +276,16 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     card?.querySelector<HTMLElement>('[aria-controls]')?.focus({ preventScroll: true });
   }, [blocks, today]);
 
+  // A start date that moves a block to Up next takes its card away, so its row there comes into
+  // view, and focus with it unless the lifter has gone on to something else (#2337).
+  useEffect(() => {
+    const row = movedToQueue.current && document.getElementById(queuedRowId(movedToQueue.current));
+    if (!row) return;
+    movedToQueue.current = null;
+    row.scrollIntoView?.({ block: 'nearest' });
+    if (document.activeElement === document.body) row.focus({ preventScroll: true });
+  }, [blocks]);
+
   /**
    * Runs a save after every earlier one. Once none are left, re-reads what the saves can
    * have changed (everything, after a failure), unless another save arrived meanwhile:
@@ -277,6 +294,8 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   function save(operation: string, task: (day: string) => Promise<void>, rereads: Reread, context?: Record<string, unknown>) {
     if (!today) return;
     const day = today;
+    // Cleared first, so doing the same thing twice is announced twice.
+    setAnnouncement(null);
     generation.current += 1;
     pending.current += 1;
     stale.current = {
@@ -324,6 +343,12 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     });
   }
 
+  /** Announces a stored change. The draft's own message is about an earlier one, so it goes. */
+  function announce(text: string) {
+    setDraftSaved(null);
+    setAnnouncement(text);
+  }
+
   /** Resolves once no save is left and the last one's re-read has been answered, either way. */
   async function rereadDone() {
     let last;
@@ -338,6 +363,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     if (!blocks || !before || !today) return;
     const full = anchoredPatch(before, patch, today);
     const after = { ...before, ...full };
+    const leaves =
+      activeBlocks(blocks, today).some((block) => block.id === id) && upNext([after], today).length > 0;
+    if (leaves) movedToQueue.current = id;
     // A date edit needs no save of its own for the block that follows: the API moves the
     // queued follow-on to start the day after the block's new range, and the re-read after the
     // save shows it (ADR-039, Amendment 6).
@@ -375,6 +403,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         // so it sends no version.
         if (retarget) await updateFocusBlock(retarget.id, retarget.patch, day);
         if (dropSuccessor) await deleteFocusBlock(dropSuccessor.id);
+        if (patch.start) {
+          announce(`Saved. ${after.area} now starts ${shortDate(after.start)}${leaves ? ', and is listed under Up next' : ''}.`);
+        }
       },
       BLOCKS_AND_WEEK,
       { blockId: id, fields: Object.keys(full), ...(successor && { successorId: successor.id }) },
@@ -385,7 +416,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   function createBlock(
     request: CreateFocusBlockRequest,
     open: boolean,
-    outcome?: { saved: () => void; failed: () => void },
+    outcome: { saved: (created: StoredFocusBlock) => void; failed?: () => void },
   ) {
     setCreating((count) => count + 1);
     save(
@@ -397,10 +428,10 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           // A repeat of a create that was stored without an answer returns the block already listed (#2404).
           setBlocks((current) => [...(current ?? []).filter((block) => block.id !== created.id), created]);
           if (open) setOpenId(created.id);
-          outcome?.saved();
+          outcome.saved(created);
           setCreating((count) => count - 1);
         } catch (error) {
-          outcome?.failed();
+          outcome.failed?.();
           // Counted until the re-read shows whether it was stored all the same, so the lifter
           // doesn't ask again for a block that is there (#2385 review 40). Asking again for the
           // same block is safe either way: it carries the same key (#2404).
@@ -444,16 +475,31 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     });
   }
 
-  function removeBlock(id: string) {
+  function removeBlock({ id, area }: FocusBlock) {
+    if (!blocks || !today) return;
+    // Focus was on the block's own button, which goes with it: move it to the list's heading.
+    const rows = upNext(blocks, today);
+    const staysQueued = rows.length > 1 && rows.some(({ block }) => block.id === id);
+    (staysQueued ? queuedHeading : activeHeading).current?.focus();
     setBlocks((current) => current && current.filter((block) => block.id !== id));
-    save('deleteFocusBlock', () => deleteFocusBlock(id), BLOCKS_AND_WEEK, { blockId: id });
+    save(
+      'deleteFocusBlock',
+      async () => {
+        await deleteFocusBlock(id);
+        announce(`Removed the ${area} focus block.`);
+      },
+      BLOCKS_AND_WEEK,
+      { blockId: id },
+    );
   }
 
   function moveBlock(id: string, delta: -1 | 1) {
     if (!blocks || !today) return;
     const ids = reorderedIds(blocks, today, id, delta);
     if (!ids) return;
-    setBlocks(withPriorities(blocks, ids));
+    const moved = withPriorities(blocks, ids);
+    const now = moved.find((block) => block.id === id);
+    setBlocks(moved);
     // The order is worked out again when the save runs, from the API's own blocks: a save
     // ahead of it in the queue (a create, or an auto-roll the API adds on read) changes
     // which blocks the reorder has to list.
@@ -461,7 +507,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
       'reorderFocusBlocks',
       async (day) => {
         const latest = reorderedIds(await fetchFocusBlocks(day), day, id, delta);
-        if (latest) await reorderFocusBlocks(latest, day);
+        if (!latest) return;
+        await reorderFocusBlocks(latest, day);
+        if (now) announce(`Moved ${now.area} to priority ${now.priority}.`);
       },
       BLOCKS_AND_WEEK,
       { blockId: id },
@@ -476,7 +524,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
 
   function answer(block: FocusBlock, area: FocusArea) {
     setAnswered((current) => new Set(current).add(block.id));
-    createBlock(followOnBlock(block, area), false);
+    createBlock(followOnBlock(block, area), false, {
+      saved: (created) => announce(`Queued a focus block: ${created.area}, ${rangeLabel(created)}.`),
+    });
   }
 
   function letItEnd(id: string) {
@@ -618,6 +668,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
       )}
       <div role="status" ref={draftSavedRef} className={styles.savedStatus}>
         {draftSaved && <p className={styles.muted}>{draftSaved}</p>}
+        {announcement && <p className={styles.srOnly}>{announcement}</p>}
       </div>
 
       {prompts.map((block) => (
@@ -631,7 +682,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         />
       ))}
 
-      <h2 className={styles.sectionTitle}>Active focus blocks · by priority</h2>
+      <h2 ref={activeHeading} tabIndex={-1} className={styles.sectionTitle}>
+        Active focus blocks · by priority
+      </h2>
       {active.length === 0 ?
         <p className={styles.muted}>No focus blocks are running. Add one below.</p>
       : <ul className={styles.blockList}>
@@ -643,13 +696,14 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
               open={openId === block.id}
               first={index === 0}
               last={index === active.length - 1}
+              sameArea={active.filter((other) => other.area === block.area).length}
               detected={detectedFor(block.id)}
               programLifts={programLifts}
               unit={unit}
               onToggle={() => setOpenId(openId === block.id ? null : block.id)}
               onMove={(delta) => moveBlock(block.id, delta)}
               onPatch={(patch) => patchBlock(block.id, patch)}
-              onRemove={() => removeBlock(block.id)}
+              onRemove={() => removeBlock(block)}
             />
           ))}
         </ul>
@@ -660,7 +714,15 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           type="button"
           className={`${styles.btn} ${styles.btnPrimary} focus-ring`}
           disabled={createHeld}
-          onClick={() => createBlock(newFocusBlock(addArea, today), true)}
+          onClick={() =>
+            createBlock(newFocusBlock(addArea, today), true, {
+              saved: (created) =>
+                announce(
+                  `Added the ${created.area} focus block.` +
+                    (active.some((block) => block.area === created.area) ? ` ${created.area} now has more than one running.` : ''),
+                ),
+            })
+          }
         >
           + Add focus block
         </button>
@@ -668,7 +730,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
 
       {queued.length > 0 && (
         <>
-          <h2 className={styles.sectionTitle}>Up next</h2>
+          <h2 ref={queuedHeading} tabIndex={-1} className={styles.sectionTitle}>
+            Up next
+          </h2>
           <ul className={`${styles.card} ${styles.plainList}`}>
             {queued.map(({ block, rolledFrom }) => (
               <li key={block.id} id={queuedRowId(block.id)} tabIndex={-1} className={styles.plainRow}>
@@ -677,14 +741,12 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
                 <span className={styles.blockMeta}>
                   {rangeLabel(block)} · {rolledFrom ? `auto-roll from ${rolledFrom.area}` : 'queued'}
                 </span>
-                <button
-                  type="button"
-                  className={`${styles.linkBtn} focus-ring`}
-                  aria-label={`Cancel ${block.area} (${rangeLabel(block)})`}
-                  onClick={() => removeBlock(block.id)}
-                >
-                  Cancel
-                </button>
+                <ConfirmRemove
+                  label="Remove"
+                  name={`${block.area} (${rangeLabel(block)})`}
+                  buttonName={`Remove ${block.area} (${rangeLabel(block)})`}
+                  onConfirm={() => removeBlock(block)}
+                />
               </li>
             ))}
           </ul>

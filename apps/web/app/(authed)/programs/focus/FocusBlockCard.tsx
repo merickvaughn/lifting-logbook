@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   FocusArea,
   FocusBlock,
@@ -21,6 +21,7 @@ import {
 import {
   LIFT_CATALOG,
   blockRange,
+  blockStatus,
   defaultFocusPool,
   defaultPoolEntry,
   formatDuration,
@@ -41,6 +42,7 @@ import {
   runLabel,
   suggestDeload,
 } from '@lifting-logbook/view-models';
+import ConfirmRemove from './ConfirmRemove';
 import FocusPoolRow from './FocusPoolRow';
 import styles from './focus.module.css';
 
@@ -50,6 +52,9 @@ const { MAX_POOL, MAX_TIMER_SEC } = FOCUS_LIMITS;
 export function AreaDot({ area }: { area: FocusArea }) {
   return <span className={`${styles.dot} ${styles[`area${area}`]}`} aria-hidden="true" />;
 }
+
+/** How long a start date rests unchanged before it saves by itself. */
+const START_SAVE_MS = 800;
 
 /** The id of a focus block's card, which `?block=` scrolls into view (#1078). */
 export function focusBlockCardId(id: string): string {
@@ -79,6 +84,7 @@ export default function FocusBlockCard({
   open,
   first,
   last,
+  sameArea,
   detected,
   programLifts,
   unit,
@@ -92,6 +98,8 @@ export default function FocusBlockCard({
   open: boolean;
   first: boolean;
   last: boolean;
+  /** How many running blocks train this area, this one included. */
+  sameArea: number;
   /** This week's planned lifts that train the area, or null while unknown. */
   detected: readonly string[] | null;
   programLifts: readonly string[];
@@ -104,6 +112,7 @@ export default function FocusBlockCard({
   const { area } = block;
   const range = blockRange(block);
   const bodyId = `focus-block-${block.id}`;
+  const repeatId = `${bodyId}-repeat`;
   const areaWord = area.toLowerCase();
   const unitLabel = block.period === 'quarterly' ? 'quarter' : 'month';
   // Auto-roll moves on to another area unless the user picks this one again.
@@ -116,6 +125,20 @@ export default function FocusBlockCard({
     }
     setStartDraft(null);
   }
+  const usableDraft = startDraft !== null && startDraft !== block.start && isUsableStart(block, startDraft, today);
+  /** Saving this date moves the block to Up next, taking its card and this field away. */
+  const draftLeaves = usableDraft && blockStatus({ ...block, start: startDraft }, today) !== 'active';
+  const latestCommit = useRef(commitStart);
+  useEffect(() => {
+    latestCommit.current = commitStart;
+  });
+  // Saves once the date rests, so a reload without leaving the field keeps it (#2337). A date that
+  // takes the card away waits for Enter or blur, since it may be a month typed before its day.
+  useEffect(() => {
+    if (!usableDraft || draftLeaves) return;
+    const timer = setTimeout(() => latestCommit.current(), START_SAVE_MS);
+    return () => clearTimeout(timer);
+  }, [startDraft, usableDraft, draftLeaves]);
 
   const deloadSuggestion = suggestDeload(block);
   // Production deploys the web before the API, so for a few minutes an API from before #2234 can
@@ -141,6 +164,7 @@ export default function FocusBlockCard({
           className={`${styles.blockToggle} focus-ring`}
           aria-expanded={open}
           aria-controls={bodyId}
+          aria-describedby={sameArea > 1 ? repeatId : undefined}
           onClick={onToggle}
         >
           <span className={`${styles.toggleIcon} ${open ? styles.toggleIconOpen : ''}`} aria-hidden="true">
@@ -175,6 +199,14 @@ export default function FocusBlockCard({
         </span>
       </div>
 
+      {sameArea > 1 && (
+        <p id={repeatId} className={styles.repeatNote}>
+          {sameArea} {area} focus blocks are running. This one’s lifts:{' '}
+          {block.pool.length > 0 ? block.pool.map((entry) => entry.lift).join(', ') : 'none yet'}. The sets of each block
+          count, so a workout can list the same lift more than once.
+        </p>
+      )}
+
       <div id={bodyId} className={styles.blockBody} hidden={!open}>
         {open && (
           <>
@@ -201,7 +233,9 @@ export default function FocusBlockCard({
             <Field
               label="Starts"
               hint={
-                block.align === 'calendar' ?
+                draftLeaves ?
+                  'Not saved yet. Press Enter or leave the date to save it; the block then moves to Up next.'
+                : block.align === 'calendar' ?
                   `Aligned to calendar ${unitLabel}s`
                 : `Runs one ${unitLabel} from this date`
               }
@@ -222,8 +256,8 @@ export default function FocusBlockCard({
                     className={`${styles.dateInput} focus-ring`}
                     aria-label="Start date"
                     // A date input reports a complete value on every keystroke of the
-                    // year ("0002-…", "0020-…"), so the value saves on blur or Enter, and
-                    // only when it is a date the block can run from.
+                    // year ("0002-…", "0020-…"), so the value saves once it rests, or
+                    // on blur or Enter, and only when it is a date the block can run from.
                     value={startDraft ?? block.start}
                     onChange={(e) => setStartDraft(e.target.value)}
                     onBlur={commitStart}
@@ -375,9 +409,7 @@ export default function FocusBlockCard({
               </div>
             </Field>
 
-            <button type="button" className={`${styles.linkBtn} ${styles.danger} focus-ring`} onClick={onRemove}>
-              Remove this focus block
-            </button>
+            <ConfirmRemove label="Remove this focus block" name={`${area} (${rangeLabel(block)})`} danger onConfirm={onRemove} />
           </>
         )}
       </div>
