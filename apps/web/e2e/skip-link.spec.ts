@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 
 // "Skip to main content" (#2252, WCAG 2.2 SC 2.4.1): the first Tab on a page focuses it, and
 // Enter on it moves focus past the header into <main>.

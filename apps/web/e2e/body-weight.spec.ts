@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // History's Measurements tab, formerly Body weight (#1629, #1866): the lifter's weigh-ins, to add, correct or delete one.
 

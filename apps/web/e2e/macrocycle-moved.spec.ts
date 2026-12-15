@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // #1198: a macrocycle's number can change, so a workout URL can name an old one. Each
 // workout page redirects to the number the workout was read from. The mock API serves every

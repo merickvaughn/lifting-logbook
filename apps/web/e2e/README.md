@@ -13,6 +13,10 @@ every page once so a cold compile can't fail a test on timing. Set `E2E_SKIP_WAR
 that for a quick run of one spec. Windows notes and troubleshooting are in the root
 [`CLAUDE.md`](../../../CLAUDE.md) → apps/web Playwright E2E (local).
 
+Import `test` and `expect` from [`./fixtures`](fixtures.ts), not from `@playwright/test`. A failing
+test then also names any of the app's own scripts or stylesheets its page couldn't load
+([#2422](https://github.com/merickvaughn/lifting-logbook/issues/2422)). `fixtures.test.ts` checks it.
+
 ## How to run the staging suite locally
 
 Prerequisites:

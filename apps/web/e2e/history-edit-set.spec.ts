@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Correcting a set logged in an earlier macrocycle from History → Lift History (#1995).
 

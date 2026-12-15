@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost) and port injected per run — see
 // import.spec.ts (#741, #746).

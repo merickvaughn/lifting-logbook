@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Changing a logged workout's date moves its sets (#1997): after the reschedule, a reload of
 // History → Lift History lists them on the new date. The API's own move, in one transaction with

@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from './fixtures';
 
 // The "How to" video link beside a lift (#2284, #2292): a plain link that opens in a new tab,
 // loads nothing from YouTube until it is tapped, and leaves the workout as it was.
