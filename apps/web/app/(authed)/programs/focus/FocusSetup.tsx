@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { daysLeft, defaultFocusPool, rangeLabel } from '@lifting-logbook/core';
 import type {
@@ -54,6 +54,7 @@ import {
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import FocusBlockCard, { AreaDot, focusBlockCardId } from './FocusBlockCard';
+import NewFocusBlockForm from './NewFocusBlockForm';
 import styles from './focus.module.css';
 
 /** Blocks the user answered "Let it end" for, kept per browser. */
@@ -543,6 +544,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const queued = upNext(blocks, today);
   const prompts = renewalPrompts(blocks, today, dismissed).filter((block) => !answered.has(block.id));
   const addArea = newArea ?? suggestedArea(blocks, today);
+  const nextStart = nextMacrocycleStart(workouts, today);
 
   const plans = week.status === 'ready' ? week.plans : null;
   /** This week's planned lifts that train a block's area, from the API's own overlap check. */
@@ -580,14 +582,29 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
       }
 
       {draftArea && (
-        <NewBlockDraft
+        <NewFocusBlockForm
           area={draftArea}
           today={today}
-          nextStart={nextMacrocycleStart(workouts, today)}
+          starts={[
+            { label: 'Today', date: today },
+            ...(nextStart ? [{ label: 'Next macrocycle', date: nextStart }] : []),
+          ]}
+          startsNote={
+            nextStart
+              ? undefined
+              : 'There’s no next-macrocycle start to offer: no workouts are scheduled after today.'
+          }
+          intro="Filled in from your Physique page and not saved yet. Check it, then press Save focus block."
           disabled={createHeld}
           checking={draftChecking}
-          saveFailed={draftFailed}
-          listStale={loadFailed}
+          failure={
+            draftFailed
+              ? (triedStart) =>
+                  loadFailed
+                    ? `Couldn’t confirm the ${draftArea} focus block was saved, and your focus blocks couldn’t be reloaded. Press Try again at the top of the page first, to see whether it was.`
+                    : `Couldn’t confirm the ${draftArea} focus block was saved. If it isn’t listed under ${triedStart <= today ? 'Active focus blocks' : 'Up next'} below, press Save focus block again.`
+              : null
+          }
           onArea={(next) => {
             // The error names the draft's area, so a new area clears it (#2385 re-review 21).
             setDraftArea(next);
@@ -722,145 +739,6 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
 /** The Up next row of a queued block, which a link to it brings into view. */
 function queuedRowId(id: string): string {
   return `focus-queued-${id}`;
-}
-
-type DraftStart = 'today' | 'next' | 'date';
-
-/**
- * A new focus block for an area a physique finding named (#2276, proposal section 5): the area,
- * its default pool and a start date, filled in and not saved. The start is today, the day after
- * the current macrocycle's last scheduled workout, or a date the lifter picks; the block runs a
- * month from it on its own calendar. Only Save creates it.
- */
-function NewBlockDraft({
-  area,
-  today,
-  nextStart,
-  disabled,
-  checking,
-  saveFailed,
-  listStale,
-  onArea,
-  onSave,
-  onCancel,
-}: {
-  area: FocusArea;
-  today: string;
-  /** Null with no scheduled workout after today. */
-  nextStart: string | null;
-  /** Holds Save, and the area with it so a failed save's message names the area that was tried. */
-  disabled: boolean;
-  /** The last Save failed, and the blocks are being re-read to see whether it was stored. */
-  checking: boolean;
-  /** The last Save didn't store the block; the draft stays as it was. */
-  saveFailed: boolean;
-  /** The block list couldn't be re-read, so a block missing from it may still have been stored. */
-  listStale: boolean;
-  onArea: (area: FocusArea) => void;
-  onSave: (area: FocusArea, start: string) => void;
-  onCancel: () => void;
-}) {
-  const [choice, setChoice] = useState<DraftStart>('today');
-  const [date, setDate] = useState(today);
-  const [error, setError] = useState<string | null>(null);
-  /** The start of the last Save, which says where a stored block would be listed. */
-  const [triedStart, setTriedStart] = useState(today);
-  const name = useId();
-  const errorId = useId();
-  const pool = defaultFocusPool(area);
-
-  function save() {
-    const start = choice === 'today' ? today : choice === 'next' && nextStart ? nextStart : date;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < today) {
-      setError('Choose a start date from today on.');
-      return;
-    }
-    setTriedStart(start);
-    onSave(area, start);
-  }
-
-  const option = (value: DraftStart, label: string) => (
-    <label className={styles.draftOption}>
-      <input
-        type="radio"
-        name={name}
-        value={value}
-        checked={choice === value}
-        onChange={() => {
-          setChoice(value);
-          setError(null);
-        }}
-      />
-      {label}
-    </label>
-  );
-
-  return (
-    <section className={styles.prompt} aria-labelledby={`${name}-heading`}>
-      <h2 id={`${name}-heading`} className={styles.promptTitle}>
-        <AreaDot area={area} />
-        New {area} focus block
-      </h2>
-      <p className={styles.promptBody}>
-        Filled in from your Physique page and not saved yet. Check it, then press Save focus block.
-      </p>
-      <div className={styles.row}>
-        <Select<FocusArea> label="Area" value={area} options={FOCUS_AREAS} disabled={disabled} onChange={onArea} />
-      </div>
-      <fieldset className={styles.draftStart}>
-        <legend>Starts</legend>
-        {option('today', `Today, ${shortDate(today)}`)}
-        {nextStart ?
-          option('next', `Next macrocycle, ${shortDate(nextStart)}`)
-        : <p className={styles.muted}>There’s no next-macrocycle start to offer: no workouts are scheduled after today.</p>}
-        {option('date', 'Another date')}
-        {choice === 'date' && (
-          <label className={styles.draftOption}>
-            Start date
-            <input
-              type="date"
-              className="focus-ring"
-              value={date}
-              min={today}
-              aria-invalid={error !== null}
-              aria-describedby={error ? errorId : undefined}
-              onChange={(e) => {
-                setDate(e.target.value);
-                setError(null);
-              }}
-            />
-          </label>
-        )}
-      </fieldset>
-      <p className={styles.promptBody}>
-        Runs a month from its start, on a calendar of its own. Lifts:{' '}
-        {pool.length > 0 ? pool.map((entry) => entry.lift).join(', ') : 'none yet; add them once it is saved'}.
-      </p>
-      {error && (
-        <p id={errorId} role="alert" className={styles.alert}>
-          {error}
-        </p>
-      )}
-      <div role="status">
-        {checking && <p className={styles.promptBody}>Checking whether the {area} focus block was saved…</p>}
-      </div>
-      {saveFailed && (
-        <p role="alert" className={styles.alert}>
-          {listStale ?
-            `Couldn’t confirm the ${area} focus block was saved, and your focus blocks couldn’t be reloaded. Press Try again at the top of the page first, to see whether it was.`
-          : `Couldn’t confirm the ${area} focus block was saved. If it isn’t listed under ${triedStart <= today ? 'Active focus blocks' : 'Up next'} below, press Save focus block again.`}
-        </p>
-      )}
-      <div className={styles.row}>
-        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={disabled} onClick={save}>
-          Save focus block
-        </button>
-        <button type="button" className={`${styles.btn} ${styles.btnGhost} focus-ring`} onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </section>
-  );
 }
 
 function RenewPrompt({

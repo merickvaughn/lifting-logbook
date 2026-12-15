@@ -15,8 +15,18 @@ jest.mock('next/navigation', () => ({
 // PATCH, would fail the test as "not a function".
 jest.mock('@/lib/client-api', () => ({
   fetchCustomPrograms: () => Promise.resolve([]),
+  fetchFocusBlocks: () => Promise.resolve([]),
+  fetchLatestBodyWeight: () => Promise.resolve(null),
+  fetchPhaseStretches: () => Promise.resolve([]),
+  fetchProgramSpec: () => Promise.resolve([]),
+  fetchStrengthGoals: () => Promise.resolve([]),
   getNextMacrocycle: jest.fn(),
   startNextMacrocycle: jest.fn(),
+}));
+jest.mock('@/app/(authed)/settings/strength-goals/actions', () => ({
+  saveStrengthGoal: jest.fn(),
+  removeStrengthGoal: jest.fn(),
+  saveBodyWeight: jest.fn(),
 }));
 jest.mock('@/app/(authed)/settings/schedule/actions', () => ({
   saveSchedule: jest.fn(),

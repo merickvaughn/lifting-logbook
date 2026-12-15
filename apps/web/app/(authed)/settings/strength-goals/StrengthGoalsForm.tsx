@@ -16,13 +16,24 @@ import { saveStrengthGoal, removeStrengthGoal, saveBodyWeight } from './actions'
 
 interface Props {
   program: string;
-  trainingMaxes: TrainingMaxResponse[];
+  /** A lift's weight is null only when embedded, for a lift that has no max to start from yet. */
+  trainingMaxes: (Pick<TrainingMaxResponse, 'lift' | 'unit'> & { weight: number | null })[];
   goals: StrengthGoalResponse[];
   bodyWeight: BodyWeightResponse | null;
   /** Global display preference — also the default unit for new goal/body-weight entries. */
   preferredUnit: WeightUnit;
   /** A custom lift is stored by its id, so the page names it from here. */
-  customLifts: CustomLiftResponse[];
+  customLifts: Pick<CustomLiftResponse, 'id' | 'name'>[];
+  /**
+   * Inside the form that starts the next macrocycle (#2318): the lift cards alone, with no page
+   * heading, body weight or other goals, and the maxes are the ones the macrocycle starts from.
+   */
+  embedded?: {
+    /** Told the goals as stored, after each save or removal. */
+    onGoalsChange: (goals: StrengthGoalResponse[]) => void;
+    /** Told whether a card holds a goal that isn't saved. */
+    onUnsavedChange: (unsaved: boolean) => void;
+  };
 }
 
 interface GoalRowState {
@@ -79,7 +90,8 @@ function computeProgress({
   return null;
 }
 
-function targetText(goal: StrengthGoalResponse, preferredUnit: WeightUnit): string {
+/** "1.75× BW", or the target weight in the lifter's unit. */
+export function goalText(goal: StrengthGoalResponse, preferredUnit: WeightUnit): string {
   if (goal.goalType === 'relative') return goal.ratio !== undefined ? `${goal.ratio}× BW` : '';
   return goal.target !== undefined ? formatWeight(goal.target, goal.unit, preferredUnit) : '';
 }
@@ -91,6 +103,7 @@ export default function StrengthGoalsForm({
   bodyWeight,
   preferredUnit,
   customLifts,
+  embedded,
 }: Props) {
   const [currentBw, setCurrentBw] = useState<number | null>(bodyWeight?.weight ?? null);
   const [currentBwUnit, setCurrentBwUnit] = useState<WeightUnit>(bodyWeight?.unit ?? preferredUnit);
@@ -126,6 +139,7 @@ export default function StrengthGoalsForm({
   function updateGoals(update: (prev: StrengthGoalResponse[]) => StrengthGoalResponse[]) {
     goalsRef.current = update(goalsRef.current);
     setStoredGoals(goalsRef.current);
+    embedded?.onGoalsChange(goalsRef.current);
   }
   const customNames = new Map(customLifts.map((l) => [l.id, l.name]));
   // A catalog lift stored by its id ("bench-press") shows its catalog name (#1889), unless another
@@ -167,6 +181,19 @@ export default function StrengthGoalsForm({
   );
 
   const [rows, setRows] = useState<Record<string, GoalRowState>>(initialRows);
+
+  /** Whether a card's value or unit differs from its stored goal. */
+  const unsaved = trainingMaxes.some(({ lift }) => {
+    const row = rows[lift];
+    const goal = goalFor(lift);
+    const typed = row.goalType === 'relative' ? row.ratio : row.target;
+    const kept = goal?.goalType === row.goalType ? String((row.goalType === 'relative' ? goal.ratio : goal.target) ?? '') : '';
+    return typed !== kept || (typed !== '' && goal !== undefined && row.unit !== goal.unit);
+  });
+  const onUnsavedChange = embedded?.onUnsavedChange;
+  useEffect(() => {
+    onUnsavedChange?.(unsaved);
+  }, [onUnsavedChange, unsaved]);
 
   function updateRow(lift: string, patch: Partial<GoalRowState>) {
     setRows((prev) => ({ ...prev, [lift]: { ...prev[lift], ...patch } }));
@@ -297,11 +324,11 @@ export default function StrengthGoalsForm({
   }
 
   return (
-    <div className={styles.container}>
-      <h1>Strength Goals</h1>
+    <div className={embedded ? undefined : styles.container}>
+      {!embedded && <h1>Strength Goals</h1>}
 
       {/* Body weight */}
-      <section className={styles.section}>
+      {!embedded && <section className={styles.section}>
         <h2 className={styles.sectionHeading}>Body Weight</h2>
         {editingBw ? (
           <div className={styles.row}>
@@ -360,17 +387,17 @@ export default function StrengthGoalsForm({
             </span>
           </button>
         )}
-      </section>
+      </section>}
 
       {/* Per-lift goal cards */}
       <section>
-        <h2 className={styles.liftGoalsHeading}>Lift Goals</h2>
+        {!embedded && <h2 className={styles.liftGoalsHeading}>Lift Goals</h2>}
         {trainingMaxes.map((m) => {
           const row = rows[m.lift];
           const hasGoal = goalFor(m.lift) !== undefined;
           const name = nameOf(m.lift);
           const bwInRowUnit = currentBw !== null ? convertWeight(currentBw, currentBwUnit, row.unit) : null;
-          const progress = currentBw
+          const progress = currentBw && m.weight !== null
             ? computeProgress({
                 tmWeight: m.weight,
                 tmUnit: m.unit,
@@ -398,7 +425,8 @@ export default function StrengthGoalsForm({
               <div className={styles.goalCardHeader}>
                 <strong>{name}</strong>
                 <span className={styles.muted}>
-                  Current max: {formatWeight(m.weight, m.unit, preferredUnit)}
+                  {embedded ? 'Starting max' : 'Current max'}:{' '}
+                  {m.weight === null ? 'none yet' : formatWeight(m.weight, m.unit, preferredUnit)}
                 </span>
               </div>
 
@@ -514,7 +542,7 @@ export default function StrengthGoalsForm({
         })}
       </section>
 
-      {uncarded.length > 0 && (
+      {!embedded && uncarded.length > 0 && (
         <section className={styles.otherSection}>
           <h2 className={styles.sectionHeading}>Other Goals</h2>
           <p className={styles.intro}>
@@ -529,7 +557,7 @@ export default function StrengthGoalsForm({
                 <li key={g.lift} className={styles.otherGoal}>
                   <div className={styles.otherGoalRow}>
                     <strong>{name}</strong>
-                    <span className={styles.muted}>Goal: {targetText(g, preferredUnit)}</span>
+                    <span className={styles.muted}>Goal: {goalText(g, preferredUnit)}</span>
                     <button
                       type="button"
                       className={`${buttons.button} ${styles.pushRight}`}

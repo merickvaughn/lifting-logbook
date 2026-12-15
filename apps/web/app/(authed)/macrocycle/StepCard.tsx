@@ -1,0 +1,67 @@
+'use client';
+
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import buttons from '@/components/button.module.css';
+import type { Loaded } from '@/lib/useLoaded';
+import styles from './NextMacrocycleForm.module.css';
+
+/** A step of the next-macrocycle form: its heading, which takes focus as the step opens, and the way back. */
+export function StepCard({
+  title,
+  headingLevel: Heading,
+  onBack,
+  unsaved = false,
+  children,
+}: {
+  title: string;
+  headingLevel: 'h2' | 'h3';
+  onBack: () => void;
+  /** Something chosen or typed here isn't saved, so going back drops it and the button says so. */
+  unsaved?: boolean;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  return (
+    <section className={styles.card} aria-labelledby={id}>
+      <Heading id={id} className={styles.heading} ref={heading} tabIndex={-1}>
+        {title}
+      </Heading>
+      {children}
+      <button type="button" className={unsaved ? buttons.button : buttons.primary} onClick={onBack}>
+        {unsaved ? 'Back without saving' : 'Back to review'}
+      </button>
+    </section>
+  );
+}
+
+/** A read that failed, on Review or in a step. None of these reads holds up Start, and it says so. */
+export function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <span className={styles.errorInline} role="alert">
+      {what} couldn’t be loaded. You can still start.{' '}
+      <button type="button" className={styles.linkButton} onClick={onRetry} aria-label={`Try again to load ${what}`}>
+        Try again
+      </button>
+    </span>
+  );
+}
+
+/** What was read, or where the read stands. */
+export function WhenLoaded<T>({
+  read,
+  what,
+  children,
+}: {
+  read: Pick<Loaded<T>, 'data' | 'failed' | 'retry'>;
+  /** The thing read, as it starts a sentence: "Your focus blocks". */
+  what: string;
+  children: (data: T) => ReactNode;
+}) {
+  if (read.failed) return <LoadError what={what} onRetry={read.retry} />;
+  if (read.data === null) return <>Loading…</>;
+  return <>{children(read.data)}</>;
+}

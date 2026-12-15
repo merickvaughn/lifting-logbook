@@ -9,11 +9,21 @@ import EndMacrocycle from './EndMacrocycle';
 
 jest.mock('@/lib/client-api', () => ({
   fetchCustomPrograms: () => Promise.resolve([]),
+  fetchFocusBlocks: () => Promise.resolve([]),
+  fetchLatestBodyWeight: () => Promise.resolve(null),
+  fetchPhaseStretches: () => Promise.resolve([]),
+  fetchProgramSpec: () => Promise.resolve([]),
+  fetchStrengthGoals: () => Promise.resolve([]),
   fetchTrainingMaxes: jest.fn(),
   getNextMacrocycle: jest.fn(),
   startNextMacrocycle: jest.fn(),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+jest.mock('@/app/(authed)/settings/strength-goals/actions', () => ({
+  saveStrengthGoal: jest.fn(),
+  removeStrengthGoal: jest.fn(),
+  saveBodyWeight: jest.fn(),
+}));
 jest.mock('@/app/(authed)/settings/schedule/actions', () => ({
   saveSchedule: jest.fn(),
   redateMacrocycle: jest.fn(),

@@ -52,3 +52,50 @@ test('switches program, starts from an edited max, and opens the new macrocycle'
   await page.getByRole('link', { name: 'Go to Macrocycle 1' }).click();
   await expect(page.getByRole('heading', { name: 'Macrocycle 1', exact: true })).toBeVisible();
 });
+
+// #2318: the three things that save in their own step, then a start. Each is checked on Review and
+// again on the settings page that owns it.
+test('begins a phase, adds a focus block and sets a goal from the form, then starts', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.goto('/macrocycle/1');
+  await page.getByRole('button', { name: 'Start next macrocycle…' }).click();
+  const rowOf = (label: string) =>
+    page.locator('dl > div').filter({ has: page.getByRole('term').filter({ hasText: label }) });
+  await expect(rowOf('Training phase')).toContainText('None set');
+  await expect(rowOf('Focus blocks')).toContainText('None during this macrocycle');
+  await expect(rowOf('Strength goals')).toContainText('No goals set');
+
+  await page.getByRole('button', { name: 'Change training phase' }).click();
+  await page.getByLabel(/^Begin a training phase on/).selectOption('Strength');
+  await page.getByRole('button', { name: 'Begin phase' }).click();
+  await expect(page.getByText(/^Saved\. Strength begins/)).toBeVisible();
+  await page.getByRole('button', { name: 'Back to review' }).click();
+  await expect(rowOf('Training phase')).toContainText('Strength, since');
+
+  await page.getByRole('button', { name: 'Change focus blocks' }).click();
+  await page.getByRole('button', { name: 'Add a focus block' }).click();
+  const form = page.getByRole('region', { name: /^New .* focus block$/ });
+  await form.getByRole('combobox', { name: 'Area' }).selectOption('Calves');
+  await form.getByRole('button', { name: 'Save focus block' }).click();
+  await expect(page.getByText(/^Saved the Calves focus block/)).toBeVisible();
+  await page.getByRole('button', { name: 'Back to review' }).click();
+  await expect(rowOf('Focus blocks')).toContainText('Calves');
+
+  await page.getByRole('button', { name: 'Change strength goals' }).click();
+  await page.getByRole('button', { name: 'Absolute (lbs/kg)' }).first().click();
+  await page.getByLabel('Target weight for Squat').fill('405');
+  await page.getByRole('button', { name: 'Save' }).first().click();
+  await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to review' }).click();
+  await expect(rowOf('Strength goals')).toContainText('Squat: 405 lbs');
+
+  await page.getByRole('button', { name: 'End Macrocycle 1 and start the next' }).click();
+  await expect(page.getByRole('heading', { name: 'Macrocycle 2 has started' })).toBeVisible();
+
+  await page.goto('/settings/phases');
+  await expect(page.getByText(/Strength/).first()).toBeVisible();
+  await page.goto('/programs/focus');
+  await expect(page.getByText(/Calves/).first()).toBeVisible();
+  await page.goto('/settings/strength-goals');
+  await expect(page.getByLabel('Target weight for Squat')).toHaveValue('405');
+});
