@@ -75,7 +75,6 @@ export default function GoalsStep({
   onBack: () => void;
 }) {
   const [unsaved, setUnsaved] = useState(false);
-  const [status, setStatus] = useState('');
   useRereadOnReturn(read, unsaved);
   const { data, setData } = read;
   return (
@@ -106,22 +105,13 @@ export default function GoalsStep({
               preferredUnit={unit}
               customLifts={maxes.map(({ lift, name }) => ({ id: lift, name }))}
               embedded={{
-                onGoalsChange: (next) => {
-                  setStatus(next.length < goals.length ? 'Goal removed.' : 'Goal saved.');
-                  setData({ goals: next, bodyWeight: data?.bodyWeight ?? null });
-                },
-                onUnsavedChange: (next) => {
-                  setUnsaved(next);
-                  if (next) setStatus('');
-                },
+                onGoalsChange: (next) => setData({ goals: next, bodyWeight: data?.bodyWeight ?? null }),
+                onUnsavedChange: setUnsaved,
               }}
             />
           )}
         </WhenLoaded>
       )}
-      <p role="status" className={styles.text}>
-        {status}
-      </p>
       <p className={styles.text}>
         Record your body weight, or see goals for other lifts, on{' '}
         <SettingsLink href="/settings/strength-goals">Settings → Strength Goals</SettingsLink>.

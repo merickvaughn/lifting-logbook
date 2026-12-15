@@ -307,6 +307,18 @@ describe('StrengthGoalsForm — write failures are reported', () => {
     expect(screen.getByLabelText('Body weight')).toBeInTheDocument();
   });
 
+  it('says a goal was saved on its card until the card is changed again', async () => {
+    const user = userEvent.setup();
+    (saveStrengthGoal as jest.Mock).mockResolvedValue(undefined);
+    renderForm();
+    const ratio = screen.getByLabelText('Body weight ratio for Back Squat');
+    await user.type(ratio, '1.5');
+    await user.click(screen.getByRole('button', { name: 'Save goal for Back Squat' }));
+    expect((await screen.findByText('Goal saved.')).parentElement).toHaveAttribute('role', 'status');
+    await user.type(ratio, '5');
+    expect(screen.queryByText('Goal saved.')).not.toBeInTheDocument();
+  });
+
   it('announces a failed goal save', async () => {
     const user = userEvent.setup();
     (saveStrengthGoal as jest.Mock).mockRejectedValue(new Error('API 500'));

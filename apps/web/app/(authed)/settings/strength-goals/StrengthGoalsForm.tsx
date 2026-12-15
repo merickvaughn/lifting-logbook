@@ -43,6 +43,7 @@ interface GoalRowState {
   ratio: string;
   saving: boolean;
   error: string | null;
+  note: string;
 }
 
 // The training max is always stored in lbs (see docs/standards/training-max-precision.md);
@@ -175,6 +176,7 @@ export default function StrengthGoalsForm({
           ratio: String(existing?.ratio ?? ''),
           saving: false,
           error: null,
+          note: '',
         } satisfies GoalRowState,
       ];
     }),
@@ -196,7 +198,7 @@ export default function StrengthGoalsForm({
   }, [onUnsavedChange, unsaved]);
 
   function updateRow(lift: string, patch: Partial<GoalRowState>) {
-    setRows((prev) => ({ ...prev, [lift]: { ...prev[lift], ...patch } }));
+    setRows((prev) => ({ ...prev, [lift]: { ...prev[lift], note: '', ...patch } }));
   }
 
   // Two rows can reach one goal (`Bench Press` and `bench-press`), so a save or delete updates
@@ -274,6 +276,7 @@ export default function StrengthGoalsForm({
           ? prev.map((g) => (g.lift === goalLift ? saved : g))
           : [...prev, saved],
       );
+      updateRow(lift, { note: 'Goal saved.' });
     } catch (err) {
       logClientError('saveStrengthGoal', err, { program, lift: goalLift });
       updateRow(lift, { error: 'Save failed' });
@@ -303,6 +306,7 @@ export default function StrengthGoalsForm({
             }
           : { target: '', ratio: '' };
       });
+      updateRow(lift, { note: 'Goal removed.' });
     } catch (err) {
       logClientError('removeStrengthGoal', err, { program, lift: goalLift });
       updateRow(lift, { error: 'Delete failed' });
@@ -431,7 +435,7 @@ export default function StrengthGoalsForm({
               </div>
 
               {/* Goal type toggle */}
-              <div className={styles.typeToggle}>
+              <div className={styles.typeToggle} role="group" aria-label={`Goal type for ${name}`}>
                 {(['relative', 'absolute'] as const).map((type) => (
                   <button
                     key={type}
@@ -549,6 +553,7 @@ export default function StrengthGoalsForm({
                 )}
               </div>
               {row.error && <p role="alert" className={styles.error}>{row.error}</p>}
+              <div role="status">{row.note && <p className={styles.muted}>{row.note}</p>}</div>
             </div>
           );
         })}
