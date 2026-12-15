@@ -5,9 +5,12 @@ import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { TIMER_LOGS_NOTHING_HINT, WORKOUT_FINISHED_LABEL } from '@/lib/useWorkoutTimer';
 import styles from './detail.module.css';
 
-/** Asked before a restart discards the running session (#2311). */
+/**
+ * Asked before a restart discards the running session (#2311). The timer logs nothing, so it
+ * says logged sets stay: a usability tester couldn't tell whether they would be lost.
+ */
 export const RESTART_CONFIRM =
-  'Restart the timed workout? The session under way ends, and timing starts again from the first phase.';
+  'Restart the timed workout? The session under way ends, and timing starts again from the first phase. Sets you have logged are kept.';
 
 interface Props {
   macrocycleNum: number;
