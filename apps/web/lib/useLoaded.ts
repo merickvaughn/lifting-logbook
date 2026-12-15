@@ -28,11 +28,17 @@ export function useRereadOnReturn(read: Pick<Loaded<unknown>, 'reread'>, busy: b
   });
   useEffect(() => {
     const idle = () => !isBusy.current;
-    const onFocus = () => {
-      if (idle()) reread(idle);
+    const onReturn = () => {
+      if (document.visibilityState === 'visible' && idle()) reread(idle);
     };
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    // Another tab hides this page; another window only takes its focus. A return that fires both
+    // reads twice, and the second answer is dropped.
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
   }, [reread]);
 }
 

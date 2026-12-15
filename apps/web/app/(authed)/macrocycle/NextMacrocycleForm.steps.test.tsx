@@ -259,14 +259,17 @@ describe('the training phase step (#2318)', () => {
     ).toBeInTheDocument();
   });
 
-  it('reads the phases again when the lifter comes back from Settings, keeping the phase they chose', async () => {
+  it.each([
+    ['another tab', () => fireEvent(document, new Event('visibilitychange'))],
+    ['another window', () => fireEvent.focus(window)],
+  ])('reads the phases again on return from %s, keeping the phase chosen', async (_from, comeBack) => {
     const user = userEvent.setup();
     renderForm();
     await openStep(user, 'training phase');
     await user.selectOptions(await screen.findByLabelText(/^Begin a training phase on/), 'Peaking');
     mocks.phases.mockResolvedValue([{ ...HYPERTROPHY, endDate: '2026-12-13' }]);
 
-    fireEvent.focus(window);
+    comeBack();
 
     expect(await screen.findByText('no training phase')).toBeInTheDocument();
     expect(screen.getByLabelText(/^Begin a training phase on/)).toHaveDisplayValue('Peaking');
