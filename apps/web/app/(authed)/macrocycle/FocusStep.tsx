@@ -40,6 +40,14 @@ export function FocusBlockList({
   );
 }
 
+/** A block whose save got no answer: it may be stored, so another isn't sent until the list says. */
+export interface UnconfirmedBlock {
+  area: FocusArea;
+  start: string;
+  /** The blocks there were before it, so an older one like it isn't taken for it. */
+  knownIds: readonly string[];
+}
+
 /**
  * Lists the focus blocks that run during the macrocycle and adds one (#2318), with the new-block
  * form Programs → Focus uses. Lifts, deloads and priority are changed there.
@@ -49,6 +57,8 @@ export default function FocusStep({
   today,
   startDate,
   lastDay,
+  unconfirmed,
+  onUnconfirmed,
   headingLevel,
   onBack,
 }: {
@@ -58,41 +68,63 @@ export default function FocusStep({
   startDate: string;
   /** Its last workout day; null when the program plans no workouts. */
   lastDay: string | null;
+  /** Kept by the form, so leaving this step doesn't let the block be saved twice. */
+  unconfirmed: UnconfirmedBlock | null;
+  onUnconfirmed: (block: UnconfirmedBlock | null) => void;
   headingLevel: 'h2' | 'h3';
   onBack: () => void;
 }) {
   const [area, setArea] = useState<FocusArea | null>(null);
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
-  // A failed save, and whether the list could be read again to show if it was stored after all.
-  const [failure, setFailure] = useState<'list-fresh' | 'list-stale' | null>(null);
+  // The last save failed, and the list read since shows it wasn't stored.
+  const [notSaved, setNotSaved] = useState(false);
   const [status, setStatus] = useState('');
-  useRereadOnReturn(read, saving || checking || failure !== null);
-  const addButton = useRef<HTMLButtonElement>(null);
-  const returnFocus = useRef(false);
+  useRereadOnReturn(read, saving || checking || unconfirmed !== null);
 
+  // The button just pressed goes away or is disabled, so focus moves on once its target is there.
+  const addButton = useRef<HTMLButtonElement>(null);
+  const checkButton = useRef<HTMLButtonElement>(null);
+  const listHeading = useRef<HTMLParagraphElement>(null);
+  const focusNext = useRef<'add' | 'check' | 'list' | null>(null);
   useEffect(() => {
-    if (area !== null || !returnFocus.current) return;
-    returnFocus.current = false;
-    addButton.current?.focus();
-  }, [area]);
+    if (focusNext.current === null || saving || checking) return;
+    const target = { add: addButton, check: checkButton, list: listHeading }[focusNext.current].current;
+    if (!target || (target instanceof HTMLButtonElement && target.disabled)) return;
+    focusNext.current = null;
+    target.focus();
+  });
 
   function close() {
-    returnFocus.current = true;
+    focusNext.current = 'add';
     setArea(null);
-    setFailure(null);
+    setNotSaved(false);
   }
 
-  /** Reads the blocks again after a save that may have been stored, before another can be sent. */
-  async function recheck() {
+  const savedText = (chosen: FocusArea, start: string) =>
+    `Saved the ${chosen} focus block, starting ${formatDay(start)}.`;
+
+  /** Reads the blocks again to see whether `tried` was stored, before another can be sent. */
+  async function check(tried: UnconfirmedBlock) {
     setChecking(true);
     try {
-      read.setData(await fetchFocusBlocks(today));
-      setFailure('list-fresh');
+      const fresh = await fetchFocusBlocks(today);
+      read.setData(fresh);
+      onUnconfirmed(null);
+      if (fresh.some((b) => b.area === tried.area && b.rangeStart === tried.start && !tried.knownIds.includes(b.id))) {
+        setStatus(savedText(tried.area, tried.start));
+        close();
+      } else if (area === null) {
+        setStatus(`The ${tried.area} focus block wasn’t saved.`);
+        focusNext.current = 'add';
+      } else {
+        setNotSaved(true);
+        focusNext.current = 'list';
+      }
     } catch (err) {
       // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.steps.test.tsx
       logClientError('fetchFocusBlocks', err, { after: 'createFocusBlock' });
-      setFailure('list-stale');
+      focusNext.current = 'check';
     } finally {
       setChecking(false);
     }
@@ -100,16 +132,18 @@ export default function FocusStep({
 
   async function save(blocks: FocusBlockResponse[], chosen: FocusArea, start: string) {
     setSaving(true);
-    setFailure(null);
+    setNotSaved(false);
     setStatus('');
     try {
       const created = await createFocusBlock(prefilledFocusBlock(chosen, start, today), today);
       read.setData([...blocks, created]);
-      setStatus(`Saved the ${chosen} focus block, starting ${formatDay(start)}.`);
+      setStatus(savedText(chosen, start));
       close();
     } catch (err) {
       logClientError('createFocusBlock', err, { area: chosen });
-      await recheck();
+      const tried = { area: chosen, start, knownIds: blocks.map((b) => b.id) };
+      onUnconfirmed(tried);
+      await check(tried);
     } finally {
       setSaving(false);
     }
@@ -121,7 +155,7 @@ export default function FocusStep({
     startDate > today ? [{ label: 'With the macrocycle', date: startDate }, todayOption] : [todayOption];
 
   return (
-    <StepCard title="Focus blocks" headingLevel={headingLevel} onBack={onBack} unsaved={area !== null}>
+    <StepCard title="Focus blocks" headingLevel={headingLevel} onBack={onBack} unsaved={area !== null} saving={saving || checking}>
       <p className={styles.text}>
         A focus block adds extra work for one area, on top of your program. It is saved as soon as you
         save it here, not when you start the macrocycle.
@@ -133,7 +167,7 @@ export default function FocusStep({
           <WhenLoaded read={read} what="Your focus blocks">
             {(blocks) => (
               <div className={styles.stack}>
-                <p className={styles.current}>
+                <p className={styles.current} ref={listHeading} tabIndex={-1}>
                   {lastDay === null
                     ? `Focus blocks from ${formatDay(startDate)} on:`
                     : `Focus blocks between ${formatDay(startDate)} and ${formatDay(lastDay)}, the macrocycle’s last workout:`}
@@ -147,6 +181,7 @@ export default function FocusStep({
                       type="button"
                       ref={addButton}
                       className={buttons.button}
+                      disabled={unconfirmed !== null}
                       onClick={() => {
                         setStatus('');
                         setArea(suggestedArea(blocks, startDate > today ? startDate : today));
@@ -163,30 +198,40 @@ export default function FocusStep({
                     intro="Filled in for this macrocycle and not saved yet. Check it, then press Save focus block."
                     headingLevel={headingLevel === 'h2' ? 'h3' : 'h4'}
                     focusOnOpen
-                    disabled={saving || failure === 'list-stale'}
+                    disabled={saving || unconfirmed !== null}
                     checking={checking}
+                    holdCancel={saving || checking}
                     failure={
-                      failure === null || checking
-                        ? null
-                        : () =>
-                            failure === 'list-stale'
-                              ? `Couldn’t confirm the ${area} focus block was saved, and your focus blocks couldn’t be reloaded. Press Check again to see whether it was.`
-                              : `Couldn’t confirm the ${area} focus block was saved. If it isn’t listed above, press Save focus block again.`
+                      notSaved ? () => `The ${area} focus block wasn’t saved. Press Save focus block to try again.` : null
                     }
                     onArea={(next) => {
                       setArea(next);
-                      setFailure(null);
+                      setNotSaved(false);
                     }}
                     onSave={(chosen, start) => void save(blocks, chosen, start)}
                     onCancel={close}
                   />
                 )}
-                {failure === 'list-stale' && (
-                  <div className={styles.actions}>
-                    <button type="button" className={buttons.button} disabled={checking} onClick={() => void recheck()}>
-                      Check again
-                    </button>
-                  </div>
+                {unconfirmed && !saving && (
+                  <>
+                    {!checking && (
+                      <p className={styles.error} role="alert">
+                        Couldn’t confirm the {unconfirmed.area} focus block was saved. Press Check again to see
+                        whether it was.
+                      </p>
+                    )}
+                    <div className={styles.actions}>
+                      <button
+                        type="button"
+                        ref={checkButton}
+                        className={buttons.button}
+                        disabled={checking}
+                        onClick={() => void check(unconfirmed)}
+                      >
+                        {checking ? 'Checking…' : 'Check again'}
+                      </button>
+                    </div>
+                  </>
                 )}
               </div>
             )}

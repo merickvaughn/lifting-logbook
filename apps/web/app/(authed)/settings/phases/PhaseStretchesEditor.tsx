@@ -2,11 +2,17 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { planStretch } from '@lifting-logbook/core';
 import type { PhaseSetting, PhaseStretchResponse } from '@lifting-logbook/types';
 import { createPhaseStretch, deletePhaseStretch, fetchPhaseStretches, updatePhaseStretch } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { DIET_PHASE_LABELS, PHASE_SETTING_LABELS, TRAINING_PHASE_LABELS, stretchLabel } from '@/lib/phases';
+import {
+  DIET_PHASE_LABELS,
+  PHASE_SETTING_LABELS,
+  TRAINING_PHASE_LABELS,
+  endedStretch,
+  stretchInTheWay,
+  stretchLabel,
+} from '@/lib/phases';
 import { formatDay, isIsoDay } from '@/lib/supplementHistory';
 import buttons from '@/components/button.module.css';
 import styles from '../groups/GroupsEditor.module.css';
@@ -129,16 +135,15 @@ export default function PhaseStretchesEditor({
         draft.id === null ? await createPhaseStretch({ setting, ...body }) : await updatePhaseStretch(draft.id, body);
       if (!result.ok) {
         // This page's list may be out of date (another tab), so name the stretch in the way only
-        // from the list as stored now, the way the list writes it. Oldest first, so of two in the
-        // way it names the earlier one. Without a fresh list, the API's own message stands.
+        // from the list as stored now, the way the list writes it. Without a fresh list, the API's
+        // own message stands.
         const fresh = await reread();
         if (fresh) setStretches(fresh);
-        const seen =
-          fresh && planStretch([...fresh].reverse(), body, draft.id === null ? undefined : draft.id);
+        const inTheWay = fresh && stretchInTheWay(fresh, setting, body, draft.id ?? undefined);
         const apiMessage = /[.!?]$/.test(result.conflictMessage) ? result.conflictMessage : `${result.conflictMessage}.`;
         setError({
           message: `${
-            seen?.kind === 'overlap' ? `This overlaps ${name(seen.with)}, ${span(seen.with)}.` : apiMessage
+            inTheWay ? `This overlaps ${name(inTheWay)}, ${span(inTheWay)}.` : apiMessage
           } Change the dates, or edit that one first.`,
           field: 'start',
         });
@@ -149,10 +154,7 @@ export default function PhaseStretchesEditor({
       // Adding may have ended an open stretch (#1562), and the response names only the new one,
       // so read the list back rather than guess from this page's copy.
       const fresh = draft.id === null ? await reread() : null;
-      const ended = fresh?.find((s): s is PhaseStretchResponse & { endDate: string } => {
-        const before = stretches.find((b) => b.id === s.id);
-        return s.id !== saved.id && s.endDate !== null && before !== undefined && before.endDate !== s.endDate;
-      });
+      const ended = fresh && endedStretch(stretches, fresh, saved.id);
       setStretches((list) => fresh ?? newestFirst([...list.filter((s) => s.id !== saved.id), saved]));
       close();
       setStatus(

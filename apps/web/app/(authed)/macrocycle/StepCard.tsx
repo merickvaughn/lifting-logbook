@@ -12,6 +12,7 @@ export function StepCard({
   headingLevel: Heading,
   onBack,
   unsaved = false,
+  saving = false,
   children,
 }: {
   title: string;
@@ -19,6 +20,8 @@ export function StepCard({
   onBack: () => void;
   /** Something chosen or typed here isn't saved, so going back drops it and the button says so. */
   unsaved?: boolean;
+  /** A save is running. Going back waits for it, so the lifter sees how it went. */
+  saving?: boolean;
   children: ReactNode;
 }) {
   const id = useId();
@@ -32,7 +35,12 @@ export function StepCard({
         {title}
       </Heading>
       {children}
-      <button type="button" className={unsaved ? buttons.button : buttons.primary} onClick={onBack}>
+      <button
+        type="button"
+        className={unsaved ? buttons.button : buttons.primary}
+        disabled={saving}
+        onClick={onBack}
+      >
         {unsaved ? 'Back without saving' : 'Back to review'}
       </button>
     </section>

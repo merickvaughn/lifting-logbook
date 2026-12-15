@@ -1,4 +1,4 @@
-import { stretchHolds } from '@lifting-logbook/core';
+import { planStretch, stretchHolds } from '@lifting-logbook/core';
 import type { DietPhase, PhaseSetting, PhaseStretchResponse, TrainingPhase } from '@lifting-logbook/types';
 
 /** How each diet phase is written on screen (#1562). */
@@ -31,6 +31,38 @@ export const PHASE_SETTING_LABELS: Record<PhaseSetting, string> = { diet: 'Diet 
 export function stretchLabel(stretch: Pick<PhaseStretchResponse, 'setting' | 'phase'>): string {
   const labels: Record<string, string> = stretch.setting === 'diet' ? DIET_PHASE_LABELS : TRAINING_PHASE_LABELS;
   return labels[stretch.phase] ?? stretch.phase;
+}
+
+/**
+ * The stretch of `setting` a write to `span` would overlap: the earliest, when there are two. Null
+ * when nothing is in the way. `changingId` is the stretch being changed, if it isn't a new one.
+ */
+export function stretchInTheWay(
+  stretches: readonly PhaseStretchResponse[],
+  setting: PhaseSetting,
+  span: Pick<PhaseStretchResponse, 'startDate' | 'endDate'>,
+  changingId?: string,
+): PhaseStretchResponse | null {
+  const earliestFirst = stretches
+    .filter((s) => s.setting === setting)
+    .sort((a, b) => (a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0));
+  const plan = planStretch(earliestFirst, span, changingId);
+  return plan.kind === 'overlap' ? plan.with : null;
+}
+
+/**
+ * The stretch that adding `savedId` ended (#1562), from the lists read before and after: the answer
+ * to the add names only the new one.
+ */
+export function endedStretch(
+  before: readonly PhaseStretchResponse[],
+  after: readonly PhaseStretchResponse[],
+  savedId: string,
+): (PhaseStretchResponse & { endDate: string }) | undefined {
+  return after.find((s): s is PhaseStretchResponse & { endDate: string } => {
+    const was = before.find((b) => b.id === s.id);
+    return s.id !== savedId && s.endDate !== null && was !== undefined && was.endDate !== s.endDate;
+  });
 }
 
 /** A date's phase tag: the text shown, and what a screen reader hears. */

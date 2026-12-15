@@ -8,11 +8,14 @@ export interface Loaded<T> {
   data: T | null;
   failed: boolean;
   retry: () => void;
-  /** Puts a saved change into what was read, or the answer to a later read. */
+  /**
+   * Puts a saved change into what was read, or the answer to a later read. One that arrives after
+   * `key` has changed is dropped.
+   */
   setData: (next: T) => void;
   /** Reads again behind what is shown, and keeps it if the read fails or `stillWanted` says no. */
   reread: (stillWanted: () => boolean) => void;
-  /** Goes up each time a `reread` replaces the data. */
+  /** Goes up each time a `reread` finds something changed. */
   rereads: number;
 }
 
@@ -31,8 +34,7 @@ export function useRereadOnReturn(read: Pick<Loaded<unknown>, 'reread'>, busy: b
     const onReturn = () => {
       if (document.visibilityState === 'visible' && idle()) reread(idle);
     };
-    // Another tab hides this page; another window only takes its focus. A return that fires both
-    // reads twice, and the second answer is dropped.
+    // Another tab hides this page; another window only takes its focus.
     window.addEventListener('focus', onReturn);
     document.addEventListener('visibilitychange', onReturn);
     return () => {
@@ -55,6 +57,7 @@ export function useLoaded<T>(operation: string, key: string | null, load: (key: 
   const [attempt, setAttempt] = useState(0);
   const [rereads, setRereads] = useState(0);
   const held = useRef(state);
+  const rereading = useRef<string | null>(null);
   // The caller's closure is new on every render; only the key says when to read again.
   const latestLoad = useRef(load);
   useEffect(() => {
@@ -83,22 +86,32 @@ export function useLoaded<T>(operation: string, key: string | null, load: (key: 
   }, [operation, key, attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  const setData = useCallback((data: T) => setState((current) => ({ ...current, data, failed: false })), []);
+  const setData = useCallback(
+    (data: T) => setState((current) => (current.key === key ? { key, data, failed: false } : current)),
+    [key],
+  );
   const reread = useCallback(
     (stillWanted: () => boolean) => {
       const before = held.current;
       if (before.key === null || before.data === null) return;
+      // Coming back can fire both events `useRereadOnReturn` listens for: one read answers both.
+      if (rereading.current === before.key) return;
+      rereading.current = before.key;
       latestLoad
         .current(before.key)
         .then((data) => {
           // A save or another read since then is newer than this answer.
           if (held.current !== before || !stillWanted()) return;
+          if (JSON.stringify(data) === JSON.stringify(before.data)) return;
           setState({ key: before.key, data, failed: false });
           setRereads((n) => n + 1);
         })
         .catch((err: unknown) => {
           // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.steps.test.tsx
           logClientError(operation, err, { key: before.key, reread: true });
+        })
+        .finally(() => {
+          if (rereading.current === before.key) rereading.current = null;
         });
     },
     [operation],

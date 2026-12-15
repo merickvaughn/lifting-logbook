@@ -35,6 +35,7 @@ export default function NewFocusBlockForm({
   focusOnOpen = false,
   disabled,
   checking,
+  holdCancel = false,
   failure,
   onArea,
   onSave,
@@ -55,6 +56,8 @@ export default function NewFocusBlockForm({
   disabled: boolean;
   /** The last Save failed, and the blocks are being re-read to see whether it was stored. */
   checking: boolean;
+  /** Holds Cancel too, where closing the form would hide how a running save went. */
+  holdCancel?: boolean;
   /**
    * What to say when the last Save wasn't confirmed, given the start it tried, which says where a
    * stored block would be listed. Null when it didn't fail. The choices stay as they were.
@@ -162,7 +165,7 @@ export default function NewFocusBlockForm({
         <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={disabled} onClick={save}>
           Save focus block
         </button>
-        <button type="button" className={`${styles.btn} ${styles.btnGhost} focus-ring`} onClick={onCancel}>
+        <button type="button" className={`${styles.btn} ${styles.btnGhost} focus-ring`} disabled={holdCancel} onClick={onCancel}>
           Cancel
         </button>
       </div>

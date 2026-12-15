@@ -233,6 +233,8 @@ export const {
   // The next-macrocycle form's focus and goals steps (#2318).
   fetchProgramSpec,
   fetchStrengthGoals,
+  upsertStrengthGoal,
+  deleteStrengthGoal,
   fetchLatestBodyWeight,
 } = createApiClient({
   baseUrl: getApiUrl,

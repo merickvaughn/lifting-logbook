@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { formatWeight, lookupByStoredId } from '@lifting-logbook/core';
 import type { BodyWeightResponse, StrengthGoalResponse, WeightUnit } from '@lifting-logbook/types';
 import StrengthGoalsForm, { goalText } from '@/app/(authed)/settings/strength-goals/StrengthGoalsForm';
+import { deleteStrengthGoal, upsertStrengthGoal } from '@/lib/client-api';
 import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
 import { SettingsLink, StepCard, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
@@ -15,10 +16,9 @@ export interface StartingMax {
   weight: number | null;
 }
 
-/** The chosen program's goals, and the weigh-in that turns a body-weight goal into a weight. */
-export interface GoalsRead {
-  goals: StrengthGoalResponse[];
-  bodyWeight: BodyWeightResponse | null;
+/** The latest weigh-in, if any. It only adds hints to the cards, so they don't wait for it. */
+export interface WeighIn {
+  latest: BodyWeightResponse | null;
 }
 
 /** Each lift's goal beside the max it starts from; lifts with no goal are left out. */
@@ -60,6 +60,7 @@ export default function GoalsStep({
   program,
   programName,
   read,
+  weighIn,
   maxes,
   unit,
   headingLevel,
@@ -67,7 +68,8 @@ export default function GoalsStep({
 }: {
   program: string;
   programName: string;
-  read: Loaded<GoalsRead>;
+  read: Loaded<StrengthGoalResponse[]>;
+  weighIn: Loaded<WeighIn>;
   /** Null until the training maxes have loaded. */
   maxes: StartingMax[] | null;
   unit: WeightUnit;
@@ -75,14 +77,16 @@ export default function GoalsStep({
   onBack: () => void;
 }) {
   const [unsaved, setUnsaved] = useState(false);
-  useRereadOnReturn(read, unsaved);
-  const { data, setData } = read;
+  const [saving, setSaving] = useState(false);
+  useRereadOnReturn(read, unsaved || saving);
+  useRereadOnReturn(weighIn, false);
   return (
     <StepCard
       title={`Strength goals for ${programName}`}
       headingLevel={headingLevel}
       onBack={onBack}
       unsaved={unsaved}
+      saving={saving}
     >
       <p className={styles.text}>
         Goals are kept per program. Each one is saved when you press its Save, not when you start the
@@ -94,19 +98,21 @@ export default function GoalsStep({
         <p className={styles.text}>This program plans no lifts yet, so there’s nothing to set a goal for.</p>
       ) : (
         <WhenLoaded read={read} what="Your strength goals">
-          {({ goals, bodyWeight }) => (
+          {(goals) => (
             <StrengthGoalsForm
-              // Its cards hold their own copy of the goals, so a reread starts them over.
-              key={read.rereads}
               program={program}
               trainingMaxes={maxes.map(({ lift, weight }) => ({ lift, weight, unit: 'lbs' as const }))}
               goals={goals}
-              bodyWeight={bodyWeight}
+              bodyWeight={weighIn.data?.latest ?? null}
               preferredUnit={unit}
               customLifts={maxes.map(({ lift, name }) => ({ id: lift, name }))}
               embedded={{
-                onGoalsChange: (next) => setData({ goals: next, bodyWeight: data?.bodyWeight ?? null }),
+                save: upsertStrengthGoal,
+                remove: deleteStrengthGoal,
+                rereads: read.rereads,
+                onGoalsChange: read.setData,
                 onUnsavedChange: setUnsaved,
+                onSavingChange: setSaving,
               }}
             />
           )}

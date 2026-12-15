@@ -31,10 +31,11 @@ import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import { formatDay, formatSchedule } from '@/lib/formatSchedule';
 import { programChoices, type ProgramChoice } from '@/lib/programChoices';
+import { isIsoDay } from '@/lib/supplementHistory';
 import { useLoaded } from '@/lib/useLoaded';
 import { isCustomProgramId } from '@/lib/user-programs';
-import FocusStep, { FocusBlockList } from './FocusStep';
-import GoalsStep, { GoalList, type GoalsRead, type StartingMax } from './GoalsStep';
+import FocusStep, { FocusBlockList, type UnconfirmedBlock } from './FocusStep';
+import GoalsStep, { GoalList, type StartingMax, type WeighIn } from './GoalsStep';
 import PhaseStep, { phaseText, trainingPhaseOn } from './PhaseStep';
 import { WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
@@ -117,10 +118,11 @@ export default function NextMacrocycleForm({
   const phases = useLoaded('fetchPhaseStretches', 'all', fetchPhaseStretches);
   const focusBlocks = useLoaded('fetchFocusBlocks', today, fetchFocusBlocks);
   const spec = useLoaded('fetchProgramSpec', reviewed, fetchProgramSpec);
-  const goals = useLoaded<GoalsRead>('fetchStrengthGoals', reviewed, async (id) => {
-    const [stored, bodyWeight] = await Promise.all([fetchStrengthGoals(id), fetchLatestBodyWeight()]);
-    return { goals: stored, bodyWeight };
-  });
+  const goals = useLoaded('fetchStrengthGoals', reviewed, fetchStrengthGoals);
+  const weighIn = useLoaded<WeighIn>('fetchLatestBodyWeight', 'latest', async () => ({
+    latest: await fetchLatestBodyWeight(),
+  }));
+  const [unconfirmedBlock, setUnconfirmedBlock] = useState<UnconfirmedBlock | null>(null);
 
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -238,7 +240,9 @@ export default function NextMacrocycleForm({
     return max.suggested?.weight ?? null;
   }
 
-  const lastDay = spec.data && startDate ? macrocycleLastDay(reviewed, spec.data, schedule, startDate) : null;
+  // Typing a year passes through "0002", which isn't a day anything can be dated from.
+  const startDay = isIsoDay(startDate) ? startDate : '';
+  const lastDay = spec.data && startDay ? macrocycleLastDay(reviewed, spec.data, schedule, startDay) : null;
   // The blocks to list depend on the program's plan too, so the two reads stand or fall together.
   const focusRead = {
     data: spec.data && focusBlocks.data,
@@ -544,7 +548,7 @@ export default function NextMacrocycleForm({
 
   const stepLevel = SubHeading;
   if (step === 'phase') {
-    return <PhaseStep read={phases} startDate={startDate} headingLevel={stepLevel} onBack={backToReview} />;
+    return <PhaseStep read={phases} startDate={startDay} headingLevel={stepLevel} onBack={backToReview} />;
   }
 
   if (step === 'focus' && today !== null) {
@@ -552,8 +556,10 @@ export default function NextMacrocycleForm({
       <FocusStep
         read={focusRead}
         today={today}
-        startDate={startDate}
+        startDate={startDay}
         lastDay={lastDay}
+        unconfirmed={unconfirmedBlock}
+        onUnconfirmed={setUnconfirmedBlock}
         headingLevel={stepLevel}
         onBack={backToReview}
       />
@@ -566,6 +572,7 @@ export default function NextMacrocycleForm({
         program={program}
         programName={programName}
         read={goals}
+        weighIn={weighIn}
         maxes={startingMaxes}
         unit={unit}
         headingLevel={stepLevel}
@@ -699,12 +706,12 @@ export default function NextMacrocycleForm({
           <div>
             <dt className={styles.rowLabel}>Training phase</dt>
             <dd className={styles.rowValue}>
-              {startDate === '' ? (
+              {startDay === '' ? (
                 '…'
               ) : (
                 <WhenLoaded read={phases} what="Your training phases">
                   {(stretches) => {
-                    const current = trainingPhaseOn(stretches, startDate);
+                    const current = trainingPhaseOn(stretches, startDay);
                     return current ? phaseText(current) : 'None set';
                   }}
                 </WhenLoaded>
@@ -717,11 +724,11 @@ export default function NextMacrocycleForm({
           <div>
             <dt className={styles.rowLabel}>Focus blocks</dt>
             <dd className={styles.rowValue}>
-              {startDate === '' ? (
+              {startDay === '' ? (
                 '…'
               ) : (
                 <WhenLoaded read={focusRead} what="Your focus blocks">
-                  {(blocks) => <FocusBlockList blocks={blocks} startDate={startDate} lastDay={lastDay} />}
+                  {(blocks) => <FocusBlockList blocks={blocks} startDate={startDay} lastDay={lastDay} />}
                 </WhenLoaded>
               )}
             </dd>
@@ -733,9 +740,9 @@ export default function NextMacrocycleForm({
             <dt className={styles.rowLabel}>Strength goals</dt>
             <dd className={styles.rowValue}>
               <WhenLoaded read={goals} what="Your strength goals">
-                {(read) =>
+                {(stored) =>
                   startingMaxes ? (
-                    <GoalList goals={read.goals} maxes={startingMaxes} unit={unit} />
+                    <GoalList goals={stored} maxes={startingMaxes} unit={unit} />
                   ) : previewError ? (
                     'Shown once your training maxes load.'
                   ) : (

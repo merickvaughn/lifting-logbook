@@ -8,7 +8,7 @@ import buttons from '@/components/button.module.css';
 import { createPhaseStretch, fetchPhaseStretches } from '@/lib/client-api';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
-import { TRAINING_PHASE_LABELS, stretchLabel } from '@/lib/phases';
+import { TRAINING_PHASE_LABELS, endedStretch, stretchInTheWay, stretchLabel } from '@/lib/phases';
 import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
 import { SettingsLink, StepCard, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
@@ -52,52 +52,76 @@ export default function PhaseStep({
   const day = startDate ? formatDay(startDate) : '';
   useRereadOnReturn(read, saving);
 
+  /** Every stretch as stored now, or null when they can't be read. */
+  async function readBack(): Promise<PhaseStretchResponse[] | null> {
+    try {
+      return await fetchPhaseStretches();
+    } catch (err) {
+      // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.steps.test.tsx
+      logClientError('fetchPhaseStretches', err, { setting: 'training' });
+      return null;
+    }
+  }
+
   async function begin(stretches: PhaseStretchResponse[]) {
     const span = { startDate, endDate: null };
     setSaving(true);
     setError(null);
     setStatus('');
-    try {
-      const result = await createPhaseStretch({ setting: 'training', phase, ...span });
-      // An add can end an open phase, and a refusal means this list is out of date, so either way
-      // the list is read again.
-      // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.steps.test.tsx
-      const fresh = await fetchPhaseStretches().catch((err: unknown) => {
-        logClientError('fetchPhaseStretches', err, { setting: 'training' });
-        return null;
-      });
-      if (!result.ok) {
-        if (fresh) read.setData(fresh);
-        setError(`${result.conflictMessage.replace(/[.!?]$/, '')}. Change its dates on Settings → Phases, then come back and press Begin phase again.`);
-        return;
-      }
+    // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.steps.test.tsx
+    const result = await createPhaseStretch({ setting: 'training', phase, ...span }).catch((err: unknown) => {
+      logClientError('createPhaseStretch', err, { setting: 'training' });
+      return null;
+    });
+    // The list is read again whatever the answer: an add can end an open phase, a refusal means
+    // this list is out of date, and a lost answer can follow a phase that was stored.
+    const fresh = await readBack();
+    setSaving(false);
+    if (fresh) read.setData(fresh);
+
+    if (result && !result.ok) {
+      const inTheWay = fresh && stretchInTheWay(fresh, 'training', span);
+      const why = inTheWay
+        ? `This overlaps ${phaseText(inTheWay)}`
+        : result.conflictMessage.replace(/[.!?]$/, '');
+      setError(`${why}. Change its dates on Settings → Phases, then come back and press Begin phase again.`);
+      return;
+    }
+    const saved = result
+      ? result.data
+      : fresh?.find(
+          (s) =>
+            s.setting === 'training' &&
+            s.phase === phase &&
+            s.startDate === startDate &&
+            !stretches.some((before) => before.id === s.id),
+        );
+    if (!saved) {
+      setError('Couldn’t save the training phase. Try again.');
+      return;
+    }
+    let ended = fresh ? endedStretch(stretches, fresh, saved.id) : undefined;
+    if (!fresh) {
+      // Work out what the API did from the list it was sent from.
       const plan = planStretch(
         stretches.filter((s) => s.setting === 'training'),
         span,
       );
       const ends = plan.kind === 'ok' ? plan.endOpen : undefined;
-      const ended = stretches.find((s) => s.id === ends?.id);
-      read.setData(
-        fresh ?? [
-          ...stretches.map((s) => (ends && s.id === ends.id ? { ...s, endDate: ends.endDate } : s)),
-          result.data,
-        ],
-      );
-      setPhase('');
-      setStatus(
-        `Saved. ${stretchLabel(result.data)} begins ${day}.` +
-          (ended && ends ? ` ${stretchLabel(ended)} now ends ${formatDay(ends.endDate)}.` : ''),
-      );
-    } catch (err) {
-      logClientError('createPhaseStretch', err, { setting: 'training' });
-      setError('Couldn’t save the training phase. Try again.');
-    } finally {
-      setSaving(false);
+      const open = stretches.find((s) => s.id === ends?.id);
+      if (ends && open) ended = { ...open, endDate: ends.endDate };
+      const now = ended;
+      read.setData([...stretches.map((s) => (s.id === now?.id ? now : s)), saved]);
     }
+    setPhase('');
+    setStatus(
+      `Saved. ${stretchLabel(saved)} begins ${day}.` +
+        (ended ? ` ${stretchLabel(ended)} now ends ${formatDay(ended.endDate)}.` : ''),
+    );
   }
 
   return (
-    <StepCard title="Training phase" headingLevel={headingLevel} onBack={onBack} unsaved={phase !== ''}>
+    <StepCard title="Training phase" headingLevel={headingLevel} onBack={onBack} unsaved={phase !== ''} saving={saving}>
       <p className={styles.text}>
         A training phase says what your training is for over a stretch of weeks, whichever program
         you’re on. It is saved as soon as you begin it here, not when you start the macrocycle.
@@ -109,11 +133,7 @@ export default function PhaseStep({
           <WhenLoaded read={read} what="Your training phases">
             {(stretches) => {
               const current = trainingPhaseOn(stretches, startDate);
-              const plan = planStretch(
-                stretches.filter((s) => s.setting === 'training'),
-                { startDate, endDate: null },
-              );
-              const inTheWay = plan.kind === 'overlap' ? plan.with : null;
+              const inTheWay = stretchInTheWay(stretches, 'training', { startDate, endDate: null });
               return (
                 <div className={styles.stack}>
                   <p className={styles.current}>

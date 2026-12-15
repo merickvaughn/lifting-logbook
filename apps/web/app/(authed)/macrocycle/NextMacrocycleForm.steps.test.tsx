@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   FocusBlockResponse,
@@ -11,15 +11,16 @@ import { prefilledFocusBlock } from '@lifting-logbook/view-models';
 import {
   createFocusBlock,
   createPhaseStretch,
+  deleteStrengthGoal,
   fetchFocusBlocks,
   fetchLatestBodyWeight,
   fetchPhaseStretches,
   fetchProgramSpec,
   fetchStrengthGoals,
   getNextMacrocycle,
+  upsertStrengthGoal,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { saveStrengthGoal } from '@/app/(authed)/settings/strength-goals/actions';
 import NextMacrocycleForm from './NextMacrocycleForm';
 
 // The training phase, focus blocks and strength goals steps (#2318).
@@ -34,6 +35,7 @@ jest.mock('@/lib/calendarDay', () => ({
 jest.mock('@/lib/client-api', () => ({
   createFocusBlock: jest.fn(),
   createPhaseStretch: jest.fn(),
+  deleteStrengthGoal: jest.fn(),
   fetchCustomPrograms: jest.fn().mockResolvedValue([]),
   fetchFocusBlocks: jest.fn(),
   fetchLatestBodyWeight: jest.fn(),
@@ -42,6 +44,7 @@ jest.mock('@/lib/client-api', () => ({
   fetchStrengthGoals: jest.fn(),
   getNextMacrocycle: jest.fn(),
   startNextMacrocycle: jest.fn(),
+  upsertStrengthGoal: jest.fn(),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 jest.mock('@/app/(authed)/settings/schedule/actions', () => ({
@@ -67,7 +70,8 @@ const mocks = {
   spec: jest.mocked(fetchProgramSpec),
   goals: jest.mocked(fetchStrengthGoals),
   bodyWeight: jest.mocked(fetchLatestBodyWeight),
-  saveGoal: jest.mocked(saveStrengthGoal),
+  saveGoal: jest.mocked(upsertStrengthGoal),
+  removeGoal: jest.mocked(deleteStrengthGoal),
   log: jest.mocked(logClientError),
 };
 
@@ -166,6 +170,32 @@ beforeEach(() => {
   mocks.bodyWeight.mockResolvedValue(null);
 });
 
+/** A promise and the function that settles it, for an answer that comes late. */
+function late<T>(): { answer: Promise<T>; arrive: (value: T) => void } {
+  let arrive!: (value: T) => void;
+  const answer = new Promise<T>((resolve) => {
+    arrive = resolve;
+  });
+  return { answer, arrive };
+}
+
+it('survives a half-typed start date when the lifter has training days', async () => {
+  const user = userEvent.setup();
+  renderForm({ schedule: { type: 'fixed', days: [0, 2, 4] } });
+  await waitFor(() => expect(row('Focus blocks')).toHaveTextContent('None during this macrocycle'));
+  await openStep(user, 'start date and training days');
+
+  // What a browser's date field reports while "2027" is being typed.
+  fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '0002-12-21' } });
+  await user.click(back());
+  expect(row('Focus blocks')).toHaveTextContent('…');
+
+  await openStep(user, 'start date and training days');
+  fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2027-12-21' } });
+  await user.click(back());
+  expect(row('Focus blocks')).toHaveTextContent('None during this macrocycle');
+});
+
 describe('the training phase step (#2318)', () => {
   it('shows the phase on the start date, and the other one once the date moves', async () => {
     const user = userEvent.setup();
@@ -230,7 +260,66 @@ describe('the training phase step (#2318)', () => {
     expect(row('Training phase')).toHaveTextContent('Peaking, since Mon, Dec 14');
   });
 
-  it('shows which phase is in the way when the API refuses', async () => {
+  it('reports a phase that was stored although its answer was lost', async () => {
+    const open = stretch('p1', 'hypertrophy', '2026-11-02', null);
+    mocks.phases
+      .mockResolvedValueOnce([open])
+      .mockResolvedValue([{ ...open, endDate: '2026-12-13' }, stretch('p3', 'peaking', TODAY, null)]);
+    mocks.beginPhase.mockRejectedValue(new Error('lost'));
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'training phase');
+    await user.selectOptions(await screen.findByLabelText(/^Begin a training phase on/), 'Peaking');
+    await user.click(screen.getByRole('button', { name: 'Begin phase' }));
+
+    expect(await screen.findByText(/Peaking begins Mon, Dec 14\. Hypertrophy now ends Sun, Dec 13\./)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(mocks.log).toHaveBeenCalledWith('createPhaseStretch', expect.any(Error), { setting: 'training' });
+  });
+
+  it('names a refused phase’s conflict from the list as stored now', async () => {
+    mocks.phases.mockResolvedValueOnce([]).mockResolvedValue([HYPERTROPHY]);
+    mocks.beginPhase.mockResolvedValue({ ok: false, conflictMessage: 'This overlaps the hypertrophy stretch' });
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'training phase');
+    await user.selectOptions(await screen.findByLabelText(/^Begin a training phase on/), 'Peaking');
+    await user.click(screen.getByRole('button', { name: 'Begin phase' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This overlaps Hypertrophy, since Mon, Nov 2, until Sun, Dec 20. Change its dates on Settings → Phases',
+    );
+  });
+
+  it('holds Back while a phase is being saved', async () => {
+    const save = late<Awaited<ReturnType<typeof createPhaseStretch>>>();
+    mocks.beginPhase.mockReturnValue(save.answer);
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'training phase');
+    await user.selectOptions(await screen.findByLabelText(/^Begin a training phase on/), 'Peaking');
+    await user.click(screen.getByRole('button', { name: 'Begin phase' }));
+    expect(screen.getByRole('button', { name: 'Back without saving' })).toBeDisabled();
+
+    save.arrive({ ok: true, data: stretch('p3', 'peaking', TODAY, null) });
+    await waitFor(() => expect(back()).toBeEnabled());
+  });
+
+  it('reads once for a return that fires both events', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'training phase');
+    await screen.findByLabelText(/^Begin a training phase on/);
+    const reads = mocks.phases.mock.calls.length;
+    await act(async () => {
+      fireEvent(document, new Event('visibilitychange'));
+      fireEvent.focus(window);
+    });
+    expect(mocks.phases).toHaveBeenCalledTimes(reads + 1);
+  });
+
+  it('shows the API’s reason when it refuses and the list can’t be read', async () => {
+    mocks.phases.mockResolvedValueOnce([HYPERTROPHY, STRENGTH]).mockRejectedValue(new Error('down'));
     mocks.beginPhase.mockResolvedValue({
       ok: false,
       conflictMessage: 'This overlaps the strength stretch from 2026-12-21, which has no end date',
@@ -397,13 +486,58 @@ describe('the focus blocks step (#2318)', () => {
     expect(mocks.log).toHaveBeenCalledWith('fetchFocusBlocks', expect.any(Error), { after: 'createFocusBlock' });
     expect(save).toBeDisabled();
 
-    await user.click(screen.getByRole('button', { name: 'Check again' }));
-    expect(await screen.findByText(/If it isn’t listed above, press Save focus block again\./)).toBeInTheDocument();
+    const check = screen.getByRole('button', { name: 'Check again' });
+    await waitFor(() => expect(check).toHaveFocus());
+    await user.click(check);
+    expect(await screen.findByText(/wasn’t saved\. Press Save focus block to try again\./)).toBeInTheDocument();
     expect(screen.getByRole('listitem')).toHaveTextContent(/^Quads/);
+    expect(screen.getByText(/^Focus blocks between/)).toHaveFocus();
     expect(save).toBeEnabled();
 
     await user.click(screen.getByRole('button', { name: 'Back without saving' }));
     expect(startButton()).toBeEnabled();
+  });
+
+  it('still holds another save after Cancel and after leaving the step, until the list is read', async () => {
+    mocks.addBlock.mockRejectedValue(new Error('lost'));
+    mocks.blocks.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('down'));
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'focus blocks');
+    await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Quads');
+    await user.click(screen.getByRole('button', { name: 'Save focus block' }));
+    await screen.findByRole('button', { name: 'Check again' });
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Add a focus block' })).toBeDisabled();
+    await user.click(back());
+    await openStep(user, 'focus blocks');
+    expect(screen.getByRole('button', { name: 'Add a focus block' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t confirm the Quads focus block was saved.');
+
+    mocks.blocks.mockResolvedValue([]);
+    await user.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByText('The Quads focus block wasn’t saved.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a focus block' })).toBeEnabled();
+  });
+
+  it('reports a block stored outside the macrocycle’s dates although its answer was lost', async () => {
+    const before = block('older', 'Quads', TODAY, '2026-12-31');
+    const stored = block('new', 'Quads', TODAY, '2027-01-13');
+    mocks.addBlock.mockRejectedValue(new Error('lost'));
+    mocks.blocks.mockResolvedValueOnce([before]).mockResolvedValue([before, stored]);
+    const user = userEvent.setup();
+    renderForm();
+    await changeStartDate(user, '2027-03-01');
+    await openStep(user, 'focus blocks');
+    await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Quads');
+    await user.click(screen.getByRole('radio', { name: /^Today/ }));
+    await user.click(screen.getByRole('button', { name: 'Save focus block' }));
+
+    expect(await screen.findByText('Saved the Quads focus block, starting Mon, Dec 14.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 
@@ -450,11 +584,62 @@ describe('the strength goals step (#2318)', () => {
     await waitFor(() => expect(screen.getByLabelText('Target weight for Squat')).toHaveValue(425));
 
     const reads = mocks.goals.mock.calls.length;
-    await user.type(screen.getByLabelText('Target weight for Squat'), '5');
+    await user.type(target, '5');
     fireEvent.focus(window);
     expect(mocks.goals).toHaveBeenCalledTimes(reads);
-    expect(screen.getByLabelText('Target weight for Squat')).toHaveValue(4255);
-    expect(target).not.toBeInTheDocument();
+    expect(target).toHaveValue(4255);
+  });
+
+  it('keeps focus and a changed goal type when goals read again are the same', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'strength goals');
+    await user.click(await screen.findByRole('button', { name: 'Relative (× BW)' }));
+    const ratio = screen.getByLabelText('Body weight ratio for Squat');
+    await user.click(ratio);
+    const reread = late<StrengthGoalResponse[]>();
+    mocks.goals.mockReturnValue(reread.answer);
+    fireEvent.focus(window);
+    await act(async () => reread.arrive([{ ...GOAL, updatedAt: '2026-12-14T00:00:00.000Z' }]));
+
+    expect(screen.getByLabelText('Body weight ratio for Squat')).toBe(ratio);
+    expect(ratio).toHaveFocus();
+  });
+
+  it('doesn’t bring back a goal that is being removed', async () => {
+    const removal = late<void>();
+    mocks.removeGoal.mockReturnValue(removal.answer);
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'strength goals');
+    await user.click(await screen.findByRole('button', { name: 'Remove goal for Squat' }));
+    const reads = mocks.goals.mock.calls.length;
+    fireEvent.focus(window);
+    expect(mocks.goals).toHaveBeenCalledTimes(reads);
+    expect(back()).toBeDisabled();
+
+    await act(async () => removal.arrive());
+    expect(await screen.findByText('Goal removed.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove goal for Squat' })).not.toBeInTheDocument();
+  });
+
+  it('counts a goal typed as "425.0" as saved once it is', async () => {
+    mocks.saveGoal.mockResolvedValue({ ...GOAL, target: 425 });
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'strength goals');
+    fireEvent.change(await screen.findByLabelText('Target weight for Squat'), { target: { value: '425.0' } });
+    expect(screen.getByRole('button', { name: 'Back without saving' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save goal for Squat' }));
+    await screen.findByText('Goal saved.');
+    expect(back()).toBeEnabled();
+  });
+
+  it('shows the goals when the body weight can’t be read, and logs it as its own', async () => {
+    mocks.bodyWeight.mockRejectedValue(new Error('down'));
+    renderForm();
+    await waitFor(() => expect(row('Strength goals')).toHaveTextContent('405 lbs'));
+    expect(mocks.log).toHaveBeenCalledWith('fetchLatestBodyWeight', expect.any(Error), { key: 'latest' });
   });
 
   it('keeps a failed save’s error in the step, logs it, and leaves Start enabled', async () => {
