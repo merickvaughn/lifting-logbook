@@ -31,6 +31,8 @@ describe('PrismaBodyWeightRepository.recordBodyWeights (#2365)', () => {
     expect(bodyMeasurement.createMany).toHaveBeenCalledTimes(1);
     expect(bodyMeasurement.createMany).toHaveBeenCalledWith({
       data: batch.map(({ date, weight, unit }) => ({ userId: USER, date, kind: 'weight', side: 'none', value: weight, unit })),
+      // A weigh-in another request saved between the two statements is kept, not a unique-key 500.
+      skipDuplicates: true,
     });
     // On the base client both run in one transaction, the delete first, so all or none are saved.
     expect($transaction).toHaveBeenCalledTimes(1);

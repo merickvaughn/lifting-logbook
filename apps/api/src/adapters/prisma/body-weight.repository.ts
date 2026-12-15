@@ -23,7 +23,9 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
    * All or none, on the request's transaction client or in a transaction of their own. Two
    * statements whatever the batch's size: the dates' weigh-ins are deleted, then the batch is
    * inserted. One upsert per entry took a thousand round trips, past the request transaction's
-   * 15 s in a loaded run (#2365).
+   * 15 s in a loaded run (#2365). `skipDuplicates` keeps a weigh-in another request saved for one
+   * of the dates between the two statements, as if that request had come after the batch, rather
+   * than failing the batch on the unique key.
    */
   async recordBodyWeights(entries: readonly BodyWeightEntry[]): Promise<void> {
     const { userId } = this;
@@ -33,6 +35,7 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
       }),
       db.bodyMeasurement.createMany({
         data: entries.map(({ date, weight, unit }) => ({ userId, date, ...WEIGHT, value: weight, unit })),
+        skipDuplicates: true,
       }),
     ]);
   }
