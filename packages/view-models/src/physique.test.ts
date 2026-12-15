@@ -236,6 +236,8 @@ describe('physiqueRegions (#2275)', () => {
       physiqueView({ ...base, areas: [{ ...arm, ...area }] }, 'cm')
         .regions.filter((r) => r.measured)
         .map((r) => r.id);
+    // Also what the API sends when an older whole-limb value came before the left one: the right then
+    // reads "not measured yet", a known limit (#2277, decision 9).
     expect(measured({ newest: at('2026-11-02'), left: at('2026-11-02'), right: null })).toEqual(['upper_arm_left']);
     expect(measured({ newest: at('2026-11-02'), left: null, right: null })).toEqual(['upper_arm_left', 'upper_arm_right']);
     expect(measured({ newest: at('2026-11-02'), left: at('2026-10-02'), right: null })).toEqual(['upper_arm_left', 'upper_arm_right']);

@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor, replacedSides } from '@lifting-logbook/core';
@@ -41,6 +41,16 @@ const NO_CUSTOM_LIFTS: CustomLiftName[] = [];
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
 const NO_MEASUREMENTS: BodyMeasurementResponse[] = [];
 const NO_PHASE_STRETCHES: PhaseStretchResponse[] = [];
+
+const BODY_FORM_ID = 'measurements-heading';
+
+/** The body form's place on screen if the page is scrolled to it or past it, as a link to it does; else null. */
+function topIfAtBodyForm(): number | null {
+  const form = document.getElementById(BODY_FORM_ID);
+  if (!form) return null;
+  const { top } = form.getBoundingClientRect();
+  return top <= parseFloat(getComputedStyle(form).scrollMarginTop) + 1 ? top : null;
+}
 
 export default function HistoryTabs({
   records,
@@ -84,12 +94,16 @@ export default function HistoryTabs({
   // The lifter's weigh-ins, whichever program is shown (#1629), read by the tab, not the page, so
   // the page doesn't wait on a list that grows by a weigh-in a day.
   const readingWeighIns = tab === 'measurements';
+  // Where the body form was when a list of weigh-ins arrived, if the lifter was at it; see below.
+  const bodyFormTop = useRef<number | null>(null);
   useEffect(() => {
     if (!readingWeighIns) return;
     let live = true;
     fetchBodyWeights().then(
       (entries) => {
-        if (live) setReadWeighIns({ entries, failed: false });
+        if (!live) return;
+        bodyFormTop.current = topIfAtBodyForm();
+        setReadWeighIns({ entries, failed: false });
       },
       (err: unknown) => {
         logClientError('fetchBodyWeights', err);
@@ -103,15 +117,14 @@ export default function HistoryTabs({
   const bodyWeights = readWeighIns?.entries ?? NO_BODY_WEIGHTS;
   const weighInsLoading = readWeighIns === null;
   const weighInsFailed = readWeighIns?.failed ?? false;
-  // A link can open the tab at the body form (#2277). The weigh-ins arrive later, above it, and push
-  // it off screen, so go back to it once, unless the lifter has started typing somewhere.
-  const weighInsWereLoading = useRef(weighInsLoading);
-  useEffect(() => {
-    if (!weighInsWereLoading.current || weighInsLoading) return;
-    weighInsWereLoading.current = false;
-    if (window.location.hash !== '#measurements-heading' || document.activeElement?.matches('input, select, textarea')) return;
-    document.getElementById('measurements-heading')?.scrollIntoView();
-  }, [weighInsLoading]);
+  // A link can open the tab at the body form (#2277). The weigh-ins arrive later, above it, and would
+  // push it, and a field the lifter is typing in, off screen, so scroll by as much as they add.
+  useLayoutEffect(() => {
+    const before = bodyFormTop.current;
+    bodyFormTop.current = null;
+    const form = document.getElementById(BODY_FORM_ID);
+    if (before !== null && form) window.scrollBy(0, form.getBoundingClientRect().top - before);
+  }, [readWeighIns]);
   // The lifter's saved changes by date (null for a delete), held here, not in the tab, which
   // unmounts on a tab switch, and laid over the page's list. A refresh of the page can have read its
   // list before a save (the time zone cookie's first-visit refresh, #1732), so a change stays until a

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 // The Physique page (#2276). Host pinned to 127.0.0.1 (#741); the port is per run (#746).
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
@@ -212,30 +212,58 @@ for (const [how, open] of [
   });
 }
 
-// The weigh-ins load after the page, above the form: 60 of them pushed it 3,000 px off screen.
-test('Record measurements stays on the body form once many weigh-ins have loaded above it', async ({ page, request }) => {
-  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
-  const entries = Array.from({ length: 60 }, (_, i) => ({
-    date: new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10),
-    weight: 180 + (i % 5),
-    unit: 'lbs',
-  }));
-  // Held until the page has settled on the form, as a slow connection would.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(/\/body-weight(\?|$)/, async (route) => {
-    await held;
-    await route.fulfill({ json: entries, headers: { 'Access-Control-Allow-Origin': '*' } });
+// The weigh-ins load after the page, above the body form: 60 of them pushed it 3,000 px off screen.
+test.describe('once many weigh-ins have loaded above the body form', () => {
+  /** Opens the form on a phone with the weigh-ins held back, as a slow connection would. */
+  async function openForm(page: Page, request: APIRequestContext) {
+    await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+    const entries = Array.from({ length: 60 }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10),
+      weight: 180 + (i % 5),
+      unit: 'lbs',
+    }));
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\/body-weight(\?|$)/, async (route) => {
+      await held;
+      await route.fulfill({ json: entries, headers: { 'Access-Control-Allow-Origin': '*' } });
+    });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/history?tab=measurements#measurements-heading');
+    await expect(page.getByRole('heading', { name: 'Body measurements' })).toBeInViewport();
+    return async () => {
+      release();
+      await expect(page.getByRole('table', { name: 'Weigh-ins, newest first' })).toBeAttached();
+    };
+  }
+  const topOf = async (target: Locator) => (await target.boundingBox())?.y ?? NaN;
+
+  test('the form a link opened stays in place', async ({ page, request }) => {
+    const load = await openForm(page, request);
+    const heading = page.getByRole('heading', { name: 'Body measurements' });
+    const before = await topOf(heading);
+    await load();
+    await expect.poll(async () => Math.abs((await topOf(heading)) - before)).toBeLessThan(3);
   });
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/history?tab=measurements#measurements-heading');
-  const heading = page.getByRole('heading', { name: 'Body measurements' });
-  await expect(heading).toBeInViewport();
-  release();
-  await expect(page.getByRole('table', { name: 'Weigh-ins, newest first' })).toBeAttached();
-  await expect(heading).toBeInViewport();
-  const header = await page.getByRole('banner').boundingBox();
-  await expect.poll(async () => (await heading.boundingBox())?.y ?? -1).toBeGreaterThanOrEqual(header?.height ?? 0);
+
+  test('a field the lifter is in, further down, stays in place', async ({ page, request }) => {
+    const load = await openForm(page, request);
+    const field = page.getByRole('region', { name: 'Body measurements' }).getByRole('textbox').last();
+    await field.click();
+    const before = await topOf(field);
+    await load();
+    await expect.poll(async () => Math.abs((await topOf(field)) - before)).toBeLessThan(3);
+    await expect(field).toBeFocused();
+  });
+
+  test('a lifter who went up to the weigh-ins stays there', async ({ page, request }) => {
+    const load = await openForm(page, request);
+    const weighIns = page.locator('#weight-heading');
+    await weighIns.evaluate((el) => el.scrollIntoView());
+    const before = await topOf(weighIns);
+    await load();
+    await expect.poll(async () => Math.abs((await topOf(weighIns)) - before)).toBeLessThan(3);
+  });
 });
 
 test('History links to the Physique page, which links back to the Measurements tab', async ({ page, request }) => {
