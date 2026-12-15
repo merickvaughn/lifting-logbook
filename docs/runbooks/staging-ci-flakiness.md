@@ -34,7 +34,9 @@ Cloud SQL instance (`lifting-logbook-stg-db-913df97c`, `db-f1-micro`, ALWAYS-on,
 private-IP) healthy: 0 migrate task-failures across 46 runs, all recent Cloud Run API revisions
 healthy, and no connection-exhaustion / auth / connect-timeout errors in 7 days of Cloud SQL
 logs. The historical `continue-on-error` on the migrate/deploy steps was added against this
-*assumed* cause; the migrate step no longer tolerates failure (see Mitigations below).
+*assumed* cause; the migrate step no longer tolerates failure (see Remediation below). The one
+exception seen since, in December 2026, is a rare connection timeout in the migrate job's own
+container: see [P1001](#p1001-the-migrate-job-cant-reach-the-database).
 
 ## Diagnosis
 
@@ -73,17 +75,62 @@ The pipeline now self-heals the transient classes; manual action is the exceptio
    staging-AR→prod-AR copies ([#397](https://github.com/merickvaughn/lifting-logbook/issues/397) /
    [ADR-029](../adr/ADR-029-per-env-artifact-registry-push.md)); they are exposed to the same
    transient AR 504s and carry the same 3-attempt retry.
-2. **Migrate** in `staging.yml` retries only the job-image update (3 attempts), waits out any
-   execution of the job a cancelled run left running, runs the job once, and **hard-fails** —
-   there is no longer a `continue-on-error` masking it. A red migrate step is a *genuine* migration/schema failure:
-   read the step log, fix the migration (or `prisma migrate resolve` via
-   `scripts/migrate-staging-db.sh`), do not blindly re-run.
+2. **Migrate** in `staging.yml` retries the job-image update (3 attempts), waits out any
+   execution of the job a cancelled run left running, and runs the job. It runs the job again, up
+   to 3 times in all, only when the execution's log proves it couldn't reach the database: see
+   [P1001](#p1001-the-migrate-job-cant-reach-the-database). Any other failure **hard-fails** at
+   once, with the error "Staging migration failed". That one is a *genuine* migration/schema
+   failure unless its log shows P1001: read the execution log, fix the migration (or
+   `prisma migrate resolve` via `scripts/migrate-staging-db.sh`), do not blindly re-run.
 3. If a transient still slips past the retries, re-run only the failed jobs:
    ```bash
    gh run rerun <run-id> --failed
    ```
 4. If AR 504s become frequent/sustained (not transient), check Artifact Registry status and the
    repo's region health; consider raising the retry attempt limit as a stopgap.
+
+## P1001: the migrate job can't reach the database
+
+[P1001](https://www.prisma.io/docs/orm/reference/error-reference#p1001) is Prisma's "can't reach
+database server". It says nothing about the PR's migrations.
+
+- **Symptom:** the `Run database migrations (staging)` step shows the warning "Retrying the staging
+  migration", or fails with "Staging database unreachable" after 3 attempts (fewer if the step has
+  already run 15 minutes).
+- **Confirm it** from the execution's log. The step's log names the execution:
+  ```bash
+  gcloud logging read \
+    'resource.type="cloud_run_job" AND labels."run.googleapis.com/execution_name"="<execution-name>"' \
+    --project=lifting-logbook-staging --freshness=7d --order=asc --format="value(timestamp,textPayload)"
+  ```
+  Look for ``Can't reach database server at `10.…:5432` `` as the last error before
+  `Container called exit(1).` Two things mislead here. The shared job (`lifting-logbook-stg-migrate`,
+  merge queue) prints that message without the code `P1001`, because its first step is a Node
+  script. And the PR job (`lifting-logbook-stg-migrate-pr`) carries on after its first step fails,
+  so a P1001 *above* `Could not end other sessions on` isn't what failed the execution.
+- **Fix:** none after a warning: the retry handled it. After "Staging database unreachable", re-run
+  the failed jobs with `gh run rerun <run-id> --failed`. Two cases differ:
+  - *Merge-queue run:* the failure took the PR out of the queue, and a re-run doesn't put it back.
+    Queue it again with `gh pr merge <N> --squash`.
+  - *The re-run fails with "this job doesn't wait":* another run has taken staging. Re-run all jobs
+    with `gh run rerun <run-id>` ([the staging environment
+    lock](ci-and-merge-queue.md#staging-overwritten-mid-test--the-staging-environment-lock)).
+
+  If it fails with P1001 again, the outage isn't brief: check Cloud SQL (Diagnosis, step 2) and the VPC connector, whose state should be
+  `READY`:
+  ```bash
+  gcloud compute networks vpc-access connectors list --region=us-central1 --project=lifting-logbook-staging
+  ```
+- **"Not retrying: …" in the step's log** means the script couldn't prove the cause (the log or the
+  execution couldn't be read), so the step failed as it would for a real migration failure. Confirm
+  by hand as above.
+- **`deploy.yml` doesn't retry.** Its staging and production migrate steps fail on the first P1001
+  ([#2418](https://github.com/merickvaughn/lifting-logbook/issues/2418)).
+
+**Motivating incident:** 2026-12-14, PR #2376, execution `lifting-logbook-stg-migrate-pr-jwxpr`
+([#2382](https://github.com/merickvaughn/lifting-logbook/issues/2382)). Cloud SQL logged its normal
+activity throughout, so the container's network path failed, not the database. It was 1 of 544
+executions of that job.
 
 ## No-timeout job hang (6-hour default)
 

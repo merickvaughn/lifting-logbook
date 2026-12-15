@@ -445,6 +445,8 @@
 }
 
 .measureHeading {
+  /* Clear of the sticky app header when a link opens the page here, as the Physique pages do (#2277). */
+  scroll-margin-top: 10rem;
   margin: 0 0 0.75rem;
   font-size: 1.125rem;
 }

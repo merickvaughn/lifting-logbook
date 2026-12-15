@@ -1,5 +1,6 @@
 import { useAuth, useUser } from '@clerk/expo';
 import type { BodyWeightResponse } from '@lifting-logbook/types';
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -89,6 +90,9 @@ export default function HomeScreen() {
           <Text style={styles.body}>No weigh-ins yet.</Text>
         )}
       </View>
+      <View style={styles.nav}>
+        <Button label="Physique" onPress={() => router.push('/physique')} />
+      </View>
       {signOutFailed ? (
         <Text accessibilityRole="alert" style={[styles.error, styles.signOutError]}>
           Couldn’t sign out. Check your connection and try again.
@@ -126,6 +130,7 @@ function makeStyles(theme: Theme) {
     label: { fontSize: 14, fontWeight: '600', color: theme.colorTextMuted },
     value: { fontSize: 20, fontWeight: '600', color: theme.colorText },
     error: { fontSize: 14, color: theme.colorErrorText },
+    nav: { marginBottom: 12 },
     signOutError: { marginBottom: 12 },
   });
 }

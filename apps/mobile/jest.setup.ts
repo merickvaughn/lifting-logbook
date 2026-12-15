@@ -10,7 +10,10 @@ import * as ReactNative from 'react-native';
  */
 export const APP_REACT_NATIVE_IMPORTS = [
   'ActivityIndicator',
+  'Alert',
+  'AppState',
   'KeyboardAvoidingView',
+  'Linking',
   'Pressable',
   'ScrollView',
   'StyleSheet',

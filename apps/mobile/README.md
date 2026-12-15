@@ -4,7 +4,8 @@ The Lifting Logbook mobile app: React Native on Expo (SDK 55, React Native 0.83,
 signs in with Clerk and reads from the API: the sign-in screen, [`app/sign-in.tsx`](app/sign-in.tsx),
 signs in with a code sent by email, and the home screen,
 [`app/(authed)/index.tsx`](app/(authed)/index.tsx), shows who is signed in and their latest
-weigh-in, with sign-out. The strategy is in
+weigh-in, with sign-out, and opens the Physique page,
+[`app/(authed)/physique.tsx`](app/(authed)/physique.tsx). The strategy is in
 [ADR-008](../../docs/adr/ADR-008-mobile-strategy.md), how the app is built (navigation, auth,
 storage, sync, theming, shared logic) is in
 [ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md), and the mobile phase's preparatory work is
@@ -22,10 +23,12 @@ tracked in [#1617](https://github.com/merickvaughn/lifting-logbook/issues/1617).
 | 6 | [`jest.config.js`](jest.config.js) | Jest on the `jest-expo` preset |
 | 7 | [`scripts/generate-route-types.mjs`](scripts/generate-route-types.mjs) | Writes Expo Router's typed-route declarations for `typecheck` |
 | 8 | [`app/sign-in.tsx`](app/sign-in.tsx) | Sign-in with a one-time code sent by email; no password is typed or stored |
-| 9 | [`config.ts`](config.ts) | Which environment a build talks to: its API URL and Clerk publishable key, both public values, picked by `EXPO_PUBLIC_APP_ENV` (default `staging`) |
+| 9 | [`config.ts`](config.ts) | Which environment a build talks to: its API URL, web app URL and Clerk publishable key, all public values, picked by `EXPO_PUBLIC_APP_ENV` (default `staging`) |
 | 10 | [`auth.ts`](auth.ts), [`api.ts`](api.ts) | The auth-header strategy (the Clerk session token as a bearer header) and `useApiClient()`, the one API client |
 | 11 | [`components/Button.tsx`](components/Button.tsx) | The shared button, at least 48 dp tall. A disabled one is drawn in grey, not faded, so its label stays readable in both themes ([#2201](https://github.com/merickvaughn/lifting-logbook/issues/2201)) |
 | 12 | [`components/Screen.tsx`](components/Screen.tsx) | The frame every screen draws in: themed background, padding, centred content that moves above the keyboard and scrolls. Wrap a new screen in it rather than a bare `View`, so its form buttons stay visible with the keyboard open |
+| 13 | [`app/(authed)/physique.tsx`](app/(authed)/physique.tsx) | The Physique page ([#2277](https://github.com/merickvaughn/lifting-logbook/issues/2277)): the web page's findings from the same view-model, list first. The app has no focus setup, measurement form or Physique settings yet, so those buttons open the web pages at `config.ts`'s `webUrl`, and coming back to the app reads the findings again |
+| 14 | [`components/PhysiqueBodyMap.tsx`](components/PhysiqueBodyMap.tsx) | The simplified body map: front and back figures drawn with plain views, hidden from screen readers, and a labelled button for each area with findings |
 
 ## Environments
 
@@ -70,7 +73,8 @@ because Clerk's `@clerk/react` imports it when it loads, and React refuses to ru
 `react-dom` of another version. Bump the pins together.
 
 Start the Expo dev server from the repo root with `npx turbo run dev --filter=@lifting-logbook/mobile`.
-The app loads `@lifting-logbook/api-client`, `types` and `design-tokens` from their built `dist`, and
+The app loads `@lifting-logbook/api-client`, `types`, `view-models`, `core` (through `view-models`)
+and `design-tokens` from their built `dist`, and
 Turbo builds them first. `npm run dev -w @lifting-logbook/mobile` (and the `web` script in
 [`package.json`](package.json)) start `expo start` directly, and the `android` and `ios` scripts
 run `expo run:android` and `expo run:ios`, which build the native app first; before any of them, run
@@ -98,8 +102,8 @@ Jest 30. `react-test-renderer` is pinned to exactly the `react` version; bump th
 or React Native Testing Library fails with "Incompatible React versions".
 
 `npm run typecheck -w @lifting-logbook/mobile` type-checks the app and its tests through
-`tsconfig.typecheck.json`, which resolves `@lifting-logbook/design-tokens`,
-`@lifting-logbook/types` and `@lifting-logbook/api-client` to their source so no build is needed
+`tsconfig.typecheck.json`, which resolves `@lifting-logbook/design-tokens`, `types`, `api-client`,
+`view-models` and `core` to their source so no build is needed
 first.
 
 Tests never reach a deployed API: [`jest.setup.ts`](jest.setup.ts) replaces `fetch` with a request
@@ -132,13 +136,15 @@ The app runs on Hermes, which has no Node built-ins, no `Buffer` and no DOM.
 - **Workspace packages built to run on Hermes:** `@lifting-logbook/types`,
   `@lifting-logbook/design-tokens`, `@lifting-logbook/core` (the root barrel),
   `@lifting-logbook/api-client` and `@lifting-logbook/view-models` (screen data built from API
-  responses). Add each to `package.json` before importing it; today `types`, `design-tokens` and
-  `api-client` are there.
+  responses). Add each to `package.json` before importing it; today all five
+  are there.
 - **Colors come from `useTheme()` in [`theme.tsx`](theme.tsx)**, never a literal in a screen, so
   they can't drift from web's and they follow the device's dark setting ([ADR-050](../../docs/adr/ADR-050-mobile-client-architecture.md) §5).
 - **Never import `@lifting-logbook/core/csv`.** It loads `csv-parse`, which needs `Buffer`
   ([#1618](https://github.com/merickvaughn/lifting-logbook/issues/1618)).
 - **Never import from `apps/api` or `apps/web`.** Shared code goes in a `packages/*` workspace.
+- **Import one entry of `view-models`, such as `@lifting-logbook/view-models/physique`,** and map it
+  in `tsconfig.typecheck.json` (`jest.config.js` maps them all).
 - **Call the API through `useApiClient()` in [`api.ts`](api.ts)**, the one
   `@lifting-logbook/api-client` instance, rather than writing `fetch` calls by hand.
 - **Never log a token.** Nothing in `auth.ts` or `api.ts` writes to the console, and

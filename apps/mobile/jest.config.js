@@ -10,6 +10,10 @@ module.exports = {
   moduleNameMapper: {
     '^@lifting-logbook/design-tokens$': '<rootDir>/../../packages/design-tokens/src/index.ts',
     '^@lifting-logbook/api-client$': '<rootDir>/../../packages/api-client/src/index.ts',
+    '^@lifting-logbook/core$': '<rootDir>/../../packages/core/src/index.ts',
+    // core's own source imports itself by this alias.
+    '^@src/core/(.*)$': '<rootDir>/../../packages/core/src/$1',
+    '^@lifting-logbook/view-models/(.*)$': '<rootDir>/../../packages/view-models/src/$1.ts',
     '^@lifting-logbook/types$': '<rootDir>/../../packages/types/src/index.ts',
     '^@lifting-logbook/types/(.*)$': '<rootDir>/../../packages/types/src/$1.ts',
     // expo-router/testing-library is hoisted to the root, so from there it would miss this
