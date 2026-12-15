@@ -722,6 +722,20 @@ describe('WorkoutLoggingPage — a renumbered macrocycle (#1198)', () => {
     await expect(renderPage()).rejects.toThrow('REDIRECT:/macrocycle/2/workout/1');
   });
 
+  it.each([
+    { lift: 'Front Squat', url: '/macrocycle/2/workout/1?lift=Front%20Squat' },
+    { lift: ['Squat', 'Deadlift'], url: '/macrocycle/2/workout/1' },
+  ])('redirects to $url for lift=$lift (#2293)', async ({ lift, url }) => {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), macrocycleNum: 2, macrocycleId: 'mc-a' });
+
+    const page = WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+      searchParams: Promise.resolve({ lift }),
+    });
+    await expect(page).rejects.toThrow(new Error(`REDIRECT:${url}`));
+  });
+
   it('renders at the current number, with no redirect, and hands the id to the logger', async () => {
     seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
     mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), macrocycleId: 'mc-a' });

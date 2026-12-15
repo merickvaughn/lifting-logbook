@@ -1,7 +1,7 @@
 import type { LiftMetadataResponse } from '@lifting-logbook/types';
 import { fetchAllLiftMetadata } from '@/lib/api';
-import { lifterDemoUrlFor } from '@/lib/lifterDemoUrl';
-import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
+import { lifterDemoUrlFor, otherLinkedNames } from '@/lib/lifterDemoUrl';
+import { DEMO_LINKS_TIMEOUT_MS, loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 
 jest.mock('@/lib/api', () => ({ fetchAllLiftMetadata: jest.fn() }));
 
@@ -46,6 +46,32 @@ describe('lifterDemoUrlFor (#2293)', () => {
     expect(urlFor('Face Pull')).toBeUndefined();
     expect(urlFor('face-pull')).toBe(LINK);
   });
+
+  it('keeps the link of a custom lift named like a catalog one off the catalog lift', () => {
+    const custom = { id: 'custom-8', name: 'Face Pull' };
+    const urlFor = lifterDemoUrlFor([{ lift: 'Face Pull', demoUrl: LINK }], [custom]);
+    expect(urlFor('face-pull')).toBeUndefined();
+    expect([urlFor('Face Pull'), urlFor('custom-8')]).toEqual([LINK, LINK]);
+  });
+});
+
+describe('otherLinkedNames (#2293)', () => {
+  it('lists the lift’s other spellings that hold a link, not itself, a blank one or another lift', () => {
+    const links = [
+      { lift: 'Squat', demoUrl: LINK },
+      { lift: 'Back Squat', demoUrl: LINK },
+      { lift: 'back-squat', demoUrl: null },
+      { lift: 'Deadlift', demoUrl: LINK },
+    ];
+    expect(otherLinkedNames(links, [], 'Back Squat')).toEqual(['Squat']);
+  });
+
+  it('crosses a custom lift’s id and name, and not the catalog lift it is named like', () => {
+    const custom = { id: 'custom-8', name: 'Face Pull' };
+    const links = ['custom-8', 'Face Pull', 'face-pull'].map((lift) => ({ lift, demoUrl: LINK }));
+    expect(otherLinkedNames(links, [custom], 'custom-8')).toEqual(['Face Pull']);
+    expect(otherLinkedNames(links, [custom], 'face-pull')).toEqual([]);
+  });
 });
 
 describe('loadLifterDemoLinks (#2293)', () => {
@@ -71,5 +97,19 @@ describe('loadLifterDemoLinks (#2293)', () => {
     expect(await loadLifterDemoLinks('APage')).toEqual([]);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('[APage] lift metadata fetch failed'), expect.any(Error));
     errorSpy.mockRestore();
+  });
+
+  it('stops waiting for a slow read after the budget, gives none, and says so', async () => {
+    jest.useFakeTimers();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const pending = loadLifterDemoLinks('APage', new Promise(() => undefined));
+      await jest.advanceTimersByTimeAsync(DEMO_LINKS_TIMEOUT_MS);
+      expect(await pending).toEqual([]);
+      expect(warn).toHaveBeenCalledWith("[APage] lift metadata fetch slow, showing no how-to link of the lifter's own");
+    } finally {
+      warn.mockRestore();
+      jest.useRealTimers();
+    }
   });
 });

@@ -119,6 +119,23 @@ export function amountsToSend(
   return sent;
 }
 
+/**
+ * The typed amounts a logged set doesn't hold (#2293): one for a modification the set was logged
+ * without, or one that differs from the set's. A blank field matches a set with no amount.
+ */
+export function amountsNotLogged(
+  typed: Readonly<Record<string, string>>,
+  record: Pick<LoggedSet, 'modifications'>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(typed).filter(([id, text]) => {
+      const ref = record.modifications?.find((m) => m.id === id);
+      const amount = text.trim() === '' ? undefined : Number(text);
+      return !ref || ref.amount !== amount;
+    }),
+  );
+}
+
 /** The modification with its own max that's on, if any (at most one is). */
 export function ownModification(
   listed: ModificationList,

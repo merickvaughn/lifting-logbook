@@ -3,6 +3,7 @@ import type { LiftModificationResponse } from '@lifting-logbook/types';
 import {
   activeModifications,
   amountsToSend,
+  amountsNotLogged,
   modificationIds,
   occurrenceKey,
   ownMaxFor,
@@ -23,6 +24,7 @@ import { logClientError } from '@/lib/log-client-error';
 import {
   clearAmountsDraft,
   clearDraft,
+  legacyLiftModificationsDraftKey,
   liftModificationsDraftKey,
   readAmountsDraft,
   readModificationsDraft,
@@ -93,12 +95,14 @@ export function useLiftModifications({
   }, [isReadOnly, liftNames, program]);
 
   const draftKey = (lift: LiftData) => liftModificationsDraftKey(workout, lift);
+  const savedAmounts = (lift: LiftData) =>
+    readAmountsDraft(draftKey(lift), legacyLiftModificationsDraftKey(workout, lift)) ?? {};
   const starting = (lift: LiftData) => startingModifications(lift, readModificationsDraft(draftKey(lift)), loggedSets);
   const active = (lift: LiftData) =>
     activeModifications(modificationsByLift.get(lift.lift), toggled.get(occurrenceKey(lift)) ?? starting(lift));
   // The amount field's text for each amount-taking modification in the lift's list.
   const amounts = (lift: LiftData): Record<string, string> => {
-    const typed = typedAmounts.get(occurrenceKey(lift)) ?? readAmountsDraft(draftKey(lift)) ?? {};
+    const typed = typedAmounts.get(occurrenceKey(lift)) ?? savedAmounts(lift);
     const shown: Record<string, string> = {};
     for (const m of modificationsByLift.get(lift.lift) ?? []) {
       if (m.takesAmount) shown[m.id] = typed[m.id] ?? startingAmount(lift, m, loggedSets);
@@ -120,7 +124,7 @@ export function useLiftModifications({
       amountsToSend(modificationsByLift.get(lift.lift), active(lift), amounts(lift)),
     setAmount(lift: LiftData, id: string, value: string) {
       const key = occurrenceKey(lift);
-      const typed = { ...(typedAmounts.get(key) ?? readAmountsDraft(draftKey(lift)) ?? {}), [id]: value };
+      const typed = { ...(typedAmounts.get(key) ?? savedAmounts(lift)), [id]: value };
       setTypedAmounts((prev) => new Map(prev).set(key, typed));
       writeAmountsDraft(draftKey(lift), typed);
     },
@@ -170,13 +174,18 @@ export function useLiftModifications({
     },
 
     /**
-     * A set of the occurrence was logged. It now holds the toggles, so a reload starts from it. A
-     * toggle changed while the log was in flight differs from the set, and stays saved.
+     * A set of the occurrence was logged. It now holds the toggles and their amounts, so a reload
+     * starts from it. A toggle or an amount changed while the log was in flight differs from the
+     * set, and stays saved, as does an amount typed for a modification that is off.
      */
     logged(lift: LiftData, record: LoggedSet) {
-      clearAmountsDraft(draftKey(lift));
-      const saved = readModificationsDraft(draftKey(lift));
-      if (saved && sameIds(saved, modificationIds(record))) clearDraft(draftKey(lift));
+      const key = draftKey(lift);
+      const kept = amountsNotLogged(savedAmounts(lift), record);
+      const saved = readModificationsDraft(key);
+      // Clears the amounts with the toggles, so the kept ones are written back after it.
+      if (saved && sameIds(saved, modificationIds(record))) clearDraft(key);
+      if (Object.keys(kept).length > 0) writeAmountsDraft(key, kept);
+      else clearAmountsDraft(key);
     },
   };
 }

@@ -603,6 +603,17 @@ describe('WorkoutLogger — stages typed, then the page left (#2293)', () => {
     expect(stagesOf(1).queryByLabelText('Stage 2 reps')).not.toBeInTheDocument();
   });
 
+  it('shows the ones typed before the page had the macrocycle’s id (#1198)', async () => {
+    const user = userEvent.setup();
+    const first = render(<WorkoutLogger {...makeProps()} />);
+    await user.click(stagesOf(1).getByRole('button', { name: 'Add a drop' }));
+    await user.type(stagesOf(1).getByLabelText('Stage 2 reps'), '6');
+    first.unmount();
+
+    render(<WorkoutLogger {...makeProps({ macrocycleId: 'mc-a' })} />);
+    expect(stagesOf(1).getByLabelText('Stage 2 reps')).toHaveValue(6);
+  });
+
   it('opens with the plan when what is saved is not stages', () => {
     const first = render(<WorkoutLogger {...makeProps()} />);
     first.unmount();

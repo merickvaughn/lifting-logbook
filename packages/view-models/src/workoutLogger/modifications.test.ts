@@ -2,6 +2,7 @@ import type { LiftModificationResponse, LiftingProgramSpecResponse } from '@lift
 import { liftSets, planLift } from '../workoutPlan';
 import {
   activeModifications,
+  amountsNotLogged,
   amountsToSend,
   editChoices,
   editedModifications,
@@ -250,6 +251,18 @@ describe('load amounts (#2157)', () => {
   it('sends the typed amount of each active modification that takes one', () => {
     expect(amountsToSend([vest], ['vest'], { vest: '30' })).toEqual({ vest: 30 });
     expect(amountsToSend([vest], ['vest'], { vest: '0' })).toEqual({ vest: 0 });
+  });
+
+  it('keeps the typed amounts a logged set does not hold (#2293)', () => {
+    const modifications = [
+      { id: 'same', name: 'Vest', amount: 25 },
+      { id: 'changed', name: 'Belt', amount: 10 },
+      { id: 'blank', name: 'Chains' },
+      { id: 'blanked', name: 'Bands', amount: 5 },
+    ];
+    const typed = { same: '25.0', changed: '12.5', blank: ' ', blanked: '', off: '40' };
+    expect(amountsNotLogged(typed, { modifications })).toEqual({ changed: '12.5', blanked: '', off: '40' });
+    expect(amountsNotLogged({ off: '40' }, {})).toEqual({ off: '40' });
   });
 
   it('sends none for a blank, invalid, negative, inactive or non-amount entry', () => {

@@ -6,7 +6,7 @@ import { ApiClientError } from '@lifting-logbook/api-client';
 import { patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { EMPTY_PROGRESSION_DRAFT, parseProgressionDraft, progressionDraft } from '@lifting-logbook/view-models';
-import { canonicalMuscleGroup, type ResolvedMuscleTargets } from '@lifting-logbook/core';
+import { canonicalMuscleGroup, parseHttpUrl, type ResolvedMuscleTargets } from '@lifting-logbook/core';
 import type { LiftMetadataResponse, MuscleTargets } from '@lifting-logbook/types';
 import { MUSCLE_GROUPS } from '@lifting-logbook/types/values';
 import CatalogTagPicker from './CatalogTagPicker';
@@ -25,6 +25,11 @@ interface Props {
   muscles: ResolvedMuscleTargets;
   /** The built-in defaults for the lift's name, or null when it has none. */
   defaultMuscles: MuscleTargets | null;
+  /**
+   * The lift's other names with a how-to link stored (#2293). A changed link is cleared from them,
+   * so the one saved here shows whichever name a workout uses.
+   */
+  otherLinks: readonly string[];
   /**
    * The workout, when the lifter came from its Change link (#2293): the cursor starts in the video
    * field, and Save goes back there rather than to Manage Lifts.
@@ -58,6 +63,7 @@ export default function LiftEditor({
   initialMetadata,
   muscles,
   defaultMuscles,
+  otherLinks,
   workoutHref,
 }: Props) {
   const router = useRouter();
@@ -106,9 +112,17 @@ export default function LiftEditor({
       setError(parsed.error);
       return;
     }
+    const link = demoUrlToSave(demoUrl);
+    const linkChanged = link !== (initialMetadata.demoUrl ?? null);
+    // The API refuses any other link, so clearing the others first would lose the one stored.
+    const linkSaves = link === null || parseHttpUrl(link)?.protocol === 'https:';
     setSaving(true);
     setError(null);
     try {
+      // Before the lift's own save, so a failure here shows the error and saving again finishes it.
+      if (linkChanged && linkSaves) {
+        await Promise.all(otherLinks.map((lift) => patchLiftMetadata(lift, { demoUrl: null })));
+      }
       await patchLiftMetadata(initialMetadata.lift, {
         muscleGroups: usesDefaults ? [] : primary,
         secondaryMuscleGroups: usesDefaults ? [] : secondary,
@@ -118,7 +132,7 @@ export default function LiftEditor({
         progressionIncrement: parsed.values.increment,
         repsLow: parsed.values.repsLow,
         repsHigh: parsed.values.repsHigh,
-        demoUrl: demoUrlToSave(demoUrl),
+        demoUrl: link,
       });
       router.refresh();
       router.push(

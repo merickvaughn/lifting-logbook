@@ -88,7 +88,7 @@ export function useSetEntry({
       if (shouldDraft) writeDraft(draftKey, { weight, reps, notes: value, weightTyped, repsTyped });
     },
     /** The stages typed before the page was left (#2293), or null. */
-    savedStages: () => (shouldDraft ? readStagesDraft(draftKey) : null),
+    savedStages: () => (shouldDraft ? readStagesDraft(draftKey, legacyDraftKey) : null),
     saveStages(stages: StageEntries) {
       if (shouldDraft) writeStagesDraft(draftKey, stages);
     },

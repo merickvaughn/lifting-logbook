@@ -489,7 +489,7 @@ describe("mock-api lift metadata and the lifter's how-to link (#2293)", () => {
     expect(await (await fetch(`${API}/lifts/Squat/metadata`)).json()).toMatchObject({ demoUrl: null });
   });
 
-  it("refuses a link that is not https with the API's 400, and keeps the stored one",async () => {
+  it("refuses a link that is not https with the API's 400, and keeps the stored one", async () => {
     await patch({ demoUrl: LINK });
     const res = await patch({ demoUrl: 'javascript:alert(1)' });
     expect(res.status).toBe(400);
@@ -497,6 +497,24 @@ describe("mock-api lift metadata and the lifter's how-to link (#2293)", () => {
       'Your how-to video link must be a web address starting with https://',
     ]);
     expect(await (await fetch(`${API}/lifts/Squat/metadata`)).json()).toMatchObject({ demoUrl: LINK });
+  });
+
+  // The same answers as apps/api's lift-demo-url.e2e.spec.ts.
+  const NOT_HTTPS = 'Your how-to video link must be a web address starting with https://';
+  const UNUSABLE = 'Your how-to video link can\'t contain a space or any of these characters: " < > \\ ^ ` { | }';
+  it.each([
+    ['https:example.com/x', NOT_HTTPS],
+    ['https://?watch=abc', NOT_HTTPS],
+    ['', NOT_HTTPS],
+    [42, NOT_HTTPS],
+    [{ url: LINK }, NOT_HTTPS],
+    ['https://example.com/a|b', UNUSABLE],
+    ['https://example.com/a\\b', UNUSABLE],
+  ])('refuses %p as the API does', async (demoUrl, message) => {
+    const res = await patch({ demoUrl });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string[] }).message).toEqual([message]);
+    expect(await (await fetch(`${API}/lifts/metadata`)).json()).toEqual([]);
   });
 
   it('stores nothing after a reset', async () => {

@@ -39,6 +39,8 @@ describe('Lift how-to link HTTP (e2e, in-memory adapters, #2293)', () => {
     });
 
   const LINK = 'https://www.instagram.com/p/squat-form/';
+  const NOT_HTTPS = 'Your how-to video link must be a web address starting with https://';
+  const UNUSABLE = 'Your how-to video link can\'t contain a space or any of these characters: " < > \\ ^ ` { | }';
 
   it('stores an https link on any host, trimmed, and reads it back', async () => {
     const patched = await send('PATCH', '/lifts/Squat/metadata', { demoUrl: `  ${LINK}  ` });
@@ -72,6 +74,7 @@ describe('Lift how-to link HTTP (e2e, in-memory adapters, #2293)', () => {
     ['text that is not a link', 'squat video'],
     // `new URL` accepts it, but the How to link wouldn't show it.
     ['a link without its slashes', 'https:example.com/squat'],
+    ['https:// with no host', 'https://?watch=abc'],
     ['an empty string', '   '],
     ['a number', 42],
     [`a link over ${MAX_DEMO_URL_LENGTH} characters`, `https://example.com/${'a'.repeat(MAX_DEMO_URL_LENGTH)}`],
@@ -85,6 +88,20 @@ describe('Lift how-to link HTTP (e2e, in-memory adapters, #2293)', () => {
       expect.arrayContaining([expect.stringMatching(/^Your how-to video link /)]),
     );
     expect(((await send('GET', '/lifts/Squat/metadata')).json() as LiftMetadataResponse).demoUrl).toBe(LINK);
+  });
+
+  it.each(['|', '^', '{', '}', '"', '<', '`', '\\', ' '])(
+    'names the characters it refuses for an https link with %p in it, not the scheme',
+    async (character) => {
+      const res = await send('PATCH', '/lifts/Squat/metadata', { demoUrl: `https://example.com/a${character}b` });
+      expect(res.statusCode).toBe(400);
+      expect((res.json() as { message: unknown }).message).toEqual([UNUSABLE]);
+    },
+  );
+
+  it('still asks for https:// when a link with such a character has another scheme', async () => {
+    const res = await send('PATCH', '/lifts/Squat/metadata', { demoUrl: 'http://example.com/a|b' });
+    expect((res.json() as { message: unknown }).message).toEqual([NOT_HTTPS]);
   });
 
   it(`accepts a link of exactly ${MAX_DEMO_URL_LENGTH} characters`, async () => {

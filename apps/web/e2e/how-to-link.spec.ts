@@ -190,3 +190,27 @@ test('Change sets and clears a lift’s link from the workout, and keeps the set
   await expect(heading).toBeVisible();
   await expect(weight).toHaveValue('275');
 });
+
+// The workout plans `deadlift`; another program saved the link and a progression as `Deadlift`.
+test('Change clears a link stored under the lift’s other spelling, and keeps that one’s settings', async ({ page }) => {
+  const link = 'https://www.instagram.com/p/deadlift-form/';
+  const metadata = (lift: string) => `${MOCK_API}/v1/lifts/${lift}/metadata`;
+  await page.request.patch(metadata('Deadlift'), { data: { demoUrl: link, progression: 'double' } });
+
+  await page.goto('/macrocycle/1/workout/1?lift=deadlift');
+  const own = page.getByRole('link', { name: /^How to \(instagram\.com\): Deadlift, your video link/ });
+  await expect(own).toHaveAttribute('href', link);
+
+  await page.getByRole('link', { name: 'Change the how-to link for Deadlift' }).click();
+  const input = page.getByLabel('Your how-to video link (optional)');
+  await expect(input).toHaveValue(link);
+  await expect(page.getByLabel('Progression', { exact: true })).toHaveValue('double');
+  await input.fill('');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+
+  await expect(page.getByRole('link', { name: /^How to: Deadlift, / })).toBeVisible();
+  await expect(own).toHaveCount(0);
+  for (const lift of ['Deadlift', 'deadlift']) {
+    expect(await (await page.request.get(metadata(lift))).json()).toMatchObject({ demoUrl: null, progression: 'double' });
+  }
+});

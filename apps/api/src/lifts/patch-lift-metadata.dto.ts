@@ -21,13 +21,16 @@ import { IsLiftProgression, IsProgressionIncrement, IsProgressionReps } from './
  */
 export const MAX_DEMO_URL_LENGTH = 500;
 
+/** An `https://` address with a character core's parser refuses, which needs its own message. */
+const UNUSABLE_CHARACTER = /^https:\/\/.*[\s"<>\\^`{|}]/i;
+
 /**
  * An https URL with a host (#2284 decision 8). Any host is allowed, since it is the lifter's own
  * choice; every other scheme is refused, `http:`, `javascript:` and `data:` among them, because the
  * web renders it as a link. Core's parser must read it too, since `liftDemoLink` shows only a link
  * that parser accepts: `new URL` alone takes `https:example.com`, which would save and never show.
  */
-export function isLifterDemoUrl(value: unknown): boolean {
+function isLifterDemoUrl(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   let url: URL;
   try {
@@ -35,7 +38,7 @@ export function isLifterDemoUrl(value: unknown): boolean {
   } catch {
     return false;
   }
-  return url.protocol === 'https:' && url.hostname !== '' && parseHttpUrl(value) !== undefined;
+  return url.protocol === 'https:' && parseHttpUrl(value) !== undefined;
 }
 
 const IsLifterDemoUrl = () =>
@@ -43,7 +46,10 @@ const IsLifterDemoUrl = () =>
     name: 'isLifterDemoUrl',
     validator: {
       validate: isLifterDemoUrl,
-      defaultMessage: () => 'Your how-to video link must be a web address starting with https://',
+      defaultMessage: (args) =>
+        typeof args?.value === 'string' && UNUSABLE_CHARACTER.test(args.value)
+          ? 'Your how-to video link can\'t contain a space or any of these characters: " < > \\ ^ ` { | }'
+          : 'Your how-to video link must be a web address starting with https://',
     },
   });
 

@@ -1567,24 +1567,23 @@ const server = createServer(async (req, res) => {
 
   // PATCH /lifts/:lift/metadata — the import's Assign step saves a progression change (#1212), and
   // Manage Lifts saves the lift's settings with its how-to link (#2293). Stored, so GET reads it
-  // back. The link is checked as the API's PatchLiftMetadataDto does: trimmed, https only, at most
-  // 500 characters, null to clear.
+  // back. The link is checked as the API's PatchLiftMetadataDto does: a string, trimmed, https://
+  // only, with no character core's parseHttpUrl refuses, at most 500 characters, null to clear.
   if (method === 'PATCH' && metadataMatch) {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
     const lift = decodeURIComponent(metadataMatch[1]);
     const patch = { ...body };
-    if (typeof patch.demoUrl === 'string') {
-      patch.demoUrl = patch.demoUrl.trim();
-      let https = false;
-      try {
-        https = new URL(patch.demoUrl).protocol === 'https:';
-      } catch {
-        https = false;
-      }
+    if (patch.demoUrl !== undefined && patch.demoUrl !== null) {
+      const link = typeof patch.demoUrl === 'string' ? patch.demoUrl.trim() : '';
+      patch.demoUrl = link;
       const message = [];
-      if (!https) message.push('Your how-to video link must be a web address starting with https://');
-      if (patch.demoUrl.length > 500) message.push('Your how-to video link can be at most 500 characters');
+      if (/^https:\/\/.*[\s"<>\\^`{|}]/i.test(link)) {
+        message.push('Your how-to video link can\'t contain a space or any of these characters: " < > \\ ^ ` { | }');
+      } else if (!/^https:\/\//i.test(link) || !URL.canParse(link)) {
+        message.push('Your how-to video link must be a web address starting with https://');
+      }
+      if (link.length > 500) message.push('Your how-to video link can be at most 500 characters');
       if (message.length > 0) {
         json(res, { statusCode: 400, message, error: 'Bad Request' }, 400);
         return;

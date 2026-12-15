@@ -28,6 +28,7 @@ import {
 } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { lifterDemoUrlFor } from '@/lib/lifterDemoUrl';
+import { workoutAtLiftPath } from '@/lib/liftVideoLink';
 import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
@@ -154,7 +155,13 @@ export default async function WorkoutLoggingPage({
     return null; // unreachable; notFound() throws but TypeScript can't verify without Next.js types
   }
   // The workout read is the current macrocycle's, so an old URL follows it (#1198).
-  const moved = movedWorkoutPath(`/macrocycle/${macrocycleNum}/workout/${workoutNum}`, macrocycleNum, workout.macrocycleNum);
+  const moved = movedWorkoutPath(
+    typeof openLift === 'string'
+      ? workoutAtLiftPath(macrocycleNum, workoutNum, openLift)
+      : `/macrocycle/${macrocycleNum}/workout/${workoutNum}`,
+    macrocycleNum,
+    workout.macrocycleNum,
+  );
   if (moved) redirect(moved);
 
   // Re-use the workout day's body weight so the gate doesn't re-fire mid-session.

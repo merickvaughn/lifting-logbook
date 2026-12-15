@@ -50,6 +50,7 @@ const renderEditor = (
   meta = metadata(),
   muscles: ResolvedMuscleTargets = NONE,
   defaultMuscles: MuscleTargets | null = null,
+  otherLinks: string[] = [],
 ) =>
   render(
     <LiftEditor
@@ -59,6 +60,7 @@ const renderEditor = (
       initialMetadata={meta}
       muscles={muscles}
       defaultMuscles={defaultMuscles}
+      otherLinks={otherLinks}
     />,
   );
 
@@ -358,6 +360,62 @@ describe("LiftEditor — the lifter's how-to video link (#2293)", () => {
     expect(input()).toHaveValue('http://example.com/squat');
   });
 
+  describe('with the link also stored under another name of the lift', () => {
+    const NEW = 'https://www.instagram.com/p/new/';
+    const OTHERS = ['Cable Biceps Curl', 'cable-curl'];
+    const cleared = OTHERS.map((lift) => [lift, { demoUrl: null }]);
+    const ownSave = (demoUrl: string | null) => ['Cable Curl', expect.objectContaining({ demoUrl })];
+    async function saveWith(typed: string | null) {
+      const user = userEvent.setup();
+      renderEditor(metadata({ demoUrl: LINK }), NONE, null, OTHERS);
+      if (typed !== null) {
+        await user.clear(input());
+        if (typed !== '') {
+          await user.click(input());
+          await user.paste(typed);
+        }
+      }
+      await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+      return user;
+    }
+    beforeEach(() => {
+      mockPatch.mockReset();
+      mockPatch.mockResolvedValue(metadata());
+    });
+
+    it.each([
+      ['a new link', NEW, NEW],
+      ['an emptied one', '', null],
+    ])('clears only the link from those names before saving %s', async (_label, typed, sent) => {
+      await saveWith(typed);
+      await waitFor(() => expect(mockPatch.mock.calls).toEqual([...cleared, ownSave(sent)]));
+    });
+
+    it('writes only the lift when its link is unchanged', async () => {
+      await saveWith(null);
+      await waitFor(() => expect(push).toHaveBeenCalled());
+      expect(mockPatch.mock.calls).toEqual([ownSave(LINK)]);
+    });
+
+    it('keeps theirs when the API will refuse the new one', async () => {
+      mockPatch.mockRejectedValue(new ApiClientError('Your how-to video link must be a web address', 400));
+      await saveWith('http://example.com/squat');
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(mockPatch.mock.calls).toEqual([ownSave('http://example.com/squat')]);
+    });
+
+    it('shows an error when one can’t be cleared, without saving, and finishes on a second try', async () => {
+      mockPatch.mockRejectedValueOnce(new Error('API down'));
+      const user = await saveWith(NEW);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Failed to save. Please try again.');
+      expect(mockPatch.mock.calls).toEqual(cleared);
+
+      mockPatch.mockClear();
+      await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(mockPatch.mock.calls).toEqual([...cleared, ownSave(NEW)]));
+    });
+  });
+
   it('Reset empties the link', async () => {
     const user = userEvent.setup();
     renderEditor(metadata({ demoUrl: LINK }));
@@ -385,6 +443,7 @@ describe('LiftEditor — opened by the workout’s Change link (#2293)', () => {
         initialMetadata={metadata()}
         muscles={NONE}
         defaultMuscles={null}
+        otherLinks={[]}
         workoutHref={HREF}
       />,
     );

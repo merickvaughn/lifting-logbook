@@ -83,7 +83,7 @@ test("sets, refuses and clears the lifter's how-to video link (#2293)", async ({
   expect(await (await request.get(`${MOCK_API}/v1/lifts/squat/metadata`)).json()).toMatchObject({ demoUrl: null });
 });
 
-test("gives a lift's modification its own max (#1153)",async ({ page, request }) => {
+test("gives a lift's modification its own max (#1153)", async ({ page, request }) => {
   await request.post(`${MOCK_API}/v1/lifts/modifications`, { data: { lift: 'squat', name: 'Paused' } });
   await page.goto(`${EDIT}/squat`);
 
