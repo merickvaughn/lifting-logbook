@@ -94,6 +94,19 @@ describe('NextMacrocycleService, switching to a program with a macrocycle in pro
     expect(suggested?.source).toEqual({ kind: 'recalculated', program: 'rpt', macrocycleNum: 1 });
   });
 
+  it('counts newer sets that reach the same max again, so an older, lower max does not replace it', async () => {
+    await repos.trainingMax.saveTrainingMaxes('5-3-1', [
+      { lift: 'Bench Press', weight: 170, dateUpdated: day('2026-09-01') },
+    ]);
+    // One increment under the 180 max: the end puts bench back at 180, as of November.
+    await logSets('rpt', 'Bench Press', 175, '2026-11-20');
+
+    expect((await suggestions()).get('Bench Press')?.suggested).toEqual({
+      weight: 180,
+      source: { kind: 'stored', program: 'rpt', date: '2026-11-20' },
+    });
+  });
+
   it.each(['rpt', '5-3-1'])('never calls an older spelling of a lift a recalculation (starting %s)', async (program) => {
     await repos.trainingMax.saveTrainingMaxes('5-3-1', [
       { lift: 'Bench Press', weight: 185, dateUpdated: day('2026-08-01') },

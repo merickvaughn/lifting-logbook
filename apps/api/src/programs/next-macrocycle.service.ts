@@ -68,7 +68,8 @@ export class NextMacrocycleService {
         source: { kind: 'stored', program: max.program, date: toIsoDate(max.dateUpdated) },
       });
     }
-    // Only a max the end moves is a recalculation; one it leaves is the stored max, dated as stored.
+    // Only a max the end moves is a recalculation; one it leaves is the stored max. Newer sets can
+    // still reach the same weight again, and the end then stores it with their date.
     const addRecalculated = async (ended: string, dashboard: MacrocycleDashboard) => {
       const stored = maxesOf(ended);
       // By the exact name: a lift stored under two spellings comes back as two rows, and only the
@@ -77,11 +78,13 @@ export class NextMacrocycleService {
       const recalculated = await this.generation.previewEndOfMacrocycleMaxes(repos, dashboard, stored, customLifts);
       for (const max of recalculated) {
         const before = weightBefore.get(max.lift);
-        if (before !== undefined && round2dp(before) === round2dp(max.weight)) continue;
+        const moved = before === undefined || round2dp(before) !== round2dp(max.weight);
         add(max.lift, {
           weight: max.weight,
-          at: program === from ? Number.POSITIVE_INFINITY : max.dateUpdated.getTime(),
-          source: { kind: 'recalculated', program: ended, macrocycleNum: dashboard.macrocycleNum },
+          at: moved && program === from ? Number.POSITIVE_INFINITY : max.dateUpdated.getTime(),
+          source: moved
+            ? { kind: 'recalculated', program: ended, macrocycleNum: dashboard.macrocycleNum }
+            : { kind: 'stored', program: ended, date: toIsoDate(max.dateUpdated) },
         });
       }
     };
