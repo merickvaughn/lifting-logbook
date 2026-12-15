@@ -20,6 +20,7 @@ import {
   nonCycleMaxResets,
   occurrenceKey,
   parseStageEntries,
+  stagesSummary,
   type InvalidStageInput,
   type LoggerGroup,
   type MaxResetRow,
@@ -166,6 +167,10 @@ export default function NonCycleWorkout({
   // brings it into view (#2253).
   const savedRef = useRef<HTMLDivElement>(null);
   const [formSaves, setFormSaves] = useState(0);
+  // The newest save's confirmation, from the form or a card, and a count of them. Each is drawn
+  // anew, so a repeat save shows a fresh highlight rather than one changed digit (#2329). The
+  // status line's other messages aren't highlighted.
+  const [confirmed, setConfirmed] = useState({ count: 0, message: '' });
   // Saves in flight, from the form, a card or a set's edit, each settling to whether it saved.
   // Finish workout waits for them, so a set saved just before it is read too (#1719).
   const pendingRef = useRef(new Set<Promise<boolean>>());
@@ -355,6 +360,15 @@ export default function NonCycleWorkout({
   }
 
   /**
+   * A set as the status line says it, in the set list's words, since on a phone the list is off
+   * screen while the lifter logs (#2330).
+   */
+  function describeSet(record: LiftRecordResponse): string {
+    const load = (weight: number) => formatWeight(weight, 'lbs', unit);
+    return `${listing(record.lift)}, set ${record.setNum}: ${load(record.weight)} × ${record.reps}${stagesSummary(record, load)}`;
+  }
+
+  /**
    * Saves one set, from the form or a group's card: the first starts the workout on the date
    * chosen, and the rest go into it. A save made while the start is in flight waits for it.
    * Each save is announced on the status line, wherever on the page it was made (#1915).
@@ -364,7 +378,9 @@ export default function NonCycleWorkout({
     track(
       save.then(
         (record) => {
-          setStatus(`Logged ${listing(record.lift)}, set ${record.setNum}.`);
+          const message = `Logged ${describeSet(record)}.`;
+          setStatus(message);
+          setConfirmed(({ count }) => ({ count: count + 1, message }));
           return true;
         },
         () => false,
@@ -531,6 +547,8 @@ export default function NonCycleWorkout({
   function updateRecord(id: string, changes: UpdateLiftRecordRequest): Promise<LiftRecordResponse> {
     const save = updateLiftRecord(NON_CYCLE_PROGRAM, id, changes, workoutRef.current?.macrocycleId).then((updated) => {
       replaceRecord(updated);
+      // In place of the line that says what the set was before the edit (#2330).
+      setStatus(`Updated ${describeSet(updated)}.`);
       return updated;
     });
     track(save.then(() => true, () => false));
@@ -742,7 +760,14 @@ export default function NonCycleWorkout({
         {/* Under the button, so a phone shows the save without scrolling (#2138), and scrolled
             into view after a save where the phone shows less (#2253). */}
         <div ref={savedRef}>
-          <LiveStatus className={styles.saved}>{status}</LiveStatus>
+          <LiveStatus className={styles.saved}>
+            {/* Keyed by the save, so each one is a new element and its highlight runs again (#2329). */}
+            {status && (
+              <span key={confirmed.count} className={status === confirmed.message ? styles.savedNew : undefined}>
+                {status}
+              </span>
+            )}
+          </LiveStatus>
         </div>
         {/* What the stage buttons above Save set add (#2183). Below the saved message, which a
             phone must show without scrolling (#2138). The stage controls read it as their description. */}
