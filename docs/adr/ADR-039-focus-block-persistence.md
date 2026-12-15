@@ -489,7 +489,7 @@ case that lasts until the next session.
 
 `defaultFocusPool(area)` took the first three catalog accessories with *any* primary muscle in the
 area. A lift that mostly trains another area could take the place of one that trains only this one:
-Hamstrings started with High-pull Snatch and left out Leg Curl, and Back started with Upright Row.
+Hamstrings started with High-pull Snatch and left out Leg Curl, and Back included Upright Row.
 
 It now orders the candidates by:
 
