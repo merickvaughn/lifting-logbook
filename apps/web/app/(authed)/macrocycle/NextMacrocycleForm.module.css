@@ -118,6 +118,18 @@
   color: var(--color-text);
 }
 
+/* A loaded step's parts, which sit inside one wrapper. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.current {
+  margin: 0;
+  color: var(--color-text);
+}
+
 .hint {
   display: block;
   margin-top: var(--space-1);

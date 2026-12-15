@@ -12,22 +12,37 @@ import type {
   UserWorkoutSchedule,
   WeightUnit,
 } from '@lifting-logbook/types';
-import { PROGRAMS } from '@lifting-logbook/view-models';
+import { PROGRAMS, macrocycleLastDay } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
 import ProgramDetails from '@/components/ProgramDetails';
 import ScheduleForm from '@/app/(authed)/settings/schedule/ScheduleForm';
-import { fetchCustomPrograms, getNextMacrocycle, startNextMacrocycle } from '@/lib/client-api';
+import {
+  fetchCustomPrograms,
+  fetchFocusBlocks,
+  fetchLatestBodyWeight,
+  fetchPhaseStretches,
+  fetchProgramSpec,
+  fetchStrengthGoals,
+  getNextMacrocycle,
+  startNextMacrocycle,
+} from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import { formatDay, formatSchedule } from '@/lib/formatSchedule';
 import { programChoices, type ProgramChoice } from '@/lib/programChoices';
+import { isIsoDay } from '@/lib/supplementHistory';
+import { useLoaded } from '@/lib/useLoaded';
 import { isCustomProgramId } from '@/lib/user-programs';
+import FocusStep, { FocusBlockList, type UnconfirmedBlock } from './FocusStep';
+import GoalsStep, { GoalList, type StartingMax, type WeighIn } from './GoalsStep';
+import PhaseStep, { phaseText, trainingPhaseOn } from './PhaseStep';
+import { WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
 
-type Step = 'review' | 'program' | 'maxes' | 'dates' | 'confirm';
 /** The rows of Review that open a step. */
-type Row = 'program' | 'maxes' | 'dates';
+type Row = 'program' | 'maxes' | 'dates' | 'phase' | 'focus' | 'goals';
+type Step = 'review' | 'confirm' | Row;
 
 interface Props {
   /** The active program: its current macrocycle, if any, is the one that ends. */
@@ -86,6 +101,7 @@ export default function NextMacrocycleForm({
   const [programs, setPrograms] = useState(knownPrograms);
   // The lifter's calendar day comes from the browser's clock, which the server can't see.
   const [startDate, setStartDate] = useState('');
+  const [today, setToday] = useState<string | null>(null);
   const [schedule, setSchedule] = useState(initialSchedule);
   const [preview, setPreview] = useState<NextMacrocycleResponse | null>(null);
   const [previewError, setPreviewError] = useState(false);
@@ -94,6 +110,19 @@ export default function NextMacrocycleForm({
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+
+  // Training phase, focus blocks and strength goals (#2318), read here rather than by the page: the
+  // dashboard is opened far more often than this form. The program's own are read once the lifter
+  // is back on Review, so arrowing through the list of programs reads nothing.
+  const [reviewed, setReviewed] = useState(fromProgram);
+  const phases = useLoaded('fetchPhaseStretches', 'all', fetchPhaseStretches);
+  const focusBlocks = useLoaded('fetchFocusBlocks', today, fetchFocusBlocks);
+  const spec = useLoaded('fetchProgramSpec', reviewed, fetchProgramSpec);
+  const goals = useLoaded('fetchStrengthGoals', reviewed, fetchStrengthGoals);
+  const weighIn = useLoaded<WeighIn>('fetchLatestBodyWeight', 'latest', async () => ({
+    latest: await fetchLatestBodyWeight(),
+  }));
+  const [unconfirmedBlock, setUnconfirmedBlock] = useState<UnconfirmedBlock | null>(null);
 
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -106,6 +135,7 @@ export default function NextMacrocycleForm({
   const ids = useId();
 
   useEffect(() => {
+    setToday(localToday());
     setStartDate((current) => current || localToday());
   }, []);
 
@@ -171,6 +201,7 @@ export default function NextMacrocycleForm({
       else if (!opened.current && focusOnOpen) reviewHeading.current?.focus();
       returnTo.current = null;
     } else {
+      // The phase, focus and goals steps focus their own heading as they open.
       stepHeading.current?.focus();
     }
     opened.current = true;
@@ -195,6 +226,7 @@ export default function NextMacrocycleForm({
   }
 
   function backToReview() {
+    setReviewed(program);
     setStep('review');
   }
 
@@ -207,6 +239,24 @@ export default function NextMacrocycleForm({
     }
     return max.suggested?.weight ?? null;
   }
+
+  // Typing a year passes through "0002", which isn't a day anything can be dated from.
+  const startDay = isIsoDay(startDate) ? startDate : '';
+  const lastDay = spec.data && startDay ? macrocycleLastDay(reviewed, spec.data, schedule, startDay) : null;
+  // The blocks to list depend on the program's plan too, so the two reads stand or fall together.
+  const focusRead = {
+    data: spec.data && focusBlocks.data,
+    failed: spec.failed || focusBlocks.failed,
+    retry: () => {
+      if (spec.failed) spec.retry();
+      if (focusBlocks.failed) focusBlocks.retry();
+    },
+    setData: focusBlocks.setData,
+    reread: focusBlocks.reread,
+    rereads: focusBlocks.rereads,
+  };
+  const startingMaxes: StartingMax[] | null =
+    preview?.maxes.map((m) => ({ lift: m.lift, name: m.name, weight: chosen(m) })) ?? null;
 
   const invalidLifts = (preview?.maxes ?? []).filter((m) => {
     const typed = edits[m.lift];
@@ -496,6 +546,41 @@ export default function NextMacrocycleForm({
     );
   }
 
+  const stepLevel = SubHeading;
+  if (step === 'phase') {
+    return <PhaseStep read={phases} startDate={startDay} headingLevel={stepLevel} onBack={backToReview} />;
+  }
+
+  if (step === 'focus' && today !== null) {
+    return (
+      <FocusStep
+        read={focusRead}
+        today={today}
+        startDate={startDay}
+        lastDay={lastDay}
+        unconfirmed={unconfirmedBlock}
+        onUnconfirmed={setUnconfirmedBlock}
+        headingLevel={stepLevel}
+        onBack={backToReview}
+      />
+    );
+  }
+
+  if (step === 'goals') {
+    return (
+      <GoalsStep
+        program={program}
+        programName={programName}
+        read={goals}
+        weighIn={weighIn}
+        maxes={startingMaxes}
+        unit={unit}
+        headingLevel={stepLevel}
+        onBack={backToReview}
+      />
+    );
+  }
+
   if (step === 'confirm') {
     return (
       <section className={styles.card} aria-labelledby={`${ids}-step`}>
@@ -617,7 +702,63 @@ export default function NextMacrocycleForm({
           </div>
           {changeButton('dates', 'start date and training days')}
         </div>
+        <div className={styles.row}>
+          <div>
+            <dt className={styles.rowLabel}>Training phase</dt>
+            <dd className={styles.rowValue}>
+              {startDay === '' ? (
+                '…'
+              ) : (
+                <WhenLoaded read={phases} what="Your training phases">
+                  {(stretches) => {
+                    const current = trainingPhaseOn(stretches, startDay);
+                    return current ? phaseText(current) : 'None set';
+                  }}
+                </WhenLoaded>
+              )}
+            </dd>
+          </div>
+          {changeButton('phase', 'training phase')}
+        </div>
+        <div className={styles.row}>
+          <div>
+            <dt className={styles.rowLabel}>Focus blocks</dt>
+            <dd className={styles.rowValue}>
+              {startDay === '' ? (
+                '…'
+              ) : (
+                <WhenLoaded read={focusRead} what="Your focus blocks">
+                  {(blocks) => <FocusBlockList blocks={blocks} startDate={startDay} lastDay={lastDay} />}
+                </WhenLoaded>
+              )}
+            </dd>
+          </div>
+          {changeButton('focus', 'focus blocks')}
+        </div>
+        <div className={styles.row}>
+          <div>
+            <dt className={styles.rowLabel}>Strength goals</dt>
+            <dd className={styles.rowValue}>
+              <WhenLoaded read={goals} what="Your strength goals">
+                {(stored) =>
+                  startingMaxes ? (
+                    <GoalList goals={stored} maxes={startingMaxes} unit={unit} />
+                  ) : previewError ? (
+                    'Shown once your training maxes load.'
+                  ) : (
+                    'Loading…'
+                  )
+                }
+              </WhenLoaded>
+            </dd>
+          </div>
+          {changeButton('goals', 'strength goals')}
+        </div>
       </dl>
+      <p className={styles.text}>
+        Training days, training phase, focus blocks and strength goals are saved in their own step,
+        so they stay changed even if you don’t start the macrocycle.
+      </p>
       {endingText && !switching && <p className={styles.text}>{endingText}</p>}
       {invalidLifts.length > 0 && (
         <p className={styles.error} role="alert">

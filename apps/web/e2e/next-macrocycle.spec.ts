@@ -52,3 +52,84 @@ test('switches program, starts from an edited max, and opens the new macrocycle'
   await page.getByRole('link', { name: 'Go to Macrocycle 1' }).click();
   await expect(page.getByRole('heading', { name: 'Macrocycle 1', exact: true })).toBeVisible();
 });
+
+// #2318: the three things that save in their own step, then a start. Each is checked on Review and
+// again on the settings page that owns it.
+test('begins a phase, adds a focus block and sets a goal from the form, then starts', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.goto('/macrocycle/1');
+  await page.getByRole('button', { name: 'Start next macrocycle…' }).click();
+  const rowOf = (label: string) =>
+    page.locator('dl > div').filter({ has: page.getByRole('term').filter({ hasText: label }) });
+  await expect(rowOf('Training phase')).toContainText('None set');
+  await expect(rowOf('Focus blocks')).toContainText('None during this macrocycle');
+  await expect(rowOf('Strength goals')).toContainText('No goals set');
+
+  await page.getByRole('button', { name: 'Change training phase' }).click();
+  await page.getByLabel(/^Begin a training phase on/).selectOption('Strength');
+  await page.getByRole('button', { name: 'Begin phase' }).click();
+  await expect(page.getByText(/^Saved\. Strength begins/)).toBeVisible();
+  await page.getByRole('button', { name: 'Back to review' }).click();
+  await expect(rowOf('Training phase')).toContainText('Strength, since');
+
+  await page.getByRole('button', { name: 'Change focus blocks' }).click();
+  await page.getByRole('button', { name: 'Add a focus block' }).click();
+  const form = page.getByRole('region', { name: /^New .* focus block$/ });
+  await form.getByRole('combobox', { name: 'Area' }).selectOption('Calves');
+  await form.getByRole('button', { name: 'Save focus block' }).click();
+  await expect(page.getByText(/^Saved the Calves focus block/)).toBeVisible();
+  await page.getByRole('button', { name: 'Back to review' }).click();
+  await expect(rowOf('Focus blocks')).toContainText('Calves');
+
+  await page.getByRole('button', { name: 'Change strength goals' }).click();
+  await page.getByRole('button', { name: 'Absolute (lbs/kg)' }).first().click();
+  await page.getByLabel('Target weight for Squat').fill('405');
+  await page.getByRole('button', { name: 'Save goal for Squat' }).click();
+  await expect(page.getByText('Goal saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to review' }).click();
+  await expect(rowOf('Strength goals')).toContainText('Squat: 405 lbs');
+
+  await page.getByRole('button', { name: 'End Macrocycle 1 and start the next' }).click();
+  await expect(page.getByRole('heading', { name: 'Macrocycle 2 has started' })).toBeVisible();
+
+  await page.goto('/settings/phases');
+  await expect(page.getByText(/Strength/).first()).toBeVisible();
+  await page.goto('/programs/focus');
+  await expect(page.getByText(/Calves/).first()).toBeVisible();
+  await page.goto('/settings/strength-goals');
+  await expect(page.getByLabel('Target weight for Squat')).toHaveValue('405');
+});
+
+// #2318: a phase already planned over the start date is fixed on Settings, in a new tab, and the
+// form still holds the start date on return.
+test('keeps the form while a phase in the way is changed on Settings', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  // Far enough ahead that neither date is in the past, whenever this runs.
+  const year = new Date().getFullYear() + 1;
+  await request.post(`${MOCK_API}/v1/phases`, {
+    data: { setting: 'training', phase: 'peaking', startDate: `${year}-06-01`, endDate: `${year}-06-20` },
+  });
+  await page.goto('/macrocycle/1');
+  await page.getByRole('button', { name: 'Start next macrocycle…' }).click();
+  await page.getByRole('button', { name: 'Change start date and training days' }).click();
+  await page.getByRole('textbox', { name: 'Start date' }).fill(`${year}-06-15`);
+  await page.getByRole('button', { name: 'Back to review' }).click();
+  await page.getByRole('button', { name: 'Change training phase' }).click();
+  await expect(page.getByText(/^To begin another phase on .* first change the dates of Peaking/)).toBeVisible();
+  await page.getByLabel(/^Begin a training phase on/).selectOption('Strength');
+
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('link', { name: 'Settings → Phases' }).click();
+  const settings = await opened;
+  await settings.getByRole('button', { name: /^Edit Peaking/ }).click();
+  await settings.getByLabel('End date').fill(`${year}-06-14`);
+  await settings.getByRole('button', { name: 'Save training phase' }).click();
+  await expect(settings.getByText(/^Saved Peaking/)).toBeVisible();
+  await settings.close();
+  // Headless Chromium doesn't report the return to this tab.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+  await expect(page.getByText(/^To begin another phase on/)).toBeHidden();
+  await page.getByRole('button', { name: 'Begin phase' }).click();
+  await expect(page.getByText(/^Saved\. Strength begins/)).toBeVisible();
+});

@@ -230,6 +230,12 @@ export const {
   startNextMacrocycle,
   // Its Program step lists the lifter's custom programs, read when the step opens (#2368).
   fetchCustomPrograms,
+  // The next-macrocycle form's focus and goals steps (#2318).
+  fetchProgramSpec,
+  fetchStrengthGoals,
+  upsertStrengthGoal,
+  deleteStrengthGoal,
+  fetchLatestBodyWeight,
 } = createApiClient({
   baseUrl: getApiUrl,
   getAuthHeaders: getClientAuthHeaders,
