@@ -36,3 +36,9 @@ it('loads every react-native name the app imports before the tests run', () => {
   expect(found.length).toBeGreaterThan(0);
   expect(found.filter((name) => !(APP_REACT_NATIVE_IMPORTS as readonly string[]).includes(name))).toEqual([]);
 });
+
+// #2431: the first test to draw a header would otherwise load it, inside its own time limit.
+it("loads React Native's renderer before the tests run", () => {
+  const renderer = /[\\/]react-native[\\/]Libraries[\\/]Renderer[\\/]implementations[\\/]ReactNativeRenderer-dev\.js$/;
+  expect(Object.keys(require.cache).filter((path) => renderer.test(path))).toHaveLength(1);
+});
