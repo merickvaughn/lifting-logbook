@@ -126,6 +126,14 @@
   color: var(--color-error);
 }
 
+/* Under a block's header, open or closed: the area has more than one running (#2337). */
+.repeatNote {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
 .confirmRemove {
   display: inline-flex;
   align-items: center;

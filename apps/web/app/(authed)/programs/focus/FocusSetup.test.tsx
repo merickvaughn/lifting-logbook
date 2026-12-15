@@ -621,6 +621,25 @@ describe('FocusSetup', () => {
     });
   });
 
+  // Owner decision on #2337: a second running block for an area is allowed, and both say so.
+  it('says on each card when an area has two focus blocks running, until one goes', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Area for a new focus block' }), 'Biceps');
+    expect(screen.queryByText(/focus blocks are running/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+
+    await waitFor(() => expect(screen.getAllByText(/^2 Biceps focus blocks are running\./)).toHaveLength(2));
+    for (const card of screen.getAllByRole('button', { name: /^›?\s*Biceps/ })) {
+      expect(card).toHaveAccessibleDescription(/^2 Biceps focus blocks are running\./);
+    }
+    expect(screen.getByText('Added the Biceps focus block. Biceps now has more than one running.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Remove this focus block' }));
+    await user.click(screen.getByRole('button', { name: /^Confirm remove/ }));
+    await waitFor(() => expect(screen.queryByText(/focus blocks are running/)).not.toBeInTheDocument());
+  });
+
   // WCAG 2.2 SC 4.1.3 (#2337).
   describe('what a change did, in the status region', () => {
     // A stepper's value is a status too, so this looks through them all.

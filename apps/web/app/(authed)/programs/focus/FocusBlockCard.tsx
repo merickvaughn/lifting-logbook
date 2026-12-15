@@ -84,6 +84,7 @@ export default function FocusBlockCard({
   open,
   first,
   last,
+  sameArea,
   detected,
   programLifts,
   unit,
@@ -97,6 +98,8 @@ export default function FocusBlockCard({
   open: boolean;
   first: boolean;
   last: boolean;
+  /** How many running blocks train this area, this one included. */
+  sameArea: number;
   /** This week's planned lifts that train the area, or null while unknown. */
   detected: readonly string[] | null;
   programLifts: readonly string[];
@@ -109,6 +112,7 @@ export default function FocusBlockCard({
   const { area } = block;
   const range = blockRange(block);
   const bodyId = `focus-block-${block.id}`;
+  const repeatId = `${bodyId}-repeat`;
   const areaWord = area.toLowerCase();
   const unitLabel = block.period === 'quarterly' ? 'quarter' : 'month';
   // Auto-roll moves on to another area unless the user picks this one again.
@@ -160,6 +164,7 @@ export default function FocusBlockCard({
           className={`${styles.blockToggle} focus-ring`}
           aria-expanded={open}
           aria-controls={bodyId}
+          aria-describedby={sameArea > 1 ? repeatId : undefined}
           onClick={onToggle}
         >
           <span className={`${styles.toggleIcon} ${open ? styles.toggleIconOpen : ''}`} aria-hidden="true">
@@ -193,6 +198,12 @@ export default function FocusBlockCard({
           </button>
         </span>
       </div>
+
+      {sameArea > 1 && (
+        <p id={repeatId} className={styles.repeatNote}>
+          {sameArea} {area} focus blocks are running. The sets of each one count, so a workout can list the same lift more than once.
+        </p>
+      )}
 
       <div id={bodyId} className={styles.blockBody} hidden={!open}>
         {open && (

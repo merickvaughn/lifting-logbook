@@ -678,6 +678,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
               open={openId === block.id}
               first={index === 0}
               last={index === active.length - 1}
+              sameArea={active.filter((other) => other.area === block.area).length}
               detected={detectedFor(block.id)}
               programLifts={programLifts}
               unit={unit}
@@ -697,7 +698,11 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           disabled={createHeld}
           onClick={() =>
             createBlock(newFocusBlock(addArea, today), true, {
-              saved: (created) => announce(`Added the ${created.area} focus block.`),
+              saved: (created) =>
+                announce(
+                  `Added the ${created.area} focus block.` +
+                    (active.some((block) => block.area === created.area) ? ` ${created.area} now has more than one running.` : ''),
+                ),
             })
           }
         >
