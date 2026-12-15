@@ -164,6 +164,12 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const [draftArea, setDraftArea] = useState<FocusArea | null>(prefillArea ?? null);
   const [draftSaved, setDraftSaved] = useState<string | null>(null);
   const [draftFailed, setDraftFailed] = useState(false);
+  const draftSavedRef = useRef<HTMLDivElement>(null);
+  // The saved block opens expanded below, which on a phone pushes the confirmation off screen;
+  // bring it back into view (#2276 usability re-run).
+  useEffect(() => {
+    if (draftSaved) draftSavedRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [draftSaved]);
 
   const weekWorkouts = today ? currentWeek(workouts, today) : [];
   const weekKey = weekWorkouts.map((workout) => workout.workoutNum).join(',');
@@ -557,12 +563,18 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           nextStart={nextMacrocycleStart(workouts, today)}
           disabled={creating > 0}
           saveFailed={draftFailed}
-          onArea={setDraftArea}
+          onArea={(next) => {
+            // The error names the draft's area, so a new area clears it (#2385 re-review 21).
+            setDraftArea(next);
+            setDraftFailed(false);
+          }}
           onSave={saveDraft}
           onCancel={closeDraft}
         />
       )}
-      <div role="status">{draftSaved && <p className={styles.muted}>{draftSaved}</p>}</div>
+      <div role="status" ref={draftSavedRef}>
+        {draftSaved && <p className={styles.muted}>{draftSaved}</p>}
+      </div>
 
       {prompts.map((block) => (
         <RenewPrompt
@@ -796,7 +808,8 @@ function NewBlockDraft({
       )}
       {saveFailed && !disabled && (
         <p role="alert" className={styles.alert}>
-          Couldn’t save the {area} focus block. Nothing was saved; press Save focus block to try again.
+          Couldn’t confirm the {area} focus block was saved. Check Active focus blocks below before you
+          press Save focus block again.
         </p>
       )}
       <div className={styles.row}>

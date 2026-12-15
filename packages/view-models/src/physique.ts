@@ -250,9 +250,8 @@ export function physiqueRegions(findings: readonly PhysiqueFindingView[]): Physi
         : // No percentage here: `sizePercent` ranks findings but means something different per check
           // (a gap, a shortfall, points short of a threshold), so it disagreed with the finding's own
           // figure (#2276 usability test). The finding in the list carries the numbers.
-          own.length === 1
-          ? `${label}: 1 finding (${largest.checkLabel})`
-          : `${label}: ${own.length} findings, largest from ${largest.checkLabel}`;
+          // Several findings are listed by check, unranked: their sizes aren't comparable (#2385 re-review 22).
+          `${label}: ${own.length} finding${own.length === 1 ? '' : 's'} (${[...new Set(own.map((f) => f.checkLabel))].join(', ')})`;
     return { id, label, largest, findingIds: own.map((f) => f.id), text };
   });
 }

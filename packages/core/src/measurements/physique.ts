@@ -22,8 +22,6 @@ const CM_PER_INCH = 2.54;
 const KG_PER_LB = 0.45359237;
 const MM_PER_CM = 10;
 
-const PROPOSAL = 'docs/proposals/2026-12-13-physique-explorer.md';
-
 // ---------------------------------------------------------------------------------------------
 // Readings
 
@@ -493,8 +491,10 @@ function dedupe(missing: MissingMeasurement[]): MissingMeasurement[] {
  */
 function tapeErrorSource(thresholdPercent: number, defaultPercent: number): string {
   return thresholdPercent === defaultPercent
-    ? `A tape measurement repeats to within about 1 to 2%; the default clears that (${PROPOSAL}, section 3).`
-    : `Your setting; the default is ${defaultPercent}%. A tape measurement repeats to within about 1 to 2% (${PROPOSAL}, section 3).`;
+    ? // Lifters read this line, so it carries no repository path (#2385 re-review 25); the figure's
+      // origin is docs/proposals/2026-12-13-physique-explorer.md, section 3.
+      'A tape measurement repeats to within about 1 to 2%; the default clears that.'
+    : `Your setting; the default is ${defaultPercent}%. A tape measurement repeats to within about 1 to 2%.`;
 }
 
 // ---------------------------------------------------------------------------------------------

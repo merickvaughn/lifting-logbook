@@ -121,6 +121,28 @@ describe('PhysiquePage (#2276)', () => {
     expect(checks).toHaveTextContent('Change over timeOff in Physique settings');
   });
 
+  it('says a check that is on is waiting on what’s missing, not that it found nothing (#2276 usability re-run)', async () => {
+    await renderPage();
+    const checks = screen.getByRole('heading', { name: 'Checks' }).nextElementSibling as HTMLElement;
+    // The fixture's frame check is on with no area chosen, which What's missing lists.
+    expect(checks).toHaveTextContent("Size against frameOn, no findings yet: it needs what's under What's missing");
+    expect(checks).not.toHaveTextContent('Size against frameOn, no findings Ratio');
+  });
+
+  it('links a web address in a finding’s source, without the sentence’s closing punctuation (#2385)', async () => {
+    const response = physiqueFixture();
+    const [first, ...rest] = response.checks.leftRight.findings;
+    if (!first) throw new Error('no left/right finding');
+    const source = 'Butt C., Your Muscular Potential, http://www.weightrainer.net/potential.html (the author’s own site).';
+    mockFetch.mockResolvedValue({ ...response, checks: { ...response.checks, leftRight: { ...response.checks.leftRight, findings: [{ ...first, source }, ...rest] } } });
+    await renderPage();
+    const link = within(screen.getByRole('region', { name: 'Findings' })).getByRole('link', {
+      name: 'http://www.weightrainer.net/potential.html',
+    });
+    expect(link).toHaveAttribute('href', 'http://www.weightrainer.net/potential.html');
+    expect(link.closest('li')).toHaveTextContent('potential.html (the author’s own site).');
+  });
+
   it('renders with no measurements: no findings, and what each check needs', async () => {
     mockFetch.mockResolvedValue(physiqueFixture({ empty: true }));
     await renderPage();

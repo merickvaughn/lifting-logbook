@@ -714,8 +714,8 @@ const PHYSIQUE_TABLE_AREAS = [
 // Mirrors core's tapeErrorSource: only the default carries the tape-error reasoning.
 const physiqueTapeSource = (threshold, defaultPercent) =>
   threshold === defaultPercent
-    ? 'A tape measurement repeats to within about 1 to 2%; the default clears that (docs/proposals/2026-12-13-physique-explorer.md, section 3).'
-    : `Your setting; the default is ${defaultPercent}%. A tape measurement repeats to within about 1 to 2% (docs/proposals/2026-12-13-physique-explorer.md, section 3).`;
+    ? 'A tape measurement repeats to within about 1 to 2%; the default clears that.'
+    : `Your setting; the default is ${defaultPercent}%. A tape measurement repeats to within about 1 to 2%.`;
 
 /**
  * The measured lifter's comparisons (/__reset?withPhysique=true), dated 2026-12-01: a left upper
@@ -788,7 +788,7 @@ function physiqueResponse(today) {
         thresholdPercent: threshold,
         focus: physiqueOffers(c.kind, today),
         reference: `Left and right within ${threshold}% of the larger side`,
-        source: physiqueTapeSource(threshold, 3),
+        source: physiqueTapeSource(threshold, DEFAULT_PHYSIQUE_SETTINGS.leftRight.thresholdPercent),
       }));
     return { findings, missing: [] };
   });
@@ -861,7 +861,7 @@ function physiqueResponse(today) {
         bodyWeightHeldOrRose: true,
         focus: physiqueOffers(c.kind, today),
         reference: `Grows at least ${threshold}% over ${settings.change.windowMonths} months while body weight holds or rises`,
-        source: physiqueTapeSource(threshold, 1),
+        source: physiqueTapeSource(threshold, DEFAULT_PHYSIQUE_SETTINGS.change.thresholdPercent),
       }));
     return { findings, missing: [] };
   });

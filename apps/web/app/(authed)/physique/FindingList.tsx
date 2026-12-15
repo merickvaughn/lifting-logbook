@@ -31,12 +31,31 @@ export default function FindingList({ findings }: { findings: readonly PhysiqueF
           </h3>
           <p>{finding.summary}</p>
           <p className={styles.muted}>
-            Reference: {finding.reference}. Source: {finding.source}
+            Reference: {finding.reference}. Source: <SourceText text={finding.source} />
           </p>
           <FocusOffers title={finding.title} offers={finding.focus} />
         </li>
       ))}
     </ol>
+  );
+}
+
+/** A web address in a source line, without the punctuation that ends its sentence. */
+const URL_IN_TEXT = /(https?:\/\/[^\s]*[^\s.,;:)])/;
+
+/** A source line with each web address in it as a link a lifter can follow (#2385 re-review 25). */
+function SourceText({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(URL_IN_TEXT).map((part, i) =>
+        // `split` with a capturing group puts each address at an odd index.
+        i % 2 === 1 ?
+          <a key={i} href={part} rel="noreferrer" target="_blank">
+            {part}
+          </a>
+        : part,
+      )}
+    </>
   );
 }
 

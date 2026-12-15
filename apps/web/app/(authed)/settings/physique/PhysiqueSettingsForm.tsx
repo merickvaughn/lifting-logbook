@@ -292,8 +292,8 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
         </fieldset>
         <p className={styles.hint}>
           Your frame is your height and your wrist and ankle sizes. The size it predicts for each area comes from a
-          formula by Casey Butt, a writer on natural bodybuilding, published only on his own website. Nobody else has
-          checked the formula, so every area is off by default. It was written for men, so the check is unavailable
+          formula by Casey Butt, a writer on natural bodybuilding, published only on his own website. We couldn’t
+          confirm the formula’s numbers against a published source, so every area is off by default. It was written for men, so the check is unavailable
           with the female body-fat formula.
         </p>
       </fieldset>

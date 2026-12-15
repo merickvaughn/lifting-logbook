@@ -224,7 +224,8 @@ describe('physiqueRegions (#2275)', () => {
     if (first === undefined) throw new Error('fixture has no findings');
     const second = { ...first, id: `${first.id}-2`, check: 'change' as const, checkLabel: 'Change over time', sizePercent: 0.1 };
     const region = physiqueRegions([first, second]).find((r) => r.id === first.regions[0]);
-    expect(region?.text).toBe(`${region?.label}: 2 findings, largest from ${first.checkLabel}`);
+    expect(region?.text).toBe(`${region?.label}: 2 findings (${first.checkLabel}, Change over time)`);
+    expect(region?.text).not.toMatch(/largest/);
     expect(region?.text).not.toMatch(/%/);
   });
 
