@@ -7,9 +7,11 @@
 // membership in their owner, so it can still run the functions' ALTER TABLEs.
 //
 // Those ALTER TABLEs take ACCESS EXCLUSIVE locks, and the functions change every user's rows, so
-// the suite clones a database of its own from the migrated template and drops it afterwards.
+// the suite clones a database of its own from the migrated template. Jest's global teardown drops
+// it, not this suite: DROP DATABASE forces a checkpoint, too slow for an afterAll (#2115).
 import { Prisma, PrismaClient } from '@prisma/client';
 import { Client } from 'pg';
+import { forcedRlsNames } from '../../jest.worker-db';
 
 const TEMPLATE_URL = process.env.LIFTING_TC_TEMPLATE_DATABASE_URL;
 const WORKER_OWNER_URL = process.env.LIFTING_TC_OWNER_DATABASE_URL;
@@ -44,7 +46,6 @@ describeOrSkip('renumbering runbook functions as an owner FORCE ROW LEVEL SECURI
   let dbName: string;
   let role: string;
   let dbUrl: URL;
-  let dropBoth: string[];
   let owner: PrismaClient;
 
   /** Runs `sql` as the bound role, in a transaction of its own. */
@@ -74,14 +75,17 @@ describeOrSkip('renumbering runbook functions as an owner FORCE ROW LEVEL SECURI
     template = new URL(TEMPLATE_URL ?? '');
     const worker = new URL(WORKER_OWNER_URL ?? '');
     // Named after this worker's database, so worktrees sharing one server don't collide.
-    dbName = `${decodeURIComponent(worker.pathname.slice(1))}_forced_rls`;
-    role = `${dbName}_migrator`;
+    ({ database: dbName, role } = forcedRlsNames(decodeURIComponent(worker.pathname.slice(1))));
     dbUrl = new URL(worker.toString());
     dbUrl.pathname = `/${dbName}`;
-    dropBoth = [`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`, `DROP ROLE IF EXISTS "${role}"`];
 
+    // Drops any left by a run that ended before its global teardown.
     const templateName = decodeURIComponent(template.pathname.slice(1));
-    await onMaintenance(template.toString(), [...dropBoth, `CREATE DATABASE "${dbName}" TEMPLATE "${templateName}"`]);
+    await onMaintenance(template.toString(), [
+      `DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`,
+      `DROP ROLE IF EXISTS "${role}"`,
+      `CREATE DATABASE "${dbName}" TEMPLATE "${templateName}"`,
+    ]);
     owner = new PrismaClient({ datasources: { db: { url: dbUrl.toString() } } });
     const [table] = await owner.$queryRaw<{ tableowner: string }[]>`
       SELECT tableowner FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'macrocycle'`;
@@ -122,7 +126,6 @@ describeOrSkip('renumbering runbook functions as an owner FORCE ROW LEVEL SECURI
 
   afterAll(async () => {
     await owner?.$disconnect().catch(() => undefined);
-    if (TEMPLATE_URL && dropBoth) await onMaintenance(TEMPLATE_URL, dropBoth);
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   it('runs as a role that is neither superuser nor BYPASSRLS, which FORCE hides every row from', async () => {

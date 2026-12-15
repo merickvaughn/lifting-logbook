@@ -34,6 +34,15 @@ function workerDatabaseName(base, workerId, root = __dirname) {
   return `${base}_${checkoutHash(root)}_w${workerId}`;
 }
 
+// The database and role macrocycle-runbook-forced-rls.db.e2e.spec.ts creates beside its worker's
+// database (#1237). The suite leaves them for teardown to drop: DROP DATABASE forces an immediate
+// checkpoint, which flushes the whole server's dirty pages, and took 10 to 12 s alone and 42 s in a
+// loaded run, past the suite's 30 s afterAll timeout (#2115). The suite drops any left by an
+// earlier run before creating them.
+function forcedRlsNames(workerDbName) {
+  return { database: `${workerDbName}_forced_rls`, role: `${workerDbName}_forced_rls_migrator` };
+}
+
 function workerDatabaseUrl(url, workerId) {
   const u = new URL(url);
   u.pathname = `/${workerDatabaseName(decodeURIComponent(u.pathname.slice(1)), workerId)}`;
@@ -71,9 +80,13 @@ async function createWorkerDatabases(ownerUrl, count) {
 async function dropWorkerDatabases(ownerUrl, count) {
   await withMaintenanceClient(ownerUrl, async (client, base) => {
     for (let id = 1; id <= count; id++) {
-      await client.query(`DROP DATABASE IF EXISTS "${workerDatabaseName(base, id)}" WITH (FORCE)`);
+      const name = workerDatabaseName(base, id);
+      const forcedRls = forcedRlsNames(name);
+      await client.query(`DROP DATABASE IF EXISTS "${forcedRls.database}" WITH (FORCE)`);
+      await client.query(`DROP ROLE IF EXISTS "${forcedRls.role}"`);
+      await client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
     }
   });
 }
 
-module.exports = { createWorkerDatabases, dropWorkerDatabases, workerDatabaseName, workerDatabaseUrl };
+module.exports = { createWorkerDatabases, dropWorkerDatabases, forcedRlsNames, workerDatabaseName, workerDatabaseUrl };
