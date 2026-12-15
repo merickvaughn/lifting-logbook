@@ -22,7 +22,7 @@ export function describeFailure(err: unknown): Failure {
   }
   if (err instanceof PrismaClientUnknownRequestError) {
     // Prisma 5 gives a Postgres error it has no code for, such as a client query's deadlock
-    // (40P01, #2054), only as text in the message: `PostgresError { code: "40P01", message: ...`.
+    // (40P01, #2407), only as text in the message: `PostgresError { code: "40P01", message: ...`.
     const dbCode = /PostgresError \{ code: "([0-9A-Z]{5})"/.exec(err.message)?.[1];
     return { error: err.name, ...(dbCode === undefined ? {} : { dbCode }) };
   }
