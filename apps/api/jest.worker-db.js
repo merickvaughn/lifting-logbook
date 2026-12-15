@@ -37,10 +37,16 @@ function workerDatabaseName(base, workerId, root = __dirname) {
 // The database and role macrocycle-runbook-forced-rls.db.e2e.spec.ts creates beside its worker's
 // database (#1237). The suite leaves them for teardown to drop: DROP DATABASE forces an immediate
 // checkpoint, which flushes the whole server's dirty pages, and took 10 to 12 s alone and 42 s in a
-// loaded run, past the suite's 30 s afterAll timeout (#2115). The suite drops any left by an
-// earlier run before creating them.
+// loaded run, past the suite's 30 s afterAll timeout (#2115). Setup drops any left by a run that
+// died before its teardown, so the suite's own DROP ... IF EXISTS finds nothing to drop.
 function forcedRlsNames(workerDbName) {
   return { database: `${workerDbName}_forced_rls`, role: `${workerDbName}_forced_rls_migrator` };
+}
+
+async function dropForcedRls(client, workerDbName) {
+  const { database, role } = forcedRlsNames(workerDbName);
+  await client.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+  await client.query(`DROP ROLE IF EXISTS "${role}"`);
 }
 
 function workerDatabaseUrl(url, workerId) {
@@ -71,6 +77,7 @@ async function createWorkerDatabases(ownerUrl, count) {
   await withMaintenanceClient(ownerUrl, async (client, base) => {
     for (let id = 1; id <= count; id++) {
       const name = workerDatabaseName(base, id);
+      await dropForcedRls(client, name);
       await client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
       await client.query(`CREATE DATABASE "${name}" TEMPLATE "${base}"`);
     }
@@ -81,9 +88,7 @@ async function dropWorkerDatabases(ownerUrl, count) {
   await withMaintenanceClient(ownerUrl, async (client, base) => {
     for (let id = 1; id <= count; id++) {
       const name = workerDatabaseName(base, id);
-      const forcedRls = forcedRlsNames(name);
-      await client.query(`DROP DATABASE IF EXISTS "${forcedRls.database}" WITH (FORCE)`);
-      await client.query(`DROP ROLE IF EXISTS "${forcedRls.role}"`);
+      await dropForcedRls(client, name);
       await client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
     }
   });

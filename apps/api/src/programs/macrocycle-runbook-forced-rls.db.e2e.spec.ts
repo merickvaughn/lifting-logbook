@@ -79,7 +79,9 @@ describeOrSkip('renumbering runbook functions as an owner FORCE ROW LEVEL SECURI
     dbUrl = new URL(worker.toString());
     dbUrl.pathname = `/${dbName}`;
 
-    // Drops any left by a run that ended before its global teardown.
+    // Global setup already dropped any left by an earlier run (createWorkerDatabases), so these
+    // drops normally find nothing and force no checkpoint. They stay so the suite never fails on
+    // a leftover.
     const templateName = decodeURIComponent(template.pathname.slice(1));
     await onMaintenance(template.toString(), [
       `DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`,

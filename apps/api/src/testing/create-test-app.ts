@@ -5,6 +5,7 @@ import { Logger } from 'nestjs-pino';
 // Imported here, so AppModule's whole import graph loads when the spec file loads, which Jest
 // doesn't time. Loaded inside createTestApp instead, it ran in the spec's beforeAll and took up to
 // 45 s of that hook's 30 s on a loaded Windows machine (#2122); app boot itself took under 5 s.
+// create-test-app.spec.ts fails if the import moves back into the function.
 import { AppModule } from '../app.module';
 import { configureApp, ConfigureAppOptions } from '../configure-app';
 
