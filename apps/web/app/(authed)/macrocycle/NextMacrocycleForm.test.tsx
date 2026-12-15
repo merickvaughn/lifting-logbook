@@ -257,12 +257,12 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
 
     expect(await screen.findByText(/Barbell Row: 150 lbs/)).toBeInTheDocument();
-    expect(screen.getByText(/instead of 5\/3\/1/)).toBeInTheDocument();
+    expect(screen.getByText(/instead of 5-3-1/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Start Reverse Pyramid Training (Lyle/Eric Helms) macrocycle' }));
     expect(start).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { name: 'Switch to Reverse Pyramid Training (Lyle/Eric Helms)?' })).toHaveFocus();
-    expect(screen.getByText(/This ends Macrocycle 2 of 5\/3\/1/)).toBeInTheDocument();
+    expect(screen.getByText(/This ends Macrocycle 2 of 5-3-1/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training (Lyle/Eric Helms)' }));
     expect(start).toHaveBeenCalledWith({
