@@ -171,6 +171,8 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const activeHeading = useRef<HTMLHeadingElement>(null);
   const queuedHeading = useRef<HTMLHeadingElement>(null);
+  /** A block whose new start date moved it to Up next, until its row there has been shown. */
+  const movedToQueue = useRef<string | null>(null);
   /** The draft's last save failed and the blocks are being re-read, to see whether it was stored. */
   const [draftChecking, setDraftChecking] = useState(false);
   // The saved block opens expanded below, which on a phone pushes the confirmation off screen;
@@ -274,6 +276,16 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     card?.querySelector<HTMLElement>('[aria-controls]')?.focus({ preventScroll: true });
   }, [blocks, today]);
 
+  // A start date that moves a block to Up next takes its card away, so its row there comes into
+  // view, and focus with it unless the lifter has gone on to something else (#2337).
+  useEffect(() => {
+    const row = movedToQueue.current && document.getElementById(queuedRowId(movedToQueue.current));
+    if (!row) return;
+    movedToQueue.current = null;
+    row.scrollIntoView?.({ block: 'nearest' });
+    if (document.activeElement === document.body) row.focus({ preventScroll: true });
+  }, [blocks]);
+
   /**
    * Runs a save after every earlier one. Once none are left, re-reads what the saves can
    * have changed (everything, after a failure), unless another save arrived meanwhile:
@@ -351,6 +363,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     if (!blocks || !before || !today) return;
     const full = anchoredPatch(before, patch, today);
     const after = { ...before, ...full };
+    const leaves =
+      activeBlocks(blocks, today).some((block) => block.id === id) && upNext([after], today).length > 0;
+    if (leaves) movedToQueue.current = id;
     // A date edit needs no save of its own for the block that follows: the API moves the
     // queued follow-on to start the day after the block's new range, and the re-read after the
     // save shows it (ADR-039, Amendment 6).
@@ -388,6 +403,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         // so it sends no version.
         if (retarget) await updateFocusBlock(retarget.id, retarget.patch, day);
         if (dropSuccessor) await deleteFocusBlock(dropSuccessor.id);
+        if (patch.start) {
+          announce(`Saved. ${after.area} now starts ${shortDate(after.start)}${leaves ? ', and is listed under Up next' : ''}.`);
+        }
       },
       BLOCKS_AND_WEEK,
       { blockId: id, fields: Object.keys(full), ...(successor && { successorId: successor.id }) },
@@ -724,9 +742,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
                   {rangeLabel(block)} · {rolledFrom ? `auto-roll from ${rolledFrom.area}` : 'queued'}
                 </span>
                 <ConfirmRemove
-                  label="Cancel"
+                  label="Remove"
                   name={`${block.area} (${rangeLabel(block)})`}
-                  buttonName={`Cancel ${block.area} (${rangeLabel(block)})`}
+                  buttonName={`Remove ${block.area} (${rangeLabel(block)})`}
                   onConfirm={() => removeBlock(block)}
                 />
               </li>

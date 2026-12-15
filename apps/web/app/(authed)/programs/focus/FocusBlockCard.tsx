@@ -201,7 +201,9 @@ export default function FocusBlockCard({
 
       {sameArea > 1 && (
         <p id={repeatId} className={styles.repeatNote}>
-          {sameArea} {area} focus blocks are running. The sets of each one count, so a workout can list the same lift more than once.
+          {sameArea} {area} focus blocks are running. This one’s lifts:{' '}
+          {block.pool.length > 0 ? block.pool.map((entry) => entry.lift).join(', ') : 'none yet'}. The sets of each block
+          count, so a workout can list the same lift more than once.
         </p>
       )}
 

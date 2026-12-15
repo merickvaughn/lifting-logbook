@@ -460,13 +460,13 @@ describe('FocusSetup', () => {
     });
   });
 
-  it('lists the auto-roll successor under Up next, and Cancel deletes it', async () => {
+  it('lists the auto-roll successor under Up next, and Remove deletes it', async () => {
     const user = userEvent.setup();
     renderPage();
     const upNext = (await screen.findByRole('heading', { name: 'Up next' })).nextElementSibling as HTMLElement;
     expect(within(upNext).getByText('Q1 2027 · auto-roll from Shoulders')).toBeInTheDocument();
 
-    await user.click(within(upNext).getByRole('button', { name: 'Cancel Back (Q1 2027)' }));
+    await user.click(within(upNext).getByRole('button', { name: 'Remove Back (Q1 2027)' }));
     expect(mocks.remove).not.toHaveBeenCalled();
     await user.click(within(upNext).getByRole('button', { name: 'Confirm remove: Back (Q1 2027)' }));
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('roll'));
@@ -633,6 +633,8 @@ describe('FocusSetup', () => {
     for (const card of screen.getAllByRole('button', { name: /^›?\s*Biceps/ })) {
       expect(card).toHaveAccessibleDescription(/^2 Biceps focus blocks are running\./);
     }
+    // Their headers match, so each note names its own lifts.
+    expect(screen.getByText(/This one’s lifts: Lateral Raise\./)).toBeInTheDocument();
     expect(screen.getByText('Added the Biceps focus block. Biceps now has more than one running.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Remove this focus block' }));
@@ -972,6 +974,7 @@ describe('FocusSetup', () => {
     // One save, for the date it came to rest on, with the field never left.
     await waitFor(() => expect(mocks.update).toHaveBeenCalled(), { timeout: 3000 });
     expect(mocks.update.mock.calls).toEqual([['bi', { start: '2026-10-14', version: 1 }, TODAY]]);
+    expect(await screen.findByText('Saved. Biceps now starts Wed, Oct 14.')).toBeInTheDocument();
     expect(date).toHaveFocus();
   });
 
@@ -989,6 +992,9 @@ describe('FocusSetup', () => {
 
     await user.keyboard('{Enter}');
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { start: '2026-11-12', version: 1 }, TODAY));
+    // The card went, so the block's Up next row is where the lifter lands.
+    expect(document.getElementById('focus-queued-bi')).toHaveFocus();
+    expect(await screen.findByText('Saved. Biceps now starts Thu, Nov 12, and is listed under Up next.')).toBeInTheDocument();
   });
 
   it('still re-reads the focus blocks when a newer save discards the re-read', async () => {
