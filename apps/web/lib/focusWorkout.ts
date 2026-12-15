@@ -17,7 +17,7 @@ import type {
   FocusTimer,
   WeightUnit,
 } from '@lifting-logbook/types';
-import type { PlannedSet } from '@lifting-logbook/view-models';
+import { DELOAD_REDUCE_RULE, type PlannedSet } from '@lifting-logbook/view-models';
 
 export const FOCUS_SELECTION_LABEL: Record<FocusSelection, string> = {
   rules: 'Rules',
@@ -133,9 +133,14 @@ export function skipReason(
       return `fixed mode uses ${name(skip.detail)}`;
     case 'overlap':
       return `${name(skip.detail)} already trains ${area.toLowerCase()}`;
+    case 'deload':
+      return 'deload week';
     default: {
+      // A newer API can send a reason this build doesn't know yet (`deload` reached a browser
+      // still on the old bundle, #2234). Say the lift is out today rather than crash the page.
       const unknown: never = skip.reason;
-      throw new Error(`Unknown focus skip reason: ${String(unknown)}`);
+      void unknown;
+      return 'not planned today';
     }
   }
 }
@@ -154,6 +159,22 @@ export function overlapNote(
   if (item.reducedFrom !== undefined) return `Reduced ${item.reducedFrom} → ${item.sets} sets: ${why}`;
   if (item.swappedFrom !== undefined) return `Swapped from ${name(item.swappedFrom)}: ${why}`;
   return null;
+}
+
+/**
+ * The note under a block's heading in a deload week (#2234): what the block's deload choice did
+ * to its focus work, or null in any other week and when the choice is No change. Also null when
+ * the field is missing, as from an API revision before #2234 while a deploy rolls out.
+ */
+export function deloadGroupNote(group: Pick<FocusPlanGroupResponse, 'deload'>): string | null {
+  if (group.deload === 'reduce') return `Deload week, so ${DELOAD_REDUCE_RULE}.`;
+  if (group.deload === 'skip') return 'Deload week, so focus work is skipped to give the week to recovery.';
+  return null;
+}
+
+/** The note under a focus lift a deload week's Reduce cut, or null when it didn't. */
+export function deloadNote(item: Pick<FocusPlanItemResponse, 'deloadFrom' | 'sets'>): string | null {
+  return item.deloadFrom === undefined ? null : `Deload week: ${item.deloadFrom} → ${item.sets} sets`;
 }
 
 // ---------------------------------------------------------------------------

@@ -407,6 +407,8 @@ function createInitialState() {
     // /__reset?withFocusBlocks=true seeds the setup page's set (#1057), and
     // withFocusBlocks=<YYYY-MM-DD> seeds the calendar's set around that day (#1059).
     focusBlocks: [],
+    // /__reset?deloadWorkout=<N> (#2234): workout N plans focus blocks as a deload week does.
+    deloadWorkout: null,
     focusGuide: { sets: 9, minutes: 20 },
     // Never reused, so an id created after a delete can't collide with a remaining one.
     focusSeq: 0,
@@ -484,6 +486,7 @@ function focusBlock(fields) {
   return {
     selection: 'rules',
     overlap: 'reduce',
+    deload: 'none',
     progression: 'double',
     timer: { prep: 10, set: 45, rest: 60 },
     onEnd: 'prompt',
@@ -680,14 +683,33 @@ function materializeFocusRollovers(today) {
  * A workout's focus plan from the stored focus blocks (#1057). Simplified: every active
  * block's auto/always lifts, with no overlap handling or trims.
  */
+// Core's `applyDeload` for the mock's plan (#2234): Reduce halves each lift's sets, rounded up,
+// never below 1; Skip plans none and lists each as skipped.
+function applyMockDeload(items, deload) {
+  if (deload === 'reduce') {
+    return {
+      items: items.map((item) => {
+        const sets = Math.max(1, Math.ceil(item.sets / 2));
+        return sets < item.sets ?
+            { ...item, sets, deloadFrom: item.sets, prescription: { ...item.prescription, sets } }
+          : item;
+      }),
+      skipped: [],
+    };
+  }
+  if (deload === 'skip') {
+    return { items: [], skipped: items.map((item) => ({ lift: item.lift, reason: 'deload', detail: '' })) };
+  }
+  return { items, skipped: [] };
+}
+
 function planFromFocusBlocks(program, workoutNum, today) {
+  const deloadWeek = state.deloadWorkout === workoutNum;
   const groups = state.focusBlocks
     .filter((b) => focusStatus(b, today) === 'active')
     .sort((a, b) => a.priority - b.priority)
-    .map((b) => ({
-      block: focusResponse(b, today),
-      mode: b.selection,
-      items: b.pool
+    .map((b) => {
+      const planned = b.pool
         .filter((entry) => entry.include === 'auto' || entry.include === 'always')
         .map((entry) => ({
           lift: entry.lift,
@@ -702,12 +724,19 @@ function planFromFocusBlocks(program, workoutNum, today) {
             lastReps: null,
             progressed: false,
           },
-        })),
-      skipped: [],
-      suggestions: [],
-      overlap: null,
-      trimmed: [],
-    }));
+        }));
+      const { items, skipped } = deloadWeek ? applyMockDeload(planned, b.deload) : { items: planned, skipped: [] };
+      return {
+        block: focusResponse(b, today),
+        mode: b.selection,
+        items,
+        skipped,
+        suggestions: [],
+        overlap: null,
+        trimmed: [],
+        deload: deloadWeek ? b.deload : null,
+      };
+    });
   let sets = 0;
   let seconds = 0;
   for (const group of groups) {
@@ -753,6 +782,7 @@ function seedFocusBlock(id, area, priority, lifts) {
     start: thisQuarterStart(),
     selection: 'rules',
     overlap: 'reduce',
+    deload: 'none',
     progression: 'double',
     priority,
     timer: { prep: 10, set: 45, rest: 60 },
@@ -828,6 +858,7 @@ const FOCUS_BLOCK = {
   start: '2026-10-01',
   selection: 'rules',
   overlap: 'reduce',
+  deload: 'none',
   progression: 'double',
   priority: 1,
   timer: FOCUS_TIMER,
@@ -917,6 +948,8 @@ function buildFocusPlan(workoutNum, today, dayState) {
         suggestions: [],
         overlap: null,
         trimmed: all.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
+        // The mock has no deload weeks.
+        deload: null,
       },
     ],
     sets,
@@ -1011,6 +1044,10 @@ const server = createServer(async (req, res) => {
       ];
     } else if (withFocusBlocks) {
       state.focusBlocks = seedFocusBlocks(withFocusBlocks);
+    }
+    const deloadWorkout = url.searchParams.get('deloadWorkout');
+    if (deloadWorkout) {
+      state.deloadWorkout = Number(deloadWorkout);
     }
     if (url.searchParams.get('withFocus') === 'true') {
       state.focus = true;
@@ -1151,7 +1188,8 @@ const server = createServer(async (req, res) => {
         json(res, { statusCode: 400, message: ['property version should not exist'], error: 'Bad Request' }, 400);
         return;
       }
-      const created = { ...body, id, series: body.series ?? id, priority, version: 1 };
+      // An omitted deload choice is 'none', as the API's DEFAULT_FOCUS_DELOAD.
+      const created = { deload: 'none', ...body, id, series: body.series ?? id, priority, version: 1 };
       state.focusBlocks.push(created);
       json(res, focusResponse(created, today), 201);
       return;
@@ -2385,6 +2423,56 @@ const server = createServer(async (req, res) => {
       return;
     }
     json(res, { statusCode: 404, message: 'Not found' }, 404);
+    return;
+  }
+
+  // GET /macrocycles/next?program=&from= (#2316): the maxes the next macrocycle starts from. As in
+  // POST /programs/:p/macrocycles below, ending the current macrocycle moves only squat, so the
+  // form shows one recalculated max and three stored ones.
+  if (method === 'GET' && url.pathname === '/macrocycles/next') {
+    const program = url.searchParams.get('program') ?? state.activeProgram;
+    const from = url.searchParams.get('from') ?? state.activeProgram;
+    const ending = state.noCurrentMacrocycle ? null : { program: from, macrocycleNum: state.macrocycleNum };
+    const names = { squat: 'Squat', 'bench-press': 'Bench Press', deadlift: 'Deadlift', 'overhead-press': 'Overhead Press' };
+    const maxes = state.trainingMaxes.map((m) => ({
+      lift: m.lift,
+      name: names[m.lift] ?? m.lift,
+      stored: program === from ? m.weight : null,
+      suggested:
+        ending && m.lift === 'squat'
+          ? { weight: m.weight + 10, source: { kind: 'recalculated', program: from, macrocycleNum: ending.macrocycleNum } }
+          : { weight: m.weight, source: { kind: 'stored', program: from, date: m.dateUpdated } },
+      unit: m.unit,
+    }));
+    json(res, { program, ending, alsoEnding: null, maxes });
+    return;
+  }
+
+  // POST /macrocycles/next (#2316): ends the active program's current macrocycle and starts the
+  // next on `program`, storing the chosen maxes in place of the recalculated ones.
+  if (method === 'POST' && url.pathname === '/macrocycles/next') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const current = state.noCurrentMacrocycle ? undefined : state.macrocycleNum;
+    if (body.fromProgram !== state.activeProgram || body.expectedMacrocycleNum !== current) {
+      const conflict = { statusCode: 409, message: 'Not the current macrocycle', code: 'macrocycle-not-current' };
+      json(res, { ...conflict, macrocycleNum: current ?? null }, 409);
+      return;
+    }
+    if (current !== undefined) {
+      state.trainingMaxes = state.trainingMaxes.map((max) =>
+        max.lift === 'squat' ? { ...max, weight: max.weight + 10 } : max,
+      );
+    }
+    for (const chosen of body.trainingMaxes ?? []) {
+      const existing = state.trainingMaxes.find((m) => m.lift === chosen.lift);
+      if (existing) existing.weight = chosen.weight;
+      else state.trainingMaxes.push({ lift: chosen.lift, weight: chosen.weight, unit: 'lbs', dateUpdated: body.macrocycleDate });
+    }
+    state.macrocycleNum = body.program === state.activeProgram ? (current ?? 0) + 1 : 1;
+    state.activeProgram = body.program;
+    state.noCurrentMacrocycle = false;
+    json(res, { activeProgram: state.activeProgram, dashboard: { ...MACROCYCLE_DASHBOARD, macrocycleNum: state.macrocycleNum } }, 201);
     return;
   }
 

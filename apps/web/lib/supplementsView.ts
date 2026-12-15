@@ -118,8 +118,13 @@ const dayTypeNames = (dose: Dose, dayTypes: readonly SupplementDayType[], missin
  * `Morning`. A day type `dayTypes` lacks is named `missing`, or by its id.
  */
 export function placementText(dose: Dose, dayTypes: readonly SupplementDayType[], missing?: string): string {
+  return SLOT_LABEL[dose.slot] + placementDays(dose, dayTypes, missing);
+}
+
+/** What `placementText` puts after the slot: ` (Lift day)`, or nothing for an every-day dose. */
+export function placementDays(dose: Dose, dayTypes: readonly SupplementDayType[], missing?: string): string {
   const names = dayTypeNames(dose, dayTypes, missing);
-  return names.length > 0 ? `${SLOT_LABEL[dose.slot]} (${names.join(', ')})` : SLOT_LABEL[dose.slot];
+  return names.length > 0 ? ` (${names.join(', ')})` : '';
 }
 
 /** Line 2 without the placement: the compound is left out when it only repeats the name. */

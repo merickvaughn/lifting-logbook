@@ -10,6 +10,7 @@ import { addToSupplementMix, createSupplementMix, moveSupplementDoses } from '@/
 import { logClientError } from '@/lib/log-client-error';
 import { SLOT_OPTION_LABEL } from '@/lib/supplementForm';
 import type { RowModel, Stack } from '@/lib/supplementsView';
+import DayTypesHint from './DayTypesHint';
 import styles from './supplements.module.css';
 
 interface Props {
@@ -143,7 +144,7 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
                   {t.name}
                 </label>
               ))}
-              <span className={styles.muted}>{isWorkoutSlot(slot) ? 'Pick at least one.' : 'None ticked = every day.'}</span>
+              <DayTypesHint slot={slot} ticked={dayTypes.length} />
             </div>
           </fieldset>
         ) : (

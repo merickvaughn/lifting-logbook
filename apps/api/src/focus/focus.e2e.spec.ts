@@ -248,6 +248,8 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       ['an unknown block field', { status: 'active' }],
       ['a version, which the API sets', { version: 1 }],
       ['an oversized pool', { pool: Array.from({ length: 21 }, (_, i) => entry(`Lift ${i}`)) }],
+      ['an unknown deload choice', { deload: 'half' }],
+      ['a null deload choice', { deload: null }],
     ])('rejects a block with %s', async (_label, overrides) => {
       expect((await user.create(blockBody(overrides))).statusCode).toBe(400);
     });
@@ -276,6 +278,13 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       const created = (await user.create(blockBody())).json() as FocusBlockResponse;
       const res = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { area: null });
       expect(res.statusCode).toBe(400);
+    });
+
+    it.each([['an unknown', 'half'], ['a null', null]])('rejects %s deload choice on update (#2234)', async (_label, deload) => {
+      const created = (await user.create(blockBody({ series: `deload-${String(deload)}` }))).json() as FocusBlockResponse;
+      const res = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { deload });
+      expect(res.statusCode).toBe(400);
+      expect((await user.list()).find((block) => block.id === created.id)?.deload).toBe('none');
     });
 
     it.each([
@@ -467,12 +476,13 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
         return { october, stored, successor, patch };
       };
 
-      it('copies a progression, selection, overlap and timer edit into the successor', async () => {
+      it('copies a progression, selection, overlap, deload and timer edit into the successor', async () => {
         const { october, stored, successor, patch } = await setUp('focus-e2e-follow');
         await patch(october.id, {
           progression: 'percent_wave',
           selection: 'rotate',
           overlap: 'swap',
+          deload: 'skip',
           timer: { prep: 10, set: 30, rest: 90 },
         });
 
@@ -482,6 +492,7 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
           progression: 'percent_wave',
           selection: 'rotate',
           overlap: 'swap',
+          deload: 'skip',
           timer: { prep: 10, set: 30, rest: 90 },
         });
       });
@@ -749,6 +760,90 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     it('400s on a workout past the program, and without today', async () => {
       expect((await user.inject('GET', `/programs/${PROGRAM}/workouts/9999/focus?today=${TODAY}`)).statusCode).toBe(400);
       expect((await user.inject('GET', `/programs/${PROGRAM}/workouts/1/focus`)).statusCode).toBe(400);
+    });
+  });
+
+  // #2234: Boring But Big's week 4 is a deload week; with four workouts a week, workout 13 is
+  // its first day and workout 1 is a training week's.
+  describe('the deload choice', () => {
+    const user = as('focus-e2e-deload');
+    const BBB = '531-bbb';
+    const DELOAD_WORKOUT = 13;
+    const bbbPlan = async (workoutNum: number) => {
+      const res = await user.inject('GET', `/programs/${BBB}/workouts/${workoutNum}/focus?today=${TODAY}`);
+      expect(res.statusCode).toBe(200);
+      return res.json() as FocusDayPlanResponse;
+    };
+    // Each test sets the choice it needs, so they share only this block and run in any order.
+    let id = '';
+    let omitted: FocusBlockResponse;
+    let created: FocusBlockResponse;
+    beforeAll(async () => {
+      omitted = (await user.create(blockBody({ series: 'deload-default' }))).json() as FocusBlockResponse;
+      await user.inject('DELETE', `/focus/blocks/${omitted.id}`);
+      const res = await user.create(blockBody({ deload: 'reduce' }));
+      expect(res.statusCode).toBe(201);
+      created = res.json() as FocusBlockResponse;
+      id = created.id;
+    });
+    const setChoice = async (deload: string) => {
+      const res = await user.inject('PATCH', `/focus/blocks/${id}?today=${TODAY}`, { deload });
+      expect(res.statusCode).toBe(200);
+    };
+
+    it('defaults to none, and creates, reads and updates a choice', async () => {
+      expect(omitted.deload).toBe('none');
+      expect(created.deload).toBe('reduce');
+      await setChoice('reduce');
+      expect((await user.list()).find((block) => block.id === id)?.deload).toBe('reduce');
+
+      const updated = await user.inject('PATCH', `/focus/blocks/${id}?today=${TODAY}`, { deload: 'skip' });
+      expect(updated.statusCode).toBe(200);
+      expect(updated.json()).toMatchObject({ deload: 'skip', overlap: 'reduce' });
+      expect((await user.list()).find((block) => block.id === id)?.deload).toBe('skip');
+    });
+
+    it('plans fewer sets per lift under reduce in a deload week', async () => {
+      await setChoice('reduce');
+      const plan = await bbbPlan(DELOAD_WORKOUT);
+      const [group] = plan.groups;
+      expect(group?.deload).toBe('reduce');
+      expect(group?.items.map((item) => [item.lift, item.sets, item.deloadFrom, item.prescription.sets])).toEqual([
+        ['Standing Calf Raise', 2, 4, 2],
+        ['Seated Calf Raise', 2, 3, 2],
+      ]);
+      expect(plan.sets).toBe(4);
+    });
+
+    it('plans no focus work under skip in a deload week, listing why', async () => {
+      await setChoice('skip');
+      const plan = await bbbPlan(DELOAD_WORKOUT);
+      const [group] = plan.groups;
+      expect(group?.deload).toBe('skip');
+      expect(group?.items).toEqual([]);
+      expect(group?.skipped).toEqual([
+        { lift: 'Standing Calf Raise', reason: 'deload', detail: '' },
+        { lift: 'Seated Calf Raise', reason: 'deload', detail: '' },
+      ]);
+      expect(plan.sets).toBe(0);
+    });
+
+    it('plans as today under none in a deload week', async () => {
+      await setChoice('none');
+      const [group] = (await bbbPlan(DELOAD_WORKOUT)).groups;
+      expect(group?.deload).toBe('none');
+      expect(group?.skipped).toEqual([]);
+      expect(group?.items.map((item) => [item.lift, item.sets, item.deloadFrom])).toEqual([
+        ['Standing Calf Raise', 4, undefined],
+        ['Seated Calf Raise', 3, undefined],
+      ]);
+    });
+
+    it('leaves a training week alone whatever the choice', async () => {
+      await setChoice('skip');
+      const [group] = (await bbbPlan(1)).groups;
+      expect(group?.deload).toBeNull();
+      expect(group?.items.map((item) => item.sets)).toEqual([4, 3]);
     });
   });
 

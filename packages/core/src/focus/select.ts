@@ -16,14 +16,15 @@ import type { ResolvedMuscleTargets } from '../catalog/muscles';
 export type FocusMuscleResolver = (lift: string) => Pick<ResolvedMuscleTargets, 'primary'>;
 
 /** Why a pool lift is not done today. */
-export type FocusSkipReason = 'rule' | 'rotation' | 'fixed' | 'overlap';
+export type FocusSkipReason = 'rule' | 'rotation' | 'fixed' | 'overlap' | 'deload';
 
 export interface FocusSkippedLift {
   lift: string;
   reason: FocusSkipReason;
   /**
    * `rule`: the planned lift that triggered the rule. `fixed`: the lift fixed mode uses.
-   * `overlap`: the planned lifts that train the area, joined with " & ". `rotation`: empty.
+   * `overlap`: the planned lifts that train the area, joined with " & ". `rotation` and
+   * `deload`: empty.
    */
   detail: string;
 }
@@ -37,6 +38,8 @@ export interface FocusItem {
   reducedFrom?: number;
   /** The pool lift an overlap Swap replaced. */
   swappedFrom?: string;
+  /** Set count before a deload week's Reduce halved it. */
+  deloadFrom?: number;
 }
 
 /** The planned lifts that train a block's area, and how the block responds. */

@@ -394,6 +394,44 @@ the same value; a counter can't. A required version would refuse every client th
 one, including the web during a deploy. Retrying a refused save on the page by reapplying it to
 the fresh read would put the whole stale pool back, which is the overwrite this prevents.
 
+## Amendment 8 — what a deload week does to focus work (#2234)
+
+Nothing read a program week's `weekType`, so a deload week (Boring But Big's week 4) planned
+focus work in full while the main lifts dropped. A Delphi consensus of coaches accepts removing
+or reducing accessory work in a deload [11], Wendler cuts Boring But Big's 5×10 to 3×10 in his
+deload week [12], and a full week off cost strength in Coleman et al. [13]. No source supports
+full volume, but the owner wants it offered.
+
+- **The choice is stored per block.** A `deload` column (migration
+  `20261214130000_focus_block_deload`), `none`, `reduce` or `skip` under a CHECK, default `none`.
+  `none` plans exactly as before, so no existing block and no client that omits the field changes
+  behaviour. There is no account default: blocks train different areas, and one more setting
+  would decide nothing a block's own choice doesn't.
+- **A deload week is derived.** A workout is in one when one of its program rows has
+  `weekType: 'deload'`; nothing new is stored for it.
+- **Reduce halves the sets, rounded up, never below 1** (`deloadSets`: 5 → 3, 4 → 2, 3 → 2,
+  2 → 1). Reps and weight stay, so a `double` lift's progression reads the session as usual: a
+  halved deload session is recorded as the lift's last session and can earn the next weight
+  increase, though fewer sets make the top of the rep range easier to reach. Whether a deload-week
+  session should count is left to
+  [#2363](https://github.com/merickvaughn/lifting-logbook/issues/2363). Reduce applies after the
+  overlap response, so an overlap Reduce and a deload Reduce both cut, and
+  before the day's trims, so the guide totals count the halved sets.
+- **Skip plans no lifts**, offers none to pick in `pick` mode, and lists each one it would have planned as skipped with reason
+  `deload`, so the workout page can say why.
+- **The suggestion** (`suggestDeload`, `packages/view-models`) reads only what the block already
+  stores: each pool lift's last recorded session. A set below the bottom of the rep range is
+  missed reps, a sign of fatigue, so it suggests Skip; otherwise Reduce. It never suggests No
+  change. It is advice on the setup card, never applied on its own.
+- **Successors.** An auto-roll successor copies the block's choice like its other settings, and
+  while it is queued an edit to the block's choice follows into it (Amendment 4).
+
+**Alternatives considered.** One set fewer, as the overlap Reduce does, cuts only a third of a
+three-set lift and leaves a one-set lift alone. Lowering the weight would move a `double` lift's
+recorded weight and so its progression. Defaulting to Reduce would change every existing block's
+plan without the lifter choosing it. Suggesting from the block summary's PRs or volume would need
+a read of the lift records on every card render; the last session is already on the pool entry.
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.
@@ -406,3 +444,6 @@ the fresh read would put the whole stale pool back, which is the overwrite this 
 8. PostgreSQL 16 documentation, [§55.2.2.1 Multiple Statements in a Simple Query](https://www.postgresql.org/docs/16/protocol-flow.html#PROTOCOL-FLOW-MULTI-STATEMENT) — a multi-statement query string runs as one implicit transaction.
 9. PostgreSQL 16 documentation, [§13.3.2 Row-Level Locks](https://www.postgresql.org/docs/16/explicit-locking.html#LOCKING-ROWS) and [§13.2.1 Read Committed Isolation Level](https://www.postgresql.org/docs/16/transaction-iso.html#XACT-READ-COMMITTED) — `FOR UPDATE` waits for a concurrent writer and locks the row until the transaction ends; each later statement sees rows committed before it began.
 10. M. Fowler, ["Optimistic Offline Lock"](https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html), *Patterns of Enterprise Application Architecture* — the version-check alternative.
+11. Bell et al., ["Integrating Deloading into Strength and Physique Sports Training Programmes: An International Delphi Consensus Approach"](https://pmc.ncbi.nlm.nih.gov/articles/PMC10511399/), *Sports Medicine – Open*, 2023 — coaches' consensus on reducing or removing accessory work in a deload.
+12. J. Wendler, ["Boring But Big"](https://www.jimwendler.com/blogs/jimwendler-com/101077382-boring-but-big) — the 5×10 cut to 3×10 in the deload week.
+13. Coleman et al., ["Gaining more from doing less? The effects of a one-week deload period during supervised resistance training on muscular adaptations"](https://pmc.ncbi.nlm.nih.gov/articles/PMC10809978/), *PeerJ*, 2024 — a full week off cost strength gains.

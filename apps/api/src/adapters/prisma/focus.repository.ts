@@ -7,6 +7,7 @@ import type {
   FocusBlock,
   FocusBudget,
   FocusDayState,
+  FocusDeload,
   FocusOnEnd,
   FocusOverlap,
   FocusPeriod,
@@ -34,6 +35,7 @@ interface FocusBlockRow {
   start: Date;
   selection: string;
   overlap: string;
+  deload: string;
   progression: string;
   priority: number;
   timer: Prisma.JsonValue;
@@ -60,6 +62,8 @@ function toFocusBlock(row: FocusBlockRow): StoredFocusBlock {
     start: toIsoDate(row.start),
     selection: row.selection as FocusSelection,
     overlap: row.overlap as FocusOverlap,
+    // CHECK constraint from migration 20261214130000_focus_block_deload.
+    deload: row.deload as FocusDeload,
     progression,
     priority: row.priority,
     timer: parseFocusTimer(row.timer),
@@ -249,6 +253,7 @@ export class PrismaFocusRepository implements IFocusRepository {
       start: parseIsoDate(block.start),
       selection: block.selection,
       overlap: block.overlap,
+      deload: block.deload,
       progression: block.progression,
       priority: block.priority,
       timer: block.timer as unknown as Prisma.InputJsonValue,
