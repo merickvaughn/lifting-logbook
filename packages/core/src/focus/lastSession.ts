@@ -13,8 +13,13 @@ import { blockRange } from './dates';
  * `today`. Today's sets wait for a later day, so a session in progress never changes its
  * own plan. The entry's `lastReps` become that day's reps in set order, and its `weight`
  * the lightest weight among those sets, so a bump comes only after every set reached
- * `repsHigh` at that weight or above. A session is recorded once, on a day after the
- * entry's `lastDate`: a weight the user edits afterwards stands until the next session.
+ * `repsHigh` at that weight or above. A session is recorded on a day after the entry's
+ * `lastDate`, and again when that day has gained sets: it was recorded part way through
+ * (#2439). A weight the user edits afterwards, which drops `lastReps`, stands until the next
+ * session.
+ *
+ * A workout dated in the past isn't covered by `today`, so for a workout's own plan the
+ * caller leaves that workout's records out (#2439).
  *
  * Values are capped at the bounds the focus block DTOs accept, which are tighter than a
  * lift record's, so the pool still saves when the setup page sends it back.
@@ -47,10 +52,13 @@ export function recordLastSessions(
   let changed = false;
   const pool = block.pool.map((entry) => {
     const session = latest.get(entry.lift);
-    if (!session || (entry.lastDate !== undefined && session.day <= entry.lastDate)) return entry;
+    if (!session) return entry;
     const sets = [...session.sets]
       .sort((a, b) => a.workoutNum - b.workoutNum || (a.occurrence ?? 0) - (b.occurrence ?? 0) || a.setNum - b.setNum)
       .slice(0, FOCUS_LIMITS.MAX_SETS);
+    const gainedSets =
+      session.day === entry.lastDate && entry.lastReps !== undefined && sets.length > entry.lastReps.length;
+    if (entry.lastDate !== undefined && session.day <= entry.lastDate && !gainedSets) return entry;
     changed = true;
     return {
       ...entry,
@@ -60,6 +68,26 @@ export function recordLastSessions(
     };
   });
   return changed ? pool : null;
+}
+
+/**
+ * `pool` for a workout's own plan, where `own` are the sets logged in it: `lastReps` is dropped
+ * from each entry whose recorded session has some of them. Another workout's plan can record a
+ * workout dated in the past while it is still being logged, and its own sets mustn't raise the
+ * ones still to do (#2439). The weight stays, as the one those sets were done at.
+ */
+export function withoutOwnSession(pool: readonly FocusPoolEntry[], own: readonly LiftRecord[]): FocusPoolEntry[] {
+  const poolLiftFor = lookupByStoredId(pool.map((entry) => [entry.lift, entry.lift] as const));
+  const ownDays = new Set(
+    own
+      .filter((record) => !record.complex && !Number.isNaN(record.date.getTime()))
+      .map((record) => `${toIsoDate(record.date)} ${poolLiftFor(record.lift)}`),
+  );
+  return pool.map((entry) => {
+    if (entry.lastReps === undefined || !ownDays.has(`${entry.lastDate} ${entry.lift}`)) return entry;
+    const { lastReps: _dropped, ...rest } = entry;
+    return rest;
+  });
 }
 
 /**

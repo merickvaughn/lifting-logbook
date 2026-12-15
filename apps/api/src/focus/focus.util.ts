@@ -7,9 +7,10 @@ import {
   nextStart,
   parseIsoDate,
   recordLastSessions,
+  withoutOwnSession,
   withoutStaleLastReps,
 } from '@lifting-logbook/core';
-import type { FocusBlock, FocusBlockResponse, StoredFocusBlock } from '@lifting-logbook/types';
+import type { FocusBlock, FocusBlockResponse, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import { RepositoryBundle } from '../ports/factory';
 import { FocusBlockConflictError, FocusBlockNotFoundError, FocusBlockStaleError, InvalidRequestError } from '../ports/errors';
@@ -258,12 +259,15 @@ function trainingMaxChanges(before: FocusBlock, after: FocusBlock): Map<string, 
  * lift-record write: a record doesn't say which block it was for, and a set logged
  * mid-session must not move that session's own plan (ADR-039, Amendment 3).
  *
- * Returns `blocks` with the stored changes applied.
+ * Returns `blocks` with the stored changes applied, for planning `workout`. Its own sets
+ * aren't recorded here and never progress it, whatever its date: the next workout's plan
+ * records them (Amendment 9).
  */
 export async function recordFocusSessions(
   repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift'>,
   blocks: StoredFocusBlock[],
   today: string,
+  workout: Pick<LiftRecord, 'program' | 'macrocycleNum' | 'workoutNum'>,
 ): Promise<StoredFocusBlock[]> {
   const doubles = blocks.filter((block) => block.progression === 'double' && blockStatus(block, today) === 'active');
   if (doubles.length === 0) return blocks;
@@ -274,14 +278,21 @@ export async function recordFocusSessions(
   const nameById = new Map(customs.map((lift) => [lift.id, lift.name] as const));
   // Nothing before the earliest block's start can be recorded, so it isn't read.
   const from = doubles.map((block) => blockRange(block).start).reduce((a, b) => (a < b ? a : b));
-  const records = (
+  const all = (
     await repos.liftRecord.getRecordsForLifts([...poolLifts, ...nameById.keys()], parseIsoDate(today), parseIsoDate(from))
   ).map((record) => ({ ...record, lift: nameById.get(record.lift) ?? record.lift }));
+  const isOwn = (record: LiftRecord) =>
+    record.program === workout.program &&
+    record.macrocycleNum === workout.macrocycleNum &&
+    record.workoutNum === workout.workoutNum;
+  const own = all.filter(isOwn);
+  const records = all.filter((record) => !isOwn(record));
+  const planned = (block: StoredFocusBlock): StoredFocusBlock =>
+    block.progression === 'double' ? { ...block, pool: withoutOwnSession(block.pool, own) } : block;
 
   // Only blocks with a session to record are written, and only those are locked, so a plan
   // read with nothing new doesn't wait on other requests.
   const due = doubles.filter((block) => recordLastSessions(block, records, today) !== null);
-  if (due.length === 0) return blocks;
 
   // The pool written is computed from the block's current pool, so it's read again under the
   // row lock: a setup edit saved since `blocks` was read lands first and is kept (ADR-039,
@@ -295,7 +306,7 @@ export async function recordFocusSessions(
         : null;
     current.set(block.id, pool ? await repos.focus.updateBlock(block.id, { pool }) : block);
   }
-  return blocks.map((block) => current.get(block.id) ?? block);
+  return blocks.map((block) => planned(current.get(block.id) ?? block));
 }
 
 export interface FocusWorkoutContext {
