@@ -81,11 +81,12 @@ jobs:
       # Turbo prints each task's output only when the task finishes, so if this step times out,
       # the task still running is the one whose output group is missing or has no summary (#1597).
       # --concurrency: Turbo's default runs 10 tasks at once, and each Jest starts 3 workers, so
-      # about 22 processes shared this runner's 4 cores and a 1.4 s test took over 5 s, Jest's limit
-      # (#2430). At 4 the same test took at most 2.1 s, and the step got no slower.
+      # about 22 processes shared this runner's 4 cores and a 1.4 s test took over 5 s, Jest's limit.
+      # At 4 it still happened in 1 of 28 jobs. At 2 that test took at most 1.8 s over 18 CI runs, and
+      # the step took about as long (#2430 has the measurements). Measure before raising this.
       - name: Lint, Typecheck & Test
         timeout-minutes: 10
-        run: npx turbo run lint typecheck test --concurrency=4 --summarize
+        run: npx turbo run lint typecheck test --concurrency=2 --summarize
 
       # The cache is restored by prefix and saved whole, so without this every old task hash
       # stays in the archive forever. Keeps only the entries the run above used (#1095).
