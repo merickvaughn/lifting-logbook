@@ -152,10 +152,11 @@ test('records and edits a set by keyboard alone', async ({ page }) => {
   await expect(main(page).getByLabel('Date')).not.toHaveValue('');
 
   await tabTo(page, lift);
-  await page.keyboard.type('bench-press');
+  // The lift's name, as the API lists it; the mock served catalog ids before #2328.
+  await page.keyboard.type('Bench Press');
   await page.keyboard.press('Tab');
   // The lift's how-to video link sits under the field once it names a lift (#2292): one stop.
-  await expect(main(page).getByRole('link', { name: /^How to: bench-press, / })).toBeFocused();
+  await expect(main(page).getByRole('link', { name: /^How to: Bench Press, / })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(main(page).getByLabel('Weight (lbs)')).toBeFocused();
   await page.keyboard.type('185');
