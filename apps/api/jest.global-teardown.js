@@ -1,7 +1,8 @@
 // Jest globalTeardown — stops the Testcontainers Postgres started in
 // jest.global-setup.js. When the CI passthrough path was used (no container
 // handle was stashed), it instead drops the per-worker databases setup cloned on
-// that server, so worktrees deleted later leave none behind (#1671).
+// that server, with the forced-RLS suite's database and role (#2115), so worktrees deleted later
+// leave none behind (#1671).
 
 const { dropWorkerDatabases } = require('./jest.worker-db');
 
