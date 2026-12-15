@@ -1,6 +1,6 @@
 // Supersets and drop / rest-pause sets on a non-cycle workout (#1745).
 import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent from '@/lib/__tests__/fastUserEvent';
 import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
 import {
@@ -113,7 +113,7 @@ describe('a superset on a non-cycle workout', () => {
     };
     try {
       await logRow(user, 'Bench Press set 1', '135', '8');
-      const message = await screen.findByText('Logged Bench Press, set 1.');
+      const message = await screen.findByText(/^Logged Bench Press, set 1:/);
       expect(scrolled.filter((element) => element.contains(message))).toEqual([]);
     } finally {
       Element.prototype.scrollIntoView = original;
@@ -145,10 +145,10 @@ describe('a superset on a non-cycle workout', () => {
       setGroup: 'A',
     });
     // A save on the card is announced, as one from the single-set form is (#1915).
-    expect((await screen.findByText('Logged Bench Press, set 1.')).closest('[aria-live]')).not.toBeNull();
+    expect((await screen.findByText(/^Logged Bench Press, set 1:/)).closest('[aria-live]')).not.toBeNull();
     await logRow(user, 'Barbell Row set 1', '95', '10');
     await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByText('Logged Barbell Row, set 1.').closest('[aria-live]')).not.toBeNull());
+    await waitFor(() => expect(screen.getByText(/^Logged Barbell Row, set 1:/).closest('[aria-live]')).not.toBeNull());
     expect((createLiftRecord as jest.Mock).mock.calls[0][1]).toMatchObject({
       workoutNum: 7,
       lift: 'Barbell Row',
@@ -328,7 +328,7 @@ describe('a superset on a non-cycle workout', () => {
     expect(updateLiftRecord).toHaveBeenCalledWith('non-cycle', 'u2', { setGroup: null }, 'mc-non-cycle');
     expect(screen.queryByRole('region', { name: 'Superset A' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit Bench Press set 1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '+ Group' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ Group' })).toHaveFocus());
   });
 });
 

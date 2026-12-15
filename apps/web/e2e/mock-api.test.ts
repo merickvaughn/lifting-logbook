@@ -275,6 +275,36 @@ describe('mock-api JSON body fidelity (#699)', () => {
       expect(plan).toMatchObject({ workoutNum: 2, sets: 3, seconds: 345, over: false });
     });
 
+    // Core's recordLastSessions and prescribe, which focus.spec.ts's progression test relies on (#2236).
+    it('plans a double-progression lift from its last session before today', async () => {
+      await create({
+        ...NEW_BLOCK,
+        pool: [{ lift: 'Rope Pushdown', include: 'auto', ruleLift: '', swapTo: '', sets: 2, repsLow: 10, repsHigh: 12, weight: 25, trainingMax: 40, percent: 65, rpe: 8 }],
+      });
+      const log = async (date: string, weight: number, reps: number[]) => {
+        for (const [i, setReps] of reps.entries()) {
+          const set = { lift: 'Rope Pushdown', date, workoutNum: 1, setNum: i + 1, weight, reps: setReps };
+          expect((await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set))).status).toBe(201);
+        }
+      };
+      const planned = async () => {
+        const plan = await (await fetch(`${API}/programs/5-3-1/workouts/2/focus?today=${TODAY}`)).json();
+        return plan.groups[0].items[0].prescription;
+      };
+
+      // Before the block's range, and on the day itself: neither counts.
+      await log('2026-09-30', 25, [12, 12]);
+      await log(TODAY, 25, [12, 12]);
+      expect(await planned()).toMatchObject({ weight: 25, lastReps: null, progressed: false });
+
+      await log('2026-10-20', 25, [12, 12]);
+      expect(await planned()).toMatchObject({ weight: 30, lastReps: [12, 12], progressed: true });
+
+      // A later session short of the top holds its weight.
+      await log('2026-10-22', 30, [12, 11]);
+      expect(await planned()).toMatchObject({ weight: 30, lastReps: [12, 11], progressed: false });
+    });
+
     it('rejects a malformed focus body with 400', async () => {
       const res = await jsonRequest(`/focus/blocks?today=${TODAY}`, 'POST', '{nope');
       expect(res.status).toBe(400);

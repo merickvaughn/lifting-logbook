@@ -38,11 +38,18 @@ describe('globalTeardown (#1671)', () => {
     jest.restoreAllMocks();
   });
 
-  it("drops only this checkout's worker databases on a server it didn't start", async () => {
+  it("drops only this checkout's worker databases, and the forced-RLS suite's, on a server it didn't start", async () => {
     await globalTeardown({ maxWorkers: 3 });
     expect(mockConnections).toEqual(['postgresql://lifting:lifting@localhost:5433/postgres']);
     expect(mockQueries).toEqual(
-      [1, 2, 3].map((id) => `DROP DATABASE IF EXISTS "${workerDatabaseName('lifting_test', id)}" WITH (FORCE)`),
+      [1, 2, 3].flatMap((id) => {
+        const name = workerDatabaseName('lifting_test', id);
+        return [
+          `DROP DATABASE IF EXISTS "${name}_forced_rls" WITH (FORCE)`,
+          `DROP ROLE IF EXISTS "${name}_forced_rls_migrator"`,
+          `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`,
+        ];
+      }),
     );
   });
 
