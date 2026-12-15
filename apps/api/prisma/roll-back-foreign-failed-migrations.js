@@ -28,6 +28,9 @@ const SCHEMA_PATH = path.join(__dirname, 'schema.prisma');
 // Prisma Migrate holds `pg_advisory_lock(72707369)` for as long as it migrates (the string is in
 // the 5.22 schema engine). A single bigint key shows in pg_locks as classid 0, objid the key and
 // objsubid 1. While another session holds it, a migration may be running, so nothing is touched.
+// An advisory lock belongs to one database, but pg_locks lists every database's, so the check
+// reads only this one: staging's two databases share an instance (#1540), and a migrate of one
+// mustn't stop the pre-step on the other (#2152).
 const PRISMA_MIGRATE_LOCK_KEY = 72707369;
 
 const LOG_PREFIX = '[staging-migrate]';
@@ -101,6 +104,7 @@ async function rollBackForeignFailedMigrations({ prisma, resolve, localNames = l
     SELECT EXISTS (
       SELECT 1 FROM pg_locks
       WHERE locktype = 'advisory' AND classid = 0 AND objid = ${PRISMA_MIGRATE_LOCK_KEY} AND objsubid = 1
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
     ) AS running`;
   if (lock?.running) {
     log(
