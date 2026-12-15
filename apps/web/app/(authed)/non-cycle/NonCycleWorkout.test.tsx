@@ -262,6 +262,24 @@ describe('NonCycleWorkout (#1184)', () => {
     expect(second.closest('[aria-live]')).toHaveTextContent(/^Logged Squat, set 3: 235 lbs × 3\.$/);
   });
 
+  it('says what an edit left, not highlighted as a save, in place of the line it makes wrong (#2330)', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (createLiftRecord as jest.Mock).mockResolvedValueOnce(set('s2', 2, 235, 3));
+    (updateLiftRecord as jest.Mock).mockResolvedValueOnce(set('s2', 2, 235, 5));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+    await screen.findByText('Logged Squat, set 2: 235 lbs × 3.');
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 2' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    const updated = await screen.findByText('Updated Squat, set 2: 235 lbs × 5.');
+    expect(updated.closest('[aria-live]')).not.toBeNull();
+    expect(updated).not.toHaveClass('savedNew');
+    expect(screen.queryByText(/^Logged Squat, set 2:/)).not.toBeInTheDocument();
+  });
+
   it('shows the save confirmation in the form, under Save set, and clears it while the next set saves (#2138)', async () => {
     const user = userEvent.setup();
     mockPathname = '/non-cycle/3';
