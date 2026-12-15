@@ -1,5 +1,9 @@
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
-import { PrismaClientKnownRequestError, PrismaClientValidationError } from '@prisma/client/runtime/library';
+import {
+  PrismaClientKnownRequestError,
+  PrismaClientUnknownRequestError,
+  PrismaClientValidationError,
+} from '@prisma/client/runtime/library';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
 import { requestErrorBody } from '../common/filters/request-error.filter';
 import { AuthUser } from '../ports/auth';
@@ -16,6 +20,14 @@ const prismaError = (code: string, dbCode?: string) =>
     clientVersion: '5.22.0',
     meta: dbCode === undefined ? { target: ['userId'] } : { code: dbCode, message: 'row contents' },
   });
+
+/** A Postgres error Prisma 5 has no code for, in the text it gives one (copied from a real deadlock, #2407). */
+const unknownError = (dbCode: string) =>
+  new PrismaClientUnknownRequestError(
+    'Error occurred during query execution:\nConnectorError(ConnectorError { user_facing_error: None, kind: ' +
+      `QueryError(PostgresError { code: "${dbCode}", message: "row contents", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })`,
+    { clientVersion: '5.22.0' },
+  );
 
 /** The controller with a user context that fails with `failure`, and the error log it writes. */
 function failingWith(failure: unknown) {
@@ -60,6 +72,28 @@ describe('SnapshotsController failures (#1309)', () => {
       expect.objectContaining({ code, reason: DATA_CHANGED, ...(dbCode ? { dbCode } : {}) }),
       FAILURE_LOG,
     );
+  });
+
+  it('turns a client query’s deadlock, which Prisma gives no code, into the same 409 (#2407)', async () => {
+    const { controller, logged } = failingWith(unknownError('40P01'));
+
+    const err = await controller.restore(USER, 'id').catch((e: unknown) => e);
+
+    expect(requestErrorBody(err as RequestConflictError)).toMatchObject({ statusCode: 409, code: DATA_CHANGED });
+    expect(logged).toHaveBeenCalledWith(
+      expect.objectContaining({ error: 'PrismaClientUnknownRequestError', dbCode: '40P01', reason: DATA_CHANGED }),
+      FAILURE_LOG,
+    );
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('row contents');
+  });
+
+  it('leaves another client-query failure with no Prisma code a 500, and logs its Postgres code', async () => {
+    const failure = unknownError('53300');
+    const { controller, logged } = failingWith(failure);
+
+    await expect(controller.restore(USER, 'id')).rejects.toBe(failure);
+    expect(logged).toHaveBeenCalledWith(expect.objectContaining({ dbCode: '53300' }), FAILURE_LOG);
+    expect(logged.mock.calls[0]?.[0]).not.toHaveProperty('reason');
   });
 
   it('leaves another raw-query failure a 500, and logs its code but not its message', async () => {
