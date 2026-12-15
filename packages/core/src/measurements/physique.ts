@@ -214,14 +214,14 @@ const FAT_CORRECTIONS: Readonly<
 // Frame references (proposal section 3, check 2)
 
 /**
- * The source the frame references come from, and why every area's frame check defaults off. The
- * author's live page doesn't load, so this names the archived copy the formulas were read from (#2350).
+ * The source the frame references come from, and what they predict. The author's live page doesn't
+ * load, so this names the archived copy the formulas were read from (#2350).
  */
 export const FRAME_REFERENCE_SOURCE =
   "Butt C., Your Maximum Muscular Bodyweight and Measurements (the author's own site, archived 11 August 2015), " +
   'https://web.archive.org/web/20150811031821/http://www.weightrainer.net/potential.html. ' +
   'It predicts the most a lean, drug-free bodybuilder builds, which the author says most people never reach in ' +
-  'every area, so every area is off by default.';
+  'every area.';
 
 /** Why the frame check is unavailable with the female formula (owner decision on #2274). */
 export const FRAME_FEMALE_UNAVAILABLE_REASON =

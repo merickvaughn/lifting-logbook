@@ -211,7 +211,7 @@ describe('frame check (#2274, Casey Butt)', () => {
     expect(result.frame.missing).toEqual([{ kind: 'areas', side: 'none', reason: 'no_area_chosen' }]);
     expect(result.frame.findings).toEqual([]);
     expect(FRAME_REFERENCE_SOURCE).toContain('https://web.archive.org/web/20150811031821/http://www.weightrainer.net/potential.html');
-    expect(FRAME_REFERENCE_SOURCE).toContain('off by default');
+    expect(FRAME_REFERENCE_SOURCE).toContain('most people never reach');
   });
 
   // Chest 40 in against 47.353 in: 84.47%, under 90%.
