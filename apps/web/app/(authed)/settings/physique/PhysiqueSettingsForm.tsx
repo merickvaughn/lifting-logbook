@@ -292,9 +292,10 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
         </fieldset>
         <p className={styles.hint}>
           Your frame is your height and your wrist and ankle sizes. The size it predicts for each area comes from a
-          formula by Casey Butt, a writer on natural bodybuilding, published on his own website. The numbers used are
-          the widely reproduced ones; we couldn’t check them against his page, which wouldn’t load, so every area is off
-          by default. It was written for men, so the check is unavailable with the female body-fat formula.
+          formula by Casey Butt, a writer on natural bodybuilding, published on his own website. It predicts the most a
+          lean, drug-free bodybuilder builds after years of training, not an average size. He says most people never
+          reach it in every area, so every area is off by default. It was written for men, so the check is unavailable
+          with the female body-fat formula.
         </p>
       </fieldset>
 

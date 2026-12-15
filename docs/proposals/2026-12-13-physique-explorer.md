@@ -181,6 +181,10 @@ Six pull requests under one top-level issue, each closing its own sub-issue:
 1. **Frame-reference formulas.** Casey Butt's formulas are published on his own site rather than in
    a journal. The core PR must check each coefficient against the source and record it; if a
    coefficient can't be confirmed, that area's frame check ships off by default.
+   **Resolved ([#2350](https://github.com/merickvaughn/lifting-logbook/issues/2350)):** all six were
+   checked against an archived copy of his page, and forearm, thigh and calf were corrected to it.
+   Every area stays off by default: the formulas predict champion drug-free bodybuilders, so the
+   default 90% share would flag nearly everyone.
 2. **Ratio reference bands.** Shoulder-to-waist and the other ratios have widely repeated ideals
    (such as 1.618) with no primary source. The core PR either finds a citable source for each band
    or ships it as a lifter-set value with no default.
@@ -198,5 +202,5 @@ Six pull requests under one top-level issue, each closing its own sub-issue:
 - Siri WE. 1961. Body composition from fluid spaces and density: analysis of methods. In *Techniques for Measuring Body Composition*, National Academy of Sciences, 223–244.
 - Gurney JM, Jelliffe DB. 1973. Arm anthropometry in nutritional assessment: nomogram for rapid calculation of muscle circumference and cross-sectional muscle and fat areas. *American Journal of Clinical Nutrition* 26(9):912–915. https://doi.org/10.1093/ajcn/26.9.912
 - Heymsfield SB, McManus C, Smith J, Stevens V, Nixon DW. 1982. Anthropometric measurement of muscle mass: revised equations for calculating bone-free arm muscle area. *American Journal of Clinical Nutrition* 36(4):680–690. https://doi.org/10.1093/ajcn/36.4.680
-- Butt C. *Your Muscular Potential*. http://www.weightrainer.net/potential.html (author's own site; see Open Question 1).
+- Butt C. *Your Maximum Muscular Bodyweight and Measurements*. http://www.weightrainer.net/potential.html (author's own site), read from the copy archived on 2015-08-11: https://web.archive.org/web/20150811031821/http://www.weightrainer.net/potential.html (see Open Question 1).
 - ISO 8559-1:2017, Size designation of clothes — Part 1: Anthropometric definitions for body measurement. https://www.iso.org/standard/61686.html

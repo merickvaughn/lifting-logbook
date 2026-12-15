@@ -13497,12 +13497,6 @@
             "type": "number",
             "nullable": true
           },
-          "unverified": {
-            "type": "boolean",
-            "enum": [
-              true
-            ]
-          },
           "focus": {
             "type": "array",
             "items": {
@@ -13526,7 +13520,6 @@
           "heightCm",
           "wristCm",
           "ankleCm",
-          "unverified",
           "focus",
           "reference",
           "source"

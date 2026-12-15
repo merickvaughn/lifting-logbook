@@ -140,8 +140,6 @@ export interface PhysiqueFrameFinding extends PhysiqueFindingBase {
   heightCm: number | null;
   wristCm: number | null;
   ankleCm: number | null;
-  /** Always true: the coefficients are not verified against their source. */
-  unverified: true;
 }
 
 export interface PhysiqueRatioFinding extends PhysiqueFindingBase {
