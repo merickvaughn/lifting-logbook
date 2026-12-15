@@ -124,7 +124,7 @@ interface Props {
  * Every edit shows at once and saves in the background. Saves run one at a time, in the
  * order made, and once the last one finishes the page re-reads the focus blocks and this
  * week's plans, so it ends up showing what the API stored — including what the API does
- * on its own, like creating an auto-roll successor or declining one on Cancel.
+ * on its own, like creating an auto-roll successor or declining one when it is removed.
  */
 export default function FocusSetup({ program, macrocycleNum, programLifts, workouts, unit, requestedBlock, prefillArea }: Props) {
   const [today, setToday] = useState<string | null>(null);
@@ -167,7 +167,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const [draftSaved, setDraftSaved] = useState<string | null>(null);
   const [draftFailed, setDraftFailed] = useState(false);
   const draftSavedRef = useRef<HTMLDivElement>(null);
-  /** What the last add, queue, move or removal did, for a screen reader; the page itself shows it (#2337). */
+  /** What the last add, queue, move, removal or new start date did, for a screen reader; the page itself shows it (#2337). */
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const activeHeading = useRef<HTMLHeadingElement>(null);
   const queuedHeading = useRef<HTMLHeadingElement>(null);
