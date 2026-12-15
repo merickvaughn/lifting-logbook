@@ -11,7 +11,7 @@ interface Props {
   program: string;
   programName: string;
   maxCount: number;
-  /** The programs the macrocycle can be on (#2317). */
+  /** The programs the macrocycle can be on (#2317). Custom programs can be missing, and the form adds them (#2368). */
   programs: ProgramChoice[];
   schedule: UserWorkoutSchedule | null;
   unit: WeightUnit;

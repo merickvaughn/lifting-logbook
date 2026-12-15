@@ -80,7 +80,35 @@ describe('NextMacrocycleService, switching to a program with a macrocycle in pro
     });
   });
 
-  it("prefers the ending macrocycle's recalculation when both macrocycles move the lift", async () => {
+  it("prefers the chosen program's recalculation when its sets are the newer ones", async () => {
+    await repos.trainingMax.saveTrainingMaxes('5-3-1', [
+      { lift: 'Bench Press', weight: 170, dateUpdated: day('2026-09-01') },
+    ]);
+    await logSets('5-3-1', 'Bench Press', 175, '2026-09-07');
+    // The lifter went back to RPT without ending either macrocycle.
+    await logSets('rpt', 'Bench Press', 200, '2026-11-20');
+
+    const suggested = (await suggestions()).get('Bench Press')?.suggested;
+
+    expect(suggested?.weight).toBeGreaterThan(200);
+    expect(suggested?.source).toEqual({ kind: 'recalculated', program: 'rpt', macrocycleNum: 1 });
+  });
+
+  it.each(['rpt', '5-3-1'])('never calls an older spelling of a lift a recalculation (starting %s)', async (program) => {
+    await repos.trainingMax.saveTrainingMaxes('5-3-1', [
+      { lift: 'Bench Press', weight: 185, dateUpdated: day('2026-08-01') },
+      { lift: 'bench-press', weight: 190, dateUpdated: day('2026-09-01') },
+    ]);
+
+    const { maxes } = await service.preview(repos, program, '5-3-1');
+
+    expect(maxes.find((m) => m.name === 'Bench Press')?.suggested).toEqual({
+      weight: 190,
+      source: { kind: 'stored', program: '5-3-1', date: '2026-09-01' },
+    });
+  });
+
+  it("prefers the ending macrocycle's recalculation when its sets are the newer ones", async () => {
     await logSets('rpt', 'Bench Press', 190, '2026-06-01');
     await repos.trainingMax.saveTrainingMaxes('5-3-1', [
       { lift: 'Bench Press', weight: 225, dateUpdated: day('2026-09-01') },

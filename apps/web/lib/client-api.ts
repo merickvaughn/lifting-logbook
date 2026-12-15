@@ -230,7 +230,7 @@ export const {
   startNextMacrocycle,
   // Its Program step lists the lifter's custom programs, read when the step opens (#2368).
   fetchCustomPrograms,
-} =createApiClient({
+} = createApiClient({
   baseUrl: getApiUrl,
   getAuthHeaders: getClientAuthHeaders,
   // A response that breaks its schema is reported here once, by route and field, whichever form

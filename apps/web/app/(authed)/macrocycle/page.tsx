@@ -33,7 +33,7 @@ export default async function MacrocyclePage() {
   return (
     <StartNextMacrocycle
       program={program}
-      programName={userPrograms(customPrograms, program).find((p) => p.id === program)?.name ?? program}
+      programName={userPrograms(customPrograms, program).find((p) => p.id === program)?.name ?? 'Custom program'}
       maxCount={maxes.length}
       programs={programChoices(customPrograms, program)}
       schedule={settings.workoutSchedule}
@@ -44,7 +44,7 @@ export default async function MacrocyclePage() {
 
 /**
  * The custom programs when the active program is one, to name it; the form reads the list itself for
- * its Program step (#2368). None when they can't be read, which leaves the program named by its id.
+ * its Program step (#2368). None when they can't be read, which leaves it named "Custom program", as in the form.
  */
 async function customProgramsToName(program: string): Promise<CustomProgramSummaryResponse[]> {
   if (!isCustomProgramId(program)) return [];
@@ -52,7 +52,7 @@ async function customProgramsToName(program: string): Promise<CustomProgramSumma
     return await fetchCustomPrograms();
   } catch (err) {
     // fallback-covered-by: apps/web/app/(authed)/macrocycle/page.test.tsx
-    console.error('[MacrocyclePage] custom programs fetch failed, naming the program by id', err);
+    console.error('[MacrocyclePage] custom programs fetch failed, leaving the program unnamed', err);
     return [];
   }
 }

@@ -1,6 +1,6 @@
 import type { CustomProgramSummaryResponse } from '@lifting-logbook/types';
 import { PROGRAMS } from '@lifting-logbook/view-models';
-import { programChoices, withCustomPrograms } from './programChoices';
+import { programChoices } from './programChoices';
 
 const AVAILABLE = PROGRAMS.filter((p) => p.available);
 const CUSTOM_ID = '0b9f6a4e-3c1d-4f7a-9e2b-1a2b3c4d5e6f';
@@ -31,11 +31,5 @@ describe('programChoices', () => {
   it('leaves out an active custom program it has no name for', () => {
     expect(programChoices([], CUSTOM_ID).some((c) => c.id === CUSTOM_ID)).toBe(false);
     expect(programChoices(CUSTOM, CUSTOM_ID)[0]).toEqual({ id: CUSTOM_ID, name: 'My Block' });
-  });
-
-  it.each([active.id, CUSTOM_ID])('lists custom programs read later where it would have put them (%s active)', (id) => {
-    expect(withCustomPrograms(programChoices([], id), CUSTOM, id)).toEqual(programChoices(CUSTOM, id));
-    // Read again, they aren't listed twice.
-    expect(withCustomPrograms(programChoices(CUSTOM, id), CUSTOM, id).filter((c) => c.id === CUSTOM_ID)).toHaveLength(1);
   });
 });

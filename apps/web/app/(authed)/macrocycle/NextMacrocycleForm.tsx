@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { formatWeight } from '@lifting-logbook/core';
@@ -21,7 +21,7 @@ import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import { formatDay, formatSchedule } from '@/lib/formatSchedule';
-import { withCustomPrograms, type ProgramChoice } from '@/lib/programChoices';
+import { programChoices, type ProgramChoice } from '@/lib/programChoices';
 import { isCustomProgramId } from '@/lib/user-programs';
 import styles from './NextMacrocycleForm.module.css';
 
@@ -114,17 +114,26 @@ export default function NextMacrocycleForm({
   const needCustomPrograms =
     step === 'program' || (isCustomProgramId(fromProgram) && !knownPrograms.some((p) => p.id === fromProgram));
   const askedCustomPrograms = useRef(false);
-  useEffect(() => {
-    if (!needCustomPrograms || askedCustomPrograms.current) return;
+  const [customRead, setCustomRead] = useState<'loading' | 'failed' | 'done'>('loading');
+  const loadCustomPrograms = useCallback(() => {
+    if (askedCustomPrograms.current) return;
     askedCustomPrograms.current = true;
+    setCustomRead('loading');
     fetchCustomPrograms()
-      .then((custom) => setPrograms((known) => withCustomPrograms(known, custom, fromProgram)))
+      .then((custom) => {
+        setPrograms(programChoices(custom, fromProgram));
+        setCustomRead('done');
+      })
       .catch((err: unknown) => {
         // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.test.tsx
         logClientError('fetchCustomPrograms', err);
         askedCustomPrograms.current = false;
+        setCustomRead('failed');
       });
-  }, [needCustomPrograms, step, fromProgram]);
+  }, [fromProgram]);
+  useEffect(() => {
+    if (needCustomPrograms) loadCustomPrograms();
+  }, [needCustomPrograms, step, loadCustomPrograms]);
 
   const loadedOnce = useRef(false);
   useEffect(() => {
@@ -354,6 +363,17 @@ export default function NextMacrocycleForm({
               </span>
             </label>
           ))}
+          <div role="status" className={styles.text}>
+            {customRead === 'loading' && 'Loading your custom programs…'}
+          </div>
+          {customRead === 'failed' && (
+            <span className={styles.errorInline} role="alert">
+              Your custom programs couldn’t be loaded, so they aren’t listed.{' '}
+              <button type="button" className={styles.linkButton} onClick={loadCustomPrograms}>
+                Try again
+              </button>
+            </span>
+          )}
         </fieldset>
         <div className={styles.preview} aria-live="polite">
           <AboutHeading className={styles.subheading}>About {programName}</AboutHeading>

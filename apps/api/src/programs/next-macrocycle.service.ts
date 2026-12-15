@@ -28,7 +28,7 @@ import { assertOwnsProgram } from './program.pipe';
 
 interface Candidate {
   weight: number;
-  /** Newer wins; the ending macrocycle's recalculation counts as now, so it beats the rest. */
+  /** Newer wins. On the same program the recalculation counts as now, as the start stores it. */
   at: number;
   source: NextMacrocycleMaxSource;
 }
@@ -69,30 +69,26 @@ export class NextMacrocycleService {
       });
     }
     // Only a max the end moves is a recalculation; one it leaves is the stored max, dated as stored.
-    const addRecalculated = async (
-      ended: string,
-      dashboard: MacrocycleDashboard,
-      at: (max: TrainingMax) => number,
-    ) => {
+    const addRecalculated = async (ended: string, dashboard: MacrocycleDashboard) => {
       const stored = maxesOf(ended);
-      // The stored max the end recalculates from: the newest of a lift's spellings, as updateMaxes picks.
-      const storedFrom = currentMaxLookup(stored);
+      // By the exact name: a lift stored under two spellings comes back as two rows, and only the
+      // newer can have moved.
+      const weightBefore = new Map(stored.map((max) => [max.lift, max.weight]));
       const recalculated = await this.generation.previewEndOfMacrocycleMaxes(repos, dashboard, stored, customLifts);
       for (const max of recalculated) {
-        const before = storedFrom(max.lift);
-        if (before && round2dp(before.weight) === round2dp(max.weight)) continue;
+        const before = weightBefore.get(max.lift);
+        if (before !== undefined && round2dp(before) === round2dp(max.weight)) continue;
         add(max.lift, {
           weight: max.weight,
-          at: at(max),
+          at: program === from ? Number.POSITIVE_INFINITY : max.dateUpdated.getTime(),
           source: { kind: 'recalculated', program: ended, macrocycleNum: dashboard.macrocycleNum },
         });
       }
     };
-    if (ending) await addRecalculated(from, ending, () => Number.POSITIVE_INFINITY);
-    // Starting `program` ends its own macrocycle too (#2366). The lifter left that one to train
-    // elsewhere, so a max it moves is as new as the set that moved it: newer than its own stored
-    // max, which only a later set moves, but not than one set in another program since.
-    if (target) await addRecalculated(program, target, (max) => max.dateUpdated.getTime());
+    // A switch ends both programs' macrocycles (#2366), and either can hold the lifter's latest sets,
+    // so each recalculated max is as new as the set that moved it.
+    if (ending) await addRecalculated(from, ending);
+    if (target) await addRecalculated(program, target);
 
     // The program's planned lifts in plan order, then any it has a max for and doesn't plan.
     const lifts = new Map<string, string>();

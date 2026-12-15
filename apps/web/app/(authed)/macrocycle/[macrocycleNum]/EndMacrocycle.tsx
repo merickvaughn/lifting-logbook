@@ -25,7 +25,7 @@ interface Props {
   totalWorkouts: number;
   unit: WeightUnit;
   customLifts: CustomLiftResponse[];
-  /** The programs the next macrocycle can be on (#2317). */
+  /** The programs the next macrocycle can be on (#2317). Custom programs can be missing, and the form adds them (#2368). */
   programs: ProgramChoice[];
   schedule: UserWorkoutSchedule | null;
   /** The dashboard of the macrocycle in progress. */

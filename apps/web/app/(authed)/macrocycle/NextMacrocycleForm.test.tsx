@@ -131,9 +131,24 @@ describe('NextMacrocycleForm, the custom programs (#2368)', () => {
     expect(screen.getByRole('radio', { name: 'Reverse Pyramid Training' })).toBeEnabled();
     // A value the success path can't show: the custom program is missing.
     expect(screen.queryByRole('radio', { name: 'My Block' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your custom programs couldn’t be loaded');
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('radio', { name: 'My Block' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('tries again after a failure when the step is opened again', async () => {
+    customPrograms.mockRejectedValueOnce(new Error('down'));
+    customPrograms.mockResolvedValue([{ id: CUSTOM_ID, name: 'My Block' }]);
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole('button', { name: 'Change program' }));
+    await screen.findByRole('alert');
 
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
     await user.click(screen.getByRole('button', { name: 'Change program' }));
+
     expect(await screen.findByRole('radio', { name: 'My Block' })).toBeInTheDocument();
   });
 
@@ -405,7 +420,7 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
     await waitFor(() => expect(preview).toHaveBeenLastCalledWith('rpt', '5-3-1'));
     preview.mockRejectedValueOnce(new Error('down'));
-    await user.click(screen.getByRole('radio', { name: '5/3/1 (your active program)' }));
+    await user.click(screen.getByRole('radio', { name: /\(your active program\)$/ }));
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Starting still uses them');
 
