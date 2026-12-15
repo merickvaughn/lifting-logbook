@@ -323,10 +323,26 @@ export function physiqueMissing(res: PhysiqueResponse): PhysiqueMissingView[] {
   return [...byKey.values()];
 }
 
+/**
+ * Whether any measured left/right gap is above {@link PROFESSIONAL_NOTE_GAP_PERCENT}, whatever the
+ * lifter's left/right threshold and whether that check is on (#2276): the line is a safety note, not
+ * a finding. The gap is measured as the check measures it, as a share of the larger side, from each
+ * area's newest left and right sizes when they share a date. When they don't, the check's own
+ * findings (which pair the sides on one date) still count.
+ */
+function hasLargeSideGap(res: PhysiqueResponse): boolean {
+  const measured = res.areas.some(({ left, right }) => {
+    if (left === null || right === null || left.date !== right.date) return false;
+    const larger = Math.max(left.cm, right.cm);
+    return larger > 0 && (Math.abs(left.cm - right.cm) / larger) * 100 > PROFESSIONAL_NOTE_GAP_PERCENT;
+  });
+  return measured || res.checks.leftRight.findings.some((f) => f.differencePercent > PROFESSIONAL_NOTE_GAP_PERCENT);
+}
+
 /** The whole page's data from one `GET /physique` response. */
 export function physiqueView(res: PhysiqueResponse, unit: LengthUnit): PhysiqueView {
   const findings = physiqueFindings(res, unit);
-  const largeGap = res.checks.leftRight.findings.some((f) => f.differencePercent > PROFESSIONAL_NOTE_GAP_PERCENT);
+  const largeGap = hasLargeSideGap(res);
   return {
     findings,
     regions: physiqueRegions(findings),

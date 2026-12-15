@@ -48,15 +48,25 @@ test('the body map works from the keyboard, and each area’s findings are in th
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.goto('/physique');
   const map = page.getByRole('list', { name: 'Body map areas' });
+  const buttons = map.getByRole('button');
   const arm = map.getByRole('button', { name: /^Upper arm, left: 1 finding/ });
-  await arm.focus();
+  // Tab from the map's heading, in the browser's own focus order: the drawn figures take no
+  // focus, so the first Tab lands on the first area button, and six more on the left upper arm.
+  await page.getByRole('heading', { name: 'Body map', level: 2 }).click();
+  await page.keyboard.press('Tab');
+  await expect(buttons.first()).toBeFocused();
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('Tab');
+  await expect(arm).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(arm).toHaveAttribute('aria-pressed', 'true');
   const link = page.getByRole('link', { name: /^Upper arm, left: Left and right/ });
   await expect(link).toBeVisible();
 
-  // Following it lands on the same finding in the ranked list.
-  await link.focus();
+  // Tab on past the other area buttons to the chosen area's finding; following it lands on the
+  // same finding in the ranked list.
+  const remaining = (await buttons.count()) - 7;
+  for (let i = 0; i < remaining + 1; i += 1) await page.keyboard.press('Tab');
+  await expect(link).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#finding-leftRight-upper_arm-left$/);
   await expect(findings(page).locator('#finding-leftRight-upper_arm-left')).toContainText('6.5% apart');
@@ -110,6 +120,13 @@ test('Start a focus block fills in focus setup, and saves nothing until Save', a
   await page.goto('/physique');
   await expect(findings(page).getByRole('link', { name: 'Start a Forearms focus block' })).toHaveCount(0);
   await expect(findings(page).getByRole('link', { name: 'Open the Forearms focus block' })).toBeVisible();
+});
+
+test('focus setup with a filled-in draft passes axe', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.goto('/programs/focus?area=Quads');
+  await expect(page.getByRole('region', { name: 'New Quads focus block' })).toContainText('not saved yet');
+  await axe(page);
 });
 
 test('Cancel leaves focus setup without saving a block', async ({ page, request }) => {

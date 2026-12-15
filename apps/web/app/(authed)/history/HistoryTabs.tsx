@@ -35,8 +35,7 @@ import MeasurementsTab from './MeasurementsTab';
 import EditSetForm from './EditSetForm';
 import styles from './history.module.css';
 
-export type HistoryTab = 'history' | 'timeline' | 'macrocycles' | 'measurements';
-type Tab = HistoryTab;
+type Tab = 'history' | 'timeline' | 'macrocycles' | 'measurements';
 
 const NO_CUSTOM_LIFTS: CustomLiftName[] = [];
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];

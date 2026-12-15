@@ -7,12 +7,12 @@ import { findingDomId } from './ids';
 import styles from './physique.module.css';
 
 /** Focus setup with a new block for `area` filled in and not saved (#2276). */
-export function startFocusHref(area: string): string {
+function startFocusHref(area: string): string {
   return `/programs/focus?area=${encodeURIComponent(area)}`;
 }
 
 /** Focus setup opened at an existing block. */
-export function focusBlockHref(id: string): string {
+function focusBlockHref(id: string): string {
   return `/programs/focus?block=${encodeURIComponent(id)}`;
 }
 

@@ -1,8 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useState, type FormEvent } from 'react';
-import { getMeasurementKind, PHYSIQUE_RATIOS, POPULAR_RATIO_CONVENTIONS } from '@lifting-logbook/core';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import {
+  DEFAULT_PHYSIQUE_SETTINGS,
+  getMeasurementKind,
+  PHYSIQUE_RATIOS,
+  POPULAR_RATIO_CONVENTIONS,
+} from '@lifting-logbook/core';
 import { AGE_LIMITS, PHYSIQUE_FRAME_AREAS, PHYSIQUE_RATIO_IDS, PHYSIQUE_SETTINGS_LIMITS } from '@lifting-logbook/types/values';
 import type {
   PhysiqueRatioBand,
@@ -35,7 +40,11 @@ interface Fields {
 /** The fields typed as text. */
 type TextKey = 'age' | 'leftRightPercent' | 'framePercent' | 'changePercent' | 'changeMonths';
 
+/** An input a problem can name: a text field, or one end of a ratio band. */
+type InputKey = TextKey | `${PhysiqueRatioId}.${'min' | 'max'}`;
+
 const text = (n: number | undefined) => (n === undefined ? '' : String(n));
+const DEFAULTS = DEFAULT_PHYSIQUE_SETTINGS;
 
 function fieldsOf({ age, settings }: PhysiqueSettingsResponse): Fields {
   const bandText = (id: PhysiqueRatioId) => ({ min: text(settings.ratio.bands[id]?.min), max: text(settings.ratio.bands[id]?.max) });
@@ -59,13 +68,21 @@ function fieldsOf({ age, settings }: PhysiqueSettingsResponse): Fields {
   };
 }
 
-class FieldProblem extends Error {}
+/** A bad value, and the input it is in. */
+class FieldProblem extends Error {
+  constructor(
+    message: string,
+    readonly field: InputKey,
+  ) {
+    super(message);
+  }
+}
 
 /** A typed number inside `limits`, or a problem naming the field as its label does. */
-function numberIn(raw: string, label: string, limits: { min: number; max: number }, whole = false): number {
+function numberIn(raw: string, field: InputKey, label: string, limits: { min: number; max: number }, whole = false): number {
   const n = Number(raw.trim());
   if (raw.trim() === '' || !Number.isFinite(n) || (whole && !Number.isInteger(n)) || n < limits.min || n > limits.max) {
-    throw new FieldProblem(`${label} must be ${whole ? 'a whole number' : 'a number'} from ${limits.min} to ${limits.max}.`);
+    throw new FieldProblem(`${label} must be ${whole ? 'a whole number' : 'a number'} from ${limits.min} to ${limits.max}.`, field);
   }
   return n;
 }
@@ -78,22 +95,29 @@ function settingsOf(f: Fields): PhysiqueSettings {
     const { min, max } = f.bands[id];
     const label = PHYSIQUE_RATIOS[id].label;
     const band: PhysiqueRatioBand = {
-      ...(min.trim() === '' ? {} : { min: numberIn(min, `${label}, lowest`, L.ratioBand) }),
-      ...(max.trim() === '' ? {} : { max: numberIn(max, `${label}, highest`, L.ratioBand) }),
+      ...(min.trim() === '' ? {} : { min: numberIn(min, `${id}.min`, `${label}, lowest`, L.ratioBand) }),
+      ...(max.trim() === '' ? {} : { max: numberIn(max, `${id}.max`, `${label}, highest`, L.ratioBand) }),
     };
     if (band.min !== undefined && band.max !== undefined && band.min > band.max) {
-      throw new FieldProblem(`${label}: the lowest must not be above the highest.`);
+      throw new FieldProblem(`${label}: the lowest must not be above the highest.`, `${id}.min`);
     }
     if (band.min !== undefined || band.max !== undefined) bands[id] = band;
   }
   return {
-    leftRight: { enabled: f.leftRightOn, thresholdPercent: numberIn(f.leftRightPercent, 'Left and right difference', L.leftRightThresholdPercent) },
-    frame: { enabled: f.frameOn, sharePercent: numberIn(f.framePercent, 'Share of the frame size', L.frameSharePercent), areas: f.frameAreas },
+    leftRight: {
+      enabled: f.leftRightOn,
+      thresholdPercent: numberIn(f.leftRightPercent, 'leftRightPercent', 'Left and right difference', L.leftRightThresholdPercent),
+    },
+    frame: {
+      enabled: f.frameOn,
+      sharePercent: numberIn(f.framePercent, 'framePercent', 'Share of the size your frame predicts', L.frameSharePercent),
+      areas: f.frameAreas,
+    },
     ratio: { enabled: f.ratioOn, bands },
     change: {
       enabled: f.changeOn,
-      thresholdPercent: numberIn(f.changePercent, 'Least growth', L.changeThresholdPercent),
-      windowMonths: numberIn(f.changeMonths, 'Window', L.changeWindowMonths, true),
+      thresholdPercent: numberIn(f.changePercent, 'changePercent', 'Least growth', L.changeThresholdPercent),
+      windowMonths: numberIn(f.changeMonths, 'changeMonths', 'Window', L.changeWindowMonths, true),
     },
   };
 }
@@ -115,14 +139,19 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
   const [saved, setSaved] = useState(initial);
   const [fields, setFields] = useState(() => fieldsOf(initial));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** The last problem, and the input it is in (none for a failed save). */
+  const [error, setError] = useState<{ message: string; field: InputKey | null } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const errorId = useId();
-  const [today] = useState(localToday);
+  // The calendar day is the browser's, so it is read after mount, never on the server: the
+  // server's day (UTC) can differ, and the age hint would then not match on hydration.
+  const [today, setToday] = useState<string | null>(null);
+  useEffect(() => setToday(localToday()), []);
 
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => {
     setFields((f) => ({ ...f, [key]: value }));
     setStatus(null);
+    setError(null);
   };
 
   async function send(body: UpdatePhysiqueSettingsRequest, done: string) {
@@ -134,7 +163,10 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
       setStatus(done);
     } catch (err) {
       logClientError('updatePhysiqueSettings', err);
-      setError(err instanceof Error ? err.message : 'Saving the Physique settings failed. Try again in a moment.');
+      setError({
+        message: err instanceof Error ? err.message : 'Saving the Physique settings failed. Try again in a moment.',
+        field: null,
+      });
     } finally {
       setBusy(false);
     }
@@ -147,12 +179,13 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
     let body: UpdatePhysiqueSettingsRequest;
     try {
       body = { settings: settingsOf(fields) };
-      if (fields.age.trim() !== text(saved.age ?? undefined)) {
-        body.age = fields.age.trim() === '' ? null : numberIn(fields.age, 'Age', { min: AGE_LIMITS.MIN_YEARS, max: AGE_LIMITS.MAX_YEARS }, true);
-      }
+      // Compared as numbers, so `34.0` with 34 stored isn't a change that would move the age's date.
+      const age =
+        fields.age.trim() === '' ? null : numberIn(fields.age, 'age', 'Age', { min: AGE_LIMITS.MIN_YEARS, max: AGE_LIMITS.MAX_YEARS }, true);
+      if (age !== saved.age) body.age = age;
     } catch (problem) {
       if (!(problem instanceof FieldProblem)) throw problem;
-      setError(problem.message);
+      setError({ message: problem.message, field: problem.field });
       return;
     }
     void send(body, 'Saved your Physique settings.');
@@ -164,8 +197,18 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
     void send({ settings: null }, 'Restored the default Physique settings.');
   }
 
-  const describedBy = error ? errorId : undefined;
-  const numberField = (key: TextKey, label: string, unit: string, limits: { min: number; max: number }, step = 'any') => (
+  /** Only the input a problem is in points at the message, and is marked invalid. */
+  const problemProps = (key: InputKey) =>
+    error?.field === key ? { 'aria-describedby': errorId, 'aria-invalid': true } : {};
+  /** `unitWord` is the unit as said aloud, in the input's name (the shown unit is hidden from it). */
+  const numberField = (
+    key: TextKey,
+    label: string,
+    unit: string,
+    unitWord: string,
+    limits: { min: number; max: number },
+    step = 'any',
+  ) => (
     <label className={styles.field}>
       <span>{label}</span>
       <span className={styles.inputRow}>
@@ -177,7 +220,8 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
           max={limits.max}
           className={styles.input}
           value={fields[key]}
-          aria-describedby={describedBy}
+          aria-label={`${label}, ${unitWord}`}
+          {...problemProps(key)}
           onChange={(e) => set(key, e.target.value)}
         />
         <span aria-hidden="true">{unit}</span>
@@ -203,25 +247,36 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
 
       <fieldset className={styles.group}>
         <legend>Age</legend>
-        {numberField('age', 'Age (whole years)', 'years', { min: AGE_LIMITS.MIN_YEARS, max: AGE_LIMITS.MAX_YEARS }, '1')}
+        {numberField('age', 'Age', 'years', 'whole years', { min: AGE_LIMITS.MIN_YEARS, max: AGE_LIMITS.MAX_YEARS }, '1')}
         <p className={styles.hint}>
           The Jackson-Pollock seven-site body-fat method needs it. Leave it empty to clear it.
           {saved.ageSetOn !== null && ` Entered ${saved.ageSetOn}.`}
-          {saved.ageSetOn !== null && yearOld(saved.ageSetOn, today) && ' That was a year or more ago: check it is still right.'}
+          {saved.ageSetOn !== null &&
+            today !== null &&
+            yearOld(saved.ageSetOn, today) &&
+            ' That was a year or more ago: check it is still right.'}
         </p>
       </fieldset>
 
       <fieldset className={styles.group}>
         <legend>Left and right</legend>
         {toggle('leftRightOn', 'Compare left and right')}
-        {numberField('leftRightPercent', 'Flag a difference above', '%', PHYSIQUE_SETTINGS_LIMITS.leftRightThresholdPercent)}
-        <p className={styles.hint}>Default 3%: a tape measurement repeats to within about 1 to 2%.</p>
+        {numberField('leftRightPercent', 'Flag a difference above', '%', 'percent', PHYSIQUE_SETTINGS_LIMITS.leftRightThresholdPercent)}
+        <p className={styles.hint}>
+          Default {DEFAULTS.leftRight.thresholdPercent}%: a tape measurement repeats to within about 1 to 2%.
+        </p>
       </fieldset>
 
       <fieldset className={styles.group}>
         <legend>Size against frame</legend>
-        {toggle('frameOn', 'Compare areas with a frame-scaled size')}
-        {numberField('framePercent', 'Flag an area under this share of its frame size', '%', PHYSIQUE_SETTINGS_LIMITS.frameSharePercent)}
+        {toggle('frameOn', 'Compare each area with the size your frame predicts')}
+        {numberField(
+          'framePercent',
+          'Flag an area under this share of the size your frame predicts',
+          '%',
+          'percent',
+          PHYSIQUE_SETTINGS_LIMITS.frameSharePercent,
+        )}
         <fieldset className={styles.subgroup}>
           <legend>Areas to compare</legend>
           {PHYSIQUE_FRAME_AREAS.map((area) => (
@@ -236,8 +291,10 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
           ))}
         </fieldset>
         <p className={styles.hint}>
-          Every area is off by default: the frame formulas, from Casey Butt’s own site, could not be checked against
-          their source. Written for men, so the check is unavailable with the female body-fat formula.
+          Your frame is your height and your wrist and ankle sizes. The size it predicts for each area comes from a
+          formula by Casey Butt, a writer on natural bodybuilding, published only on his own website. Nobody else has
+          checked the formula, so every area is off by default. It was written for men, so the check is unavailable
+          with the female body-fat formula.
         </p>
       </fieldset>
 
@@ -262,7 +319,7 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
                 max={PHYSIQUE_SETTINGS_LIMITS.ratioBand.max}
                 className={styles.input}
                 aria-label={`${label}, ${end === 'min' ? 'lowest' : 'highest'}`}
-                aria-describedby={describedBy}
+                {...problemProps(`${id}.${end}`)}
                 value={fields.bands[id][end]}
                 onChange={(e) => set('bands', { ...fields.bands, [id]: { ...fields.bands[id], [end]: e.target.value } })}
               />
@@ -288,14 +345,17 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
       <fieldset className={styles.group}>
         <legend>Change over time</legend>
         {toggle('changeOn', 'Flag an area that hasn’t grown')}
-        {numberField('changePercent', 'Least growth', '%', PHYSIQUE_SETTINGS_LIMITS.changeThresholdPercent)}
-        {numberField('changeMonths', 'Window', 'months', PHYSIQUE_SETTINGS_LIMITS.changeWindowMonths, '1')}
-        <p className={styles.hint}>Default 1% over 3 months, only while your body weight held or rose.</p>
+        {numberField('changePercent', 'Least growth', '%', 'percent', PHYSIQUE_SETTINGS_LIMITS.changeThresholdPercent)}
+        {numberField('changeMonths', 'Window', 'months', 'months', PHYSIQUE_SETTINGS_LIMITS.changeWindowMonths, '1')}
+        <p className={styles.hint}>
+          Default {DEFAULTS.change.thresholdPercent}% over {DEFAULTS.change.windowMonths} months, only while your body
+          weight held or rose.
+        </p>
       </fieldset>
 
       {error && (
         <p id={errorId} role="alert" className={styles.error}>
-          {error}
+          {error.message}
         </p>
       )}
       {/* Always present, so a screen reader announces the message when it appears (#1889). */}

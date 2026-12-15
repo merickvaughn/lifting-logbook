@@ -5,7 +5,7 @@ import { Worker } from 'node:worker_threads';
 // holds this worker's event loop for seconds under load. Inside a test, the mock closed the
 // idle keep-alive connection meanwhile (Node's 5 s keepAliveTimeout), and the next fetch went
 // out on the closed socket and failed with ECONNRESET (#2169).
-import { COMPLEX_CATALOG } from '@lifting-logbook/core';
+import { COMPLEX_CATALOG, DEFAULT_PHYSIQUE_SETTINGS, PHYSIQUE_TABLE_AREAS, physiqueFocusAreas } from '@lifting-logbook/core';
 import { liftRecordResponseSchema } from '@lifting-logbook/types/response-schemas';
 
 // The Playwright mock API (e2e/mock-api.mjs) must mirror the real Fastify API's rejection of an
@@ -633,6 +633,22 @@ describe('mock-api physique (#2276)', () => {
     await jsonRequest('/focus/blocks?today=2026-12-14', 'POST', JSON.stringify(block));
     const offers = (await physique()).checks.change?.findings[0]?.focus;
     expect(offers?.map((o) => [o.area, o.block !== null])).toEqual([['Quads', true], ['Hamstrings', false]]);
+  });
+
+  it('serves core’s default settings, table areas and focus areas, so its copies of them cannot drift', async () => {
+    await fetch(`${BASE}/__reset`);
+    expect(await (await fetch(`${API}/users/me/settings/physique`)).json()).toEqual({
+      age: null,
+      ageSetOn: null,
+      settings: DEFAULT_PHYSIQUE_SETTINGS,
+    });
+    const { settings, areas } = (await (await fetch(`${API}/physique?today=2026-12-14`)).json()) as {
+      settings: unknown;
+      areas: { kind: string; focusAreas: string[] }[];
+    };
+    expect(settings).toEqual(DEFAULT_PHYSIQUE_SETTINGS);
+    expect(areas.map((a) => a.kind)).toEqual(PHYSIQUE_TABLE_AREAS);
+    expect(areas.map((a) => [a.kind, a.focusAreas])).toEqual(PHYSIQUE_TABLE_AREAS.map((kind) => [kind, physiqueFocusAreas(kind)]));
   });
 
   it('stores the age with the day it was set, and refuses a body with neither field or an age with no date', async () => {

@@ -41,8 +41,8 @@ export function physiqueFixture({
   noLargeGap = false,
   empty = false,
 }: FixtureOptions = {}): PhysiqueResponse {
-  const leftRightFindings: PhysiqueLeftRightFinding[] = empty ? [] : SIDES
-    .filter((s) => !(noLargeGap && s.kind === 'forearm'))
+  const sides = empty ? [] : SIDES.filter((s) => !(noLargeGap && s.kind === 'forearm'));
+  const leftRightFindings: PhysiqueLeftRightFinding[] = sides
     .map((s) => ({ ...s, differencePercent: Math.round(((s.rightCm - s.leftCm) / s.rightCm) * 10000) / 100 }))
     .filter((s) => s.differencePercent > settings.leftRight.thresholdPercent)
     .map((s) => ({
@@ -58,13 +58,13 @@ export function physiqueFixture({
       source: 'Tape repeats to within about 1 to 2%.',
     }));
   const areas: PhysiqueAreaResponse[] = PHYSIQUE_TABLE_AREAS.map((kind) => {
-    const sides = empty ? undefined : SIDES.find((s) => s.kind === kind);
+    const measured = sides.find((s) => s.kind === kind);
     return {
       kind,
       focusAreas: [],
-      newest: sides ? { date: '2026-12-01', cm: (sides.leftCm + sides.rightCm) / 2 } : null,
-      left: sides ? { date: '2026-12-01', cm: sides.leftCm } : null,
-      right: sides ? { date: '2026-12-01', cm: sides.rightCm } : null,
+      newest: measured ? { date: '2026-12-01', cm: (measured.leftCm + measured.rightCm) / 2 } : null,
+      left: measured ? { date: '2026-12-01', cm: measured.leftCm } : null,
+      right: measured ? { date: '2026-12-01', cm: measured.rightCm } : null,
       frame: null,
       ratios: [],
     };

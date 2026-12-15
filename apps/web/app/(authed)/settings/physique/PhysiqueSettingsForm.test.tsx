@@ -1,6 +1,7 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
+import { renderToString } from 'react-dom/server';
 import { DEFAULT_PHYSIQUE_SETTINGS } from '@lifting-logbook/core';
 import type { PhysiqueSettingsResponse, UpdatePhysiqueSettingsRequest } from '@lifting-logbook/types';
 import { fetchPhysique } from '@/lib/api';
@@ -100,7 +101,7 @@ describe('PhysiqueSettingsForm (#2276)', () => {
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     expect(mockUpdate).toHaveBeenLastCalledWith({ settings: DEFAULT_PHYSIQUE_SETTINGS }, '2026-12-14');
 
-    const age = within(group('Age')).getByRole('spinbutton', { name: 'Age (whole years)' });
+    const age = within(group('Age')).getByRole('spinbutton', { name: 'Age, whole years' });
     await user.clear(age);
     await user.type(age, '35');
     await save(user);
@@ -114,9 +115,41 @@ describe('PhysiqueSettingsForm (#2276)', () => {
     expect(mockUpdate).toHaveBeenLastCalledWith({ settings: DEFAULT_PHYSIQUE_SETTINGS, age: null }, '2026-12-14');
   });
 
-  it('asks again about an age entered a year or more ago', () => {
+  it('treats an age typed as 34.0 with 34 stored as unchanged, so its date stays (#2276)', async () => {
+    const user = renderForm({ ...DEFAULTS, age: 34, ageSetOn: '2026-01-02' });
+    const age = within(group('Age')).getByRole('spinbutton', { name: 'Age, whole years' });
+    // Set whole: typing it would pass through "34.", which a number input drops.
+    fireEvent.change(age, { target: { value: '34.0' } });
+    expect(age).toHaveDisplayValue('34.0');
+    await save(user);
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    expect(mockUpdate).toHaveBeenLastCalledWith({ settings: DEFAULT_PHYSIQUE_SETTINGS }, '2026-12-14');
+  });
+
+  it('asks again about an age entered a year or more ago', async () => {
     renderForm({ ...DEFAULTS, age: 34, ageSetOn: '2025-12-14' });
-    expect(group('Age')).toHaveTextContent('Entered 2025-12-14. That was a year or more ago: check it is still right.');
+    await waitFor(() =>
+      expect(group('Age')).toHaveTextContent('Entered 2025-12-14. That was a year or more ago: check it is still right.'),
+    );
+  });
+
+  it('reads the day only in the browser, so the server render has no day-dependent text to mismatch (#2276)', () => {
+    const html = renderToString(<PhysiqueSettingsForm initial={{ ...DEFAULTS, age: 34, ageSetOn: '2025-12-14' }} />);
+    expect(html).toContain('Entered 2025-12-14.');
+    expect(html).not.toContain('a year or more ago');
+  });
+
+  it('puts each input’s unit in its name (#2276)', () => {
+    renderForm();
+    for (const name of [
+      'Age, whole years',
+      'Flag a difference above, percent',
+      'Flag an area under this share of the size your frame predicts, percent',
+      'Least growth, percent',
+      'Window, months',
+    ]) {
+      expect(screen.getByRole('spinbutton', { name })).toBeInTheDocument();
+    }
   });
 
   it('saves a frame area and a ratio band, leaving an empty band out', async () => {
@@ -133,16 +166,27 @@ describe('PhysiqueSettingsForm (#2276)', () => {
   it.each([
     ['a threshold outside its limits', 'Flag a difference above', '0.1', 'Left and right difference must be a number from 0.5 to 50.'],
     ['a window that is not whole months', 'Window', '2.5', 'Window must be a whole number from 1 to 24.'],
-    ['an age outside its limits', 'Age (whole years)', '7', 'Age must be a whole number from 13 to 100.'],
-  ])('refuses %s, naming the field, and sends nothing', async (_, label, value, message) => {
+    ['an age outside its limits', 'Age', '7', 'Age must be a whole number from 13 to 100.'],
+  ])('refuses %s, pointing only that field at the message, and sends nothing', async (_, label, value, message) => {
     const user = renderForm();
-    const field = screen.getByRole('spinbutton', { name: new RegExp(`^${label.replace(/[()]/g, '\\$&')}`) });
+    const field = screen.getByRole('spinbutton', { name: new RegExp(`^${label}`) });
     await user.clear(field);
     await user.type(field, value);
     await save(user);
     expect(screen.getByRole('alert')).toHaveTextContent(message);
     expect(field).toHaveAttribute('aria-describedby', screen.getByRole('alert').id);
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    for (const other of screen.getAllByRole('spinbutton').filter((input) => input !== field)) {
+      expect(other).not.toHaveAttribute('aria-describedby');
+      expect(other).not.toHaveAttribute('aria-invalid');
+    }
     expect(mockUpdate).not.toHaveBeenCalled();
+
+    // Editing clears the problem until the next Save.
+    await user.type(field, '1');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(field).not.toHaveAttribute('aria-describedby');
+    expect(field).not.toHaveAttribute('aria-invalid');
   });
 
   it('refuses a band whose lowest is above its highest', async () => {

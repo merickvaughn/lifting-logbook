@@ -76,6 +76,29 @@ describe('PhysiqueBodyMap (#2276)', () => {
     expect(back.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
+  it('lets go of an area tapped again on a figure, as its button does (#2276)', () => {
+    const { container } = renderMap();
+    const calf = container.querySelector('figure [data-region="calf_left"]');
+    if (calf === null) throw new Error('the front figure has no left calf');
+    fireEvent.click(calf);
+    expect(screen.getByRole('button', { name: /^Calf, left/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(calf);
+    expect(screen.getByRole('button', { name: /^Calf, left/ })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('defines the swatches’ hatching outside the figures, so hiding the figures keeps it (#2276)', () => {
+    const { container } = renderMap();
+    const swatchFill = screen
+      .getByRole('button', { name: /^Forearm, left/ })
+      .querySelector('rect[fill]')
+      ?.getAttribute('fill');
+    const id = swatchFill?.match(/^url\(#(.+)\)$/)?.[1];
+    if (id === undefined) throw new Error('the swatch has no hatching');
+    const pattern = container.querySelector(`pattern[id="${id}"]`);
+    expect(pattern).not.toBeNull();
+    expect(pattern?.closest('figure')).toBeNull();
+  });
+
   it('puts the lifter’s right on the viewer’s left on the front figure, and the other way on the back', () => {
     const { container } = renderMap();
     const [front, back] = [...container.querySelectorAll('figure')];

@@ -84,7 +84,7 @@ export default async function PhysiquePage() {
         {view.findings.length === 0 ?
           <p className={styles.muted}>
             No findings: nothing the checks could compare is past your thresholds.
-            {view.missing.length > 0 && ' Some checks need more measurements first; see What’s missing below.'}
+            {view.missing.length > 0 && ` Some checks need ${missingWhat(view.missing)} first; see What’s missing below.`}
           </p>
         : <FindingList findings={view.findings} />}
         {view.notes.map((note) => (
@@ -155,6 +155,14 @@ export default async function PhysiquePage() {
       </section>
     </main>
   );
+}
+
+/** What the missing items are, so the lifter is told to measure only when a measurement is missing. */
+function missingWhat(missing: readonly { isSetting: boolean }[]): string {
+  const settings = missing.some((m) => m.isSetting);
+  const measurements = missing.some((m) => !m.isSetting);
+  if (settings && measurements) return 'a measurement or a setting';
+  return settings ? 'a setting changed' : 'more measurements';
 }
 
 function None() {

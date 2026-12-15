@@ -70,6 +70,8 @@ export default function PhysiqueBodyMap({
   const hatch = `physique-hatch-${useId().replace(/:/g, '')}`;
   const byId = new Map(regions.map((r) => [r.id, r] as const));
   const chosen = selected === null ? undefined : byId.get(selected);
+  /** A shape and its button do the same: choose the area, or let it go when it is already chosen. */
+  const toggle = (id: PhysiqueRegionId) => setSelected((current) => (current === id ? null : id));
 
   const shapeClass = (id: PhysiqueRegionId) =>
     [
@@ -81,14 +83,9 @@ export default function PhysiqueBodyMap({
   const figure = (view: 'front' | 'back') => (
     <figure className={styles.figure}>
       <svg viewBox="0 0 120 244" className={styles.figureSvg} aria-hidden="true" focusable="false">
-        <defs>
-          <pattern id={`${hatch}-${view}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="6" className={styles.hatchLine} />
-          </pattern>
-        </defs>
         <circle cx="60" cy="15" r="12" className={styles.head} />
         {figureShapes(view).map((shape) => (
-          <g key={shape.region} data-region={shape.region} onClick={() => setSelected(shape.region)}>
+          <g key={shape.region} data-region={shape.region} onClick={() => toggle(shape.region)}>
             <rect x={shape.x} y={shape.y} width={shape.width} height={shape.height} rx="5" className={shapeClass(shape.region)} />
             {byId.get(shape.region)?.largest && (
               <rect
@@ -97,7 +94,7 @@ export default function PhysiqueBodyMap({
                 width={shape.width}
                 height={shape.height}
                 rx="5"
-                fill={`url(#${hatch}-${view})`}
+                fill={`url(#${hatch})`}
                 className={styles.hatchFill}
               />
             )}
@@ -116,6 +113,14 @@ export default function PhysiqueBodyMap({
 
   return (
     <div className={styles.map}>
+      {/* The hatching, defined apart from the figures, so the key's swatches keep it if the figures are hidden. */}
+      <svg className={styles.srOnly} aria-hidden="true" focusable="false">
+        <defs>
+          <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" className={styles.hatchLine} />
+          </pattern>
+        </defs>
+      </svg>
       <div className={styles.figures}>
         {figure('front')}
         {figure('back')}
@@ -132,12 +137,12 @@ export default function PhysiqueBodyMap({
                 className={`${styles.keyButton} focus-ring`}
                 aria-pressed={selected === region.id}
                 data-region={region.id}
-                onClick={() => setSelected(selected === region.id ? null : region.id)}
+                onClick={() => toggle(region.id)}
               >
                 <svg viewBox="0 0 16 16" className={styles.swatch} aria-hidden="true" focusable="false">
                   <rect x="1" y="1" width="14" height="14" rx="3" className={shapeClass(region.id)} />
                   {region.largest && (
-                    <rect x="1" y="1" width="14" height="14" rx="3" fill={`url(#${hatch}-front)`} className={styles.hatchFill} />
+                    <rect x="1" y="1" width="14" height="14" rx="3" fill={`url(#${hatch})`} className={styles.hatchFill} />
                   )}
                 </svg>
                 {region.text}

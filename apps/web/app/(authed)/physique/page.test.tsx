@@ -1,5 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
+import type { PhysiqueCheckResponse } from '@lifting-logbook/types';
+import { PHYSIQUE_SETTING_KINDS } from '@lifting-logbook/types/values';
 import { PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, PHYSIQUE_PROFESSIONAL_NOTE } from '@lifting-logbook/view-models/physique';
 import { fetchPhysique } from '@/lib/api';
 import PhysiquePage from './page';
@@ -123,11 +125,45 @@ describe('PhysiquePage (#2276)', () => {
     mockFetch.mockResolvedValue(physiqueFixture({ empty: true }));
     await renderPage();
     expect(screen.getByRole('region', { name: 'Findings' })).toHaveTextContent(
-      'No findings: nothing the checks could compare is past your thresholds. Some checks need more measurements first',
+      'No findings: nothing the checks could compare is past your thresholds. Some checks need a measurement or a setting first; see What’s missing below.',
     );
     expect(screen.getByRole('region', { name: 'Findings' })).toHaveTextContent(PHYSIQUE_NOT_A_HEALTH_ASSESSMENT);
     expect(within(screen.getByRole('region', { name: 'What’s missing' })).getAllByRole('listitem').length).toBeGreaterThan(0);
     expect(within(screen.getByRole('list', { name: 'Body map areas' })).getByRole('button', { name: 'Chest: no findings' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['only measurements', false, 'Some checks need more measurements first; see What’s missing below.'],
+    ['only a setting', true, 'Some checks need a setting changed first; see What’s missing below.'],
+  ])('with no findings and %s missing, says which (#2276)', async (_, setting, sentence) => {
+    const empty = physiqueFixture({ empty: true });
+    const keep = <F,>(check: PhysiqueCheckResponse<F>): PhysiqueCheckResponse<F> => ({
+      ...check,
+      missing: check.missing.filter((m) => PHYSIQUE_SETTING_KINDS.some((k) => k === m.kind) === setting),
+    });
+    const { leftRight, frame, ratio, change } = empty.checks;
+    mockFetch.mockResolvedValue({
+      ...empty,
+      checks: { leftRight: keep(leftRight), frame: keep(frame), ratio: keep(ratio), change: keep(change) },
+    });
+    await renderPage();
+    expect(screen.getByRole('region', { name: 'Findings' })).toHaveTextContent(sentence);
+  });
+
+  it('shows the check-with-a-professional line for a measured gap above 10% that the threshold doesn’t flag (#2276)', async () => {
+    const settings = physiqueFixture().settings;
+    mockFetch.mockResolvedValue(physiqueFixture({ settings: { ...settings, leftRight: { enabled: true, thresholdPercent: 15 } } }));
+    await renderPage();
+    const section = screen.getByRole('region', { name: 'Findings' });
+    expect(within(section).queryByRole('heading', { name: /Forearm/ })).not.toBeInTheDocument();
+    expect(section).toHaveTextContent(PHYSIQUE_PROFESSIONAL_NOTE);
+  });
+
+  it('opens with the intro sentence', async () => {
+    await renderPage();
+    expect(screen.getByRole('heading', { name: 'Physique', level: 1 }).nextElementSibling).toHaveTextContent(
+      'Compares your body measurements side by side, against your frame, between areas and over time, and suggests a focus block for an area that lags.',
+    );
   });
 
   it('says so when the findings could not be read, logging the error message only', async () => {

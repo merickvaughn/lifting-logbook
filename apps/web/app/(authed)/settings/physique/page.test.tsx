@@ -12,7 +12,7 @@ describe('Settings > Physique page (#2276)', () => {
   it('opens the form on the stored settings and age', async () => {
     jest.mocked(fetchPhysiqueSettings).mockResolvedValue({ age: 41, ageSetOn: '2026-12-01', settings: DEFAULT_PHYSIQUE_SETTINGS });
     render((await PhysiqueSettingsPage()) as ReactElement);
-    expect(screen.getByRole('spinbutton', { name: 'Age (whole years)' })).toHaveValue(41);
+    expect(screen.getByRole('spinbutton', { name: 'Age, whole years' })).toHaveValue(41);
     expect(screen.getByRole('checkbox', { name: 'Compare left and right' })).toBeChecked();
   });
 

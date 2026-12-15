@@ -670,12 +670,17 @@ function AgeHint() {
       live = false;
     };
   }, []);
-  if (age === 'unread' || typeof age === 'number') return null;
+  // The live region is there, empty, before the read finishes, so a screen reader announces the
+  // hint when it is filled in; one inserted already holding its text often isn't spoken.
   return (
-    <p className={styles.bodyWeightHint} aria-live="polite">
-      {age === 'failed' ? 'We couldn’t read your age just now. ' : 'This method needs your age, which isn’t set. '}
-      <Link href="/settings/physique">Set your age in Physique settings</Link>
-    </p>
+    <div aria-live="polite">
+      {age !== 'unread' && typeof age !== 'number' && (
+        <p className={styles.bodyWeightHint}>
+          {age === 'failed' ? 'We couldn’t read your age just now. ' : 'This method needs your age, which isn’t set. '}
+          <Link href="/settings/physique">Set your age in Physique settings</Link>
+        </p>
+      )}
+    </div>
   );
 }
 

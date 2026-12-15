@@ -163,6 +163,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   /** The new block a physique finding asked for, until it is saved or cancelled (#2276). */
   const [draftArea, setDraftArea] = useState<FocusArea | null>(prefillArea ?? null);
   const [draftSaved, setDraftSaved] = useState<string | null>(null);
+  const [draftFailed, setDraftFailed] = useState(false);
 
   const weekWorkouts = today ? currentWeek(workouts, today) : [];
   const weekKey = weekWorkouts.map((workout) => workout.workoutNum).join(',');
@@ -362,7 +363,12 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     );
   }
 
-  function createBlock(request: CreateFocusBlockRequest, open: boolean) {
+  /** `outcome` hears whether the create was stored, once the API has answered. */
+  function createBlock(
+    request: CreateFocusBlockRequest,
+    open: boolean,
+    outcome?: { saved: () => void; failed: () => void },
+  ) {
     setCreating((count) => count + 1);
     save(
       'createFocusBlock',
@@ -372,6 +378,10 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           if (request.series) queuedHere.current.add(created.id);
           setBlocks((current) => [...(current ?? []), created]);
           if (open) setOpenId(created.id);
+          outcome?.saved();
+        } catch (error) {
+          outcome?.failed();
+          throw error;
         } finally {
           setCreating((count) => count - 1);
         }
@@ -387,11 +397,21 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     window.history.replaceState(null, '', '/programs/focus');
   }
 
+  /**
+   * Says it saved, and leaves the draft, only once the API has stored the block; a failed save
+   * keeps the draft and its choices open with the error, so the lifter can try again.
+   */
   function saveDraft(area: FocusArea, start: string) {
     if (!today) return;
-    createBlock(prefilledFocusBlock(area, start, today), start <= today);
-    setDraftSaved(`Saved the ${area} focus block, starting ${shortDate(start)}.`);
-    closeDraft();
+    setDraftSaved(null);
+    setDraftFailed(false);
+    createBlock(prefilledFocusBlock(area, start, today), start <= today, {
+      saved: () => {
+        setDraftSaved(`Saved the ${area} focus block, starting ${shortDate(start)}.`);
+        closeDraft();
+      },
+      failed: () => setDraftFailed(true),
+    });
   }
 
   function removeBlock(id: string) {
@@ -536,6 +556,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           today={today}
           nextStart={nextMacrocycleStart(workouts, today)}
           disabled={creating > 0}
+          saveFailed={draftFailed}
           onArea={setDraftArea}
           onSave={saveDraft}
           onCancel={closeDraft}
@@ -679,6 +700,7 @@ function NewBlockDraft({
   today,
   nextStart,
   disabled,
+  saveFailed,
   onArea,
   onSave,
   onCancel,
@@ -688,6 +710,8 @@ function NewBlockDraft({
   /** Null with no scheduled workout after today. */
   nextStart: string | null;
   disabled: boolean;
+  /** The last Save didn't store the block; the draft stays as it was. */
+  saveFailed: boolean;
   onArea: (area: FocusArea) => void;
   onSave: (area: FocusArea, start: string) => void;
   onCancel: () => void;
@@ -768,6 +792,11 @@ function NewBlockDraft({
       {error && (
         <p id={errorId} role="alert" className={styles.alert}>
           {error}
+        </p>
+      )}
+      {saveFailed && !disabled && (
+        <p role="alert" className={styles.alert}>
+          Couldn’t save the {area} focus block. Nothing was saved; press Save focus block to try again.
         </p>
       )}
       <div className={styles.row}>

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { DEFAULT_PHYSIQUE_SETTINGS } from '@lifting-logbook/core';
 import userEvent from '@testing-library/user-event';
@@ -454,11 +454,35 @@ describe('Body fat by method (#2072)', () => {
     expect(within(form()).getByText(/your seven skinfolds, recorded on one date, and your age/)).toBeInTheDocument();
   });
 
+  it('fills in a live region that was there, empty, before the age was read (#2276)', async () => {
+    let answer: (stored: Awaited<ReturnType<typeof fetchPhysiqueSettings>>) => void = () => {};
+    mockPhysiqueSettings.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const user = await openTab();
+    await user.selectOptions(methodSelect(), 'Jackson-Pollock seven-site (skinfolds) (calculated)');
+    await waitFor(() => expect(mockPhysiqueSettings).toHaveBeenCalled());
+    const regionsBefore = [...form().querySelectorAll('[aria-live]')];
+
+    await act(async () => answer({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS }));
+    const hint = await within(form()).findByText(/This method needs your age, which isn’t set\./);
+    const region = hint.closest('[aria-live]');
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    expect(regionsBefore).toContain(region);
+  });
+
   it('says nothing about the age once one is set, and says when it could not be read (#2276)', async () => {
     mockPhysiqueSettings.mockResolvedValue({ age: 34, ageSetOn: '2026-12-01', settings: DEFAULT_PHYSIQUE_SETTINGS });
     const user = await openTab();
     await user.selectOptions(methodSelect(), 'Jackson-Pollock seven-site (skinfolds) (calculated)');
     await waitFor(() => expect(mockPhysiqueSettings).toHaveBeenCalled());
+    // Let the read settle before asserting nothing is said, or this passes while it is in flight.
+    await act(async () => {
+      await mockPhysiqueSettings.mock.results[0]?.value;
+    });
+    expect(within(form()).queryByText(/This method needs your age/)).toBeNull();
     expect(within(form()).queryByRole('link', { name: 'Set your age in Physique settings' })).toBeNull();
 
     cleanup();
