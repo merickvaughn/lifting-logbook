@@ -106,6 +106,14 @@ describe('left versus right check (#2274)', () => {
     expect(result.findings[0]?.differencePercent).toBeCloseTo(5, 10);
     expect(result.findings[0]?.reference).toContain('3%');
     expect(result.findings[0]?.source).toContain('1 to 2%');
+    expect(result.findings[0]?.source).toContain('the default clears that');
+  });
+
+  it('names the default it replaced, not the tape-error reasoning, when the lifter set the threshold (#2276)', () => {
+    const result = leftRightCheck(gap, { ...D.leftRight, thresholdPercent: 4 });
+    expect(result.findings[0]?.reference).toContain('4%');
+    expect(result.findings[0]?.source).toMatch(/^Your setting; the default is 3%\./);
+    expect(result.findings[0]?.source).not.toContain('the default clears that');
   });
 
   it('does not flag sides within the threshold', () => {

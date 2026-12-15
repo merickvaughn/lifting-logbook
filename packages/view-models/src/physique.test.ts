@@ -215,8 +215,17 @@ describe('physiqueRegions (#2275)', () => {
     expect(regions.map((r) => r.id)).toEqual(PHYSIQUE_REGIONS);
     const calf = regions.find((r) => r.id === 'calf_left');
     expect(calf?.largest?.check).toBe('frame');
-    expect(calf?.text).toBe('Calf, left: 1 finding, largest 12.0% (Size against frame)');
+    expect(calf?.text).toBe('Calf, left: 1 finding (Size against frame)');
     expect(regions.find((r) => r.id === 'neck')?.text).toBe('Neck: no findings');
+  });
+
+  it('names the largest finding by its check, never by a percentage that differs from the finding’s own figure (#2276)', () => {
+    const [first] = physiqueFindings(response(), 'cm');
+    if (first === undefined) throw new Error('fixture has no findings');
+    const second = { ...first, id: `${first.id}-2`, check: 'change' as const, checkLabel: 'Change over time', sizePercent: 0.1 };
+    const region = physiqueRegions([first, second]).find((r) => r.id === first.regions[0]);
+    expect(region?.text).toBe(`${region?.label}: 2 findings, largest from ${first.checkLabel}`);
+    expect(region?.text).not.toMatch(/%/);
   });
 
   it('maps a limb measured once to both sides and a trunk area to itself', () => {

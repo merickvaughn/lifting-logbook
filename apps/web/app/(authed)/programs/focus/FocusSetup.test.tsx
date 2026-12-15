@@ -291,7 +291,7 @@ describe('FocusSetup', () => {
       renderPage(undefined, { area: 'Quads', workouts: [] });
       const section = await draft();
       expect(within(section).queryByRole('radio', { name: /Next macrocycle/ })).not.toBeInTheDocument();
-      expect(section).toHaveTextContent('No workouts are scheduled after today, so pick a date for the next macrocycle.');
+      expect(section).toHaveTextContent('There’s no next-macrocycle start to offer: no workouts are scheduled after today.');
     });
 
     it('fills in another area’s pool when the area changes, and Cancel leaves without saving', async () => {

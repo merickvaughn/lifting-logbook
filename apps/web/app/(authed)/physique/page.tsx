@@ -46,7 +46,7 @@ export default async function PhysiquePage() {
     <>
       <h1 className={styles.title}>Physique</h1>
       <p className={styles.intro}>
-        Compares your body measurements side with side, against your frame, between areas and over time, and
+        Compares your body measurements side by side, against your frame, between areas and over time, and
         suggests a focus block for an area that lags. <Link href={RECORD_HREF}>Record measurements</Link> ·{' '}
         <Link href={SETTINGS_HREF}>Physique settings</Link>
       </p>

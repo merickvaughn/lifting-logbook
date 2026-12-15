@@ -741,7 +741,7 @@ function NewBlockDraft({
         {option('today', `Today, ${shortDate(today)}`)}
         {nextStart ?
           option('next', `Next macrocycle, ${shortDate(nextStart)}`)
-        : <p className={styles.muted}>No workouts are scheduled after today, so pick a date for the next macrocycle.</p>}
+        : <p className={styles.muted}>There’s no next-macrocycle start to offer: no workouts are scheduled after today.</p>}
         {option('date', 'Another date')}
         {choice === 'date' && (
           <label className={styles.draftOption}>

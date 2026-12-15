@@ -16,7 +16,7 @@ describe('PhysiqueBodyMap (#2276)', () => {
   it('gives every area a button labelled in words, with its findings or none', () => {
     renderMap();
     expect(areaButtons()).toHaveLength(PHYSIQUE_REGIONS.length);
-    expect(areaButtons().map((b) => b.textContent)).toContain('Forearm, left: 1 finding, largest 11.5% (Left and right)');
+    expect(areaButtons().map((b) => b.textContent)).toContain('Forearm, left: 1 finding (Left and right)');
     expect(areaButtons().map((b) => b.textContent)).toContain('Neck: no findings');
   });
 

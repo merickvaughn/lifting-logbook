@@ -247,7 +247,12 @@ export function physiqueRegions(findings: readonly PhysiqueFindingView[]): Physi
     const text =
       largest === null
         ? `${label}: no findings`
-        : `${label}: ${own.length} finding${own.length === 1 ? '' : 's'}, largest ${pct(largest.sizePercent)} (${largest.checkLabel})`;
+        : // No percentage here: `sizePercent` ranks findings but means something different per check
+          // (a gap, a shortfall, points short of a threshold), so it disagreed with the finding's own
+          // figure (#2276 usability test). The finding in the list carries the numbers.
+          own.length === 1
+          ? `${label}: 1 finding (${largest.checkLabel})`
+          : `${label}: ${own.length} findings, largest from ${largest.checkLabel}`;
     return { id, label, largest, findingIds: own.map((f) => f.id), text };
   });
 }

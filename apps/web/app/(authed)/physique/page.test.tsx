@@ -106,8 +106,8 @@ describe('PhysiquePage (#2276)', () => {
       '—none',
     ]);
     const map = screen.getByRole('list', { name: 'Body map areas' });
-    expect(within(map).getByRole('button', { name: 'Upper arm, left: 1 finding, largest 6.5% (Left and right)' })).toBeInTheDocument();
-    expect(within(map).getByRole('button', { name: 'Thigh, right: 1 finding, largest 0.7% (Change over time)' })).toBeInTheDocument();
+    expect(within(map).getByRole('button', { name: 'Upper arm, left: 1 finding (Left and right)' })).toBeInTheDocument();
+    expect(within(map).getByRole('button', { name: 'Thigh, right: 1 finding (Change over time)' })).toBeInTheDocument();
   });
 
   it('says which checks are on and off', async () => {
