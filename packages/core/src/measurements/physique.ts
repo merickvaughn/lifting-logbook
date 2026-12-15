@@ -606,7 +606,7 @@ function frameOf(index: ReadingIndex, settings: PhysiqueSettings['frame'], formu
       unverified: true,
       flagged: sharePercent < settings.sharePercent,
       focusAreas: physiqueFocusAreas(area),
-      reference: `At least ${settings.sharePercent}% of the frame-scaled size of ${referenceCm.toFixed(1)} cm`,
+      reference: `At least ${settings.sharePercent}% of the size your frame predicts, ${referenceCm.toFixed(1)} cm`,
       source: FRAME_REFERENCE_SOURCE,
     });
   }

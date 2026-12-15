@@ -805,7 +805,7 @@ function physiqueResponse(today) {
           thresholdSharePercent: settings.frame.sharePercent,
           unverified: true,
           focus: physiqueOffers(f.kind, today),
-          reference: `At least ${settings.frame.sharePercent}% of the frame-scaled size of ${f.referenceCm.toFixed(1)} cm`,
+          reference: `At least ${settings.frame.sharePercent}% of the size your frame predicts, ${f.referenceCm.toFixed(1)} cm`,
           source: "Butt C., Your Muscular Potential, http://www.weightrainer.net/potential.html (the author's own site).",
         }]
       : [];

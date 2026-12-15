@@ -197,7 +197,7 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
       id: `frame:${f.kind}:none`,
       check: 'frame' as const,
       title: kindLabel(f.kind),
-      summary: `${formatLength(f.measuredCm, unit)} on ${f.date} is ${pct(f.sharePercent)} of the frame-scaled ${formatLength(f.referenceCm, unit)}`,
+      summary: `${formatLength(f.measuredCm, unit)} on ${f.date} is ${pct(f.sharePercent)} of the ${formatLength(f.referenceCm, unit)} your frame predicts`,
       sizePercent: 100 - f.sharePercent,
       reference: f.reference,
       source: f.source,
