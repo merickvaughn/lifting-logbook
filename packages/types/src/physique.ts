@@ -79,7 +79,7 @@ export type PhysiqueMissingReason =
   | 'not_recorded'
   | 'not_on_one_date'
   | 'no_reading_at_window_start'
-  | 'no_reading_in_window'
+  | 'no_reading_near_window_end'
   | 'no_area_chosen'
   | 'window_not_positive_whole_months';
 

@@ -1,7 +1,7 @@
 // Screen data for the Physique page (#2275, proposal docs/proposals/2026-12-13-physique-explorer.md
 // section 6), shared by web and mobile so both show the same findings from `GET /physique`.
 
-import { getMeasurementKind, PHYSIQUE_RATIOS } from '@lifting-logbook/core';
+import { getMeasurementKind, MAX_WEIGH_IN_AGE_DAYS, PHYSIQUE_RATIOS } from '@lifting-logbook/core';
 import type {
   BodyMeasurementSide,
   LengthUnit,
@@ -409,9 +409,11 @@ function reasonText(kind: string, reason: PhysiqueMissingReason): string {
     case 'not_on_one_date':
       return 'Not recorded on the same date as the measurement it is compared with';
     case 'no_reading_at_window_start':
-      return kind === 'weight' ? 'No weigh-in from the start of the change window' : 'No reading from the start of the change window';
-    case 'no_reading_in_window':
-      return 'No weigh-in after the one at the start of the change window';
+      return kind === 'weight'
+        ? `No weigh-in on the day of the older measurement an area’s change is counted from, or in the ${MAX_WEIGH_IN_AGE_DAYS} days before it`
+        : 'No reading from the start of the change window';
+    case 'no_reading_near_window_end':
+      return `No weigh-in on the day of an area’s newest measurement, or in the ${MAX_WEIGH_IN_AGE_DAYS} days before it`;
     case 'no_area_chosen':
       return 'Choose at least one area in Physique settings';
     case 'window_not_positive_whole_months':

@@ -6,7 +6,7 @@ import {
   PHYSIQUE_RATIOS,
   PHYSIQUE_TABLE_AREAS,
 } from '@lifting-logbook/core';
-import type { PhysiqueResponse } from '@lifting-logbook/types';
+import type { PhysiqueMissingReason, PhysiqueResponse } from '@lifting-logbook/types';
 import { PHYSIQUE_SETTING_KINDS } from '@lifting-logbook/types/values';
 import {
   focusBlockPath,
@@ -323,6 +323,17 @@ describe('physiqueMissing (#2275)', () => {
     if (weight === undefined) throw new Error('weight is not listed as missing');
     expect(weight.path).toBe('/history?tab=measurements#weight-heading');
     expect(missingText(weight)).toBe('No weigh-in by the end of the change window. Turns on: Change over time.');
+  });
+
+  it('says how recent a weigh-in must be at each end of the change window (#2355)', () => {
+    const text = (reason: PhysiqueMissingReason) => {
+      const res = response({ change: { ...off, status: 'on', missing: [{ kind: 'weight', side: 'none', reason }] } });
+      return physiqueMissing(res).find((m) => m.kind === 'weight')?.reasonText;
+    };
+    expect(text('no_reading_near_window_end')).toBe('No weigh-in on the day of an area’s newest measurement, or in the 14 days before it');
+    expect(text('no_reading_at_window_start')).toBe(
+      'No weigh-in on the day of the older measurement an area’s change is counted from, or in the 14 days before it',
+    );
   });
 
   it('labels every setting a check can name as missing as a setting, in words', () => {
