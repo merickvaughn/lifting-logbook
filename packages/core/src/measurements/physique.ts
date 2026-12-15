@@ -220,8 +220,8 @@ const FAT_CORRECTIONS: Readonly<
 export const FRAME_REFERENCE_SOURCE =
   "Butt C., Your Maximum Muscular Bodyweight and Measurements (the author's own site, archived 11 August 2015), " +
   'https://web.archive.org/web/20150811031821/http://www.weightrainer.net/potential.html. ' +
-  'It predicts the most a lean, drug-free bodybuilder builds, which the author says most people never reach in ' +
-  'every area.';
+  'It predicts the most a lean, drug-free bodybuilder builds, not an average size: the author says most people ' +
+  'never reach it in every area.';
 
 /** Why the frame check is unavailable with the female formula (owner decision on #2274). */
 export const FRAME_FEMALE_UNAVAILABLE_REASON =
