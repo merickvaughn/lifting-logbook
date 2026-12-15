@@ -164,7 +164,8 @@ test('Change sets and clears a lift’s link from the workout, and keeps the set
     return [r.top + 1, r.bottom - 1].every((y) => document.elementFromPoint(r.left + r.width / 2, y) === el);
   });
   expect(uncovered).toBe(true);
-  await page.keyboard.type(LINK);
+  // As a friend sends it, with no https://, which Save puts in front.
+  await page.keyboard.type('www.instagram.com/p/deadlift-form/');
   await save.click();
 
   await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\?lift=deadlift$/);

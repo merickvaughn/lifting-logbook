@@ -303,7 +303,10 @@ describe("LiftEditor — the lifter's how-to video link (#2293)", () => {
   it('is a labelled url input described by its hint', () => {
     renderEditor();
     expect(input()).toHaveAttribute('type', 'url');
-    expect(input()).toHaveAccessibleDescription(/opens in a new tab and must start with https:\/\//);
+    expect(input()).toHaveAccessibleDescription(
+      "Shown as this lift's How to link in your workouts, in place of the app's own video or YouTube search. " +
+        "It opens in a new tab and must use https://. Leave it blank to go back to the app's own.",
+    );
   });
 
   it('sets the link through its label, trimmed', async () => {
@@ -314,6 +317,21 @@ describe("LiftEditor — the lifter's how-to video link (#2293)", () => {
     await user.paste(`  ${LINK} `);
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('Cable Curl', expect.objectContaining({ demoUrl: LINK })));
+  });
+
+  it.each([
+    { typed: ' www.instagram.com/p/x ', sent: 'https://www.instagram.com/p/x', kind: 'no scheme' },
+    { typed: 'HTTPS://example.com/x', sent: 'HTTPS://example.com/x', kind: 'a scheme in capitals' },
+    { typed: 'javascript:alert(1)', sent: 'javascript:alert(1)', kind: 'a javascript: scheme' },
+    { typed: 'data:text/html,x', sent: 'data:text/html,x', kind: 'a data: scheme' },
+  ])('sends a link with $kind as $sent', async ({ typed, sent }) => {
+    const user = userEvent.setup();
+    mockPatch.mockResolvedValue(metadata());
+    renderEditor();
+    await user.click(input());
+    await user.paste(typed);
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('Cable Curl', expect.objectContaining({ demoUrl: sent })));
   });
 
   it('shows the stored link and clears it to null when emptied', async () => {
@@ -335,6 +353,7 @@ describe("LiftEditor — the lifter's how-to video link (#2293)", () => {
     await user.paste('http://example.com/squat');
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(mockPatch).toHaveBeenCalledWith('Cable Curl', expect.objectContaining({ demoUrl: 'http://example.com/squat' }));
     expect(push).not.toHaveBeenCalled();
     expect(input()).toHaveValue('http://example.com/squat');
   });

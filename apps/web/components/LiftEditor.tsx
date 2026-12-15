@@ -41,6 +41,16 @@ function sameMuscles(a: readonly string[], b: readonly string[]): boolean {
   return key(a) === key(b);
 }
 
+/**
+ * The how-to link to save (#2293): `https://` goes in front of one typed with no scheme, as
+ * "www.instagram.com/p/x". One with a scheme goes as typed, for the API to accept or refuse.
+ */
+function demoUrlToSave(typed: string): string | null {
+  const url = typed.trim();
+  if (url === '') return null;
+  return /^[a-z][a-z\d+.-]*:/i.test(url) ? url : `https://${url}`;
+}
+
 export default function LiftEditor({
   program,
   macrocycleNum,
@@ -108,7 +118,7 @@ export default function LiftEditor({
         progressionIncrement: parsed.values.increment,
         repsLow: parsed.values.repsLow,
         repsHigh: parsed.values.repsHigh,
-        demoUrl: demoUrl.trim() === '' ? null : demoUrl.trim(),
+        demoUrl: demoUrlToSave(demoUrl),
       });
       router.refresh();
       router.push(
@@ -233,8 +243,9 @@ export default function LiftEditor({
         />
       </div>
       <p id="demoUrl-hint" className={styles.hint}>
-        Shown as this lift&apos;s How to link in your workouts, in place of the built-in video. It
-        opens in a new tab and must start with https://. Leave it blank to use the built-in video.
+        Shown as this lift&apos;s How to link in your workouts, in place of the app&apos;s own
+        video or YouTube search. It opens in a new tab and must use https://. Leave it blank to go
+        back to the app&apos;s own.
       </p>
 
       {error && <p className={styles.error} role="alert">{error}</p>}
