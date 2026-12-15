@@ -1,8 +1,9 @@
 # Runbook: Staging CI Flakiness (staging.yml red runs)
 
 **Triggers:** `staging.yml` runs go red/yellow on transient causes; re-running failed jobs goes
-green; `Verify deploy prerequisites` fails with "deploy-api did not succeed"
-**Default severity:** SEV3 — CI signal only; production is unaffected
+green; `Verify deploy prerequisites` fails with "deploy-api did not succeed"; a `Deploy` run's migrate
+step, staging or production, fails with "database unreachable" (go to [P1001](#p1001-the-migrate-job-cant-reach-the-database))
+**Default severity:** SEV3 — CI signal only; production keeps serving its last good revision
 **Dashboard:** GitHub Actions → Staging workflow runs
 
 ---
@@ -131,8 +132,9 @@ database server". It says nothing about the PR's migrations. `staging.yml`'s mig
   ```
 - **"Not retrying: …" in the step's log** means the script couldn't prove the cause (the log or the
   execution couldn't be read), so the step failed as it would for a real migration failure. Confirm
-  by hand as above. In a `Deploy` run, "N executions … are new, not 1" follows from the job's
-  earlier executions not having been listed, which the step's log says too.
+  by hand as above. In a `Deploy` run, "N executions … are new, not 1" means either that the
+  job's earlier executions couldn't be listed, which the step's log then says too, or that someone
+  started the job by hand meanwhile.
 
 **Motivating incident:** 2026-12-14, PR #2376, execution `lifting-logbook-stg-migrate-pr-jwxpr`
 ([#2382](https://github.com/merickvaughn/lifting-logbook/issues/2382)). Cloud SQL logged its normal
