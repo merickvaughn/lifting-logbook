@@ -356,7 +356,7 @@ describe('HistoryTabs — Macrocycles', () => {
       await user.click(confirm);
 
       expect(mockUndo).toHaveBeenCalledWith('rpt', 'b-new', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
-      expect(refresh).toHaveBeenCalled();
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
     });
 
     it('reports what the undo did, and moves focus to it', async () => {
@@ -603,8 +603,9 @@ describe('HistoryTabs — Body weight', () => {
     await user.type(screen.getByLabelText('Weight (lbs)'), '183');
     await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
 
-    await waitFor(() => expect(rows()).toHaveLength(3));
-    expect(rows()[1]).toEqual(['2026-11-25', '183 lbs']);
+    // Three rows before the save as well as after it, so wait for the new weight (#2420).
+    await waitFor(() => expect(rows()[1]).toEqual(['2026-11-25', '183 lbs']));
+    expect(rows()).toHaveLength(3);
   });
 
   it('refuses a weight that is not above 0, without saving', async () => {
@@ -747,7 +748,8 @@ describe('HistoryTabs — Body weight', () => {
     mockFetch.mockRejectedValueOnce(new Error('API unavailable')).mockResolvedValueOnce(WEIGH_INS);
     render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
     await user.click(screen.getByRole('tab', { name: 'Measurements' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.');
+    // The status says "Loading" until the read settles (#2420).
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.'));
 
     await user.click(screen.getByRole('tab', { name: 'Lift History' }));
     await user.click(screen.getByRole('tab', { name: 'Measurements' }));
@@ -809,7 +811,7 @@ describe('HistoryTabs — Body weight', () => {
     (fetchBodyWeights as jest.MockedFunction<typeof fetchBodyWeights>).mockRejectedValueOnce(err);
     render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
     await user.click(screen.getByRole('tab', { name: 'Measurements' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.'));
     expect(screen.queryByText('No weigh-ins yet.')).not.toBeInTheDocument();
     expect(mockLog).toHaveBeenCalledWith('fetchBodyWeights', err);
   });

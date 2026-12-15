@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
 import { STACK, dose, item } from '@/lib/__tests__/supplementsTestStack';
 import type { Stack } from '@/lib/supplementsView';
@@ -30,6 +30,14 @@ const checkbox = (name: string, slot?: string) =>
 const tick = (name: string, slot?: string) => user.click(checkbox(name, slot));
 const bar = () => screen.getByRole('region', { name: 'Selected items' });
 const announcement = () => screen.getByTestId('supp-announcement');
+/**
+ * Waits for a write to settle, by what it announces. A click returns while the write it starts is
+ * still settling (#2420), so check what the write changes after this or inside a `waitFor`.
+ */
+const announced = (text: string) => waitFor(() => expect(announcement()).toHaveTextContent(text));
+const barGone = () => waitFor(() => expect(screen.queryByRole('region', { name: 'Selected items' })).toBeNull());
+/** The error a failed write shows, once the write has settled. */
+const failure = (where: HTMLElement) => within(where).findByRole('alert');
 
 async function enterEditMode(stack: Stack = STACK) {
   const view = render(<SupplementsView stack={stack} />);
@@ -160,11 +168,11 @@ describe('bulk actions', () => {
       },
       DATE,
     );
+    await announced('Moved 2 rows.');
     expect(refresh).toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Selected items' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
-    expect(announcement()).toHaveTextContent('Moved 2 rows.');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await barGone();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus());
   });
 
   it('Move to… with no day type ticked means every day, and needs one for a workout slot', async () => {
@@ -202,9 +210,9 @@ describe('bulk actions', () => {
     await user.type(within(dialog).getByLabelText('Mix name'), 'Shake');
     await user.click(within(dialog).getByRole('button', { name: 'Combine' }));
     expect(createSupplementMix).toHaveBeenCalledWith('Shake', ['pre-x', 'quest'], DATE);
+    await announced('Combined 2 items into a mix.');
     expect(refresh).toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(announcement()).toHaveTextContent('Combined 2 items into a mix.');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('Combine into mix… refuses a name that is only spaces, without calling the API', async () => {
@@ -219,7 +227,7 @@ describe('bulk actions', () => {
   it('Mark active and Mark pending send the distinct item ids with the status', async () => {
     await user.click(within(bar()).getByRole('button', { name: 'Mark pending' }));
     expect(setSupplementStatus).toHaveBeenLastCalledWith(['pre-x', 'quest'], 'pending', DATE);
-    expect(announcement()).toHaveTextContent('Marked 2 items pending.');
+    await announced('Marked 2 items pending.');
     await tick('Nutricost Pre-X');
     await user.click(within(bar()).getByRole('button', { name: 'Mark active' }));
     expect(setSupplementStatus).toHaveBeenLastCalledWith(['pre-x'], 'active', DATE);
@@ -232,7 +240,7 @@ describe('bulk actions', () => {
     expect(removeSupplementItems).toHaveBeenCalledTimes(1);
     expect(removeSupplementItems).toHaveBeenCalledWith(['pre-x', 'quest'], DATE);
     expect(removeSupplementItem).not.toHaveBeenCalled();
-    expect(announcement()).toHaveTextContent('Removed 2 items.');
+    await announced('Removed 2 items.');
   });
 
   it('Remove’s first tap is undone by Clear, and by changing the selection, even back to the same count', async () => {
@@ -306,9 +314,9 @@ describe('Start', () => {
     await enterEditMode();
     await user.click(screen.getByRole('button', { name: 'Start Hydrolyzed collagen peptides' }));
     expect(setSupplementStatus).toHaveBeenCalledWith(['collagen'], 'active', DATE);
+    await announced('Started Hydrolyzed collagen peptides.');
     expect(refresh).toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
-    expect(announcement()).toHaveTextContent('Started Hydrolyzed collagen peptides.');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus());
   });
 });
 
@@ -323,11 +331,11 @@ describe('a failed write', () => {
     await user.selectOptions(within(dialog).getByLabelText('Slot'), 'am');
     await user.click(within(dialog).getByRole('checkbox', { name: 'Lift day' }));
     await user.click(within(dialog).getByRole('button', { name: 'Move' }));
+    expect(await failure(dialog)).toHaveTextContent('Couldn’t move them. Nothing was changed');
     expect(logClientError).toHaveBeenCalledWith('supplements.bulkMove', expect.any(Error), expect.objectContaining({ rows: 2, to: 'am' }));
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t move them. Nothing was changed');
     expect(within(dialog).getByLabelText('Slot')).toHaveValue('am');
     expect(within(dialog).getByRole('checkbox', { name: 'Lift day' })).toBeChecked();
-    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeEnabled();
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Close' })).toBeEnabled());
     expect(refresh).not.toHaveBeenCalled();
     expect(bar()).toHaveTextContent('2 selected');
   });
@@ -341,8 +349,8 @@ describe('a failed write', () => {
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText('Mix name'), 'Shake');
     await user.click(within(dialog).getByRole('button', { name: 'Combine' }));
+    expect(await failure(dialog)).toHaveTextContent('Couldn’t combine them');
     expect(logClientError).toHaveBeenCalledWith('supplements.combine', expect.any(Error), { items: 2, toMix: false });
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t combine them');
     expect(within(dialog).getByLabelText('Mix name')).toHaveValue('Shake');
     expect(bar()).toHaveTextContent('2 selected');
   });
@@ -381,7 +389,7 @@ describe('a failed write', () => {
     expect(dialog).toHaveTextContent('Fish oil joins Shake');
     await user.click(within(dialog).getByRole('button', { name: 'Add to Shake' }));
     expect(addToSupplementMix).toHaveBeenCalledWith('shake', ['fish-oil'], DATE);
-    expect(announcement()).toHaveTextContent('Added Fish oil to Shake.');
+    await announced('Added Fish oil to Shake.');
   });
 
   it('Combine with only a mix ticked asks for the items to add, and calls nothing (#2314 review 2)', async () => {
@@ -432,9 +440,9 @@ describe('a failed write', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add to Broth' }));
     expect(addToSupplementMix).toHaveBeenCalledWith('broth', ['fish-oil'], DATE);
     expect(createSupplementMix).not.toHaveBeenCalled();
+    await announced('Added Fish oil to Broth.');
     expect(refresh).toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(announcement()).toHaveTextContent('Added Fish oil to Broth.');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('Combine with two mixes selected merges the second into the first (#2314)', async () => {
@@ -456,7 +464,7 @@ describe('a failed write', () => {
     expect(dialog).toHaveTextContent('Stim is a mix too: its parts move into Broth, and it goes.');
     await user.click(within(dialog).getByRole('button', { name: 'Add to Broth' }));
     expect(addToSupplementMix).toHaveBeenCalledWith('broth', ['stim', 'fish-oil'], DATE);
-    expect(announcement()).toHaveTextContent('Added 2 items to Broth.');
+    await announced('Added 2 items to Broth.');
   });
 
   it('Add to a mix reports the error, keeps the selection, and logs it (#2314)', async () => {
@@ -474,8 +482,8 @@ describe('a failed write', () => {
     await user.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
     const dialog = screen.getByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Add to Broth' }));
+    expect(await failure(dialog)).toHaveTextContent('Couldn’t add them to Broth. Check the page, then try again.');
     expect(logClientError).toHaveBeenCalledWith('supplements.combine', expect.any(Error), { items: 2, toMix: true });
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t add them to Broth. Check the page, then try again.');
     expect(refresh).toHaveBeenCalled();
     expect(bar()).toHaveTextContent('2 selected');
   });
@@ -485,9 +493,9 @@ describe('a failed write', () => {
     await enterEditMode();
     await tick('Nutricost Pre-X');
     await user.click(screen.getByRole('button', { name: 'Start Hydrolyzed collagen peptides' }));
+    expect(await failure(bar())).toHaveTextContent('Couldn’t save that');
     expect(logClientError).toHaveBeenCalledWith('supplements.start', expect.any(Error), { itemId: 'collagen' });
     expect(bar()).toHaveTextContent('1 selected');
-    expect(within(bar()).getByRole('alert')).toHaveTextContent('Couldn’t save that');
     expect(refresh).not.toHaveBeenCalled();
   });
 
@@ -499,8 +507,8 @@ describe('a failed write', () => {
     await user.click(within(bar()).getByRole('button', { name: 'Remove' }));
     await user.click(within(bar()).getByRole('button', { name: 'Tap again to remove 2 items' }));
     expect(removeSupplementItems).toHaveBeenCalledTimes(1);
+    expect(await failure(bar())).toHaveTextContent('Couldn’t save that');
     expect(logClientError).toHaveBeenCalledWith('supplements.bulkRemove', expect.any(Error), { items: 2 });
-    expect(within(bar()).getByRole('alert')).toHaveTextContent('Couldn’t save that');
     expect(refresh).not.toHaveBeenCalled();
     expect(bar()).toHaveTextContent('2 selected');
   });
@@ -510,14 +518,15 @@ describe('a failed write', () => {
     await enterEditMode();
     await tick('Nutricost Pre-X');
     await user.click(within(bar()).getByRole('button', { name: 'Mark pending' }));
-    expect(within(bar()).getByRole('alert')).toBeInTheDocument();
+    expect(await failure(bar())).toBeInTheDocument();
     await user.click(within(bar()).getByRole('button', { name: 'Clear' }));
-    expect(screen.queryByRole('region', { name: 'Selected items' })).toBeNull();
+    await barGone();
     await tick('Nutricost Pre-X');
     (setSupplementStatus as jest.Mock).mockRejectedValueOnce(new Error('down'));
     await user.click(within(bar()).getByRole('button', { name: 'Mark pending' }));
+    expect(await failure(bar())).toBeInTheDocument();
     await user.click(within(bar()).getByRole('button', { name: 'Mark active' }));
-    expect(screen.queryByRole('region', { name: 'Selected items' })).toBeNull();
+    await barGone();
   });
 });
 
