@@ -754,6 +754,10 @@ describeOrSkip('Postgres backend', () => {
           ],
         });
         await alice.call('PUT', '/body-weight/2025-12-01', { weight: 176, unit: 'lbs' });
+        // Another measurement on a date the batch replaces, which the batch's delete must leave (#2365).
+        await prisma.bodyMeasurement.create({
+          data: { userId: alice.id, date: new Date('2025-12-01T00:00:00Z'), kind: 'waist', side: 'none', value: 32, unit: 'in' },
+        });
 
         const candidates = (await alice.call('GET', '/body-weight/note-candidates')).json() as { date: string; weight: number }[];
         expect(candidates.map(({ date, weight }) => [date, weight])).toEqual([['2025-12-18', 178.6]]);
@@ -767,7 +771,8 @@ describeOrSkip('Postgres backend', () => {
           { date: '2025-12-01', weight: 175.5, unit: 'lbs' },
           { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
         ]);
-        expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id } })).toBe(2);
+        expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id, kind: 'weight' } })).toBe(2);
+        expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id, kind: 'waist' } })).toBe(1);
         expect(await prisma.bodyMeasurement.count({ where: { userId: bob.id } })).toBe(0);
       });
 
@@ -836,8 +841,9 @@ describeOrSkip('Postgres backend', () => {
         expect((await alice.call('POST', '/body-weight/batch', { entries: atCap })).statusCode).toBe(204);
         console.log(`[#1630] a batch of ${atCap.length} weigh-ins committed in ${Date.now() - started} ms`);
         expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id } })).toBe(MAX_BODY_WEIGHTS_PER_BATCH);
-        // A thousand upserts in one transaction: 1.9 s alone on a desktop, but past 5 s on a busy CI
-        // runner and past 15 s in a loaded local run (#2074), so it gets the suite's database budget.
+        // A thousand upserts in one transaction took 1.9 s alone on a desktop and past the request
+        // transaction's 15 s in a loaded run, a 503 (#2074, #2365). The batch is now two statements
+        // (body-weight.repository.spec.ts); the test keeps the suite's database budget for the rest.
       }, DB_E2E_HOOK_TIMEOUT_MS);
 
       it('user isolation: another user can neither see nor delete a weigh-in', async () => {

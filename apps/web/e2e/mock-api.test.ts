@@ -1,11 +1,13 @@
 /** @jest-environment node */
+import { connect, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 // Imported here, not inside a test: loading either module transpiles it under ts-jest, which
 // holds this worker's event loop for seconds under load. Inside a test, the mock closed the
 // idle keep-alive connection meanwhile (Node's 5 s keepAliveTimeout), and the next fetch went
-// out on the closed socket and failed with ECONNRESET (#2169).
-import { COMPLEX_CATALOG } from '@lifting-logbook/core';
+// out on the closed socket and failed with ECONNRESET (#2169). The mock no longer closes idle
+// sockets (#2374), so the ECONNRESET can't recur, but a test still shouldn't pay for the load.
+import { COMPLEX_CATALOG, PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 import { liftRecordResponseSchema } from '@lifting-logbook/types/response-schemas';
 
 // The Playwright mock API (e2e/mock-api.mjs) must mirror the real Fastify API's rejection of an
@@ -92,6 +94,37 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await mock?.terminate();
+});
+
+// Sends `GET /__reset` on `socket` and resolves with the status line of the answer.
+function resetOn(socket: Socket): Promise<string> {
+  return new Promise((resolve, reject) => {
+    socket.once('data', (chunk: Buffer) => resolve(chunk.toString().split('\r\n')[0]));
+    socket.once('error', reject);
+    socket.write('GET /__reset HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n');
+  });
+}
+
+describe('mock-api idle keep-alive sockets (#2374)', () => {
+  // The mock closing a pooled socket on a timer races a client that has just sent a request on it:
+  // a stalled mock read the request after its timer had closed the socket, and the client got
+  // `read ECONNRESET` at random under load. So the mock never closes an idle socket itself.
+  it('keeps an idle socket open past Node’s 5 s default, and answers on it', async () => {
+    const socket = connect(Number(new URL(BASE).port), '127.0.0.1');
+    let closed = false;
+    socket.on('close', () => {
+      closed = true;
+    });
+    try {
+      expect(await resetOn(socket)).toBe('HTTP/1.1 200 OK');
+      // Past Node's default keepAliveTimeout (5 s) and the 1 s server buffer Node 24 adds to it.
+      await new Promise((resolve) => setTimeout(resolve, 7_000));
+      expect(closed).toBe(false);
+      expect(await resetOn(socket)).toBe('HTTP/1.1 200 OK');
+    } finally {
+      socket.destroy();
+    }
+  }, 15_000);
 });
 
 describe('mock-api version prefix (#1658)', () => {
@@ -597,6 +630,13 @@ describe('mock-api workout journey (#2119)', () => {
     expect((await del()).status).toBe(204);
     expect(await listed()).not.toContain(id);
     expect((await del()).status).toBe(404);
+  });
+
+  it('serves the lift catalog by name, as the API does, not by catalog id (#2328)', async () => {
+    await fetch(`${BASE}/__reset`);
+    const catalog = (await (await fetch(`${API}/programs/5-3-1/lifts`)).json()) as string[];
+    expect(catalog).toEqual(PICKER_LIFT_NAMES.slice(0, catalog.length));
+    expect(catalog.length).toBeGreaterThan(0);
   });
 
   it('plans no chin-ups without the flag', async () => {
