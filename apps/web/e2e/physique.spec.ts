@@ -256,6 +256,17 @@ test.describe('once many weigh-ins have loaded above the body form', () => {
     await expect(field).toBeFocused();
   });
 
+  test('a field the lifter is in stays in place when the page is scrolled to just above the form', async ({ page, request }) => {
+    const load = await openForm(page, request);
+    await page.evaluate(() => window.scrollBy(0, -60));
+    const field = page.getByRole('region', { name: 'Body measurements' }).getByRole('textbox').first();
+    await field.focus();
+    const before = await topOf(field);
+    expect(await topOf(page.getByRole('heading', { name: 'Body measurements' }))).toBeGreaterThan(200);
+    await load();
+    await expect.poll(async () => Math.abs((await topOf(field)) - before)).toBeLessThan(3);
+  });
+
   test('a lifter who went up to the weigh-ins stays there', async ({ page, request }) => {
     const load = await openForm(page, request);
     const weighIns = page.locator('#weight-heading');

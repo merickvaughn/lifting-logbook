@@ -44,12 +44,13 @@ const NO_PHASE_STRETCHES: PhaseStretchResponse[] = [];
 
 const BODY_FORM_ID = 'measurements-heading';
 
-/** The body form's place on screen if the page is scrolled to it or past it, as a link to it does; else null. */
+/** The body form's place on screen if the lifter is in one of its controls, or the page is scrolled to it or past it, as a link to it does; else null. */
 function topIfAtBodyForm(): number | null {
   const form = document.getElementById(BODY_FORM_ID);
   if (!form) return null;
   const { top } = form.getBoundingClientRect();
-  return top <= parseFloat(getComputedStyle(form).scrollMarginTop) + 1 ? top : null;
+  const inControl = document.activeElement !== form && form.closest('section')?.contains(document.activeElement);
+  return inControl || top <= parseFloat(getComputedStyle(form).scrollMarginTop) + 1 ? top : null;
 }
 
 export default function HistoryTabs({
