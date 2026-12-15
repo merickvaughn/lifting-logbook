@@ -249,7 +249,7 @@ jobs:
 
       - name: Set up Docker Buildx
         if: steps.image-tag.outputs.skip_build != 'true'
-        uses: docker/setup-buildx-action@v3
+        uses: ./.github/actions/setup-buildx
 
       # Bounded retry (Wandalen/wretry.action, pinned to v3.8.0 SHA) wraps the
       # build+push to absorb transient Artifact Registry 504s on layer-blob push

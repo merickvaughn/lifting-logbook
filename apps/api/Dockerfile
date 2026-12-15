@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 # ── Stage 1: builder ─────────────────────────────────────────────────────────
 # Copy the full repo, install all deps, generate Prisma client, build with
 # turbo. We previously used `turbo prune --docker` to produce a minimal

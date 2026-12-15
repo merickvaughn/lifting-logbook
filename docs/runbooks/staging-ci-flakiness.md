@@ -29,7 +29,12 @@ diagnosis, 2026-06-10):
    prerequisites*, but the true cause is one job upstream (the #395 misleading-error chain).
 2. **Terraform apply transient** — a GCP API 5xx or eventual-consistency hiccup during
    `terraform apply (staging)`.
-3. **Genuine failure** — a real build break, a real migration/schema error, or a real Terraform
+3. **Docker Hub timeout** during `Build & Push Images` (`failed to resolve source metadata for
+   docker.io/…`). Rare since [#2441](https://github.com/merickvaughn/lifting-logbook/issues/2441):
+   [`.github/actions/setup-buildx`](../../.github/actions/setup-buildx/action.yml) reads images from
+   Google's cache, `mirror.gcr.io`, and turns to Docker Hub only when the cache can't serve one. So
+   this failure now means both were unreachable, or the cache lacks the image. Re-run the failed job.
+4. **Genuine failure** — a real build break, a real migration/schema error, or a real Terraform
    config error. These should *not* be re-run blindly; read the logs.
 
 **NOT a likely cause: staging Cloud SQL connectivity.** The #498 diagnosis found the staging

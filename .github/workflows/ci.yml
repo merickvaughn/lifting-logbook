@@ -262,6 +262,11 @@ jobs:
       - name: Check web and api report the same deployment environment
         run: python scripts/test_deployment_environment_wiring.py -v
 
+      # Every workflow that builds an image sets Buildx up through .github/actions/setup-buildx,
+      # so a Docker Hub outage doesn't fail the build (#2441). Needs PyYAML.
+      - name: Check image builds read Docker Hub through a mirror
+        run: python scripts/test_docker_hub_mirror.py -v
+
       # staging.yml's pre-test check: passes on this run's image by tag or digest, fails naming both
       # images when another run's deploy replaced it.
       - name: Unit test the staging deployed-image check (scripts/check-staging-deployed-image.py)

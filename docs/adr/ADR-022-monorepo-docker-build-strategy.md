@@ -83,8 +83,38 @@ repo. Always run `npm install` from the worktree root before the first commit. S
 
 ---
 
+## Amendment (2026-12-15): builds read Docker Hub through a mirror
+
+[#2441](https://github.com/merickvaughn/lifting-logbook/issues/2441): a Docker Hub timeout failed a
+deploy on all three attempts. Each build needed Docker Hub for three images: BuildKit itself, the
+Dockerfile's `# syntax` image and `node:20.11.1-alpine`.
+
+**Decision.** Every workflow that builds an image sets Buildx up through
+[`.github/actions/setup-buildx`](../../.github/actions/setup-buildx/action.yml), which reads Docker
+Hub images from Google's public cache, `mirror.gcr.io`, and turns to Docker Hub only when the cache
+can't serve one. The `# syntax` lines are gone: the support built into BuildKit builds both
+Dockerfiles, so there is one image fewer to fetch.
+
+**Rejected:**
+
+- *Only removing the `# syntax` line.* The build then fails one step later, on the `node` image.
+- *More or longer retries.* They cover only outages shorter than the retry window.
+- *Copying the images to our own Artifact Registry.* It depends on nobody else's cache, but someone
+  has to copy each new `node` version there before a build can use it.
+
+**Accepted trade-offs:** production base images now normally come from Google's cache rather than
+Docker Hub itself, and the Dockerfile syntax we can use follows the BuildKit release instead of
+`docker/dockerfile:1`. A build still fails when the mirror and Docker Hub are both down.
+
+`scripts/test_docker_hub_mirror.py` fails CI if a workflow builds an image without the action.
+
+---
+
 ## References
 
+- [Docker: Configure BuildKit, registry mirror](https://docs.docker.com/build/buildkit/configure/#registry-mirror)
+- [Docker: Custom Dockerfile syntax](https://docs.docker.com/build/buildkit/frontend/)
+- [Google Cloud: Pull cached Docker Hub images](https://cloud.google.com/artifact-registry/docs/pull-cached-dockerhub-images)
 - [Turborepo — Pruning documentation](https://turbo.build/repo/docs/guides/tools/docker)
 - [npm workspaces — Hoisting behavior](https://docs.npmjs.com/cli/v10/using-npm/workspaces#installing-workspaces)
 - PRs: [#311](https://github.com/merickvaughn/lifting-logbook/pull/311), [#313](https://github.com/merickvaughn/lifting-logbook/pull/313), [#315](https://github.com/merickvaughn/lifting-logbook/pull/315), [#317](https://github.com/merickvaughn/lifting-logbook/pull/317)
