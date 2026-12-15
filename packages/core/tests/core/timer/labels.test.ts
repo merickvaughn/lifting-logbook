@@ -46,9 +46,14 @@ describe('phaseSubLabel', () => {
     expect(phaseSubLabel(phase(kind))).not.toBe('');
   });
 
-  it('names the set and its prescription for prep and set phases', () => {
-    expect(phaseSubLabel(phase('prep'))).toBe('Set 2 · 5 × 225 lbs');
+  it('names the set and its prescription for a set phase', () => {
     expect(phaseSubLabel(phase('set'))).toBe('Set 2 · 5 × 225 lbs');
+  });
+
+  // A prep lasts seconds, so it says it leads into the set rather than leaving that to be worked out (#2313).
+  it('says a prep gets the lifter ready for the set it leads into', () => {
+    // Non-breaking spaces keep the reps and weight on one line of the dial.
+    expect(phaseSubLabel(phase('prep'))).toBe('Get ready: Set 2 · 5\xa0×\xa0225\xa0lbs');
   });
 
   it('names only the movement for an activation (no dangling separator)', () => {
@@ -72,9 +77,13 @@ describe('workoutProgressLabel (#1882)', () => {
   const ordinal = { current: 7, total: 12 };
 
   it('names the count as the workout’s, apart from a lift’s own set numbers', () => {
-    expect(workoutProgressLabel(phase('prep'), ordinal)).toBe('Workout set 7 of 12');
     expect(workoutProgressLabel(phase('set'), ordinal)).toBe('Workout set 7 of 12');
     expect(workoutProgressLabel(null, ordinal)).toBe('Workout set 7 of 12');
+  });
+
+  // Neither an activation nor a prep is a set of the workout, so neither is called one (#2313).
+  it.each([['activation'], ['prep']] as const)('places a %s before the set it leads into', (kind) => {
+    expect(workoutProgressLabel(phase(kind), ordinal)).toBe('Before workout set 7 of 12');
   });
 
   it('says during a rest that the set it follows is done', () => {
