@@ -38,7 +38,7 @@ describe('SetVolumeTable (#1017)', () => {
     expect(screen.getByRole('rowheader', { name: 'Chest' })).toHaveAttribute('scope', 'row');
   });
 
-  it('lists lifts no row counts under "Not counted"', () => {
+  it('lists lifts no row counts under "No muscle assigned"', () => {
     render(
       <SetVolumeTable
         caption="Weekly working sets"
@@ -47,7 +47,7 @@ describe('SetVolumeTable (#1017)', () => {
         columns={[{ label: 'Sets / week', volume: week(1, [['Chest', 3]], [['Zercher Carry', 2.5]]) }]}
       />,
     );
-    const footer = screen.getByRole('columnheader', { name: 'Not counted' }).closest('tfoot');
+    const footer = screen.getByRole('columnheader', { name: 'No muscle assigned, so not in the totals above' }).closest('tfoot');
     expect(footer).not.toBeNull();
     expect(screen.getByRole('rowheader', { name: 'Zercher Carry' }).closest('tfoot')).toBe(footer);
     expect(rows(screen.getByRole('table')).at(-1)).toEqual(['Zercher Carry', '2.5']);

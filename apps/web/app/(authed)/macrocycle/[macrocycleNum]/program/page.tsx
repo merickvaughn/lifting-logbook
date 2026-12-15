@@ -97,7 +97,7 @@ export default async function MacrocycleProgramPage({
 
       <h2 className={styles.sectionLabel}>Sets per week</h2>
       {/* A complex's round is a set of each of its lifts (#1818, #2082); one that didn't load goes by
-          its name, so "Not counted" lists it as Lifts does. */}
+          its name, so "No muscle assigned" lists it as Lifts does. */}
       <ProgramVolume
         specs={expandComplexSlots(
           specs.map(({ week, lift, sets }) => ({ week, lift, sets })),

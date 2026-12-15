@@ -12,7 +12,8 @@ test('starts the next macrocycle on the same program in one click and shows the 
   await page.goto('/macrocycle/1');
 
   await page.getByRole('button', { name: 'Start next macrocycle…' }).click();
-  await expect(page.getByText(/Squat: 310 lbs/)).toBeVisible();
+  // Before confirming, the lifter sees what each max would become and what it is now (#1963).
+  await expect(page.getByText(/Squat: 310 lbs\s*\(now 300 lbs;/)).toBeVisible();
   await page.getByRole('button', { name: 'End Macrocycle 1 and start the next' }).click();
 
   await expect(page.getByRole('heading', { name: 'Macrocycle 2 has started' })).toBeVisible();

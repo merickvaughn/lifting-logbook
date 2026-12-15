@@ -468,7 +468,7 @@ export default function ProgramEditor({
   // Live weekly set counts for the days as edited (#1018). Read straight from the days, not
   // through specsFromDays, which checks each last-set plan and throws on one still being typed.
   // A complex's round is a set of each of its lifts (#1818, #2082). A complex that couldn't load,
-  // or was deleted, goes by its label, so "Not counted" lists it as the day does, not by its id.
+  // or was deleted, goes by its label, so "No muscle assigned" lists it as the day does, not by its id.
   const volumeSpecs = useMemo(
     () =>
       expandComplexSlots(

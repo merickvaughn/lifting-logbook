@@ -185,7 +185,7 @@ describe('ProgramEditor — a row can plan a complex (#1495)', () => {
     );
     const table = screen.getByRole('table', { name: 'Weekly working sets by muscle group' });
     expect(table).not.toHaveTextContent('complex:');
-    expect(screen.queryByText('Not counted')).not.toBeInTheDocument();
+    expect(screen.queryByText('No muscle assigned, so not in the totals above')).not.toBeInTheDocument();
     // Quads: 3 sets of Front Squat (primary) and half credit for 3 of Deadlift (secondary).
     expect(within(table).getByRole('rowheader', { name: 'Quads' }).closest('tr')).toHaveTextContent('4.5');
   });

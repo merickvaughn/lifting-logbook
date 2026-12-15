@@ -54,13 +54,13 @@ You can step back at any point before the program-selection step with the **Back
 
 A **macrocycle** is one complete run through your program (12 weeks for 5/3/1). Terms like macrocycle, mesocycle and block are explained on the in-app [Glossary](#glossary) page — every heading with a small **?** next to it links straight to its entry.
 
-The dashboard is a grid: one row per training week, one cell per workout. When a program repeats in blocks longer than a week — 5/3/1's 3-week mesocycles — the weeks are grouped under **Block** headings (Block 1 · Weeks 1–3, and so on). Each cell shows the workout's date, the lifts planned for it, and a status badge:
+The dashboard is a grid: one row per training week, one cell per workout. When a program repeats in blocks longer than a week — 5/3/1's 3-week mesocycles — the weeks are grouped under **Mesocycle** headings (Mesocycle 1 · Weeks 1–3, and so on). The first week with a workout still to do is marked **Current week** and opens by itself. Each cell shows the workout's date, the lifts planned for it, and a status badge:
 
 | Badge | Meaning |
 |---|---|
 | **Upcoming** | Scheduled for today or later, not yet logged |
 | **Completed** | At least one set has been logged for this workout |
-| **Missed** | The date has passed and nothing was logged |
+| **Missed** | The date has passed and nothing was logged. It doesn't change your training maxes, and you can still open the workout and log it |
 | **⊘ Skipped** | You explicitly marked the workout skipped (see [Workout detail](#workout-detail)) |
 
 Click any cell to open that workout's detail screen.
@@ -150,7 +150,7 @@ Three modes:
 - **Fixed days** — pick the days of the week you train (Mon–Sun). The app schedules workouts onto the next available training day.
 - **Rotating weeks** — define up to eight different weekly patterns that cycle. Useful if you train M/W/F one week and Tue/Thu/Sat the next, for example.
 
-A schedule only sets the dates. Your program's workouts keep their order, one per training day, so a schedule that trains more or fewer days a week than your program finishes it sooner or later. For example, 5/3/1's 24 workouts on a Mon/Wed/Fri schedule take eight calendar weeks instead of twelve. The Macrocycle Plan's estimated completion date follows your schedule. A schedule you set or change applies to the next macrocycle you start.
+A schedule only sets the dates. Your program's workouts keep their order, one per training day, so a schedule that trains more or fewer days a week than your program finishes it sooner or later. For example, 5/3/1's 24 workouts on a Mon/Wed/Fri schedule take eight calendar weeks instead of twelve. The Macrocycle Plan's estimated completion date follows your schedule. Saving a schedule also re-dates the workouts left in your current macrocycle, unless you clear that checkbox; logged, skipped and rescheduled workouts keep their dates.
 
 The form validates that you've picked at least one day before saving, and re-seeds from the server response after save so you see the canonical stored value.
 

@@ -99,7 +99,7 @@ describe('MacrocycleProgramPage — weekly sets (#1018)', () => {
     ]);
     const html = await render();
     expect(html).not.toContain('complex:');
-    expect(html).not.toContain('Not counted');
+    expect(html).not.toContain('No muscle assigned, so not in the totals above');
     // Quads: 4 sets of Front Squat (primary) and half credit for 4 of Deadlift (secondary).
     expect(html).toMatch(/<th scope="row"[^>]*>Quads<\/th><td[^>]*>6<\/td>/);
   });

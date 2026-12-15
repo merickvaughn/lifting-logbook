@@ -205,7 +205,7 @@ export const GLOSSARY = [
       {
         id: 'block',
         term: 'Block',
-        definition: 'The same thing as a mesocycle. The dashboard groups weeks into blocks.',
+        definition: 'The same thing as a mesocycle, the name this app uses.',
         otherMeanings: [
           '"Block periodization" strings together short blocks that each train one quality, such as volume, then intensity, then peaking.',
         ],

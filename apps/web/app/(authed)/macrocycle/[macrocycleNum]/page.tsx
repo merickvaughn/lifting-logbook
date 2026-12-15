@@ -18,6 +18,7 @@ import {
 } from '@/lib/api';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
 import { programChoices } from '@/lib/programChoices';
+import { plannedLiftName } from '@/lib/liftNames';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
@@ -114,16 +115,22 @@ export default async function MacrocycleDashboardPage({
   const weekNums = [...new Set(workoutDays.map((w) => w.week))];
   // The lifter's complexes and the built-in ones, as GET /lifts/complexes lists them.
   const componentsOf = (id: string) => complexes.find((c) => c.id === id)?.components.map((c) => c.lift);
+  // Import and a swap can store a lift by its id; the page names it as the workout pages do (#1963).
+  const liftName = plannedLiftName(specs, volumeInputs.customLifts);
   const countable = (slots: VolumeSlot[]) => slots.map((s) => ({ ...s, lift: liftDisplayName(s.lift, complexes) }));
 
   // Weekly working sets, Planned and Done, per muscle group and per pattern (#1019).
   const targetsFor = buildMuscleTargetResolver(volumeInputs.overrides, volumeInputs.customLifts);
   const patternsFor = (lift: string) => movementPatternsFor(lift, volumeInputs.customLifts);
   const countsOf = (week: number, slots: VolumeSlot[]): WeekVolumeCounts => {
-    const empty: WeeklyVolume = { week, counts: [], uncounted: [] };
+    const named = ({ counts, uncounted }: WeeklyVolume = { week, counts: [], uncounted: [] }): WeeklyVolume => ({
+      week,
+      counts,
+      uncounted: uncounted.map((u) => ({ ...u, lift: liftName(u.lift) })),
+    });
     return {
-      muscles: weeklySetsByMuscleGroup(slots, targetsFor)[0] ?? empty,
-      patterns: weeklySetsByPattern(slots, patternsFor)[0] ?? empty,
+      muscles: named(weeklySetsByMuscleGroup(slots, targetsFor)[0]),
+      patterns: named(weeklySetsByPattern(slots, patternsFor)[0]),
     };
   };
 
@@ -147,7 +154,7 @@ export default async function MacrocycleDashboardPage({
         // Overrides apply to the rows as stored, once for the card and the counts. A planned complex
         // round is a set of each of its lifts (#1818, #2082); sets logged in a complex are already
         // stored per lift. A complex that didn't load is counted under its name, which no muscle
-        // claims, so it shows as not counted.
+        // claims, so it is listed apart.
         const slots = workoutVolumeSlots(
           week,
           w.lifts,
@@ -166,12 +173,12 @@ export default async function MacrocycleDashboardPage({
           date: effectiveDate,
           status,
           lifts: slots.lifts.map(({ lift, row }) => {
-            if (!row) return { name: liftDisplayName(lift, complexes), sets: [] };
+            if (!row) return { name: liftName(liftDisplayName(lift, complexes)), sets: [] };
             const spec = { ...row, lift };
             // A row naming a complex plans from its weakest lift (#1495).
             const complex = planComplex(lift, spec, weightFor, complexes, unit);
             if (complex) return { name: complex.complex.name, sets: complex.plannedSets };
-            return { name: lift, sets: computePlannedSets(spec, weightFor(lift) ?? 0, undefined, unit) };
+            return { name: liftName(lift), sets: computePlannedSets(spec, weightFor(lift) ?? 0, undefined, unit) };
           }),
         };
       });
