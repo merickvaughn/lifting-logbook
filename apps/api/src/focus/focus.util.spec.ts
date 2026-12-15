@@ -198,6 +198,8 @@ describe('recordFocusSessions', () => {
     reps: 12,
     notes: '',
   });
+  // The workout being planned: the one after the workout the sets were logged in.
+  const NEXT = { program: '5-3-1', macrocycleNum: 1, workoutNum: 2 };
   const recorded = { ...cable, weight: 25, lastReps: [12, 12], lastDate: '2026-10-20' };
   let focus: InMemoryFocusRepository;
   let repos: Parameters<typeof recordFocusSessions>[0];
@@ -213,16 +215,31 @@ describe('recordFocusSessions', () => {
   });
 
   it('records the last session on the stored block', async () => {
-    const [block] = await recordFocusSessions(repos, await focus.listBlocks(), TODAY);
+    const [block] = await recordFocusSessions(repos, await focus.listBlocks(), TODAY, NEXT);
     expect(block?.pool).toEqual([recorded, hammer]);
     expect((await focus.getBlock('curls'))?.pool).toEqual([recorded, hammer]);
+  });
+
+  // #2439: the same workout number in another program or macrocycle is another workout.
+  it.each([
+    [{ ...NEXT, program: 'rpt', workoutNum: 1 }],
+    [{ ...NEXT, macrocycleNum: 2, workoutNum: 1 }],
+  ])('records a session of another workout with the same number: planning %j', async (workout) => {
+    const [block] = await recordFocusSessions(repos, await focus.listBlocks(), TODAY, workout);
+    expect(block?.pool).toEqual([recorded, hammer]);
+  });
+
+  it("stores nothing from the planned workout's own sets", async () => {
+    const [block] = await recordFocusSessions(repos, await focus.listBlocks(), TODAY, { ...NEXT, workoutNum: 1 });
+    expect(block?.pool).toEqual([cable, hammer]);
+    expect((await focus.getBlock('curls'))?.pool).toEqual([cable, hammer]);
   });
 
   // #1230: a setup edit saved after the plan read the blocks is kept, not overwritten.
   it('records into the block as locked, keeping an edit saved since the blocks were read', async () => {
     const read = await focus.listBlocks();
     await focus.updateBlock('curls', { pool: [cable, { ...hammer, weight: 30 }] });
-    const [block] = await recordFocusSessions(repos, read, TODAY);
+    const [block] = await recordFocusSessions(repos, read, TODAY, NEXT);
     expect((await focus.getBlock('curls'))?.pool).toEqual([recorded, { ...hammer, weight: 30 }]);
     expect(block?.pool).toEqual([recorded, { ...hammer, weight: 30 }]);
   });
@@ -230,7 +247,7 @@ describe('recordFocusSessions', () => {
   it('writes nothing to a block that stopped being double since it was read', async () => {
     const read = await focus.listBlocks();
     await focus.updateBlock('curls', { progression: 'manual' });
-    const [block] = await recordFocusSessions(repos, read, TODAY);
+    const [block] = await recordFocusSessions(repos, read, TODAY, NEXT);
     expect((await focus.getBlock('curls'))?.pool).toEqual([cable, hammer]);
     expect(block?.progression).toBe('manual');
   });

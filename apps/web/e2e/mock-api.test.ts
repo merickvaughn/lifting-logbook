@@ -287,8 +287,8 @@ describe('mock-api JSON body fidelity (#699)', () => {
           expect((await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set))).status).toBe(201);
         }
       };
-      const planned = async () => {
-        const plan = await (await fetch(`${API}/programs/5-3-1/workouts/2/focus?today=${TODAY}`)).json();
+      const planned = async (workoutNum = 2) => {
+        const plan = await (await fetch(`${API}/programs/5-3-1/workouts/${workoutNum}/focus?today=${TODAY}`)).json();
         return plan.groups[0].items[0].prescription;
       };
 
@@ -299,6 +299,8 @@ describe('mock-api JSON body fidelity (#699)', () => {
 
       await log('2026-10-20', 25, [12, 12]);
       expect(await planned()).toMatchObject({ weight: 30, lastReps: [12, 12], progressed: true });
+      // The workout they were logged in keeps its own plan (#2439).
+      expect(await planned(1)).toMatchObject({ weight: 25, lastReps: null, progressed: false });
 
       // A later session short of the top holds its weight.
       await log('2026-10-22', 30, [12, 11]);

@@ -1,5 +1,5 @@
 import { FOCUS_LIMITS } from '@lifting-logbook/types/values';
-import { prescribe, recordLastSessions, withoutStaleLastReps, type LiftRecord } from '@src/core';
+import { prescribe, recordLastSessions, withoutOwnSession, withoutStaleLastReps, type LiftRecord } from '@src/core';
 import { block, entry } from './focusFixtures';
 
 // Dates at UTC midnight, as lift records are stored (issue #894).
@@ -64,6 +64,14 @@ describe('recordLastSessions', () => {
     expect(recordLastSessions(edited, session('2026-10-15', 30, [11]), TODAY)?.[0]).toMatchObject({ weight: 30, lastReps: [11] });
   });
 
+  it('records a day again once it has more sets than were recorded, unless the weight was edited since (#2439)', () => {
+    const partly = entry('Lateral Raise', { weight: 25, lastReps: [12], lastDate: '2026-10-12' });
+    const full = session('2026-10-12', 25, [12, 10, 9]);
+    expect(recordLastSessions(block({ pool: [partly] }), full, TODAY)?.[0]).toMatchObject({ weight: 25, lastReps: [12, 10, 9] });
+    const { lastReps: _dropped, ...edited } = { ...partly, weight: 30 };
+    expect(recordLastSessions(block({ pool: [edited] }), full, TODAY)).toBeNull();
+  });
+
   it('takes the lightest set as the weight, with every set in workout and set order', () => {
     const [lateral] =
       recordLastSessions(
@@ -99,6 +107,22 @@ describe('recordLastSessions', () => {
 
   it.each(['manual', 'percent_wave', 'rpe'] as const)('leaves a %s block alone', (progression) => {
     expect(recordLastSessions(block({ progression }), session('2026-10-12', 25, [12]), TODAY)).toBeNull();
+  });
+});
+
+describe('withoutOwnSession', () => {
+  const recorded = entry('Bench Press', { weight: 135, lastReps: [12], lastDate: '2026-10-12' });
+  const held = entry('Bench Press', { weight: 135, lastDate: '2026-10-12' });
+
+  it('drops the reps of a session with sets of the workout, however the lift is stored, and keeps its weight', () => {
+    expect(withoutOwnSession([recorded], [record('Bench Press', '2026-10-12', 135, 12)])).toEqual([held]);
+    expect(withoutOwnSession([recorded], [record('bench-press', '2026-10-12', 135, 12)])).toEqual([held]);
+  });
+
+  it("keeps the reps of another day's session, another lift's, and sets done in a complex", () => {
+    const inComplex = { ...record('Bench Press', '2026-10-12', 135, 12), complex: 'Complex 1A' };
+    const own = [record('Bench Press', '2026-10-13', 135, 12), record('Squat', '2026-10-12', 225, 5), inComplex];
+    expect(withoutOwnSession([recorded], own)).toEqual([recorded]);
   });
 });
 
