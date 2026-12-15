@@ -154,7 +154,7 @@ export const GLOSSARY = [
         id: 'amrap',
         term: 'AMRAP',
         definition:
-          '"As many reps as possible." The top set of some lifts, the heaviest of its working sets, is taken to technical failure, and the reps you hit drive your training-max changes. When the sets share a weight, it is the last set.',
+          '"As many reps as possible." Don’t stop at the target on this set: keep going until you can’t do another rep with good form. Reaching the target can raise your training max, the number your program works out its weights from. The AMRAP set is the lift’s heaviest working set (a set after the warm-ups). When all the working sets use the same weight, it is the last working set.',
       },
       {
         id: 'personal-record',
