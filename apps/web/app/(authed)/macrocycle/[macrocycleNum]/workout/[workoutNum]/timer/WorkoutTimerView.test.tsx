@@ -68,7 +68,7 @@ describe('WorkoutTimerView', () => {
     await renderView();
 
     await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(screen.getByText(/Workout set 1 of 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Before workout set 1 of 2/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     expect(screen.getByText(/^Paused ·/)).toBeInTheDocument();
@@ -707,7 +707,7 @@ describe('WorkoutTimerView', () => {
       expect(within(queue).getAllByText(new RegExp(`^${name}`)).length).toBeGreaterThan(0);
 
       await user.click(screen.getByRole('button', { name: 'Start' }));
-      expect(screen.getByText(`Workout set 1 of 2 · ${name}`)).toBeInTheDocument();
+      expect(screen.getByText(`Before workout set 1 of 2 · ${name}`)).toBeInTheDocument();
       // The polite live region announces each phase with the lift.
       expect(screen.getByText(`Prepare, ${name}`)).toBeInTheDocument();
 

@@ -319,10 +319,10 @@ describe('FocusWorkout — the timed workout (#1060)', () => {
       for (const header of headers) await user.click(header);
 
       await user.click(screen.getByRole('button', { name: 'Start timer at Squat Set 1' }));
-      expect(screen.getByText(/Squat — Set 1 · 5 × 285 lbs/)).toBeInTheDocument();
+      expect(screen.getByText(/Squat — Get ready: Set 1 · 5 × 285 lbs/)).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Start timer at Face Pull Set 2' }));
-      expect(screen.getByText(/Face Pull — Set 2 · 10–12 reps @ 25 lbs/)).toBeInTheDocument();
+      expect(screen.getByText(/Face Pull — Get ready: Set 2 · 10–12 reps @ 25 lbs/)).toBeInTheDocument();
     },
   );
 
@@ -363,7 +363,7 @@ describe('FocusWorkout — the timed workout (#1060)', () => {
 
     await user.click(screen.getByRole('button', { name: /^Squat/ }));
     await user.click(screen.getByRole('button', { name: 'Start timer at Squat Set 1' }));
-    expect(screen.getByText(/Squat — Set 1 · 5 × 285 lbs/)).toBeInTheDocument();
+    expect(screen.getByText(/Squat — Get ready: Set 1 · 5 × 285 lbs/)).toBeInTheDocument();
     // Let the reorder's save and re-plan settle inside the test.
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });

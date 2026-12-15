@@ -144,8 +144,8 @@ describe('WorkoutTimerDock', () => {
       'Skip',
     ]);
     // The bar's text is read as its content, and still opens the sheet for a pointer.
-    expect(bar).toHaveTextContent(/Prepare.*Bench Press — Set 1/);
-    await user.click(within(bar).getByText(/Bench Press — Set 1/));
+    expect(bar).toHaveTextContent(/Prepare.*Bench Press — Get ready: Set 1/);
+    await user.click(within(bar).getByText(/Bench Press — Get ready: Set 1/));
     expect(screen.getByRole('dialog', { name: 'Workout timer' })).toBeInTheDocument();
   });
 
@@ -292,6 +292,11 @@ describe('WorkoutTimerDock', () => {
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
     const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+    // The prep comes before the set, so it isn't called one (#2313).
+    expect(within(sheet).getByText('Before workout set 1 of 2')).toBeInTheDocument();
+    expect(within(sheet).getByText('Get ready: Set 1 · 5 × 200 lbs')).toBeInTheDocument();
+
+    await user.click(within(sheet).getByRole('button', { name: 'Skip' }));
     expect(within(sheet).getByText('Workout set 1 of 2')).toBeInTheDocument();
     expect(within(sheet).getByText('Bench Press')).toBeInTheDocument();
   });
@@ -373,13 +378,14 @@ describe('WorkoutTimerDock', () => {
       expect(document.activeElement).toBe(expand);
     });
 
-    it('offers the full timer page', async () => {
+    // Named as the workout page names its link to the same page (#2313).
+    it('offers the timer page as Timer settings', async () => {
       const user = userEvent.setup();
       await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
 
-      expect(screen.getByRole('link', { name: /Full timer/ })).toHaveAttribute(
+      expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Timer settings' })).toHaveAttribute(
         'href',
         '/macrocycle/1/workout/1/timer',
       );
@@ -455,7 +461,7 @@ describe('WorkoutTimerDock', () => {
 
       // The dock's text: its phase, its countdown and the current-set line.
       const dock = screen.getByRole('region', { name: 'Workout timer' });
-      expect(dock).toHaveTextContent(`${name} — Set 1`);
+      expect(dock).toHaveTextContent(`${name} — Get ready: Set 1`);
       expect(dock).not.toHaveTextContent(stored);
 
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
