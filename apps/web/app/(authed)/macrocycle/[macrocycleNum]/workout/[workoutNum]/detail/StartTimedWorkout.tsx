@@ -5,6 +5,10 @@ import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { TIMER_LOGS_NOTHING_HINT, WORKOUT_FINISHED_LABEL } from '@/lib/useWorkoutTimer';
 import styles from './detail.module.css';
 
+/** Asked before a restart discards the running session (#2311). */
+export const RESTART_CONFIRM =
+  'Restart the timed workout? The session under way ends, and timing starts again from the first phase.';
+
 interface Props {
   macrocycleNum: number;
   workoutNum: number;
@@ -20,6 +24,12 @@ export default function StartTimedWorkout({ macrocycleNum, workoutNum }: Props) 
   const timer = useTimerRowState();
   if (!timer || timer.planSummary === null) return null;
 
+  // Restarting throws away the session under way, paused or not, so it asks first (#2311).
+  function start() {
+    if (timer?.running && !window.confirm(RESTART_CONFIRM)) return;
+    timer?.startSession();
+  }
+
   return (
     <>
       {/*
@@ -31,7 +41,7 @@ export default function StartTimedWorkout({ macrocycleNum, workoutNum }: Props) 
         type="button"
         data-timer-start
         className={`${styles.btnPrimary} focus-ring`}
-        onClick={timer.startSession}
+        onClick={start}
       >
         ▶ {timer.running ? 'Restart timed workout' : 'Start timed workout'}
       </button>
