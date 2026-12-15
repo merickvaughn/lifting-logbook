@@ -207,7 +207,10 @@ export default function ScheduleForm({
               <input
                 type="checkbox"
                 checked={fixedDays.includes(idx)}
-                onChange={() => setFixedDays((d) => toggleDay(d, idx))}
+                onChange={() => {
+                  setFixedDays((d) => toggleDay(d, idx));
+                  setError(null);
+                }}
               />
               {label}
             </label>
@@ -225,11 +228,12 @@ export default function ScheduleForm({
                   <input
                     type="checkbox"
                     checked={week.includes(dayIdx)}
-                    onChange={() =>
+                    onChange={() => {
                       setRotatingWeeks((weeks) =>
                         weeks.map((w, i) => (i === weekIdx ? toggleDay(w, dayIdx) : w)),
-                      )
-                    }
+                      );
+                      setError(null);
+                    }}
                   />
                   {label}
                 </label>
@@ -238,9 +242,11 @@ export default function ScheduleForm({
                 <button
                   type="button"
                   className={buttons.button}
-                  onClick={() =>
-                    setRotatingWeeks((weeks) => weeks.filter((_, i) => i !== weekIdx))
-                  }
+                  aria-label={`Remove week ${weekIdx + 1}`}
+                  onClick={() => {
+                    setRotatingWeeks((weeks) => weeks.filter((_, i) => i !== weekIdx));
+                    setError(null);
+                  }}
                 >
                   Remove week
                 </button>
