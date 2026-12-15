@@ -926,13 +926,20 @@ function materializeFocusRollovers(today) {
  * `entry` with its last session, from the sets POST /lift-records logged: a mirror of core's
  * `recordLastSessions` (packages/core/src/focus/lastSession.ts, #2236). The session is the lift's
  * latest day in the block's range and before `today`, so today's sets don't move today's plan, and
- * leaves out the planned workout's own sets, so a back-dated one doesn't move its own (#2439).
+ * leaves out the planned workout's own sets, so a back-dated one doesn't move its own (#2439),
+ * and a deload week's when Reduce cuts the lift's sets (#2363).
  * Simplified: lifts match by exact name, and nothing is stored on the block.
  */
 function withLastSession(block, entry, today, workoutNum) {
   const { start } = focusRange(block);
+  const cutWorkout = block.deload === 'reduce' && entry.sets > 1 ? state.deloadWorkout : null;
   const sets = [...state.loggedRecords.values()].filter(
-    (r) => r.lift === entry.lift && r.workoutNum !== workoutNum && r.date >= start && r.date < today,
+    (r) =>
+      r.lift === entry.lift &&
+      r.workoutNum !== workoutNum &&
+      r.workoutNum !== cutWorkout &&
+      r.date >= start &&
+      r.date < today,
   );
   if (sets.length === 0) return entry;
   const lastDate = sets.map((r) => r.date).sort().at(-1);

@@ -307,6 +307,24 @@ describe('mock-api JSON body fidelity (#699)', () => {
       expect(await planned()).toMatchObject({ weight: 30, lastReps: [12, 11], progressed: false });
     });
 
+    it.each([
+      ['reduce', { weight: 25, lastReps: null, progressed: false }],
+      ['none', { weight: 30, lastReps: [12, 12], progressed: true }],
+    ])('plans past a deload-week session under %s (#2363)', async (deload, expected) => {
+      await fetch(`${BASE}/__reset?deloadWorkout=1`);
+      await create({
+        ...NEW_BLOCK,
+        deload,
+        pool: [{ lift: 'Rope Pushdown', include: 'auto', ruleLift: '', swapTo: '', sets: 3, repsLow: 10, repsHigh: 12, weight: 25, trainingMax: 40, percent: 65, rpe: 8 }],
+      });
+      for (const setNum of [1, 2]) {
+        const set = { lift: 'Rope Pushdown', date: '2026-10-20', workoutNum: 1, setNum, weight: 25, reps: 12 };
+        expect((await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set))).status).toBe(201);
+      }
+      const plan = await (await fetch(`${API}/programs/5-3-1/workouts/2/focus?today=${TODAY}`)).json();
+      expect(plan.groups[0].items[0].prescription).toMatchObject(expected);
+    });
+
     it('rejects a malformed focus body with 400', async () => {
       const res = await jsonRequest(`/focus/blocks?today=${TODAY}`, 'POST', '{nope');
       expect(res.status).toBe(400);

@@ -863,9 +863,10 @@ per request in `loadFocusWorkoutContext`, and the deload week of a program never
 the day's trims: `none` plans as any other week; `reduce` plans half of each focus lift's sets,
 rounded up and never below 1 (`deloadSets`: 5 → 3, as Wendler's 5×10 → 3×10), with reps and weight
 unchanged and the count before in `deloadFrom`; `skip` plans no focus work, offers no lifts to
-pick, and lists each lift it would have planned as skipped for `deload`. A `double` lift's halved
-deload session still counts as its last session for progression; whether it should is
-[#2363](https://github.com/merickvaughn/lifting-logbook/issues/2363). The setup card suggests a choice from the block's last
+pick, and lists each lift it would have planned as skipped for `deload`. A `double` lift's session
+that `reduce` cut doesn't count as its last session, so the week after a deload plans from the last
+full session (ADR-039 Amendment 10). A deload-week session still counts under `none`, and for a lift
+planned for one set, which `reduce` doesn't cut. The setup card suggests a choice from the block's last
 recorded sessions (`suggestDeload` in `packages/view-models`): Skip when a lift's last session had a
 set below the bottom of its rep range, otherwise Reduce. It never suggests No change. An auto-roll
 successor copies the choice with the block's other settings.

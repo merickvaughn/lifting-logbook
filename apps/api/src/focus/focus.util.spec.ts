@@ -3,6 +3,7 @@ import { FocusBlock } from '@lifting-logbook/types';
 import { InMemoryCustomLiftRepository } from '../adapters/in-memory/custom-lift.adapter';
 import { InMemoryFocusRepository } from '../adapters/in-memory/focus.adapter';
 import { InMemoryLiftRecordRepository } from '../adapters/in-memory/lift-record.adapter';
+import { InMemoryLiftingProgramSpecRepository } from '../adapters/in-memory/lifting-program-spec.adapter';
 import { FocusBlockConflictError, FocusBlockNotFoundError } from '../ports/errors';
 import { recordFocusSessions, saveBlockEdit } from './focus.util';
 
@@ -211,6 +212,7 @@ describe('recordFocusSessions', () => {
       focus,
       liftRecord: new InMemoryLiftRecordRepository(new Map([['5-3-1', [set(1), set(2)]]])),
       customLift: new InMemoryCustomLiftRepository('u'),
+      liftingProgramSpec: new InMemoryLiftingProgramSpecRepository(),
     };
   });
 
@@ -233,6 +235,33 @@ describe('recordFocusSessions', () => {
     const [block] = await recordFocusSessions(repos, await focus.listBlocks(), TODAY, { ...NEXT, workoutNum: 1 });
     expect(block?.pool).toEqual([cable, hammer]);
     expect((await focus.getBlock('curls'))?.pool).toEqual([cable, hammer]);
+  });
+
+  // #2363: Boring But Big's week 4 is a deload week. With four workouts a week, workouts 13 to 16
+  // are in it, and 12 and 17 are either side of it.
+  describe('a session in a deload week', () => {
+    const BBB = '531-bbb';
+    const pool = async (deload: FocusBlock['deload'], workoutNum: number, program = BBB) => {
+      await focus.updateBlock('curls', { deload });
+      const sets = [set(1), set(2)].map((record) => ({ ...record, program, workoutNum }));
+      const liftRecord = new InMemoryLiftRecordRepository(new Map([[program, sets]]));
+      const next = { program: BBB, macrocycleNum: 1, workoutNum: 18 };
+      await recordFocusSessions({ ...repos, liftRecord }, await focus.listBlocks(), TODAY, next);
+      return (await focus.getBlock('curls'))?.pool;
+    };
+
+    it.each([13, 16])('is not stored when Reduce cut it: workout %i', async (workoutNum) => {
+      expect(await pool('reduce', workoutNum)).toEqual([cable, hammer]);
+    });
+
+    it.each([
+      ['under No change', 'none', 13, BBB],
+      ['under Reduce, in the training week before', 'reduce', 12, BBB],
+      ['under Reduce, in the training week after', 'reduce', 17, BBB],
+      ['under Reduce, in a program that no longer exists', 'reduce', 13, 'deleted-program'],
+    ] as const)('is stored %s', async (_label, deload, workoutNum, program) => {
+      expect(await pool(deload, workoutNum, program)).toEqual([recorded, hammer]);
+    });
   });
 
   // #1230: a setup edit saved after the plan read the blocks is kept, not overwritten.

@@ -9,6 +9,7 @@ import {
   recordLastSessions,
   withoutOwnSession,
   withoutStaleLastReps,
+  type LiftingProgramSpec,
 } from '@lifting-logbook/core';
 import type { FocusBlock, FocusBlockResponse, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
@@ -17,7 +18,7 @@ import { FocusBlockConflictError, FocusBlockNotFoundError, FocusBlockStaleError,
 import { FocusBlockPatch, IFocusRepository } from '../ports/IFocusRepository';
 import { MAX_WORKOUT_NUM } from '../programs/lift-record.limits';
 import { isValidWorkoutNum } from '../programs/mappers';
-import { currentMacrocycleOrFirst, resolveWorkoutDay } from '../programs/workout-day.util';
+import { currentMacrocycleOrFirst, resolveWorkoutDay, workoutDayRows } from '../programs/workout-day.util';
 
 // Shared with supplements, so they live outside the focus module.
 export { parseIsoDateParam, parseToday } from '../iso-date-param';
@@ -261,10 +262,11 @@ function trainingMaxChanges(before: FocusBlock, after: FocusBlock): Map<string, 
  *
  * Returns `blocks` with the stored changes applied, for planning `workout`. Its own sets
  * aren't recorded here and never progress it, whatever its date: the next workout's plan
- * records them (Amendment 9).
+ * records them (Amendment 9). A deload-week session a block's Reduce choice cut isn't
+ * recorded either (Amendment 10).
  */
 export async function recordFocusSessions(
-  repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift'>,
+  repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec'>,
   blocks: StoredFocusBlock[],
   today: string,
   workout: Pick<LiftRecord, 'program' | 'macrocycleNum' | 'workoutNum'>,
@@ -290,9 +292,11 @@ export async function recordFocusSessions(
   const planned = (block: StoredFocusBlock): StoredFocusBlock =>
     block.progression === 'double' ? { ...block, pool: withoutOwnSession(block.pool, own) } : block;
 
+  const deloadWeek = await deloadWeekLookup(repos, doubles, records);
+
   // Only blocks with a session to record are written, and only those are locked, so a plan
   // read with nothing new doesn't wait on other requests.
-  const due = doubles.filter((block) => recordLastSessions(block, records, today) !== null);
+  const due = doubles.filter((block) => recordLastSessions(block, records, today, deloadWeek) !== null);
 
   // The pool written is computed from the block's current pool, so it's read again under the
   // row lock: a setup edit saved since `blocks` was read lands first and is kept (ADR-039,
@@ -302,11 +306,35 @@ export async function recordFocusSessions(
   for (const block of await repos.focus.lockBlocks(due.map((block) => block.id))) {
     const pool =
       block.progression === 'double' && blockStatus(block, today) === 'active'
-        ? recordLastSessions(block, records, today)
+        ? recordLastSessions(block, records, today, deloadWeek)
         : null;
     current.set(block.id, pool ? await repos.focus.updateBlock(block.id, { pool }) : block);
   }
   return blocks.map((block) => planned(current.get(block.id) ?? block));
+}
+
+/** True when one of a workout's program rows is in a deload week (#2234). */
+const isDeloadDay = (dayRows: readonly LiftingProgramSpec[]): boolean =>
+  dayRows.some((row) => row.weekType === 'deload');
+
+/**
+ * Whether a record's workout is in a deload week of its program, as the program is now. Programs
+ * are read only when some block reduces its deload weeks: no other block asks. A program that no
+ * longer exists has no rows, so no deload week.
+ */
+async function deloadWeekLookup(
+  repos: Pick<RepositoryBundle, 'liftingProgramSpec'>,
+  blocks: readonly StoredFocusBlock[],
+  records: readonly LiftRecord[],
+): Promise<(record: LiftRecord) => boolean> {
+  if (!blocks.some((block) => block.deload === 'reduce')) return () => false;
+  const programs = [...new Set(records.map((record) => record.program))];
+  const specs = new Map(
+    await Promise.all(
+      programs.map(async (program) => [program, await repos.liftingProgramSpec.getProgramSpec(program)] as const),
+    ),
+  );
+  return ({ program, workoutNum }) => isDeloadDay(workoutDayRows(program, workoutNum, specs.get(program) ?? []).dayRows);
 }
 
 export interface FocusWorkoutContext {
@@ -347,6 +375,6 @@ export async function loadFocusWorkoutContext(
   // The program's own increment, as for its planned lifts; the user's default when the
   // day has none.
   const increment = dayRows[0]?.increment ?? settings.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
-  const deloadWeek = dayRows.some((row) => row.weekType === 'deload');
+  const deloadWeek = isDeloadDay(dayRows);
   return { macrocycleNum, plannedLifts, increment, deloadWeek };
 }
