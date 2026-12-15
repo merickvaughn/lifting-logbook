@@ -228,6 +228,8 @@ export const {
   // naming the macrocycles it ends so the API refuses a request from a stale page.
   getNextMacrocycle,
   startNextMacrocycle,
+  // Its Program step lists the lifter's custom programs, read when the step opens (#2368).
+  fetchCustomPrograms,
 } = createApiClient({
   baseUrl: getApiUrl,
   getAuthHeaders: getClientAuthHeaders,

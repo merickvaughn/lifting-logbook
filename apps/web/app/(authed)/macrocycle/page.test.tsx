@@ -103,7 +103,7 @@ describe('MacrocyclePage', () => {
     expect(element.props).toEqual(expect.objectContaining({ program: CUSTOM_ID, programName: 'LG_Modified' }));
   });
 
-  it('names a custom program by its id when the custom programs cannot be read', async () => {
+  it('names an active custom program "Custom program" when the custom programs cannot be read', async () => {
     mockActiveProgram.mockResolvedValue(CUSTOM_ID);
     mockDashboard.mockResolvedValue(null);
     mockMaxes.mockResolvedValue(MAXES);
@@ -112,7 +112,7 @@ describe('MacrocyclePage', () => {
 
     const element = (await MacrocyclePage()) as ReactElement;
 
-    expect(element.props).toEqual(expect.objectContaining({ programName: CUSTOM_ID }));
+    expect(element.props).toEqual(expect.objectContaining({ programName: 'Custom program' }));
     expect(errSpy).toHaveBeenCalled();
     errSpy.mockRestore();
   });

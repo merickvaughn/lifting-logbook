@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { formatWeight } from '@lifting-logbook/core';
@@ -16,12 +16,13 @@ import { PROGRAMS } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
 import ProgramDetails from '@/components/ProgramDetails';
 import ScheduleForm from '@/app/(authed)/settings/schedule/ScheduleForm';
-import { getNextMacrocycle, startNextMacrocycle } from '@/lib/client-api';
+import { fetchCustomPrograms, getNextMacrocycle, startNextMacrocycle } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import { formatDay, formatSchedule } from '@/lib/formatSchedule';
-import type { ProgramChoice } from '@/lib/programChoices';
+import { programChoices, type ProgramChoice } from '@/lib/programChoices';
+import { isCustomProgramId } from '@/lib/user-programs';
 import styles from './NextMacrocycleForm.module.css';
 
 type Step = 'review' | 'program' | 'maxes' | 'dates' | 'confirm';
@@ -35,14 +36,22 @@ interface Props {
   endingMacrocycleNum: number | null;
   /** The ending macrocycle's logged and planned workouts, said in the warning. */
   progress?: { completed: number; total: number };
-  /** The programs to choose from, the active one among them. */
+  /**
+   * The programs the page could name: the catalog's, and the active one unless it is a custom
+   * program the page didn't read. The form adds the lifter's custom programs itself (#2368).
+   */
   programs: ProgramChoice[];
   schedule: UserWorkoutSchedule | null;
   /** How the lifter reads weights; maxes are stored and edited in lbs. */
   unit: WeightUnit;
   /** The form's heading: the page's own on the start page, a section's on the dashboard. */
   heading: { text: string; level: 'h1' | 'h2' };
-  onStarted: (result: StartNextMacrocycleResponse, preview: NextMacrocycleResponse | null) => void;
+  /** `programName` names the started program, which the page can't for a custom one. */
+  onStarted: (
+    result: StartNextMacrocycleResponse,
+    preview: NextMacrocycleResponse | null,
+    programName: string,
+  ) => void;
   /** Another tab or device already moved on, so nothing was written. */
   onNotCurrent: () => void;
   /** Shown as Cancel on Review when given, as the dashboard card does. */
@@ -62,7 +71,7 @@ export default function NextMacrocycleForm({
   fromProgram,
   endingMacrocycleNum,
   progress,
-  programs,
+  programs: knownPrograms,
   schedule: initialSchedule,
   unit,
   heading,
@@ -74,6 +83,7 @@ export default function NextMacrocycleForm({
 }: Props) {
   const [step, setStep] = useState<Step>('review');
   const [program, setProgram] = useState(fromProgram);
+  const [programs, setPrograms] = useState(knownPrograms);
   // The lifter's calendar day comes from the browser's clock, which the server can't see.
   const [startDate, setStartDate] = useState('');
   const [schedule, setSchedule] = useState(initialSchedule);
@@ -98,6 +108,32 @@ export default function NextMacrocycleForm({
   useEffect(() => {
     setStartDate((current) => current || localToday());
   }, []);
+
+  // The custom programs load when the Program step first opens, or at once when the active program
+  // is a custom one the page couldn't name. A failed load is tried again when the step next opens.
+  const needCustomPrograms =
+    step === 'program' || (isCustomProgramId(fromProgram) && !knownPrograms.some((p) => p.id === fromProgram));
+  const askedCustomPrograms = useRef(false);
+  const [customRead, setCustomRead] = useState<'loading' | 'failed' | 'done'>('loading');
+  const loadCustomPrograms = useCallback(() => {
+    if (askedCustomPrograms.current) return;
+    askedCustomPrograms.current = true;
+    setCustomRead('loading');
+    fetchCustomPrograms()
+      .then((custom) => {
+        setPrograms(programChoices(custom, fromProgram));
+        setCustomRead('done');
+      })
+      .catch((err: unknown) => {
+        // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.test.tsx
+        logClientError('fetchCustomPrograms', err);
+        askedCustomPrograms.current = false;
+        setCustomRead('failed');
+      });
+  }, [fromProgram]);
+  useEffect(() => {
+    if (needCustomPrograms) loadCustomPrograms();
+  }, [needCustomPrograms, step, loadCustomPrograms]);
 
   const loadedOnce = useRef(false);
   useEffect(() => {
@@ -140,7 +176,9 @@ export default function NextMacrocycleForm({
     opened.current = true;
   }, [step, focusOnOpen]);
 
-  const nameOf = (id: string) => programs.find((p) => p.id === id)?.name ?? id;
+  // A custom program not read yet isn't shown by its id, which means nothing to the lifter.
+  const nameOf = (id: string) =>
+    programs.find((p) => p.id === id)?.name ?? (isCustomProgramId(id) ? 'Custom program' : id);
   const programName = nameOf(program);
   const switching = program !== fromProgram;
   const ending = preview?.ending ?? null;
@@ -259,7 +297,7 @@ export default function NextMacrocycleForm({
     }
     // Outside the try: the start succeeded, so a failure in what the page does next must not
     // offer to start again.
-    onStarted(result, preview);
+    onStarted(result, preview, nameOf(result.activeProgram));
   }
 
   function handleStart() {
@@ -325,6 +363,17 @@ export default function NextMacrocycleForm({
               </span>
             </label>
           ))}
+          <div role="status" className={styles.text}>
+            {customRead === 'loading' && 'Loading your custom programs…'}
+          </div>
+          {customRead === 'failed' && (
+            <span className={styles.errorInline} role="alert">
+              Your custom programs couldn’t be loaded, so they aren’t listed.{' '}
+              <button type="button" className={styles.linkButton} onClick={loadCustomPrograms}>
+                Try again
+              </button>
+            </span>
+          )}
         </fieldset>
         <div className={styles.preview} aria-live="polite">
           <AboutHeading className={styles.subheading}>About {programName}</AboutHeading>

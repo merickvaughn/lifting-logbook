@@ -8,6 +8,7 @@ import { logClientError } from '@/lib/log-client-error';
 import EndMacrocycle from './EndMacrocycle';
 
 jest.mock('@/lib/client-api', () => ({
+  fetchCustomPrograms: () => Promise.resolve([]),
   fetchTrainingMaxes: jest.fn(),
   getNextMacrocycle: jest.fn(),
   startNextMacrocycle: jest.fn(),
@@ -55,7 +56,7 @@ function renderControl() {
       customLifts={[]}
       programs={[
         { id: '5-3-1', name: '5/3/1' },
-        { id: 'rpt', name: 'Reverse Pyramid Training' },
+        { id: 'rpt', name: 'Reverse Pyramid Training (Lyle/Eric Helms)' },
       ]}
       schedule={null}
     >
@@ -126,18 +127,18 @@ describe('EndMacrocycle (#1862, #2317)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Start next macrocycle…' }));
     await user.click(await screen.findByRole('button', { name: 'Change program' }));
-    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
+    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training (Lyle/Eric Helms)' }));
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
     // A switch starts once the chosen program's maxes have loaded.
-    const startRpt = await screen.findByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' });
+    const startRpt = await screen.findByRole('button', { name: 'Start Reverse Pyramid Training (Lyle/Eric Helms) macrocycle' });
     await waitFor(() => expect(startRpt).toBeEnabled());
     await user.click(startRpt);
-    await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training' }));
+    await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training (Lyle/Eric Helms)' }));
 
     expect(
-      await screen.findByRole('heading', { name: 'Reverse Pyramid Training Macrocycle 1 has started' }),
+      await screen.findByRole('heading', { name: 'Reverse Pyramid Training (Lyle/Eric Helms) Macrocycle 1 has started' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Reverse Pyramid Training is now your active program.')).toBeInTheDocument();
+    expect(screen.getByText('Reverse Pyramid Training (Lyle/Eric Helms) is now your active program.')).toBeInTheDocument();
     expect(maxes).toHaveBeenCalledWith('rpt');
     const bench = screen.getByRole('row', { name: /bench press/i });
     expect(within(bench).getAllByRole('cell').map((c) => c.textContent)).toEqual(['180 lbs', '200 lbs']);
@@ -157,13 +158,13 @@ describe('EndMacrocycle (#1862, #2317)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Start next macrocycle…' }));
     await user.click(await screen.findByRole('button', { name: 'Change program' }));
-    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training' }));
+    await user.click(screen.getByRole('radio', { name: 'Reverse Pyramid Training (Lyle/Eric Helms)' }));
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
     // A switch starts once the chosen program's maxes have loaded.
-    const startRpt = await screen.findByRole('button', { name: 'Start Reverse Pyramid Training macrocycle' });
+    const startRpt = await screen.findByRole('button', { name: 'Start Reverse Pyramid Training (Lyle/Eric Helms) macrocycle' });
     await waitFor(() => expect(startRpt).toBeEnabled());
     await user.click(startRpt);
-    await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training' }));
+    await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training (Lyle/Eric Helms)' }));
     await user.click(await screen.findByRole('link', { name: 'Go to Macrocycle 2' }));
 
     expect(mockRefresh).toHaveBeenCalledTimes(1);

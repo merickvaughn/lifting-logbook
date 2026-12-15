@@ -28,7 +28,7 @@ import { assertOwnsProgram } from './program.pipe';
 
 interface Candidate {
   weight: number;
-  /** Newer wins; a recalculation counts as now, so it beats every stored max. */
+  /** Newer wins. On the same program the recalculation counts as now, as the start stores it. */
   at: number;
   source: NextMacrocycleMaxSource;
 }
@@ -55,7 +55,6 @@ export class NextMacrocycleService {
     ]);
     const maxesOf = (p: string): TrainingMax[] =>
       allMaxes.filter((m) => m.program === p).map(({ lift, weight, dateUpdated }) => ({ lift, weight, dateUpdated }));
-    const fromMaxes = maxesOf(from);
 
     const candidates = new Map<string, Candidate[]>();
     const add = (lift: string, candidate: Candidate) => {
@@ -69,21 +68,30 @@ export class NextMacrocycleService {
         source: { kind: 'stored', program: max.program, date: toIsoDate(max.dateUpdated) },
       });
     }
-    // Only a max the end moves is a recalculation; one it leaves is the stored max, dated as stored.
-    if (ending) {
-      // The stored max the end recalculates from: the newest of a lift's spellings, as updateMaxes picks.
-      const storedFrom = currentMaxLookup(fromMaxes);
-      const recalculated = await this.generation.previewEndOfMacrocycleMaxes(repos, ending, fromMaxes, customLifts);
+    // Only a max the end moves is a recalculation; one it leaves is the stored max. Newer sets can
+    // still reach the same weight again, and the end then stores it with their date.
+    const addRecalculated = async (ended: string, dashboard: MacrocycleDashboard) => {
+      const stored = maxesOf(ended);
+      // By the exact name: a lift stored under two spellings comes back as two rows, and only the
+      // newer can have moved.
+      const weightBefore = new Map(stored.map((max) => [max.lift, max.weight]));
+      const recalculated = await this.generation.previewEndOfMacrocycleMaxes(repos, dashboard, stored, customLifts);
       for (const max of recalculated) {
-        const before = storedFrom(max.lift);
-        if (before && round2dp(before.weight) === round2dp(max.weight)) continue;
+        const before = weightBefore.get(max.lift);
+        const moved = before === undefined || round2dp(before) !== round2dp(max.weight);
         add(max.lift, {
           weight: max.weight,
-          at: Number.POSITIVE_INFINITY,
-          source: { kind: 'recalculated', program: from, macrocycleNum: ending.macrocycleNum },
+          at: moved && program === from ? Number.POSITIVE_INFINITY : max.dateUpdated.getTime(),
+          source: moved
+            ? { kind: 'recalculated', program: ended, macrocycleNum: dashboard.macrocycleNum }
+            : { kind: 'stored', program: ended, date: toIsoDate(max.dateUpdated) },
         });
       }
-    }
+    };
+    // A switch ends both programs' macrocycles (#2366), and either can hold the lifter's latest sets,
+    // so each recalculated max is as new as the set that moved it.
+    if (ending) await addRecalculated(from, ending);
+    if (target) await addRecalculated(program, target);
 
     // The program's planned lifts in plan order, then any it has a max for and doesn't plan.
     const lifts = new Map<string, string>();

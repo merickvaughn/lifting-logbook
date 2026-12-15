@@ -75,7 +75,7 @@ export interface StartNewMacrocycleRequest {
 
 /** Where a suggested training max for the next macrocycle comes from (#2316). */
 export type NextMacrocycleMaxSource =
-  /** Recalculated from the sets logged in the macrocycle that is ending. */
+  /** Recalculated from the sets logged in a macrocycle the start ends: `ending` or `alsoEnding`. */
   | { kind: 'recalculated'; program: string; macrocycleNum: number }
   /** A max stored in a program, as of `date` (YYYY-MM-DD). */
   | { kind: 'stored'; program: string; date: string };
@@ -88,7 +88,7 @@ export interface NextMacrocycleMax {
   name: string;
   /** The target program's own stored max, or null with none. */
   stored: number | null;
-  /** The newest max for this lift in any program, the ending macrocycle's recalculation included. */
+  /** The newest max for this lift in any program, counting what the macrocycles it ends recalculate. */
   suggested: { weight: number; source: NextMacrocycleMaxSource } | null;
   unit: WeightUnit;
 }
