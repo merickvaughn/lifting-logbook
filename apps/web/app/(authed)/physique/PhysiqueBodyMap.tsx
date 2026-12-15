@@ -1,55 +1,14 @@
 'use client';
 
 import { useId, useState } from 'react';
-import type { PhysiqueFindingView, PhysiqueRegionId, PhysiqueRegionView } from '@lifting-logbook/view-models/physique';
+import {
+  physiqueFigureShapes,
+  type PhysiqueFindingView,
+  type PhysiqueRegionId,
+  type PhysiqueRegionView,
+} from '@lifting-logbook/view-models/physique';
 import { findingDomId } from './ids';
 import styles from './physique.module.css';
-
-interface Shape {
-  region: PhysiqueRegionId;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/** A shape on both figures; `side` limbs mirror between them. */
-const trunk = (region: PhysiqueRegionId, y: number, width: number, height: number): Shape => ({
-  region,
-  x: 60 - width / 2,
-  y,
-  width,
-  height,
-});
-
-/** A limb's two shapes: `near` is the one on the viewer's left. */
-function limb(near: PhysiqueRegionId, far: PhysiqueRegionId, x: number, y: number, width: number, height: number): Shape[] {
-  return [
-    { region: near, x, y, width, height },
-    { region: far, x: 120 - x - width, y, width, height },
-  ];
-}
-
-/**
- * Each figure's shapes in a 120 × 240 box. The front figure faces the viewer, so the lifter's
- * right side is on the viewer's left; the back figure is seen from behind, so it is the other way.
- */
-function figureShapes(view: 'front' | 'back'): Shape[] {
-  const [nearSide, farSide] = view === 'front' ? (['right', 'left'] as const) : (['left', 'right'] as const);
-  const limbs = (name: 'upper_arm' | 'forearm' | 'thigh' | 'calf', x: number, y: number, w: number, h: number) =>
-    limb(`${name}_${nearSide}`, `${name}_${farSide}`, x, y, w, h);
-  return [
-    trunk('neck', 28, 16, 10),
-    trunk('shoulders', 38, 60, 12),
-    trunk(view === 'front' ? 'chest' : 'back', 50, 48, 30),
-    trunk('waist', 80, 44, 22),
-    trunk('hips', 102, 48, 20),
-    ...limbs('upper_arm', 14, 50, 16, 40),
-    ...limbs('forearm', 10, 92, 16, 40),
-    ...limbs('thigh', 37, 124, 21, 52),
-    ...limbs('calf', 39, 180, 17, 50),
-  ];
-}
 
 /**
  * The body map (proposal section 6): a front and a back figure, each area shaded by whether it has
@@ -84,7 +43,7 @@ export default function PhysiqueBodyMap({
     <figure className={styles.figure}>
       <svg viewBox="0 0 120 244" className={styles.figureSvg} aria-hidden="true" focusable="false">
         <circle cx="60" cy="15" r="12" className={styles.head} />
-        {figureShapes(view).map((shape) => (
+        {physiqueFigureShapes(view).map((shape) => (
           <g key={shape.region} data-region={shape.region} onClick={() => toggle(shape.region)}>
             <rect x={shape.x} y={shape.y} width={shape.width} height={shape.height} rx="5" className={shapeClass(shape.region)} />
             {byId.get(shape.region)?.largest && (

@@ -23,5 +23,18 @@ export default function AuthedLayout() {
     );
   }
   if (!isSignedIn) return <Redirect href="/sign-in" />;
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      {/* A long page opened from home: the header names it, goes back, and keeps it clear of the status bar. */}
+      <Stack.Screen
+        name="physique"
+        options={{
+          headerShown: true,
+          title: 'Physique',
+          headerStyle: { backgroundColor: theme.colorSurface },
+          headerTintColor: theme.colorTextHeading,
+        }}
+      />
+    </Stack>
+  );
 }

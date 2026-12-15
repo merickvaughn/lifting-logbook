@@ -92,7 +92,7 @@ describe('PhysiquePage (#2276)', () => {
       'Frame check areas: Choose at least one area in Physique settings. Turns on: Size against frame.',
       'Mid-thigh: Not recorded yet. Turns on: Ratio between areas.',
     ]);
-    expect(within(items[0] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/history?tab=measurements');
+    expect(within(items[0] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/history?tab=measurements#measurements-heading');
     expect(within(items[2] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/settings/physique');
   });
 
@@ -205,7 +205,7 @@ describe('PhysiquePage (#2276)', () => {
 
   it('links to recording measurements and to Physique settings', async () => {
     await renderPage();
-    expect(screen.getByRole('link', { name: 'Record measurements' })).toHaveAttribute('href', '/history?tab=measurements');
+    expect(screen.getByRole('link', { name: 'Record measurements' })).toHaveAttribute('href', '/history?tab=measurements#measurements-heading');
     expect(screen.getByRole('link', { name: 'Physique settings' })).toHaveAttribute('href', '/settings/physique');
   });
 });

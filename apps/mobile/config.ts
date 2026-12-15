@@ -10,18 +10,22 @@
 export interface AppConfig {
   /** The API's base URL, without a trailing slash. */
   apiUrl: string;
+  /** The web app's base URL, without a trailing slash, for pages the app doesn't have yet (#2277). */
+  webUrl: string;
   clerkPublishableKey: string;
 }
 
 export const ENVIRONMENTS = {
   staging: {
     apiUrl: 'https://lifting-logbook-stg-api-mn3pkptvma-uc.a.run.app',
+    webUrl: 'https://lifting-logbook-stg-web-mn3pkptvma-uc.a.run.app',
     clerkPublishableKey: 'pk_test_Y2xlYXItZWxlcGhhbnQtMTMuY2xlcmsuYWNjb3VudHMuZGV2JA',
   },
   // The production Cloud Run API service, and the key on the production web app's sign-in page
   // (Frontend API clerk.liftinglogbook.com, Native API on, #2100).
   production: {
     apiUrl: 'https://lifting-logbook-prod-api-fvijrjuzmq-uc.a.run.app',
+    webUrl: 'https://liftinglogbook.com',
     clerkPublishableKey: 'pk_live_Y2xlcmsubGlmdGluZ2xvZ2Jvb2suY29tJA',
   },
 } as const satisfies Record<string, AppConfig>;

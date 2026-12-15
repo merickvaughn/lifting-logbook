@@ -1,8 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { PHYSIQUE_CHECK_IDS } from '@lifting-logbook/types/values';
-import type { PhysiqueCheckResponse, PhysiqueResponse } from '@lifting-logbook/types';
-import { physiqueView, PHYSIQUE_CHECK_LABELS } from '@lifting-logbook/view-models/physique';
+import type { PhysiqueResponse } from '@lifting-logbook/types';
+import {
+  physiqueView,
+  PHYSIQUE_CHECK_LABELS,
+  PHYSIQUE_RECORD_PATH,
+  PHYSIQUE_SETTINGS_PATH,
+} from '@lifting-logbook/view-models/physique';
 import { fetchPhysique } from '@/lib/api';
 import { getPreferredLengthUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
@@ -11,21 +15,6 @@ import PhysiqueBodyMap from './PhysiqueBodyMap';
 import styles from './physique.module.css';
 
 export const metadata: Metadata = { title: 'Physique — Lifting Logbook' };
-
-/** Where each missing measurement is recorded, and where each missing setting is changed. */
-const RECORD_HREF = '/history?tab=measurements';
-const SETTINGS_HREF = '/settings/physique';
-
-function checkState(check: PhysiqueCheckResponse<unknown>): string {
-  if (check.status === 'off') return 'Off in Physique settings';
-  if (check.status === 'unavailable') return `Unavailable: ${check.unavailableReason ?? 'not available with your settings'}`;
-  const n = check.findings.length;
-  // A check that is on but lacks an input says so, so "On, no findings" never sits beside a What's
-  // missing entry for the same check (#2276 usability re-run). It may still have compared the areas
-  // it had, so the line can't say it is only waiting (#2385 re-review 31).
-  if (n === 0 && check.missing.length > 0) return 'On, no findings in what it could compare; What’s missing lists what else it needs';
-  return n === 0 ? 'On, no findings' : `On, ${n} finding${n === 1 ? '' : 's'}`;
-}
 
 /**
  * The physique explorer (#2276, proposal docs/proposals/2026-12-13-physique-explorer.md section 6):
@@ -51,8 +40,8 @@ export default async function PhysiquePage() {
       <h1 className={styles.title}>Physique</h1>
       <p className={styles.intro}>
         Compares your body measurements side by side, against your frame, between areas and over time, and
-        suggests a focus block for an area that lags. <Link href={RECORD_HREF}>Record measurements</Link> ·{' '}
-        <Link href={SETTINGS_HREF}>Physique settings</Link>
+        suggests a focus block for an area that lags. <Link href={PHYSIQUE_RECORD_PATH}>Record measurements</Link> ·{' '}
+        <Link href={PHYSIQUE_SETTINGS_PATH}>Physique settings</Link>
       </p>
     </>
   );
@@ -69,7 +58,6 @@ export default async function PhysiquePage() {
   }
 
   const view = physiqueView(res, unit);
-  const checks = res.checks;
   return (
     <main className={styles.container}>
       {intro}
@@ -86,10 +74,7 @@ export default async function PhysiquePage() {
           Findings
         </h2>
         {view.findings.length === 0 ?
-          <p className={styles.muted}>
-            No findings: nothing the checks could compare is past your thresholds.
-            {view.missing.length > 0 && ` Some checks need ${missingWhat(view.missing)} first; see What’s missing below.`}
-          </p>
+          <p className={styles.muted}>{view.noFindingsText}</p>
         : <FindingList findings={view.findings} />}
         {view.notes.map((note) => (
           <p key={note} className={styles.note}>
@@ -98,10 +83,10 @@ export default async function PhysiquePage() {
         ))}
         <h3 className={styles.subheading}>Checks</h3>
         <dl className={styles.checks}>
-          {PHYSIQUE_CHECK_IDS.map((id) => (
-            <div key={id} className={styles.checkRow}>
-              <dt>{PHYSIQUE_CHECK_LABELS[id]}</dt>
-              <dd>{checkState(checks[id])}</dd>
+          {view.checks.map((check) => (
+            <div key={check.id} className={styles.checkRow}>
+              <dt>{check.label}</dt>
+              <dd>{check.text}</dd>
             </div>
           ))}
         </dl>
@@ -150,7 +135,7 @@ export default async function PhysiquePage() {
         : <ul className={styles.missing}>
             {view.missing.map((m) => (
               <li key={`${m.kind}|${m.side}|${m.reason}`}>
-                <Link href={m.isSetting ? SETTINGS_HREF : RECORD_HREF}>{m.label}</Link>: {m.reasonText}. Turns on:{' '}
+                <Link href={m.isSetting ? PHYSIQUE_SETTINGS_PATH : PHYSIQUE_RECORD_PATH}>{m.label}</Link>: {m.reasonText}. Turns on:{' '}
                 {m.checks.map((c) => PHYSIQUE_CHECK_LABELS[c]).join(', ')}.
               </li>
             ))}
@@ -159,14 +144,6 @@ export default async function PhysiquePage() {
       </section>
     </main>
   );
-}
-
-/** What the missing items are, so the lifter is told to measure only when a measurement is missing. */
-function missingWhat(missing: readonly { isSetting: boolean }[]): string {
-  const settings = missing.some((m) => m.isSetting);
-  const measurements = missing.some((m) => !m.isSetting);
-  if (settings && measurements) return 'a measurement or a setting';
-  return settings ? 'a setting changed' : 'more measurements';
 }
 
 function None() {

@@ -185,6 +185,33 @@ test('a Physique setting changes the findings, and the settings page passes axe'
   await expect(findings(page).getByRole('heading', { name: /^\d+\. Calf, left/ })).toBeVisible();
 });
 
+// The weigh-in form comes first on that tab, and on a phone it hid the form the link is for (#2277
+// usability test). The mobile app opens the address directly; the web page follows a link.
+for (const [how, open] of [
+  ['opened directly', (page: Page) => page.goto('/history?tab=measurements#measurements-heading')],
+  [
+    'from the Physique page',
+    async (page: Page) => {
+      await page.goto('/physique');
+      await page.getByRole('link', { name: 'Record measurements' }).click();
+    },
+  ],
+] as const) {
+  test(`Record measurements, ${how}, lands on the body form on a phone, below the header`, async ({ page, request }) => {
+    await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await open(page);
+    const heading = page.getByRole('heading', { name: 'Body measurements' });
+    await expect(heading).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [box, header] = await Promise.all([heading.boundingBox(), page.getByRole('banner').boundingBox()]);
+        return box !== null && header !== null && box.y >= header.y + header.height && box.y < 300;
+      })
+      .toBe(true);
+  });
+}
+
 test('History links to the Physique page, which links back to the Measurements tab', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.goto('/physique');

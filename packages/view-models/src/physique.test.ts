@@ -9,15 +9,20 @@ import {
 import type { PhysiqueResponse } from '@lifting-logbook/types';
 import { PHYSIQUE_SETTING_KINDS } from '@lifting-logbook/types/values';
 import {
+  focusBlockPath,
+  focusBlockText,
   PHYSIQUE_NOT_A_HEALTH_ASSESSMENT,
   PHYSIQUE_PROFESSIONAL_NOTE,
   PHYSIQUE_REGIONS,
+  physiqueFigureShapes,
   physiqueFindings,
   physiqueMissing,
   physiqueRegions,
   physiqueRegionsOf,
   physiqueTableRows,
   physiqueView,
+  sourceParts,
+  startFocusPath,
 } from './physique';
 
 function firstOf<T>(items: readonly T[]): T {
@@ -330,5 +335,73 @@ describe('physiqueView (#2275)', () => {
     const view = physiqueView(response({ leftRight: off, frame: off, ratio: off, change: off }), 'cm');
     expect(view.findings).toEqual([]);
     expect(view.regions.every((r) => r.largest === null)).toBe(true);
+  });
+});
+
+describe('what web and mobile both say and open (#2277)', () => {
+  const missing = { kind: 'calf', side: 'left' as const, reason: 'not_recorded' as const };
+  const setting = { kind: 'areas', side: 'none' as const, reason: 'no_area_chosen' as const };
+  const on = { status: 'on' as const, unavailableReason: null, findings: [], missing: [] };
+
+  it('says each check’s state in page order', () => {
+    const view = physiqueView(
+      response({
+        frame: { ...off, status: 'unavailable', unavailableReason: 'no frame reference' },
+        ratio: off,
+        change: { ...on, missing: [missing] },
+      }),
+      'cm',
+    );
+    expect(view.checks).toEqual([
+      { id: 'leftRight', label: 'Left and right', text: 'On, 1 finding' },
+      { id: 'frame', label: 'Size against frame', text: 'Unavailable: no frame reference' },
+      { id: 'ratio', label: 'Ratio between areas', text: 'Off in Physique settings' },
+      {
+        id: 'change',
+        label: 'Change over time',
+        text: 'On, no findings in what it could compare; What’s missing lists what else it needs',
+      },
+    ]);
+  });
+
+  it.each([
+    ['nothing', [], ''],
+    ['a measurement', [missing], ' Some checks need more measurements first; see What’s missing below.'],
+    ['a setting', [setting], ' Some checks need a setting changed first; see What’s missing below.'],
+    ['both', [missing, setting], ' Some checks need a measurement or a setting first; see What’s missing below.'],
+  ])('with no findings, names what is missing: %s', (_name, items, more) => {
+    const view = physiqueView(response({ leftRight: { ...on, missing: items }, frame: off, ratio: off, change: off }), 'cm');
+    expect(view.noFindingsText).toBe(`No findings: nothing the checks could compare is past your thresholds.${more}`);
+  });
+
+  it('links a finding to focus setup, encoding what goes in the address', () => {
+    expect(startFocusPath('Quads')).toBe('/programs/focus?area=Quads');
+    expect(startFocusPath('A & B')).toBe('/programs/focus?area=A%20%26%20B');
+    expect(focusBlockPath('b/1')).toBe('/programs/focus?block=b%2F1');
+  });
+
+  it('says whether the block an area already has is running or queued', () => {
+    expect(focusBlockText('Biceps', ACTIVE)).toBe('Biceps already has a focus block, running Dec 1 – Dec 31, 2026.');
+    expect(focusBlockText('Biceps', { ...ACTIVE, status: 'queued' })).toContain('queued Dec 1');
+  });
+
+  it('draws every area on a figure, the lifter’s left on the viewer’s right in front and on the left from behind', () => {
+    const front = physiqueFigureShapes('front');
+    const back = physiqueFigureShapes('back');
+    expect(new Set([...front, ...back].map((s) => s.region))).toEqual(new Set(PHYSIQUE_REGIONS));
+    const x = (shapes: typeof front, region: string) => shapes.find((s) => s.region === region)?.x;
+    expect(x(front, 'thigh_left')).toBeGreaterThan(60);
+    expect(x(back, 'thigh_left')).toBeLessThan(60);
+  });
+
+  it('splits a source line at its web addresses, leaving the sentence’s own punctuation out of them', () => {
+    expect(sourceParts('See https://example.org/a. And https://example.org/b.c, too.')).toEqual([
+      { text: 'See ', isUrl: false },
+      { text: 'https://example.org/a', isUrl: true },
+      { text: '. And ', isUrl: false },
+      { text: 'https://example.org/b.c', isUrl: true },
+      { text: ', too.', isUrl: false },
+    ]);
+    expect(sourceParts('Tape.')).toEqual([{ text: 'Tape.', isUrl: false }]);
   });
 });
