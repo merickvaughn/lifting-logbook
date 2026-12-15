@@ -80,7 +80,7 @@ This is the page you'll use most. For each lift in the workout it shows:
 
 - **Warm-up sets** — computed from your training max and the program spec. These are reference numbers; you don't log them.
 - **Working sets** — what you actually perform. Each row is a weight and a rep count.
-- **AMRAP** ("as many reps as possible") — the last set of certain lifts is flagged AMRAP. You enter the rep count you actually hit; AMRAP performance is what the app uses to decide whether to bump your training max later.
+- **AMRAP** ("as many reps as possible") — one working set of certain lifts is flagged AMRAP: the heaviest, or the last when they all use the same weight. You enter the rep count you actually hit; AMRAP performance is what the app uses to decide whether to bump your training max later.
 
 If any lift in the workout is a bodyweight component (chin-ups, pull-ups, dips), a **body weight gate** asks you to confirm or enter your body weight for this workout before the form unlocks. The gate is keyed on the workout's date, not on today — so if you enter a body weight, then later open a different-dated workout (e.g., backfilling last week or logging a rescheduled session), the gate fires again for that date.
 
@@ -229,7 +229,7 @@ The app has its own glossary at `/glossary` (the **Glossary** link in the top na
 - **1RM (one-rep max)** — the heaviest weight you can manage for a single rep of a given lift. The onboarding flow can estimate it from a heavier-rep set using the [Brzycki formula](https://en.wikipedia.org/wiki/One-repetition_maximum#Brzycki).
 - **Rep max (RM)** — the heaviest weight you can manage for a given number of reps of a lift, so your 5-rep max (5RM) is the most you can lift for 5. The [rep max calculator](#rep-max-calculator) estimates these from one set.
 - **Training max (TM)** — a working number, typically 85–90 % of your 1RM, that every percentage in the program is calculated from. Lower than your true 1RM by design.
-- **AMRAP** — "as many reps as possible." The last set of certain lifts is performed to technical failure; the rep count you hit is what drives training-max adjustments.
+- **AMRAP** — "as many reps as possible." Don't stop at the target on this set: keep going until you can't do another rep with good form. Reaching the target can raise your training max. It is the heaviest working set (a set after the warm-ups) of certain lifts, or the last working set when they all use the same weight.
 - **Deload** — a planned lighter week to manage fatigue. Commonly scheduled every fourth week in strength programming generally. Of the built-in programs, only **5/3/1 Boring But Big** schedules one, as week 4 of each cycle, because Wendler's template includes it. Automatic deloads, where the app adds a lighter week when you stall, remain a v1.0 non-goal (see [PRD.md](PRD.md)). Each focus block's **In a deload week** setting, under Programs → Focus work, chooses what a deload week does to its focus work: **No change**, **Reduce** (half the sets per lift, rounded up) or **Skip** (none that day). The card suggests one: Skip when a lift fell short of its rep range last session, otherwise Reduce.
 - **PR (personal record)** — your best logged result for a lift: the heaviest weight, the most reps, or the highest training max.
 - **Bodyweight component** — a lift where your body weight is part of the load (chin-ups, pull-ups, dips). Logging a workout that includes one triggers the body-weight gate.
