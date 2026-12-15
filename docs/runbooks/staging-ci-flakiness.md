@@ -1,8 +1,9 @@
 # Runbook: Staging CI Flakiness (staging.yml red runs)
 
 **Triggers:** `staging.yml` runs go red/yellow on transient causes; re-running failed jobs goes
-green; `Verify deploy prerequisites` fails with "deploy-api did not succeed"
-**Default severity:** SEV3 — CI signal only; production is unaffected
+green; `Verify deploy prerequisites` fails with "deploy-api did not succeed"; a `Deploy` run's migrate
+step, staging or production, fails with "database unreachable" (go to [P1001](#p1001-the-migrate-job-cant-reach-the-database))
+**Default severity:** SEV3 — CI signal only; production keeps serving its last good revision
 **Dashboard:** GitHub Actions → Staging workflow runs
 
 ---
@@ -82,6 +83,8 @@ The pipeline now self-heals the transient classes; manual action is the exceptio
    once, with the error "Staging migration failed". That one is a *genuine* migration/schema
    failure unless its log shows P1001: read the execution log, fix the migration (or
    `prisma migrate resolve` via `scripts/migrate-staging-db.sh`), do not blindly re-run.
+   `deploy.yml`'s staging and production migrate steps run the job again on the same terms; their
+   job-image update isn't retried, and they don't wait out a leftover execution.
 3. If a transient still slips past the retries, re-run only the failed jobs:
    ```bash
    gh run rerun <run-id> --failed
@@ -92,12 +95,14 @@ The pipeline now self-heals the transient classes; manual action is the exceptio
 ## P1001: the migrate job can't reach the database
 
 [P1001](https://www.prisma.io/docs/orm/reference/error-reference#p1001) is Prisma's "can't reach
-database server". It says nothing about the PR's migrations.
+database server". It says nothing about the PR's migrations. `staging.yml`'s migrate step and
+`deploy.yml`'s two all retry it.
 
 - **Symptom:** the `Run database migrations (staging)` step shows the warning "Retrying the staging
   migration", or fails with "Staging database unreachable" after 3 attempts (fewer if the step has
-  already run 15 minutes).
-- **Confirm it** from the execution's log. The step's log names the execution:
+  already run 15 minutes). In `Run database migrations (production)` both say "production" instead.
+- **Confirm it** from the execution's log. The step's log names the execution. For production, use
+  `--project=lifting-logbook-prod` here and below:
   ```bash
   gcloud logging read \
     'resource.type="cloud_run_job" AND labels."run.googleapis.com/execution_name"="<execution-name>"' \
@@ -105,16 +110,20 @@ database server". It says nothing about the PR's migrations.
   ```
   Look for ``Can't reach database server at `10.…:5432` `` as the last error before
   `Container called exit(1).` Two things mislead here. The shared job (`lifting-logbook-stg-migrate`,
-  merge queue) prints that message without the code `P1001`, because its first step is a Node
-  script. And the PR job (`lifting-logbook-stg-migrate-pr`) carries on after its first step fails,
+  merge queue and `deploy.yml`) prints that message without the code `P1001`, because its first step
+  is a Node script. And the PR job (`lifting-logbook-stg-migrate-pr`) carries on after its first step fails,
   so a P1001 *above* `Could not end other sessions on` isn't what failed the execution.
 - **Fix:** none after a warning: the retry handled it. After "Staging database unreachable", re-run
-  the failed jobs with `gh run rerun <run-id> --failed`. Two cases differ:
+  the failed jobs with `gh run rerun <run-id> --failed`. Three cases differ:
   - *Merge-queue run:* the failure took the PR out of the queue, and a re-run doesn't put it back.
     Queue it again with `gh pr merge <N> --squash`.
   - *The re-run fails with "this job doesn't wait":* another run has taken staging. Re-run all jobs
     with `gh run rerun <run-id>` ([the staging environment
     lock](ci-and-merge-queue.md#staging-overwritten-mid-test--the-staging-environment-lock)).
+  - *`Deploy` run:* don't re-run it if a later `Deploy` run has started; that one carries this merge
+    too, and re-running this one would put the older build back. After "Production database
+    unreachable", production still serves the previous API revision, and the re-run waits for
+    [production approval](../deploy.md#approving-a-production-deploy) again.
 
   If it fails with P1001 again, the outage isn't brief: check Cloud SQL (Diagnosis, step 2) and the VPC connector, whose state should be
   `READY`:
@@ -123,9 +132,9 @@ database server". It says nothing about the PR's migrations.
   ```
 - **"Not retrying: …" in the step's log** means the script couldn't prove the cause (the log or the
   execution couldn't be read), so the step failed as it would for a real migration failure. Confirm
-  by hand as above.
-- **`deploy.yml` doesn't retry.** Its staging and production migrate steps fail on the first P1001
-  ([#2418](https://github.com/merickvaughn/lifting-logbook/issues/2418)).
+  by hand as above. In a `Deploy` run, "N executions … are new, not 1" means either that the
+  job's earlier executions couldn't be listed, which the step's log then says too, or that someone
+  started the job by hand meanwhile.
 
 **Motivating incident:** 2026-12-14, PR #2376, execution `lifting-logbook-stg-migrate-pr-jwxpr`
 ([#2382](https://github.com/merickvaughn/lifting-logbook/issues/2382)). Cloud SQL logged its normal

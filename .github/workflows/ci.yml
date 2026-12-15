@@ -242,9 +242,10 @@ jobs:
       - name: Check the staging migrate job's pre-step wiring
         run: python scripts/test_staging_migrate_pre_step.py -v
 
-      # staging.yml's migrate step runs its job again only when the execution's log proves it
-      # couldn't reach the database (P1001), and fails at once on anything else (#2382). Needs PyYAML.
-      - name: Test the staging migrate step's retry
+      # The migrate steps of staging.yml and deploy.yml run their job again only when the execution's
+      # log proves it couldn't reach the database (P1001), and fail at once on anything else (#2382,
+      # #2418). Needs PyYAML.
+      - name: Test the migrate steps' retry
         run: python scripts/test_staging_migrate_retry.py -v
 
       # deploy.yml's staging smoke test (the gate deploy-production needs) probes staging only while
