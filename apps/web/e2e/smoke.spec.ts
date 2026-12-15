@@ -338,16 +338,16 @@ test('strength goals: create a goal and delete it', async ({ page }) => {
   await targetInput.fill('315');
 
   // Save the goal
-  await page.getByRole('button', { name: /✓ Save/i }).first().click();
+  await page.getByRole('button', { name: 'Save goal for squat' }).click();
 
   // Wait for save to succeed — the Remove button should now be visible
-  await expect(page.getByRole('button', { name: /✕ Remove/i }).first()).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole('button', { name: 'Remove goal for squat' })).toBeVisible({ timeout: 5_000 });
 
   // Delete the goal
-  await page.getByRole('button', { name: /✕ Remove/i }).first().click();
+  await page.getByRole('button', { name: 'Remove goal for squat' }).click();
 
   // Remove button should disappear once deleted
-  await expect(page.getByRole('button', { name: /✕ Remove/i })).toHaveCount(0, { timeout: 5_000 });
+  await expect(page.getByRole('button', { name: 'Remove goal for squat' })).toHaveCount(0, { timeout: 5_000 });
 });
 
 // ---------------------------------------------------------------------------

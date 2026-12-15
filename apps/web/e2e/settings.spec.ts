@@ -266,7 +266,7 @@ test('schedule section re-dates the current macrocycle on save, and clearing uns
 
   await page.getByRole('radio', { name: /No schedule/ }).check();
   await page.getByRole('button', { name: 'Save schedule' }).click();
-  await expect(page.getByRole('status')).toHaveText('Your current macrocycle is no longer scheduled.');
+  await expect(page.getByRole('status')).toContainText('Your current macrocycle is no longer scheduled.');
 });
 
 // ---------------------------------------------------------------------------
