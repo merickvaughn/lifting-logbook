@@ -1,3 +1,8 @@
+// React Native's renderer, 19,660 lines for Babel on a cold cache. Nothing reads it until an
+// animated event attaches to a mounted view, as in the first test to draw a header, which then paid
+// 1.1 s for it locally and went over its 15 s limit on CI (#2431). Loaded here for the same reason as
+// the names below.
+import 'react-native/Libraries/Renderer/shims/ReactNative';
 import * as ReactNative from 'react-native';
 
 /**

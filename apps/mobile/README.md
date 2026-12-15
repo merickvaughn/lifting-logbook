@@ -117,7 +117,8 @@ tests run. React Native loads each one lazily, the first time it is read, and on
 that load used to land inside one test's 15 s limit and time it out on CI
 ([#2324](https://github.com/merickvaughn/lifting-logbook/issues/2324)). When the app imports a new
 name from `react-native`, add it to `APP_REACT_NATIVE_IMPORTS` there; `jest.setup.test.ts` fails
-until you do.
+until you do. It loads React Native's renderer for the same reason: the first test to draw a header
+used to pay for it ([#2431](https://github.com/merickvaughn/lifting-logbook/issues/2431)).
 
 The app follows the device's light or dark setting through `app.json`'s
 `userInterfaceStyle: "automatic"`. Android development and production builds apply that setting

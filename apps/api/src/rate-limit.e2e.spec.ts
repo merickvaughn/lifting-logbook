@@ -63,6 +63,9 @@ describe('API rate limit (#1693)', () => {
       rateLimit: { userMax: USER_MAX, addressMax: ADDRESS_MAX, windowMs: 60_000 },
       cors: corsOptions(resolveCorsOrigins(undefined, 'production')),
     });
+    // Nest warns while it boots when a module takes over 10 ms to serialize, as on a busy CI
+    // runner (#2434). Only what the rate limiter logs counts here.
+    warn.mockClear();
   });
 
   afterEach(async () => {

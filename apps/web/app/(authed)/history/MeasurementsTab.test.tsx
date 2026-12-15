@@ -145,7 +145,9 @@ describe('MeasurementsTab (#1866)', () => {
     expect(mockSaveUnit).toHaveBeenCalledWith('cm');
     expect(latestRows()).toEqual([['Upper arm', '38.1 cm', '2026-11-01']]);
     expect(mockRecord).not.toHaveBeenCalled();
-    // The stored value and unit are as they were, so switching back shows them exactly.
+    // The stored value and unit are as they were, so switching back shows them exactly. The select
+    // is disabled until the first save settles (#2420).
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Lengths in' })).toBeEnabled());
     await user.selectOptions(screen.getByRole('combobox', { name: 'Lengths in' }), 'in');
     expect(latestRows()).toEqual([['Upper arm', '15 in', '2026-11-01']]);
   });
@@ -583,7 +585,7 @@ describe('Body fat by method (#2072)', () => {
     const user = await openTab();
     await user.selectOptions(methodSelect(), 'US Navy tape method (calculated from tape)');
     expect(within(form()).queryByRole('spinbutton', { name: 'Body fat (%)' })).toBeNull();
-    const prompt = within(form()).getByRole('group', { name: 'Body-fat formula: male / female' });
+    const prompt = await within(form()).findByRole('group', { name: 'Body-fat formula: male / female' });
     expect(prompt).toHaveAccessibleDescription(
       'These formulas were developed on groups of men and women. For most people, pick your sex at birth. If hormone therapy has changed your body composition, neither is validated for you; pick the one that matches your results from other methods, or use another method.',
     );
@@ -593,16 +595,16 @@ describe('Body fat by method (#2072)', () => {
     await user.click(within(prompt).getByRole('button', { name: 'Save formula' }));
     expect(mockSaveFormula).toHaveBeenCalledWith('female');
     await waitFor(() => expect(within(form()).queryByRole('group', { name: 'Body-fat formula: male / female' })).toBeNull());
-    expect(screen.getByText('Saved the body-fat formula: female.')).toBeInTheDocument();
-    expect(within(form()).getByText(/calculates this from your height, neck, natural waist and hips\. .* It uses the female formula\./)).toBeInTheDocument();
+    expect(await screen.findByText('Saved the body-fat formula: female.')).toBeInTheDocument();
+    expect(await within(form()).findByText(/calculates this from your height, neck, natural waist and hips\. .* It uses the female formula\./)).toBeInTheDocument();
   });
 
   it('does not ask for the formula once it is set', async () => {
     mockFatHistory.mockResolvedValue({ ...NO_FAT_HISTORY, formula: 'male' });
     const user = await openTab();
-    await waitFor(() => expect(mockFatHistory).toHaveBeenCalled());
     await user.selectOptions(methodSelect(), 'Relative Fat Mass (calculated from tape)');
-    expect(within(form()).getByText(/calculates this from your height and natural waist/)).toBeInTheDocument();
+    // Naming the formula shows the read has settled; until then the tab never asks for one (#2420).
+    expect(await within(form()).findByText(/calculates this from your height and natural waist.* It uses the male formula\./)).toBeInTheDocument();
     expect(within(form()).queryByRole('group', { name: 'Body-fat formula: male / female' })).toBeNull();
   });
 
@@ -611,7 +613,7 @@ describe('Body fat by method (#2072)', () => {
     const user = await openTab();
     await waitFor(() => expect(mockFatHistory).toHaveBeenCalled());
     await user.selectOptions(methodSelect(), 'US Navy tape method (calculated from tape)');
-    expect(within(form()).getByText(/from your height, neck and natural waist\. .* It uses the male formula\./)).toBeInTheDocument();
+    expect(await within(form()).findByText(/from your height, neck and natural waist\. .* It uses the male formula\./)).toBeInTheDocument();
     await user.click(within(form()).getByRole('button', { name: 'Change formula' }));
     const prompt = within(form()).getByRole('group', { name: 'Body-fat formula: male / female' });
     expect(within(prompt).getByRole('radio', { name: 'Male' })).toBeChecked();
@@ -654,7 +656,7 @@ describe('Body fat by method (#2072)', () => {
     user = await openTab(readings);
     await waitFor(() => expect(mockFatHistory).toHaveBeenCalled());
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Body fat');
-    expect(screen.getByRole('combobox', { name: 'Body-fat method' })).toHaveValue('dexa');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Body-fat method' })).toHaveValue('dexa'));
   });
 
   it('clears a "Deleted" message once measurements are saved', async () => {
