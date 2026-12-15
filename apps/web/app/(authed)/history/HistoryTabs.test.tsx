@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent from '@/lib/__tests__/fastUserEvent';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
@@ -373,7 +373,7 @@ describe('HistoryTabs — Macrocycles', () => {
 
       const status = await screen.findByText('Undo complete: 4 restored, 1 skipped, 1 flagged.');
       expect(status.closest('[role="status"]')).not.toBeNull();
-      expect(status).toHaveFocus();
+      await waitFor(() => expect(status).toHaveFocus());
     });
 
     it('keeps the outcome, and its focus, when the undo empties the list', async () => {
@@ -388,7 +388,8 @@ describe('HistoryTabs — Macrocycles', () => {
 
       await user.click(screen.getByRole('button', { name: 'Undo import of macrocycle 1' }));
       await user.click(screen.getByRole('button', { name: 'Undo import' }));
-      expect(await screen.findByText('Undo complete: 2 restored.')).toHaveFocus();
+      const outcome = await screen.findByText('Undo complete: 2 restored.');
+      await waitFor(() => expect(outcome).toHaveFocus());
 
       // The refresh brings back no macrocycles.
       rerender(tabs([]));
@@ -467,7 +468,8 @@ describe('HistoryTabs — Macrocycles', () => {
 
       mockUndo.mockResolvedValueOnce({ batchId: 'b-replace', restored: 5, skipped: 0, flagged: [] });
       await user.click(screen.getByRole('button', { name: 'Undo import' }));
-      expect(await screen.findByText('Undo complete: 5 restored.')).toHaveFocus();
+      const outcome = await screen.findByText('Undo complete: 5 restored.');
+      await waitFor(() => expect(outcome).toHaveFocus());
       expect(mockUndo).toHaveBeenCalledWith('rpt', 'b-replace', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
       expect(refresh).toHaveBeenCalled();
     });
@@ -664,7 +666,7 @@ describe('HistoryTabs — Body weight', () => {
 
     expect(mockDelete).toHaveBeenCalledWith('2026-11-25');
     await waitFor(() => expect(rows().map(([date]) => date)).toEqual(['2026-11-30', '2026-11-20']));
-    expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-20' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-20' })).toHaveFocus());
   });
 
   it('keeps a weigh-in the lifter decides not to delete', async () => {
@@ -702,7 +704,7 @@ describe('HistoryTabs — Body weight', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(reason);
     expect(mockLog).toHaveBeenCalledWith('recordBodyWeight', rejected, { date: '2026-12-01' });
     expect(rows()).toHaveLength(3);
-    expect(screen.getByLabelText('Weight (lbs)')).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText('Weight (lbs)')).toHaveFocus());
     expect(screen.getByLabelText('Weight (lbs)')).toHaveValue(20000);
 
     // An expired session's text says nothing useful to the lifter.
@@ -923,7 +925,8 @@ describe('HistoryTabs — Body weight, weigh-ins in notes (#1630)', () => {
       { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
       { date: '2025-12-20', weight: 180, unit: 'lbs' },
     ]);
-    expect(await screen.findByText('Saved 2 weigh-ins.')).toHaveFocus();
+    const outcome = await screen.findByText('Saved 2 weigh-ins.');
+    await waitFor(() => expect(outcome).toHaveFocus());
     const list = screen.getByRole('table', { name: 'Weigh-ins, newest first' });
     expect(within(list).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual([
       '2026-11-30',
