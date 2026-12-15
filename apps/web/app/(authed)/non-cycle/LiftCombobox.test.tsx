@@ -300,10 +300,21 @@ describe('LiftCombobox stays open until a press elsewhere is over (#2244)', () =
     expect(onBlur).toHaveBeenCalledTimes(1);
   });
 
-  it('closes at once when Tab leaves the field', async () => {
+  it('closes at once when focus leaves with no press in progress, as with Tab', async () => {
     const user = userEvent.setup();
     const { onBlur, field } = renderWithButton();
     await user.click(field);
+    fireEvent.blur(field);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a press as over when it opens a menu, which on a Mac takes its release', async () => {
+    const user = userEvent.setup();
+    const { onBlur, field } = renderWithButton();
+    await user.click(field);
+    fireEvent.mouseDown(field, { button: 2 });
+    fireEvent.contextMenu(field);
     fireEvent.blur(field);
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(onBlur).toHaveBeenCalledTimes(1);

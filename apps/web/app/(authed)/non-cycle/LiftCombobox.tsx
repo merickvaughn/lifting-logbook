@@ -116,12 +116,14 @@ export default function LiftCombobox({
     }
     window.addEventListener('mousedown', onPress, true);
     window.addEventListener('mouseup', onRelease, true);
-    // A drag ends with this in place of a mouseup.
+    // A drag ends with `dragend` in place of a mouseup, and on a Mac a right-click's menu takes it.
     window.addEventListener('dragend', onRelease, true);
+    window.addEventListener('contextmenu', onRelease, true);
     return () => {
       window.removeEventListener('mousedown', onPress, true);
       window.removeEventListener('mouseup', onRelease, true);
       window.removeEventListener('dragend', onRelease, true);
+      window.removeEventListener('contextmenu', onRelease, true);
     };
   }, []);
 
