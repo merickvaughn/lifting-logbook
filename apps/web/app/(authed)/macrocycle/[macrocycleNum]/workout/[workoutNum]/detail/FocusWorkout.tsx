@@ -22,6 +22,8 @@ import {
   FOCUS_OVERLAP_DESCRIPTION,
   FOCUS_PROGRESSION_LABEL,
   FOCUS_SELECTION_LABEL,
+  deloadGroupNote,
+  deloadNote,
   describePrescription,
   focusRowIds,
   interleavedOrder,
@@ -87,7 +89,9 @@ function focusRows(
       hint: `${rx.hint} ${timerHint(block.timer)}`,
       // `workoutOrder` leaves out a focus lift already on the day's list under the same
       // name, so it has no place in the timer's queue and isn't logged separately.
-      note: overlapNote(item, group, liftName) ?? (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
+      note:
+        [overlapNote(item, group, liftName), deloadNote(item)].filter((n) => n !== null).join('. ') ||
+        (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
       area: null,
     };
   });
@@ -272,6 +276,7 @@ export default function FocusWorkout({
     const { block } = group;
     const override = state.modes[block.id] ?? '';
     const picks = state.picks[block.id] ?? [];
+    const deloadText = deloadGroupNote(group);
     return (
       <div className={styles.fgHead}>
         <div className={styles.fgTop}>
@@ -301,7 +306,9 @@ export default function FocusWorkout({
             {FOCUS_OVERLAP_DESCRIPTION[group.overlap.mode]}.
           </p>
         )}
-        {group.mode === 'pick' && (
+        {deloadText && <p className={styles.fgNote}>{deloadText}</p>}
+        {/* A Skip deload plans nothing, so there is nothing to pick. */}
+        {group.mode === 'pick' && group.deload !== 'skip' && (
           <div className={styles.pickRow}>
             <span className={styles.fieldHint}>Today:</span>
             {group.suggestions.map((entry, index) => {

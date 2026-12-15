@@ -18,6 +18,7 @@ import {
   reorderedIds,
   runLabel,
   shortDate,
+  suggestDeload,
   suggestedArea,
   upNext,
   withPriorities,
@@ -35,6 +36,7 @@ function block(overrides: Partial<FocusBlock> & Pick<FocusBlock, 'id'>): FocusBl
     start: '2026-10-01',
     selection: 'rules',
     overlap: 'reduce',
+    deload: 'none',
     progression: 'double',
     priority: 1,
     timer: { ...DEFAULT_FOCUS_TIMER },
@@ -248,6 +250,10 @@ describe('followOnBlock', () => {
     pool: [{ ...defaultPoolEntry('Face Pull'), sets: 4 }],
   });
 
+  it('keeps the deload choice (#2234)', () => {
+    expect(followOnBlock({ ...shoulders, deload: 'skip' }, 'Core').deload).toBe('skip');
+  });
+
   it('renews in the same series the day after the block ends, keeping the pool', () => {
     const next = followOnBlock(shoulders, 'Shoulders');
     expect(next).toMatchObject({ series: 's1', area: 'Shoulders', start: '2027-01-01', period: 'quarterly' });
@@ -257,6 +263,45 @@ describe('followOnBlock', () => {
 
   it("gives a different area that area's default pool", () => {
     expect(followOnBlock(shoulders, 'Core').pool).toEqual(defaultFocusPool('Core'));
+  });
+});
+
+describe('suggestDeload (#2234)', () => {
+  const lift = (name: string, lastReps?: number[], overrides: Partial<FocusBlock['pool'][number]> = {}) => ({
+    ...defaultPoolEntry(name),
+    repsLow: 10,
+    repsHigh: 12,
+    ...(lastReps ? { lastReps } : {}),
+    ...overrides,
+  });
+
+  it('suggests Skip, naming the lift, when a last session fell below the rep range', () => {
+    const suggestion = suggestDeload({ pool: [lift('Face Pull', [12, 12, 12]), lift('Lateral Raise', [11, 10, 8])] });
+    expect(suggestion.choice).toBe('skip');
+    expect(suggestion.reason).toBe(
+      'Last session, Lateral Raise fell short of 10 reps (11, 10, 8). A week without focus work gives it time to recover.',
+    );
+  });
+
+  it('suggests Reduce when every recorded lift reached its rep range', () => {
+    const suggestion = suggestDeload({ pool: [lift('Face Pull', [10, 10, 10]), lift('Lateral Raise')] });
+    expect(suggestion.choice).toBe('reduce');
+    expect(suggestion.reason).toMatch(/^Every recorded lift reached its rep range last session\. Coaches cut/);
+  });
+
+  it('suggests Reduce, saying so, when no session is recorded', () => {
+    const suggestion = suggestDeload({ pool: [lift('Face Pull'), lift('Lateral Raise', [])] });
+    expect(suggestion.choice).toBe('reduce');
+    expect(suggestion.reason).toMatch(/^No focus session recorded yet to judge from\./);
+  });
+
+  it('ignores a lift that is off', () => {
+    expect(suggestDeload({ pool: [lift('Face Pull', [4], { include: 'off' })] }).choice).toBe('reduce');
+  });
+
+  it('never suggests No change', () => {
+    const pools = [[], [lift('Face Pull', [12, 12])], [lift('Face Pull', [1])]];
+    expect(pools.map((pool) => suggestDeload({ pool }).choice)).not.toContain('none');
   });
 });
 

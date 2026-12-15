@@ -9,8 +9,10 @@ import type {
   WeightUnit,
 } from '@lifting-logbook/types';
 import {
+  DEFAULT_FOCUS_DELOAD,
   FOCUS_AREA_MUSCLES,
   FOCUS_AREAS,
+  FOCUS_DELOADS,
   FOCUS_LIMITS,
   FOCUS_OVERLAPS,
   FOCUS_PROGRESSION_TYPES,
@@ -29,12 +31,15 @@ import { Seg } from '@/components/form/Seg';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import {
+  DELOAD_HINTS,
+  DELOAD_LABELS,
   FOCUS_PROGRESSION_LABELS,
   OVERLAP_LABELS,
   SELECTION_HINTS,
   SELECTION_LABELS,
   isUsableStart,
   runLabel,
+  suggestDeload,
 } from '@lifting-logbook/view-models';
 import FocusPoolRow from './FocusPoolRow';
 import styles from './focus.module.css';
@@ -112,6 +117,10 @@ export default function FocusBlockCard({
     setStartDraft(null);
   }
 
+  const deloadSuggestion = suggestDeload(block);
+  // Production deploys the web before the API, so for a few minutes an API from before #2234 can
+  // send no choice. It plans as No change, so show that rather than an empty control.
+  const deload = block.deload ?? DEFAULT_FOCUS_DELOAD;
   const setPool = (pool: FocusPoolEntry[]) => onPatch({ pool });
   const setTimer = (key: keyof FocusBlock['timer'], value: number) =>
     onPatch({ timer: { ...block.timer, [key]: value } });
@@ -243,6 +252,18 @@ export default function FocusBlockCard({
                 options={FOCUS_OVERLAPS.map((overlap) => [overlap, OVERLAP_LABELS[overlap]] as const)}
                 value={block.overlap}
                 onChange={(overlap) => onPatch({ overlap })}
+              />
+            </Field>
+            <Field
+              label="In a deload week"
+              hint={`${DELOAD_HINTS[deload]} Suggested: ${DELOAD_LABELS[deloadSuggestion.choice]}. ${deloadSuggestion.reason}`}
+              stack
+            >
+              <Seg
+                label="In a deload week"
+                options={FOCUS_DELOADS.map((deload) => [deload, DELOAD_LABELS[deload]] as const)}
+                value={deload}
+                onChange={(deload) => onPatch({ deload })}
               />
             </Field>
             <Field label="Progression" stack>

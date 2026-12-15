@@ -65,6 +65,7 @@ function block(overrides: Partial<FocusBlock> & Pick<FocusBlock, 'id'>): FocusBl
     start: '2026-10-01',
     selection: 'rules',
     overlap: 'reduce',
+    deload: 'none',
     progression: 'double',
     priority: 1,
     timer: { ...DEFAULT_FOCUS_TIMER },
@@ -119,6 +120,7 @@ function plan(workoutNum: number, overrides: Partial<FocusDayPlanResponse> = {})
         suggestions: [],
         overlap: { lifts: ['Overhead Press'], mode: 'reduce' },
         trimmed: [],
+        deload: null,
       },
     ],
     sets: 2,
@@ -354,6 +356,40 @@ describe('FocusSetup', () => {
 
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { period: 'quarterly', version: 1 }, TODAY));
     expect(within(period).getByRole('radio', { name: 'Quarterly' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('saves a deload choice, and suggests one from the last session with its reason (#2234)', async () => {
+    const user = userEvent.setup();
+    const missed = { ...defaultPoolEntry('Lateral Raise'), repsLow: 10, lastReps: [10, 9, 8] };
+    stored = stored.map((b) => (b.id === 'bi' ? { ...b, pool: [missed] } : b));
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    const deload = screen.getByRole('radiogroup', { name: 'In a deload week' });
+    expect(within(deload).getByRole('radio', { name: 'No change' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('group', { name: 'In a deload week' })).toHaveAccessibleDescription(
+      'A deload week plans the full focus work. Suggested: Skip. Last session, Lateral Raise fell short of 10 reps (10, 9, 8). A week without focus work gives it time to recover.',
+    );
+
+    await user.click(within(deload).getByRole('radio', { name: 'Reduce' }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { deload: 'reduce', version: 1 }, TODAY));
+    expect(within(deload).getByRole('radio', { name: 'Reduce' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('shows No change for a block from an API that sends no deload choice (#2234)', async () => {
+    const user = userEvent.setup();
+    // As an API from before #2234 sends it while a deploy rolls out: parsed JSON with no field.
+    stored = stored.map((b) => {
+      if (b.id !== 'bi') return b;
+      const { deload: _absent, ...rest } = b;
+      return JSON.parse(JSON.stringify(rest));
+    });
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    const deload = screen.getByRole('radiogroup', { name: 'In a deload week' });
+    expect(within(deload).getByRole('radio', { name: 'No change' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('group', { name: 'In a deload week' })).toHaveAccessibleDescription(
+      /^A deload week plans the full focus work\. Suggested: Reduce\./,
+    );
   });
 
   it("shows this week's planned lifts that train the area in the overlap hint", async () => {
