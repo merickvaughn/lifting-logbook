@@ -48,6 +48,22 @@ test('skip a workout — macrocycle dashboard card shows Skipped status', async 
   await expect(page.locator('text=Skipped').first()).toBeVisible();
 });
 
+test('the dashboard says which week is current: the first with a workout still to do (#1976)', async ({ page, request }) => {
+  await page.goto('/macrocycle/1');
+  // The mock macrocycle is all in the past, so no week is current.
+  await expect(page.getByRole('heading', { name: 'Week 12' })).toBeVisible();
+  await expect(page.getByText('Current week')).toHaveCount(0);
+
+  // The program has one workout a week, so workout 5 is week 5's.
+  await request.patch(`${MOCK_API}/v1/programs/5-3-1/macrocycles/1/workouts/5/reschedule`, {
+    data: { newDate: '2099-01-05' },
+  });
+  await page.reload();
+  const current = page.getByRole('button', { name: 'Week 5 Current week' });
+  await expect(current).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText('Current week')).toHaveCount(1);
+});
+
 test('undo skip — workout reverts to Upcoming/Missed status', async ({ page, request }) => {
   // Pre-skip workout 1
   await request.post(`${MOCK_API}/v1/programs/5-3-1/macrocycles/1/workouts/1/skip`);
