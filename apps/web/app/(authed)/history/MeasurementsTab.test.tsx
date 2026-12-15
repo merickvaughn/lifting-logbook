@@ -602,9 +602,9 @@ describe('Body fat by method (#2072)', () => {
   it('does not ask for the formula once it is set', async () => {
     mockFatHistory.mockResolvedValue({ ...NO_FAT_HISTORY, formula: 'male' });
     const user = await openTab();
-    await waitFor(() => expect(mockFatHistory).toHaveBeenCalled());
     await user.selectOptions(methodSelect(), 'Relative Fat Mass (calculated from tape)');
-    expect(within(form()).getByText(/calculates this from your height and natural waist/)).toBeInTheDocument();
+    // Naming the formula shows the read has settled; until then the tab never asks for one (#2420).
+    expect(await within(form()).findByText(/calculates this from your height and natural waist.* It uses the male formula\./)).toBeInTheDocument();
     expect(within(form()).queryByRole('group', { name: 'Body-fat formula: male / female' })).toBeNull();
   });
 
@@ -656,7 +656,7 @@ describe('Body fat by method (#2072)', () => {
     user = await openTab(readings);
     await waitFor(() => expect(mockFatHistory).toHaveBeenCalled());
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Body fat');
-    expect(screen.getByRole('combobox', { name: 'Body-fat method' })).toHaveValue('dexa');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Body-fat method' })).toHaveValue('dexa'));
   });
 
   it('clears a "Deleted" message once measurements are saved', async () => {
