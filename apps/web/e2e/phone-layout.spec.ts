@@ -186,6 +186,55 @@ for (const path of ['/settings/progression', '/macrocycle/1/program']) {
   });
 }
 
+// The workout schedule form's radios and day checkboxes were 21px tall and ran into each other (#2361).
+async function expectTappableSchedule(page: Page) {
+  await page.getByRole('radio', { name: 'Fixed days' }).check();
+  const labelOf = async (role: 'radio' | 'checkbox', name: string | RegExp) => {
+    const label = page.locator('label').filter({ has: page.getByRole(role, { name }) });
+    const box = await label.boundingBox();
+    if (!box) throw new Error(`no box for ${name}`);
+    expect(box.height, `${name} is tall enough to tap`).toBeGreaterThanOrEqual(24);
+    return box;
+  };
+  const modes = [
+    await labelOf('radio', /^No schedule/),
+    await labelOf('radio', 'Fixed days'),
+    await labelOf('radio', 'Rotating weeks'),
+  ];
+  const days: Box[] = [];
+  for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
+    days.push(await labelOf('checkbox', day));
+  }
+  // Each mode starts below the one before it, at the same left edge.
+  for (const [i, mode] of modes.entries()) {
+    const before = modes[i - 1];
+    if (!before) continue;
+    expect(mode.x).toBe(before.x);
+    expect(mode.y).toBeGreaterThanOrEqual(before.y + before.height);
+  }
+  const targets = [...modes, ...days];
+  const collisions = targets.flatMap((a, i) => targets.slice(i + 1).filter((b) => overlaps(a, b)));
+  expect(collisions).toEqual([]);
+}
+
+for (const size of [
+  { width: 375, height: 812 },
+  { width: 320, height: 640 },
+]) {
+  test(`the schedule form's modes and days are separate tap targets at ${size.width}px (#2361)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/settings/schedule');
+    await expectTappableSchedule(page);
+    expect(await pageWidth(page)).toBeLessThanOrEqual(size.width);
+
+    await page.goto('/macrocycle/1');
+    await page.getByRole('button', { name: 'Start next macrocycle…' }).click();
+    await page.getByRole('button', { name: 'Change start date and training days' }).click();
+    await expectTappableSchedule(page);
+    expect(await pageWidth(page)).toBeLessThanOrEqual(size.width);
+  });
+}
+
 for (const path of ['/settings/units', '/settings/data']) {
   test(`${path} leaves space between its heading and text`, async ({ page }) => {
     await page.goto(path);

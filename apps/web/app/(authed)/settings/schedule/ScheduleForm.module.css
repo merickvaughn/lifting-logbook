@@ -1,0 +1,44 @@
+/* globals.css removes every margin, so the form spaces its own parts. */
+.form,
+.weeks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.fieldset {
+  border: none;
+}
+
+.legend {
+  font-weight: 600;
+}
+
+/* A mode, a day or the re-date box: the whole label is the tap target (WCAG 2.2 SC 2.5.8, #2361).
+   Each mode is a row of its own. */
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+
+.option input {
+  flex-shrink: 0;
+}
+
+/* Days in columns, wrapping to a second row at phone width. */
+.days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 4.5rem);
+}
+
+/* Remove week gets its own row under the days; Add week keeps its own width. */
+.days button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.weeks > button {
+  align-self: flex-start;
+}
