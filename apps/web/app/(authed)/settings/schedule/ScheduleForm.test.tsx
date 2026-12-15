@@ -105,6 +105,38 @@ describe('ScheduleForm re-dating the current macrocycle (#1032)', () => {
   });
 });
 
+// Reported by the usability check for #2361.
+describe('ScheduleForm choosing days', () => {
+  it('drops the missing-days error once a day is ticked', async () => {
+    const user = userEvent.setup();
+    render(<ScheduleForm initialSchedule={null} activeProgram={null} />);
+
+    await user.click(screen.getByRole('radio', { name: 'Fixed days' }));
+    await user.click(screen.getByRole('button', { name: 'Save schedule' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Pick at least one day.');
+    await user.click(screen.getByRole('checkbox', { name: 'Tue' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'Rotating weeks' }));
+    await user.click(screen.getByRole('button', { name: 'Save schedule' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Each week must have at least one day.');
+    await user.click(screen.getByRole('checkbox', { name: 'Mon' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('names the week each Remove week button removes', async () => {
+    const user = userEvent.setup();
+    render(<ScheduleForm initialSchedule={{ type: 'rotating', weeks: [[0], [1]] }} activeProgram={null} />);
+
+    await user.click(screen.getByRole('button', { name: 'Remove week 1' }));
+
+    // Week 2, on Tuesday, is now the only week, so it can't be removed.
+    expect(screen.getByRole('checkbox', { name: 'Tue' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Mon' })).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: /^Remove week/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('redateMessage (#1032)', () => {
   it.each<[string, Parameters<typeof redateMessage>[0], RegExp]>([
     ['no current macrocycle', { macrocycleNum: null, scheduled: true, redated: 0, firstDate: null, kept: 0 }, /no current macrocycle/],
