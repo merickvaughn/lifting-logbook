@@ -30,7 +30,7 @@ diagnosis, 2026-06-10):
 2. **Terraform apply transient** — a GCP API 5xx or eventual-consistency hiccup during
    `terraform apply (staging)`.
 3. **Docker Hub timeout** during `Build & Push Images` (`failed to resolve source metadata for
-   docker.io/…`). Rare since [#2441](https://github.com/merickvaughn/lifting-logbook/issues/2441):
+   docker.io/…`). Less likely since [#2441](https://github.com/merickvaughn/lifting-logbook/issues/2441):
    [`.github/actions/setup-buildx`](../../.github/actions/setup-buildx/action.yml) reads images from
    Google's cache, `mirror.gcr.io`, and turns to Docker Hub only when the cache can't serve one. So
    this failure now means both were unreachable, or the cache lacks the image. Re-run the failed job.
