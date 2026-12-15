@@ -92,7 +92,7 @@ describe('PhysiquePage (#2276)', () => {
       'Frame check areas: Choose at least one area in Physique settings. Turns on: Size against frame.',
       'Mid-thigh: Not recorded yet. Turns on: Ratio between areas.',
     ]);
-    expect(within(items[0] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/history?tab=measurements');
+    expect(within(items[0] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/history?tab=measurements#measurements-heading');
     expect(within(items[2] as HTMLElement).getByRole('link')).toHaveAttribute('href', '/settings/physique');
   });
 
@@ -155,8 +155,10 @@ describe('PhysiquePage (#2276)', () => {
       'No findings: nothing the checks could compare is past your thresholds. Some checks need a measurement or a setting first; see What’s missing below.',
     );
     expect(screen.getByRole('region', { name: 'Findings' })).toHaveTextContent(PHYSIQUE_NOT_A_HEALTH_ASSESSMENT);
-    expect(within(screen.getByRole('region', { name: 'What’s missing' })).getAllByRole('listitem').length).toBeGreaterThan(0);
-    expect(within(screen.getByRole('list', { name: 'Body map areas' })).getByRole('button', { name: 'Chest: no findings' })).toBeInTheDocument();
+    const missing = within(screen.getByRole('region', { name: 'What’s missing' }));
+    expect(missing.getAllByRole('listitem').length).toBeGreaterThan(0);
+    expect(missing.getByRole('link', { name: 'Weight' })).toHaveAttribute('href', '/history?tab=measurements#weight-heading');
+    expect(within(screen.getByRole('list', { name: 'Body map areas' })).getByRole('button', { name: 'Chest: not measured yet' })).toBeInTheDocument();
   });
 
   it.each([
@@ -205,7 +207,7 @@ describe('PhysiquePage (#2276)', () => {
 
   it('links to recording measurements and to Physique settings', async () => {
     await renderPage();
-    expect(screen.getByRole('link', { name: 'Record measurements' })).toHaveAttribute('href', '/history?tab=measurements');
+    expect(screen.getByRole('link', { name: 'Record measurements' })).toHaveAttribute('href', '/history?tab=measurements#measurements-heading');
     expect(screen.getByRole('link', { name: 'Physique settings' })).toHaveAttribute('href', '/settings/physique');
   });
 });

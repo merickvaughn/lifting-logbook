@@ -6,12 +6,15 @@ import type {
   BodyMeasurementSide,
   LengthUnit,
   PhysiqueCheckId,
+  PhysiqueCheckResponse,
+  PhysiqueFocusBlockRef,
   PhysiqueFocusOffer,
   PhysiqueMissingReason,
   PhysiqueResponse,
   PhysiqueSettingKind,
 } from '@lifting-logbook/types';
 import { PHYSIQUE_CHECK_IDS, PHYSIQUE_SETTING_KINDS } from '@lifting-logbook/types/values';
+import { runLabel } from './focusSetup';
 
 const CM_PER_IN = 2.54;
 
@@ -22,6 +25,18 @@ export const PHYSIQUE_CHECK_LABELS: Readonly<Record<PhysiqueCheckId, string>> = 
   change: 'Change over time',
 };
 
+/** What the page is for, at its top. */
+export const PHYSIQUE_INTRO =
+  'Compares your body measurements side by side, against your frame, between areas and over time, and suggests a focus block for an area that lags.';
+
+/** Shown in place of the What's missing list when it is empty. */
+export const PHYSIQUE_NOTHING_MISSING = 'Nothing: every check that is on has the measurements it needs.';
+
+/** Said under a finding no focus block can act on: "Natural waist has no focus area, …". */
+export function noFocusAreaText(title: string): string {
+  return `${title} has no focus area, so this finding is for information.`;
+}
+
 /** Shown under the findings, always (proposal section 6). */
 export const PHYSIQUE_NOT_A_HEALTH_ASSESSMENT =
   "These compare your measurements with proportion conventions. They aren't a health assessment.";
@@ -31,6 +46,36 @@ export const PHYSIQUE_PROFESSIONAL_NOTE =
   "A large difference between sides can have many causes. If it's new or painful, consider checking with a professional.";
 
 export const PROFESSIONAL_NOTE_GAP_PERCENT = 10;
+
+/** The web app's pages the findings lead to. Web links to them; mobile opens them in the browser (#2277). */
+export const PHYSIQUE_RECORD_PATH = '/history?tab=measurements#measurements-heading';
+/** The weigh-in form, which comes before the body form on the same tab. */
+export const PHYSIQUE_WEIGH_IN_PATH = '/history?tab=measurements#weight-heading';
+export const PHYSIQUE_SETTINGS_PATH = '/settings/physique';
+
+/** Focus setup with a new block for `area` filled in and not saved (#2276). */
+export function startFocusPath(area: string): string {
+  return `/programs/focus?area=${encodeURIComponent(area)}`;
+}
+
+/** Focus setup opened at an existing block. */
+export function focusBlockPath(id: string): string {
+  return `/programs/focus?block=${encodeURIComponent(id)}`;
+}
+
+/** Why an area with a block offers no new one: "Biceps already has a focus block, running Dec 1 – Dec 31, 2026." */
+export function focusBlockText(area: string, block: PhysiqueFocusBlockRef): string {
+  return `${area} already has a focus block, ${block.status === 'active' ? 'running' : 'queued'} ${runLabel(block.rangeStart, block.rangeEnd)}.`;
+}
+
+/** A web address in a source line, without the punctuation that ends its sentence. */
+const URL_IN_TEXT = /(https?:\/\/[^\s]*[^\s.,;:)])/;
+
+/** A source line split so each web address in it can be drawn as a link a lifter can follow (#2385 re-review 25). */
+export function sourceParts(text: string): { text: string; isUrl: boolean }[] {
+  // `split` with a capturing group puts each address at an odd index.
+  return text.split(URL_IN_TEXT).map((part, i) => ({ text: part, isUrl: i % 2 === 1 }));
+}
 
 /** The body map's areas: one per trunk area, and each limb by side. */
 export const PHYSIQUE_REGIONS = [
@@ -67,6 +112,53 @@ const REGION_LABELS: Readonly<Record<PhysiqueRegionId, string>> = {
   calf_left: 'Calf, left',
   calf_right: 'Calf, right',
 };
+
+/** One area of a body-map figure, in the figure’s 120 × 240 box. Web and mobile draw the same shapes. */
+export interface PhysiqueShape {
+  region: PhysiqueRegionId;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A shape on both figures; `side` limbs mirror between them. */
+const trunk = (region: PhysiqueRegionId, y: number, width: number, height: number): PhysiqueShape => ({
+  region,
+  x: 60 - width / 2,
+  y,
+  width,
+  height,
+});
+
+/** A limb's two shapes: `near` is the one on the viewer's left. */
+function limb(near: PhysiqueRegionId, far: PhysiqueRegionId, x: number, y: number, width: number, height: number): PhysiqueShape[] {
+  return [
+    { region: near, x, y, width, height },
+    { region: far, x: 120 - x - width, y, width, height },
+  ];
+}
+
+/**
+ * Each figure's shapes in a 120 × 240 box. The front figure faces the viewer, so the lifter's
+ * right side is on the viewer's left; the back figure is seen from behind, so it is the other way.
+ */
+export function physiqueFigureShapes(view: 'front' | 'back'): PhysiqueShape[] {
+  const [nearSide, farSide] = view === 'front' ? (['right', 'left'] as const) : (['left', 'right'] as const);
+  const limbs = (name: 'upper_arm' | 'forearm' | 'thigh' | 'calf', x: number, y: number, w: number, h: number) =>
+    limb(`${name}_${nearSide}`, `${name}_${farSide}`, x, y, w, h);
+  return [
+    trunk('neck', 28, 16, 10),
+    trunk('shoulders', 38, 60, 12),
+    trunk(view === 'front' ? 'chest' : 'back', 50, 48, 30),
+    trunk('waist', 80, 44, 22),
+    trunk('hips', 102, 48, 20),
+    ...limbs('upper_arm', 14, 50, 16, 40),
+    ...limbs('forearm', 10, 92, 16, 40),
+    ...limbs('thigh', 37, 124, 21, 52),
+    ...limbs('calf', 39, 180, 17, 50),
+  ];
+}
 
 /** Each measured kind's place on the body map: a trunk area, or a limb shown left and right. */
 const KIND_REGIONS: Readonly<Record<string, { trunk: PhysiqueRegionId } | { limb: 'upper_arm' | 'forearm' | 'thigh' | 'calf' }>> = {
@@ -122,6 +214,8 @@ export interface PhysiqueRegionView {
   /** Its largest finding, which shades it; null with none. */
   largest: PhysiqueFindingView | null;
   findingIds: string[];
+  /** Whether the lifter has measured it; without a size, "no findings" would read as "it's fine" (#2277). */
+  measured: boolean;
   /** The region's state in words, so the shading is never colour alone. */
   text: string;
 }
@@ -148,11 +242,24 @@ export interface PhysiqueMissingView {
   reasonText: string;
   /** The checks it would turn on, in page order. */
   checks: PhysiqueCheckId[];
+  /** The web page where it is recorded or set. */
+  path: string;
+}
+
+export interface PhysiqueCheckStateView {
+  id: PhysiqueCheckId;
+  label: string;
+  /** Whether it is on, and what it found. */
+  text: string;
 }
 
 export interface PhysiqueView {
   /** Largest first. */
   findings: PhysiqueFindingView[];
+  /** Shown in place of the findings when there are none. */
+  noFindingsText: string;
+  /** Every check's state, in page order. */
+  checks: PhysiqueCheckStateView[];
   regions: PhysiqueRegionView[];
   rows: PhysiqueTableRowView[];
   missing: PhysiqueMissingView[];
@@ -236,23 +343,39 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
   return views.sort((a, b) => b.sizePercent - a.sizePercent);
 }
 
+/** The body-map regions with a recorded size: a limb's side on its own, or both from one unsided size. */
+function measuredRegions(res: PhysiqueResponse): ReadonlySet<PhysiqueRegionId> {
+  return new Set(
+    res.areas.flatMap(({ kind, newest, left, right }) => {
+      if (newest === null) return [];
+      // Neither side was recorded on the newest date, so that size is one value for the whole area.
+      if (newest.date !== left?.date && newest.date !== right?.date) return physiqueRegionsOf(kind);
+      return [...(left ? physiqueRegionsOf(kind, 'left') : []), ...(right ? physiqueRegionsOf(kind, 'right') : [])];
+    }),
+  );
+}
+
 /** Every body-map region, each with its largest finding and the state in words. */
-export function physiqueRegions(findings: readonly PhysiqueFindingView[]): PhysiqueRegionView[] {
+export function physiqueRegions(
+  findings: readonly PhysiqueFindingView[],
+  measuredIds: ReadonlySet<PhysiqueRegionId>,
+): PhysiqueRegionView[] {
   return PHYSIQUE_REGIONS.map((id) => {
     // `findings` is largest first, so the first is the largest.
     const own = findings.filter((f) => f.regions.includes(id));
     const first = own[0];
     const largest = first === undefined ? null : first;
     const label = REGION_LABELS[id];
+    const measured = largest !== null || measuredIds.has(id);
     const text =
       largest === null
-        ? `${label}: no findings`
+        ? `${label}: ${measured ? 'no findings' : 'not measured yet'}`
         : // No percentage here: `sizePercent` ranks findings but means something different per check
           // (a gap, a shortfall, points short of a threshold), so it disagreed with the finding's own
           // figure (#2276 usability test). The finding in the list carries the numbers.
           // Several findings are listed by check, unranked: their sizes aren't comparable (#2385 re-review 22).
           `${label}: ${own.length} finding${own.length === 1 ? '' : 's'} (${[...new Set(own.map((f) => f.checkLabel))].join(', ')})`;
-    return { id, label, largest, findingIds: own.map((f) => f.id), text };
+    return { id, label, largest, findingIds: own.map((f) => f.id), measured, text };
   });
 }
 
@@ -316,10 +439,16 @@ export function physiqueMissing(res: PhysiqueResponse): PhysiqueMissingView[] {
         label: setting === undefined ? sideLabel(m.kind, m.side) : SETTING_LABELS[setting],
         reasonText: reasonText(m.kind, m.reason),
         checks: [check],
+        path: setting !== undefined ? PHYSIQUE_SETTINGS_PATH : m.kind === 'weight' ? PHYSIQUE_WEIGH_IN_PATH : PHYSIQUE_RECORD_PATH,
       });
     }
   }
   return [...byKey.values()];
+}
+
+/** Why an item is missing and what it would turn on: "Not recorded yet. Turns on: Left and right." */
+export function missingText({ reasonText: reason, checks }: PhysiqueMissingView): string {
+  return `${reason}. Turns on: ${checks.map((c) => PHYSIQUE_CHECK_LABELS[c]).join(', ')}.`;
 }
 
 /**
@@ -338,15 +467,39 @@ function hasLargeSideGap(res: PhysiqueResponse): boolean {
   return measured || res.checks.leftRight.findings.some((f) => f.differencePercent > PROFESSIONAL_NOTE_GAP_PERCENT);
 }
 
+function checkStateText(check: PhysiqueCheckResponse<unknown>): string {
+  if (check.status === 'off') return 'Off in Physique settings';
+  if (check.status === 'unavailable') return `Unavailable: ${check.unavailableReason ?? 'not available with your settings'}`;
+  const n = check.findings.length;
+  // A check that is on but lacks an input says so, so "On, no findings" never sits beside a What's
+  // missing entry for the same check (#2276 usability re-run). It may still have compared the areas
+  // it had, so the line can't say it is only waiting (#2385 re-review 31).
+  if (n === 0 && check.missing.length > 0) return 'On, no findings in what it could compare; What’s missing lists what else it needs';
+  return n === 0 ? 'On, no findings' : `On, ${n} finding${n === 1 ? '' : 's'}`;
+}
+
+/** What the missing items are, so the lifter is told to measure only when a measurement is missing. */
+function missingWhat(missing: readonly PhysiqueMissingView[]): string {
+  const settings = missing.some((m) => m.isSetting);
+  const measurements = missing.some((m) => !m.isSetting);
+  if (settings && measurements) return 'a measurement or a setting';
+  return settings ? 'a setting changed' : 'more measurements';
+}
+
 /** The whole page's data from one `GET /physique` response. */
 export function physiqueView(res: PhysiqueResponse, unit: LengthUnit): PhysiqueView {
   const findings = physiqueFindings(res, unit);
   const largeGap = hasLargeSideGap(res);
+  const missing = physiqueMissing(res);
   return {
     findings,
-    regions: physiqueRegions(findings),
+    noFindingsText:
+      'No findings: nothing the checks could compare is past your thresholds.' +
+      (missing.length > 0 ? ` Some checks need ${missingWhat(missing)} first; see What’s missing below.` : ''),
+    checks: PHYSIQUE_CHECK_IDS.map((id) => ({ id, label: PHYSIQUE_CHECK_LABELS[id], text: checkStateText(res.checks[id]) })),
+    regions: physiqueRegions(findings, measuredRegions(res)),
     rows: physiqueTableRows(res, unit),
-    missing: physiqueMissing(res),
+    missing,
     notes: [PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, ...(largeGap ? [PHYSIQUE_PROFESSIONAL_NOTE] : [])],
   };
 }

@@ -1,6 +1,6 @@
 # Proposal: Physique Explorer — Find Lagging Areas from Measurements and Suggest a Focus Block
 
-**Status:** `draft`
+**Status:** `shipped`
 **Date:** 2026-12-13
 **Issue:** [#2218](https://github.com/merickvaughn/lifting-logbook/issues/2218)
 

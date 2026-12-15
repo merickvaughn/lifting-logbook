@@ -65,6 +65,9 @@ jest.mock('@/components/PublicConfigProvider', () => ({
 jest.mock('@/components/ThemeScript', () => ({
   ThemeScript: () => null,
 }));
+jest.mock('@/components/NumberFieldWheelGuard', () => ({
+  NumberFieldWheelGuard: () => null,
+}));
 
 import RootLayout from './layout';
 
@@ -115,7 +118,7 @@ describe('root layout without clerkMiddleware() (#1388)', () => {
     ).resolves.toBeUndefined();
   });
 
-  it.each(['ClerkApiInitializer', 'SignedInUserButton', 'PublicConfigProvider', 'ThemeScript'])(
+  it.each(['ClerkApiInitializer', 'SignedInUserButton', 'PublicConfigProvider', 'ThemeScript', 'NumberFieldWheelGuard'])(
     'components/%s.tsx is a Client Component, as the server render above assumes',
     (name) => {
       const source = fs.readFileSync(

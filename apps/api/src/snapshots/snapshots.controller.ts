@@ -213,14 +213,17 @@ export class SnapshotsController {
   }
 }
 
-/** Postgres's serialization failure and deadlock, which a raw query reports as P2010. */
+/**
+ * Postgres's serialization failure and deadlock. A raw query reports either as P2010, and a
+ * client query reports a deadlock as an error with no Prisma code (#2407).
+ */
 const CONCURRENT_WRITE_DB_CODES = new Set(['40001', '40P01']);
 
 /**
- * A failure caused by a write committed alongside: Prisma's write conflict or deadlock (P2034),
- * a row a foreign key needs deleted (P2003), or either Postgres code from a raw query.
+ * A failure caused by a write committed alongside: Prisma's write conflict (P2034), a row a
+ * foreign key needs deleted (P2003), or either Postgres code.
  */
 function isConcurrentWrite(failure: Failure): boolean {
   if (failure.code === 'P2034' || failure.code === 'P2003') return true;
-  return failure.code === 'P2010' && failure.dbCode !== undefined && CONCURRENT_WRITE_DB_CODES.has(failure.dbCode);
+  return failure.dbCode !== undefined && CONCURRENT_WRITE_DB_CODES.has(failure.dbCode);
 }

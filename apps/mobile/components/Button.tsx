@@ -8,6 +8,8 @@ type Props = {
   /** `primary` fills with the accent color; `secondary` is an outline, for the less likely action. */
   variant?: 'primary' | 'secondary';
   disabled?: boolean;
+  /** It opens a web page: shows an arrow, and a screen reader hears a link that leaves the app. */
+  opensBrowser?: boolean;
 };
 
 /**
@@ -18,12 +20,14 @@ type Props = {
  * on the dark theme's accent (#2201); muted text on the alternate surface stays above 4.5:1 in every
  * theme, so the label still says what the button will do once it's enabled.
  */
-export function Button({ label, onPress, variant = 'primary', disabled = false }: Props) {
+export function Button({ label, onPress, variant = 'primary', disabled = false, opensBrowser = false }: Props) {
   const { theme } = useTheme();
   const primary = variant === 'primary';
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={opensBrowser ? 'link' : 'button'}
+      accessibilityLabel={label}
+      accessibilityHint={opensBrowser ? 'Opens in your browser' : undefined}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -43,6 +47,7 @@ export function Button({ label, onPress, variant = 'primary', disabled = false }
         ]}
       >
         {label}
+        {opensBrowser ? ' ↗' : ''}
       </Text>
     </Pressable>
   );
@@ -53,9 +58,10 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 8,
     paddingHorizontal: 16,
+    paddingVertical: 8,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'stretch',
   },
-  label: { fontSize: 16, fontWeight: '600' },
+  label: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
 });

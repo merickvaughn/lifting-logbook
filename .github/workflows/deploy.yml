@@ -368,10 +368,43 @@ jobs:
             --region="${{ env.REGION }}" \
             --project="${{ vars.GCP_STAGING_PROJECT_ID }}" \
             --quiet
-          gcloud run jobs execute lifting-logbook-stg-migrate \
+
+          # As in staging.yml: run the job again only when its execution's log proves that it failed
+          # with P1001 (can't reach database server). Any other failure, or one the script can't read,
+          # fails here at once (#2382, #2418). The script tells this step's execution from older ones
+          # by name, so if those can't be listed it sees several and refuses. No attempt starts after
+          # the step has run 15 minutes. Unlike staging.yml, this doesn't first wait out an execution
+          # that a cancelled run left: `migrate deploy` takes an advisory lock, so two can't apply at
+          # once.
+          KNOWN=$(gcloud run jobs executions list \
+            --job=lifting-logbook-stg-migrate \
             --region="${{ env.REGION }}" \
             --project="${{ vars.GCP_STAGING_PROJECT_ID }}" \
-            --wait
+            --limit=10 --format='value(metadata.name)') \
+            || echo "The job's earlier executions couldn't be listed, so a failure won't be retried."
+          for attempt in 1 2 3; do
+            if gcloud run jobs execute lifting-logbook-stg-migrate \
+              --region="${{ env.REGION }}" \
+              --project="${{ vars.GCP_STAGING_PROJECT_ID }}" \
+              --wait; then
+              break
+            fi
+            if ! FAILED=$(python3 scripts/staging-migrate-unreachable.py \
+              --job=lifting-logbook-stg-migrate \
+              --region="${{ env.REGION }}" \
+              --project="${{ vars.GCP_STAGING_PROJECT_ID }}" \
+              --known="$KNOWN"); then
+              echo "::error title=Staging migration failed::The in-VPC Prisma migrate job lifting-logbook-stg-migrate failed. Read its Cloud Run execution log. See ADR-027 and docs/runbooks/staging-ci-flakiness.md."
+              exit 1
+            fi
+            if [ "$attempt" -eq 3 ] || [ "$SECONDS" -gt 900 ]; then
+              echo "::error title=Staging database unreachable::lifting-logbook-stg-migrate couldn't reach the staging database (P1001), last on attempt $attempt of 3; the migrations themselves didn't fail. See docs/runbooks/staging-ci-flakiness.md."
+              exit 1
+            fi
+            echo "::warning title=Retrying the staging migration::$FAILED couldn't reach the staging database (P1001). Attempt $attempt of 3; retrying in 30s."
+            KNOWN="$KNOWN $FAILED"
+            sleep 30
+          done
 
       # The daily snapshot expiry job (#1309, ADR-044) runs a script from the API
       # image, so it takes the image this deploy ships. Not executed here:
@@ -1069,10 +1102,39 @@ jobs:
             --region="${{ env.REGION }}" \
             --project="${{ vars.GCP_PROD_PROJECT_ID }}" \
             --quiet
-          gcloud run jobs execute lifting-logbook-prod-migrate \
+
+          # The staging step's retry, on the same terms: only after an execution proven to have failed
+          # with P1001 (#2418). It can't replay a half-applied migration: `migrate deploy` applies only
+          # pending ones and refuses to run past a failed one (P3009), which waits for a person.
+          KNOWN=$(gcloud run jobs executions list \
+            --job=lifting-logbook-prod-migrate \
             --region="${{ env.REGION }}" \
             --project="${{ vars.GCP_PROD_PROJECT_ID }}" \
-            --wait
+            --limit=10 --format='value(metadata.name)') \
+            || echo "The job's earlier executions couldn't be listed, so a failure won't be retried."
+          for attempt in 1 2 3; do
+            if gcloud run jobs execute lifting-logbook-prod-migrate \
+              --region="${{ env.REGION }}" \
+              --project="${{ vars.GCP_PROD_PROJECT_ID }}" \
+              --wait; then
+              break
+            fi
+            if ! FAILED=$(python3 scripts/staging-migrate-unreachable.py \
+              --job=lifting-logbook-prod-migrate \
+              --region="${{ env.REGION }}" \
+              --project="${{ vars.GCP_PROD_PROJECT_ID }}" \
+              --known="$KNOWN"); then
+              echo "::error title=Production migration failed::The in-VPC Prisma migrate job lifting-logbook-prod-migrate failed. Read its Cloud Run execution log. See ADR-027 and docs/runbooks/staging-ci-flakiness.md."
+              exit 1
+            fi
+            if [ "$attempt" -eq 3 ] || [ "$SECONDS" -gt 900 ]; then
+              echo "::error title=Production database unreachable::lifting-logbook-prod-migrate couldn't reach the production database (P1001), last on attempt $attempt of 3; the migrations themselves didn't fail. See docs/runbooks/staging-ci-flakiness.md."
+              exit 1
+            fi
+            echo "::warning title=Retrying the production migration::$FAILED couldn't reach the production database (P1001). Attempt $attempt of 3; retrying in 30s."
+            KNOWN="$KNOWN $FAILED"
+            sleep 30
+          done
 
       # See the staging step: the expiry job takes this deploy's API image.
       - name: Update snapshot expiry job image (production)

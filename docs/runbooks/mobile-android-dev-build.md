@@ -88,8 +88,8 @@ Then build and install:
 npx expo run:android --device
 ```
 
-The library build matters: the app loads `@lifting-logbook/api-client`, `types` and `design-tokens`
-from their built `dist`. `--device` lists the connected phones and emulators to pick from. To skip the
+The library build matters: the app loads `@lifting-logbook/api-client`, `types`, `view-models`,
+`core` and `design-tokens` from their built `dist`. `--device` lists the connected phones and emulators to pick from. To skip the
 menu, pass the device's name as that menu shows it, such as the phone's model or an emulator's
 AVD name (`npx expo run:android --device pixel_8_api_36`), not its `adb devices` serial.
 `npm run android -w @lifting-logbook/mobile` runs the same `expo run:android`.

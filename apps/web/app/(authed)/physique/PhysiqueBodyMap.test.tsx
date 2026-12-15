@@ -17,7 +17,8 @@ describe('PhysiqueBodyMap (#2276)', () => {
     renderMap();
     expect(areaButtons()).toHaveLength(PHYSIQUE_REGIONS.length);
     expect(areaButtons().map((b) => b.textContent)).toContain('Forearm, left: 1 finding (Left and right)');
-    expect(areaButtons().map((b) => b.textContent)).toContain('Neck: no findings');
+    expect(areaButtons().map((b) => b.textContent)).toContain('Forearm, right: no findings');
+    expect(areaButtons().map((b) => b.textContent)).toContain('Neck: not measured yet');
   });
 
   it('is operated from the keyboard: Tab reaches an area, Enter lists its findings, each linking to the list', async () => {
@@ -47,11 +48,13 @@ describe('PhysiqueBodyMap (#2276)', () => {
     expect(screen.queryByRole('heading', { name: 'Upper arm, left' })).not.toBeInTheDocument();
   });
 
-  it('says an area has no findings when chosen', async () => {
+  it('says an area has no findings, or isn’t measured yet, when chosen', async () => {
     const user = userEvent.setup();
     renderMap();
-    await user.click(screen.getByRole('button', { name: 'Chest: no findings' }));
+    await user.click(screen.getByRole('button', { name: 'Forearm, right: no findings' }));
     expect(screen.getByText('No findings for this area.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Chest: not measured yet' }));
+    expect(screen.getByText('This area isn’t measured yet.')).toBeInTheDocument();
   });
 
   it('hatches an area with a finding as well as tinting it, and outlines the chosen one, so not by color alone', async () => {

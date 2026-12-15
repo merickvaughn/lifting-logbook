@@ -3,6 +3,7 @@ import { renderRouter } from 'expo-router/testing-library';
 
 import AuthedLayout from './app/(authed)/_layout';
 import HomeScreen from './app/(authed)/index';
+import PhysiqueScreen from './app/(authed)/physique';
 import RootLayout from './app/_layout';
 import SignInScreen from './app/sign-in';
 import { makeGetAuthHeaders } from './auth';
@@ -18,6 +19,7 @@ const ROUTES = {
   _layout: RootLayout,
   '(authed)/_layout': AuthedLayout,
   '(authed)/index': HomeScreen,
+  '(authed)/physique': PhysiqueScreen,
   'sign-in': SignInScreen,
 };
 

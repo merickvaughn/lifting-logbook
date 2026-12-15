@@ -397,6 +397,7 @@ describe('NonCycleWorkout (#1184)', () => {
     renderWorkout(null, 'lbs', [{ id: 'custom-7', name: 'Landmine Press' }], [
       { lift: 'bench-press', demoUrl: own },
       { lift: 'custom-7', demoUrl: 'https://coach.example/landmine' },
+      { lift: 'romanian-deadlift', demoUrl: 'https://coach.example/rdl' },
     ]);
     const lift = screen.getByLabelText('Lift');
     const shown = () => screen.findByRole('link', { name: /^How to/ });
@@ -405,6 +406,17 @@ describe('NonCycleWorkout (#1184)', () => {
     await user.tab();
     expect(await shown()).toHaveAttribute('href', own);
     expect(await shown()).toHaveAccessibleName(liftDemoLink('Bench Press', own).accessibleName);
+
+    // Found by an alias too, while it is still being typed (#2381), and not for part of a name.
+    await user.clear(lift);
+    await user.type(lift, 'Romanian');
+    expect(screen.queryByRole('link', { name: /^How to/ })).not.toBeInTheDocument();
+    await user.clear(lift);
+    await user.type(lift, 'RDL');
+    expect(lift).toHaveFocus();
+    expect(screen.getByRole('link', { name: /^How to/ })).toHaveAttribute('href', 'https://coach.example/rdl');
+    await user.tab();
+    expect(await shown()).toHaveFocus();
 
     // A custom lift's link is stored under its id; the field holds its name.
     await user.clear(lift);
@@ -417,6 +429,22 @@ describe('NonCycleWorkout (#1184)', () => {
     await user.type(lift, 'Squat');
     await user.tab();
     expect(await shown()).toHaveAttribute('href', liftDemoLink('Squat').href);
+  });
+
+  it('links the how-to video for a lift’s alias or id while it is typed, not for part of a name (#2381)', async () => {
+    const user = userEvent.setup();
+    renderWorkout(null);
+    const lift = screen.getByLabelText('Lift');
+
+    await user.type(lift, 'Bench');
+    expect(screen.queryByRole('link', { name: /^How to/ })).not.toBeInTheDocument();
+
+    for (const spelling of ['RDL', 'bench-press']) {
+      await user.clear(lift);
+      await user.type(lift, spelling);
+      expect(lift).toHaveFocus();
+      expect(screen.getByRole('link', { name: liftDemoLink(spelling).accessibleName })).toBeInTheDocument();
+    }
   });
 
   it('offers the catalog’s lifts as listbox options a screen reader can find (#1945)', async () => {

@@ -175,6 +175,21 @@ test('records and edits a set by keyboard alone', async ({ page }) => {
   await expect(main(page).getByText('Bench Press set 1: 185 lbs × 6')).toBeVisible();
 });
 
+// An id or alias counted as a lift only once the field was left, so the link came after Tab had passed it (#2381).
+for (const typed of ['RDL', 'bench-press']) {
+  test(`Tab from Lift reaches the how-to link of a lift typed as "${typed}" (#2381)`, async ({ page }) => {
+    await page.goto('/non-cycle/new');
+    await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+    await main(page).getByRole('combobox', { name: 'Lift' }).focus();
+    await page.keyboard.type(typed);
+    // The link names the lift as the field does.
+    const howTo = main(page).getByRole('link', { name: `How to: ${typed}, ` });
+    await expect(howTo).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(howTo).toBeFocused();
+  });
+}
+
 test('a picked suggestion reads and fills in as the lift’s name, not its catalog id (#2328)', async ({ page }) => {
   await page.goto('/non-cycle/new');
   const lift = main(page).getByRole('combobox', { name: 'Lift' });
@@ -199,6 +214,109 @@ test('fits a phone screen with no horizontal scroll', async ({ page, request }) 
   await page.goto('/non-cycle/new');
   await expect(main(page).getByLabel('Lift')).toBeVisible();
   await expectNoHorizontalScroll(page);
+});
+
+// A drop set's text is long enough that its Edit button shrank and broke its label in two (#2395).
+for (const width of [375, 320]) {
+  test(`at ${width} px wide a long set's Edit button keeps its label on one line (#2395)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto('/non-cycle/new');
+    const form = main(page).getByRole('form', { name: 'Log a set' });
+    await form.getByLabel('Lift').fill('Bench Press');
+    await form.getByLabel('Weight (lbs)').fill('185');
+    await form.getByLabel('Reps', { exact: true }).fill('5');
+    await form.getByRole('button', { name: 'Save set' }).click();
+    await expect(main(page).getByText('Bench Press set 1: 185 lbs × 5')).toBeVisible();
+    // The save clears Reps last; reps typed before then would be cleared with it.
+    await expect(form.getByLabel('Reps', { exact: true })).toHaveValue('');
+
+    await form.getByLabel('Reps', { exact: true }).fill('5');
+    await form.getByRole('button', { name: /^Add a drop/ }).click();
+    await form.getByLabel(/stage 2 weight in lbs$/).fill('135');
+    await form.getByLabel(/stage 2 reps$/).fill('8');
+    await form.getByRole('button', { name: 'Save set' }).click();
+    const text = main(page).getByText(/^Bench Press set 2: 185 lbs × 5, then 135 lbs × 8/);
+    await expect(text).toBeVisible();
+
+    const short = await box(main(page).getByRole('button', { name: 'Edit Bench Press set 1' }));
+    const long = await box(main(page).getByRole('button', { name: 'Edit Bench Press set 2' }));
+    expect(long.height).toBe(short.height);
+    expect(long.width).toBe(short.width);
+    // The set's text wraps instead: it is taller than one line of it.
+    const lineHeight = await text.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect((await box(text)).height).toBeGreaterThan(lineHeight * 2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
+// Chromium steps a focused number field when the wheel turns over it, so scrolling down after a
+// save changed Reps (#2394). One test per kind of field on the page.
+test.describe('the mouse wheel scrolls the page, not a focused number field (#2394)', () => {
+  const setForm = (page: Page) => main(page).getByRole('form', { name: 'Log a set' });
+  const FIELDS: { name: string; value: string; open: (page: Page) => Promise<Locator> }[] = [
+    { name: 'Reps', value: '', open: async (page) => setForm(page).getByLabel('Reps', { exact: true }) },
+    { name: 'Weight', value: '185', open: async (page) => setForm(page).getByLabel('Weight (lbs)') },
+    {
+      name: 'a stage’s reps',
+      value: '8',
+      open: async (page) => {
+        await setForm(page).getByRole('button', { name: /^Add a drop/ }).click();
+        return setForm(page).getByLabel(/stage 2 reps$/);
+      },
+    },
+    {
+      name: 'a saved set’s reps',
+      value: '5',
+      open: async (page) => {
+        await main(page).getByRole('button', { name: 'Edit Squat set 1' }).click();
+        return main(page).getByRole('listitem').getByLabel('Reps');
+      },
+    },
+  ];
+
+  test.beforeEach(async ({ page, request }) => {
+    await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
+    // Short enough that the page scrolls.
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await page.goto('/non-cycle/1');
+    // The guard listens once the page has hydrated, which the Lift list opening shows.
+    const lift = setForm(page).getByRole('combobox', { name: 'Lift' });
+    await expect(async () => {
+      await lift.fill('');
+      await lift.press('ArrowDown');
+      await expect(lift).toHaveAttribute('aria-expanded', 'true', { timeout: 500 });
+    }).toPass();
+    await lift.fill('Squat');
+  });
+
+  for (const { name, value, open } of FIELDS) {
+    test(`over ${name}, and the arrow keys still step it`, async ({ page }) => {
+      const field = await open(page);
+      await field.fill(value);
+      // Away from the page's ends, so it can scroll either way.
+      await field.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const spot = await box(field);
+      await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
+      await expect(field).toBeFocused();
+
+      const scrollY = () => page.evaluate(() => window.scrollY);
+      const before = await scrollY();
+      // A short turn, as a trackpad makes: a longer one carries the field out from under the pointer
+      // before Chromium steps it. Up, as that adds to the field and each of these can be added to.
+      await field.evaluate((el) =>
+        el.addEventListener('wheel', () => setTimeout(() => el.setAttribute('data-turned', ''), 50), { passive: true }),
+      );
+      await page.mouse.wheel(0, -10);
+      await expect.poll(scrollY).toBeLessThan(before);
+      // The field has had the event, and the browser's response to it is over.
+      await expect(field).toHaveAttribute('data-turned');
+      await expect(field).toHaveValue(value);
+      await expect(field).toBeFocused();
+
+      await page.keyboard.press('ArrowUp');
+      await expect(field).toHaveValue(String(Number(value) + 1));
+    });
+  }
 });
 
 test('logs a complex at its own max, tags its sets with the complex and round, and times its rounds (#1571)', async ({
@@ -540,6 +658,70 @@ test.describe('the + Workout lift field offers every catalog lift (#2117)', () =
     await lift.fill('Bench Pres');
     await lift.press('Tab');
     expect((await box(main(page).getByRole('button', { name: 'Bench Press', exact: true }))).height).toBeGreaterThanOrEqual(44);
+  });
+});
+
+// On a phone the open list or message pushes the fields down (#2164). It closed as a tap elsewhere
+// pressed, so the fields moved before the tap was released and its click missed: Save set saved
+// nothing (#2244).
+test.describe('at 375 by 812 a tap below the open list or message lands where it was aimed (#2244)', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  test.beforeEach(async ({ request }) => {
+    const query = PICKER_LIFT_NAMES.map((name) => `lifts=${encodeURIComponent(name)}`).join('&');
+    await request.get(`${MOCK_API}/__reset?${query}`);
+  });
+
+  /** Taps once at the middle of where `target` is shown now, as a finger does. */
+  async function tapWhereShown(page: Page, target: Locator) {
+    const { x, y, width, height } = await box(target);
+    await page.touchscreen.tap(x + width / 2, y + height / 2);
+  }
+
+  for (const [state, typed] of [
+    ['a short list', 'RDL'],
+    ['a list for a near-miss name', 'Bench Pres'],
+    ['the new-lift message', 'Zercher Squat'],
+  ] as const) {
+    for (const target of ['Reps', 'Save set'] as const) {
+      test(`${target} takes the first tap with ${state} open`, async ({ page }) => {
+        await page.goto('/non-cycle/new');
+        await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+        const lift = main(page).getByRole('combobox', { name: 'Lift' });
+        const reps = main(page).getByLabel('Reps', { exact: true });
+        await main(page).getByLabel('Weight (lbs)').fill('100');
+        await reps.fill('5');
+        await lift.tap();
+        await lift.fill(typed);
+        await expect(
+          state === 'the new-lift message' ?
+            main(page).getByText(NEW_LIFT)
+          : main(page).getByRole('listbox', { name: 'Catalog matches' }),
+        ).toBeVisible();
+
+        if (target === 'Reps') {
+          await tapWhereShown(page, reps);
+          await expect(reps).toBeFocused();
+        } else {
+          await tapWhereShown(page, main(page).getByRole('button', { name: 'Save set' }));
+          await expect(main(page).getByText(/^Logged .*, set 1: 100 lbs × 5\.$/)).toBeVisible();
+        }
+        // Closed once the tap is over.
+        await expect(lift).toHaveAttribute('aria-expanded', 'false');
+      });
+    }
+  }
+
+  test('a tap on a lift picks that lift and nothing under the list', async ({ page }) => {
+    await page.goto('/non-cycle/new');
+    await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+    const lift = main(page).getByRole('combobox', { name: 'Lift' });
+    await lift.tap();
+    await lift.fill('RDL');
+    await tapWhereShown(page, main(page).getByRole('option', { name: 'Romanian Deadlift (RDL)' }));
+    await expect(lift).toHaveValue('Romanian Deadlift');
+    await expect(lift).toBeFocused();
+    await expect(main(page).getByRole('listbox')).toHaveCount(0);
   });
 });
 
