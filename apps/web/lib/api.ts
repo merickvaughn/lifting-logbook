@@ -103,6 +103,9 @@ export const {
   fetchBodyWeights,
   fetchMeasurements,
   fetchBodyFatHistory,
+  // The physique explorer (#2276).
+  fetchPhysique,
+  fetchPhysiqueSettings,
   fetchStrengthGoals,
   upsertStrengthGoal,
   deleteStrengthGoal,

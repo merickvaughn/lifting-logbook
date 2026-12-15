@@ -23,7 +23,7 @@ import {
   updateFocusSettings,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { followOnBlock, newFocusBlock, type FocusWeekWorkout } from '@lifting-logbook/view-models';
+import { followOnBlock, newFocusBlock, prefilledFocusBlock, type FocusWeekWorkout } from '@lifting-logbook/view-models';
 import FocusSetup from './FocusSetup';
 
 jest.mock('@/lib/client-api', () => ({
@@ -131,15 +131,16 @@ function plan(workoutNum: number, overrides: Partial<FocusDayPlanResponse> = {})
   };
 }
 
-function renderPage(requestedBlock?: string) {
+function renderPage(requestedBlock?: string, prefill?: { area: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] }) {
   return render(
     <FocusSetup
       program="5-3-1"
       macrocycleNum={1}
       programLifts={['Squat', 'Overhead Press']}
-      workouts={WORKOUTS}
+      workouts={prefill?.workouts ?? WORKOUTS}
       unit="lbs"
       requestedBlock={requestedBlock}
+      prefillArea={prefill?.area}
     />,
   );
 }
@@ -221,15 +222,241 @@ describe('FocusSetup', () => {
       expect(scrollIntoView.mock.contexts[0]).toBe(toggle.closest('li'));
     });
 
-    it.each([
-      ['an unknown id', 'nope'],
-      ['a block that has not started', 'roll'],
-    ])('leaves the page as it is for %s', async (_, id) => {
-      renderPage(id);
+    it('leaves the page as it is for an unknown id', async () => {
+      renderPage('nope');
       await screen.findByRole('button', { name: /^Biceps.*Monthly/ });
       expect(screen.queryAllByRole('button', { expanded: true })).toEqual([]);
       expect(scrollIntoView).not.toHaveBeenCalled();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('brings a block that has not started into view under Up next, as a physique finding links it (#2276)', async () => {
+      renderPage('roll');
+      await screen.findByRole('button', { name: /^Biceps.*Monthly/ });
+      const row = screen.getByText('Q1 2027 · auto-roll from Shoulders').closest('li');
+      await waitFor(() => expect(row).toHaveFocus());
+      expect(scrollIntoView.mock.contexts[0]).toBe(row);
+      expect(screen.queryAllByRole('button', { expanded: true })).toEqual([]);
+    });
+  });
+
+  describe('?area= (#2276)', () => {
+    const replaceState = jest.spyOn(window.history, 'replaceState');
+    beforeEach(() => replaceState.mockClear());
+    const draft = () => screen.findByRole('region', { name: 'New Quads focus block' });
+
+    it('fills in the area, its default pool and today, and creates nothing until Save', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      expect(within(section).getByRole('combobox', { name: 'Area' })).toHaveValue('Quads');
+      expect(within(section).getByRole('radio', { name: 'Today, Mon, Oct 26' })).toBeChecked();
+      for (const entry of prefilledFocusBlock('Quads', TODAY, TODAY).pool) {
+        expect(section).toHaveTextContent(entry.lift);
+      }
+      expect(mocks.create).not.toHaveBeenCalled();
+
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(prefilledFocusBlock('Quads', TODAY, TODAY), TODAY));
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('region', { name: 'New Quads focus block' })).not.toBeInTheDocument();
+      expect(screen.getByText('Saved the Quads focus block, starting Mon, Oct 26.').closest('[role="status"]')).not.toBeNull();
+      expect(replaceState).toHaveBeenCalledWith(null, '', '/programs/focus');
+    });
+
+    it('keeps the draft and its choices open with the error when the save fails, without claiming nothing was stored', async () => {
+      const user = userEvent.setup();
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      await user.click(within(section).getByRole('radio', { name: 'Next macrocycle, Thu, Oct 29' }));
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+      // A lost response may follow a stored block, so the error can't say nothing was saved (#2385 re-review 20).
+      // A block starting later is queued, so the error points at Up next, where it would be listed (re-review 29).
+      expect(
+        await within(section).findByText(
+          'Couldn’t confirm the Quads focus block was saved. If it isn’t listed under Up next below, press Save focus block again.',
+        ),
+      ).toBeInTheDocument();
+      expect(section).not.toHaveTextContent('Nothing was saved');
+      expect(screen.getByRole('region', { name: 'New Quads focus block' })).toBe(section);
+      expect(within(section).getByRole('radio', { name: 'Next macrocycle, Thu, Oct 29' })).toBeChecked();
+      expect(screen.queryByText(/^Saved the Quads focus block/)).not.toBeInTheDocument();
+      expect(replaceState).not.toHaveBeenCalled();
+
+      // Trying again stores it, and only then says so and leaves the draft.
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      expect(await screen.findByText('Saved the Quads focus block, starting Thu, Oct 29.')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'New Quads focus block' })).not.toBeInTheDocument();
+      expect(replaceState).toHaveBeenCalledWith(null, '', '/programs/focus');
+    });
+
+    it('clears the save error when the draft’s area changes, so it never names an area that was not saved (#2385)', async () => {
+      const user = userEvent.setup();
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      expect(await within(section).findByRole('alert')).toHaveTextContent(
+        'Couldn’t confirm the Quads focus block was saved. If it isn’t listed under Active focus blocks below',
+      );
+      await user.selectOptions(within(section).getByRole('combobox', { name: 'Area' }), 'Hamstrings');
+      const moved = await screen.findByRole('region', { name: 'New Hamstrings focus block' });
+      expect(within(moved).queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('says to reload first when the blocks couldn’t be re-read either, since the list is out of date (#2385 review 36)', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      mocks.list.mockRejectedValueOnce(new Error('network'));
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      expect(
+        await within(section).findByText(
+          'Couldn’t confirm the Quads focus block was saved, and your focus blocks couldn’t be reloaded. Press Try again at the top of the page first, to see whether it was.',
+        ),
+      ).toBeInTheDocument();
+      expect(section).not.toHaveTextContent('press Save focus block again');
+      expect(within(section).getByRole('button', { name: 'Save focus block' })).toBeDisabled();
+      // Another area and back would otherwise drop the failure and turn Save on (#2385 review 39).
+      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeDisabled();
+
+      // Once the list is current, what it shows can be relied on.
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(section).toHaveTextContent('If it isn’t listed under Active focus blocks below, press Save focus block again.'));
+      expect(within(section).getByRole('button', { name: 'Save focus block' })).toBeEnabled();
+      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeEnabled();
+    });
+
+    it('keeps Save off after a failed save until the blocks are re-read, so a stored block isn’t saved twice (#2385 review 38)', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      let reread: (blocks: never[]) => void = () => undefined;
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      mocks.list.mockImplementationOnce(() => new Promise((resolve) => (reread = resolve)));
+      const saveButton = within(section).getByRole('button', { name: 'Save focus block' });
+      await user.click(saveButton);
+      expect(await within(section).findByText('Checking whether the Quads focus block was saved…')).toBeInTheDocument();
+      expect(saveButton).toBeDisabled();
+      // The message names the draft's area, so the area can't change under it (#2385 review 39).
+      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeDisabled();
+      expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
+
+      reread([]);
+      expect(await within(section).findByRole('alert')).toHaveTextContent('press Save focus block again');
+      expect(saveButton).toBeEnabled();
+      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeEnabled();
+      expect(section).not.toHaveTextContent('Checking whether');
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds Add focus block too while a failed save is unconfirmed, so it can’t store the block twice (#2385 review 40)', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      const add = screen.getByRole('button', { name: '+ Add focus block' });
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      mocks.list.mockRejectedValueOnce(new Error('network'));
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+      expect(add).toBeDisabled();
+
+      await user.click(retry);
+      await waitFor(() => expect(add).toBeEnabled());
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds the draft’s Save after Add focus block fails, until the blocks are re-read (#2385 review 40)', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      const saveButton = within(section).getByRole('button', { name: 'Save focus block' });
+      let failReread: (error: Error) => void = () => undefined;
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      mocks.list.mockClear();
+      mocks.list.mockImplementationOnce(() => new Promise((_resolve, reject) => (failReread = reject)));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Area for a new focus block' }), 'Quads');
+      await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+      await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(1));
+      expect(saveButton).toBeDisabled();
+
+      // Still held once the re-read has failed: the list can't show whether it was stored.
+      failReread(new Error('network'));
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+      expect(saveButton).toBeDisabled();
+      // The draft's own save didn't fail, so it shows no error of its own.
+      expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
+
+      await user.click(retry);
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('brings the saved message into view, since the saved block opens expanded below it (#2276)', async () => {
+      const user = userEvent.setup();
+      const scrolled = jest.fn();
+      const original = HTMLElement.prototype.scrollIntoView;
+      HTMLElement.prototype.scrollIntoView = scrolled;
+      try {
+        renderPage(undefined, { area: 'Quads' });
+        const section = await draft();
+        await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+        const saved = await screen.findByText(/^Saved the Quads focus block/);
+        await waitFor(() => expect(scrolled).toHaveBeenCalled());
+        expect(scrolled.mock.contexts.some((el) => el instanceof HTMLElement && el.contains(saved))).toBe(true);
+      } finally {
+        HTMLElement.prototype.scrollIntoView = original;
+      }
+    });
+
+    it('starts the day after the current macrocycle’s last scheduled workout when Next macrocycle is chosen', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      await user.click(within(section).getByRole('radio', { name: 'Next macrocycle, Thu, Oct 29' }));
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(prefilledFocusBlock('Quads', '2026-10-29', TODAY), TODAY));
+    });
+
+    it('takes a date the lifter picks, from today on', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      await user.click(within(section).getByRole('radio', { name: 'Another date' }));
+      const date = within(section).getByLabelText('Start date');
+      fireEvent.change(date, { target: { value: '2026-10-01' } });
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      expect(within(section).getByRole('alert')).toHaveTextContent('Choose a start date from today on.');
+      expect(mocks.create).not.toHaveBeenCalled();
+
+      fireEvent.change(date, { target: { value: '2026-12-07' } });
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(prefilledFocusBlock('Quads', '2026-12-07', TODAY), TODAY));
+    });
+
+    it('offers no next macrocycle date with no workout scheduled after today', async () => {
+      renderPage(undefined, { area: 'Quads', workouts: [] });
+      const section = await draft();
+      expect(within(section).queryByRole('radio', { name: /Next macrocycle/ })).not.toBeInTheDocument();
+      expect(section).toHaveTextContent('There’s no next-macrocycle start to offer: no workouts are scheduled after today.');
+    });
+
+    it('fills in another area’s pool when the area changes, and Cancel leaves without saving', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      await user.selectOptions(within(section).getByRole('combobox', { name: 'Area' }), 'Calves');
+      const calves = await screen.findByRole('region', { name: 'New Calves focus block' });
+      for (const entry of prefilledFocusBlock('Calves', TODAY, TODAY).pool) {
+        expect(calves).toHaveTextContent(entry.lift);
+      }
+      await user.click(within(calves).getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('region', { name: /focus block$/ })).not.toBeInTheDocument();
+      expect(replaceState).toHaveBeenCalledWith(null, '', '/programs/focus');
+      expect(mocks.create).not.toHaveBeenCalled();
     });
   });
 

@@ -11,7 +11,9 @@ import {
   endsIn,
   followOnBlock,
   newFocusBlock,
+  nextMacrocycleStart,
   nextMonthName,
+  prefilledFocusBlock,
   renewalPrompts,
   reorderedIds,
   runLabel,
@@ -212,6 +214,31 @@ describe('newFocusBlock', () => {
       nextArea: null,
       pool: defaultFocusPool('Calves'),
     });
+  });
+});
+
+describe('prefilledFocusBlock (#2276)', () => {
+  it('is a new block for the area with its default pool, custom-aligned from the start given', () => {
+    expect(prefilledFocusBlock('Quads', '2026-11-03', TODAY)).toEqual({
+      ...newFocusBlock('Quads', TODAY),
+      align: 'custom',
+      start: '2026-11-03',
+      pool: defaultFocusPool('Quads'),
+    });
+  });
+});
+
+describe('nextMacrocycleStart (#2276)', () => {
+  const w = (workoutNum: number, date: string): FocusWeekWorkout => ({ workoutNum, week: 1, date, done: false });
+
+  it('is the day after the latest scheduled workout, in any order, across a month end', () => {
+    expect(nextMacrocycleStart([w(2, '2026-10-31'), w(1, '2026-10-28')], TODAY)).toBe('2026-11-01');
+  });
+
+  it('is null with no workouts, or when that day is not after today', () => {
+    expect(nextMacrocycleStart([], TODAY)).toBeNull();
+    expect(nextMacrocycleStart([w(1, '2026-10-25')], TODAY)).toBeNull();
+    expect(nextMacrocycleStart([w(1, '2026-10-26')], TODAY)).toBe('2026-10-27');
   });
 });
 

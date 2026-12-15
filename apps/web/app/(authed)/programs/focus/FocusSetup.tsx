@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { daysLeft, defaultFocusPool, rangeLabel } from '@lifting-logbook/core';
 import type {
@@ -40,7 +40,9 @@ import {
   endsIn,
   followOnBlock,
   newFocusBlock,
+  nextMacrocycleStart,
   nextMonthName,
+  prefilledFocusBlock,
   renewalPrompts,
   reorderedIds,
   shortDate,
@@ -110,6 +112,8 @@ interface Props {
   unit: WeightUnit;
   /** The focus block named by `?block=`, opened once the blocks load (#1078). */
   requestedBlock?: string;
+  /** The area named by `?area=`: a new block for it, filled in and not saved (#2276). */
+  prefillArea?: FocusArea;
 }
 
 /**
@@ -120,7 +124,7 @@ interface Props {
  * week's plans, so it ends up showing what the API stored — including what the API does
  * on its own, like creating an auto-roll successor or declining one on Cancel.
  */
-export default function FocusSetup({ program, macrocycleNum, programLifts, workouts, unit, requestedBlock }: Props) {
+export default function FocusSetup({ program, macrocycleNum, programLifts, workouts, unit, requestedBlock, prefillArea }: Props) {
   const [today, setToday] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<StoredFocusBlock[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -156,6 +160,18 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const queuedHere = useRef(new Set<string>());
   /** The `?block=` focus block, until the first load of the blocks has opened it. */
   const arrival = useRef(requestedBlock);
+  /** The new block a physique finding asked for, until it is saved or cancelled (#2276). */
+  const [draftArea, setDraftArea] = useState<FocusArea | null>(prefillArea ?? null);
+  const [draftSaved, setDraftSaved] = useState<string | null>(null);
+  const [draftFailed, setDraftFailed] = useState(false);
+  const draftSavedRef = useRef<HTMLDivElement>(null);
+  /** The draft's last save failed and the blocks are being re-read, to see whether it was stored. */
+  const [draftChecking, setDraftChecking] = useState(false);
+  // The saved block opens expanded below, which on a phone pushes the confirmation off screen;
+  // bring it back into view (#2276 usability re-run).
+  useEffect(() => {
+    if (draftSaved) draftSavedRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [draftSaved]);
 
   const weekWorkouts = today ? currentWeek(workouts, today) : [];
   const weekKey = weekWorkouts.map((workout) => workout.workoutNum).join(',');
@@ -232,13 +248,19 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     if (today) void loadWeek(today);
   }, [today, loadWeek]);
 
-  // Opens the focus block a link named (the calendar's "Edit in Programs"), once. Only an
-  // active block has a card; an unknown, queued or ended id leaves the page as it is.
+  // Opens the focus block a link named (the calendar's "Edit in Programs", a physique finding), once.
+  // An active block's card opens; a queued block's Up next row is brought into view (#2276). An
+  // unknown or ended id leaves the page as it is.
   useEffect(() => {
     const id = arrival.current;
     if (!id || !blocks || !today) return;
     arrival.current = undefined;
-    if (!activeBlocks(blocks, today).some((block) => block.id === id)) return;
+    if (!activeBlocks(blocks, today).some((block) => block.id === id)) {
+      const row = upNext(blocks, today).some(({ block }) => block.id === id) ? document.getElementById(queuedRowId(id)) : null;
+      row?.scrollIntoView({ block: 'start' });
+      row?.focus({ preventScroll: true });
+      return;
+    }
     setOpenId(id);
     const card = document.getElementById(focusBlockCardId(id));
     card?.scrollIntoView({ block: 'start' });
@@ -301,6 +323,15 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     });
   }
 
+  /** Resolves once no save is left and the last one's re-read has been answered, either way. */
+  async function rereadDone() {
+    let last;
+    do {
+      last = queue.current;
+      await last;
+    } while (last !== queue.current);
+  }
+
   function patchBlock(id: string, patch: UpdateFocusBlockRequest) {
     const before = blocks?.find((block) => block.id === id);
     if (!blocks || !before || !today) return;
@@ -349,7 +380,12 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     );
   }
 
-  function createBlock(request: CreateFocusBlockRequest, open: boolean) {
+  /** `outcome` hears whether the create was stored, once the API has answered. */
+  function createBlock(
+    request: CreateFocusBlockRequest,
+    open: boolean,
+    outcome?: { saved: () => void; failed: () => void },
+  ) {
     setCreating((count) => count + 1);
     save(
       'createFocusBlock',
@@ -359,13 +395,50 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           if (request.series) queuedHere.current.add(created.id);
           setBlocks((current) => [...(current ?? []), created]);
           if (open) setOpenId(created.id);
-        } finally {
+          outcome?.saved();
           setCreating((count) => count - 1);
+        } catch (error) {
+          outcome?.failed();
+          // Counted until the re-read shows whether it was stored all the same: the API stores a
+          // second block for a repeated create (#2385 review 40).
+          void rereadDone().then(() => setCreating((count) => count - 1));
+          throw error;
         }
       },
       BLOCKS_AND_WEEK,
       { area: request.area },
     );
+  }
+
+  /** Leaves the draft, and drops `?area=` so a reload doesn't fill it in again. */
+  function closeDraft() {
+    setDraftArea(null);
+    window.history.replaceState(null, '', '/programs/focus');
+  }
+
+  /**
+   * Says it saved, and leaves the draft, only once the API has stored the block; a failed save
+   * keeps the draft and its choices open with the error, so the lifter can try again. The error
+   * waits for the blocks to be re-read, since a lost answer can follow a stored block and a second
+   * Save would store it twice (#2385 review 38).
+   */
+  function saveDraft(area: FocusArea, start: string) {
+    if (!today) return;
+    setDraftSaved(null);
+    setDraftFailed(false);
+    createBlock(prefilledFocusBlock(area, start, today), start <= today, {
+      saved: () => {
+        setDraftSaved(`Saved the ${area} focus block, starting ${shortDate(start)}.`);
+        closeDraft();
+      },
+      failed: () => {
+        setDraftChecking(true);
+        void rereadDone().then(() => {
+          setDraftChecking(false);
+          setDraftFailed(true);
+        });
+      },
+    });
   }
 
   function removeBlock(id: string) {
@@ -456,7 +529,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         {header}
         <p className={styles.alert} role="alert">
           Couldn’t load your focus blocks.{' '}
-          <button type="button" className={styles.linkBtn} onClick={() => void loadBlocks(today)}>
+          <button type="button" className={styles.linkBtn} onClick={() => void loadBlocks(today, sinceNow())}>
             Try again
           </button>
         </p>
@@ -464,6 +537,8 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     );
   }
 
+  /** A create is unanswered, or the blocks are out of date, so a create now could repeat a stored one. */
+  const createHeld = creating > 0 || loadFailed;
   const active = activeBlocks(blocks, today);
   const queued = upNext(blocks, today);
   const prompts = renewalPrompts(blocks, today, dismissed).filter((block) => !answered.has(block.id));
@@ -504,12 +579,34 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         )
       }
 
+      {draftArea && (
+        <NewBlockDraft
+          area={draftArea}
+          today={today}
+          nextStart={nextMacrocycleStart(workouts, today)}
+          disabled={createHeld}
+          checking={draftChecking}
+          saveFailed={draftFailed}
+          listStale={loadFailed}
+          onArea={(next) => {
+            // The error names the draft's area, so a new area clears it (#2385 re-review 21).
+            setDraftArea(next);
+            setDraftFailed(false);
+          }}
+          onSave={saveDraft}
+          onCancel={closeDraft}
+        />
+      )}
+      <div role="status" ref={draftSavedRef} className={styles.savedStatus}>
+        {draftSaved && <p className={styles.muted}>{draftSaved}</p>}
+      </div>
+
       {prompts.map((block) => (
         <RenewPrompt
           key={block.id}
           block={block}
           today={today}
-          disabled={creating > 0}
+          disabled={createHeld}
           onQueue={(area) => answer(block, area)}
           onLetItEnd={() => letItEnd(block.id)}
         />
@@ -543,7 +640,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         <button
           type="button"
           className={`${styles.btn} ${styles.btnPrimary} focus-ring`}
-          disabled={creating > 0}
+          disabled={createHeld}
           onClick={() => createBlock(newFocusBlock(addArea, today), true)}
         >
           + Add focus block
@@ -555,7 +652,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           <h2 className={styles.sectionTitle}>Up next</h2>
           <ul className={`${styles.card} ${styles.plainList}`}>
             {queued.map(({ block, rolledFrom }) => (
-              <li key={block.id} className={styles.plainRow}>
+              <li key={block.id} id={queuedRowId(block.id)} tabIndex={-1} className={styles.plainRow}>
                 <AreaDot area={block.area} />
                 <span className={styles.blockName}>{block.area}</span>
                 <span className={styles.blockMeta}>
@@ -622,6 +719,150 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   );
 }
 
+/** The Up next row of a queued block, which a link to it brings into view. */
+function queuedRowId(id: string): string {
+  return `focus-queued-${id}`;
+}
+
+type DraftStart = 'today' | 'next' | 'date';
+
+/**
+ * A new focus block for an area a physique finding named (#2276, proposal section 5): the area,
+ * its default pool and a start date, filled in and not saved. The start is today, the day after
+ * the current macrocycle's last scheduled workout, or a date the lifter picks; the block runs a
+ * month from it on its own calendar. Only Save creates it.
+ */
+function NewBlockDraft({
+  area,
+  today,
+  nextStart,
+  disabled,
+  checking,
+  saveFailed,
+  listStale,
+  onArea,
+  onSave,
+  onCancel,
+}: {
+  area: FocusArea;
+  today: string;
+  /** Null with no scheduled workout after today. */
+  nextStart: string | null;
+  /** Holds Save, and the area with it so a failed save's message names the area that was tried. */
+  disabled: boolean;
+  /** The last Save failed, and the blocks are being re-read to see whether it was stored. */
+  checking: boolean;
+  /** The last Save didn't store the block; the draft stays as it was. */
+  saveFailed: boolean;
+  /** The block list couldn't be re-read, so a block missing from it may still have been stored. */
+  listStale: boolean;
+  onArea: (area: FocusArea) => void;
+  onSave: (area: FocusArea, start: string) => void;
+  onCancel: () => void;
+}) {
+  const [choice, setChoice] = useState<DraftStart>('today');
+  const [date, setDate] = useState(today);
+  const [error, setError] = useState<string | null>(null);
+  /** The start of the last Save, which says where a stored block would be listed. */
+  const [triedStart, setTriedStart] = useState(today);
+  const name = useId();
+  const errorId = useId();
+  const pool = defaultFocusPool(area);
+
+  function save() {
+    const start = choice === 'today' ? today : choice === 'next' && nextStart ? nextStart : date;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < today) {
+      setError('Choose a start date from today on.');
+      return;
+    }
+    setTriedStart(start);
+    onSave(area, start);
+  }
+
+  const option = (value: DraftStart, label: string) => (
+    <label className={styles.draftOption}>
+      <input
+        type="radio"
+        name={name}
+        value={value}
+        checked={choice === value}
+        onChange={() => {
+          setChoice(value);
+          setError(null);
+        }}
+      />
+      {label}
+    </label>
+  );
+
+  return (
+    <section className={styles.prompt} aria-labelledby={`${name}-heading`}>
+      <h2 id={`${name}-heading`} className={styles.promptTitle}>
+        <AreaDot area={area} />
+        New {area} focus block
+      </h2>
+      <p className={styles.promptBody}>
+        Filled in from your Physique page and not saved yet. Check it, then press Save focus block.
+      </p>
+      <div className={styles.row}>
+        <Select<FocusArea> label="Area" value={area} options={FOCUS_AREAS} disabled={disabled} onChange={onArea} />
+      </div>
+      <fieldset className={styles.draftStart}>
+        <legend>Starts</legend>
+        {option('today', `Today, ${shortDate(today)}`)}
+        {nextStart ?
+          option('next', `Next macrocycle, ${shortDate(nextStart)}`)
+        : <p className={styles.muted}>There’s no next-macrocycle start to offer: no workouts are scheduled after today.</p>}
+        {option('date', 'Another date')}
+        {choice === 'date' && (
+          <label className={styles.draftOption}>
+            Start date
+            <input
+              type="date"
+              className="focus-ring"
+              value={date}
+              min={today}
+              aria-invalid={error !== null}
+              aria-describedby={error ? errorId : undefined}
+              onChange={(e) => {
+                setDate(e.target.value);
+                setError(null);
+              }}
+            />
+          </label>
+        )}
+      </fieldset>
+      <p className={styles.promptBody}>
+        Runs a month from its start, on a calendar of its own. Lifts:{' '}
+        {pool.length > 0 ? pool.map((entry) => entry.lift).join(', ') : 'none yet; add them once it is saved'}.
+      </p>
+      {error && (
+        <p id={errorId} role="alert" className={styles.alert}>
+          {error}
+        </p>
+      )}
+      <div role="status">
+        {checking && <p className={styles.promptBody}>Checking whether the {area} focus block was saved…</p>}
+      </div>
+      {saveFailed && (
+        <p role="alert" className={styles.alert}>
+          {listStale ?
+            `Couldn’t confirm the ${area} focus block was saved, and your focus blocks couldn’t be reloaded. Press Try again at the top of the page first, to see whether it was.`
+          : `Couldn’t confirm the ${area} focus block was saved. If it isn’t listed under ${triedStart <= today ? 'Active focus blocks' : 'Up next'} below, press Save focus block again.`}
+        </p>
+      )}
+      <div className={styles.row}>
+        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={disabled} onClick={save}>
+          Save focus block
+        </button>
+        <button type="button" className={`${styles.btn} ${styles.btnGhost} focus-ring`} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function RenewPrompt({
   block,
   today,
@@ -631,7 +872,7 @@ function RenewPrompt({
 }: {
   block: FocusBlock;
   today: string;
-  /** While another create is in flight, so one click can't queue two blocks. */
+  /** While another create is unanswered or the blocks are out of date, so one click can't queue two blocks. */
   disabled: boolean;
   onQueue: (area: FocusArea) => void;
   onLetItEnd: () => void;

@@ -9,6 +9,8 @@ import styles from './AppNav.module.css';
 /** Primary destinations surfaced on every authed screen. */
 const LINKS: ReadonlyArray<{ href: string; label: string; match: string }> = [
   { href: '/history', label: 'History', match: '/history' },
+  // What the body measurements show, and a focus block for an area that lags (#2276).
+  { href: '/physique', label: 'Physique', match: '/physique' },
   { href: '/programs', label: 'Programs', match: '/programs' },
   // The program and focus blocks on one timeline (#1059).
   { href: '/calendar', label: 'Calendar', match: '/calendar' },

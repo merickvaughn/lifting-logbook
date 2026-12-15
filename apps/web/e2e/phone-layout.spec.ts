@@ -72,6 +72,7 @@ test('the header is one row while a long page scrolls, and Menu reaches every de
   // Each destination: one menu open, one tap.
   const destinations: Array<[string, RegExp]> = [
     ['History', /\/history$/],
+    ['Physique', /\/physique$/],
     ['Programs', /\/programs$/],
     ['Calendar', /\/calendar$/],
     ['Supplements', /\/supplements$/],

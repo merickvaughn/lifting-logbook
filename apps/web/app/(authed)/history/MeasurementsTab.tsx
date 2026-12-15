@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { memo, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BODY_FAT_KIND, BODY_FAT_SOURCE_KINDS, isCalculatedBodyFatMethod, type MeasurementKindDef } from '@lifting-logbook/core';
 import { BODY_FAT_FORMULAS, BODY_FAT_METHODS, LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types/values';
@@ -28,7 +29,7 @@ import {
 } from '@lifting-logbook/view-models/measurements';
 import buttons from '@/components/button.module.css';
 import InfoTip from '@/components/InfoTip';
-import { deleteMeasurement, fetchBodyFatHistory, recordMeasurements } from '@/lib/client-api';
+import { deleteMeasurement, fetchBodyFatHistory, fetchPhysiqueSettings, recordMeasurements } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { saveBodyFatFormula, saveLengthUnit } from '../settings/units/actions';
@@ -52,12 +53,10 @@ function rowName(row: { kind: { label: string }; side: BodyMeasurementSide; meth
 
 /** The recordable methods the form offers, then the two the app calculates (#2072). */
 const FORM_BODY_FAT_METHODS = BODY_FAT_METHODS.filter((m) => m !== 'not_recorded' && !isCalculatedBodyFatMethod(m));
-/**
- * The calculated methods the form offers, all worked out from tape. Jackson-Pollock seven-site also
- * needs the lifter's age, which this app has no field for until #2276, so the form leaves it out;
- * its readings still show in the chart when the API serves them.
- */
-const TAPE_CALCULATED_METHODS = BODY_FAT_METHODS.filter((m) => isCalculatedBodyFatMethod(m) && m !== 'jackson_pollock_7');
+/** The calculated methods the form offers: those from tape, then Jackson-Pollock from skinfolds (#2276). */
+const CALCULATED_METHODS = BODY_FAT_METHODS.filter(isCalculatedBodyFatMethod);
+/** Worked out from skinfolds and the lifter's age, which Settings > Physique holds (#2276). */
+const SKINFOLD_METHOD: BodyFatMethod = 'jackson_pollock_7';
 /** What a calculated method is worked out from, by formula setting (null while unknown). */
 function calculatedFrom(method: BodyFatMethod, formula: BodyFatFormula | null): string {
   if (method === 'us_navy') {
@@ -66,6 +65,7 @@ function calculatedFrom(method: BodyFatMethod, formula: BodyFatFormula | null): 
     return 'your height, neck and natural waist, and your hips too with the female formula';
   }
   if (method === 'relative_fat_mass') return 'your height and natural waist';
+  if (method === SKINFOLD_METHOD) return 'your seven skinfolds, recorded on one date, and your age';
   return 'your tape measurements';
 }
 const FORMULA_LABEL: Record<BodyFatFormula, string> = { male: 'Male', female: 'Female' };
@@ -228,6 +228,9 @@ export default function MeasurementsTab({
         <h2 id="measurements-heading" ref={heading} tabIndex={-1} className={styles.measureHeading}>
           Body measurements
         </h2>
+        <p className={styles.bodyWeightHint}>
+          <Link href="/physique">See what your measurements show on the Physique page</Link>
+        </p>
         <label className={styles.measureUnit}>
           Lengths in{' '}
           <select
@@ -524,9 +527,11 @@ function RecordMeasurements({
                           {BODY_FAT_METHOD_LABELS[m]}
                         </option>
                       ))}
-                      {TAPE_CALCULATED_METHODS.map((m) => (
+                      {CALCULATED_METHODS.map((m) => (
                         <option key={m} value={m}>
-                          {`${BODY_FAT_METHOD_LABELS[m]} (calculated from tape)`}
+                          {m === SKINFOLD_METHOD ?
+                            `${BODY_FAT_METHOD_LABELS[m]} (calculated)`
+                          : `${BODY_FAT_METHOD_LABELS[m]} (calculated from tape)`}
                         </option>
                       ))}
                     </select>
@@ -548,6 +553,7 @@ function RecordMeasurements({
                     {formula === 'failed' && ' We couldn’t read your body-fat formula just now. Try again in a moment.'}
                   </p>
                 )}
+                {kind.id === BODY_FAT_KIND && fatMethod === SKINFOLD_METHOD && <AgeHint />}
                 {kind.id === BODY_FAT_KIND && fatCalculated && (formula === null || changingFormula) && (
                   <FormulaPrompt
                     current={knownFormula}
@@ -639,6 +645,42 @@ function RecordMeasurements({
         {busy ? 'Saving…' : 'Save measurements'}
       </button>
     </form>
+  );
+}
+
+/**
+ * Jackson-Pollock needs the lifter's age (#2276), set in Settings > Physique. Read when the method is
+ * chosen; says where to set the age when none is, and nothing once one is. A failed read says so
+ * and still links to the setting.
+ */
+function AgeHint() {
+  const [age, setAge] = useState<number | null | 'unread' | 'failed'>('unread');
+  useEffect(() => {
+    let live = true;
+    fetchPhysiqueSettings()
+      .then((stored) => {
+        if (live) setAge(stored.age);
+      })
+      .catch((e: unknown) => {
+        // The age is health data: the context names the operation only.
+        logClientError('fetchPhysiqueSettings', e);
+        if (live) setAge('failed');
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  // The live region is there, empty, before the read finishes, so a screen reader announces the
+  // hint when it is filled in; one inserted already holding its text often isn't spoken.
+  return (
+    <div aria-live="polite">
+      {age !== 'unread' && typeof age !== 'number' && (
+        <p className={styles.bodyWeightHint}>
+          {age === 'failed' ? 'We couldn’t read your age just now. ' : 'This method needs your age, which isn’t set. '}
+          <Link href="/settings/physique">Set your age in Physique settings</Link>
+        </p>
+      )}
+    </div>
   );
 }
 

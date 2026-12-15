@@ -22,8 +22,6 @@ const CM_PER_INCH = 2.54;
 const KG_PER_LB = 0.45359237;
 const MM_PER_CM = 10;
 
-const PROPOSAL = 'docs/proposals/2026-12-13-physique-explorer.md';
-
 // ---------------------------------------------------------------------------------------------
 // Readings
 
@@ -487,7 +485,17 @@ function dedupe(missing: MissingMeasurement[]): MissingMeasurement[] {
   });
 }
 
-const TAPE_ERROR_SOURCE = `A tape measurement repeats to within about 1 to 2%; the default clears that (${PROPOSAL}, section 3).`;
+/**
+ * Why the threshold is where it is. Only the default carries the tape-error reasoning; a threshold
+ * the lifter set is theirs, so the line names the default it replaced instead of defending it.
+ */
+function tapeErrorSource(thresholdPercent: number, defaultPercent: number): string {
+  return thresholdPercent === defaultPercent
+    ? // Lifters read this line, so it carries no repository path (#2385 re-review 25); the figure's
+      // origin is docs/proposals/2026-12-13-physique-explorer.md, section 3.
+      'A tape measurement repeats to within about 1 to 2%; the default clears that.'
+    : `Your setting; the default is ${defaultPercent}%. A tape measurement repeats to within about 1 to 2%.`;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Check 1: left versus right
@@ -537,7 +545,7 @@ function leftRightOf(index: ReadingIndex, settings: PhysiqueSettings['leftRight'
       flagged: differencePercent > settings.thresholdPercent,
       focusAreas: physiqueFocusAreas(kind),
       reference: `Left and right within ${settings.thresholdPercent}% of the larger side`,
-      source: TAPE_ERROR_SOURCE,
+      source: tapeErrorSource(settings.thresholdPercent, DEFAULT_PHYSIQUE_SETTINGS.leftRight.thresholdPercent),
     });
   }
   return result(comparisons, missing);
@@ -598,7 +606,7 @@ function frameOf(index: ReadingIndex, settings: PhysiqueSettings['frame'], formu
       unverified: true,
       flagged: sharePercent < settings.sharePercent,
       focusAreas: physiqueFocusAreas(area),
-      reference: `At least ${settings.sharePercent}% of the frame-scaled size of ${referenceCm.toFixed(1)} cm`,
+      reference: `At least ${settings.sharePercent}% of the size your frame predicts, ${referenceCm.toFixed(1)} cm`,
       source: FRAME_REFERENCE_SOURCE,
     });
   }
@@ -825,7 +833,7 @@ function changeOf(index: ReadingIndex, settings: PhysiqueSettings['change']): Ch
       flagged: bodyWeightHeldOrRose && changePercent < settings.thresholdPercent,
       focusAreas: physiqueFocusAreas(kind),
       reference: `Grows at least ${settings.thresholdPercent}% over ${settings.windowMonths} months while body weight holds or rises`,
-      source: `${TAPE_ERROR_SOURCE} ${correctionSource(fatCorrection)}`,
+      source: `${tapeErrorSource(settings.thresholdPercent, DEFAULT_PHYSIQUE_SETTINGS.change.thresholdPercent)} ${correctionSource(fatCorrection)}`,
     });
   }
   return result(comparisons, missing);

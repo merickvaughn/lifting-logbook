@@ -380,6 +380,12 @@
   font-size: 0.8125rem;
 }
 
+/* Links inherit the text color globally, so one in a hint is marked here (#2276). */
+.bodyWeightHint a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
 .bodyWeightError {
   margin: 0 0 1rem;
   color: var(--color-error-text, #c0392b);

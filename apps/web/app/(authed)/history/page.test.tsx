@@ -32,6 +32,7 @@ jest.mock('./HistoryTabs', () => ({
     measurementsFailed,
     lengthUnit,
     phaseStretches,
+    initialTab,
   }: {
     records: unknown;
     macrocycles: unknown;
@@ -40,6 +41,7 @@ jest.mock('./HistoryTabs', () => ({
     measurementsFailed: boolean;
     lengthUnit: string;
     phaseStretches: unknown;
+    initialTab?: string;
   }) => (
     <div
       data-records={JSON.stringify(records)}
@@ -49,6 +51,7 @@ jest.mock('./HistoryTabs', () => ({
       data-measurements-failed={String(measurementsFailed)}
       data-length-unit={lengthUnit}
       data-phase-stretches={JSON.stringify(phaseStretches)}
+      data-initial-tab={initialTab ?? 'default'}
     />
   ),
 }));
@@ -68,7 +71,7 @@ import {
 } from '@/lib/api';
 import HistoryPage from './page';
 
-const historyPage = (params: { program?: string } = {}) => HistoryPage({ searchParams: Promise.resolve(params) });
+const historyPage = (params: { program?: string; tab?: string } = {}) => HistoryPage({ searchParams: Promise.resolve(params) });
 
 const record = (id: string, lift: string, date: string, weight: number) => ({
   id,
@@ -511,5 +514,25 @@ describe('HistoryPage program', () => {
 
     expect(fetchMacrocycles).toHaveBeenCalledWith(CUSTOM.id);
     expect(html).toContain('role="status"');
+  });
+});
+
+// The Physique page links to the Measurements tab (#2276).
+describe('HistoryPage ?tab=', () => {
+  beforeEach(() => {
+    (fetchLiftRecords as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleRecords as jest.Mock).mockResolvedValue([]);
+    (fetchTrainingMaxHistory as jest.Mock).mockResolvedValue({ entries: [] });
+    (fetchMacrocycles as jest.Mock).mockResolvedValue([]);
+    (fetchImportBatches as jest.Mock).mockResolvedValue([]);
+  });
+
+  const initialTab = async (tab?: string) =>
+    renderToStaticMarkup((await historyPage(tab === undefined ? {} : { tab })) as ReactElement).match(/data-initial-tab="([^"]*)"/)?.[1];
+
+  it('opens on the Measurements tab for tab=measurements, and the default tab otherwise', async () => {
+    expect(await initialTab('measurements')).toBe('measurements');
+    expect(await initialTab()).toBe('default');
+    expect(await initialTab('nope')).toBe('default');
   });
 });

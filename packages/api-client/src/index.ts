@@ -60,6 +60,9 @@ import type {
   NonCycleReferenceResponse,
   NonCycleWorkoutResponse,
   PatchLiftMetadataRequest,
+  PhysiqueResponse,
+  PhysiqueSettingsResponse,
+  UpdatePhysiqueSettingsRequest,
   PutModificationMaxRequest,
   PutTimerSettingsRequest,
   TimerSettingsResponse,
@@ -1296,6 +1299,28 @@ export function createApiClient(config: ApiClientConfig) {
      */
     fetchBodyFatHistory(method?: BodyFatMethod): Promise<BodyFatHistoryResponse> {
       return request(`/measurements/body-fat${method === undefined ? '' : `?method=${enc(method)}`}`, { cache: 'no-store' });
+    },
+
+    // -- Physique (#2275, #2276) --------------------------------------------
+    /** The physique explorer's findings, what each check is missing and the all-areas table, as of the lifter's `today`. */
+    fetchPhysique(today: string): Promise<PhysiqueResponse> {
+      return request(`/physique?today=${enc(today)}`, { cache: 'no-store' });
+    },
+    /** The lifter's age and Physique settings, defaults filling anything never set. */
+    fetchPhysiqueSettings(): Promise<PhysiqueSettingsResponse> {
+      return request('/users/me/settings/physique', { cache: 'no-store' });
+    },
+    /**
+     * Changes the age and/or the Physique settings; a field left out is unchanged. `today` is the
+     * lifter's date, which the API stores as the day an age was set, so it is required with one.
+     */
+    updatePhysiqueSettings(body: UpdatePhysiqueSettingsRequest, today: string): Promise<PhysiqueSettingsResponse> {
+      return request(`/users/me/settings/physique?today=${enc(today)}`, {
+        method: 'PATCH',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
     },
 
     // -- Strength goals ----------------------------------------------------
