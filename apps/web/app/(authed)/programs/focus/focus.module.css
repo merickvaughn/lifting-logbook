@@ -126,6 +126,24 @@
   color: var(--color-error);
 }
 
+.confirmRemove {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Read by screen readers only: what a change did (#2337). */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
 /* ----- Area colour: one hue per area, as in the prototype ----- */
 
 .dot {

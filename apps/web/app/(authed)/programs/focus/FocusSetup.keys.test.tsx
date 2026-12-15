@@ -113,6 +113,7 @@ describe('the key each focus block create carries (#2404)', () => {
     await waitFor(() => expect(add).toBeEnabled());
     await user.click(toggle);
     await user.click(screen.getByRole('button', { name: 'Remove this focus block' }));
+    await user.click(screen.getByRole('button', { name: /^Confirm remove/ }));
     await waitFor(() => expect(stored).toEqual([]));
 
     await waitFor(() => expect(add).toBeEnabled());

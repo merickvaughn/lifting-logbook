@@ -467,6 +467,8 @@ describe('FocusSetup', () => {
     expect(within(upNext).getByText('Q1 2027 · auto-roll from Shoulders')).toBeInTheDocument();
 
     await user.click(within(upNext).getByRole('button', { name: 'Cancel Back (Q1 2027)' }));
+    expect(mocks.remove).not.toHaveBeenCalled();
+    await user.click(within(upNext).getByRole('button', { name: 'Confirm remove: Back (Q1 2027)' }));
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('roll'));
     // The page re-reads once the save is done, picking up the declined roll.
     await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
@@ -586,13 +588,84 @@ describe('FocusSetup', () => {
     await waitFor(() => expect(mocks.reorder).toHaveBeenCalledWith(['bi', 'sh', 'roll'], TODAY));
   });
 
-  it('removes a focus block', async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
-    await user.click(screen.getByRole('button', { name: 'Remove this focus block' }));
-    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('bi'));
-    expect(screen.queryByRole('button', { name: /^›?\s*Biceps/ })).not.toBeInTheDocument();
+  describe('removing a focus block (#2337)', () => {
+    async function askToRemove(user: ReturnType<typeof userEvent.setup>) {
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.click(screen.getByRole('button', { name: 'Remove this focus block' }));
+      return screen.getByRole('button', { name: 'Confirm remove: Biceps (October 2026)' });
+    }
+
+    it('asks first, then removes it and moves focus to the list', async () => {
+      const user = userEvent.setup();
+      const confirm = await askToRemove(user);
+      expect(confirm).toHaveFocus();
+      expect(mocks.remove).not.toHaveBeenCalled();
+
+      await user.click(confirm);
+      await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('bi'));
+      expect(screen.queryByRole('button', { name: /^›?\s*Biceps/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /^Active focus blocks/ })).toHaveFocus();
+    });
+
+    it.each([
+      ['Keep', (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Keep Biceps (October 2026)' }))],
+      ['Escape', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    ])('keeps it on %s, with focus back on the button', async (_how, decline) => {
+      const user = userEvent.setup();
+      await askToRemove(user);
+      await decline(user);
+      expect(screen.getByRole('button', { name: 'Remove this focus block' })).toHaveFocus();
+      expect(mocks.remove).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: /^›?\s*Biceps/ })).toBeInTheDocument();
+    });
+  });
+
+  // WCAG 2.2 SC 4.1.3 (#2337).
+  describe('what a change did, in the status region', () => {
+    // A stepper's value is a status too, so this looks through them all.
+    const said = () => screen.getAllByRole('status').map((region) => region.textContent);
+    const status = (text: string) => waitFor(() => expect(said()).toContain(text));
+    const nothing = () => expect(said().join()).not.toMatch(/focus block|priority/);
+
+    it('says a focus block was added, and then removed', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.selectOptions(await screen.findByRole('combobox', { name: 'Area for a new focus block' }), 'Forearms');
+      nothing();
+      await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+      await status('Added the Forearms focus block.');
+
+      await user.click(screen.getByRole('button', { name: 'Remove this focus block' }));
+      await user.click(screen.getByRole('button', { name: /^Confirm remove/ }));
+      await status('Removed the Forearms focus block.');
+    });
+
+    it('says a focus block was queued', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      const prompt = await screen.findByRole('region', { name: 'Biceps focus block ending' });
+      await user.click(within(prompt).getByRole('button', { name: 'Renew for November' }));
+      await status('Queued a focus block: Biceps, November 2026.');
+    });
+
+    it('says where a focus block moved', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: 'Raise priority of Biceps' }));
+      await status('Moved Biceps to priority 1.');
+    });
+
+    it('says nothing when the change did not save', async () => {
+      const user = userEvent.setup();
+      mocks.remove.mockRejectedValueOnce(new Error('API 503'));
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.click(screen.getByRole('button', { name: 'Remove this focus block' }));
+      await user.click(screen.getByRole('button', { name: /^Confirm remove/ }));
+      expect(await screen.findByText(/A change didn’t save/)).toBeInTheDocument();
+      nothing();
+    });
   });
 
   describe('renewal prompt', () => {
@@ -865,6 +938,38 @@ describe('FocusSetup', () => {
     fireEvent.change(date, { target: { value: '2026-10-15' } });
     fireEvent.blur(date);
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { start: '2026-10-15', version: 1 }, TODAY));
+  });
+
+  it('saves a custom start date left in the field, so a reload keeps it (#2337)', async () => {
+    const user = userEvent.setup();
+    stored = stored.map((b) => (b.id === 'bi' ? { ...b, align: 'custom', start: '2026-10-12' } : b));
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    const date = screen.getByLabelText('Start date');
+    date.focus();
+    fireEvent.change(date, { target: { value: '2026-10-13' } });
+    fireEvent.change(date, { target: { value: '2026-10-14' } });
+
+    // One save, for the date it came to rest on, with the field never left.
+    await waitFor(() => expect(mocks.update).toHaveBeenCalled(), { timeout: 3000 });
+    expect(mocks.update.mock.calls).toEqual([['bi', { start: '2026-10-14', version: 1 }, TODAY]]);
+    expect(date).toHaveFocus();
+  });
+
+  it('waits for Enter on a start date that moves the block to Up next, and says so (#2337)', async () => {
+    const user = userEvent.setup();
+    stored = stored.map((b) => (b.id === 'bi' ? { ...b, align: 'custom', start: '2026-10-12' } : b));
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    const date = screen.getByLabelText('Start date');
+    date.focus();
+    fireEvent.change(date, { target: { value: '2026-11-12' } });
+    expect(screen.getByText(/^Not saved yet\. Press Enter to save/)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 1000)); // longer than the rest a date saves after
+    expect(mocks.update).not.toHaveBeenCalled();
+
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { start: '2026-11-12', version: 1 }, TODAY));
   });
 
   it('still re-reads the focus blocks when a newer save discards the re-read', async () => {
