@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """staging.yml and deploy.yml retry a migrate execution only when it couldn't reach the database
-(#2382, #2418).
+(#2382, #2418) or Cloud Run never started its container (#2428).
 
 Two layers:
 
 - `Decision` runs scripts/staging-migrate-unreachable.py's functions on real log text: the
   2026-12-14 P1001 execution, the same failure in the merge queue's job (Prisma Client words it
   without the code), and the P3018 and P3009 failures of 2026-11-28, which must never be retried.
+  `NeverStarted` does the same with the status of two real executions: the one Cloud Run gave up on
+  on 2026-12-15, and one that was still importing its image.
 - `MigrateStep`'s scenarios run each migrate step's own script, read from its workflow, in bash:
   staging.yml's, and deploy.yml's for staging and production. `gcloud` and `sleep` are shell
   functions, and `python3` runs the real script with its gcloud calls answered from the same fake
@@ -80,6 +82,28 @@ SHARED_UNREACHABLE = [
     "  errorCode: undefined",
     EXIT,
 ]
+NEVER = "never started"  # a scenario's log, for an execution whose status is NEVER_STARTED
+
+# The whole status of execution lifting-logbook-stg-migrate-8bzdv: Cloud Run gave up after 10 minutes
+# without starting the container. It has no completionTime, and never got one (#2428).
+DEADLINE = "Resource readiness deadline exceeded."
+NEVER_STARTED = {
+    "conditions": [
+        {"type": t, "status": "False", "message": DEADLINE, "lastTransitionTime": "2026-12-15T15:35:58.688829Z"}
+        for t in ("Completed", "ResourcesAvailable", "Started")
+    ],
+    "observedGeneration": 1,
+}
+# Execution lifting-logbook-stg-migrate-4zv8c while it was starting. It has no startTime either.
+STARTING = {
+    "conditions": [
+        {"type": "Completed", "status": "Unknown"},
+        {"type": "Started", "status": "Unknown", "message": "Container image import in progress."},
+        {"type": "Retry", "status": "True", "reason": "WaitingForOperation", "severity": "Info"},
+    ],
+    "observedGeneration": 1,
+}
+FINISHED = {"completionTime": "2026-12-14T22:55:07Z", "succeededCount": 1}
 
 
 def decide(lines):
@@ -113,8 +137,33 @@ class Decision(unittest.TestCase):
         self.assertFalse(decide([*P1001, "Error: spawn ENOMEM", EXIT]))
 
 
+class NeverStarted(unittest.TestCase):
+    def test_the_execution_cloud_run_gave_up_on(self):
+        self.assertTrue(check.never_started(NEVER_STARTED))
+
+    def test_one_that_is_starting_may_still_run(self):
+        self.assertFalse(check.never_started(STARTING))
+        self.assertFalse(check.never_started({}))
+
+    def test_both_conditions_must_be_false(self):
+        for changed in ("Completed", "Started"):
+            others = [c for c in NEVER_STARTED["conditions"] if c["type"] != changed]
+            self.assertFalse(check.never_started({"conditions": others}), changed)
+            for value in ("Unknown", "True"):
+                status = {"conditions": [*others, {"type": changed, "status": value}]}
+                self.assertFalse(check.never_started(status), (changed, value))
+
+    def test_any_sign_of_a_task_outweighs_the_conditions(self):
+        for sign in ({"startTime": "2026-12-15T15:30:00Z"}, {"runningCount": 1}, {"succeededCount": 1},
+                     {"failedCount": 1}, {"cancelledCount": 1}):
+            self.assertFalse(check.never_started({**NEVER_STARTED, **sign}), sign)
+
+
 class FakeCloudRun:
-    """Answers the script's gcloud calls from a state file: {name: {"log": [...], ...}}."""
+    """Answers the script's gcloud calls from {name: {"log": [...], ...}}.
+
+    An execution's "status" is used as it is. Without one, it's worked out from the log.
+    """
 
     def __init__(self, executions):
         self.executions = executions
@@ -124,6 +173,9 @@ class FakeCloudRun:
         if args[:4] == ("run", "jobs", "executions", "list"):
             found = []
             for name, e in self.executions.items():
+                if "status" in e:
+                    found.append({"metadata": {"name": name}, "status": e["status"]})
+                    continue
                 status = {} if e.get("running") else {"completionTime": "2026-12-14T23:32:43Z"}
                 if not e.get("running") and e["log"] is not None:
                     status["failedCount"] = 1
@@ -142,14 +194,14 @@ class FakeCloudRun:
         raise AssertionError(f"unexpected gcloud call {args}")
 
 
-def run_main(executions, known="old-1"):
+def run_main(executions, mode=("--known", "old-1")):
     """(exit code, stdout, stderr) of the script against these executions."""
     out, err = io.StringIO(), io.StringIO()
     real, check.gcloud_json = check.gcloud_json, FakeCloudRun(executions)
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = check.main(
-                ["--job", JOB, "--region=r", "--project=p", "--known", known], sleep=lambda _: None
+                ["--job", JOB, "--region=r", "--project=p", *mode], sleep=lambda _: None
             )
     finally:
         check.gcloud_json = real
@@ -159,10 +211,33 @@ def run_main(executions, known="old-1"):
 class Script(unittest.TestCase):
     OLD = {"old-1": {"log": PR_UNREACHABLE}}
 
-    def test_prints_only_the_failed_executions_name(self):
-        code, out, err = run_main({**self.OLD, "new-1": {"log": PR_UNREACHABLE}})
-        self.assertEqual((code, out), (0, "new-1\n"))
-        self.assertIn("P1001", err)
+    def test_prints_the_failed_execution_and_why(self):
+        code, out, _ = run_main({**self.OLD, "new-1": {"log": PR_UNREACHABLE}})
+        self.assertEqual((code, out), (0, "new-1: it couldn't reach the database (P1001)\n"))
+
+    def test_an_execution_that_never_started_is_retried_and_says_so(self):
+        code, out, err = run_main({**self.OLD, "new-1": {"log": [], "status": NEVER_STARTED}})
+        self.assertEqual((code, out), (0, f"new-1: Cloud Run never started its container ({DEADLINE})\n"), err)
+        self.assertNotIn("still running", err)
+
+    def test_an_execution_that_started_is_judged_by_its_log(self):
+        status = {
+            "conditions": [{"type": "Completed", "status": "False"}, {"type": "Started", "status": "True"}],
+            "startTime": "2026-12-14T23:30:00Z", "completionTime": "2026-12-14T23:32:43Z", "failedCount": 1,
+        }
+        failed = {"log": [*PRISMA_START, *P3018, EXIT], "status": status}
+        self.assert_not_retried({**self.OLD, "new-1": failed}, "another error")
+        code, out, _ = run_main({**self.OLD, "new-1": {"log": PR_UNREACHABLE, "status": status}})
+        self.assertEqual((code, out), (0, "new-1: it couldn't reach the database (P1001)\n"))
+
+    def test_a_starting_execution_is_not_overlapped(self):
+        self.assert_not_retried({**self.OLD, "new-1": {"log": [], "status": STARTING}}, "still running")
+
+    def test_lists_which_executions_may_still_be_running(self):
+        started = {"startTime": "2026-12-15T17:12:25Z", "runningCount": 1}
+        statuses = {"a": FINISHED, "b": NEVER_STARTED, "c": STARTING, "d": started}
+        code, out, _ = run_main({name: {"status": s} for name, s in statuses.items()}, mode=["--list"])
+        self.assertEqual((code, out), (0, "d running\nc running\nb finished\na finished\n"))
 
     def assert_not_retried(self, executions, reason):
         code, out, err = run_main(executions)
@@ -220,10 +295,7 @@ gcloud() {
   case "$*" in
     "run jobs executions list "*)
       [ -z "$LOOKUP_FAILS" ] || return 1
-      case "$*" in
-        *"value(metadata.name)"*) echo old-1 ;;
-        *) printf 'old-1\t2026-12-14T22:55:07Z\n' ;;
-      esac ;;
+      echo old-1 ;;
     "run jobs update "*) : ;;
     "run jobs execute "*" --wait") "$PY" "$TEST_FILE" --execute ;;
     *) echo "unexpected gcloud $*" >&2; return 2 ;;
@@ -248,8 +320,11 @@ class MigrateStep:
         # `${{ vars.X }}` becomes the text vars.X, so a call's arguments show which project it names.
         return re.sub(r"\$\{\{\s*(.*?)\s*\}\}", r"\1", script)
 
-    def run_step(self, logs, seconds=0, lookup_fails=False):
+    def run_step(self, logs, seconds=0, lookup_fails=False, earlier=(FINISHED,)):
         """(exit code, output, executions started) of the step when execution i+1 logs logs[i].
+
+        `earlier` is the status of the execution before this step's: one for each of the script's
+        `--list` calls, the last one repeating. None makes that call fail.
 
         `seconds` is how long the step has already run when it starts. Every command the step ran
         must name this step's own job and project.
@@ -257,7 +332,7 @@ class MigrateStep:
         with tempfile.TemporaryDirectory() as tmp:
             state, calls = os.path.join(tmp, "state.json"), os.path.join(tmp, "calls")
             with open(state, "w", encoding="utf-8") as f:
-                json.dump({"logs": logs, "started": 0}, f)
+                json.dump({"logs": logs, "started": 0, "earlier": list(earlier)}, f)
             script = os.path.join(tmp, "step.sh")
             with open(script, "w", encoding="utf-8", newline="\n") as f:
                 f.write(f"SECONDS={seconds}\n" + PRELUDE + self.step_script())
@@ -288,20 +363,43 @@ class MigrateStep:
         code, out, started = self.run_step([self.UNREACHABLE, None])
         self.assertEqual((code, started), (0, 2), out)
         self.assertRegex(
-            out, rf"::warning title=Retrying the {self.ENVIRONMENT} migration::new-1 .*P1001.*Attempt 1 of 3"
+            out, rf"::warning title=Retrying the {self.ENVIRONMENT} migration::new-1: .*P1001.*Attempt 1 of 3"
         )
         self.assertIn("slept 30", out)
+
+    def test_a_container_that_never_started_is_retried_and_says_so(self):
+        code, out, started = self.run_step([NEVER, None])
+        self.assertEqual((code, started), (0, 2), out)
+        self.assertRegex(
+            out,
+            rf"::warning title=Retrying the {self.ENVIRONMENT} migration::"
+            rf"new-1: Cloud Run never started its container .*{DEADLINE}.*Attempt 1 of 3",
+        )
+        self.assertNotIn("P1001", out)
+        self.assertNotIn("still running", out)
+
+    def test_a_container_that_never_started_is_not_retried_after_15_minutes(self):
+        code, out, started = self.run_step([NEVER, None], seconds=901)
+        self.assertEqual((code, started), (1, 1), out)
+        self.assertIn(self.error("migration couldn't run") + "new-1: Cloud Run never started its container", out)
+
+    def test_each_attempt_is_judged_on_its_own(self):
+        code, out, started = self.run_step([NEVER, self.UNREACHABLE, None])
+        self.assertEqual((code, started), (0, 3), out)
+        code, out, started = self.run_step([NEVER, [*PRISMA_START, *P3018, EXIT], None])
+        self.assertEqual((code, started), (1, 2), out)
+        self.assertIn(self.error("migration failed"), out)
 
     def test_gives_up_after_three_and_blames_the_connection(self):
         code, out, started = self.run_step([self.UNREACHABLE] * 4)
         self.assertEqual((code, started), (1, 3), out)
         self.assertEqual(out.count("::warning title=Retrying"), 2)
-        self.assertIn(self.error("database unreachable"), out)
+        self.assertIn(self.error("migration couldn't run"), out)
 
     def test_no_retry_once_the_step_has_run_15_minutes(self):
         code, out, started = self.run_step([self.UNREACHABLE, None], seconds=901)
         self.assertEqual((code, started), (1, 1), out)
-        self.assertIn(self.error("database unreachable"), out)
+        self.assertIn(self.error("migration couldn't run"), out)
 
     def test_migration_failure_fails_at_once(self):
         for log in ([*PRISMA_START, *P3018, EXIT], [*TOLERATED_P1001, *P3018, EXIT], "unreadable"):
@@ -320,6 +418,20 @@ class StagingStep(MigrateStep, unittest.TestCase):
     WORKFLOW, WORKFLOW_JOB, STEP = STAGING_YML, "deploy-api", "Run database migrations (staging)"
     JOB, PROJECT, ENVIRONMENT = JOB, "vars.GCP_STAGING_PROJECT_ID", "staging"
     UNREACHABLE = PR_UNREACHABLE
+
+    def assert_waits(self, times, earlier):
+        code, out, started = self.run_step([None], earlier=earlier)
+        self.assertEqual((code, started), (0, 1), out)
+        self.assertEqual(out.count("Waiting for running execution(s)"), times, out)
+
+    def test_waits_out_an_earlier_execution(self):
+        self.assert_waits(2, [STARTING, STARTING, FINISHED])
+
+    def test_does_not_wait_for_one_that_never_started(self):
+        self.assert_waits(0, [NEVER_STARTED])
+
+    def test_a_failed_lookup_counts_as_running(self):
+        self.assert_waits(1, [None, FINISHED])
 
 
 class DeployStep(MigrateStep):
@@ -358,9 +470,16 @@ def fake_command(argv):
         with open(path, "w", encoding="utf-8") as f:
             json.dump(state, f)
         return 0 if log is None else 1
+    if "--list" in argv:
+        status = state["earlier"][0]
+        state["earlier"] = state["earlier"][1:] or [status]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+        check.gcloud_json = FakeCloudRun({"old-1": {"status": status}}) if status else lambda *_: None
+        return check.main(argv[1:])
     executions = {"old-1": {"log": PR_UNREACHABLE}}
-    for i in range(state["started"]):
-        executions[f"new-{i + 1}"] = {"log": state["logs"][i]}
+    for i, log in enumerate(state["logs"][: state["started"]]):
+        executions[f"new-{i + 1}"] = {"log": [], "status": NEVER_STARTED} if log == NEVER else {"log": log}
     check.gcloud_json = FakeCloudRun(executions)
     return check.main(argv[1:], sleep=lambda _: None)
 

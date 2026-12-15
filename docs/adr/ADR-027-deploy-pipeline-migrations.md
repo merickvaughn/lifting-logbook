@@ -246,6 +246,30 @@ earlier executions, which the script needs. If that fails, the migration still r
 path as it was, but the person re-running the deploy would do by hand what the step now does, with
 less evidence of the cause.
 
+## Addendum — 2026-12-15: an execution Cloud Run never started is retried too (#2428)
+
+On 2026-12-15 Cloud Run gave up on one staging execution after 10 minutes without starting its
+container ("Resource readiness deadline exceeded"). Such an execution never gets a `completionTime`,
+so the retry took it for a running one and gave up, and later merge-queue runs waited for it until
+they failed. It dropped two PRs from the queue.
+
+**Change:** the three migrate steps also run the job again when the execution's `Completed` and
+`Started` conditions are both `False` and nothing in its status shows that a task started. The same
+limits apply: 3 executions, none started after 15 minutes, which allows one retry of a failure that
+takes 10. `staging.yml`'s wait for earlier executions counts such an execution as finished. Both use
+`never_started` in `scripts/staging-migrate-unreachable.py`.
+
+**Why it can't overlap a migration:** Cloud Run documents `Completed` `False` as "the execution has
+failed" and `Started` `True` as "has started to execute", and it refused to cancel this one because it
+wasn't running. An execution still starting has both as `Unknown`, so it is still waited for.
+
+**Alternatives considered:**
+- *Treat any execution whose `Completed` is `False` as finished.* Simpler, but every execution seen
+  whose container started also got a `completionTime`. One without it would be unexplained, and a
+  second `migrate reset` beside it could wipe the database it was migrating.
+- *Cancel or delete the dead execution from the workflow.* Cancelling is refused, and deleting would
+  remove the evidence.
+
 ## References
 
 - [Prisma — Deploying database changes with Prisma Migrate](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production#production-and-testing-environments) — establishes `prisma migrate deploy` as the production/CI command (applies pending migrations, never resets, no prompts); the basis for the job's command.
@@ -255,6 +279,7 @@ less evidence of the cause.
 - [Prisma — Error reference: P1001](https://www.prisma.io/docs/orm/reference/error-reference#p1001) — the "can't reach database server" error that the 2026-12-15 addenda retry.
 - [Prisma — Advisory locking](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production#advisory-locking) — `migrate deploy` takes a lock, so two executions can't apply migrations at once.
 - [Google Cloud — Create and execute Cloud Run jobs](https://cloud.google.com/run/docs/create-jobs) — the job resource and `gcloud run jobs execute --wait` semantics.
+- [Google Cloud — Cloud Run Admin API: `ExecutionStatus`](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.executions#ExecutionStatus) — what an execution's `Completed` and `Started` conditions mean; the basis for telling an execution that never started from a running one (2026-12-15 addendum, #2428).
 - [Google Cloud — Connect from Cloud Run to Cloud SQL using private IP](https://cloud.google.com/sql/docs/postgres/connect-run#private-ip) — the in-VPC connectivity model this job depends on.
 - [Google Cloud — Configure Serverless VPC Access](https://cloud.google.com/vpc/docs/configure-serverless-vpc-access) — the connector that gives the job a route to the database's private IP.
 - [Google Cloud — Configure private IP for Cloud SQL](https://cloud.google.com/sql/docs/postgres/configure-private-ip) — why a GitHub-hosted runner cannot reach the instance directly (the constraint driving this decision).

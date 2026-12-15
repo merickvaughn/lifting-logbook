@@ -1,29 +1,35 @@
 #!/usr/bin/env python3
-"""Did a migrate job fail only because it couldn't reach the database (Prisma P1001)? (#2382)
+"""Did a migrate job fail only because it couldn't reach the database (Prisma P1001, #2382), or
+because Cloud Run never started its container (#2428)?
 
 staging.yml and deploy.yml (staging and production, #2418) run this after
 `gcloud run jobs execute --wait` fails, and start the job again only when this exits 0. On 2026-12-14 one execution timed out connecting to a healthy staging database
 and failed a PR's required check; the next execution was fine.
 
-Exits 0 and prints the execution's name when all of these hold, and 1 otherwise, with the reason on
-stderr. Anything it can't read is a 1, so an unknown failure is never retried.
+With --known, exits 0 and prints "<execution>: <why it's safe to retry>" when (1) holds, and either
+(2) or all of (3) to (5). Otherwise it exits 1 with the reason on stderr. Anything it can't read is
+a 1, so an unknown failure is never retried.
 
 1. Exactly one execution is new since the names in --known, so it is the one this step started.
-2. That execution has finished and failed, so a retry can't overlap it.
-3. Its log is complete: the container's exit line is there and two reads in a row agree. Log lines
+2. Cloud Run gave up on it before its container started (`never_started`), so no migration ran.
+3. That execution has finished and failed, so a retry can't overlap it.
+4. Its log is complete: the container's exit line is there and two reads in a row agree. Log lines
    arrive out of order, so the exit line alone can come before the error.
-4. The failure in the log is P1001 and nothing else.
+5. The failure in the log is P1001 and nothing else.
 
-Two things make (4) more than a search for "P1001":
+Two things make (5) more than a search for "P1001":
 - The shared job's first step is a Node script, and Prisma Client prints P1001's message without
   its code. So the message is what's matched.
 - The PR job carries on when its first step (ending other sessions) fails. A P1001 there can come
   before a real migration failure, so everything up to that step's own warning is ignored. If the
   warning hasn't arrived, that step's wording gives it away: the code alone on its line.
 
+With --list, which staging.yml runs before it migrates, it prints the job's last 10 executions, one
+"<execution> running" or "<execution> finished" per line, and exits 1 if they can't be listed.
+
 Usage:
   python3 scripts/staging-migrate-unreachable.py --job <job> --region <region> --project <project>
-                                                 --known "<execution names that existed before>"
+                                                 (--known "<execution names that existed before>" | --list)
 """
 import argparse
 import json
@@ -37,6 +43,8 @@ UNREACHABLE = "Can't reach database server at"
 # Printed by the PR job (infra/terraform/cloud-run.tf) when it carries on past its first step.
 TOLERATED = "[staging-migrate] Could not end other sessions on"
 EXITED = "Container called exit("
+# Status fields an execution only has once Cloud Run has started, or been told to cancel, its task.
+TASK_SIGNS = ("startTime", "runningCount", "succeededCount", "failedCount", "cancelledCount")
 LOG_LIMIT = 1000
 # 90s of waits covers Cloud Logging's usual delay. With every call timing out, each of the two polls
 # below gives up after about 5 minutes, and the step then fails.
@@ -75,27 +83,48 @@ def only_unreachable(lines):
     return True, "P1001, can't reach database server"
 
 
+def list_executions(scope, job):
+    """[(name, status)] of the job's last 10 executions, newest first, or None if the call failed."""
+    executions = gcloud_json("run", "jobs", "executions", "list", f"--job={job}", *scope, "--limit=10")
+    return executions and [(e["metadata"]["name"], e.get("status", {})) for e in executions]
+
+
+def never_started(status):
+    """Cloud Run gave up on the execution before its container started, so it can't run any more.
+
+    Such an execution has no completionTime and never gets one, so that can't be what decides. Both
+    conditions are "Unknown" while Cloud Run is still trying, and any sign of a task means this isn't
+    proven. https://cloud.google.com/run/docs/reference/rest/v1/namespaces.executions#ExecutionStatus
+    """
+    conditions = {c["type"]: c["status"] for c in status.get("conditions", [])}
+    if any(status.get(sign) for sign in TASK_SIGNS):
+        return False
+    return conditions.get("Completed") == conditions.get("Started") == "False"
+
+
 def failed_execution(scope, job, known, sleep):
-    """(name, None) for the one new execution once it has failed, else (None, why not)."""
+    """(name, status, None) for the one new execution once it has failed, else (None, None, why not)."""
     why = None
     for attempt in range(TRIES):
         if attempt:
             sleep(POLL_SEC)
-        executions = gcloud_json("run", "jobs", "executions", "list", f"--job={job}", *scope, "--limit=10")
+        executions = list_executions(scope, job)
         if executions is None:
             why = f"the executions of {job} couldn't be listed"
             continue
-        new = [e for e in executions if e["metadata"]["name"] not in known]
+        new = [(name, status) for name, status in executions if name not in known]
         if len(new) != 1:
-            return None, f"{len(new)} executions of {job} are new, not 1"
-        name, status = new[0]["metadata"]["name"], new[0].get("status", {})
+            return None, None, f"{len(new)} executions of {job} are new, not 1"
+        [(name, status)] = new
+        if never_started(status):
+            return name, status, None
         if not status.get("completionTime"):
             why = f"{name} is still running"
             continue
         if not status.get("failedCount"):
-            return None, f"{name} finished without a failed task"
-        return name, None
-    return None, why
+            return None, None, f"{name} finished without a failed task"
+        return name, status, None
+    return None, None, why
 
 
 def complete_log(project, name, sleep):
@@ -122,14 +151,27 @@ def main(argv=None, sleep=time.sleep):
     parser.add_argument("--job", required=True)
     parser.add_argument("--region", required=True)
     parser.add_argument("--project", required=True)
-    parser.add_argument("--known", required=True, help="names of the job's executions before this one")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--known", help="names of the job's executions before this one")
+    mode.add_argument("--list", action="store_true", help="print the job's executions and which may still run")
     args = parser.parse_args(argv)
 
     scope = [f"--region={args.region}", f"--project={args.project}"]
-    name, why = failed_execution(scope, args.job, set(args.known.split()), sleep)
+    if args.list:
+        executions = list_executions(scope, args.job)
+        if executions is None:
+            return 1
+        for name, status in executions:
+            print(name, "finished" if status.get("completionTime") or never_started(status) else "running")
+        return 0
+    name, status, why = failed_execution(scope, args.job, set(args.known.split()), sleep)
     if name is None:
         print(f"Not retrying: {why}.", file=sys.stderr)
         return 1
+    if never_started(status):
+        [message] = [c.get("message", "no reason given") for c in status["conditions"] if c["type"] == "Started"]
+        print(f"{name}: Cloud Run never started its container ({message})")
+        return 0
     lines = complete_log(args.project, name, sleep)
     if lines is None:
         print(f"Not retrying: the log of {name} couldn't be read in full.", file=sys.stderr)
@@ -138,7 +180,7 @@ def main(argv=None, sleep=time.sleep):
     print(f"{name} failed: {why}.", file=sys.stderr)
     if not unreachable:
         return 1
-    print(name)
+    print(f"{name}: it couldn't reach the database (P1001)")
     return 0
 
 

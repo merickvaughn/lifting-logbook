@@ -2,7 +2,9 @@
 
 **Triggers:** `staging.yml` runs go red/yellow on transient causes; re-running failed jobs goes
 green; `Verify deploy prerequisites` fails with "deploy-api did not succeed"; a `Deploy` run's migrate
-step, staging or production, fails with "database unreachable" (go to [P1001](#p1001-the-migrate-job-cant-reach-the-database))
+step, staging or production, fails with "migration couldn't run" (the message says why: go to
+[P1001](#p1001-the-migrate-job-cant-reach-the-database) or [Cloud Run never started the
+container](#resource-readiness-deadline-exceeded-cloud-run-never-started-the-container))
 **Default severity:** SEV3 — CI signal only; production keeps serving its last good revision
 **Dashboard:** GitHub Actions → Staging workflow runs
 
@@ -78,8 +80,9 @@ The pipeline now self-heals the transient classes; manual action is the exceptio
    transient AR 504s and carry the same 3-attempt retry.
 2. **Migrate** in `staging.yml` retries the job-image update (3 attempts), waits out any
    execution of the job a cancelled run left running, and runs the job. It runs the job again, up
-   to 3 times in all, only when the execution's log proves it couldn't reach the database: see
-   [P1001](#p1001-the-migrate-job-cant-reach-the-database). Any other failure **hard-fails** at
+   to 3 times in all, only when the execution's log proves it couldn't reach the database
+   ([P1001](#p1001-the-migrate-job-cant-reach-the-database)) or [Cloud Run never started its
+   container](#resource-readiness-deadline-exceeded-cloud-run-never-started-the-container). Any other failure **hard-fails** at
    once, with the error "Staging migration failed". That one is a *genuine* migration/schema
    failure unless its log shows P1001: read the execution log, fix the migration (or
    `prisma migrate resolve` via `scripts/migrate-staging-db.sh`), do not blindly re-run.
@@ -99,8 +102,8 @@ database server". It says nothing about the PR's migrations. `staging.yml`'s mig
 `deploy.yml`'s two all retry it.
 
 - **Symptom:** the `Run database migrations (staging)` step shows the warning "Retrying the staging
-  migration", or fails with "Staging database unreachable" after 3 attempts (fewer if the step has
-  already run 15 minutes). In `Run database migrations (production)` both say "production" instead.
+  migration", or fails with "Staging migration couldn't run" after 3 attempts (fewer if the step has
+  already run 15 minutes). Both name the execution and say "it couldn't reach the database (P1001)". In `Run database migrations (production)` both say "production" instead.
 - **Confirm it** from the execution's log. The step's log names the execution. For production, use
   `--project=lifting-logbook-prod` here and below:
   ```bash
@@ -113,7 +116,7 @@ database server". It says nothing about the PR's migrations. `staging.yml`'s mig
   merge queue and `deploy.yml`) prints that message without the code `P1001`, because its first step
   is a Node script. And the PR job (`lifting-logbook-stg-migrate-pr`) carries on after its first step fails,
   so a P1001 *above* `Could not end other sessions on` isn't what failed the execution.
-- **Fix:** none after a warning: the retry handled it. After "Staging database unreachable", re-run
+- **Fix:** none after a warning: the retry handled it. After "Staging migration couldn't run", re-run
   the failed jobs with `gh run rerun <run-id> --failed`. Three cases differ:
   - *Merge-queue run:* the failure took the PR out of the queue, and a re-run doesn't put it back.
     Queue it again with `gh pr merge <N> --squash`.
@@ -121,8 +124,8 @@ database server". It says nothing about the PR's migrations. `staging.yml`'s mig
     with `gh run rerun <run-id>` ([the staging environment
     lock](ci-and-merge-queue.md#staging-overwritten-mid-test--the-staging-environment-lock)).
   - *`Deploy` run:* don't re-run it if a later `Deploy` run has started; that one carries this merge
-    too, and re-running this one would put the older build back. After "Production database
-    unreachable", production still serves the previous API revision, and the re-run waits for
+    too, and re-running this one would put the older build back. After "Production migration
+    couldn't run", production still serves the previous API revision, and the re-run waits for
     [production approval](../deploy.md#approving-a-production-deploy) again.
 
   If it fails with P1001 again, the outage isn't brief: check Cloud SQL (Diagnosis, step 2) and the VPC connector, whose state should be
@@ -140,6 +143,41 @@ database server". It says nothing about the PR's migrations. `staging.yml`'s mig
 ([#2382](https://github.com/merickvaughn/lifting-logbook/issues/2382)). Cloud SQL logged its normal
 activity throughout, so the container's network path failed, not the database. It was 1 of 544
 executions of that job.
+
+## Resource readiness deadline exceeded: Cloud Run never started the container
+
+Cloud Run accepted the migrate job's execution, then gave up after 10 minutes without starting its
+container. No migration ran, so this says nothing about the PR. The same three migrate steps retry it
+([#2428](https://github.com/merickvaughn/lifting-logbook/issues/2428)).
+
+- **Symptom:** the migrate step sits for 10 minutes, then shows the warning "Retrying the staging
+  migration" or the error "Staging migration couldn't run" ("production" in the production step). Both
+  say "Cloud Run never started its container (Resource readiness deadline exceeded.)". Two of these in
+  a row use up the step's 15 minutes, so it fails after the second, not the third.
+- **Confirm it** from the execution's status. For production, use `--project=lifting-logbook-prod`:
+  ```bash
+  gcloud run jobs executions describe <execution> --region=us-central1 \
+    --project=lifting-logbook-staging --format="yaml(status)"
+  ```
+  `Completed` and `Started` are both `False` with that message, and there is no `startTime`,
+  `completionTime` or task count. Both read `Unknown` while Cloud Run is still trying, so that isn't
+  this failure. The execution's log has no line from the container.
+- **Fix:** none after a warning. After the error, re-run as for
+  [P1001](#p1001-the-migrate-job-cant-reach-the-database), which covers merge-queue and `Deploy` runs
+  too. If it keeps happening, check [Google Cloud's status page](https://status.cloud.google.com/).
+- **The dead execution needs no cleanup.** `staging.yml` waits out running executions before it
+  migrates, and counts this one as finished. A run whose workflow predates #2428 doesn't: it prints
+  "Waiting for running execution(s)" for 10 minutes or more, then fails with "Staging migrate job still
+  running". Merge `origin/main` into that branch. If that can't be done, delete the execution, once
+  `describe` has shown both conditions `False`; cancelling it is refused, because it isn't running:
+  ```bash
+  gcloud run jobs executions delete <execution> --region=us-central1 --project=lifting-logbook-staging
+  ```
+
+**Motivating incident:** 2026-12-15, execution `lifting-logbook-stg-migrate-8bzdv`. It dropped PR
+#2424 from the merge queue, because the step then retried only P1001, and PR #2417 after it, because
+the step waited for `8bzdv` to finish. None of the 1,618 other finished executions of the two staging
+jobs on record that day had failed this way.
 
 ## No-timeout job hang (6-hour default)
 

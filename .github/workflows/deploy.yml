@@ -370,8 +370,9 @@ jobs:
             --quiet
 
           # As in staging.yml: run the job again only when its execution's log proves that it failed
-          # with P1001 (can't reach database server). Any other failure, or one the script can't read,
-          # fails here at once (#2382, #2418). The script tells this step's execution from older ones
+          # with P1001 (can't reach database server), or its status says that Cloud Run never started
+          # its container (#2428). Any other failure, or one the script can't read, fails here at once
+          # (#2382, #2418). The script tells this step's execution from older ones
           # by name, so if those can't be listed it sees several and refuses. No attempt starts after
           # the step has run 15 minutes. Unlike staging.yml, this doesn't first wait out an execution
           # that a cancelled run left: `migrate deploy` takes an advisory lock, so two can't apply at
@@ -398,11 +399,11 @@ jobs:
               exit 1
             fi
             if [ "$attempt" -eq 3 ] || [ "$SECONDS" -gt 900 ]; then
-              echo "::error title=Staging database unreachable::lifting-logbook-stg-migrate couldn't reach the staging database (P1001), last on attempt $attempt of 3; the migrations themselves didn't fail. See docs/runbooks/staging-ci-flakiness.md."
+              echo "::error title=Staging migration couldn't run::$FAILED. That was attempt $attempt of 3; the migrations themselves didn't fail. See docs/runbooks/staging-ci-flakiness.md."
               exit 1
             fi
-            echo "::warning title=Retrying the staging migration::$FAILED couldn't reach the staging database (P1001). Attempt $attempt of 3; retrying in 30s."
-            KNOWN="$KNOWN $FAILED"
+            echo "::warning title=Retrying the staging migration::$FAILED. Attempt $attempt of 3; retrying in 30s."
+            KNOWN="$KNOWN ${FAILED%%:*}"
             sleep 30
           done
 
@@ -1104,8 +1105,9 @@ jobs:
             --quiet
 
           # The staging step's retry, on the same terms: only after an execution proven to have failed
-          # with P1001 (#2418). It can't replay a half-applied migration: `migrate deploy` applies only
-          # pending ones and refuses to run past a failed one (P3009), which waits for a person.
+          # with P1001 (#2418) or never to have started its container (#2428). It can't
+          # replay a half-applied migration: `migrate deploy` applies only pending ones and refuses to
+          # run past a failed one (P3009), which waits for a person.
           KNOWN=$(gcloud run jobs executions list \
             --job=lifting-logbook-prod-migrate \
             --region="${{ env.REGION }}" \
@@ -1128,11 +1130,11 @@ jobs:
               exit 1
             fi
             if [ "$attempt" -eq 3 ] || [ "$SECONDS" -gt 900 ]; then
-              echo "::error title=Production database unreachable::lifting-logbook-prod-migrate couldn't reach the production database (P1001), last on attempt $attempt of 3; the migrations themselves didn't fail. See docs/runbooks/staging-ci-flakiness.md."
+              echo "::error title=Production migration couldn't run::$FAILED. That was attempt $attempt of 3; the migrations themselves didn't fail. See docs/runbooks/staging-ci-flakiness.md."
               exit 1
             fi
-            echo "::warning title=Retrying the production migration::$FAILED couldn't reach the production database (P1001). Attempt $attempt of 3; retrying in 30s."
-            KNOWN="$KNOWN $FAILED"
+            echo "::warning title=Retrying the production migration::$FAILED. Attempt $attempt of 3; retrying in 30s."
+            KNOWN="$KNOWN ${FAILED%%:*}"
             sleep 30
           done
 

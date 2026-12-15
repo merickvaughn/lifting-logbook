@@ -482,13 +482,13 @@ jobs:
           # the other's database, so wait out any running execution of this job before starting
           # one. The 10-minute bound is the job's own timeout. A failed lookup counts as running
           # and is retried: the step runs without pipefail, so piping the list straight into awk
-          # would read a failure as "nothing running".
+          # would read a failure as "nothing running". The script counts an execution whose container
+          # Cloud Run never started as finished: it never gets a completionTime (#2428).
           for wait in $(seq 1 60); do
-            if ! EXECUTIONS=$(gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" \
-                --limit=10 --format='value(metadata.name,status.completionTime)'); then
+            if ! EXECUTIONS=$(python3 scripts/staging-migrate-unreachable.py --list --job="$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}"); then
               RUNNING="(the executions lookup failed)"
             else
-              RUNNING=$(printf '%s\n' "$EXECUTIONS" | awk 'NF == 1 { print $1 }')
+              RUNNING=$(printf '%s\n' "$EXECUTIONS" | awk '$2 == "running" { print $1 }')
             fi
             [ -z "$RUNNING" ] && break
             if [ "$wait" -eq 60 ]; then
@@ -516,10 +516,11 @@ jobs:
             sleep $((attempt * 15))
           done
 
-          # Run the job again only when its execution log proves that it failed with P1001 (can't
-          # reach database server) and the execution has finished, so two never overlap. Any other
-          # failure, or one the script can't read, fails here at once (#2382). No attempt starts after
-          # the step has run 15 minutes, so the last one ends inside the job's 30.
+          # Run the job again only when the execution has finished, so two never overlap, and either its
+          # log proves that it failed with P1001 (can't reach database server) or its status says that
+          # Cloud Run never started its container (#2428), which takes Cloud Run 10 minutes to report.
+          # Any other failure, or one the script can't read, fails here at once (#2382). No attempt
+          # starts after the step has run 15 minutes, so the last one ends inside the job's 30.
           for attempt in 1 2 3; do
             if gcloud run jobs execute "$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" --wait; then
               break
@@ -529,11 +530,11 @@ jobs:
               exit 1
             fi
             if [ "${attempt}" -eq 3 ] || [ "$SECONDS" -gt 900 ]; then
-              echo "::error title=Staging database unreachable::$STAGING_MIGRATE_JOB couldn't reach the staging database (P1001), last on attempt ${attempt} of 3; the migrations themselves didn't fail. See docs/runbooks/staging-ci-flakiness.md."
+              echo "::error title=Staging migration couldn't run::$FAILED. That was attempt ${attempt} of 3; the migrations themselves didn't fail. See docs/runbooks/staging-ci-flakiness.md."
               exit 1
             fi
-            echo "::warning title=Retrying the staging migration::$FAILED couldn't reach the staging database (P1001). Attempt ${attempt} of 3; retrying in 30s."
-            KNOWN="$KNOWN $FAILED"
+            echo "::warning title=Retrying the staging migration::$FAILED. Attempt ${attempt} of 3; retrying in 30s."
+            KNOWN="$KNOWN ${FAILED%%:*}"
             sleep 30
           done
 
