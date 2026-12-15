@@ -206,12 +206,34 @@
   text-decoration: underline;
 }
 
+/* Before the status classes, which set its edge. */
+.swatch {
+  --area-color: var(--color-accent-mark);
+  display: inline-block;
+  box-sizing: border-box;
+  width: 20px;
+  height: 12px;
+  border: 1.5px solid transparent;
+  border-radius: 2px;
+}
+
+/* A focus block's status, on its bar and on the legend's swatch, so the two always match. Each
+   sets --area-color. The solid fill, or the edge of the other two, carries the status at 3:1 or
+   more (#2211); e2e/calendar.spec.ts measures it. */
+.active {
+  background: var(--area-color);
+}
+
 .ended {
-  opacity: 0.4;
+  border-color: var(--area-color);
+  background: color-mix(in srgb, var(--area-color) 20%, var(--color-surface));
+  color: var(--color-text);
 }
 
 .queued {
+  border-color: var(--area-color);
   border-style: dashed;
+  color: var(--area-color);
   background: repeating-linear-gradient(
     135deg,
     var(--color-surface) 0 5px,
@@ -307,28 +329,9 @@
   gap: 6px;
 }
 
-.swatch {
-  display: inline-block;
-  width: 16px;
-  height: 10px;
-  border-radius: 2px;
-}
-
-.swatchActive {
-  background: var(--color-accent);
-}
-
-.swatchEnded {
-  background: var(--color-accent);
-  opacity: 0.4;
-}
-
-.swatchQueued {
-  border: 1.5px dashed var(--color-accent);
-}
-
 .swatchToday {
   width: 2px;
+  height: 12px;
   background: var(--color-error);
 }
 
