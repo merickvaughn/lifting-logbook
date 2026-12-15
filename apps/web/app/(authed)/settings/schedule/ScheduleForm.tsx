@@ -267,7 +267,7 @@ export default function ScheduleForm({
           {saving ? 'Saving…' : 'Save schedule'}
         </button>
         {error && <p role="alert">{error}</p>}
-        {savedAt && <p>Saved at {savedAt}.</p>}
+        <div role="status">{savedAt && <p>Saved at {savedAt}.</p>}</div>
         {redateNote && <p role="status">{redateNote}</p>}
       </div>
     </section>
