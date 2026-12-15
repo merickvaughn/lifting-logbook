@@ -464,9 +464,9 @@ jobs:
       # connection-exhaustion/auth/timeout errors in Cloud SQL logs. The only
       # DB-side error class observed is schema drift (`relation … does not exist`)
       # — exactly what continue-on-error would MASK. So the masking is removed:
-      # the job-image update is retried for transient blips, the job itself runs once
-      # (on a pull_request run it resets the PR database, #1540), and a genuine
-      # migration failure now hard-fails the deploy.
+      # the job-image update is retried for transient blips, the job itself is run again
+      # only when it couldn't reach the database (P1001, #2382), and a genuine
+      # migration failure hard-fails the deploy on its first run.
       # See docs/runbooks/staging-ci-flakiness.md and ADR-027.
       - name: Run database migrations (staging)
         id: migrate
@@ -498,11 +498,10 @@ jobs:
             echo "Waiting for running execution(s) of $STAGING_MIGRATE_JOB to finish: $RUNNING"
             sleep 10
           done
+          KNOWN=$(printf '%s\n' "$EXECUTIONS" | awk '{ print $1 }')
 
-          # Bounded retry of the job-image update only, for transient gcloud blips; it is
-          # idempotent (same image ref). The execute runs once: a retry would start a second
-          # execution while a dropped --wait's first may still run, and would replay a genuine
-          # migration failure.
+          # Bounded retry of the job-image update, for transient gcloud blips; it is idempotent
+          # (same image ref).
           for attempt in 1 2 3; do
             if gcloud run jobs update "$STAGING_MIGRATE_JOB" \
                  --image="${{ needs.build-images.outputs.ar_repo }}/api:${{ needs.build-images.outputs.image_tag }}" \
@@ -516,10 +515,26 @@ jobs:
             echo "Job update attempt ${attempt} failed; retrying in $((attempt * 15))s..."
             sleep $((attempt * 15))
           done
-          if ! gcloud run jobs execute "$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" --wait; then
-            echo "::error title=Staging migration failed::The in-VPC Prisma migrate job $STAGING_MIGRATE_JOB failed. Read its Cloud Run execution log. See ADR-027 and docs/runbooks/staging-ci-flakiness.md."
-            exit 1
-          fi
+
+          # Run the job again only when its execution log proves that it failed with P1001 (can't
+          # reach database server) and the execution has finished, so two never overlap. Any other
+          # failure, or one the script can't read, fails here at once (#2382).
+          for attempt in 1 2 3; do
+            if gcloud run jobs execute "$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" --wait; then
+              break
+            fi
+            if ! FAILED=$(python3 scripts/staging-migrate-unreachable.py --job "$STAGING_MIGRATE_JOB" "${GCLOUD_SCOPE[@]}" --known "$KNOWN"); then
+              echo "::error title=Staging migration failed::The in-VPC Prisma migrate job $STAGING_MIGRATE_JOB failed. Read its Cloud Run execution log. See ADR-027 and docs/runbooks/staging-ci-flakiness.md."
+              exit 1
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error title=Staging database unreachable::$STAGING_MIGRATE_JOB couldn't reach the staging database (P1001) on all 3 attempts; the migrations themselves didn't fail. See docs/runbooks/staging-ci-flakiness.md."
+              exit 1
+            fi
+            echo "::warning title=Retrying the staging migration::$FAILED couldn't reach the staging database (P1001). Attempt ${attempt} of 3; retrying in 30s."
+            KNOWN="$KNOWN $FAILED"
+            sleep 30
+          done
 
       - name: Set up GKE credentials
         if: needs.terraform-staging.outputs.gke_enabled == 'true'
