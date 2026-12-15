@@ -983,7 +983,7 @@ describe('FocusSetup', () => {
     const date = screen.getByLabelText('Start date');
     date.focus();
     fireEvent.change(date, { target: { value: '2026-11-12' } });
-    expect(screen.getByText(/^Not saved yet\. Press Enter to save/)).toBeInTheDocument();
+    expect(screen.getByText(/^Not saved yet\. Press Enter or leave the date to save/)).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 1000)); // longer than the rest a date saves after
     expect(mocks.update).not.toHaveBeenCalled();
 

@@ -37,7 +37,7 @@ export default function ConfirmRemove({
     setAsking(next);
   }
 
-  const removeStyle = `${styles.linkBtn} ${danger ? styles.danger : ''} focus-ring`;
+  const removeStyle = `${styles.linkBtn} ${styles.askRemove} ${danger ? styles.danger : ''} focus-ring`;
   if (!asking) {
     return (
       <button key="ask" ref={first} type="button" className={removeStyle} aria-label={buttonName} onClick={() => ask(true)}>

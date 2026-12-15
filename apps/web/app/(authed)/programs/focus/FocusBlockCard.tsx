@@ -232,7 +232,7 @@ export default function FocusBlockCard({
               label="Starts"
               hint={
                 draftLeaves ?
-                  'Not saved yet. Press Enter to save; the block then moves to Up next.'
+                  'Not saved yet. Press Enter or leave the date to save it; the block then moves to Up next.'
                 : block.align === 'calendar' ?
                   `Aligned to calendar ${unitLabel}s`
                 : `Runs one ${unitLabel} from this date`
