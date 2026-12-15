@@ -121,8 +121,16 @@ test('a link set in Manage Lifts shows in the logger, on the lift’s page and i
   await page.goto('/macrocycle/1/workout/1/detail/squat');
   await expect(own).toHaveAttribute('href', LINK);
 
+  // The mock's program calls its lift "squat", which no catalog spelling matches, so this step
+  // stores a link under a catalog id and types the lift's name.
+  const BENCH_LINK = 'https://www.instagram.com/p/bench-form/';
+  const saved = await page.request.patch(`${MOCK_API}/v1/lifts/bench-press/metadata`, { data: { demoUrl: BENCH_LINK } });
+  expect(saved.ok()).toBe(true);
+
   await page.goto('/non-cycle/new');
-  await page.getByRole('combobox', { name: 'Lift' }).fill('Squat');
+  await page.getByRole('combobox', { name: 'Lift' }).fill('Bench Press');
   await page.getByRole('combobox', { name: 'Lift' }).press('Tab');
-  await expect(own).toHaveAttribute('href', LINK);
+  await expect(
+    page.getByRole('link', { name: 'How to (instagram.com): Bench Press, your video link, opens in a new tab' }),
+  ).toHaveAttribute('href', BENCH_LINK);
 });
