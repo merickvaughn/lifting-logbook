@@ -353,6 +353,48 @@ describe('FocusSetup', () => {
       expect(mocks.create).toHaveBeenCalledTimes(1);
     });
 
+    it('holds Add focus block too while a failed save is unconfirmed, so it can’t store the block twice (#2385 review 40)', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      const add = screen.getByRole('button', { name: '+ Add focus block' });
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      mocks.list.mockRejectedValueOnce(new Error('network'));
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+      expect(add).toBeDisabled();
+
+      await user.click(retry);
+      await waitFor(() => expect(add).toBeEnabled());
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds the draft’s Save after Add focus block fails, until the blocks are re-read (#2385 review 40)', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      const saveButton = within(section).getByRole('button', { name: 'Save focus block' });
+      let failReread: (error: Error) => void = () => undefined;
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      mocks.list.mockClear();
+      mocks.list.mockImplementationOnce(() => new Promise((_resolve, reject) => (failReread = reject)));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Area for a new focus block' }), 'Quads');
+      await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+      await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(1));
+      expect(saveButton).toBeDisabled();
+
+      // Still held once the re-read has failed: the list can't show whether it was stored.
+      failReread(new Error('network'));
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+      expect(saveButton).toBeDisabled();
+      // The draft's own save didn't fail, so it shows no error of its own.
+      expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
+
+      await user.click(retry);
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+    });
+
     it('brings the saved message into view, since the saved block opens expanded below it (#2276)', async () => {
       const user = userEvent.setup();
       const scrolled = jest.fn();

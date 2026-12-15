@@ -396,11 +396,13 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           setBlocks((current) => [...(current ?? []), created]);
           if (open) setOpenId(created.id);
           outcome?.saved();
+          setCreating((count) => count - 1);
         } catch (error) {
           outcome?.failed();
+          // Counted until the re-read shows whether it was stored all the same: the API stores a
+          // second block for a repeated create (#2385 review 40).
+          void rereadDone().then(() => setCreating((count) => count - 1));
           throw error;
-        } finally {
-          setCreating((count) => count - 1);
         }
       },
       BLOCKS_AND_WEEK,
@@ -527,7 +529,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         {header}
         <p className={styles.alert} role="alert">
           Couldn’t load your focus blocks.{' '}
-          <button type="button" className={styles.linkBtn} onClick={() => void loadBlocks(today)}>
+          <button type="button" className={styles.linkBtn} onClick={() => void loadBlocks(today, sinceNow())}>
             Try again
           </button>
         </p>
@@ -535,6 +537,8 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     );
   }
 
+  /** A create is unanswered, or the blocks are out of date, so a create now could repeat a stored one. */
+  const createHeld = creating > 0 || loadFailed;
   const active = activeBlocks(blocks, today);
   const queued = upNext(blocks, today);
   const prompts = renewalPrompts(blocks, today, dismissed).filter((block) => !answered.has(block.id));
@@ -580,7 +584,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           area={draftArea}
           today={today}
           nextStart={nextMacrocycleStart(workouts, today)}
-          disabled={creating > 0}
+          disabled={createHeld}
           checking={draftChecking}
           saveFailed={draftFailed}
           listStale={loadFailed}
@@ -602,7 +606,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           key={block.id}
           block={block}
           today={today}
-          disabled={creating > 0}
+          disabled={createHeld}
           onQueue={(area) => answer(block, area)}
           onLetItEnd={() => letItEnd(block.id)}
         />
@@ -636,7 +640,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         <button
           type="button"
           className={`${styles.btn} ${styles.btnPrimary} focus-ring`}
-          disabled={creating > 0}
+          disabled={createHeld}
           onClick={() => createBlock(newFocusBlock(addArea, today), true)}
         >
           + Add focus block
@@ -744,6 +748,7 @@ function NewBlockDraft({
   today: string;
   /** Null with no scheduled workout after today. */
   nextStart: string | null;
+  /** Holds Save, and the area with it so a failed save's message names the area that was tried. */
   disabled: boolean;
   /** The last Save failed, and the blocks are being re-read to see whether it was stored. */
   checking: boolean;
@@ -763,11 +768,6 @@ function NewBlockDraft({
   const name = useId();
   const errorId = useId();
   const pool = defaultFocusPool(area);
-  /**
-   * A save is unanswered, or failed with the list out of date, so the block may be stored. Save and
-   * the area are both held: another area would lose track of which save failed (#2385 review 39).
-   */
-  const held = disabled || checking || (saveFailed && listStale);
 
   function save() {
     const start = choice === 'today' ? today : choice === 'next' && nextStart ? nextStart : date;
@@ -805,7 +805,7 @@ function NewBlockDraft({
         Filled in from your Physique page and not saved yet. Check it, then press Save focus block.
       </p>
       <div className={styles.row}>
-        <Select<FocusArea> label="Area" value={area} options={FOCUS_AREAS} disabled={held} onChange={onArea} />
+        <Select<FocusArea> label="Area" value={area} options={FOCUS_AREAS} disabled={disabled} onChange={onArea} />
       </div>
       <fieldset className={styles.draftStart}>
         <legend>Starts</legend>
@@ -844,7 +844,7 @@ function NewBlockDraft({
       <div role="status">
         {checking && <p className={styles.promptBody}>Checking whether the {area} focus block was saved…</p>}
       </div>
-      {saveFailed && !disabled && (
+      {saveFailed && (
         <p role="alert" className={styles.alert}>
           {listStale ?
             `Couldn’t confirm the ${area} focus block was saved, and your focus blocks couldn’t be reloaded. Press Try again at the top of the page first, to see whether it was.`
@@ -852,7 +852,7 @@ function NewBlockDraft({
         </p>
       )}
       <div className={styles.row}>
-        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={held} onClick={save}>
+        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={disabled} onClick={save}>
           Save focus block
         </button>
         <button type="button" className={`${styles.btn} ${styles.btnGhost} focus-ring`} onClick={onCancel}>
@@ -872,7 +872,7 @@ function RenewPrompt({
 }: {
   block: FocusBlock;
   today: string;
-  /** While another create is in flight, so one click can't queue two blocks. */
+  /** While another create is unanswered or the blocks are out of date, so one click can't queue two blocks. */
   disabled: boolean;
   onQueue: (area: FocusArea) => void;
   onLetItEnd: () => void;
