@@ -203,12 +203,33 @@ migration's role-level statements (`ALTER ROLE lifting_app`) still reach the sha
 separate instance, or a PR-only owner role outside `cloudsqlsuperuser`, would be needed for that,
 and nothing so far calls for one.
 
+## Addendum — 2026-12-15: staging.yml retries an execution that couldn't reach the database (#2382)
+
+On 2026-12-14 one `-migrate-pr` execution timed out connecting to a healthy database (Prisma P1001)
+and failed a PR's required check. It was 1 of 544.
+
+**Change:** `staging.yml`'s migrate step starts the job again, up to 3 executions in all, when
+`scripts/staging-migrate-unreachable.py` proves from the finished execution's log that P1001 is what
+failed it. Any other failure, or one whose log can't be read in full, still fails at once. This
+keeps the Decision's rule that a half-applied migration is never silently retried: the job keeps
+`max_retries = 0`, and on P1001 the failing command never connected, so it can't have left a
+migration half-applied. `deploy.yml`'s staging and production steps are unchanged
+([#2418](https://github.com/merickvaughn/lifting-logbook/issues/2418)).
+
+**Alternatives considered:**
+- *`max_retries = 1` on the job.* It retries every failure, a half-applied migration included.
+- *A retry loop inside the container.* It stays on the network path that failed, and changes the
+  args Terraform gives the job.
+- *A longer `connect_timeout`.* It waits longer on the same path, and changes the secret every
+  migrate run reads.
+
 ## References
 
 - [Prisma — Deploying database changes with Prisma Migrate](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production#production-and-testing-environments) — establishes `prisma migrate deploy` as the production/CI command (applies pending migrations, never resets, no prompts); the basis for the job's command.
 - [Prisma — CLI reference: `migrate status`](https://www.prisma.io/docs/orm/reference/prisma-cli-reference#migrate-status) — exit-code semantics used as the deploy-time drift guard.
 - [Prisma — CLI reference: `migrate reset`](https://www.prisma.io/docs/orm/reference/prisma-cli-reference#migrate-reset) — drops the schema and reapplies every migration; what the staging PR database's job runs before `migrate deploy` (2026-11-30 addendum).
 - [Prisma — `migrate resolve` (production troubleshooting)](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing#fixing-failed-migrations-with-migrate-resolve) — the recovery path for a failed migration referenced under Consequences.
+- [Prisma — Error reference: P1001](https://www.prisma.io/docs/orm/reference/error-reference#p1001) — the "can't reach database server" error that the 2026-12-15 addendum retries.
 - [Google Cloud — Create and execute Cloud Run jobs](https://cloud.google.com/run/docs/create-jobs) — the job resource and `gcloud run jobs execute --wait` semantics.
 - [Google Cloud — Connect from Cloud Run to Cloud SQL using private IP](https://cloud.google.com/sql/docs/postgres/connect-run#private-ip) — the in-VPC connectivity model this job depends on.
 - [Google Cloud — Configure Serverless VPC Access](https://cloud.google.com/vpc/docs/configure-serverless-vpc-access) — the connector that gives the job a route to the database's private IP.
