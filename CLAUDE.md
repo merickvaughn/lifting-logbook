@@ -488,7 +488,7 @@ so `npm run dev` builds those libs before starting any dev target and can no lon
 validation message [#912](https://github.com/merickvaughn/lifting-logbook/pull/912) had already
 deleted. `npm run dev` is unfiltered `turbo run dev`, so this covers **all three** dev targets:
 `apps/api` (`nest start --watch`), `apps/web` (`next dev`) and `apps/mobile` (`expo start`, which
-depends on `packages/types` and `packages/design-tokens`). `scripts/check-turbo-dev-build-dep.mjs` guards that dependency in CI.
+depends on all five workspace libraries). `scripts/check-turbo-dev-build-dep.mjs` guards that dependency in CI.
 
 > Because `dev` now depends on `^build`, a workspace library that fails to build blocks **every**
 > dev target rather than silently serving a stale `dist` — which is the point, but it also means a
