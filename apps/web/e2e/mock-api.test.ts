@@ -105,7 +105,7 @@ function resetOn(socket: Socket): Promise<string> {
   });
 }
 
-describe('mock-api idle keep-alive sockets (#1781)', () => {
+describe('mock-api idle keep-alive sockets (#2374)', () => {
   // The mock closing a pooled socket on a timer races a client that has just sent a request on it:
   // a stalled mock read the request after its timer had closed the socket, and the client got
   // `read ECONNRESET` at random under load. So the mock never closes an idle socket itself.
