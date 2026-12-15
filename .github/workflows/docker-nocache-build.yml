@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: ./.github/actions/setup-buildx
 
       # push: false, no cache-from/cache-to: this build's only purpose is to prove
       # the Dockerfile still builds clean, so no registry auth is needed at all.
@@ -79,7 +79,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: ./.github/actions/setup-buildx
 
       - name: Build apps/api image (no cache, not pushed)
         uses: docker/build-push-action@v6
