@@ -169,6 +169,18 @@ describe('LiftCombobox shows why a lift matched, and keeps the form still (#2164
     expect(field).toHaveValue('Romanian Deadlift');
   });
 
+  it('offers a catalog lift by its name, with no slug, and fills in that name (#2328)', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={PICKER_LIFT_NAMES} />);
+    const field = screen.getByRole('combobox', { name: 'Lift' });
+    await user.click(field);
+    await user.paste('Bench');
+    const option = screen.getByRole('option', { name: 'Bench Press' });
+    expect(option).toHaveAccessibleName('Bench Press');
+    await user.click(option);
+    expect(field).toHaveValue('Bench Press');
+  });
+
   it('shows no bracket when the name itself contains what was typed', async () => {
     const user = userEvent.setup();
     render(<Harness options={PICKER_LIFT_NAMES} />);

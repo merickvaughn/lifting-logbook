@@ -292,7 +292,9 @@ function createInitialState() {
     legacyHistory: false,
     // GET /programs/:p/lifts. /__reset?lifts=A&lifts=B serves those names instead: a spec passes
     // core's PICKER_LIFT_NAMES, which this mock can't import, to check every catalog lift (#2117).
-    liftCatalog: ['squat', 'bench-press', 'deadlift', 'overhead-press', 'barbell-row'],
+    // By name, as the API serves them: these are PICKER_LIFT_NAMES' first five. Slugs here made the
+    // Lift field's options read "bench-press (Bench Press)" and fill in the slug (#2328).
+    liftCatalog: ['Squat', 'Bench Press', 'Deadlift', 'Overhead Press', 'Barbell Row'],
     noCurrentMacrocycle: false,
     // Starting the next macrocycle (#1862) moves the current one's number on.
     macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
