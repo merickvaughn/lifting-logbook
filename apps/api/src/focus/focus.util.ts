@@ -11,12 +11,7 @@ import {
   withoutStaleLastReps,
   type LiftingProgramSpec,
 } from '@lifting-logbook/core';
-import type {
-  FocusBlock,
-  FocusBlockResponse,
-  LiftRecord,
-  StoredFocusBlock,
-} from '@lifting-logbook/types';
+import type { FocusBlock, FocusBlockResponse, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import { RepositoryBundle } from '../ports/factory';
 import { FocusBlockConflictError, FocusBlockNotFoundError, FocusBlockStaleError, InvalidRequestError } from '../ports/errors';
@@ -297,9 +292,10 @@ export async function recordFocusSessions(
   const planned = (block: StoredFocusBlock): StoredFocusBlock =>
     block.progression === 'double' ? { ...block, pool: withoutOwnSession(block.pool, own) } : block;
 
+  const deloadWeek = await deloadWeekLookup(repos, doubles, records);
+
   // Only blocks with a session to record are written, and only those are locked, so a plan
   // read with nothing new doesn't wait on other requests.
-  const deloadWeek = await deloadWeekLookup(repos, doubles, records);
   const due = doubles.filter((block) => recordLastSessions(block, records, today, deloadWeek) !== null);
 
   // The pool written is computed from the block's current pool, so it's read again under the
