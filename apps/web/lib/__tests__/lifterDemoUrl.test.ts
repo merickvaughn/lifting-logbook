@@ -32,7 +32,7 @@ describe('lifterDemoUrlFor (#2293)', () => {
 
   it('finds a link past a row with none stored under another spelling of the lift', () => {
     const urlFor = lifterDemoUrlFor([{ lift: 'Bench Press', demoUrl: null }, { lift: 'bench-press', demoUrl: LINK }], []);
-    expect([urlFor('Bench Press'), urlFor('Barbell Bench Press')]).toEqual([LINK, LINK]);
+    expect([urlFor('Bench Press'), urlFor('Bench P.')]).toEqual([LINK, LINK]);
   });
 
   it('finds a custom lift’s link under its id past a row with none under its name', () => {
