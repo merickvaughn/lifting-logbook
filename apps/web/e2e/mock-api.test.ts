@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads';
 // idle keep-alive connection meanwhile (Node's 5 s keepAliveTimeout), and the next fetch went
 // out on the closed socket and failed with ECONNRESET (#2169). The mock no longer closes idle
 // sockets (#2374), so the ECONNRESET can't recur, but a test still shouldn't pay for the load.
-import { COMPLEX_CATALOG } from '@lifting-logbook/core';
+import { COMPLEX_CATALOG, PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 import { liftRecordResponseSchema } from '@lifting-logbook/types/response-schemas';
 
 // The Playwright mock API (e2e/mock-api.mjs) must mirror the real Fastify API's rejection of an
@@ -630,6 +630,13 @@ describe('mock-api workout journey (#2119)', () => {
     expect((await del()).status).toBe(204);
     expect(await listed()).not.toContain(id);
     expect((await del()).status).toBe(404);
+  });
+
+  it('serves the lift catalog by name, as the API does, not by catalog id (#2328)', async () => {
+    await fetch(`${BASE}/__reset`);
+    const catalog = (await (await fetch(`${API}/programs/5-3-1/lifts`)).json()) as string[];
+    expect(catalog).toEqual(PICKER_LIFT_NAMES.slice(0, catalog.length));
+    expect(catalog.length).toBeGreaterThan(0);
   });
 
   it('plans no chin-ups without the flag', async () => {
