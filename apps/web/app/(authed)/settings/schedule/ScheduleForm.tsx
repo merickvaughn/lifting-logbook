@@ -7,6 +7,7 @@ import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';
 import { redateMacrocycle, saveSchedule } from './actions';
+import styles from './ScheduleForm.module.css';
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
@@ -160,16 +161,16 @@ export default function ScheduleForm({
   }
 
   return (
-    <section>
+    <section className={styles.form}>
       <Heading>Workout Schedule</Heading>
       <p>
         Choose which days of the week you usually train. Lifting Logbook uses this to
         distribute upcoming workouts across the calendar.
       </p>
 
-      <fieldset>
-        <legend>Mode</legend>
-        <label>
+      <fieldset className={styles.fieldset}>
+        <legend className={styles.legend}>Mode</legend>
+        <label className={styles.option}>
           <input
             type="radio"
             name="mode"
@@ -178,7 +179,7 @@ export default function ScheduleForm({
           />
           No schedule (date is set when you log)
         </label>
-        <label>
+        <label className={styles.option}>
           <input
             type="radio"
             name="mode"
@@ -187,7 +188,7 @@ export default function ScheduleForm({
           />
           Fixed days
         </label>
-        <label>
+        <label className={styles.option}>
           <input
             type="radio"
             name="mode"
@@ -199,14 +200,17 @@ export default function ScheduleForm({
       </fieldset>
 
       {mode === 'fixed' && (
-        <fieldset>
-          <legend>Training days</legend>
+        <fieldset className={`${styles.fieldset} ${styles.days}`}>
+          <legend className={styles.legend}>Training days</legend>
           {DAY_LABELS.map((label, idx) => (
-            <label key={idx}>
+            <label key={idx} className={styles.option}>
               <input
                 type="checkbox"
                 checked={fixedDays.includes(idx)}
-                onChange={() => setFixedDays((d) => toggleDay(d, idx))}
+                onChange={() => {
+                  setFixedDays((d) => toggleDay(d, idx));
+                  setError(null);
+                }}
               />
               {label}
             </label>
@@ -215,20 +219,21 @@ export default function ScheduleForm({
       )}
 
       {mode === 'rotating' && (
-        <div>
+        <div className={styles.weeks}>
           {rotatingWeeks.map((week, weekIdx) => (
-            <fieldset key={weekIdx}>
-              <legend>Week {weekIdx + 1}</legend>
+            <fieldset key={weekIdx} className={`${styles.fieldset} ${styles.days}`}>
+              <legend className={styles.legend}>Week {weekIdx + 1}</legend>
               {DAY_LABELS.map((label, dayIdx) => (
-                <label key={dayIdx}>
+                <label key={dayIdx} className={styles.option}>
                   <input
                     type="checkbox"
                     checked={week.includes(dayIdx)}
-                    onChange={() =>
+                    onChange={() => {
                       setRotatingWeeks((weeks) =>
                         weeks.map((w, i) => (i === weekIdx ? toggleDay(w, dayIdx) : w)),
-                      )
-                    }
+                      );
+                      setError(null);
+                    }}
                   />
                   {label}
                 </label>
@@ -237,9 +242,11 @@ export default function ScheduleForm({
                 <button
                   type="button"
                   className={buttons.button}
-                  onClick={() =>
-                    setRotatingWeeks((weeks) => weeks.filter((_, i) => i !== weekIdx))
-                  }
+                  aria-label={`Remove week ${weekIdx + 1}`}
+                  onClick={() => {
+                    setRotatingWeeks((weeks) => weeks.filter((_, i) => i !== weekIdx));
+                    setError(null);
+                  }}
                 >
                   Remove week
                 </button>
@@ -255,7 +262,7 @@ export default function ScheduleForm({
       )}
 
       {activeProgram && (
-        <label>
+        <label className={styles.option}>
           <input type="checkbox" checked={redate} onChange={(e) => setRedate(e.target.checked)} />
           Also re-date the workouts left in my current macrocycle. Logged, skipped and rescheduled
           workouts keep their dates.
