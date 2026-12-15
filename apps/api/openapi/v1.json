@@ -13593,7 +13593,7 @@
         "enum": [
           "no_area_chosen",
           "no_reading_at_window_start",
-          "no_reading_in_window",
+          "no_reading_near_window_end",
           "not_on_one_date",
           "not_recorded",
           "window_not_positive_whole_months"

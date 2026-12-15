@@ -165,6 +165,16 @@ describe('Physique HTTP (e2e, in-memory adapters, #2275)', () => {
     ]);
   });
 
+  it('finds no slow growth from a weigh-in long before the window end, and says one is missing (#2355)', async () => {
+    const a = newLifter();
+    for (const date of ['2026-06-01', '2026-06-02']) await a.put(date, [{ kind: 'weight', value: 80, unit: 'kg' }]);
+    await a.put('2026-06-01', [{ kind: 'calf', value: 38, unit: 'cm' }]);
+    await a.put('2026-09-01', [{ kind: 'calf', value: 38.2, unit: 'cm' }]);
+    const { checks } = await a.physique();
+    expect(checks.change.findings).toEqual([]);
+    expect(checks.change.missing).toContainEqual({ kind: 'weight', side: 'none', reason: 'no_reading_near_window_end' });
+  });
+
   it('reads a weigh-in on the window start once, not twice (#2275)', async () => {
     const a = newLifter();
     // A weigh-in on the calf window's first date is both in the range read and the newest on or

@@ -352,10 +352,10 @@ export type MissingReason =
   | 'not_recorded'
   /** Recorded, but never on the same date as the other measurement the comparison needs. */
   | 'not_on_one_date'
-  /** No reading on or before the start of the change window. */
+  /** No reading on or before the start of the change window; for weight, none in the `MAX_WEIGH_IN_AGE_DAYS` up to it. */
   | 'no_reading_at_window_start'
-  /** Weight only: no weigh-in after the one at the window start, so the change over the window is unknown. */
-  | 'no_reading_in_window'
+  /** Weight only: no weigh-in in the `MAX_WEIGH_IN_AGE_DAYS` up to the window's end, so the change over it is unknown. */
+  | 'no_reading_near_window_end'
   /** A setting, not a measurement: the frame check is on with no area chosen (`kind` is `areas`). */
   | 'no_area_chosen'
   /** A setting, not a measurement: the change window isn't a positive whole number of months (`kind` is `windowMonths`). */
@@ -697,6 +697,17 @@ function bandText(band: RatioBand): string {
 /** The areas whose growth the change check follows: every area with a focus area. */
 export const CHANGE_KINDS: readonly string[] = Object.keys(PHYSIQUE_FOCUS_AREAS).filter((k) => physiqueFocusAreas(k).length > 0);
 
+/**
+ * How old, in days, the weigh-in standing for body weight at either end of the change window may be
+ * (owner decision on #2355). An older one can't say whether weight held.
+ */
+export const MAX_WEIGH_IN_AGE_DAYS = 14;
+
+/** Whole days from one `YYYY-MM-DD` date to a later one. */
+function daysBetween(from: string, to: string): number {
+  return (Date.parse(to) - Date.parse(from)) / 86_400_000;
+}
+
 const SIDES: readonly MeasurementSide[] = ['none', 'left', 'right'];
 
 interface ChangeWindow {
@@ -782,15 +793,13 @@ function changeOf(index: ReadingIndex, settings: PhysiqueSettings['change']): Ch
       missing.push({ kind: 'weight', side: 'none', reason: 'not_recorded' });
       continue;
     }
-    if (startWeightDate === null) {
-      missing.push({ kind: 'weight', side: 'none', reason: 'no_reading_at_window_start' });
-      continue;
-    }
-    // One weigh-in at both ends says nothing about whether weight held over the window.
-    if (endWeightDate <= startWeightDate) {
-      missing.push({ kind: 'weight', side: 'none', reason: 'no_reading_in_window' });
-      continue;
-    }
+    // A window is at least a month, longer than the limit, so the end's limit also rules out one
+    // weigh-in standing for both ends. With neither end covered, both are listed at once.
+    const endCovered = daysBetween(endWeightDate, endDate) <= MAX_WEIGH_IN_AGE_DAYS;
+    const startCovered = startWeightDate !== null && daysBetween(startWeightDate, startDate) <= MAX_WEIGH_IN_AGE_DAYS;
+    if (!endCovered) missing.push({ kind: 'weight', side: 'none', reason: 'no_reading_near_window_end' });
+    if (!startCovered) missing.push({ kind: 'weight', side: 'none', reason: 'no_reading_at_window_start' });
+    if (!endCovered || !startCovered) continue;
     const startWeightKg = sizeOn(index, 'weight', startWeightDate);
     const endWeightKg = sizeOn(index, 'weight', endWeightDate);
     const rawStart = sideOn(index, kind, startDate, side);

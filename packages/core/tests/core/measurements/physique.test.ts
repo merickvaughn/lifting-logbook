@@ -418,11 +418,46 @@ describe('change over time check (#2274)', () => {
   });
 
   // The only weigh-in predates the window, so it would stand for weight at both ends and "held".
-  it('needs a weigh-in after the one at the window start', () => {
+  it('never lets one weigh-in stand for both ends of the window', () => {
     const result = changeCheck([r('2025-06-01', 'weight', 80, 'none', 'kg'), r('2026-01-01', 'calf', 38), r('2026-04-01', 'calf', 38.2)], D.change);
     expect(result.comparisons).toEqual([]);
     expect(result.findings).toEqual([]);
-    expect(result.missing).toContainEqual({ kind: 'weight', side: 'none', reason: 'no_reading_in_window' });
+    expect(result.missing).toContainEqual({ kind: 'weight', side: 'none', reason: 'no_reading_near_window_end' });
+  });
+
+  describe('how old the weigh-in at each end of the window may be (#2355)', () => {
+    const tape = [r('2026-01-01', 'calf', 38), r('2026-04-01', 'calf', 38.2)];
+    const check = (...weighIns: string[]) =>
+      changeCheck([...weighIns.map((date) => r(date, 'weight', 80, 'none', 'kg')), ...tape], D.change);
+    const weightMissing = (result: ReturnType<typeof check>) => result.missing.filter((m) => m.kind === 'weight').map((m) => m.reason);
+
+    // Weigh-ins on 1 and 2 January say nothing about weight up to 1 April.
+    it('needs a weigh-in near the window end, not only one newer than the start', () => {
+      const result = check('2026-01-01', '2026-01-02');
+      expect(result.findings).toEqual([]);
+      expect(result.comparisons).toEqual([]);
+      expect(weightMissing(result)).toEqual(['no_reading_near_window_end']);
+    });
+
+    // 18 March is 14 days before 1 April, and 18 December is 14 days before 1 January.
+    it('still flags with each weigh-in 14 days before its end of the window', () => {
+      const result = check('2025-12-18', '2026-03-18');
+      expect(result.findings.map((f) => f.kind)).toEqual(['calf']);
+      expect(weightMissing(result)).toEqual([]);
+    });
+
+    it('makes no comparison with a weigh-in 15 days before either end, and says which', () => {
+      const oldEnd = check('2025-12-18', '2026-03-17');
+      expect(oldEnd.comparisons).toEqual([]);
+      expect(weightMissing(oldEnd)).toEqual(['no_reading_near_window_end']);
+      const oldStart = check('2025-12-17', '2026-03-18');
+      expect(oldStart.comparisons).toEqual([]);
+      expect(weightMissing(oldStart)).toEqual(['no_reading_at_window_start']);
+    });
+
+    it('lists both ends at once when neither has a recent weigh-in', () => {
+      expect(weightMissing(check('2025-06-01'))).toEqual(['no_reading_near_window_end', 'no_reading_at_window_start']);
+    });
   });
 
   it('names weight as not recorded when every weigh-in is after the end date', () => {

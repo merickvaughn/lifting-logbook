@@ -70,7 +70,7 @@ behind it.
 | 1 | Left/right difference | A limb whose sides differ by more than the threshold (default 3%) on the newest date with both sides | Both sides of one limb kind on one date |
 | 2 | Proportion to frame | An area below a set share (default 90%) of the frame-scaled reference size computed from height, wrist and ankle (Casey Butt's maximum-muscular-potential formulas) | Height, wrist, ankle and the area's circumference |
 | 3 | Ratio between areas | A ratio outside its reference band: shoulders to waist, chest to waist, upper arm to calf, mid-thigh to calf | Both measurements on one date |
-| 4 | Change over time | An area that has grown less than the threshold (default 1%) over the window (default 3 months) while body weight held or rose, using fat-corrected sizes where a skinfold exists | Readings at the start and end of the window |
+| 4 | Change over time | An area that has grown less than the threshold (default 1%) over the window (default 3 months) while body weight held or rose, using fat-corrected sizes where a skinfold exists | Readings at the start and end of the window, each with a weigh-in no more than 14 days before it ([#2355](https://github.com/merickvaughn/lifting-logbook/issues/2355)) |
 
 Every threshold, window and reference has a cited default, shown on the page beside the finding,
 and a **Physique** settings section lets the lifter change each one or turn a check off. The
