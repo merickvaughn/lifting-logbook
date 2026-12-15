@@ -1,6 +1,6 @@
 # Runbook: Playwright e2e (`apps/web`) local runs
 
-**Triggers:** `npm run test:e2e -w @lifting-logbook/web` fails locally: a webServer that never starts or times out, a click stuck at `waiting for element to be visible, enabled and stable`, every test failing with `ECONNREFUSED`, a Finish workout test left on the workout page, or a cold-compile timeout
+**Triggers:** `npm run test:e2e -w @lifting-logbook/web` fails locally: a webServer that never starts or times out, a click stuck at `waiting for element to be visible, enabled and stable`, every test failing with `ECONNREFUSED`, a Finish workout test left on the workout page, a test that fails opening its page (`browserContext.newPage`), or a cold-compile timeout
 **Default severity:** N/A: local development only
 **Dashboard:** N/A
 
@@ -38,6 +38,26 @@ Get-WinEvent -FilterHashtable @{LogName='System'; Id=2004; StartTime=(Get-Date).
 ## Troubleshooting — Finish workout stays on the workout page during a loaded run
 
 **Troubleshooting — Finish workout stays on the workout page during a loaded run.** If a spec that finishes a cycle workout fails `toHaveURL(/\/macrocycle\/1$/)` with `Received string: …/macrocycle/1/workout/1`, the page is most likely waiting on a slow server, not dropping the navigation. It has been seen only when the machine was short of memory or CPU, for example during another full `npm test`. The shared warmup has already compiled `/macrocycle/1`, so it isn't a cold compile. The cycle workout leaves with `router.push` alone (`useFinishWorkout.ts`). Its only other router calls are the background `router.refresh()` calls after writes ([#1773](https://github.com/merickvaughn/lifting-logbook/issues/1773)), which all come before Finish. That is a different order from the non-cycle Finish bug ([#2127](https://github.com/merickvaughn/lifting-logbook/issues/2127)), where a `refresh()` straight after the `push()` cancelled the navigation. [#2194](https://github.com/merickvaughn/lifting-logbook/issues/2194) slowed those refreshes and the destination page by 1.5 to 4 s with `page.route`: `main`'s code left in 15 of 16 runs, and the one that stayed came while the machine was overloaded enough that Chromium's network service crashed at launch in the run before. The spec itself passed 10 of 10 with another session's full suite running and 0.5 GB of memory free. Check memory and disk as in the [disk-pressure section](windows-local-dev.md#windows-disk-pressure-native-crashes-under-concurrent-turbo-runs-local-only-no-code-fix), then re-run the spec alone. If it fails with the machine quiet, reopen #2194 with the failing run's trace (see [Reading the trace of a failing local test](#reading-the-trace-of-a-failing-local-test)).
+
+## Troubleshooting — a test fails in `browserContext.newPage`, before its first step
+
+**Troubleshooting — a test fails in `browserContext.newPage`, before its first step.** On a loaded Windows machine, Chromium has most likely run out of memory. It shows as `browserContext.newPage: Target page, context or browser has been closed` (the browser died, often with `Worker teardown timeout of 30000ms exceeded.` after it) or `browserContext.newPage: Test timeout of 30000ms exceeded.` (the new page never finished opening). The test named in the failure is only the one that was starting, so don't debug it.
+
+For the first form, Windows records the crash. `0xe0000008` is the exception Chromium raises on itself when an allocation fails ([`kOomExceptionCode` in Chromium's source](https://source.chromium.org/chromium/chromium/src/+/main:base/allocator/partition_allocator/src/partition_alloc/oom.h)). In PowerShell, look for one at the time of the failure:
+
+```powershell
+Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'; StartTime=(Get-Date).AddHours(-2)} | Where-Object Message -match 'chrome-headless-shell' | Format-List TimeCreated, Message
+```
+
+The second form may leave no event. Then compare the machine's committed memory with its limit:
+
+```powershell
+(Get-Counter '\Memory\Committed Bytes', '\Memory\Commit Limit').CounterSamples | ForEach-Object { '{0}: {1:N1} GB' -f $_.Path, ($_.CookedValue / 1GB) }
+```
+
+An allocation fails when committed memory reaches the limit (RAM plus the page file), even with several GB of physical memory shown as available. Windows can raise the limit by growing the page file, but not when `C:` is full, so check `df -h /c` too. Free disk space or close other work, then re-run the spec alone. If it fails with committed memory well under the limit and no crash event, it is a different problem: file it with the trace.
+
+Evidence, from [#2373](https://github.com/merickvaughn/lifting-logbook/issues/2373) on 2026-12-14: `supplements.spec.ts` failed the first way in a run from 17:42 to 17:47, and Windows logged a `chrome-headless-shell.exe` crash with `0xe0000008` at 17:45:11. `C:` had run out of space minutes earlier in another session's run. No low-memory event (`System` log, id 2004) was logged, so its absence rules nothing out. Capping only Chromium's memory with a Windows job object, then opening pages in a loop, gave both forms: of 14 tries with 14 to 32 MB allowed above the idle browser's use, 9 hung in `newPage` for over 15 s and 5 failed because the browser had closed, two of those with the browser process itself exiting `0xe0000008`. With no cap, or 34 MB or more, all 40 pages opened. Nothing in the Playwright config, the warmup or the webServer is involved, and a retry or a longer timeout would only hide it.
 
 ## Troubleshooting — one test fails with `read ECONNRESET` on a mock request
 
