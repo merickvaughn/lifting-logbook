@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { useRef, useState } from 'react';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 import LiftCombobox from './LiftCombobox';
@@ -259,6 +259,65 @@ describe('LiftCombobox says when a name is a new lift, and offers the lift a sli
     await user.paste('Sled Drag');
     await user.tab();
     expect(screen.queryByText(/New lift/)).toBeNull();
+  });
+});
+
+// Closing the list as a tap elsewhere pressed moved the tap's target before its release, so the
+// click missed (#2244). jsdom has no layout, so these check the order; the e2e spec taps a phone.
+describe('LiftCombobox stays open until a press elsewhere is over (#2244)', () => {
+  function renderWithButton() {
+    const onBlur = jest.fn();
+    function Form() {
+      const [value, setValue] = useState('');
+      return (
+        <>
+          <LiftCombobox value={value} options={PICKER_LIFT_NAMES} onChange={setValue} onBlur={onBlur} />
+          <button type="button" onClick={() => clicked(screen.queryByRole('listbox') !== null)}>
+            Save set
+          </button>
+        </>
+      );
+    }
+    const clicked = jest.fn();
+    render(<Form />);
+    return { onBlur, clicked, field: screen.getByRole('combobox', { name: 'Lift' }) };
+  }
+
+  it('keeps the list while the press and its click are handled, then closes it and reports leaving', async () => {
+    const user = userEvent.setup();
+    const { onBlur, clicked, field } = renderWithButton();
+    await user.click(field);
+    const save = screen.getByRole('button', { name: 'Save set' });
+
+    await user.pointer({ keys: '[MouseLeft>]', target: save });
+    expect(save).toHaveFocus();
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(onBlur).not.toHaveBeenCalled();
+
+    await user.pointer({ keys: '[/MouseLeft]', target: save });
+    expect(clicked).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes at once when Tab leaves the field', async () => {
+    const user = userEvent.setup();
+    const { onBlur, field } = renderWithButton();
+    await user.click(field);
+    fireEvent.blur(field);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays open when the press is on its own label, which puts focus back', async () => {
+    const user = userEvent.setup();
+    const { onBlur, field } = renderWithButton();
+    await user.click(field);
+    await user.click(screen.getByText('Lift'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(field).toHaveFocus();
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(onBlur).not.toHaveBeenCalled();
   });
 });
 
