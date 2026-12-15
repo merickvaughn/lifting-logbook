@@ -43,4 +43,11 @@ describe('glossary data', () => {
     );
   });
 
+  it('explains AMRAP in plain words: how far to go, which set it is, what a training max is (#2266)', () => {
+    const { definition } = glossaryTerm('amrap');
+    expect(definition).not.toMatch(/technical failure/i);
+    expect(definition).toContain('until you can’t do another rep with good form');
+    expect(definition).toContain('your training max, the number your program works out its weights from');
+    expect(definition).toContain('When all the working sets use the same weight, it is the last working set.');
+  });
 });
