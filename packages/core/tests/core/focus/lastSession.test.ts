@@ -54,6 +54,40 @@ describe('recordLastSessions', () => {
     expect(lateral).toMatchObject({ weight: 25, lastReps: [12, 12, 12], lastDate: '2026-10-12' });
   });
 
+  describe('in a deload week (#2363)', () => {
+    const DELOAD_WORKOUT = 13;
+    const inDeloadWeek = (r: LiftRecord) => r.workoutNum === DELOAD_WORKOUT;
+    const full = session('2026-10-05', 25, [12, 11, 10]);
+    // Two sets, both at the top of the range: the halved session that would earn a weight increase.
+    const halved = session('2026-10-12', 25, [12, 12]).map((r) => ({ ...r, workoutNum: DELOAD_WORKOUT }));
+    const recorded = (deload: 'none' | 'reduce' | 'skip', sets: number) =>
+      recordLastSessions(
+        block({ deload, pool: [entry('Lateral Raise', { sets })] }),
+        [...full, ...halved],
+        TODAY,
+        inDeloadWeek,
+      )?.[0];
+
+    it("keeps the last full session when Reduce cut the week's sets, so the weight holds", () => {
+      const lateral = recorded('reduce', 3);
+      expect(lateral).toMatchObject({ weight: 25, lastReps: [12, 11, 10], lastDate: '2026-10-05' });
+      expect(lateral && prescribe(b, lateral, 3, 2.5)).toMatchObject({ weight: 25, progressed: false });
+    });
+
+    it('records nothing when the only session was cut', () => {
+      const reduces = block({ deload: 'reduce', pool: [entry('Lateral Raise', { sets: 3 })] });
+      expect(recordLastSessions(reduces, halved, TODAY, inDeloadWeek)).toBeNull();
+    });
+
+    it.each([
+      ['No change, which plans the full sets', 'none', 3],
+      ['Skip, where the sets were the lifter\'s own', 'skip', 3],
+      ['Reduce on a one-set lift, which it leaves alone', 'reduce', 1],
+    ] as const)('counts the session under %s', (_label, deload, sets) => {
+      expect(recorded(deload, sets)).toMatchObject({ lastReps: [12, 12], lastDate: '2026-10-12' });
+    });
+  });
+
   it('ignores sets before the block started and lifts not in the pool', () => {
     expect(recordLastSessions(b, [...session('2026-09-30', 25, [12]), ...session('2026-10-05', 25, [12], 'Squat')], TODAY)).toBeNull();
   });

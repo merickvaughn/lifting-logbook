@@ -412,9 +412,8 @@ full volume, but the owner wants it offered.
 - **Reduce halves the sets, rounded up, never below 1** (`deloadSets`: 5 → 3, 4 → 2, 3 → 2,
   2 → 1). Reps and weight stay, so a `double` lift's progression reads the session as usual: a
   halved deload session is recorded as the lift's last session and can earn the next weight
-  increase, though fewer sets make the top of the rep range easier to reach. Whether a deload-week
-  session should count is left to
-  [#2363](https://github.com/merickvaughn/lifting-logbook/issues/2363). Reduce applies after the
+  increase, though fewer sets make the top of the rep range easier to reach. (Amendment 10 changed
+  this: a session Reduce cut is no longer recorded.) Reduce applies after the
   overlap response, so an overlap Reduce and a deload Reduce both cut, and
   before the day's trims, so the guide totals count the halved sets.
 - **Skip plans no lifts**, offers none to pick in `pick` mode, and lists each one it would have planned as skipped with reason
@@ -459,6 +458,32 @@ before any set is logged, which the plan read doesn't have: the lifter picks it 
 Freezing the plan in the browser when the page opens would leave the timer, a reload and a second
 device raising it, and would leave the stored half session wrong. Recording a session only once
 every planned set is logged would never record a workout the lifter ended early.
+
+## Amendment 10 — a session Reduce cut doesn't count for progression (#2363)
+
+Amendment 8 let a halved deload session stand as a `double` lift's last session. Two sets at the
+top of the range are easier than four, so a deload week could raise a weight that no full session
+had earned. The owner chose to ignore only the sessions the deload choice cut.
+
+- **A session Reduce cut isn't recorded.** `recordLastSessions` leaves out a lift's sets logged in a
+  deload week when the block's choice is `reduce` and `deloadSets` gives fewer sets than the lift
+  has. The lift's `weight`, `lastReps` and `lastDate` stay at the last full session, so the week
+  after the deload plans from that one, and so does the setup card's suggestion.
+- **Every other deload-week session counts as before:** under `none`, which plans the full sets; for
+  a one-set lift, which `reduce` leaves alone; and under `skip`, where any sets were the lifter's
+  own choice.
+- **The deload week and the choice are read as they are now,** not as they were when the sets were
+  logged, because neither is stored on a lift record. A lifter who changes a block from Reduce to
+  another choice after the deload, before logging a later session, has the halved session counted.
+  A session recorded before this amendment stays recorded until the next one replaces it.
+- **Cost.** A focus plan read with a `reduce` block also reads the program of each record in the
+  block's range, usually one program. A read with no `reduce` block is unchanged.
+
+**Alternatives considered.** Ignoring every deload-week session, whatever the choice, is a simpler
+rule, but a lifter who kept full volume under No change would lose a session they had earned.
+Counting every one, as Amendment 8 did, keeps the unearned increase. Storing on each record whether
+its session was cut would fix the past exactly, but it adds a column to every lift record for a
+case that lasts until the next session.
 
 ## References
 
