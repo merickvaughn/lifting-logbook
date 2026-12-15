@@ -572,7 +572,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           onCancel={closeDraft}
         />
       )}
-      <div role="status" ref={draftSavedRef}>
+      <div role="status" ref={draftSavedRef} className={styles.savedStatus}>
         {draftSaved && <p className={styles.muted}>{draftSaved}</p>}
       </div>
 
