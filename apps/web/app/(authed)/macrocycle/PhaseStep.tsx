@@ -44,9 +44,12 @@ export default function PhaseStep({
   headingLevel: 'h2' | 'h3';
   onBack: () => void;
 }) {
-  const [phase, setPhase] = useState('');
+  const [chosen, setChosen] = useState('');
+  // The list can change while a phase is chosen: one that has begun since isn't a choice any more.
+  const phase = read.data && trainingPhaseOn(read.data, startDate)?.phase === chosen ? '' : chosen;
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setError] = useState<string | null>(null);
+  const error = phase === '' ? null : failure;
   const [status, setStatus] = useState('');
   const id = useId();
   const day = startDate ? formatDay(startDate) : '';
@@ -79,7 +82,12 @@ export default function PhaseStep({
     setSaving(false);
     if (fresh) read.setData(fresh);
 
-    if (result && !result.ok) {
+    // The phase on the start date isn't offered, so one like it there now is this one: a lost
+    // answer, or a refusal because an earlier try was stored after all.
+    const saved = result?.ok
+      ? result.data
+      : fresh?.find((s) => s.setting === 'training' && s.phase === phase && s.startDate === startDate);
+    if (!saved && result && !result.ok) {
       const inTheWay = fresh && stretchInTheWay(fresh, 'training', span);
       const why = inTheWay
         ? `This overlaps ${phaseText(inTheWay)}`
@@ -87,20 +95,15 @@ export default function PhaseStep({
       setError(`${why}. Change its dates on Settings → Phases, then come back and press Begin phase again.`);
       return;
     }
-    const saved = result
-      ? result.data
-      : fresh?.find(
-          (s) =>
-            s.setting === 'training' &&
-            s.phase === phase &&
-            s.startDate === startDate &&
-            !stretches.some((before) => before.id === s.id),
-        );
     if (!saved) {
-      setError('Couldn’t save the training phase. Try again.');
+      setError(
+        fresh
+          ? 'Couldn’t save the training phase. Try again.'
+          : 'Couldn’t confirm the training phase was saved. Press Begin phase again: it won’t be saved twice.',
+      );
       return;
     }
-    let ended = fresh ? endedStretch(stretches, fresh, saved.id) : undefined;
+    let ended = fresh ? endedStretch(stretches, fresh, saved) : undefined;
     if (!fresh) {
       // Work out what the API did from the list it was sent from.
       const plan = planStretch(
@@ -113,7 +116,7 @@ export default function PhaseStep({
       const now = ended;
       read.setData([...stretches.map((s) => (s.id === now?.id ? now : s)), saved]);
     }
-    setPhase('');
+    setChosen('');
     setStatus(
       `Saved. ${stretchLabel(saved)} begins ${day}.` +
         (ended ? ` ${stretchLabel(ended)} now ends ${formatDay(ended.endDate)}.` : ''),
@@ -150,7 +153,7 @@ export default function PhaseStep({
                       disabled={saving}
                       aria-describedby={error ? `${id}-error` : undefined}
                       onChange={(e) => {
-                        setPhase(e.target.value);
+                        setChosen(e.target.value);
                         setError(null);
                         setStatus('');
                       }}

@@ -51,17 +51,17 @@ export function stretchInTheWay(
 }
 
 /**
- * The stretch that adding `savedId` ended (#1562), from the lists read before and after: the answer
+ * The stretch of the same setting that adding `saved` ended (#1562), from the lists read before and after: the answer
  * to the add names only the new one.
  */
 export function endedStretch(
   before: readonly PhaseStretchResponse[],
   after: readonly PhaseStretchResponse[],
-  savedId: string,
+  saved: Pick<PhaseStretchResponse, 'id' | 'setting'>,
 ): (PhaseStretchResponse & { endDate: string }) | undefined {
   return after.find((s): s is PhaseStretchResponse & { endDate: string } => {
     const was = before.find((b) => b.id === s.id);
-    return s.id !== savedId && s.endDate !== null && was !== undefined && was.endDate !== s.endDate;
+    return s.id !== saved.id && s.setting === saved.setting && s.endDate !== null && was !== undefined && was.endDate !== s.endDate;
   });
 }
 

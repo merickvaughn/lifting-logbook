@@ -277,6 +277,52 @@ describe('the training phase step (#2318)', () => {
     expect(mocks.log).toHaveBeenCalledWith('createPhaseStretch', expect.any(Error), { setting: 'training' });
   });
 
+  it('says a save isn’t confirmed when nothing answers, and finds it on the next press', async () => {
+    const stored = stretch('p3', 'peaking', TODAY, null);
+    mocks.phases.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('down')).mockResolvedValue([stored]);
+    mocks.beginPhase
+      .mockRejectedValueOnce(new Error('lost'))
+      .mockResolvedValue({ ok: false, conflictMessage: 'This overlaps the peaking stretch' });
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'training phase');
+    await user.selectOptions(await screen.findByLabelText(/^Begin a training phase on/), 'Peaking');
+    await user.click(screen.getByRole('button', { name: 'Begin phase' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t confirm the training phase was saved.');
+
+    await user.click(screen.getByRole('button', { name: 'Begin phase' }));
+    expect(await screen.findByText('Saved. Peaking begins Mon, Dec 14.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('never says a training phase ended a diet phase', async () => {
+    const diet = (endDate: string | null) => ({ ...stretch('d1', 'hypertrophy', '2026-11-01', endDate), setting: 'diet' as const, phase: 'cut' as const });
+    const open = stretch('p1', 'hypertrophy', '2026-11-02', null);
+    const peaking = stretch('p3', 'peaking', TODAY, null);
+    mocks.phases
+      .mockResolvedValueOnce([diet(null), open])
+      .mockResolvedValue([diet('2026-12-31'), { ...open, endDate: '2026-12-13' }, peaking]);
+    mocks.beginPhase.mockResolvedValue({ ok: true, data: peaking });
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'training phase');
+    await user.selectOptions(await screen.findByLabelText(/^Begin a training phase on/), 'Peaking');
+    await user.click(screen.getByRole('button', { name: 'Begin phase' }));
+    expect(await screen.findByText('Saved. Peaking begins Mon, Dec 14. Hypertrophy now ends Sun, Dec 13.')).toBeInTheDocument();
+  });
+
+  it('drops the chosen phase once it has begun somewhere else', async () => {
+    mocks.phases.mockResolvedValueOnce([]).mockResolvedValue([stretch('p3', 'peaking', TODAY, null)]);
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'training phase');
+    await user.selectOptions(await screen.findByLabelText(/^Begin a training phase on/), 'Peaking');
+    fireEvent.focus(window);
+    expect(await screen.findByText('Peaking, since Mon, Dec 14')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Begin phase' })).toBeDisabled();
+    expect(back()).toBeEnabled();
+  });
+
   it('names a refused phase’s conflict from the list as stored now', async () => {
     mocks.phases.mockResolvedValueOnce([]).mockResolvedValue([HYPERTROPHY]);
     mocks.beginPhase.mockResolvedValue({ ok: false, conflictMessage: 'This overlaps the hypertrophy stretch' });
@@ -522,6 +568,35 @@ describe('the focus blocks step (#2318)', () => {
     expect(screen.getByRole('button', { name: 'Add a focus block' })).toBeEnabled();
   });
 
+  it('holds Back and Cancel while a block is saved and looked for', async () => {
+    const save = late<FocusBlockResponse>();
+    mocks.addBlock.mockReturnValue(save.answer);
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'focus blocks');
+    await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Quads');
+    await user.click(screen.getByRole('button', { name: 'Save focus block' }));
+    expect(screen.getByRole('button', { name: 'Back without saving' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+
+    await act(async () => save.arrive(block('new', 'Quads', TODAY, '2027-01-13')));
+    expect(back()).toBeEnabled();
+  });
+
+  it('doesn’t take an older block like it for the one it couldn’t save', async () => {
+    mocks.addBlock.mockRejectedValue(new Error('lost'));
+    mocks.blocks.mockResolvedValue([block('older', 'Quads', TODAY, '2027-01-13')]);
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'focus blocks');
+    await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Quads');
+    await user.click(screen.getByRole('button', { name: 'Save focus block' }));
+    expect(await screen.findByText(/wasn’t saved\. Press Save focus block to try again\./)).toBeInTheDocument();
+    expect(screen.queryByText(/^Saved the Quads/)).not.toBeInTheDocument();
+  });
+
   it('reports a block stored outside the macrocycle’s dates although its answer was lost', async () => {
     const before = block('older', 'Quads', TODAY, '2026-12-31');
     const stored = block('new', 'Quads', TODAY, '2027-01-13');
@@ -640,6 +715,13 @@ describe('the strength goals step (#2318)', () => {
     renderForm();
     await waitFor(() => expect(row('Strength goals')).toHaveTextContent('405 lbs'));
     expect(mocks.log).toHaveBeenCalledWith('fetchLatestBodyWeight', expect.any(Error), { key: 'latest' });
+
+    // Coming back to the step reads it again.
+    const user = userEvent.setup();
+    await openStep(user, 'strength goals');
+    const reads = mocks.bodyWeight.mock.calls.length;
+    fireEvent.focus(window);
+    await waitFor(() => expect(mocks.bodyWeight).toHaveBeenCalledTimes(reads + 1));
   });
 
   it('keeps a failed save’s error in the step, logs it, and leaves Start enabled', async () => {

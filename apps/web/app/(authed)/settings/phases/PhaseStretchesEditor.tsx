@@ -154,7 +154,7 @@ export default function PhaseStretchesEditor({
       // Adding may have ended an open stretch (#1562), and the response names only the new one,
       // so read the list back rather than guess from this page's copy.
       const fresh = draft.id === null ? await reread() : null;
-      const ended = fresh && endedStretch(stretches, fresh, saved.id);
+      const ended = fresh && endedStretch(stretches, fresh, saved);
       setStretches((list) => fresh ?? newestFirst([...list.filter((s) => s.id !== saved.id), saved]));
       close();
       setStatus(

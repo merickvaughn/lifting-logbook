@@ -93,6 +93,8 @@ export function useLoaded<T>(operation: string, key: string | null, load: (key: 
   const reread = useCallback(
     (stillWanted: () => boolean) => {
       const before = held.current;
+      // Nothing to keep after a failed read, so it starts over.
+      if (before.failed) return retry();
       if (before.key === null || before.data === null) return;
       // Coming back can fire both events `useRereadOnReturn` listens for: one read answers both.
       if (rereading.current === before.key) return;
@@ -114,7 +116,7 @@ export function useLoaded<T>(operation: string, key: string | null, load: (key: 
           if (rereading.current === before.key) rereading.current = null;
         });
     },
-    [operation],
+    [operation, retry],
   );
 
   // Until the effect has run for a new key, what is held answers the old one.
