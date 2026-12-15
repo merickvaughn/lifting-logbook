@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import userEvent from '@testing-library/user-event';
+import userEvent from '@/lib/__tests__/fastUserEvent';
 import type { BodyMeasurementResponse } from '@lifting-logbook/types';
 import { deleteMeasurement, fetchBodyFatHistory, recordMeasurements } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -312,7 +312,7 @@ describe('Deleting a measurement (#1999)', () => {
 
     expect(mockDelete).toHaveBeenCalledWith('2026-11-20', 'chest', 'none');
     await waitFor(() => expect(latestRows()).toEqual([['Chest', '40 in', '2026-11-01']]));
-    expect(screen.getByRole('button', { name: 'Delete Chest of 2026-11-01' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Chest of 2026-11-01' })).toHaveFocus());
   });
 
   it('Keep sends nothing and returns focus to Delete', async () => {
@@ -352,7 +352,7 @@ describe('Deleting a measurement (#1999)', () => {
       kind: 'chest',
       side: 'none',
     });
-    expect(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' })).toHaveFocus());
 
     // Keeping the value clears the failure, which no longer applies.
     await user.click(screen.getByRole('button', { name: 'Keep Chest of 2026-11-20' }));
