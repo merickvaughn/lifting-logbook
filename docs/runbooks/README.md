@@ -20,7 +20,7 @@ For severity levels, escalation paths, and the incident response checklist, see
 | [Database restore](database-restore.md) | Data lost or corrupted, the instance lost, or a scheduled export failing; RPO and RTO | SEV1 |
 | [Auth provider outage](auth-provider-outage.md) | 401/403 surge + Clerk status incident | SEV2 |
 | [Deploy regression rollback](deploy-regression-rollback.md) | Error rate spike correlated with recent deploy | SEV2 |
-| [Staging CI flakiness](staging-ci-flakiness.md) | `staging.yml` red runs that pass on re-run; a `Deploy` run's migrate step failing with "database unreachable" | SEV3 |
+| [Staging CI flakiness](staging-ci-flakiness.md) | `staging.yml` red runs that pass on re-run; a `Deploy` run's migrate step failing with "migration couldn't run" | SEV3 |
 | [Macrocycle rename rollback](macrocycle-rename-rollback.md) | Reverting ADR-038 / PR #1041 after its rename migration ran | SEV2 |
 | [Turn the import Assign step off](import-assign-flag.md) | Stopping new assigned imports (`IMPORT_ASSIGN_ENABLED`) in an environment | SEV3 |
 | [Windows local development failures](windows-local-dev.md) | Local `npm install`, Jest, typecheck or turbo failures on Windows (torn installs, worker OOM, timeouts, `TS7016`, `TZ` in Jest); the turbo cache all worktrees share, and its weekly prune | N/A |
