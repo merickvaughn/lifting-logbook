@@ -160,25 +160,39 @@ describe('left versus right check (#2274)', () => {
   });
 });
 
-describe('frame check (#2274, Casey Butt, coefficients unverified)', () => {
-  // Frame in inches: wrist 7, ankle 9, height 70. By hand from the formulas as implemented
-  // (Butt, Your Muscular Potential, http://www.weightrainer.net/potential.html; unverified):
+describe('frame check (#2274, Casey Butt)', () => {
+  // The source's own worked example: "our 5'9" trainee with 7.0" wrists and 8.7" ankles", sizes
+  // printed to 0.1 in (https://web.archive.org/web/20150811031821/http://www.weightrainer.net/potential.html).
+  it.each([
+    ['chest', '46.6'],
+    ['flexed_upper_arm', '17.0'],
+    ['forearm', '13.6'],
+    ['neck', '16.5'],
+    ['thigh', '24.5'],
+    ['calf', '16.4'],
+  ] as const)("reproduces the source's worked example for %s (#2350)", (area, inches) => {
+    const source = { heightCm: 69 * 2.54, wristCm: 7 * 2.54, ankleCm: 8.7 * 2.54 };
+    expect(((frameReferenceCm(area, source) ?? 0) / 2.54).toFixed(1)).toBe(inches);
+  });
+
+  // The source prints only 0.1 in, so this holds each coefficient to its four decimals. Frame in
+  // inches: wrist 7, ankle 9, height 70. By hand from the source's formulas:
   //   chest            = 1.6817 × 7 + 1.3759 × 9 + 0.3314 × 70 = 11.7719 + 12.3831 + 23.198 = 47.353
   //   flexed upper arm = 1.2033 × 7 + 0.1236 × 70 = 8.4231 + 8.652 = 17.0751
-  //   forearm          = 0.950 × 7 + 0.1041 × 70 = 6.65 + 7.287 = 13.937
+  //   forearm          = 0.9626 × 7 + 0.0989 × 70 = 6.7382 + 6.923 = 13.6612
   //   neck             = 1.1424 × 7 + 0.1236 × 70 = 7.9968 + 8.652 = 16.6488
-  //   thigh            = 1.3868 × 9 + 0.1782 × 70 = 12.4812 + 12.474 = 24.9552
-  //   calf             = 0.9298 × 9 + 0.1278 × 70 = 8.3682 + 8.946 = 17.3142
+  //   thigh            = 1.3868 × 9 + 0.1805 × 70 = 12.4812 + 12.635 = 25.1162
+  //   calf             = 0.9298 × 9 + 0.1210 × 70 = 8.3682 + 8.47 = 16.8382
   const frameCm = { heightCm: 70 * 2.54, wristCm: 7 * 2.54, ankleCm: 9 * 2.54 };
 
   it.each([
     ['chest', 47.353],
     ['flexed_upper_arm', 17.0751],
-    ['forearm', 13.937],
+    ['forearm', 13.6612],
     ['neck', 16.6488],
-    ['thigh', 24.9552],
-    ['calf', 17.3142],
-  ] as const)('matches the worked example of the frame-reference formula for %s', (area, inches) => {
+    ['thigh', 25.1162],
+    ['calf', 16.8382],
+  ] as const)('matches the formula worked by hand for %s', (area, inches) => {
     expect((frameReferenceCm(area, frameCm) ?? 0) / 2.54).toBeCloseTo(inches, 4);
   });
 
@@ -196,15 +210,15 @@ describe('frame check (#2274, Casey Butt, coefficients unverified)', () => {
     expect(result.frame.status).toBe('on');
     expect(result.frame.missing).toEqual([{ kind: 'areas', side: 'none', reason: 'no_area_chosen' }]);
     expect(result.frame.findings).toEqual([]);
-    expect(FRAME_REFERENCE_SOURCE).toContain('weightrainer.net');
-    expect(FRAME_REFERENCE_SOURCE).toContain('could not be checked');
+    expect(FRAME_REFERENCE_SOURCE).toContain('https://web.archive.org/web/20150811031821/http://www.weightrainer.net/potential.html');
+    expect(FRAME_REFERENCE_SOURCE).toContain('off by default');
   });
 
   // Chest 40 in against 47.353 in: 84.47%, under 90%.
   it('flags an area below the share of its frame reference', () => {
     const result = frameCheck([...frameReadings, r('2026-03-01', 'chest', 40, 'none', 'in')], chestOn, 'male');
     expect(result.findings).toHaveLength(1);
-    expect(result.findings[0]).toMatchObject({ kind: 'chest', unverified: true, focusAreas: ['Chest'], thresholdSharePercent: 90 });
+    expect(result.findings[0]).toMatchObject({ kind: 'chest', focusAreas: ['Chest'], thresholdSharePercent: 90 });
     expect(result.findings[0]?.sharePercent).toBeCloseTo((40 / 47.353) * 100, 3);
     expect(result.findings[0]?.source).toBe(FRAME_REFERENCE_SOURCE);
   });

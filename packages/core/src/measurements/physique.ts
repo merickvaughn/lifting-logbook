@@ -213,11 +213,15 @@ const FAT_CORRECTIONS: Readonly<
 // ---------------------------------------------------------------------------------------------
 // Frame references (proposal section 3, check 2)
 
-/** The source the frame references come from, and why every area's frame check defaults off. */
+/**
+ * The source the frame references come from, and why every area's frame check defaults off. The
+ * author's live page doesn't load, so this names the archived copy the formulas were read from (#2350).
+ */
 export const FRAME_REFERENCE_SOURCE =
-  "Butt C., Your Muscular Potential, http://www.weightrainer.net/potential.html (the author's own site). " +
-  'The coefficients are the widely reproduced ones; they could not be checked against the page, which ' +
-  'would not load, so every area is off by default.';
+  "Butt C., Your Maximum Muscular Bodyweight and Measurements (the author's own site, archived 11 August 2015), " +
+  'https://web.archive.org/web/20150811031821/http://www.weightrainer.net/potential.html. ' +
+  'It predicts the most a lean, drug-free bodybuilder builds, which the author says most people never reach in ' +
+  'every area, so every area is off by default.';
 
 /** Why the frame check is unavailable with the female formula (owner decision on #2274). */
 export const FRAME_FEMALE_UNAVAILABLE_REASON =
@@ -242,19 +246,29 @@ interface FrameFormula {
 }
 
 /**
- * Casey Butt's maximum-muscular-potential circumference formulas, in inches. Every coefficient's
- * source: Butt C., Your Muscular Potential, http://www.weightrainer.net/potential.html, as widely
- * reproduced; UNVERIFIED against that page, which could not be loaded (owner decision on #2274).
- * The page's formula for each measured area is matched to the catalog kind taken the same way.
+ * Casey Butt's maximum-muscular-measurement formulas, in inches, each checked against the author's
+ * page under "Maximum Muscular Measurements" (#2350):
+ * https://web.archive.org/web/20150811031821/http://www.weightrainer.net/potential.html (archived
+ * 2015-08-11; the captures of 2009-01-22 and 2010-12-01 give the same six).
  * Each entry holds the coefficients of size = wrist × w + ankle × a + height × h, in inches.
+ *
+ * The page tapes three areas a little differently from the catalog's hints: the forearm with the
+ * fist clenched (here, relaxed), the neck at its smallest point below the Adam's apple (here, at
+ * the base), and the thigh midway between hip and knee (here, at its fullest).
  */
 export const FRAME_FORMULAS: Readonly<Record<FrameArea, FrameFormula>> = {
+  // "chest", archived 2015-08-11 at the URL above.
   chest: { wrist: 1.6817, ankle: 1.3759, height: 0.3314 },
+  // "biceps", taped flexed, same page and date.
   flexed_upper_arm: { wrist: 1.2033, height: 0.1236 },
-  forearm: { wrist: 0.95, height: 0.1041 },
+  // "forearms", same page and date.
+  forearm: { wrist: 0.9626, height: 0.0989 },
+  // "neck", same page and date.
   neck: { wrist: 1.1424, height: 0.1236 },
-  thigh: { ankle: 1.3868, height: 0.1782 },
-  calf: { ankle: 0.9298, height: 0.1278 },
+  // "thighs", same page and date.
+  thigh: { ankle: 1.3868, height: 0.1805 },
+  // "calves", same page and date.
+  calf: { ankle: 0.9298, height: 0.121 },
 };
 
 /** The frame sizes an area's formula reads. */
@@ -332,7 +346,8 @@ export const DEFAULT_PHYSIQUE_SETTINGS: PhysiqueSettings = {
     enabled: true,
     // 90% of the frame-scaled reference (proposal section 3, check 2).
     sharePercent: 90,
-    // Every area off: the coefficients are unverified (owner decision on #2274, Open Question 1).
+    // Every area off: the formulas predict champion drug-free bodybuilders, so 90% of them would flag
+    // nearly everyone (owner decision on #2350, Open Question 1).
     areas: { chest: false, flexed_upper_arm: false, forearm: false, neck: false, thigh: false, calf: false },
   },
   // No default band: no ratio has a primary source (owner decision on #2274, Open Question 2).
@@ -399,8 +414,6 @@ export interface FrameComparison extends ComparisonBase {
   heightCm: number | null;
   wristCm: number | null;
   ankleCm: number | null;
-  /** Always true: the coefficients are not verified against their source. */
-  unverified: true;
 }
 
 export interface RatioComparison extends ComparisonBase {
@@ -603,7 +616,6 @@ function frameOf(index: ReadingIndex, settings: PhysiqueSettings['frame'], formu
       heightCm,
       wristCm,
       ankleCm,
-      unverified: true,
       flagged: sharePercent < settings.sharePercent,
       focusAreas: physiqueFocusAreas(area),
       reference: `At least ${settings.sharePercent}% of the size your frame predicts, ${referenceCm.toFixed(1)} cm`,

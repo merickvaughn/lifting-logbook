@@ -79,7 +79,6 @@ function response(overrides: Partial<PhysiqueResponse['checks']> = {}): Physique
             heightCm: 180,
             wristCm: null,
             ankleCm: 22,
-            unverified: true,
             focus: [{ area: 'Calves', block: null }],
             reference: 'At least 90%',
             source: 'Butt',
