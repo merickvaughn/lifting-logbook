@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent from '@/lib/__tests__/fastUserEvent';
 import { StrictMode } from 'react';
 import { renderToString } from 'react-dom/server';
 import type { LiftingProgramSpecResponse, LiftModificationResponse, LiftRecordResponse, MissingTrainingMaxResponse } from '@lifting-logbook/types';

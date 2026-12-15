@@ -149,6 +149,64 @@ test('the untimed logging page lists focus lifts and logs them as lift records (
   });
 });
 
+test('a focus lift logged at the top of its range plans more weight in the next workout (#2236)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  // As the API does, the mock progresses from a session inside the block and before today. The
+  // block starts a week ago and the session is two days ago, clear of midnight in any time zone.
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const session = daysAgo(2);
+  const created = await request.post(`${MOCK_API}/v1/focus/blocks?today=${daysAgo(0)}`, {
+    data: {
+      area: 'Shoulders',
+      period: 'monthly',
+      align: 'custom',
+      start: daysAgo(7),
+      selection: 'rules',
+      overlap: 'reduce',
+      progression: 'double',
+      timer: { prep: 10, set: 45, rest: 60 },
+      onEnd: 'prompt',
+      nextArea: null,
+      pool: [{ lift: 'Lateral Raise', include: 'auto', ruleLift: '', swapTo: '', sets: 3, repsLow: 10, repsHigh: 12, weight: 25, trainingMax: 40, percent: 65, rpe: 8 }],
+    },
+  });
+  expect(created.status()).toBe(201);
+
+  const weight = page.getByLabel('Weight in lbs').first();
+  async function openLateralRaise(workoutNum: number) {
+    await page.goto(`/macrocycle/1/workout/${workoutNum}`);
+    await clickOnceHydrated(
+      page.getByRole('button', { name: 'Go to Lateral Raise', exact: true }),
+      page.getByRole('heading', { level: 2, name: 'Lateral Raise' }),
+    );
+  }
+
+  // Before the session, workout 2 plans the block's own weight.
+  await openLateralRaise(2);
+  await expect(weight).toHaveValue('25');
+
+  // Workout 1, done two days ago: every set opens at the top of the range, and is logged so.
+  await openLateralRaise(1);
+  await page.getByLabel('Date', { exact: true }).fill(session);
+  const log = page.getByRole('button', { name: 'Log', exact: true });
+  for (let left = 3; left > 0; left--) {
+    await expect(log).toHaveCount(left);
+    const posted = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
+    await log.first().click();
+    expect((await posted).postDataJSON()).toMatchObject({ lift: 'Lateral Raise', weight: 25, reps: 12, date: session });
+  }
+  await expect(log).toHaveCount(0);
+
+  // The next workout plans the program's 5 lb increment on top, and its details page says why.
+  await openLateralRaise(2);
+  await expect(weight).toHaveValue('30');
+  await page.goto('/macrocycle/1/workout/2/detail');
+  await clickOnceHydrated(
+    page.getByRole('region', { name: 'Focus work' }).getByRole('button', { name: /Lateral Raise/, expanded: false }),
+    page.getByText('Last time: 12, 12, 12. Every set hit 12, so the weight is up: start at 10.'),
+  );
+});
+
 test('falls back to the planned lifts with a notice when focus work fails to load', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withFocusError=true`);
   await page.goto(DETAIL);

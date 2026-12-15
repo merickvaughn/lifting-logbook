@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent from '@/lib/__tests__/fastUserEvent';
 import type {
   AssignLift,
   AssignSession,
@@ -2375,7 +2375,7 @@ describe('ImportWizard', () => {
       if (!first || !second) throw new Error('expected a Set up button per lift');
       await user.click(first);
       expect(await screen.findByRole('status')).toHaveTextContent('Training max set up for Romanian Deadlift.');
-      expect(screen.getByRole('status')).toHaveFocus();
+      await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
       expect(mockUpdateMaxes).toHaveBeenCalledWith('prog-1', {
         maxes: [{ lift: 'romanian-deadlift', weight: 205, unit: 'lbs' }],
       });
@@ -5271,7 +5271,7 @@ describe('ImportWizard Assign step (#1256)', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByTestId('assign-summary')).toBeInTheDocument();
     expect(screen.getByTestId('assign-notice')).toBeEmptyDOMElement();
-    expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus());
   });
 
   it('keeps keyboard focus on what an edit changed, and opens a settled stretch from its own row', async () => {
@@ -5627,7 +5627,7 @@ describe('ImportWizard Assign lift progressions (#1212)', () => {
     expect(nextButton()).toBeEnabled();
     // Settled, it stays open under the lifter's focus, with the saved value confirmed.
     expect(screen.getAllByTestId('assign-settled')[1]).toHaveAttribute('aria-expanded', 'true');
-    expect(picker()).toHaveFocus();
+    await waitFor(() => expect(picker()).toHaveFocus());
     expect(picker()).toHaveValue('double');
     expect(confirm()).toHaveAttribute('aria-pressed', 'true');
   });
@@ -6531,7 +6531,7 @@ describe('ImportWizard Done: why an undo flagged rows (#1795)', () => {
 
     const status = await screen.findByText('Undo complete: 1 restored, 3 flagged.');
     expect(status).toHaveAttribute('role', 'status');
-    expect(status).toHaveFocus();
+    await waitFor(() => expect(status).toHaveFocus());
     expect(screen.getByText('Import undone')).toBeInTheDocument();
     expect(screen.queryByText('Import complete')).not.toBeInTheDocument();
     expect(screen.getByText('Left for you to check in My Program:')).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent from '@/lib/__tests__/fastUserEvent';
 import type { LiftModificationResponse, LiftRecordResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import WorkoutLogger from './WorkoutLogger';
 import type { ComplexSlot, LiftData, WorkoutLoggerProps } from './types';
@@ -243,7 +243,7 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
     expect(undone.sort()).toEqual(['rec-1', 'rec-2', 'rec-3']);
     expect(mockPush).not.toHaveBeenCalled();
     // Focus is back on the row's answer, not lost with the disabled button.
-    expect(within(dialog).getByRole('button', { name: 'Yes, set 215 lbs' })).toHaveFocus();
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Yes, set 215 lbs' })).toHaveFocus());
 
     // Trying again holds the sets again and writes the max.
     await user.click(within(dialog).getByRole('button', { name: 'Yes, set 215 lbs' }));
@@ -295,7 +295,8 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
 
   it('starts focus on the dialog title, not on an answer', async () => {
     await finish();
-    expect(await screen.findByRole('heading', { name: 'Reset training maxes?' })).toHaveFocus();
+    const title = await screen.findByRole('heading', { name: 'Reset training maxes?' });
+    await waitFor(() => expect(title).toHaveFocus());
   });
 
   it('offers nothing for a workout that opened with every set logged', async () => {

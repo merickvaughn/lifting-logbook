@@ -34,6 +34,21 @@ function workerDatabaseName(base, workerId, root = __dirname) {
   return `${base}_${checkoutHash(root)}_w${workerId}`;
 }
 
+// The database and role macrocycle-runbook-forced-rls.db.e2e.spec.ts creates beside its worker's
+// database (#1237). The suite leaves them for teardown to drop: DROP DATABASE forces an immediate
+// checkpoint, which flushes the whole server's dirty pages, and took 10 to 12 s alone and 42 s in a
+// loaded run, past the suite's 30 s afterAll timeout (#2115). Setup drops any left by a run that
+// died before its teardown, so the suite's own DROP ... IF EXISTS finds nothing to drop.
+function forcedRlsNames(workerDbName) {
+  return { database: `${workerDbName}_forced_rls`, role: `${workerDbName}_forced_rls_migrator` };
+}
+
+async function dropForcedRls(client, workerDbName) {
+  const { database, role } = forcedRlsNames(workerDbName);
+  await client.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+  await client.query(`DROP ROLE IF EXISTS "${role}"`);
+}
+
 function workerDatabaseUrl(url, workerId) {
   const u = new URL(url);
   u.pathname = `/${workerDatabaseName(decodeURIComponent(u.pathname.slice(1)), workerId)}`;
@@ -62,6 +77,7 @@ async function createWorkerDatabases(ownerUrl, count) {
   await withMaintenanceClient(ownerUrl, async (client, base) => {
     for (let id = 1; id <= count; id++) {
       const name = workerDatabaseName(base, id);
+      await dropForcedRls(client, name);
       await client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
       await client.query(`CREATE DATABASE "${name}" TEMPLATE "${base}"`);
     }
@@ -71,9 +87,11 @@ async function createWorkerDatabases(ownerUrl, count) {
 async function dropWorkerDatabases(ownerUrl, count) {
   await withMaintenanceClient(ownerUrl, async (client, base) => {
     for (let id = 1; id <= count; id++) {
-      await client.query(`DROP DATABASE IF EXISTS "${workerDatabaseName(base, id)}" WITH (FORCE)`);
+      const name = workerDatabaseName(base, id);
+      await dropForcedRls(client, name);
+      await client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
     }
   });
 }
 
-module.exports = { createWorkerDatabases, dropWorkerDatabases, workerDatabaseName, workerDatabaseUrl };
+module.exports = { createWorkerDatabases, dropWorkerDatabases, forcedRlsNames, workerDatabaseName, workerDatabaseUrl };
