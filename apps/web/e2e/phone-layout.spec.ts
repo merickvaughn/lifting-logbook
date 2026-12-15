@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './fixtures';
 
 // The phone-width layout problems of #1872, at the width they were found.
 test.use({ viewport: { width: 375, height: 812 } });

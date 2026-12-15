@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // History's Measurements tab (#1866): recording body measurements, a limb left and right, and a
 // flat chest entry, then reading the latest values back after a reload.

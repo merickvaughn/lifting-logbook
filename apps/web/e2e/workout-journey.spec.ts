@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 
 // The workout workflow from start to finish in the browser, and what each page hands the next
 // (#2119). The narrow specs each check one page; this one checks that a weigh-in, a workout's sets

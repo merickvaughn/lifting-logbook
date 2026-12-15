@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './fixtures';
 
 // Staging integration tests — run against the live Cloud Run staging environment.
 // Auth state is provided by staging.setup.ts (signs in once, saves session).

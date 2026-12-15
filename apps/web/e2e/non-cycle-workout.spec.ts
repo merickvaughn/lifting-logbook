@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './fixtures';
 import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 
 // Non-cycle workouts (#1184): training outside any program.

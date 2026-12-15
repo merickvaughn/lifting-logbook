@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // The AMRAP set's badge explains itself on the workout (#2204), at desktop and phone size.
 

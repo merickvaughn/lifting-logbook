@@ -1,6 +1,6 @@
 # Runbook: Playwright e2e (`apps/web`) local runs
 
-**Triggers:** `npm run test:e2e -w @lifting-logbook/web` fails locally: a webServer that never starts or times out, a click stuck at `waiting for element to be visible, enabled and stable`, every test failing with `ECONNREFUSED`, a Finish workout test left on the workout page, a test that fails opening its page (`browserContext.newPage`), a step that times out though its target is in the page snapshot, or a cold-compile timeout
+**Triggers:** `npm run test:e2e -w @lifting-logbook/web` fails locally: a webServer that never starts or times out, a click stuck at `waiting for element to be visible, enabled and stable`, every test failing with `ECONNREFUSED`, a Finish workout test left on the workout page, a test that fails opening its page (`browserContext.newPage`), a step that times out though its target is in the page snapshot, a failure that says the page lost one of the app's own files, or a cold-compile timeout
 **Default severity:** N/A: local development only
 **Dashboard:** N/A
 
@@ -64,6 +64,36 @@ Evidence, from [#2373](https://github.com/merickvaughn/lifting-logbook/issues/23
 **Troubleshooting — a step times out though its target is in the page snapshot.** If the failure is `locator.fill: Test timeout of 30000ms exceeded` (or a click), its call log stops at `waiting for getByRole(…)` with no `locator resolved to` line, and the snapshot shows the element, suspect the earlier steps first. `Test timeout` is the whole test's 30 s, not the step's own limit, so the step named is only the one running when the time ran out. On a loaded machine the page loads before it can use nearly all of that. Open the trace (see [Reading the trace of a failing local test](#reading-the-trace-of-a-failing-local-test)) and read each action's duration. If the navigations took most of the 30 s and the failed step started in the last moments, the dev server or the browser was slow and neither the step nor its locator is at fault: check memory and disk as in the [disk-pressure section](windows-local-dev.md#windows-disk-pressure-native-crashes-under-concurrent-turbo-runs-local-only-no-code-fix), then re-run the spec alone. If the failed step itself ran for many seconds, it is a different problem: file it with the trace.
 
 Evidence, from [#1781](https://github.com/merickvaughn/lifting-logbook/issues/1781): on 2026-12-06 `non-cycle-workout.spec.ts` failed this way filling **Lift**, while Docker ran the same suite on the same machine. That run kept no trace, but its snapshot shows the form with an empty **Date**, which the page fills in as soon as it has mounted, so the form had only just appeared. Holding the History page's response for 17 s and the form's for 29 s, with the browser's CPU slowed 6 times, gave the same message, the same one-line call log and a snapshot with the Lift field in it. The heading the test waits for appeared at about 30.1 s. With nothing held, the fill finished 4.3 s into the test.
+
+## Troubleshooting — a page loses one of the app's own files (`net::ERR_NO_BUFFER_SPACE`)
+
+**Troubleshooting — a page loses one of the app's own files (`net::ERR_NO_BUFFER_SPACE`).** A failing test whose page couldn't load one of the app's scripts or stylesheets prints an extra error that starts `The page lost 1 of the app's own files` and names the file, the reason and the page that asked for it. Read that one first. Without its stylesheet an element is drawn unstyled, and without a script a control does nothing, so the test's own error looks like a layout or behaviour bug that isn't there.
+
+`net::ERR_NO_BUFFER_SPACE` means Windows had no socket buffer space for the request. It is [Chromium's name](https://chromium.googlesource.com/chromium/src/+/main/net/base/net_errors_win.cc) for the Windows Sockets error [`WSAENOBUFS` (10055)](https://learn.microsoft.com/en-us/windows/win32/winsock/windows-sockets-error-codes-2), so it comes from the machine, not the app.
+
+To see it in the trace (see [Reading the trace of a failing local test](#reading-the-trace-of-a-failing-local-test)), open the **Console** tab and look for `Failed to load resource: net::ERR_NO_BUFFER_SPACE`, which links the file. The **Network** tab lists the same request with no status.
+
+What to do:
+
+1. Re-run the spec alone, once other sessions' suites have finished. If it passes, there is nothing to fix in the app.
+2. If it fails the same way again, see what is holding sockets, in PowerShell. The first command counts them by state, the second by process:
+
+   ```powershell
+   Get-NetTCPConnection | Group-Object State -NoElement | Sort-Object Count -Descending
+   ```
+
+   ```powershell
+   Get-NetTCPConnection | Group-Object OwningProcess -NoElement | Sort-Object Count -Descending | Select-Object -First 10
+   ```
+
+   Add the counts to [#2422](https://github.com/merickvaughn/lifting-logbook/issues/2422) and reopen it: what uses up the buffers isn't known.
+3. For any other reason, such as `HTTP 500` or `net::ERR_CONNECTION_REFUSED`, look at `next dev`'s `[WebServer]` lines in the run output first.
+
+Don't add a retry for this: it would hide the next real failure too.
+
+How it works: specs import `test` and `expect` from [`apps/web/e2e/fixtures.ts`](../../apps/web/e2e/fixtures.ts), which records the app's scripts and stylesheets that fail to load or answer 400 or above, and reports them only when the test has already failed. It leaves out `net::ERR_ABORTED`, `net::ERR_FAILED` and `net::ERR_BLOCKED_BY_CLIENT`, which are what leaving a page or a test's own `route.abort()` gives. It watches the test's own `page` and `context`, not a page that a `beforeAll` opens with `browser.newPage()`.
+
+Evidence, from [#2422](https://github.com/merickvaughn/lifting-logbook/issues/2422): on 2026-12-15 one of 275 tests in a full local run failed, `skip-link.spec.ts` at phone size. The skip link was on screen before Tab was pressed, because the page had lost the stylesheet that hides it. Every other request of that page load returned 200, and the spec then passed 4 of 4 alone. Several sessions were running suites at the time. About 20 minutes later the machine had 497 sockets in `TIME_WAIT`, far below the 16,384 dynamic ports, so running out of ports doesn't explain it.
 
 ## Troubleshooting — one test fails with `read ECONNRESET` on a mock request
 

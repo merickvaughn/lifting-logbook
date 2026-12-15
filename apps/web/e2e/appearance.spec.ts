@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 // Color mode (#1801): dark follows the device, and Settings → Appearance overrides it.
 

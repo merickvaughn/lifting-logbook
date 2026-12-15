@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // "+ Workout" in the top nav starts a non-cycle workout from any screen (#1577).
 
