@@ -811,8 +811,8 @@ function NewBlockDraft({
       )}
       {saveFailed && !disabled && (
         <p role="alert" className={styles.alert}>
-          Couldn’t confirm the {area} focus block was saved. Check {triedStart <= today ? 'Active focus blocks' : 'Up next'}{' '}
-          below before you press Save focus block again.
+          Couldn’t confirm the {area} focus block was saved. If it isn’t listed under{' '}
+          {triedStart <= today ? 'Active focus blocks' : 'Up next'} below, press Save focus block again.
         </p>
       )}
       <div className={styles.row}>

@@ -276,7 +276,7 @@ describe('FocusSetup', () => {
       // A block starting later is queued, so the error points at Up next, where it would be listed (re-review 29).
       expect(
         await within(section).findByText(
-          'Couldn’t confirm the Quads focus block was saved. Check Up next below before you press Save focus block again.',
+          'Couldn’t confirm the Quads focus block was saved. If it isn’t listed under Up next below, press Save focus block again.',
         ),
       ).toBeInTheDocument();
       expect(section).not.toHaveTextContent('Nothing was saved');
@@ -299,7 +299,7 @@ describe('FocusSetup', () => {
       const section = await draft();
       await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
       expect(await within(section).findByRole('alert')).toHaveTextContent(
-        'Couldn’t confirm the Quads focus block was saved. Check Active focus blocks below',
+        'Couldn’t confirm the Quads focus block was saved. If it isn’t listed under Active focus blocks below',
       );
       await user.selectOptions(within(section).getByRole('combobox', { name: 'Area' }), 'Hamstrings');
       const moved = await screen.findByRole('region', { name: 'New Hamstrings focus block' });

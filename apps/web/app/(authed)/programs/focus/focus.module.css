@@ -6,9 +6,10 @@
   padding: var(--space-6) var(--space-4);
 }
 
-/* Keep the saved message clear of the sticky app header when Save brings it into view (#2276). */
+/* Keep the saved message clear of the sticky app header when Save brings it into view (#2276).
+   The header wraps to 144px on a phone held sideways (#2385 review 34). */
 .savedStatus {
-  scroll-margin-top: 5rem;
+  scroll-margin-top: 10rem;
 }
 
 .crumb {

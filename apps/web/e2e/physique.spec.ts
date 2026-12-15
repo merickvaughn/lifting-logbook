@@ -122,29 +122,32 @@ test('Start a focus block fills in focus setup, and saves nothing until Save', a
   await expect(findings(page).getByRole('link', { name: 'Open the Forearms focus block' })).toBeVisible();
 });
 
-test('on a phone, the saved message is on screen below the header after Save', async ({ page, request }) => {
-  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
-  await page.setViewportSize({ width: 375, height: 420 });
-  await page.goto('/programs/focus?area=Quads');
-  const draft = page.getByRole('region', { name: 'New Quads focus block' });
-  const save = draft.getByRole('button', { name: 'Save focus block' });
-  await expect(save).toBeEnabled();
-  // Scroll anchoring would move the page with the closing draft; without it the page stays put.
-  await page.addStyleTag({ content: 'html { overflow-anchor: none; }' });
-  await save.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 100));
-  await save.click();
-  const message = page.getByRole('status').filter({ hasText: 'Saved the Quads focus block' });
-  await expect(message).toBeVisible();
-  // The header is sticky, so "in the viewport" alone would pass with the message hidden behind it.
-  await expect
-    .poll(async () => {
-      const [box, header] = await Promise.all([message.boundingBox(), page.getByRole('banner').boundingBox()]);
-      return box !== null && header !== null && box.y >= header.y + header.height && box.y + box.height <= 420;
-    })
-    .toBe(true);
-});
+// Upright, and sideways, where the header wraps to two rows (#2385 review 34).
+for (const size of [{ width: 375, height: 420 }, { width: 667, height: 375 }]) {
+  test(`on a ${size.width} by ${size.height} phone, the saved message is on screen below the header after Save`, async ({ page, request }) => {
+    await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+    await page.setViewportSize(size);
+    await page.goto('/programs/focus?area=Quads');
+    const draft = page.getByRole('region', { name: 'New Quads focus block' });
+    const save = draft.getByRole('button', { name: 'Save focus block' });
+    await expect(save).toBeEnabled();
+    // Scroll anchoring would move the page with the closing draft; without it the page stays put.
+    await page.addStyleTag({ content: 'html { overflow-anchor: none; }' });
+    await save.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 160));
+    await save.click();
+    const message = page.getByRole('status').filter({ hasText: 'Saved the Quads focus block' });
+    await expect(message).toBeVisible();
+    // The header is sticky, so "in the viewport" alone would pass with the message hidden behind it.
+    await expect
+      .poll(async () => {
+        const [box, header] = await Promise.all([message.boundingBox(), page.getByRole('banner').boundingBox()]);
+        return box !== null && header !== null && box.y >= header.y + header.height && box.y + box.height <= size.height;
+      })
+      .toBe(true);
+  });
+}
 
-test('focus setup with a filled-in draft passes axe',async ({ page, request }) => {
+test('focus setup with a filled-in draft passes axe', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.goto('/programs/focus?area=Quads');
   await expect(page.getByRole('region', { name: 'New Quads focus block' })).toContainText('not saved yet');
