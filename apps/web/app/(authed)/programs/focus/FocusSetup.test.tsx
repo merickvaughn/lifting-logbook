@@ -320,11 +320,14 @@ describe('FocusSetup', () => {
       ).toBeInTheDocument();
       expect(section).not.toHaveTextContent('press Save focus block again');
       expect(within(section).getByRole('button', { name: 'Save focus block' })).toBeDisabled();
+      // Another area and back would otherwise drop the failure and turn Save on (#2385 review 39).
+      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeDisabled();
 
       // Once the list is current, what it shows can be relied on.
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       await waitFor(() => expect(section).toHaveTextContent('If it isn’t listed under Active focus blocks below, press Save focus block again.'));
       expect(within(section).getByRole('button', { name: 'Save focus block' })).toBeEnabled();
+      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeEnabled();
     });
 
     it('keeps Save off after a failed save until the blocks are re-read, so a stored block isn’t saved twice (#2385 review 38)', async () => {
@@ -338,11 +341,14 @@ describe('FocusSetup', () => {
       await user.click(saveButton);
       expect(await within(section).findByText('Checking whether the Quads focus block was saved…')).toBeInTheDocument();
       expect(saveButton).toBeDisabled();
+      // The message names the draft's area, so the area can't change under it (#2385 review 39).
+      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeDisabled();
       expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
 
       reread([]);
       expect(await within(section).findByRole('alert')).toHaveTextContent('press Save focus block again');
       expect(saveButton).toBeEnabled();
+      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeEnabled();
       expect(section).not.toHaveTextContent('Checking whether');
       expect(mocks.create).toHaveBeenCalledTimes(1);
     });

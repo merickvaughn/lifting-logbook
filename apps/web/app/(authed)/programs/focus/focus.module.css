@@ -95,6 +95,11 @@
   cursor: pointer;
 }
 
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .btnPrimary {
   color: var(--color-on-accent);
   background: var(--color-accent);

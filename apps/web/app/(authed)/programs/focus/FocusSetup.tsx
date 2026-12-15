@@ -167,8 +167,6 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const draftSavedRef = useRef<HTMLDivElement>(null);
   /** The draft's last save failed and the blocks are being re-read, to see whether it was stored. */
   const [draftChecking, setDraftChecking] = useState(false);
-  /** Counts the draft's saves and area changes, so an answer for an earlier one is dropped. */
-  const draftTry = useRef(0);
   // The saved block opens expanded below, which on a phone pushes the confirmation off screen;
   // bring it back into view (#2276 usability re-run).
   useEffect(() => {
@@ -426,7 +424,6 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     if (!today) return;
     setDraftSaved(null);
     setDraftFailed(false);
-    const attempt = ++draftTry.current;
     createBlock(prefilledFocusBlock(area, start, today), start <= today, {
       saved: () => {
         setDraftSaved(`Saved the ${area} focus block, starting ${shortDate(start)}.`);
@@ -436,7 +433,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         setDraftChecking(true);
         void rereadDone().then(() => {
           setDraftChecking(false);
-          if (attempt === draftTry.current) setDraftFailed(true);
+          setDraftFailed(true);
         });
       },
     });
@@ -589,7 +586,6 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           listStale={loadFailed}
           onArea={(next) => {
             // The error names the draft's area, so a new area clears it (#2385 re-review 21).
-            draftTry.current += 1;
             setDraftArea(next);
             setDraftFailed(false);
           }}
@@ -767,6 +763,11 @@ function NewBlockDraft({
   const name = useId();
   const errorId = useId();
   const pool = defaultFocusPool(area);
+  /**
+   * A save is unanswered, or failed with the list out of date, so the block may be stored. Save and
+   * the area are both held: another area would lose track of which save failed (#2385 review 39).
+   */
+  const held = disabled || checking || (saveFailed && listStale);
 
   function save() {
     const start = choice === 'today' ? today : choice === 'next' && nextStart ? nextStart : date;
@@ -804,7 +805,7 @@ function NewBlockDraft({
         Filled in from your Physique page and not saved yet. Check it, then press Save focus block.
       </p>
       <div className={styles.row}>
-        <Select<FocusArea> label="Area" value={area} options={FOCUS_AREAS} onChange={onArea} />
+        <Select<FocusArea> label="Area" value={area} options={FOCUS_AREAS} disabled={held} onChange={onArea} />
       </div>
       <fieldset className={styles.draftStart}>
         <legend>Starts</legend>
@@ -851,7 +852,7 @@ function NewBlockDraft({
         </p>
       )}
       <div className={styles.row}>
-        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={disabled || checking || (saveFailed && listStale)} onClick={save}>
+        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={held} onClick={save}>
           Save focus block
         </button>
         <button type="button" className={`${styles.btn} ${styles.btnGhost} focus-ring`} onClick={onCancel}>
