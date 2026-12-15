@@ -223,13 +223,37 @@ migration half-applied. `deploy.yml`'s staging and production steps are unchange
 - *A longer `connect_timeout`.* It waits longer on the same path, and changes the secret every
   migrate run reads.
 
+## Addendum — 2026-12-15: deploy.yml retries it too, production included (#2418)
+
+`deploy.yml`'s staging and production migrate steps now run the job again on the same terms: up to 3
+executions, only when `scripts/staging-migrate-unreachable.py` proves P1001, and none started after
+the step has run 15 minutes. A P1001 there is costlier than in `staging.yml`: it stops a merge from
+reaching production, or fails a production deploy that was already approved, and the re-run needs
+approving again.
+
+**Why production is safe to retry:** its job runs `migrate deploy`, then `migrate status`, and stops
+at the first that fails. If `deploy` never connected, nothing was applied; if `status` didn't,
+everything was. Were the proof ever wrong, `migrate deploy` still applies only pending migrations and
+refuses to run past a failed one (P3009), so a second execution can't replay a half-applied
+migration. The job keeps `max_retries = 0`.
+
+**Difference from `staging.yml`:** the steps don't first wait out an execution that a cancelled run
+left running. `staging.yml` must, because two `migrate reset`s can wipe each other's database.
+`migrate deploy` takes an advisory lock, so two can't apply at once. The steps do list the job's
+earlier executions, which the script needs. If that fails, the migration still runs, without a retry.
+
+**Alternative considered:** *leave production failing on the first P1001.* It keeps the production
+path as it was, but the person re-running the deploy would do by hand what the step now does, with
+less evidence of the cause.
+
 ## References
 
 - [Prisma — Deploying database changes with Prisma Migrate](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production#production-and-testing-environments) — establishes `prisma migrate deploy` as the production/CI command (applies pending migrations, never resets, no prompts); the basis for the job's command.
 - [Prisma — CLI reference: `migrate status`](https://www.prisma.io/docs/orm/reference/prisma-cli-reference#migrate-status) — exit-code semantics used as the deploy-time drift guard.
 - [Prisma — CLI reference: `migrate reset`](https://www.prisma.io/docs/orm/reference/prisma-cli-reference#migrate-reset) — drops the schema and reapplies every migration; what the staging PR database's job runs before `migrate deploy` (2026-11-30 addendum).
 - [Prisma — `migrate resolve` (production troubleshooting)](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing#fixing-failed-migrations-with-migrate-resolve) — the recovery path for a failed migration referenced under Consequences.
-- [Prisma — Error reference: P1001](https://www.prisma.io/docs/orm/reference/error-reference#p1001) — the "can't reach database server" error that the 2026-12-15 addendum retries.
+- [Prisma — Error reference: P1001](https://www.prisma.io/docs/orm/reference/error-reference#p1001) — the "can't reach database server" error that the 2026-12-15 addenda retry.
+- [Prisma — Advisory locking](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production#advisory-locking) — `migrate deploy` takes a lock, so two executions can't apply migrations at once.
 - [Google Cloud — Create and execute Cloud Run jobs](https://cloud.google.com/run/docs/create-jobs) — the job resource and `gcloud run jobs execute --wait` semantics.
 - [Google Cloud — Connect from Cloud Run to Cloud SQL using private IP](https://cloud.google.com/sql/docs/postgres/connect-run#private-ip) — the in-VPC connectivity model this job depends on.
 - [Google Cloud — Configure Serverless VPC Access](https://cloud.google.com/vpc/docs/configure-serverless-vpc-access) — the connector that gives the job a route to the database's private IP.

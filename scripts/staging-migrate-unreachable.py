@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Did staging's migrate job fail only because it couldn't reach the database (Prisma P1001)? (#2382)
+"""Did a migrate job fail only because it couldn't reach the database (Prisma P1001)? (#2382)
 
-staging.yml runs this after `gcloud run jobs execute --wait` fails, and starts the job again only
-when this exits 0. On 2026-12-14 one execution timed out connecting to a healthy staging database
+staging.yml and deploy.yml (staging and production, #2418) run this after
+`gcloud run jobs execute --wait` fails, and start the job again only when this exits 0. On 2026-12-14 one execution timed out connecting to a healthy staging database
 and failed a PR's required check; the next execution was fine.
 
 Exits 0 and prints the execution's name when all of these hold, and 1 otherwise, with the reason on
