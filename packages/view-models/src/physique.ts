@@ -197,7 +197,7 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
       id: `frame:${f.kind}:none`,
       check: 'frame' as const,
       title: kindLabel(f.kind),
-      summary: `${formatLength(f.measuredCm, unit)} on ${f.date} is ${pct(f.sharePercent)} of the frame-scaled ${formatLength(f.referenceCm, unit)}`,
+      summary: `${formatLength(f.measuredCm, unit)} on ${f.date} is ${pct(f.sharePercent)} of the ${formatLength(f.referenceCm, unit)} your frame predicts`,
       sizePercent: 100 - f.sharePercent,
       reference: f.reference,
       source: f.source,
@@ -247,7 +247,11 @@ export function physiqueRegions(findings: readonly PhysiqueFindingView[]): Physi
     const text =
       largest === null
         ? `${label}: no findings`
-        : `${label}: ${own.length} finding${own.length === 1 ? '' : 's'}, largest ${pct(largest.sizePercent)} (${largest.checkLabel})`;
+        : // No percentage here: `sizePercent` ranks findings but means something different per check
+          // (a gap, a shortfall, points short of a threshold), so it disagreed with the finding's own
+          // figure (#2276 usability test). The finding in the list carries the numbers.
+          // Several findings are listed by check, unranked: their sizes aren't comparable (#2385 re-review 22).
+          `${label}: ${own.length} finding${own.length === 1 ? '' : 's'} (${[...new Set(own.map((f) => f.checkLabel))].join(', ')})`;
     return { id, label, largest, findingIds: own.map((f) => f.id), text };
   });
 }
@@ -318,10 +322,26 @@ export function physiqueMissing(res: PhysiqueResponse): PhysiqueMissingView[] {
   return [...byKey.values()];
 }
 
+/**
+ * Whether any measured left/right gap is above {@link PROFESSIONAL_NOTE_GAP_PERCENT}, whatever the
+ * lifter's left/right threshold and whether that check is on (#2276): the line is a safety note, not
+ * a finding. The gap is measured as the check measures it, as a share of the larger side, from each
+ * area's newest left and right sizes when they share a date. When they don't, the check's own
+ * findings (which pair the sides on one date) still count.
+ */
+function hasLargeSideGap(res: PhysiqueResponse): boolean {
+  const measured = res.areas.some(({ left, right }) => {
+    if (left === null || right === null || left.date !== right.date) return false;
+    const larger = Math.max(left.cm, right.cm);
+    return larger > 0 && (Math.abs(left.cm - right.cm) / larger) * 100 > PROFESSIONAL_NOTE_GAP_PERCENT;
+  });
+  return measured || res.checks.leftRight.findings.some((f) => f.differencePercent > PROFESSIONAL_NOTE_GAP_PERCENT);
+}
+
 /** The whole page's data from one `GET /physique` response. */
 export function physiqueView(res: PhysiqueResponse, unit: LengthUnit): PhysiqueView {
   const findings = physiqueFindings(res, unit);
-  const largeGap = res.checks.leftRight.findings.some((f) => f.differencePercent > PROFESSIONAL_NOTE_GAP_PERCENT);
+  const largeGap = hasLargeSideGap(res);
   return {
     findings,
     regions: physiqueRegions(findings),

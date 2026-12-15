@@ -1,0 +1,89 @@
+/* Settings > Physique (#2276). */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.form p {
+  margin: 0;
+}
+
+.form a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
+.group,
+.subgroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.group > legend {
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+
+.subgroup {
+  padding: var(--space-2) var(--space-3);
+}
+
+.subgroup > legend {
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-sm);
+}
+
+.field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inputRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.input {
+  width: 7rem;
+  min-height: 44px;
+}
+
+/* 44px tall rows, above the 24px minimum of WCAG 2.5.8. */
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+
+.check input {
+  width: 20px;
+  height: 20px;
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.error {
+  color: var(--color-error-text);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

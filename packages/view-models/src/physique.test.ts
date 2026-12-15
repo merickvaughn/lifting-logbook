@@ -215,8 +215,18 @@ describe('physiqueRegions (#2275)', () => {
     expect(regions.map((r) => r.id)).toEqual(PHYSIQUE_REGIONS);
     const calf = regions.find((r) => r.id === 'calf_left');
     expect(calf?.largest?.check).toBe('frame');
-    expect(calf?.text).toBe('Calf, left: 1 finding, largest 12.0% (Size against frame)');
+    expect(calf?.text).toBe('Calf, left: 1 finding (Size against frame)');
     expect(regions.find((r) => r.id === 'neck')?.text).toBe('Neck: no findings');
+  });
+
+  it('names the largest finding by its check, never by a percentage that differs from the finding’s own figure (#2276)', () => {
+    const [first] = physiqueFindings(response(), 'cm');
+    if (first === undefined) throw new Error('fixture has no findings');
+    const second = { ...first, id: `${first.id}-2`, check: 'change' as const, checkLabel: 'Change over time', sizePercent: 0.1 };
+    const region = physiqueRegions([first, second]).find((r) => r.id === first.regions[0]);
+    expect(region?.text).toBe(`${region?.label}: 2 findings (${first.checkLabel}, Change over time)`);
+    expect(region?.text).not.toMatch(/largest/);
+    expect(region?.text).not.toMatch(/%/);
   });
 
   it('maps a limb measured once to both sides and a trunk area to itself', () => {
@@ -296,6 +306,24 @@ describe('physiqueView (#2275)', () => {
     const base = response().checks.leftRight;
     const big = response({ leftRight: { ...base, findings: [{ ...firstOf(base.findings), differencePercent: 11 }] } });
     expect(physiqueView(big, 'cm').notes).toEqual([PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, PHYSIQUE_PROFESSIONAL_NOTE]);
+  });
+
+  it('adds the professional line for a measured gap above 10% even when the threshold is higher or the check is off (#2276)', () => {
+    const base = response();
+    const [arm, ...rest] = base.areas;
+    if (arm === undefined) throw new Error('the fixture has no area');
+    // 34 against 40: 15% apart, measured on one date.
+    const wide = { ...arm, left: { date: '2026-11-02', cm: 34 }, right: { date: '2026-11-02', cm: 40 } };
+    const highThreshold = { ...base.checks.leftRight, findings: [] };
+    for (const leftRight of [highThreshold, off]) {
+      const res = { ...response({ leftRight }), areas: [wide, ...rest] };
+      expect(physiqueView(res, 'cm').notes).toEqual([PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, PHYSIQUE_PROFESSIONAL_NOTE]);
+    }
+    // A 15% gap whose sides were measured on different dates isn't a comparison, so no line.
+    const apart = { ...wide, left: { date: '2026-10-02', cm: 34 } };
+    expect(physiqueView({ ...response({ leftRight: off }), areas: [apart, ...rest] }, 'cm').notes).toEqual([
+      PHYSIQUE_NOT_A_HEALTH_ASSESSMENT,
+    ]);
   });
 
   it('shows no findings when every check is off', () => {

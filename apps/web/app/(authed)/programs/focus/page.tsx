@@ -1,4 +1,6 @@
 import { complexIdOf } from '@lifting-logbook/core';
+import type { FocusArea } from '@lifting-logbook/types';
+import { FOCUS_AREAS } from '@lifting-logbook/types/values';
 import {
   fetchCustomLifts,
   fetchMacrocycleDashboard,
@@ -12,10 +14,16 @@ import FocusSetup from './FocusSetup';
 /**
  * Focus work setup (#1057). The program context — its lifts and the current macrocycle's
  * workouts — loads here; the focus blocks themselves load in the browser, because their
- * status depends on the user's calendar day.
+ * status depends on the user's calendar day. `?area=` (#2276) fills in a new block for that
+ * area, which saves only when the lifter presses Save; an unknown area is ignored.
  */
-export default async function FocusPage({ searchParams }: { searchParams: Promise<{ block?: string | string[] }> }) {
-  const { block } = await searchParams;
+export default async function FocusPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ block?: string | string[]; area?: string | string[] }>;
+}) {
+  const { block, area } = await searchParams;
+  const prefillArea = FOCUS_AREAS.find((a): a is FocusArea => a === area);
   const program = await getActiveProgram();
   const [dashboard, specs, customLifts, unit] = await Promise.all([
     fetchMacrocycleDashboard(program),
@@ -56,6 +64,7 @@ export default async function FocusPage({ searchParams }: { searchParams: Promis
       workouts={workouts}
       unit={unit}
       requestedBlock={typeof block === 'string' ? block : undefined}
+      prefillArea={prefillArea}
     />
   );
 }

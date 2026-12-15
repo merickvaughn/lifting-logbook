@@ -36,7 +36,7 @@ export type EnrichedRecord = LiftRecordResponse & {
   isPR: boolean;
 };
 
-export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ program?: string | string[]; [FINISHED_PARAM]?: string | string[] }> }) {
+export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ program?: string | string[]; tab?: string | string[]; [FINISHED_PARAM]?: string | string[] }> }) {
   // Wrap the API calls so a transient failure (expired session token, API
   // unavailable) surfaces a non-blocking notice rather than crashing the server
   // component or silently rendering an empty page that reads as "no history yet".
@@ -48,7 +48,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
   // Any of the lifter's programs, not only the active one, since an import can go into any of
   // them (#1300), including a template holding only macrocycles (#1304).
-  const [{ program: requested, [FINISHED_PARAM]: finishedParam }, { activeProgram, programs, failed: programsFailed }] = await Promise.all([
+  const [{ program: requested, tab, [FINISHED_PARAM]: finishedParam }, { activeProgram, programs, failed: programsFailed }] = await Promise.all([
     searchParams,
     // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
     readUserPrograms('HistoryPage', { macrocycles: true }),
@@ -209,6 +209,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         midThighDistanceCm={midThighDistanceCm}
         phaseStretches={phaseStretches}
         unit={unit}
+        initialTab={tab === 'measurements' ? 'measurements' : undefined}
       />
     </main>
   );

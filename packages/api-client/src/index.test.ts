@@ -487,6 +487,34 @@ describe('createApiClient', () => {
       expect(lastCall()[0]).toBe('http://api.test/v1/measurements/body-fat?method=us_navy');
     });
 
+    it('reads the physique findings for the lifter\'s date, uncached (#2276)', async () => {
+      const body = { formula: null, areas: [] };
+      mockFetch.mockImplementation(async () => new Response(JSON.stringify(body), { status: 200 }));
+      await expect(makeClient().fetchPhysique('2026-12-14')).resolves.toEqual(body);
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/physique?today=2026-12-14');
+      expect(init.method ?? 'GET').toBe('GET');
+      expect(init.cache).toBe('no-store');
+    });
+
+    it('reads the Physique settings, and PATCHes them with the lifter\'s date, throwing a 400\'s reason (#2276)', async () => {
+      const stored = { age: 34, ageSetOn: '2026-12-14', settings: {} };
+      mockFetch.mockImplementation(async () => new Response(JSON.stringify(stored), { status: 200 }));
+      await expect(makeClient().fetchPhysiqueSettings()).resolves.toEqual(stored);
+      expect(lastCall()[0]).toBe('http://api.test/v1/users/me/settings/physique');
+      expect(lastCall()[1].cache).toBe('no-store');
+
+      await expect(makeClient().updatePhysiqueSettings({ age: 34 }, '2026-12-14')).resolves.toEqual(stored);
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/users/me/settings/physique?today=2026-12-14');
+      expect(init.method).toBe('PATCH');
+      expect(init.cache).toBe('no-store');
+      expect(JSON.parse(String(init.body))).toEqual({ age: 34 });
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'Send age, settings or both' }), { status: 400 }));
+      await expect(makeClient().updatePhysiqueSettings({}, '2026-12-14')).rejects.toThrow('Send age, settings or both');
+    });
+
     it('reads the latest weigh-in, null when there is none', async () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
       await expect(makeClient().fetchLatestBodyWeight()).resolves.toBeNull();

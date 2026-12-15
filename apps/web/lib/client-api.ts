@@ -90,6 +90,10 @@ export const {
   recordMeasurements,
   deleteMeasurement,
   fetchBodyFatHistory,
+  // The age the Jackson-Pollock method needs, read when History offers it, and the Physique
+  // settings, saved from Settings > Physique (#2276).
+  fetchPhysiqueSettings,
+  updatePhysiqueSettings,
   upsertLiftOverride,
   patchLiftMetadata,
   deleteLiftOverride,
