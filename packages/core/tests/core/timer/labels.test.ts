@@ -52,7 +52,8 @@ describe('phaseSubLabel', () => {
 
   // A prep lasts seconds, so it says it leads into the set rather than leaving that to be worked out (#2313).
   it('says a prep gets the lifter ready for the set it leads into', () => {
-    expect(phaseSubLabel(phase('prep'))).toBe('Get ready: Set 2 · 5 × 225 lbs');
+    // Non-breaking spaces keep the reps and weight on one line of the dial.
+    expect(phaseSubLabel(phase('prep'))).toBe('Get ready: Set 2 · 5\xa0×\xa0225\xa0lbs');
   });
 
   it('names only the movement for an activation (no dangling separator)', () => {

@@ -66,13 +66,11 @@ export function phaseLabel(phase: TimerPhase, paused: boolean): string {
  * "Set" for any unknown kind), so a new kind typechecked and rendered as the
  * wrong thing. `labels.test.ts` iterates the array as the runtime check.
  */
-/** `Set 2 · 5 × 225 lbs` — the prescription a prep counts down to and a set performs. */
-const setCopy = (phase: TimerPhase): string => `${phase.set.setLabel} · ${phase.set.spec}`;
-
 const PHASE_SUB_LABEL = {
-  // A prep lasts seconds, so it says outright that it leads into the set (#2313).
-  prep: (phase) => `Get ready: ${setCopy(phase)}`,
-  set: setCopy,
+  // A prep lasts seconds, so it says outright that it leads into the set (#2313). The longer line
+  // wraps in the dial, so the reps and weight stay together, as on a rest below.
+  prep: (phase) => `Get ready: ${phase.set.setLabel} · ${phase.set.spec.replace(/ /g, '\xa0')}`,
+  set: (phase) => `${phase.set.setLabel} · ${phase.set.spec}`,
   // An activation carries the movement name and no prescription, so the
   // `label · spec` form would render a dangling separator.
   activation: (phase) => phase.set.setLabel,
