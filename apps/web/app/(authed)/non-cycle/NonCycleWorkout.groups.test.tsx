@@ -1,6 +1,6 @@
 // Supersets and drop / rest-pause sets on a non-cycle workout (#1745).
 import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent from '@/lib/__tests__/fastUserEvent';
 import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
 import {
@@ -328,7 +328,7 @@ describe('a superset on a non-cycle workout', () => {
     expect(updateLiftRecord).toHaveBeenCalledWith('non-cycle', 'u2', { setGroup: null }, 'mc-non-cycle');
     expect(screen.queryByRole('region', { name: 'Superset A' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit Bench Press set 1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '+ Group' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ Group' })).toHaveFocus());
   });
 });
 
