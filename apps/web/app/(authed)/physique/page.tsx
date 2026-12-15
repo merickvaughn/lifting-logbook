@@ -20,9 +20,10 @@ function checkState(check: PhysiqueCheckResponse<unknown>): string {
   if (check.status === 'off') return 'Off in Physique settings';
   if (check.status === 'unavailable') return `Unavailable: ${check.unavailableReason ?? 'not available with your settings'}`;
   const n = check.findings.length;
-  // A check that is on but lacks an input it needs says so, so "On, no findings" never sits beside
-  // a What's missing entry for the same check (#2276 usability re-run).
-  if (n === 0 && check.missing.length > 0) return "On, no findings yet: it needs what's under What's missing";
+  // A check that is on but lacks an input says so, so "On, no findings" never sits beside a What's
+  // missing entry for the same check (#2276 usability re-run). It may still have compared the areas
+  // it had, so the line can't say it is only waiting (#2385 re-review 31).
+  if (n === 0 && check.missing.length > 0) return 'On, no findings in what it could compare; What’s missing lists what else it needs';
   return n === 0 ? 'On, no findings' : `On, ${n} finding${n === 1 ? '' : 's'}`;
 }
 

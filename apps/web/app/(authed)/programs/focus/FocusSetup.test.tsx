@@ -273,9 +273,10 @@ describe('FocusSetup', () => {
       await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
       await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
       // A lost response may follow a stored block, so the error can't say nothing was saved (#2385 re-review 20).
+      // A block starting later is queued, so the error points at Up next, where it would be listed (re-review 29).
       expect(
         await within(section).findByText(
-          'Couldn’t confirm the Quads focus block was saved. Check Active focus blocks below before you press Save focus block again.',
+          'Couldn’t confirm the Quads focus block was saved. Check Up next below before you press Save focus block again.',
         ),
       ).toBeInTheDocument();
       expect(section).not.toHaveTextContent('Nothing was saved');
@@ -297,7 +298,9 @@ describe('FocusSetup', () => {
       renderPage(undefined, { area: 'Quads' });
       const section = await draft();
       await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
-      expect(await within(section).findByRole('alert')).toHaveTextContent('Quads');
+      expect(await within(section).findByRole('alert')).toHaveTextContent(
+        'Couldn’t confirm the Quads focus block was saved. Check Active focus blocks below',
+      );
       await user.selectOptions(within(section).getByRole('combobox', { name: 'Area' }), 'Hamstrings');
       const moved = await screen.findByRole('region', { name: 'New Hamstrings focus block' });
       expect(within(moved).queryByRole('alert')).not.toBeInTheDocument();

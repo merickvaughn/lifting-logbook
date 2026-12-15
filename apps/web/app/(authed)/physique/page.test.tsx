@@ -121,26 +121,31 @@ describe('PhysiquePage (#2276)', () => {
     expect(checks).toHaveTextContent('Change over timeOff in Physique settings');
   });
 
-  it('says a check that is on is waiting on what’s missing, not that it found nothing (#2276 usability re-run)', async () => {
+  it('says a check that is on and missing an input has no findings in what it could compare (#2276 usability re-run, #2385)', async () => {
     await renderPage();
     const checks = screen.getByRole('heading', { name: 'Checks' }).nextElementSibling as HTMLElement;
     // The fixture's frame check is on with no area chosen, which What's missing lists.
-    expect(checks).toHaveTextContent("Size against frameOn, no findings yet: it needs what's under What's missing");
-    expect(checks).not.toHaveTextContent('Size against frameOn, no findings Ratio');
+    expect(checks).toHaveTextContent(
+      'Size against frameOn, no findings in what it could compare; What’s missing lists what else it needs',
+    );
+    expect(checks).not.toHaveTextContent(/Size against frameOn, no findings(?! in what)/);
   });
 
   it('links a web address in a finding’s source, without the sentence’s closing punctuation (#2385)', async () => {
     const response = physiqueFixture();
     const [first, ...rest] = response.checks.leftRight.findings;
     if (!first) throw new Error('no left/right finding');
-    const source = 'Butt C., Your Muscular Potential, http://www.weightrainer.net/potential.html (the author’s own site).';
+    // An address that ends its sentence, as the change check's fat-correction source does.
+    const source = 'Durnin J. V. and Womersley J., Br J Nutr 32 (1974); see https://doi.org/10.1093/ajcn/26.9.912.';
     mockFetch.mockResolvedValue({ ...response, checks: { ...response.checks, leftRight: { ...response.checks.leftRight, findings: [{ ...first, source }, ...rest] } } });
     await renderPage();
     const link = within(screen.getByRole('region', { name: 'Findings' })).getByRole('link', {
-      name: 'http://www.weightrainer.net/potential.html',
+      name: 'https://doi.org/10.1093/ajcn/26.9.912',
     });
-    expect(link).toHaveAttribute('href', 'http://www.weightrainer.net/potential.html');
-    expect(link.closest('li')).toHaveTextContent('potential.html (the author’s own site).');
+    expect(link).toHaveAttribute('href', 'https://doi.org/10.1093/ajcn/26.9.912');
+    expect(link).toHaveAttribute('rel', 'noreferrer');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.closest('li')).toHaveTextContent('26.9.912.');
   });
 
   it('renders with no measurements: no findings, and what each check needs', async () => {

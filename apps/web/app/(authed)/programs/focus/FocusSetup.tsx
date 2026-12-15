@@ -731,6 +731,8 @@ function NewBlockDraft({
   const [choice, setChoice] = useState<DraftStart>('today');
   const [date, setDate] = useState(today);
   const [error, setError] = useState<string | null>(null);
+  /** The start of the last Save, which says where a stored block would be listed. */
+  const [triedStart, setTriedStart] = useState(today);
   const name = useId();
   const errorId = useId();
   const pool = defaultFocusPool(area);
@@ -741,6 +743,7 @@ function NewBlockDraft({
       setError('Choose a start date from today on.');
       return;
     }
+    setTriedStart(start);
     onSave(area, start);
   }
 
@@ -808,8 +811,8 @@ function NewBlockDraft({
       )}
       {saveFailed && !disabled && (
         <p role="alert" className={styles.alert}>
-          Couldn’t confirm the {area} focus block was saved. Check Active focus blocks below before you
-          press Save focus block again.
+          Couldn’t confirm the {area} focus block was saved. Check {triedStart <= today ? 'Active focus blocks' : 'Up next'}{' '}
+          below before you press Save focus block again.
         </p>
       )}
       <div className={styles.row}>
