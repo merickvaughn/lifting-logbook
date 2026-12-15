@@ -237,6 +237,29 @@
   color: var(--color-text);
 }
 
+/* A new save's confirmation is tinted, fading out, so a repeat save reads as new (#2329). A colour
+   change with no movement, once per save. Mixed from --color-success, since --color-success-bg is
+   all but white in the iron theme. */
+.savedNew {
+  animation: savedFlash 1.5s ease-out;
+}
+
+@keyframes savedFlash {
+  from {
+    background-color: color-mix(in srgb, var(--color-success) 35%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+/* No fade: the tint shows at once for the same time, then goes. */
+@media (prefers-reduced-motion: reduce) {
+  .savedNew {
+    animation-timing-function: steps(1, end);
+  }
+}
+
 .primary,
 .secondary,
 .danger {

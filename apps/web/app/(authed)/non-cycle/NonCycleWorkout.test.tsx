@@ -122,7 +122,7 @@ describe('NonCycleWorkout (#1184)', () => {
     );
     expect(await screen.findByText(/Squat set 2:/)).toHaveTextContent('Squat set 2: 235 lbs × 3');
     // The save is announced, and the single-set form has a heading (#1915).
-    expect(screen.getByText('Logged Squat, set 2.').closest('[aria-live]')).not.toBeNull();
+    expect(screen.getByText(/^Logged Squat, set 2:/).closest('[aria-live]')).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'Log a set' })).toBeInTheDocument();
     expect(mockRefresh).not.toHaveBeenCalled();
     replaceState.mockRestore();
@@ -150,7 +150,7 @@ describe('NonCycleWorkout (#1184)', () => {
 
     await enterSet(user, '235', '3');
 
-    expect(await screen.findByText('Logged Squat, set 2.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Logged Squat, set 2:/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Reps')).toHaveFocus());
   });
 
@@ -161,7 +161,7 @@ describe('NonCycleWorkout (#1184)', () => {
     renderWorkout(WORKOUT);
 
     await enterSet(user, '235', '3');
-    await screen.findByText('Logged Squat, set 2.');
+    await screen.findByText(/^Logged Squat, set 2:/);
     // The next set of the same lift starts from its weight.
     expect(screen.getByLabelText('Weight (lbs)')).toHaveValue(235);
 
@@ -177,7 +177,7 @@ describe('NonCycleWorkout (#1184)', () => {
     renderWorkout(WORKOUT);
 
     await enterSet(user, '235', '3');
-    await screen.findByText('Logged Squat, set 2.');
+    await screen.findByText(/^Logged Squat, set 2:/);
     await user.clear(screen.getByLabelText('Weight (lbs)'));
     await user.type(screen.getByLabelText('Weight (lbs)'), '95');
     await user.clear(screen.getByLabelText('Lift'));
@@ -201,7 +201,7 @@ describe('NonCycleWorkout (#1184)', () => {
 
     await act(async () => finish(set('s2', 2, 235, 3)));
 
-    expect(await screen.findByText('Logged Squat, set 2.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Logged Squat, set 2:/)).toBeInTheDocument();
     expect(screen.getByLabelText('Lift')).toHaveValue('Bench Press');
     expect(screen.getByLabelText('Reps')).toHaveValue(38);
     expect(screen.getByLabelText('Lift')).toHaveFocus();
@@ -218,11 +218,66 @@ describe('NonCycleWorkout (#1184)', () => {
     renderWorkout(WORKOUT);
 
     await enterSet(user, '235', '3');
-    await screen.findByText('Logged Squat, set 2.');
+    await screen.findByText(/^Logged Squat, set 2:/);
     await waitFor(() => expect(screen.getByLabelText('Reps')).toHaveFocus());
     await enterSet(user, '245', '3');
-    await screen.findByText('Logged Squat, set 3.');
+    await screen.findByText(/^Logged Squat, set 3:/);
     await waitFor(() => expect(screen.getByLabelText('Reps')).toHaveFocus());
+  });
+
+  it('says what each save saved, as the set list words it (#2330)', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (createLiftRecord as jest.Mock).mockResolvedValueOnce({
+      ...set('s2', 2, 235, 3),
+      setStyle: 'drop',
+      stages: [{ weight: 205, reps: 4 }],
+    });
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+    expect(await screen.findByText('Logged Squat, set 2: 235 lbs × 3, then 205 lbs × 4.')).toBeInTheDocument();
+  });
+
+  it('draws a repeat save’s confirmation anew, highlighted, and announces only the newest (#2329)', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    // The same lift, weight and reps twice: only the set number tells the two saves apart.
+    (createLiftRecord as jest.Mock)
+      .mockResolvedValueOnce(set('s2', 2, 235, 3))
+      .mockResolvedValueOnce(set('s3', 3, 235, 3));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+    const first = await screen.findByText('Logged Squat, set 2: 235 lbs × 3.');
+    expect(first).toHaveClass('savedNew');
+    await enterSet(user, '235', '3');
+    const second = await screen.findByText('Logged Squat, set 3: 235 lbs × 3.');
+
+    // A new element, so its highlight runs again, rather than the old one with a digit changed.
+    expect(second).not.toBe(first);
+    expect(first).not.toBeInTheDocument();
+    expect(second).toHaveClass('savedNew');
+    // The live region holds the newest message alone, so it is read once.
+    expect(second.closest('[aria-live]')).toHaveTextContent(/^Logged Squat, set 3: 235 lbs × 3\.$/);
+  });
+
+  it('says what an edit left, not highlighted as a save, in place of the line it makes wrong (#2330)', async () => {
+    const user = userEvent.setup();
+    mockPathname = '/non-cycle/3';
+    (createLiftRecord as jest.Mock).mockResolvedValueOnce(set('s2', 2, 235, 3));
+    (updateLiftRecord as jest.Mock).mockResolvedValueOnce(set('s2', 2, 235, 5));
+    renderWorkout(WORKOUT);
+
+    await enterSet(user, '235', '3');
+    await screen.findByText('Logged Squat, set 2: 235 lbs × 3.');
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 2' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    const updated = await screen.findByText('Updated Squat, set 2: 235 lbs × 5.');
+    expect(updated.closest('[aria-live]')).not.toBeNull();
+    expect(updated).not.toHaveClass('savedNew');
+    expect(screen.queryByText(/^Logged Squat, set 2:/)).not.toBeInTheDocument();
   });
 
   it('shows the save confirmation in the form, under Save set, and clears it while the next set saves (#2138)', async () => {
@@ -235,14 +290,14 @@ describe('NonCycleWorkout (#1184)', () => {
     renderWorkout(WORKOUT);
 
     await enterSet(user, '235', '3');
-    const saved = await screen.findByText('Logged Squat, set 2.');
+    const saved = await screen.findByText(/^Logged Squat, set 2:/);
     expect(screen.getByRole('form', { name: 'Log a set' })).toContainElement(saved);
 
     await enterSet(user, '245', '3');
     await screen.findByRole('button', { name: 'Saving…' });
-    expect(screen.queryByText('Logged Squat, set 2.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Logged Squat, set 2:/)).not.toBeInTheDocument();
     await act(async () => finish(set('s3', 3, 245, 3)));
-    expect(await screen.findByText('Logged Squat, set 3.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Logged Squat, set 3:/)).toBeInTheDocument();
   });
 
   it('asks the server for the workout when back or forward brings back the empty new page at its number', () => {
@@ -468,13 +523,13 @@ describe('NonCycleWorkout (#1184)', () => {
       renderWorkout(WORKOUT);
 
       await enterSet(user, '235', '3');
-      const saved = await screen.findByText('Logged Squat, set 2.');
+      const saved = await screen.findByText(/^Logged Squat, set 2:/);
       await waitFor(() => expect(scrolled).toHaveLength(1));
       expect(scrolled[0]?.element).toContainElement(saved);
       expect(scrolled[0]?.options).toEqual({ block: 'nearest' });
 
       await enterSet(user, '245', '3');
-      const next = await screen.findByText('Logged Squat, set 3.');
+      const next = await screen.findByText(/^Logged Squat, set 3:/);
       await waitFor(() => expect(scrolled).toHaveLength(2));
       expect(scrolled[1]?.element).toContainElement(next);
     });
