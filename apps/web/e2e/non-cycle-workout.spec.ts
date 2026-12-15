@@ -270,6 +270,35 @@ test('Finish workout offers to raise the program’s max, and Yes writes it and 
   expect(records.map((r) => r.holdsMax)).toEqual([true]);
 });
 
+// No leaves the max at 300 lb, so only the answered set keeps a second Finish from asking again.
+test('a finished workout opened again says it stays open, and finishing again asks nothing answered (#2278)', async ({
+  page,
+}) => {
+  await page.goto('/non-cycle/new');
+  await expect(main(page).getByLabel('Date')).not.toHaveValue('');
+  await main(page).getByLabel('Lift').fill('squat');
+  await main(page).getByLabel('Weight (lbs)').fill('315');
+  await main(page).getByLabel('Reps').fill('5');
+  await main(page).getByRole('button', { name: 'Save set' }).click();
+  await expect(main(page).getByText('Squat set 1: 315 lbs × 5')).toBeVisible();
+  await expect(main(page).getByText(/Finishing doesn’t close a workout/)).toHaveCount(0);
+
+  await main(page).getByRole('button', { name: 'Finish workout' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Reset training maxes?' });
+  await dialog.getByRole('button', { name: /^No\b/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Non-cycle workout 1' }).first().click();
+  await expect(page).toHaveURL(/\/non-cycle\/1$/);
+  await expect(
+    main(page).getByText('Finishing doesn’t close a workout: you can still add sets and finish it again.'),
+  ).toBeVisible();
+
+  await main(page).getByRole('button', { name: 'Finish workout' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Lift History' })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+});
+
 // With no max to reset, Finish goes straight to History, as it does after the dialog (#2127).
 test('Finish workout goes to History when no max needs resetting (#2127)', async ({ page }) => {
   await page.goto('/non-cycle/new');

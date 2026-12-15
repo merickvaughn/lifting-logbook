@@ -859,8 +859,22 @@ export default function NonCycleWorkout({
               ))}
             </ul>
           )}
+          {/* A workout keeps no finished state (#2278), so one opened again says what finishing does
+              and doesn't do, in words true whether or not it was finished. */}
+          {initial && (
+            <p id={`${ids}-finish-hint`} className={`${styles.hint} ${styles.finishHint}`}>
+              Finishing doesn’t close a workout: you can still add sets and finish it again. Once you answer yes or no
+              about a set’s training max, you won’t be asked about that set again.
+            </p>
+          )}
           <div className={styles.actions}>
-            <button type="button" className={styles.primary} disabled={finishing} onClick={() => void finishWorkout()}>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={finishing}
+              aria-describedby={initial ? `${ids}-finish-hint` : undefined}
+              onClick={() => void finishWorkout()}
+            >
               {finishing ? 'Checking maxes…' : 'Finish workout'}
             </button>
             <button type="button" className={styles.danger} onClick={() => void deleteWorkout()}>
