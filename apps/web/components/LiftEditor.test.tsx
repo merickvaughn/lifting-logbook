@@ -386,9 +386,9 @@ describe("LiftEditor — the lifter's how-to video link (#2293)", () => {
     it.each([
       ['a new link', NEW, NEW],
       ['an emptied one', '', null],
-    ])('clears only the link from those names before saving %s', async (_label, typed, sent) => {
+    ])('clears only the link from those names after saving %s', async (_label, typed, sent) => {
       await saveWith(typed);
-      await waitFor(() => expect(mockPatch.mock.calls).toEqual([...cleared, ownSave(sent)]));
+      await waitFor(() => expect(mockPatch.mock.calls).toEqual([ownSave(sent), ...cleared]));
     });
 
     it('writes only the lift when its link is unchanged', async () => {
@@ -397,22 +397,26 @@ describe("LiftEditor — the lifter's how-to video link (#2293)", () => {
       expect(mockPatch.mock.calls).toEqual([ownSave(LINK)]);
     });
 
-    it('keeps theirs when the API will refuse the new one', async () => {
-      mockPatch.mockRejectedValue(new ApiClientError('Your how-to video link must be a web address', 400));
-      await saveWith('http://example.com/squat');
-      expect(await screen.findByRole('alert')).toBeInTheDocument();
-      expect(mockPatch.mock.calls).toEqual([ownSave('http://example.com/squat')]);
+    it('writes to none of them when the save is refused', async () => {
+      const tooLong = `${NEW}${'a'.repeat(500)}`;
+      mockPatch.mockRejectedValue(new ApiClientError('Your how-to video link can be at most 500 characters', 400));
+      await saveWith(tooLong);
+      expect(await screen.findByRole('alert')).toHaveTextContent('at most 500 characters');
+      expect(mockPatch.mock.calls).toEqual([ownSave(tooLong)]);
     });
 
-    it('shows an error when one can’t be cleared, without saving, and finishes on a second try', async () => {
-      mockPatch.mockRejectedValueOnce(new Error('API down'));
+    it('shows an error and stays when one can’t be cleared, and finishes on a second save', async () => {
+      push.mockClear();
+      mockPatch.mockResolvedValueOnce(metadata()).mockRejectedValueOnce(new Error('API down'));
       const user = await saveWith(NEW);
       expect(await screen.findByRole('alert')).toHaveTextContent('Failed to save. Please try again.');
-      expect(mockPatch.mock.calls).toEqual(cleared);
+      expect(mockPatch.mock.calls).toEqual([ownSave(NEW), ...cleared]);
+      expect(push).not.toHaveBeenCalled();
 
       mockPatch.mockClear();
       await user.click(screen.getByRole('button', { name: 'Save Changes' }));
-      await waitFor(() => expect(mockPatch.mock.calls).toEqual([...cleared, ownSave(NEW)]));
+      await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+      expect(mockPatch.mock.calls).toEqual([ownSave(NEW), ...cleared]);
     });
   });
 

@@ -6,7 +6,7 @@ import { ApiClientError } from '@lifting-logbook/api-client';
 import { patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { EMPTY_PROGRESSION_DRAFT, parseProgressionDraft, progressionDraft } from '@lifting-logbook/view-models';
-import { canonicalMuscleGroup, parseHttpUrl, type ResolvedMuscleTargets } from '@lifting-logbook/core';
+import { canonicalMuscleGroup, type ResolvedMuscleTargets } from '@lifting-logbook/core';
 import type { LiftMetadataResponse, MuscleTargets } from '@lifting-logbook/types';
 import { MUSCLE_GROUPS } from '@lifting-logbook/types/values';
 import CatalogTagPicker from './CatalogTagPicker';
@@ -114,15 +114,9 @@ export default function LiftEditor({
     }
     const link = demoUrlToSave(demoUrl);
     const linkChanged = link !== (initialMetadata.demoUrl ?? null);
-    // The API refuses any other link, so clearing the others first would lose the one stored.
-    const linkSaves = link === null || parseHttpUrl(link)?.protocol === 'https:';
     setSaving(true);
     setError(null);
     try {
-      // Before the lift's own save, so a failure here shows the error and saving again finishes it.
-      if (linkChanged && linkSaves) {
-        await Promise.all(otherLinks.map((lift) => patchLiftMetadata(lift, { demoUrl: null })));
-      }
       await patchLiftMetadata(initialMetadata.lift, {
         muscleGroups: usesDefaults ? [] : primary,
         secondaryMuscleGroups: usesDefaults ? [] : secondary,
@@ -134,6 +128,11 @@ export default function LiftEditor({
         repsHigh: parsed.values.repsHigh,
         demoUrl: link,
       });
+      // After the lift's own save, so a refused one loses no stored link. A failure here shows the
+      // error, and saving again repeats both steps.
+      if (linkChanged) {
+        await Promise.all(otherLinks.map((lift) => patchLiftMetadata(lift, { demoUrl: null })));
+      }
       router.refresh();
       router.push(
         workoutHref ?? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`,
