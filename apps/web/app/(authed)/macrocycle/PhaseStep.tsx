@@ -1,7 +1,6 @@
 'use client';
 
 import { useId, useState } from 'react';
-import Link from 'next/link';
 import { planStretch, stretchHolds } from '@lifting-logbook/core';
 import type { PhaseStretchResponse } from '@lifting-logbook/types';
 import { TRAINING_PHASES } from '@lifting-logbook/types/values';
@@ -10,8 +9,8 @@ import { createPhaseStretch, fetchPhaseStretches } from '@/lib/client-api';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
 import { TRAINING_PHASE_LABELS, stretchLabel } from '@/lib/phases';
-import type { Loaded } from '@/lib/useLoaded';
-import { StepCard, WhenLoaded } from './StepCard';
+import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
+import { SettingsLink, StepCard, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
 
 /** The training phase stretch that holds `date`, if any. */
@@ -51,6 +50,7 @@ export default function PhaseStep({
   const [status, setStatus] = useState('');
   const id = useId();
   const day = startDate ? formatDay(startDate) : '';
+  useRereadOnReturn(read, saving);
 
   async function begin(stretches: PhaseStretchResponse[]) {
     const span = { startDate, endDate: null };
@@ -68,7 +68,7 @@ export default function PhaseStep({
       });
       if (!result.ok) {
         if (fresh) read.setData(fresh);
-        setError(`${result.conflictMessage.replace(/[.!?]$/, '')}. Change its dates on Settings → Phases first.`);
+        setError(`${result.conflictMessage.replace(/[.!?]$/, '')}. Change its dates on Settings → Phases, then come back and press Begin phase again.`);
         return;
       }
       const plan = planStretch(
@@ -166,7 +166,8 @@ export default function PhaseStep({
         {status}
       </p>
       <p className={styles.text}>
-        Change a phase’s dates or delete one on <Link href="/settings/phases">Settings → Phases</Link>.
+        Change a phase’s dates or delete one on{' '}
+        <SettingsLink href="/settings/phases">Settings → Phases</SettingsLink>.
       </p>
     </StepCard>
   );

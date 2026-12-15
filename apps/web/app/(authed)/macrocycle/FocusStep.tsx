@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { rangeLabel } from '@lifting-logbook/core';
 import type { FocusArea, FocusBlockResponse } from '@lifting-logbook/types';
 import { focusBlocksBetween, prefilledFocusBlock, suggestedArea } from '@lifting-logbook/view-models';
@@ -10,8 +9,8 @@ import NewFocusBlockForm, { type FocusStartOption } from '@/app/(authed)/program
 import { createFocusBlock, fetchFocusBlocks } from '@/lib/client-api';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
-import type { Loaded } from '@/lib/useLoaded';
-import { StepCard, WhenLoaded } from './StepCard';
+import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
+import { SettingsLink, StepCard, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
 
 /** The blocks that run during the macrocycle, each with where it stands on the start date. */
@@ -68,6 +67,7 @@ export default function FocusStep({
   // A failed save, and whether the list could be read again to show if it was stored after all.
   const [failure, setFailure] = useState<'list-fresh' | 'list-stale' | null>(null);
   const [status, setStatus] = useState('');
+  useRereadOnReturn(read, saving || checking || failure !== null);
   const addButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
 
@@ -197,7 +197,8 @@ export default function FocusStep({
         {status}
       </p>
       <p className={styles.text}>
-        Change a block’s lifts, deload or priority on <Link href="/programs/focus">Programs → Focus</Link>.
+        Change a block’s lifts, deload or priority on{' '}
+        <SettingsLink href="/programs/focus">Programs → Focus</SettingsLink>.
       </p>
     </StepCard>
   );

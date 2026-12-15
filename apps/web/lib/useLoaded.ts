@@ -10,6 +10,30 @@ export interface Loaded<T> {
   retry: () => void;
   /** Puts a saved change into what was read, or the answer to a later read. */
   setData: (next: T) => void;
+  /** Reads again behind what is shown, and keeps it if the read fails or `stillWanted` says no. */
+  reread: (stillWanted: () => boolean) => void;
+  /** Goes up each time a `reread` replaces the data. */
+  rereads: number;
+}
+
+/**
+ * Rereads when the lifter comes back to this window, such as from a settings page a step opened in
+ * a new tab. `busy` holds it off while a save runs or something typed isn't saved.
+ */
+export function useRereadOnReturn(read: Pick<Loaded<unknown>, 'reread'>, busy: boolean): void {
+  const { reread } = read;
+  const isBusy = useRef(busy);
+  useEffect(() => {
+    isBusy.current = busy;
+  });
+  useEffect(() => {
+    const idle = () => !isBusy.current;
+    const onFocus = () => {
+      if (idle()) reread(idle);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [reread]);
 }
 
 /**
@@ -23,10 +47,13 @@ export function useLoaded<T>(operation: string, key: string | null, load: (key: 
     failed: false,
   });
   const [attempt, setAttempt] = useState(0);
+  const [rereads, setRereads] = useState(0);
+  const held = useRef(state);
   // The caller's closure is new on every render; only the key says when to read again.
   const latestLoad = useRef(load);
   useEffect(() => {
     latestLoad.current = load;
+    held.current = state;
   });
 
   useEffect(() => {
@@ -51,8 +78,27 @@ export function useLoaded<T>(operation: string, key: string | null, load: (key: 
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const setData = useCallback((data: T) => setState((current) => ({ ...current, data, failed: false })), []);
+  const reread = useCallback(
+    (stillWanted: () => boolean) => {
+      const before = held.current;
+      if (before.key === null || before.data === null) return;
+      latestLoad
+        .current(before.key)
+        .then((data) => {
+          // A save or another read since then is newer than this answer.
+          if (held.current !== before || !stillWanted()) return;
+          setState({ key: before.key, data, failed: false });
+          setRereads((n) => n + 1);
+        })
+        .catch((err: unknown) => {
+          // fallback-covered-by: apps/web/app/(authed)/macrocycle/NextMacrocycleForm.steps.test.tsx
+          logClientError(operation, err, { key: before.key, reread: true });
+        });
+    },
+    [operation],
+  );
 
   // Until the effect has run for a new key, what is held answers the old one.
   const current = key !== null && state.key === key;
-  return { data: current ? state.data : null, failed: current && state.failed, retry, setData };
+  return { data: current ? state.data : null, failed: current && state.failed, retry, setData, reread, rereads };
 }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   FocusBlockResponse,
@@ -242,8 +242,38 @@ describe('the training phase step (#2318)', () => {
     await user.click(screen.getByRole('button', { name: 'Begin phase' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'This overlaps the strength stretch from 2026-12-21, which has no end date. Change its dates on Settings → Phases first.',
+      'This overlaps the strength stretch from 2026-12-21, which has no end date. Change its dates on Settings → Phases, then come back and press Begin phase again.',
     );
+    // A new tab, so the start date and any typed maxes are still here afterwards.
+    expect(screen.getByRole('link', { name: 'Settings → Phases' })).toHaveAttribute('target', '_blank');
+  });
+
+  it('reads the phases again when the lifter comes back from Settings, keeping the phase they chose', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'training phase');
+    await user.selectOptions(await screen.findByLabelText(/^Begin a training phase on/), 'Peaking');
+    mocks.phases.mockResolvedValue([{ ...HYPERTROPHY, endDate: '2026-12-13' }]);
+
+    fireEvent.focus(window);
+
+    expect(await screen.findByText('no training phase')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Begin a training phase on/)).toHaveDisplayValue('Peaking');
+  });
+
+  it('keeps what it read, and logs, when reading again fails', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'training phase');
+    await screen.findByLabelText(/^Begin a training phase on/);
+    mocks.phases.mockRejectedValue(new Error('down'));
+
+    fireEvent.focus(window);
+
+    await waitFor(() =>
+      expect(mocks.log).toHaveBeenCalledWith('fetchPhaseStretches', expect.any(Error), { key: 'all', reread: true }),
+    );
+    expect(screen.getByText(/^Hypertrophy, since/)).toBeInTheDocument();
   });
 
   it('keeps a failed save’s error in the step, logs it, and leaves Start enabled', async () => {
@@ -277,6 +307,18 @@ describe('the focus blocks step (#2318)', () => {
       expect.stringMatching(/^Quads, .*\(active at the start\)$/),
       expect.stringMatching(/^Calves, .*\(starts Fri, Dec 25\)$/),
     ]);
+  });
+
+  it('reads the blocks again when the lifter comes back from Programs → Focus', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'focus blocks');
+    await screen.findByRole('button', { name: 'Add a focus block' });
+    mocks.blocks.mockResolvedValue([ACTIVE]);
+
+    fireEvent.focus(window);
+
+    expect(await screen.findByText(/^Quads, /)).toBeInTheDocument();
   });
 
   it('reads the chosen program’s plan and goals after a switch', async () => {
@@ -378,8 +420,27 @@ describe('the strength goals step (#2318)', () => {
     await waitFor(() =>
       expect(mocks.saveGoal).toHaveBeenCalledWith('rpt', 'squat', { goalType: 'absolute', target: 300, unit: 'lbs' }),
     );
+    expect(await screen.findByText('Goal saved.')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Back to review' }));
     expect(row('Strength goals')).toHaveTextContent('Squat: 300 lbs (starting from 250 lbs)');
+  });
+
+  it('reads the goals again on return, but never over a typed one', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await openStep(user, 'strength goals');
+    const target = await screen.findByLabelText('Target weight for Squat');
+    mocks.goals.mockResolvedValue([{ ...GOAL, target: 425 }]);
+
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.getByLabelText('Target weight for Squat')).toHaveValue(425));
+
+    const reads = mocks.goals.mock.calls.length;
+    await user.type(screen.getByLabelText('Target weight for Squat'), '5');
+    fireEvent.focus(window);
+    expect(mocks.goals).toHaveBeenCalledTimes(reads);
+    expect(screen.getByLabelText('Target weight for Squat')).toHaveValue(4255);
+    expect(target).not.toBeInTheDocument();
   });
 
   it('keeps a failed save’s error in the step, logs it, and leaves Start enabled', async () => {

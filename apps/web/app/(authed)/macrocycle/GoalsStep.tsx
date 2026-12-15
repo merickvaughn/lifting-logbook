@@ -1,12 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { formatWeight, lookupByStoredId } from '@lifting-logbook/core';
 import type { BodyWeightResponse, StrengthGoalResponse, WeightUnit } from '@lifting-logbook/types';
 import StrengthGoalsForm, { goalText } from '@/app/(authed)/settings/strength-goals/StrengthGoalsForm';
-import type { Loaded } from '@/lib/useLoaded';
-import { StepCard, WhenLoaded } from './StepCard';
+import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
+import { SettingsLink, StepCard, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
 
 /** A lift of the chosen program and the training max it would start from, in lbs. */
@@ -76,6 +75,8 @@ export default function GoalsStep({
   onBack: () => void;
 }) {
   const [unsaved, setUnsaved] = useState(false);
+  const [status, setStatus] = useState('');
+  useRereadOnReturn(read, unsaved);
   const { data, setData } = read;
   return (
     <StepCard
@@ -96,6 +97,8 @@ export default function GoalsStep({
         <WhenLoaded read={read} what="Your strength goals">
           {({ goals, bodyWeight }) => (
             <StrengthGoalsForm
+              // Its cards hold their own copy of the goals, so a reread starts them over.
+              key={read.rereads}
               program={program}
               trainingMaxes={maxes.map(({ lift, weight }) => ({ lift, weight, unit: 'lbs' as const }))}
               goals={goals}
@@ -103,16 +106,25 @@ export default function GoalsStep({
               preferredUnit={unit}
               customLifts={maxes.map(({ lift, name }) => ({ id: lift, name }))}
               embedded={{
-                onGoalsChange: (next) => setData({ goals: next, bodyWeight: data?.bodyWeight ?? null }),
-                onUnsavedChange: setUnsaved,
+                onGoalsChange: (next) => {
+                  setStatus(next.length < goals.length ? 'Goal removed.' : 'Goal saved.');
+                  setData({ goals: next, bodyWeight: data?.bodyWeight ?? null });
+                },
+                onUnsavedChange: (next) => {
+                  setUnsaved(next);
+                  if (next) setStatus('');
+                },
               }}
             />
           )}
         </WhenLoaded>
       )}
+      <p role="status" className={styles.text}>
+        {status}
+      </p>
       <p className={styles.text}>
         Record your body weight, or see goals for other lifts, on{' '}
-        <Link href="/settings/strength-goals">Settings → Strength Goals</Link>.
+        <SettingsLink href="/settings/strength-goals">Settings → Strength Goals</SettingsLink>.
       </p>
     </StepCard>
   );

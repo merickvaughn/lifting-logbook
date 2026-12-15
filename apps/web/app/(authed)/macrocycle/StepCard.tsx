@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import Link from 'next/link';
 import buttons from '@/components/button.module.css';
 import type { Loaded } from '@/lib/useLoaded';
 import styles from './NextMacrocycleForm.module.css';
@@ -35,6 +36,18 @@ export function StepCard({
         {unsaved ? 'Back without saving' : 'Back to review'}
       </button>
     </section>
+  );
+}
+
+/** A link to the page that owns a step's setting. A new tab, so the choices made in the form stay. */
+export function SettingsLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <>
+      <Link href={href} target="_blank" rel="noopener">
+        {children}
+      </Link>{' '}
+      (opens in a new tab)
+    </>
   );
 }
 

@@ -248,6 +248,8 @@ export default function NextMacrocycleForm({
       if (focusBlocks.failed) focusBlocks.retry();
     },
     setData: focusBlocks.setData,
+    reread: focusBlocks.reread,
+    rereads: focusBlocks.rereads,
   };
   const startingMaxes: StartingMax[] | null =
     preview?.maxes.map((m) => ({ lift: m.lift, name: m.name, weight: chosen(m) })) ?? null;
