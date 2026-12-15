@@ -4,7 +4,14 @@ import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbo
 import type { NonCycleMaxReset, NonCycleResetBasis } from '@lifting-logbook/view-models';
 import NonCycleWorkout from './NonCycleWorkout';
 import { readNonCycleMaxReset } from './actions';
-import { createLiftRecord, deleteLiftRecord, fetchNonCycleReference, updateLiftRecord, updateTrainingMaxes } from '@/lib/client-api';
+import {
+  createLiftRecord,
+  createNonCycleWorkout,
+  deleteLiftRecord,
+  fetchNonCycleReference,
+  updateLiftRecord,
+  updateTrainingMaxes,
+} from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 
 // Finish workout on a non-cycle workout (#1719): it offers to raise the active program's max for a
@@ -312,6 +319,28 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(screen.queryByRole('dialog', { name: 'Reset training maxes?' })).not.toBeInTheDocument();
     confirm.mockRestore();
+  });
+
+  it('says on Finish workout, for a workout opened again, that finishing doesn’t close it (#2278)', () => {
+    renderWorkout([set('s1', 'Squat', 1, 315, 5)]);
+    expect(screen.getByRole('button', { name: 'Finish workout' })).toHaveAccessibleDescription(
+      'Finishing doesn’t close a workout: you can still add sets and finish it again. Once you answer yes or no about a set’s training max, you won’t be asked about that set again.',
+    );
+  });
+
+  it('leaves that out for a workout started on this page (#2278)', async () => {
+    jest.mocked(createNonCycleWorkout).mockResolvedValueOnce(workout([set('s1', 'Squat', 1, 225, 5)]));
+    const user = userEvent.setup();
+    render(
+      <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={[]} customLifts={[]} unit="lbs" workout={null} />,
+    );
+    await user.type(screen.getByLabelText('Lift'), 'Squat');
+    await user.type(screen.getByLabelText('Weight (lbs)'), '225');
+    await user.type(screen.getByLabelText('Reps'), '5');
+    await user.click(screen.getByRole('button', { name: 'Save set' }));
+
+    expect(await screen.findByRole('button', { name: 'Finish workout' })).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/Finishing doesn’t close a workout/)).not.toBeInTheDocument();
   });
 
   it('says a max changes only on a yes when you finish', () => {
