@@ -63,9 +63,9 @@ export const SUPPLEMENT_COUNT: UsageCountConfig = {
  *
  * Within one instance, a lifter's counts also wait their turn in memory before their transaction
  * starts (#2370). The transaction's `timeout` runs from its start, so a count that waited on the
- * advisory lock behind its own instance's queue spent its budget waiting: under load, 20 at once
- * ran past 5 s while each one's own work took tens of milliseconds. Now the lock waits only on
- * other instances' counts, and a queued count holds no pooled connection.
+ * advisory lock behind its own instance's queue spent its budget waiting. On an idle machine
+ * one count's own work takes tens of milliseconds; under load, 20 at once ran past 5 s. Now the
+ * lock waits only on other instances' counts, and a queued count holds no pooled connection.
  */
 export class PrismaImportSuggestionUsage implements IImportSuggestionUsage {
   private readonly tracer = trace.getTracer('import-suggestion-usage');
