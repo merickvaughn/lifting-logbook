@@ -165,6 +165,10 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const [draftSaved, setDraftSaved] = useState<string | null>(null);
   const [draftFailed, setDraftFailed] = useState(false);
   const draftSavedRef = useRef<HTMLDivElement>(null);
+  /** The draft's last save failed and the blocks are being re-read, to see whether it was stored. */
+  const [draftChecking, setDraftChecking] = useState(false);
+  /** Counts the draft's saves and area changes, so an answer for an earlier one is dropped. */
+  const draftTry = useRef(0);
   // The saved block opens expanded below, which on a phone pushes the confirmation off screen;
   // bring it back into view (#2276 usability re-run).
   useEffect(() => {
@@ -321,6 +325,15 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     });
   }
 
+  /** Resolves once no save is left and the last one's re-read has been answered, either way. */
+  async function rereadDone() {
+    let last;
+    do {
+      last = queue.current;
+      await last;
+    } while (last !== queue.current);
+  }
+
   function patchBlock(id: string, patch: UpdateFocusBlockRequest) {
     const before = blocks?.find((block) => block.id === id);
     if (!blocks || !before || !today) return;
@@ -405,18 +418,27 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
 
   /**
    * Says it saved, and leaves the draft, only once the API has stored the block; a failed save
-   * keeps the draft and its choices open with the error, so the lifter can try again.
+   * keeps the draft and its choices open with the error, so the lifter can try again. The error
+   * waits for the blocks to be re-read, since a lost answer can follow a stored block and a second
+   * Save would store it twice (#2385 review 38).
    */
   function saveDraft(area: FocusArea, start: string) {
     if (!today) return;
     setDraftSaved(null);
     setDraftFailed(false);
+    const attempt = ++draftTry.current;
     createBlock(prefilledFocusBlock(area, start, today), start <= today, {
       saved: () => {
         setDraftSaved(`Saved the ${area} focus block, starting ${shortDate(start)}.`);
         closeDraft();
       },
-      failed: () => setDraftFailed(true),
+      failed: () => {
+        setDraftChecking(true);
+        void rereadDone().then(() => {
+          setDraftChecking(false);
+          if (attempt === draftTry.current) setDraftFailed(true);
+        });
+      },
     });
   }
 
@@ -562,10 +584,12 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           today={today}
           nextStart={nextMacrocycleStart(workouts, today)}
           disabled={creating > 0}
+          checking={draftChecking}
           saveFailed={draftFailed}
           listStale={loadFailed}
           onArea={(next) => {
             // The error names the draft's area, so a new area clears it (#2385 re-review 21).
+            draftTry.current += 1;
             setDraftArea(next);
             setDraftFailed(false);
           }}
@@ -713,6 +737,7 @@ function NewBlockDraft({
   today,
   nextStart,
   disabled,
+  checking,
   saveFailed,
   listStale,
   onArea,
@@ -724,6 +749,8 @@ function NewBlockDraft({
   /** Null with no scheduled workout after today. */
   nextStart: string | null;
   disabled: boolean;
+  /** The last Save failed, and the blocks are being re-read to see whether it was stored. */
+  checking: boolean;
   /** The last Save didn't store the block; the draft stays as it was. */
   saveFailed: boolean;
   /** The block list couldn't be re-read, so a block missing from it may still have been stored. */
@@ -813,6 +840,9 @@ function NewBlockDraft({
           {error}
         </p>
       )}
+      <div role="status">
+        {checking && <p className={styles.promptBody}>Checking whether the {area} focus block was saved…</p>}
+      </div>
       {saveFailed && !disabled && (
         <p role="alert" className={styles.alert}>
           {listStale ?
@@ -821,7 +851,7 @@ function NewBlockDraft({
         </p>
       )}
       <div className={styles.row}>
-        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={disabled} onClick={save}>
+        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={disabled || checking || (saveFailed && listStale)} onClick={save}>
           Save focus block
         </button>
         <button type="button" className={`${styles.btn} ${styles.btnGhost} focus-ring`} onClick={onCancel}>

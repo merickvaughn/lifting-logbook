@@ -319,10 +319,32 @@ describe('FocusSetup', () => {
         ),
       ).toBeInTheDocument();
       expect(section).not.toHaveTextContent('press Save focus block again');
+      expect(within(section).getByRole('button', { name: 'Save focus block' })).toBeDisabled();
 
       // Once the list is current, what it shows can be relied on.
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       await waitFor(() => expect(section).toHaveTextContent('If it isn’t listed under Active focus blocks below, press Save focus block again.'));
+      expect(within(section).getByRole('button', { name: 'Save focus block' })).toBeEnabled();
+    });
+
+    it('keeps Save off after a failed save until the blocks are re-read, so a stored block isn’t saved twice (#2385 review 38)', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await draft();
+      let reread: (blocks: never[]) => void = () => undefined;
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      mocks.list.mockImplementationOnce(() => new Promise((resolve) => (reread = resolve)));
+      const saveButton = within(section).getByRole('button', { name: 'Save focus block' });
+      await user.click(saveButton);
+      expect(await within(section).findByText('Checking whether the Quads focus block was saved…')).toBeInTheDocument();
+      expect(saveButton).toBeDisabled();
+      expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
+
+      reread([]);
+      expect(await within(section).findByRole('alert')).toHaveTextContent('press Save focus block again');
+      expect(saveButton).toBeEnabled();
+      expect(section).not.toHaveTextContent('Checking whether');
+      expect(mocks.create).toHaveBeenCalledTimes(1);
     });
 
     it('brings the saved message into view, since the saved block opens expanded below it (#2276)', async () => {
