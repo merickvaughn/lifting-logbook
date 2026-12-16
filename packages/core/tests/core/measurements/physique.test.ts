@@ -221,6 +221,8 @@ describe('frame check (#2274, Casey Butt)', () => {
     expect(result.findings[0]).toMatchObject({ kind: 'chest', focusAreas: ['Chest'], thresholdSharePercent: 90 });
     expect(result.findings[0]?.sharePercent).toBeCloseTo((40 / 47.353) * 100, 3);
     expect(result.findings[0]?.source).toBe(FRAME_REFERENCE_SOURCE);
+    // No size: core doesn't know the lifter's unit, so the view model adds it (#2432).
+    expect(result.findings[0]?.reference).toBe('At least 90% of the size your frame predicts');
   });
 
   // Chest 45 in: 95.03%.
