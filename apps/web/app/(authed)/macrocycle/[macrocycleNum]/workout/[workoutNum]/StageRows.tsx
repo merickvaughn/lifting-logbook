@@ -159,7 +159,7 @@ export default function StageRows({
               type="button"
               onClick={() => add(o.style)}
               disabled={disabled}
-              aria-label={named ? `${o.label} to ${setName}` : undefined}
+              aria-label={`${o.label} to ${named ? setName : `set ${setNum}`}`}
               ref={(el) => {
                 if (el) addButtons.current.set(o.style, el);
                 else addButtons.current.delete(o.style);

@@ -504,6 +504,7 @@ export default function WorkingSetRow({
             type="button"
             onClick={() => onEditSave(loggedRecord)}
             disabled={submitting}
+            aria-label={`Cancel editing ${setName}`}
           >
             Cancel
           </button>

@@ -110,10 +110,10 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     render(<WorkoutLogger {...makeProps()} />);
 
     const stages = stagesOf(2);
-    await user.click(stages.getByRole('button', { name: 'Add a drop' }));
-    expect(stages.queryByRole('button', { name: 'Add a rest-pause' })).not.toBeInTheDocument();
-    await user.click(stages.getByRole('button', { name: 'Add a drop' }));
-    await user.click(stages.getByRole('button', { name: 'Add a drop' }));
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
+    expect(stages.queryByRole('button', { name: /^Add a rest-pause to set \d+$/ })).not.toBeInTheDocument();
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
 
     // Each starts the lift's increment under the stage before it.
     expect(stages.getByLabelText('Stage 2 weight in lbs')).toHaveValue(190);
@@ -152,8 +152,8 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     render(<WorkoutLogger {...makeProps()} />);
 
     const stages = stagesOf(1);
-    await user.click(stages.getByRole('button', { name: 'Add a rest-pause' }));
-    expect(stages.queryByRole('button', { name: 'Add a drop' })).not.toBeInTheDocument();
+    await user.click(stages.getByRole('button', { name: /^Add a rest-pause to set \d+$/ }));
+    expect(stages.queryByRole('button', { name: /^Add a drop to set \d+$/ })).not.toBeInTheDocument();
     // The stage is at the set's weight, shown rather than typed.
     expect(stages.queryByLabelText('Stage 2 weight in lbs')).not.toBeInTheDocument();
     expect(stages.getByText('200 lbs ×')).toBeInTheDocument();
@@ -175,7 +175,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     render(<WorkoutLogger {...makeProps()} />);
 
     const stages = stagesOf(1);
-    await user.click(stages.getByRole('button', { name: 'Add a rest-pause' }));
+    await user.click(stages.getByRole('button', { name: /^Add a rest-pause to set \d+$/ }));
     await user.type(stages.getByLabelText('Stage 2 reps'), '3');
     const weight = within(setRow(1)).getByLabelText(/^Set \d+ weight in lbs$/);
     await user.clear(weight);
@@ -195,7 +195,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(stagesOf(1).getByRole('button', { name: 'Add a drop' }));
+    await user.click(stagesOf(1).getByRole('button', { name: /^Add a drop to set \d+$/ }));
     await user.click(within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ }));
 
     expect(within(setRow(1)).getByRole('alert')).toHaveTextContent('Enter reps for stage 2.');
@@ -210,8 +210,8 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     render(<WorkoutLogger {...makeProps()} />);
     const stages = stagesOf(1);
 
-    await user.click(stages.getByRole('button', { name: 'Add a drop' }));
-    await user.click(stages.getByRole('button', { name: 'Add a drop' }));
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
     await user.type(stages.getByLabelText('Stage 3 reps'), '8');
     await user.click(within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ }));
     expect(stages.getByLabelText('Stage 2 reps')).toHaveAttribute('aria-invalid', 'true');
@@ -227,7 +227,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
   it('takes any weight in the set and stage weight inputs', async () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps()} />);
-    await user.click(stagesOf(1).getByRole('button', { name: 'Add a drop' }));
+    await user.click(stagesOf(1).getByRole('button', { name: /^Add a drop to set \d+$/ }));
 
     expect(within(setRow(1)).getByLabelText(/^Set \d+ weight in lbs$/)).toHaveAttribute('step', 'any');
     expect(stagesOf(1).getByLabelText('Stage 2 weight in lbs')).toHaveAttribute('step', 'any');
@@ -238,7 +238,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     render(<WorkoutLogger {...makeProps()} />);
 
     const stages = stagesOf(1);
-    await user.click(stages.getByRole('button', { name: 'Add a drop' }));
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
     await user.clear(stages.getByLabelText('Stage 2 weight in lbs'));
     await user.type(stages.getByLabelText('Stage 2 weight in lbs'), '200');
     await user.type(stages.getByLabelText('Stage 2 reps'), '6');
@@ -254,9 +254,9 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     render(<WorkoutLogger {...makeProps()} />);
     const stages = stagesOf(1);
 
-    await user.click(stages.getByRole('button', { name: 'Add a drop' }));
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
     expect(document.activeElement).toBe(stages.getByLabelText('Stage 2 reps'));
-    await user.click(stages.getByRole('button', { name: 'Add a drop' }));
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
     expect(document.activeElement).toBe(stages.getByLabelText('Stage 3 reps'));
     await user.type(stages.getByLabelText('Stage 3 reps'), '8');
 
@@ -264,14 +264,14 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     await user.click(stages.getByRole('button', { name: 'Remove stage 3' }));
     expect(document.activeElement).toBe(stages.getByLabelText('Stage 2 reps'));
     // Removing the first moves it to the stage after, now stage 2, which keeps its reps.
-    await user.click(stages.getByRole('button', { name: 'Add a drop' }));
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
     await user.type(stages.getByLabelText('Stage 3 reps'), '8');
     await user.click(stages.getByRole('button', { name: 'Remove stage 2' }));
     expect(stages.getByLabelText('Stage 2 reps')).toHaveValue(8);
     expect(document.activeElement).toBe(stages.getByLabelText('Stage 2 reps'));
 
     await user.click(stages.getByRole('button', { name: 'Remove stage 2' }));
-    expect(document.activeElement).toBe(stages.getByRole('button', { name: 'Add a drop' }));
+    expect(document.activeElement).toBe(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
   });
 
   it('logs a set with no stages as it always did', async () => {
@@ -311,8 +311,8 @@ describe('WorkoutLogger — a planned staged set (#1741)', () => {
     expect(stages.getByLabelText('Stage 2 reps')).toHaveValue(3);
     expect(stages.getByLabelText('Stage 3 reps')).toHaveValue(null);
     expect(stages.getAllByText('after 20 s')).toHaveLength(2);
-    expect(stages.getByRole('button', { name: 'Add a rest-pause' })).toBeInTheDocument();
-    expect(stages.queryByRole('button', { name: 'Add a drop' })).not.toBeInTheDocument();
+    expect(stages.getByRole('button', { name: /^Add a rest-pause to set \d+$/ })).toBeInTheDocument();
+    expect(stages.queryByRole('button', { name: /^Add a drop to set \d+$/ })).not.toBeInTheDocument();
     // The set without a plan opens with none.
     expect(stagesOf(1).queryByLabelText('Stage 2 weight in lbs')).not.toBeInTheDocument();
   });
@@ -549,7 +549,7 @@ describe('WorkoutLogger — a logged staged set (#1741)', () => {
     await user.click(stagesOf(1).getByRole('button', { name: 'Remove stage 3' }));
     await user.click(stagesOf(1).getByRole('button', { name: 'Remove stage 2' }));
     // A set of one stage can be either style again.
-    expect(stagesOf(1).getByRole('button', { name: 'Add a rest-pause' })).toBeInTheDocument();
+    expect(stagesOf(1).getByRole('button', { name: /^Add a rest-pause to set \d+$/ })).toBeInTheDocument();
     mockUpdateLiftRecord.mockResolvedValueOnce(record(1, { weight: 225, reps: 8 }));
     await user.click(within(setRow(1)).getByRole('button', { name: /^Save set \d+$/ }));
 
@@ -568,10 +568,10 @@ describe('WorkoutLogger — stage button names (#1741)', () => {
   it('names the new buttons without "drop set", leaving that to the Drop buttons', async () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps()} />);
-    await user.click(stagesOf(1).getByRole('button', { name: 'Add a drop' }));
+    await user.click(stagesOf(1).getByRole('button', { name: /^Add a drop to set \d+$/ }));
 
-    expect(screen.getAllByRole('button', { name: 'Add a drop' })).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: 'Add a rest-pause' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^Add a drop to set \d+$/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Add a rest-pause to set \d+$/ })).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Remove stage 2' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /drop set/i }).map((b) => b.getAttribute('aria-label'))).toEqual([
       'Drop set 1',
@@ -584,7 +584,7 @@ describe('WorkoutLogger — stages typed, then the page left (#2293)', () => {
   it('shows them again on return, and not once the set is logged', async () => {
     const user = userEvent.setup();
     const first = render(<WorkoutLogger {...makeProps()} />);
-    await user.click(stagesOf(1).getByRole('button', { name: 'Add a drop' }));
+    await user.click(stagesOf(1).getByRole('button', { name: /^Add a drop to set \d+$/ }));
     await user.type(stagesOf(1).getByLabelText('Stage 2 reps'), '6');
     first.unmount();
 
@@ -606,7 +606,7 @@ describe('WorkoutLogger — stages typed, then the page left (#2293)', () => {
   it('shows the ones typed before the page had the macrocycle’s id (#1198)', async () => {
     const user = userEvent.setup();
     const first = render(<WorkoutLogger {...makeProps()} />);
-    await user.click(stagesOf(1).getByRole('button', { name: 'Add a drop' }));
+    await user.click(stagesOf(1).getByRole('button', { name: /^Add a drop to set \d+$/ }));
     await user.type(stagesOf(1).getByLabelText('Stage 2 reps'), '6');
     first.unmount();
 

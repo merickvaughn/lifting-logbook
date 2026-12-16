@@ -467,6 +467,8 @@ describe('WorkoutLogger — each set’s fields and buttons say their set (#2413
     expect(screen.getByRole('textbox', { name: 'Set 2 notes (optional)' })).toBeInTheDocument();
     // Each name holds the button's visible text, for voice control.
     expect(screen.getByRole('button', { name: 'Log set 2' })).toHaveTextContent('Log');
+    expect(screen.getByRole('button', { name: 'Add a drop to set 2' })).toHaveTextContent('Add a drop');
+    expect(screen.getByRole('button', { name: 'Add a rest-pause to set 2' })).toHaveTextContent('Add a rest-pause');
   });
 
   it('says a saved edit on the status line, and nothing for a cancelled one', async () => {
@@ -475,7 +477,7 @@ describe('WorkoutLogger — each set’s fields and buttons say their set (#2413
     render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: [{ setNum: 1, totalLoad: 225, reps: 5, amrap: false, existing: LOGGED }] })] })} />);
 
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel editing set 1' }));
     expect(screen.queryByText(/^Saved/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
@@ -611,7 +613,7 @@ describe('WorkoutLogger — refreshes after each write, so Back shows what was s
     );
 
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel editing set 1' }));
 
     expect(screen.getByRole('button', { name: 'Edit set 1' })).toBeInTheDocument();
     expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
