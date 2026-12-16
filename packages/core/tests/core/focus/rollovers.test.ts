@@ -24,7 +24,9 @@ describe('expandRollovers', () => {
   });
 
   it('gives a successor that moves to or from a strength quality its own selection and progression (#2306)', () => {
-    const toGrip = block({ onEnd: 'autoroll', nextArea: 'Grip', progression: 'percent_wave' });
+    // Hammer Curl is in Grip's pool too.
+    const pool = [entry('Hammer Curl', { trainingMax: 50 })];
+    const toGrip = block({ onEnd: 'autoroll', nextArea: 'Grip', progression: 'percent_wave', pool });
     const [grip] = expandRollovers([toGrip], '2026-10-23', defaultFocusPool, 2.5);
     // Not raised as a percent_wave successor's would be: the block isn't on percent_wave now.
     expect(grip).toMatchObject({ area: 'Grip', selection: 'rotate', progression: 'manual', pool: defaultFocusPool('Grip') });

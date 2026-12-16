@@ -187,7 +187,7 @@ describe("a strength quality's overlap", () => {
   const quality = (overrides: Parameters<typeof block>[0]) =>
     block({
       area: 'Unilateral and stability',
-      pool: [entry('Fixture Dips', { swapTo: 'Fixture Overhead Press' }), entry('Fixture Chin-up'), entry('Fixture Overhead Press', { include: 'swap' })],
+      pool: [entry('Fixture Dips', { swapTo: 'Fixture Overhead Press' }), entry('Fixture Chin-up', { swapTo: 'Fixture Dips' }), entry('Fixture Overhead Press', { include: 'swap' })],
       ...overrides,
     });
   const on = (overrides: Parameters<typeof block>[0], planned = ['Fixture Bench']) =>
