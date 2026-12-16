@@ -46,6 +46,13 @@
   color: var(--color-text-muted);
 }
 
+/* The lifter's own words, up to 500 characters. */
+.skipReason {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
 .badge {
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-sm);

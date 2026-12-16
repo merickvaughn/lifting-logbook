@@ -142,6 +142,7 @@ export const workoutResponseSchema = z.object({
   date: z.string(),
   overrideDate: z.exactOptional(z.string()),
   skipped: z.boolean(),
+  skipReason: z.exactOptional(z.string()),
   lifts: z.array(workoutLiftResponseSchema),
   duplicateLifts: z.exactOptional(z.array(z.string())),
   bodyWeightEntry: z.exactOptional(z.object({ weight: z.number(), unit: weightUnit })),

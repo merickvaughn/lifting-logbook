@@ -53,18 +53,9 @@ export default function RescheduleForm({ program, macrocycleNum, macrocycleId, w
           <p className={styles.infoBox}>
             Move this workout to a different day. Lifts stay the same.
           </p>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="current-date">
-              Current date
-            </label>
-            <input
-              id="current-date"
-              type="text"
-              value={currentDate}
-              readOnly
-              className={styles.inputReadOnly}
-            />
-          </div>
+          <p className={styles.currentDate}>
+            Current date: <time dateTime={currentDate}>{currentDate}</time>
+          </p>
           <div className={styles.field}>
             <label className={styles.label} htmlFor="new-date">
               New date

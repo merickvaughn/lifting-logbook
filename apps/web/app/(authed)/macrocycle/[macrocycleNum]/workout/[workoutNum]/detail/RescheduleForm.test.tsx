@@ -110,6 +110,17 @@ describe('RescheduleForm: the result is said and keyboard focus is kept (#2472)'
     expect(screen.getByLabelText('New date')).toHaveValue('');
   });
 
+  it('Tab goes from the opened form to New date, past the current date (#2492)', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole('button', { name: /Reschedule/ }));
+    const form = screen.getByRole('group', { name: 'Reschedule workout' });
+    expect(form).toHaveFocus();
+    expect(form).toHaveTextContent('Current date: 2026-07-08');
+    await user.tab();
+    expect(screen.getByLabelText('New date')).toHaveFocus();
+  });
+
   it('focuses the form on opening and Reschedule on Cancel, and neither when the page first loads', async () => {
     const user = userEvent.setup();
     renderForm();

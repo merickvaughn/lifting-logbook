@@ -263,6 +263,32 @@ describe('WorkoutDetailPage — accessory classification', () => {
   });
 });
 
+describe('WorkoutDetailPage — skip reason (#2492)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    seedWorkout(['Squat']);
+    mockedCustomLifts.mockResolvedValue([]);
+    mockedFocusPlan.mockResolvedValue(focusPlan({ groups: [] }));
+  });
+
+  const skippedWith = async (extra: { skipReason?: string }) => {
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), skipped: true, ...extra });
+    document.body.innerHTML = await renderPage();
+  };
+
+  it('shows why the workout was skipped', async () => {
+    await skippedWith({ skipReason: 'Travel' });
+    expect(screen.getByText('⊘ Skipped')).toBeInTheDocument();
+    expect(screen.getByText('Reason for skipping: Travel')).toBeInTheDocument();
+  });
+
+  it('shows nothing extra when no reason was given', async () => {
+    await skippedWith({});
+    expect(screen.getByText('⊘ Skipped')).toBeInTheDocument();
+    expect(screen.queryByText(/Reason for skipping/)).toBeNull();
+  });
+});
+
 describe('WorkoutDetailPage — focus work (#1058)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
