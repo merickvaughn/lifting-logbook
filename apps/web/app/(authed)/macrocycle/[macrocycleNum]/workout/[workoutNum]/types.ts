@@ -1,4 +1,4 @@
-import type { WeightUnit } from '@lifting-logbook/types';
+import type { LiftModificationsByLiftResponse, WeightUnit } from '@lifting-logbook/types';
 import type { ComplexSlot, LiftData } from '@lifting-logbook/view-models';
 import type { CustomLiftName } from '@/lib/liftNames';
 
@@ -63,6 +63,12 @@ export interface WorkoutLoggerProps {
    * the read failed: an `own` toggle then plans from the lift's max and says why.
    */
   ownMaxes: Readonly<Record<string, number>> | null;
+  /**
+   * Each lift's modifications by lift name, loaded with the page so their toggles don't push the
+   * sets down after it opens (#2484). `null` or absent when that read failed or ran slow: the
+   * logger then asks for them itself.
+   */
+  modifications?: LiftModificationsByLiftResponse | null;
   /**
    * The workout's complex slots (#1495), each logged on a card of its own (#1496). They are kept
    * out of `lifts`, so nothing is logged under a `complex:<id>` key.

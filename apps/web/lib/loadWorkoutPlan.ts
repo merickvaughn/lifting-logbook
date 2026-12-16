@@ -3,12 +3,19 @@ import 'server-only';
 import { builtInLiftFor, complexIdOf, convertWeight, isBodyweightLift, lookupLift } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types/values';
-import type { BarbellComplexResponse, FocusDayPlanResponse, WeightUnit, WorkoutResponse } from '@lifting-logbook/types';
+import type {
+  BarbellComplexResponse,
+  FocusDayPlanResponse,
+  LiftModificationsByLiftResponse,
+  WeightUnit,
+  WorkoutResponse,
+} from '@lifting-logbook/types';
 import {
   fetchBarbellComplexes,
   fetchCustomLifts,
   fetchFocusPlan,
   fetchBodyWeights,
+  fetchLiftModificationsByLift,
   fetchProgramSpec,
   fetchTrainingMaxes,
   fetchWorkout,
@@ -152,6 +159,32 @@ export async function loadFocusPlan(
   );
   return withTimeout(loaded, FOCUS_PLAN_TIMEOUT_MS, failed, () =>
     console.warn(`[${caller}] focus plan fetch slow, showing planned lifts only`),
+  );
+}
+
+/**
+ * How long the logger waits for its lifts' modifications. Past it the page opens without them and
+ * the browser asks, so a slow read delays the toggles, not the sets.
+ */
+export const LIFT_MODIFICATIONS_TIMEOUT_MS = 1500;
+
+/**
+ * Every modification of `lifts`, by lift name, for the logger to open with (#2484). `null` when the
+ * read failed or ran slow: the logger then reads them itself.
+ */
+export async function loadLiftModifications(
+  lifts: readonly string[],
+): Promise<LiftModificationsByLiftResponse | null> {
+  const names = [...new Set(lifts)].filter((lift) => complexIdOf(lift) === undefined);
+  if (names.length === 0) return {};
+  // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
+  const read = fetchLiftModificationsByLift(names).catch((err: unknown) => {
+    console.error('[WorkoutLoggingPage] modifications fetch failed, the logger asks for them', err);
+    return null;
+  });
+  // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
+  return withTimeout<LiftModificationsByLiftResponse | null>(read, LIFT_MODIFICATIONS_TIMEOUT_MS, null, () =>
+    console.warn('[WorkoutLoggingPage] modifications fetch slow, the logger asks for them'),
   );
 }
 

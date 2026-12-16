@@ -1199,6 +1199,74 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     expect(createdBody(0)).not.toHaveProperty('modifications');
   });
 
+  it('shows the toggles the page loaded from the first render, and keeps them when its own read fails (#2484)', async () => {
+    mockFetchLiftModifications.mockRejectedValue(new Error('offline'));
+    render(<WorkoutLogger {...makeProps({ modifications: { 'Back Squat': [PAUSED] } })} />);
+
+    expect(screen.getByRole('button', { name: 'Paused' })).toBeInTheDocument();
+    await waitFor(() => expect(mockLogClientError).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: 'Paused' })).toBeInTheDocument();
+  });
+
+  it('brings an older copy of the page up to date from its own read (#2484)', async () => {
+    mockFetchLiftModifications.mockResolvedValue([PAUSED]);
+    render(<WorkoutLogger {...makeProps({ modifications: { 'Back Squat': [] } })} />);
+
+    expect(await screen.findByRole('button', { name: 'Paused' })).toBeInTheDocument();
+  });
+
+  it('keeps a modification added while its own read runs, and refreshes the page’s copy (#2484)', async () => {
+    const user = userEvent.setup();
+    let answer: (byLift: Record<string, LiftModificationResponse[]>) => void = () => undefined;
+    mockFetchLiftModificationsByLift.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    mockCreateLiftModification.mockResolvedValue({ ok: true, data: PAUSED });
+    render(<WorkoutLogger {...makeProps({ modifications: { 'Back Squat': [] } })} />);
+    await user.click(screen.getByRole('button', { name: 'Add modification' }));
+    await user.type(screen.getByRole('textbox', { name: /modification/i }), 'Paused{Enter}');
+    expect(await screen.findByRole('button', { name: 'Paused', pressed: true })).toBeInTheDocument();
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer({ 'Back Squat': [] }));
+
+    expect(screen.getByRole('button', { name: 'Paused', pressed: true })).toBeInTheDocument();
+  });
+
+  it('takes a refreshed page’s lists for a lift just swapped in, and for one whose read failed (#2484)', async () => {
+    mockFetchLiftModifications.mockRejectedValue(new Error('offline'));
+    const { rerender } = render(<WorkoutLogger {...makeProps({ modifications: null })} />);
+    const failed = "Modifications didn't load, so sets log without them.";
+    expect(await screen.findByText(failed)).toBeInTheDocument();
+
+    rerender(<WorkoutLogger {...makeProps({ modifications: { 'Back Squat': [PAUSED] } })} />);
+    expect(screen.queryByText(failed)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Paused' })).toBeInTheDocument();
+
+    rerender(<WorkoutLogger {...makeProps({ lifts: [makeLift({ lift: 'Deadlift' })], modifications: { Deadlift: [PAUSED] } })} />);
+    expect(screen.getByRole('button', { name: 'Paused' })).toBeInTheDocument();
+  });
+
+  it('matches the server’s render when this device saved other toggles (#2484)', async () => {
+    mockFetchLiftModifications.mockResolvedValue([PAUSED]);
+    const user = userEvent.setup();
+    const errSpy = jest.spyOn(console, 'error');
+    const props = makeProps({ modifications: { 'Back Squat': [PAUSED] } });
+    const { unmount } = render(<WorkoutLogger {...props} />);
+    await user.click(screen.getByRole('button', { name: 'Paused' }));
+    unmount();
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    container.innerHTML = renderToString(<WorkoutLogger {...props} />);
+    // The server knows nothing of this device's storage.
+    expect(container.querySelector('[aria-pressed="true"]')).toBeNull();
+    render(<WorkoutLogger {...props} />, { container, hydrate: true });
+
+    expect(await screen.findByRole('button', { name: 'Paused', pressed: true })).toBeInTheDocument();
+    expect(errSpy).not.toHaveBeenCalled();
+    errSpy.mockRestore();
+    container.remove();
+  });
+
   it('hides the toggles and still logs a set when the fetch fails', async () => {
     const user = userEvent.setup();
     const failure = new Error('API 503 Service Unavailable for /lifts/modifications');

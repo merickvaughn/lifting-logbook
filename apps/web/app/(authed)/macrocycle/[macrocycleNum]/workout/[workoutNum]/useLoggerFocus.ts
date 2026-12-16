@@ -62,6 +62,19 @@ export function useLoggerFocus(
     shownComplex,
     setShownComplex,
     status,
+    /** Shows a position and focuses its heading: the Next button is gone at the last one (#2483). */
+    toPosition(at: number) {
+      // The last message was about the lift left behind.
+      setStatus('');
+      setShownPosition(at);
+      setFocusRequest((n) => n + 1);
+    },
+    /** Focuses the heading of the lift's position, or of the one shown if the lift has left the workout. */
+    toLift(key: string) {
+      const at = positionOfLift(positions, lifts, key);
+      if (at !== -1) setShownPosition(at);
+      setFocusRequest((n) => n + 1);
+    },
     announce(message: string, target?: FocusTarget) {
       setStatus(message);
       if (target) setPending(target);

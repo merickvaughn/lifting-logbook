@@ -64,6 +64,7 @@ import { NON_CYCLE_DROP_STEP, nonCycleDay } from './nonCycleGroups';
 import LiftCombobox from './LiftCombobox';
 import NonCycleSetRow from './NonCycleSetRow';
 import NonCycleSuperset from './NonCycleSuperset';
+import { useDeletedRow } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useDeletedRow';
 import { useNonCyclePairings } from './useNonCyclePairings';
 import styles from './NonCycleWorkout.module.css';
 import { finishedHref } from '@/lib/finishedFlag';
@@ -168,6 +169,13 @@ export default function NonCycleWorkout({
   // What the last group change did, for the status line, and the element to move focus to for it.
   const [status, setStatus] = useState('');
   const [focusOn, setFocusOn] = useState<{ selector: string } | null>(null);
+  // A deleted set can end its round or its group (#2483): focus goes to the group's heading, or to
+  // + Group once the group is gone.
+  const deletedGroup = useRef('');
+  const rowDeleted = useDeletedRow(() => {
+    const heading = document.getElementById(`group-${deletedGroup.current}-heading`);
+    (heading ?? document.querySelector<HTMLElement>('[data-add-group]'))?.focus();
+  });
   // The form's save confirmation, under Save set, and a count of the form's saves, each of which
   // brings it into view (#2253).
   const savedRef = useRef<HTMLDivElement>(null);
@@ -797,6 +805,10 @@ export default function NonCycleWorkout({
           saveSet={saveCardSet}
           updateSet={updateRecord}
           deleteSet={deleteRecord}
+          onRowDeleted={(row) => {
+            deletedGroup.current = group.label;
+            rowDeleted(row);
+          }}
           onWritten={refreshOwnPage}
           onAddRound={addRound}
           busy={isBusy(group.label)}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { convertWeight } from '@lifting-logbook/core';
 import {
   allSetsLogged,
@@ -46,6 +46,7 @@ import SupersetCard from './SupersetCard';
 import type { WorkoutLoggerProps } from './types';
 import { useDayEdits } from './useDayEdits';
 import { useDayLiftChanges } from './useDayLiftChanges';
+import { useDeletedRow } from './useDeletedRow';
 import { useFinishWorkout } from './useFinishWorkout';
 import { useLiftModifications } from './useLiftModifications';
 import { useLoggedSets } from './useLoggedSets';
@@ -84,6 +85,7 @@ export default function WorkoutLogger({
   initialBodyWeight,
   unit,
   ownMaxes,
+  modifications = null,
   complexes = [],
   openLift,
 }: WorkoutLoggerProps) {
@@ -162,7 +164,7 @@ export default function WorkoutLogger({
     [lifts, customLifts],
   );
 
-  const mods = useLiftModifications({ workout, lifts, isReadOnly, loggedSets, ownMaxes, bodyWeight });
+  const mods = useLiftModifications({ workout, lifts, isReadOnly, loggedSets, ownMaxes, bodyWeight, pageLists: modifications });
   const finish = useFinishWorkout({ program, macrocycleNum, workoutNum, lifts, loggedSets });
   /** The set and toggle drafts of a lift, with today's added sets. */
   const clearDrafts = (lift: LiftData) => clearLiftDrafts(workout, withAddedSets(lift, dayEdits));
@@ -182,6 +184,14 @@ export default function WorkoutLogger({
       const first = group.members[0];
       focus.announce(message, first && { kind: 'lift', key: occurrenceKey(first) });
     },
+  });
+
+  // The lift a set was last deleted from, and the position shown then: a lifter who has moved to
+  // another position isn't brought back (#2483).
+  const deletedFrom = useRef<{ lift: string; position: number } | null>(null);
+  const rowDeleted = useDeletedRow(() => {
+    const from = deletedFrom.current;
+    if (from && from.position === shownPosition) focus.toLift(from.lift);
   });
 
   /** The lift as the logger shows it: today's added sets, planned as it plans now. */
@@ -365,8 +375,14 @@ export default function WorkoutLogger({
     return {
       isHeld: (setNum) => isHeld(lift, setNum, dayEdits),
       isDropped: (setNum) => isDropped(lift, setNum, state),
-      onDrop: (setNum) => day.drop(setKey(lift, setNum)),
-      onUndoDrop: (setNum) => day.undoDrop(setKey(lift, setNum)),
+      onDrop: (setNum) => {
+        day.drop(setKey(lift, setNum));
+        focus.announce(`Dropped ${liftName(lift.lift)}, set ${setNum}.`);
+      },
+      onUndoDrop: (setNum) => {
+        day.undoDrop(setKey(lift, setNum));
+        focus.announce(`Brought back ${liftName(lift.lift)}, set ${setNum}.`);
+      },
       ...(nextSetNum(shownLift) !== undefined && { onAddSet: () => handleAddSet(lift) }),
       ...(!lift.focus && {
         onSwap: () => changes.open({ kind: 'swap', lift }),
@@ -403,8 +419,10 @@ export default function WorkoutLogger({
         sets.startEdit(key);
       },
       onEditSave: (key, record, setNum) => handleEdited(lift, key, record, setNum),
-      onDeleted: (key, setNum) => {
+      onDeleted: (key, setNum, row) => {
         sets.deleted(key);
+        deletedFrom.current = { lift: occurrenceKey(lift), position: shownPosition };
+        rowDeleted(row);
         focus.announce(`Deleted ${liftName(lift.lift)}, set ${setNum}.`);
         refreshAfterWrite();
       },
@@ -430,7 +448,10 @@ export default function WorkoutLogger({
         {...(edits && { edits })}
         ownMaxNote={mods.ownMaxNote(lift, liftName(lift.lift))}
         onToggleModification={(id) => mods.toggle(lift, id)}
-        onModificationAdded={(modification) => mods.added(lift, modification)}
+        onModificationAdded={(modification) => {
+          mods.added(lift, modification);
+          refreshAfterWrite();
+        }}
         context={contextFor(lift)}
         mods={modsFor(lift)}
         inGroup={inGroup}
@@ -655,7 +676,7 @@ export default function WorkoutLogger({
               className={styles.nextBtn}
               type="button"
               aria-label={`Next: ${positionName(nextPosition)}`}
-              onClick={() => setShownPosition(positionIdx + 1)}
+              onClick={() => focus.toPosition(positionIdx + 1)}
             >
               →
             </button>
