@@ -397,7 +397,11 @@ export default function WorkoutLogger({
       unit,
       ...(timerHref !== undefined && { timerHref }),
       onLogged: (key, record, setNum) => handleLogged(lift, key, record, setNum),
-      onEditStart: sets.startEdit,
+      onEditStart: (key) => {
+        // Cleared, so saving the same set twice is announced twice.
+        focus.announce('');
+        sets.startEdit(key);
+      },
       onEditSave: (key, record, setNum) => handleEdited(lift, key, record, setNum),
       onDeleted: (key, setNum) => {
         sets.deleted(key);

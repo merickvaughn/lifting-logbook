@@ -473,7 +473,8 @@ describe('WorkoutLogger — each set’s fields and buttons say their set (#2413
 
   it('says a saved edit on the status line, and nothing for a cancelled one', async () => {
     const user = userEvent.setup();
-    mockUpdateLiftRecord.mockResolvedValue({ ...LOGGED, weight: 230 });
+    // A new object each time, as the API sends: the logger knows Cancel by the stored one coming back.
+    mockUpdateLiftRecord.mockImplementation(async () => ({ ...LOGGED, weight: 230 }));
     render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: [{ setNum: 1, totalLoad: 225, reps: 5, amrap: false, existing: LOGGED }] })] })} />);
 
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
@@ -483,6 +484,12 @@ describe('WorkoutLogger — each set’s fields and buttons say their set (#2413
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
     await user.click(screen.getByRole('button', { name: 'Save set 1' }));
     expect((await screen.findByText('Saved Back Squat, set 1.')).closest('[aria-live]')).not.toBeNull();
+
+    // Gone once the next edit starts, so saving the same set again is a new message.
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    expect(screen.queryByText(/^Saved/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save set 1' }));
+    expect(await screen.findByText('Saved Back Squat, set 1.')).toBeInTheDocument();
   });
 });
 
