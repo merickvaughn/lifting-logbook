@@ -563,7 +563,7 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
     saveComplexSets(gate);
     render(<WorkoutLogger {...makeProps(squat(record(1)))} complexes={[bear()]} />);
     await logRound(user, 115);
-    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
     expect(screen.queryByRole('region', { name: 'Bear' })).not.toBeInTheDocument();
     open();
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(2));
@@ -574,6 +574,40 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
     expect(within(dialog).getByRole('listitem', { name: 'Bear' })).toHaveTextContent('100 lbs → 115 lbs');
+  });
+
+  it('does not offer a round again when the overview is closed before its save ends (#2180)', async () => {
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const user = userEvent.setup();
+    saveComplexSets(gate);
+    render(<WorkoutLogger {...makeProps(squat(record(1)))} complexes={[bear()]} />);
+    await logRound(user, 115);
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
+    await user.click(screen.getByRole('button', { name: 'Switch to per-lift view' }));
+    const card = screen.getByRole('region', { name: 'Bear' });
+    expect(within(card).getByRole('button', { name: 'Add a round of Bear' })).toBeDisabled();
+
+    open();
+    await within(card).findByRole('list', { name: 'Bear logged rounds' });
+    expect(within(card).queryByText(/not saved yet|partly saved/)).not.toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Add a round of Bear' })).toBeEnabled();
+    expect(mockCreateLiftRecord).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a round added but not saved through Finish workout (#2180)', async () => {
+    const user = userEvent.setup();
+    saveComplexSets();
+    const { unmount } = render(<WorkoutLogger {...makeProps(squat(record(1)))} complexes={[bear()]} />);
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await logSquatAndFinish(user);
+    await waitFor(() => expect(mockPush).toHaveBeenCalled());
+    unmount();
+
+    render(<WorkoutLogger {...makeProps(squat(record(1)))} complexes={[bear()]} />);
+    expect(screen.getByText('Round 1, not saved yet')).toBeInTheDocument();
   });
 
   it('offers nothing for a complex logged at its planned weight', async () => {

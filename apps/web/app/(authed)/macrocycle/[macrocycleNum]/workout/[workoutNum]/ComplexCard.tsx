@@ -12,6 +12,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import GroupCard, { COMPLEX_MAXES_NOTE } from './GroupCard';
 import type { ComplexSlot, LoggedComplexSet } from './types';
+import { clearDraft, readComplexDraft, writeComplexDraft } from './workoutDraftStorage';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
@@ -76,6 +77,10 @@ export default function ComplexCard({
   onSaved,
   onWritten,
   timerLiftIndex,
+  draftKey,
+  legacyDraftKey,
+  saving = false,
+  onSaving,
 }: {
   slot: ComplexSlot;
   program: string;
@@ -100,6 +105,16 @@ export default function ComplexCard({
    */
   onWritten?: () => void;
   timerLiftIndex?: number;
+  /** Where rounds added but not saved are kept on this device (#2180). Without it, they aren't. */
+  draftKey?: string;
+  /** The number-keyed `draftKey` from before the page had the macrocycle's id (#1198). */
+  legacyDraftKey?: string | undefined;
+  /**
+   * Whether a save this complex's card started is still running, and told when one starts and ends.
+   * The overview unmounts the card but not its save, so a card shown again waits for it.
+   */
+  saving?: boolean;
+  onSaving?: (saving: boolean) => void;
 }) {
   const timer = useTimerRowState();
   const { complex, tm, workWeights, ordinal } = slot;
@@ -110,7 +125,8 @@ export default function ComplexCard({
     const start = slot.logged[0]?.weight ?? workWeights[0];
     return start === undefined ? '' : String(start);
   });
-  const [busy, setBusy] = useState(false);
+  const [ownBusy, setBusy] = useState(false);
+  const busy = ownBusy || saving;
   const [error, setError] = useState<string | null>(null);
   // What the last save, discard or removal did, for screen readers; and a request to move focus
   // off the button it took away.
@@ -132,6 +148,53 @@ export default function ComplexCard({
     if (focusRound === null) return;
     roundButtons.current.get(`${focusRound.on}-${focusRound.round}`)?.focus();
   }, [focusRound]);
+
+  // Read after mounting, since the server can't know it, and after any save still running, which
+  // decides what is left. A set logged since, here or on another device, isn't staged again: its
+  // round shows as saved, or as partly saved with what was saved. A complex that couldn't be read
+  // (`found` false) has no lifts to fit the draft to, so it's left for the next visit.
+  const [draftRead, setDraftRead] = useState(false);
+  // Whether the stored draft is this card's to clear: one that doesn't fit this complex isn't.
+  const hasDraft = useRef(false);
+  const { found } = complex;
+  const draftOf = JSON.stringify([name, ...components.map((c) => c.lift)]);
+  useEffect(() => {
+    if (draftKey === undefined || draftRead || saving || !found) return;
+    const of: string[] = JSON.parse(draftOf);
+    const lifts = of.length - 1;
+    const draft = readComplexDraft(draftKey, legacyDraftKey, of);
+    hasDraft.current = draft !== null;
+    const staged = (draft?.rounds ?? [])
+      .map(({ round, reps }) => {
+        const sets = reps.map((_, j) => {
+          const setNum = complexSetKey(ordinal, round, j, lifts)?.setNum;
+          return slot.logged.find((s) => s.complexRound === round && s.setNum === setNum);
+        });
+        return { round, reps: reps.map((r, j) => String(sets[j]?.reps ?? r)), sets };
+      })
+      .filter((p) => p.sets.includes(undefined));
+    setLogged(slot.logged);
+    if (draft && staged.length > 0) {
+      setPending(staged.map(({ round, reps, sets }) => ({ round, reps, saved: sets.map((s) => s?.id) })));
+      const savedSet = staged.flatMap((p) => p.sets).find((s) => s !== undefined);
+      setWeight(savedSet ? String(savedSet.weight) : draft.weight);
+    }
+    setDraftRead(true);
+  }, [draftKey, legacyDraftKey, draftRead, saving, found, draftOf, ordinal, slot.logged]);
+  useEffect(() => {
+    if (draftKey === undefined || !draftRead) return;
+    if (pending.length > 0) {
+      hasDraft.current = true;
+      writeComplexDraft(draftKey, {
+        of: JSON.parse(draftOf),
+        weight,
+        rounds: pending.map(({ round, reps }) => ({ round, reps })),
+      });
+    } else if (hasDraft.current) {
+      hasDraft.current = false;
+      clearDraft(draftKey);
+    }
+  }, [draftKey, draftRead, draftOf, pending, weight]);
 
   const rounds = byRound(logged);
   const nextRound = Math.max(0, ...rounds.map(([round]) => round), ...pending.map((p) => p.round)) + 1;
@@ -190,6 +253,7 @@ export default function ComplexCard({
       return;
     }
     setBusy(true);
+    onSaving?.(true);
     setError(null);
     setStatus('');
     const done: number[] = [];
@@ -233,6 +297,7 @@ export default function ComplexCard({
           setPending((list) => list.filter((x) => !done.includes(x.round)));
           setError(writeFailureMessage(err, `Failed to save round ${p.round}. Try again.`));
           setBusy(false);
+          onSaving?.(false);
           if (wrote) onWritten?.();
           return;
         }
@@ -243,6 +308,7 @@ export default function ComplexCard({
     setPending((list) => list.filter((x) => !done.includes(x.round)));
     setStatus(done.length === 1 ? `Saved round ${done[0]}.` : `Saved ${done.length} rounds.`);
     setBusy(false);
+    onSaving?.(false);
     setRefocus((n) => n + 1);
   }
 

@@ -86,7 +86,11 @@ test('ends a partly logged workout, leaving the rest unlogged', async ({ page, r
   expect((await logged).postDataJSON()).toMatchObject({ lift: 'squat', setNum: 1 });
   await expect(sets.getByRole('button', { name: 'Log' })).toHaveCount(2);
 
-  await page.getByRole('button', { name: 'Switch to overview' }).click();
+  // Named for what it leads to once a set is logged, with no sideways scrolling (#2176).
+  await page.setViewportSize({ width: 320, height: 812 });
+  await expect(page.getByRole('button', { name: 'Overview and finish' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole('button', { name: 'Overview and finish' }).click();
   await expect(page.getByText(/^1 of 9 sets logged\. Finish workout appears once every set is logged/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Finish workout' })).toHaveCount(0);
   const writes: string[] = [];

@@ -138,7 +138,7 @@ describe('WorkoutLogger — keyboard focus after a set’s button is pressed (#2
     await press(name);
     // A browser drops focus from the button once it is disabled; jsdom leaves it there, and won't
     // blur a disabled button, so focus goes to the body by way of another control.
-    const other = screen.getByRole('button', { name: 'Switch to overview' });
+    const other = screen.getByRole('button', { name: /^Overview/ });
     act(() => {
       other.focus();
       other.blur();
@@ -177,6 +177,113 @@ describe('WorkoutLogger — keyboard focus after a set’s button is pressed (#2
 
     await press('Next: Deadlift');
     expect(screen.getByRole('heading', { name: 'Deadlift' })).toHaveFocus();
+  });
+
+  it('goes into the overview, back to its button, and to the lift chosen there (#2512)', async () => {
+    const lift = (name: string) => ({ lift: name, isBodyweightComponent: false, warmUpSets: [], workingSets: [planned(1)] });
+    render(<WorkoutLogger {...props([])} lifts={['Squat', 'Bench Press'].map(lift)} />);
+    expect(document.body).toHaveFocus();
+
+    await press('Overview');
+    expect(screen.getByRole('button', { name: 'Switch to per-lift view' })).toHaveFocus();
+    await press('Switch to per-lift view');
+    expect(screen.getByRole('button', { name: 'Overview' })).toHaveFocus();
+
+    await press('Overview');
+    const goTo = screen.getAllByRole('button', { name: 'Go to' })[1] as HTMLElement;
+    act(() => goTo.focus());
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { name: 'Bench Press' })).toHaveFocus();
+  });
+
+  it('opens Edit as the set was logged after a cancelled edit, with no old error (#2516)', async () => {
+    render(<WorkoutLogger {...props([logged(1)])} />);
+    const reps = () => screen.getByRole('spinbutton', { name: 'Set 1 reps' });
+    await press('Edit set 1');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Set 1 notes (optional)' }), 'slow');
+    await userEvent.clear(reps());
+    await press('Save set 1');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    await press('Cancel editing set 1');
+
+    await press('Edit set 1');
+    expect(reps()).toHaveValue(5);
+    expect(screen.getByRole('textbox', { name: 'Set 1 notes (optional)' })).toHaveValue('');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // A saved edit opens with what was saved.
+    jest.mocked(updateLiftRecord).mockResolvedValue(record(1, 6));
+    await userEvent.clear(reps());
+    await userEvent.type(reps(), '6');
+    await press('Save set 1');
+    await press('Edit set 1');
+    expect(reps()).toHaveValue(6);
+  });
+
+  describe('Escape in a logged set’s edit form (#2510)', () => {
+    it('closes it as Cancel does when nothing was changed', async () => {
+      render(<WorkoutLogger {...props([logged(1)])} />);
+      await press('Edit set 1');
+
+      await userEvent.keyboard('{Escape}');
+
+      expect(screen.getByRole('button', { name: 'Edit set 1' })).toHaveFocus();
+      expect(updateLiftRecord).not.toHaveBeenCalled();
+    });
+
+    it('goes to Cancel, keeping what was typed, when something was changed', async () => {
+      render(<WorkoutLogger {...props([logged(1)])} />);
+      await press('Edit set 1');
+      const reps = screen.getByRole('spinbutton', { name: 'Set 1 reps' });
+      await userEvent.clear(reps);
+      await userEvent.type(reps, '8');
+
+      await userEvent.keyboard('{Escape}{Escape}');
+
+      expect(screen.getByRole('button', { name: 'Cancel editing set 1' })).toHaveFocus();
+      expect(reps).toHaveValue(8);
+
+      // Opened again, the form is as the set was logged, so Escape closes it.
+      await userEvent.keyboard('{Enter}');
+      await press('Edit set 1');
+      expect(screen.getByRole('spinbutton', { name: 'Set 1 reps' })).toHaveValue(5);
+      await userEvent.keyboard('{Escape}');
+      expect(screen.getByRole('button', { name: 'Edit set 1' })).toHaveFocus();
+    });
+
+    it('closes only the AMRAP explanation from its badge', async () => {
+      const set = { ...logged(1), amrap: true };
+      render(<WorkoutLogger {...props([set])} />);
+      await press('Edit set 1');
+      await press('AMRAP, as many reps as possible, set 1');
+
+      await userEvent.keyboard('{Escape}');
+
+      expect(screen.getByRole('button', { name: /^AMRAP/ })).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByRole('button', { name: 'Cancel editing set 1' })).toBeInTheDocument();
+    });
+
+    it('closes an open AMRAP explanation first from any field', async () => {
+      render(<WorkoutLogger {...props([{ ...logged(1), amrap: true }])} />);
+      await press('Edit set 1');
+      await press('AMRAP, as many reps as possible, set 1');
+      act(() => screen.getByRole('spinbutton', { name: 'Set 1 reps' }).focus());
+
+      await userEvent.keyboard('{Escape}');
+      expect(screen.getByRole('button', { name: /^AMRAP/ })).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByRole('spinbutton', { name: 'Set 1 reps' })).toHaveFocus();
+
+      await userEvent.keyboard('{Escape}');
+      expect(screen.getByRole('button', { name: 'Edit set 1' })).toHaveFocus();
+    });
+
+    it('does nothing in the form of a set not logged yet', async () => {
+      render(<WorkoutLogger {...props([planned(1)])} />);
+      const weight = screen.getByRole('spinbutton', { name: 'Set 1 weight in lbs' });
+      act(() => weight.focus());
+      await userEvent.keyboard('{Escape}');
+      expect(weight).toHaveFocus();
+    });
   });
 
   it('says a set was dropped, and brought back', async () => {
