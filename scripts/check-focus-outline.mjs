@@ -69,7 +69,8 @@ function main() {
       [
         `FAIL: ${unexplained.length} rule(s) in ${WEB_ROOT} remove the keyboard focus outline:\n`,
         ...unexplained.map(({ path, line, selector, value }) => `  ${path}:${line}  ${selector} { outline: ${value} }`),
-        '\nDelete the declaration. If something else shows focus, say what, on the same line:',
+        "\nDelete the declaration, and the app's own focus ring comes back.",
+        'If something else already shows focus, keep it and say what, on the same line. The check then passes:',
         '  outline: none; /* focus shown by: the box around the field */',
         'See #2280.',
       ].join('\n'),
