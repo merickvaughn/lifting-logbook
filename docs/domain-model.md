@@ -1351,6 +1351,7 @@ classDiagram
         +MuscleTargets muscles
         +string[] aliases
         +CatalogProgression progression
+        +StrengthQuality[] qualities
     }
     class MuscleTargets {
         +MuscleGroup[] primary
