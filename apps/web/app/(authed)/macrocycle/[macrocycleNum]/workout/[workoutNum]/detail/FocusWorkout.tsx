@@ -29,6 +29,7 @@ import {
   interleavedOrder,
   moveRow,
   overlapNote,
+  plannedRowGroups,
   plannedRowIds,
   plannedSeconds,
   skipReason,
@@ -191,7 +192,7 @@ export default function FocusWorkout({
   const suggestionGroup = suggestion ? groups.find((g) => g.block.id === suggestion.blockId) : undefined;
   const timerIndexById = new Map(
     workoutOrder(
-      liftDetails.map((d) => d.lift),
+      liftDetails,
       groups,
       plan.dayState,
     ).map((entry, index) => [entry.id, index]),
@@ -203,6 +204,7 @@ export default function FocusWorkout({
     const timerIndex = timerIndexById.get(id);
     return { kind: 'planned', id, liftIndex, ...(timerIndex !== undefined && { timerIndex }) };
   });
+  const groupOf = plannedRowGroups(liftDetails);
   const interleave = state.placement === 'interleave';
 
   function setMode(blockId: string, mode: FocusSelection | undefined) {
@@ -425,6 +427,7 @@ export default function FocusWorkout({
       plannedIds,
       focus.map((row) => row.id),
       state.order,
+      groupOf,
     );
     const rows = order.flatMap((id) => {
       const row = byId.get(id);
@@ -453,7 +456,13 @@ export default function FocusWorkout({
             {...listProps}
             rows={rows}
             {...(!timerRunning && {
-              reorder: { onMove: (from: number, to: number) => save({ ...state, order: moveRow(order, from, to) }, true) },
+              reorder: {
+                onMove: (from: number, to: number) => {
+                  const next = moveRow(order, from, to, groupOf);
+                  save({ ...state, order: next }, true);
+                  return next;
+                },
+              },
             })}
           />
         </section>

@@ -650,6 +650,30 @@
   cursor: pointer;
 }
 
+/* A row with move buttons has too much for one line on a phone (#2461): the lift takes the first
+   line, and History and the arrows the second. */
+@media (max-width: 640px) {
+  .liftItemRowMovable {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .liftItemRowMovable > .grip + * {
+    grid-column: 2 / -1;
+  }
+  .liftItemRowMovable > .liftHistoryBtn {
+    grid-area: 2 / 2;
+    justify-self: start;
+    margin-left: var(--space-4);
+  }
+  .liftItemRowMovable > .moveBtns {
+    grid-area: 2 / 3;
+  }
+  .liftItemRowMovable > .liftHistoryBtn,
+  .liftItemRowMovable > .moveBtns {
+    margin-bottom: var(--space-3);
+  }
+}
+
 /* Read by screen readers, not shown: a row's new position after a move, and the commas between a
    row header's parts (#1835). */
 .srOnly {
