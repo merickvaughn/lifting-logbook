@@ -155,6 +155,7 @@ describe('PhysiqueSettingsForm (#2276)', () => {
   it('says which frame areas are measured differently from the formula, and which way that shifts them (#2438)', () => {
     renderForm();
     const areas = within(screen.getByRole('group', { name: 'Areas to compare' }));
+    expect(areas.getByText(/differently from the formula, and the others the same way:$/)).toBeInTheDocument();
     expect(areas.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       expect.stringMatching(/^Forearm: .*fist clenched.*too low\.$/),
       expect.stringMatching(/^Neck \(collar\): .*narrowest point.*too high\.$/),

@@ -779,7 +779,7 @@ const PHYSIQUE_FIXTURE = {
   ],
   change: [{ kind: 'thigh', side: 'none', startCm: 58.0, endCm: 58.2 }],
   newest: {
-    neck: 40.0, shoulders: 120.0, chest: 105.0, natural_waist: 82.0, hips: 98.0, thigh: 58.2,
+    neck: 37.0, shoulders: 120.0, chest: 105.0, natural_waist: 82.0, hips: 98.0, thigh: 58.2,
   },
 };
 
@@ -911,6 +911,7 @@ function physiqueResponse(today) {
   const dated = (cm) => (cm === undefined ? null : { date: PHYSIQUE_DATE, cm });
   const areas = PHYSIQUE_TABLE_AREAS.map((kind) => {
     const sides = measured ? PHYSIQUE_FIXTURE.leftRight.find((c) => c.kind === kind) : undefined;
+    const framed = PHYSIQUE_FIXTURE.frame.find((f) => f.kind === kind);
     const newest = measured ? (sides ? (sides.leftCm + sides.rightCm) / 2 : PHYSIQUE_FIXTURE.newest[kind]) : undefined;
     return {
       kind,
@@ -918,7 +919,7 @@ function physiqueResponse(today) {
       newest: dated(newest),
       left: dated(sides?.leftCm),
       right: dated(sides?.rightCm),
-      frame: null,
+      frame: measured && settings.frame.enabled && settings.frame.areas[kind] && framed ? { date: PHYSIQUE_DATE, referenceCm: framed.referenceCm, sharePercent: round2((framed.measuredCm / framed.referenceCm) * 100) } : null,
       ratios:
         measured ?
           PHYSIQUE_FIXTURE.ratios

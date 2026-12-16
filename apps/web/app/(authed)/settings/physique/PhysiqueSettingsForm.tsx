@@ -290,7 +290,9 @@ export default function PhysiqueSettingsForm({ initial }: { initial: PhysiqueSet
               {getMeasurementKind(area)?.label ?? area}
             </label>
           ))}
-          <p className={styles.hint}>This app measures some of these areas differently from the formula:</p>
+          <p className={styles.hint}>
+            This app measures some of these areas differently from the formula, and the others the same way:
+          </p>
           <ul className={styles.hint}>
             {PHYSIQUE_FRAME_AREAS.filter((area) => FRAME_MEASUREMENT_NOTES[area] !== null).map((area) => (
               <li key={area}>
