@@ -16896,6 +16896,9 @@
           "skipped": {
             "type": "boolean"
           },
+          "skipReason": {
+            "type": "string"
+          },
           "lifts": {
             "type": "array",
             "items": {

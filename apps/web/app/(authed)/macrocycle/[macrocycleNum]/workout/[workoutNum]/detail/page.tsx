@@ -119,6 +119,9 @@ export default async function WorkoutDetailPage({
             {dayNumber !== undefined && `, Day ${dayNumber}`}
           </span>
           <PhaseTag tag={tag} />
+          {status === 'skipped' && workout.skipReason && (
+            <p className={styles.skipReason}>Reason for skipping: {workout.skipReason}</p>
+          )}
         </div>
         <span className={`${styles.badge} ${styles[`badge_${status}`]}`}>
           {statusLabel}
