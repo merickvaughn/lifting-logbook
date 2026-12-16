@@ -104,7 +104,7 @@ Actions available from here:
   - **Edit** (`.../manage-lifts/edit/<lift>`) — change a lift's own settings: the muscles it counts toward, substitutions, whether it is foundational, how its training max progresses, and its modifications. You can also set your own how-to video link, which must start with https://; leave it blank to go back to the app's own.
 - **Start Logging** — shortcut to the logging page above. Hidden once the workout is completed or skipped.
 - **Reschedule** — set a different date for this workout. The dashboard, the plan and this page then use the new date, and this page marks it "(rescheduled)". Sets you have already logged move with it. Once you log the workout, all three show the day you logged it, even if that isn't the day you moved it to.
-- **Skip** — mark the workout skipped with a reason. Skipped workouts show the **⊘ Skipped** badge and stay in the macrocycle for the record. Hidden once the workout is completed.
+- **Skip** — mark the workout skipped, with a reason if you like. This page then shows the reason under the date. Skipped workouts show the **⊘ Skipped** badge, don't count as done in your progress, and stay in the macrocycle for the record. Hidden once the workout is completed.
 
 There is also `/macrocycle/<n>/workout/<m>/detail/<lift>` — a per-lift drilldown showing your current training max, the training max history for that lift, and every set you've ever logged for it.
 

@@ -220,6 +220,41 @@ describe('physiqueFindings (#2275)', () => {
     expect(frameIn('cm')?.reference).toBe('At least 90% of the size your frame predicts, 40.0 cm');
   });
 
+  describe('a size that is the average of both sides (#2469)', () => {
+    const DAY = '2026-11-02';
+    const EARLIER = '2026-10-02';
+    /** The response with the calf's newest sides replaced; each is recorded on the date given, or not at all. */
+    const withCalf = (left: string | null, right: string | null, overrides: Partial<PhysiqueResponse['checks']> = {}) => {
+      const res = response(overrides);
+      const side = (date: string | null) => (date === null ? null : { date, cm: 35.2 });
+      return { ...res, areas: res.areas.map((row) => (row.kind === 'calf' ? { ...row, left: side(left), right: side(right) } : row)) };
+    };
+    const summaryOf = (res: PhysiqueResponse, check: 'frame' | 'ratio') => physiqueFindings(res, 'cm').find((f) => f.check === check)?.summary;
+
+    it('says so in a frame finding when both sides were measured that day', () => {
+      expect(summaryOf(withCalf(DAY, DAY), 'frame')).toBe(
+        '35.2 cm, the average of left and right, on 2026-11-02 is 88.0% of the 40.0 cm your frame predicts',
+      );
+    });
+
+    it.each([
+      ['the limb was measured once', null, null],
+      ['only one side was measured that day', DAY, EARLIER],
+      ['only one side was ever measured', DAY, null],
+      ['both sides are from an earlier day', EARLIER, EARLIER],
+    ])('says nothing when %s', (_when, left, right) => {
+      expect(summaryOf(withCalf(left, right), 'frame')).toBe('35.2 cm on 2026-11-02 is 88.0% of the 40.0 cm your frame predicts');
+    });
+
+    it('says so for each area of a ratio on its own', () => {
+      const base = response().checks.ratio;
+      const armToCalf = { ...firstOf(base.findings), ratio: 'upper_arm_to_calf' as const, numeratorKind: 'upper_arm', denominatorKind: 'calf', numeratorCm: 39, denominatorCm: 35.2 };
+      const ratio = { ...base, findings: [armToCalf] };
+      expect(summaryOf(withCalf(null, null, { ratio }), 'ratio')).toMatch(/^Upper arm 39\.0 cm \(average of left and right\) to Calf 35\.2 cm: /);
+      expect(summaryOf(withCalf(DAY, DAY, { ratio }), 'ratio')).toMatch(/ to Calf 35\.2 cm \(average of left and right\): /);
+    });
+  });
+
   it('says where an area is measured differently from the frame formula, and which way that shifts it (#2438)', () => {
     const base = response().checks.frame;
     const noteFor = (kind: (typeof FRAME_AREAS)[number]) =>
@@ -267,11 +302,38 @@ describe('physiqueRegions (#2275)', () => {
     expect(measured({ newest: null, left: null, right: null })).toEqual([]);
   });
 
+  it('gives each region its newest sizes, by measurement and date, in the lifter’s unit (#2522)', () => {
+    const base = response({ leftRight: off, frame: off, ratio: off, change: off });
+    const [arm] = base.areas;
+    if (arm === undefined) throw new Error('the fixture has no area');
+    const at = (date: string, cm: number) => ({ date, cm });
+    const none = { newest: null, left: null, right: null };
+    const sizes = (areas: PhysiqueResponse['areas'], unit: 'cm' | 'in' = 'cm') =>
+      Object.fromEntries(physiqueView({ ...base, areas }, unit).regions.filter((r) => r.sizes.length > 0).map((r) => [r.id, r.sizes]));
+
+    // Each side has its own size, never the mean in `newest`; an area's two measurements are both named.
+    const sided = { ...arm, newest: at('2026-11-02', 39), left: at('2026-11-02', 38), right: at('2026-11-02', 40) };
+    const flexed = { ...arm, kind: 'flexed_upper_arm', newest: at('2026-11-09', 41), left: at('2026-11-09', 41), right: null };
+    expect(sizes([sided, flexed])).toEqual({
+      upper_arm_left: ['Upper arm: 38.0 cm on 2026-11-02', 'Flexed upper arm: 41.0 cm on 2026-11-09'],
+      upper_arm_right: ['Upper arm: 40.0 cm on 2026-11-02'],
+    });
+    // A later size for the whole limb is listed first and says it has no side.
+    expect(sizes([{ ...arm, newest: at('2026-11-20', 42), left: at('2026-11-02', 38), right: null }])).toEqual({
+      upper_arm_left: ['Upper arm: 42.0 cm on 2026-11-20, recorded without left or right', 'Upper arm: 38.0 cm on 2026-11-02'],
+      upper_arm_right: ['Upper arm: 42.0 cm on 2026-11-20, recorded without left or right'],
+    });
+    // A trunk area has no sides to mention, and one never measured has no size.
+    expect(sizes([{ ...arm, ...none, kind: 'back_width', newest: at('2026-11-02', 45.72) }, { ...arm, ...none }], 'in')).toEqual({
+      back: ['Back width: 18.0 in on 2026-11-02'],
+    });
+  });
+
   it('names the largest finding by its check, never by a percentage that differs from the finding’s own figure (#2276)', () => {
     const [first] = physiqueFindings(response(), 'cm');
     if (first === undefined) throw new Error('fixture has no findings');
     const second = { ...first, id: `${first.id}-2`, check: 'change' as const, checkLabel: 'Change over time', sizePercent: 0.1 };
-    const region = physiqueRegions([first, second], new Set()).find((r) => r.id === first.regions[0]);
+    const region = physiqueRegions([first, second], new Map()).find((r) => r.id === first.regions[0]);
     expect(region?.text).toBe(`${region?.label}: 2 findings (${first.checkLabel}, Change over time)`);
     expect(region?.text).not.toMatch(/largest/);
     expect(region?.text).not.toMatch(/%/);

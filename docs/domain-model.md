@@ -215,6 +215,16 @@ saved. `/import` reads it as the `equipment` kind: each row sets its item and an
 doesn't name keeps its state, which is ticked when no list was saved. Undo puts back the earlier
 list, or none, unless it changed since. Clear data keeps it.
 
+### Strength qualities: what kind of strength a built-in lift trains
+
+Each `CatalogLift` also carries `qualities`: the strength qualities it trains from
+`STRENGTH_QUALITIES` (`packages/types/src/strength-qualities.ts`), the one it is mainly for first.
+The list may be empty (Cable Curl). The [glossary](glossary.md#strength-quality) defines the eight.
+A quality is a tag beside the muscles, not a muscle: weekly set counts, overlap checks and import
+don't read it, and a custom lift has none. Nothing reads the tags yet; focus blocks that target a
+quality are the next part of [#2306](https://github.com/merickvaughn/lifting-logbook/issues/2306)
+([proposal](proposals/2026-12-13-strength-quality-focus.md)).
+
 ### Modifications change how a lift is performed
 
 A **modification** is a user-defined change to how a lift is performed, such as Wide grip on Cable
@@ -1351,6 +1361,7 @@ classDiagram
         +MuscleTargets muscles
         +string[] aliases
         +CatalogProgression progression
+        +StrengthQuality[] qualities
     }
     class MuscleTargets {
         +MuscleGroup[] primary

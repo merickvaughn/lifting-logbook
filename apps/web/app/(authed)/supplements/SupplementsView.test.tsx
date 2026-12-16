@@ -122,7 +122,7 @@ describe('SupplementsView on a lift day', () => {
   });
 
   it('shows dose, range, protein, key compound · timing and the lifter’s note on a row', () => {
-    expect(row(/Magnesium glycinate/)).toHaveTextContent('200 mg (100–400 mg)');
+    expect(row(/Magnesium glycinate/)).toHaveTextContent('200 mg (typical 100–400 mg)');
     expect(row(/Quest protein/)).toHaveTextContent('24 g protein');
     expect(row(/Quest protein/)).toHaveTextContent('With banana slices');
     expect(row(/Nutricost Pre-X/)).toHaveTextContent('300 mg caffeine · 4 g citrulline · 30–60 min before');

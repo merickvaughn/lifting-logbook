@@ -10,7 +10,8 @@
  * is `docs/glossary.md`; keep the two in step.
  */
 
-import { FOCUS_AREAS } from '@lifting-logbook/types/values';
+import { FOCUS_AREAS, STRENGTH_QUALITIES } from '@lifting-logbook/types/values';
+import type { StrengthQuality } from '@lifting-logbook/types';
 import { DELOAD_REDUCE_RULE } from './focusSetup';
 
 export interface GlossaryTerm {
@@ -20,6 +21,8 @@ export interface GlossaryTerm {
   /** Other names for the same thing, as this app uses it. */
   readonly aka?: readonly string[];
   readonly definition: string;
+  /** The kinds the term covers, when it names a set of them, listed under the definition. */
+  readonly kinds?: readonly { readonly name: string; readonly meaning: string }[];
   /** What the word means elsewhere — other programs, coaches, sport science. */
   readonly otherMeanings?: readonly string[];
 }
@@ -30,6 +33,18 @@ export interface GlossarySection {
   readonly intro?: string;
   readonly terms: readonly GlossaryTerm[];
 }
+
+/** What each strength quality means, in plain words. Sources: docs/glossary.md. */
+const STRENGTH_QUALITY_MEANINGS: Readonly<Record<StrengthQuality, string>> = {
+  'Maximal strength': 'The most force you can produce, as in a 1–5 rep max.',
+  Power: 'Force at speed: a heavy load moved fast, or a light one moved very fast.',
+  'Isometric strength': 'Force against a load that doesn’t move.',
+  'Eccentric strength': 'Force while lowering a load, as on the way down in a squat.',
+  'Strength endurance': 'Repeating a moderate effort, in high reps or long sets.',
+  Grip: 'Holding on to a load, or hanging from a bar.',
+  'Unilateral and stability': 'Working one arm or leg at a time, and holding the rest of your body steady while you do.',
+  Rotational: 'Turning your body fast, and resisting being twisted.',
+};
 
 export const GLOSSARY = [
   {
@@ -232,6 +247,15 @@ export const GLOSSARY = [
           'What your training is aimed at over a stretch of dates: Hypertrophy, Strength, Power (plyometric), Peaking or Maintenance, which holds strength and size on reduced training. It is yours, not a program’s, and can span one mesocycle, several, or a program change. Stretches never overlap, and a date can have none.',
         otherMeanings: [
           'Bompa also calls the preparatory, competitive and transition parts of a yearly plan phases.',
+        ],
+      },
+      {
+        id: 'strength-quality',
+        term: 'Strength quality',
+        definition: 'One kind of strength a lift can train. A lift can train several, or none of these. It is not a training phase, though both use the words Strength and Power: a phase says what a stretch of dates is for, a quality says what a lift trains.',
+        kinds: STRENGTH_QUALITIES.map((name) => ({ name, meaning: STRENGTH_QUALITY_MEANINGS[name] })),
+        otherMeanings: [
+          'Coaches divide strength in other ways too: "strength-speed" and "speed-strength" are both Power here, and "relative strength" is maximal strength for your body weight.',
         ],
       },
       {

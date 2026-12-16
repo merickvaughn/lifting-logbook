@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 // A spec that takes `test` from '@playwright/test' still runs, but a failure in it won't name a
-// script or stylesheet the page lost (#2422).
+// script, stylesheet or mock API request the page lost (#2422, #2473).
 test("every spec imports from './fixtures', not '@playwright/test'", () => {
   const specs = readdirSync(__dirname).filter((file) => file.endsWith('.spec.ts'));
   expect(specs).toContain('skip-link.spec.ts');

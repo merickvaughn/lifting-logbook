@@ -137,6 +137,30 @@ app computes nothing from it. The program-structure code names `phaseStyle`, `Pr
 
 ---
 
+## Strength quality
+
+**Strength quality** — one kind of strength a lift can train. A lift can train several, or none in
+particular. There are eight:
+
+| # | Quality | Meaning | Source |
+|---|---|---|---|
+| 1 | Maximal strength | The most force you can produce, shown as a 1–5 rep max | [Suchomel, Nimphius & Stone 2016](https://doi.org/10.1007/s40279-016-0486-0) |
+| 2 | Power | Force × speed: heavy loads moved fast, or light loads and bodyweight moved very fast | [Cormie, McGuigan & Newton 2011](https://doi.org/10.2165/11537690-000000000-00000) |
+| 3 | Isometric strength | Force against a load that doesn't move | [Oranchuk et al. 2019](https://doi.org/10.1111/sms.13375) |
+| 4 | Eccentric strength | Force while the muscle lengthens under load (the lowering) | [Douglas et al. 2017](https://doi.org/10.1007/s40279-016-0628-4) |
+| 5 | Strength endurance | Repeating submaximal efforts: high reps or long sets | [Campos et al. 2002](https://doi.org/10.1007/s00421-002-0681-6) |
+| 6 | Grip | Hand and forearm strength in holding and hanging | [Leong et al. 2015](https://doi.org/10.1016/S0140-6736(14)62000-6) (grip as a health marker, not a training study) |
+| 7 | Unilateral and stability | Single-limb strength, and resisting unwanted movement | [Speirs et al. 2016](https://doi.org/10.1519/JSC.0000000000001096) (single-leg training only) |
+| 8 | Rotational | Producing rotation fast, and resisting it | [Szymanski et al. 2007](https://doi.org/10.1519/R-18415.1) (medicine-ball training) |
+
+A quality is not a muscle group, and not a training phase: a phase says what a stretch of dates is
+for, a quality says what a lift trains. In code it is `StrengthQuality`
+(`packages/types/src/strength-qualities.ts`), carried by every built-in lift
+([domain-model.md](domain-model.md#strength-qualities-what-kind-of-strength-a-built-in-lift-trains)).
+The in-app glossary has the same entry.
+
+---
+
 ## Rep max
 
 **Rep max (RM)** — the heaviest weight you can manage for a given number of reps of a lift, so a

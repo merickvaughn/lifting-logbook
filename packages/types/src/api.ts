@@ -382,6 +382,8 @@ export interface WorkoutResponse {
   date: string; // ISO 8601 date string
   overrideDate?: string; // ISO 8601 date string; present when the user has rescheduled
   skipped: boolean;
+  /** Why the lifter skipped it, in their own words (#2492). Absent when it isn't skipped or no reason was given. */
+  skipReason?: string;
   lifts: WorkoutLiftResponse[];
   /**
    * Lifts the workout lists more than once although the program doesn't plan them so, which the
