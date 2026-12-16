@@ -39,11 +39,11 @@ const STRENGTH_QUALITY_MEANINGS: Readonly<Record<StrengthQuality, string>> = {
   'Maximal strength': 'The most force you can produce, as in a 1–5 rep max.',
   Power: 'Force at speed: a heavy load moved fast, or a light one moved very fast.',
   'Isometric strength': 'Force against a load that doesn’t move.',
-  'Eccentric strength': 'Force while lowering a load.',
+  'Eccentric strength': 'Force while lowering a load, as on the way down in a squat.',
   'Strength endurance': 'Repeating a moderate effort, in high reps or long sets.',
   Grip: 'Holding on to a load, or hanging from a bar.',
-  'Unilateral and stability': 'Working one arm or leg at a time, and resisting unwanted movement.',
-  Rotational: 'Turning the body fast, and resisting being turned.',
+  'Unilateral and stability': 'Working one arm or leg at a time, and holding the rest of your body steady while you do.',
+  Rotational: 'Turning your body fast, and resisting being twisted.',
 };
 
 export const GLOSSARY = [
@@ -246,7 +246,7 @@ export const GLOSSARY = [
       {
         id: 'strength-quality',
         term: 'Strength quality',
-        definition: 'One kind of strength a lift can train. A lift can train several, or none in particular.',
+        definition: 'One kind of strength a lift can train. A lift can train several, or none of these. It is not a training phase, though both use the words Strength and Power: a phase says what a stretch of dates is for, a quality says what a lift trains.',
         kinds: STRENGTH_QUALITIES.map((name) => ({ name, meaning: STRENGTH_QUALITY_MEANINGS[name] })),
         otherMeanings: [
           'Coaches divide strength in other ways too: "strength-speed" and "speed-strength" are both Power here, and "relative strength" is maximal strength for your body weight.',
