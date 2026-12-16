@@ -222,6 +222,12 @@ test('Timer settings opens the Settings tab, from the workout page and from the 
   await expect(timerTab).toHaveAttribute('aria-selected', 'true');
   await settingsTab.click();
   await expect(page).toHaveURL(/\/timer\?tab=settings$/);
+  // Back over the in-page link, with the page still open.
+  await page.getByRole('link', { name: 'Per-lift overrides' }).click();
+  await timerTab.click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/timer\?tab=settings$/);
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('link', { name: /Week \d+ · Workout \d+/ }).click();
   await expect(page).toHaveURL(/\/detail$/);
   await page.goBack();

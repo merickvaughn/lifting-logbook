@@ -245,6 +245,7 @@ export function useWorkoutTimer(
           runCommitsRef.current += 1;
           runRef.current = stored;
           setRun(stored);
+          if (stored) setFinished(false);
         },
       );
     };

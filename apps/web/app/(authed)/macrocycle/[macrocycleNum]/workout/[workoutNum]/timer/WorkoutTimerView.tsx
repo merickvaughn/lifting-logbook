@@ -58,16 +58,14 @@ export default function WorkoutTimerView({
 }: Props) {
   // The Timer settings links name their tab in the address (#2399); anything else opens the timer.
   // Read here, not in the page: Back reuses the page as it was first rendered.
-  const searchParams = useSearchParams();
-  const [tab, setTab] = useState<Tab>(searchParams.get('tab') === 'settings' ? 'settings' : 'live');
+  const tab: Tab = useSearchParams().get('tab') === 'settings' ? 'settings' : 'live';
   // Each tab keeps its own scroll position, so going back to Settings returns to
   // the row being edited rather than the top (#1882).
   const tabScroll = useRef<Partial<Record<Tab, number>>>({});
   const switchTab = (next: Tab) => {
     if (next === tab) return;
     tabScroll.current[tab] = window.scrollY;
-    setTab(next);
-    // The address follows the tab, so a reload or Back returns to it (#2399).
+    // Next's `useSearchParams` follows this, so a reload or Back returns to the tab (#2399).
     window.history.replaceState(null, '', next === 'settings' ? '?tab=settings' : window.location.pathname);
   };
   useLayoutEffect(() => {
@@ -83,7 +81,13 @@ export default function WorkoutTimerView({
 
   const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer = useWorkoutTimer(lifts, workout);
-  usePublishWorkoutInProgress(timer, workout, `Week ${week} · Workout ${workoutNum}`);
+  // The bar returns to the countdown, whichever tab the lifter left.
+  usePublishWorkoutInProgress(
+    timer,
+    workout,
+    `Week ${week} · Workout ${workoutNum}`,
+    `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`,
+  );
   const {
     effectiveLifts,
     queue,
@@ -109,7 +113,9 @@ export default function WorkoutTimerView({
 
   const subLabel =
     phase == null ?
-      timer.finished ? WORKOUT_FINISHED_LABEL
+      // A running workout may still be loading, so don't offer to start one.
+      !timer.hydrated ? '\u{a0}'
+      : timer.finished ? WORKOUT_FINISHED_LABEL
       : queue.length > 0 ? 'Tap start to begin'
       : 'Nothing scheduled'
     : phaseSubLabel(phase);
@@ -252,7 +258,7 @@ export default function WorkoutTimerView({
           overrun={overrun}
         >
           <span className={styles.phaseLabel}>
-            {!running ? (timer.finished ? 'Done' : 'Ready') : `${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
+            {!timer.hydrated ? 'Loading' : !running ? (timer.finished ? 'Done' : 'Ready') : `${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
           </span>
           <span
             role="timer"
@@ -300,7 +306,7 @@ export default function WorkoutTimerView({
             type="button"
             className={`${styles.btnPrimary} focus-ring`}
             onClick={handlePrimary}
-            disabled={queue.length === 0}
+            disabled={!timer.hydrated || queue.length === 0}
           >
             {timer.finished ? 'Start again' : primaryActionLabel(running, phase, overrun)}
           </button>

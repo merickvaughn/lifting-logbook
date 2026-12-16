@@ -193,7 +193,7 @@ function DurationStepper({
         type="button"
         className={`${styles.stepBtn} focus-ring`}
         aria-label={`Increase ${name}`}
-        onClick={() => onChange(value + step)}
+        onClick={() => onChange(Math.min(MAX_TIMER_DURATION_SECONDS, value + step))}
       >
         +
       </button>
