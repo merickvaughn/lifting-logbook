@@ -101,6 +101,20 @@ const NOTHING: Reread = { blocks: false, week: false, guide: false };
 const EVERYTHING: Reread = { blocks: true, week: true, guide: true };
 const BLOCKS_AND_WEEK: Reread = { blocks: true, week: true, guide: false };
 
+/**
+ * What an edit did to a block's lifts, for its announcement; null when it added or removed none.
+ * A new area replaces them all, which its own control already says.
+ */
+function poolChange(before: FocusBlock, patch: UpdateFocusBlockRequest): string | null {
+  if (!patch.pool || patch.area) return null;
+  const had = before.pool.map((entry) => entry.lift);
+  const has = patch.pool.map((entry) => entry.lift);
+  const added = has.find((lift) => !had.includes(lift));
+  if (added) return `Added ${added} to the ${before.area} pool.`;
+  const removed = had.find((lift) => !has.includes(lift));
+  return removed ? `Removed ${removed} from the ${before.area} pool.` : null;
+}
+
 /** Why the last saves failed: `stale` when one was refused because its block changed after the page read it. */
 type SaveFailure = 'failed' | 'stale';
 
@@ -167,7 +181,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const [draftSaved, setDraftSaved] = useState<string | null>(null);
   const [draftFailed, setDraftFailed] = useState(false);
   const draftSavedRef = useRef<HTMLDivElement>(null);
-  /** What the last add, queue, move, removal or new start date did, for a screen reader; the page itself shows it (#2337). */
+  /** What the last add, queue, move, removal, new start date or change of lifts did, for a screen reader; the page itself shows it (#2337). */
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const activeHeading = useRef<HTMLHeadingElement>(null);
   const queuedHeading = useRef<HTMLHeadingElement>(null);
@@ -363,6 +377,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     if (!blocks || !before || !today) return;
     const full = anchoredPatch(before, patch, today);
     const after = { ...before, ...full };
+    const lifts = poolChange(before, patch);
     const leaves =
       activeBlocks(blocks, today).some((block) => block.id === id) && upNext([after], today).length > 0;
     if (leaves) movedToQueue.current = id;
@@ -406,6 +421,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         if (patch.start) {
           announce(`Saved. ${after.area} now starts ${shortDate(after.start)}${leaves ? ', and is listed under Up next' : ''}.`);
         }
+        if (lifts) announce(lifts);
       },
       BLOCKS_AND_WEEK,
       { blockId: id, fields: Object.keys(full), ...(successor && { successorId: successor.id }) },
@@ -498,7 +514,8 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     const ids = reorderedIds(blocks, today, id, delta);
     if (!ids) return;
     const moved = withPriorities(blocks, ids);
-    const now = moved.find((block) => block.id === id);
+    const rank = activeBlocks(moved, today).findIndex((block) => block.id === id) + 1;
+    const area = moved.find((block) => block.id === id)?.area;
     setBlocks(moved);
     // The order is worked out again when the save runs, from the API's own blocks: a save
     // ahead of it in the queue (a create, or an auto-roll the API adds on read) changes
@@ -509,7 +526,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         const latest = reorderedIds(await fetchFocusBlocks(day), day, id, delta);
         if (!latest) return;
         await reorderFocusBlocks(latest, day);
-        if (now) announce(`Moved ${now.area} to priority ${now.priority}.`);
+        if (area) announce(`Moved ${area} to priority ${rank}.`);
       },
       BLOCKS_AND_WEEK,
       { blockId: id },
@@ -694,6 +711,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
               block={block}
               today={today}
               open={openId === block.id}
+              rank={index + 1}
               first={index === 0}
               last={index === active.length - 1}
               sameArea={active.filter((other) => other.area === block.area).length}

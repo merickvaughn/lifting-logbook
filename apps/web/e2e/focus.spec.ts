@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Locator, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
@@ -48,6 +49,16 @@ test('shows focus work after the planned lifts, with the summary against the gui
   const focus = page.getByRole('region', { name: 'Focus work' });
   await expect(focus.getByRole('button', { name: /Lateral Raise/ })).toBeVisible();
   await expect(focus.getByRole('button', { name: /Arnold Press/ })).toBeVisible();
+});
+
+// WCAG 2.2 SC 1.4.1: the Programs link differed from its sentence by color alone (#2460).
+test('a link inside a sentence is underlined', async ({ page }) => {
+  await page.goto(DETAIL);
+  await expect(page.getByText('Focus blocks are set up under').getByRole('link', { name: 'Programs' })).toBeVisible();
+  const results = await new AxeBuilder({ page }).withRules(['link-in-text-block']).analyze();
+  expect(results.violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ')))).toEqual([]);
+  // The rule ran on the link, so an empty list means it passed.
+  expect(results.passes.map((v) => v.id)).toContain('link-in-text-block');
 });
 
 test('trims the suggested lift, then undoes the trim', async ({ page }) => {
