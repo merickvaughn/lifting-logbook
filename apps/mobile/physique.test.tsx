@@ -170,6 +170,27 @@ describe('the Physique screen (#2277)', () => {
     expect(findings[0]?.summary).toContain('10.6 in');
   });
 
+  it('says where a frame area is measured differently from the formula (#2438)', async () => {
+    const forearm: PhysiqueResponse['checks']['frame']['findings'][number] = {
+      kind: 'forearm',
+      date: '2026-12-01',
+      measuredCm: 28.8,
+      referenceCm: 34.6,
+      sharePercent: 83.2,
+      thresholdSharePercent: 90,
+      heightCm: 180,
+      wristCm: 17.5,
+      ankleCm: 22.5,
+      focus: [{ area: 'Forearms', block: null }],
+      reference: 'At least 90% of the size your frame predicts',
+      source: 'Butt',
+    };
+    res.checks.frame = { ...res.checks.frame, findings: [forearm], missing: [] };
+    await show();
+    expect(screen.getByText(/^The formula was made for a forearm measured with the fist clenched\..*may come out too low\.$/)).toBeTruthy();
+    expect(screen.queryAllByText(/^The formula was made for/)).toHaveLength(1);
+  });
+
   it('always shows the not-a-health-assessment line, and the professional line only above a 10% gap', async () => {
     await show();
     expect(screen.getByText(PHYSIQUE_NOT_A_HEALTH_ASSESSMENT)).toBeTruthy();

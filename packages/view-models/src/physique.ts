@@ -1,7 +1,7 @@
 // Screen data for the Physique page (#2275, proposal docs/proposals/2026-12-13-physique-explorer.md
 // section 6), shared by web and mobile so both show the same findings from `GET /physique`.
 
-import { getMeasurementKind, MAX_WEIGH_IN_AGE_DAYS, PHYSIQUE_RATIOS } from '@lifting-logbook/core';
+import { FRAME_MEASUREMENT_NOTES, getMeasurementKind, MAX_WEIGH_IN_AGE_DAYS, PHYSIQUE_RATIOS } from '@lifting-logbook/core';
 import type {
   BodyMeasurementSide,
   LengthUnit,
@@ -202,6 +202,8 @@ export interface PhysiqueFindingView {
   sizePercent: number;
   reference: string;
   source: string;
+  /** Why the numbers may be off: the area is measured differently from its reference. Null when it isn't. */
+  note: string | null;
   regions: PhysiqueRegionId[];
   focus: PhysiqueFocusOffer[];
   /** One of its focus areas has an active or queued block, so the page links to it instead of offering a new one. */
@@ -297,6 +299,7 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
       sizePercent: f.differencePercent,
       reference: f.reference,
       source: f.source,
+      note: null,
       regions: physiqueRegionsOf(f.kind, f.smallerSide ?? 'none'),
       focus: f.focus,
     })),
@@ -309,6 +312,7 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
       // The size is added here, not in core, which doesn't know the lifter's unit (#2432).
       reference: `${f.reference}, ${formatLength(f.referenceCm, unit)}`,
       source: f.source,
+      note: FRAME_MEASUREMENT_NOTES[f.kind],
       regions: physiqueRegionsOf(f.kind),
       focus: f.focus,
     })),
@@ -322,6 +326,7 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
         sizePercent: (Math.abs(f.value - f.bandEnd) / f.bandEnd) * 100,
         reference: f.reference,
         source: f.source,
+        note: null,
         regions: physiqueRegionsOf(lagging),
         focus: f.focus,
       };
@@ -336,6 +341,7 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
       sizePercent: f.thresholdPercent - f.changePercent,
       reference: f.reference,
       source: f.source,
+      note: null,
       regions: physiqueRegionsOf(f.kind, f.side),
       focus: f.focus,
     })),
