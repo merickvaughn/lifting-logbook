@@ -637,6 +637,76 @@ describe('mock-api groups (#1744)', () => {
     expect((await lifts()).find((l) => l.lift === 'squat')?.sets[0]).not.toHaveProperty('setGroup');
   });
 
+  // What macrocycle-changes.spec.ts reads back after each change (#2239).
+  describe('macrocycle changes (#2239)', () => {
+    const read = async (path: string) => (await fetch(`${API}${path}`)).json();
+    const next = (expectedMacrocycleNum: number) =>
+      jsonRequest(
+        '/macrocycles/next',
+        'POST',
+        JSON.stringify({ fromProgram: '5-3-1', program: '5-3-1', expectedMacrocycleNum, macrocycleDate: '2025-04-07' }),
+      );
+
+    it('gives an unlogged rescheduled workout its new day as overrideDate, and a logged one as its date too', async () => {
+      await fetch(`${BASE}/__reset?withGroups=true`);
+      const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'squat', setNum: 1, weight: 250, reps: 5 };
+      await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set));
+      expect(await read('/programs/5-3-1/workouts/1')).not.toHaveProperty('overrideDate');
+      for (const workoutNum of [1, 2]) {
+        const path = `/programs/5-3-1/macrocycles/1/workouts/${workoutNum}/reschedule`;
+        expect((await jsonRequest(path, 'PATCH', JSON.stringify({ newDate: '2025-01-09' }))).status).toBe(204);
+      }
+      expect(await read('/programs/5-3-1/workouts/1')).toMatchObject({ date: '2025-01-09', overrideDate: '2025-01-09' });
+      expect(await read('/programs/5-3-1/workouts/2')).toMatchObject({ date: '2025-01-06', overrideDate: '2025-01-09' });
+    });
+
+    it('lists the ended macrocycle as abandoned and the new one as current, and refuses a second end', async () => {
+      await fetch(`${BASE}/__reset`);
+      expect((await next(1)).status).toBe(201);
+      const listed = (await read('/programs/5-3-1/macrocycles')) as object[];
+      expect(listed.slice(-2)).toEqual([
+        expect.objectContaining({ startDate: '2025-01-06', endDate: '2025-01-06', status: 'abandoned', current: false }),
+        expect.objectContaining({ startDate: '2025-04-07', endDate: null, status: 'in-progress', current: true }),
+      ]);
+      const refused = await next(1);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ code: 'macrocycle-not-current', macrocycleNum: 2 });
+      expect(await read('/programs/5-3-1/macrocycles')).toEqual(listed);
+    });
+
+    it('starts a switched-to program on Macrocycle 1', async () => {
+      await fetch(`${BASE}/__reset`);
+      await next(1);
+      expect(await (await jsonRequest('/programs/rpt/switch', 'POST')).json()).toEqual({ activeProgram: 'rpt', macrocycleNum: 1 });
+      expect(await read('/programs/rpt/macrocycles/current')).toMatchObject({ macrocycleNum: 1 });
+    });
+
+    it('serves a saved custom program’s own rows with its length, and re-dates its workouts by the schedule', async () => {
+      await fetch(`${BASE}/__reset?withSchedule=true`);
+      // Two weeks of rows, run for three: week 3 repeats week 1's two days.
+      const row = { lift: 'Back Squat', order: 1, increment: 5, sets: 3, reps: 5, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '' };
+      const specs = [
+        { ...row, week: 1, offset: 0 },
+        { ...row, week: 1, offset: 2 },
+        { ...row, week: 2, offset: 0 },
+      ];
+      const created = await jsonRequest('/programs/custom', 'POST', JSON.stringify({ name: 'Block', lengthWeeks: 3, specs }));
+      const { id } = (await created.json()) as { id: string };
+      expect(await read(`/programs/${id}/spec`)).toEqual(specs.map((s) => ({ ...s, lengthWeeks: 3 })));
+
+      // A Tuesday, with a Mon/Wed/Fri schedule.
+      const path = `/programs/${id}/macrocycles/current/redate`;
+      const redated = await jsonRequest(path, 'POST', JSON.stringify({ today: '2025-03-04' }));
+      expect(await redated.json()).toMatchObject({ scheduled: true, redated: 5 });
+      const { weeks } = (await read(`/programs/${id}/macrocycles/current`)) as { weeks: { workouts: { workoutNum: number; date: string }[] }[] };
+      expect(weeks.map((w) => w.workouts.map((x) => [x.workoutNum, x.date]))).toEqual([
+        [[1, '2025-03-05'], [2, '2025-03-07']],
+        [[3, '2025-03-10']],
+        [[4, '2025-03-12'], [5, '2025-03-14']],
+      ]);
+    });
+  });
+
   // Finish workout's max reset holds sets the mock doesn't keep (#2262). The answer must pass the
   // API client's response check, or every hold logs an invalidApiResponse client error.
   it('answers a PATCH of a set it does not keep with a full lift record', async () => {
