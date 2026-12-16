@@ -17,7 +17,7 @@ describe('planFocusDay', () => {
   const biceps = block({ id: 'bi', area: 'Biceps', priority: 2, pool: [entry('Hammer Curl'), entry('Cable Curl')] });
   const queued = block({ id: 'q', area: 'Core', priority: 0, start: '2027-01-01' });
   const ended = block({ id: 'e', area: 'Chest', priority: 0, start: '2026-07-01' });
-  const base = { plannedLifts: [], rotationIndex: 0, today: '2026-10-23', resolveMuscles, deloadWeek: false };
+  const base = { plannedLifts: [], rotationIndex: 0, workoutsPerWeek: 4, today: '2026-10-23', resolveMuscles, deloadWeek: false };
 
   it('plans active blocks only, highest priority first, with totals', () => {
     const plan = planFocusDay({ ...base, blocks: [biceps, queued, shoulders, ended], budget: { sets: 20, minutes: 60 } });
@@ -75,6 +75,7 @@ it("flags a Power block's Jump Squat on a Back Squat day", () => {
     blocks: [power],
     plannedLifts: ['Back Squat'],
     rotationIndex: 0,
+    workoutsPerWeek: 4,
     today: '2026-10-23',
     resolveMuscles: buildMuscleTargetResolver([]),
     deloadWeek: false,

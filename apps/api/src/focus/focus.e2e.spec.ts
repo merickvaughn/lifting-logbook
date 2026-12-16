@@ -1170,6 +1170,21 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // Three lifts on three days a week line up, and the third day plans Overhead Press itself.
+  it("moves a quality's rotation on each week, so a lift isn't stuck on the day that plans it (#2477)", async () => {
+    const user = as('focus-e2e-rotation');
+    const pool = defaultFocusPool('Maximal strength');
+    const body = blockBody({ area: 'Maximal strength', ...focusSettingsFor('Maximal strength'), pool });
+    expect((await user.create(body)).statusCode).toBe(201);
+    const lift = async (workoutNum: number) => {
+      const res = await user.inject('GET', `/programs/leangains/workouts/${workoutNum}/focus?today=${TODAY}`);
+      expect(res.statusCode).toBe(200);
+      return (res.json() as FocusDayPlanResponse).groups[0]?.items.map((item) => item.lift);
+    };
+    expect(await lift(2)).toEqual(['Deadlift']);
+    expect(await lift(5)).toEqual(['Overhead Press']);
+  });
+
   // The program plans Deadlift too, at its own weight, on days the block's rule keeps it out.
   describe("a strength quality's lift that the program also plans (#2477)", () => {
     const user = as('focus-e2e-program-lift');

@@ -524,16 +524,24 @@ push-up and an inverted row start with no weight. Each lift sits out a workout t
 so the lifter sees the rule and can change it.
 
 **Whose set it is.** A lift record doesn't say which block it was for, and a quality's lifts are often
-ones the program plans. So a set logged in a workout where the lift's own `rule` kept it out of the
-block is the program's: `recordLastSessions` and `summarizeBlock` leave it out. Otherwise a program
-day's 260 lb Deadlift became the block's next weight, and counted toward its totals. The planned
-lifts are the program day's as it is now, with the lift changes made to that workout. A plan or a
-summary read for a pool with a `rule` lift also reads those changes, once per macrocycle.
+ones the program plans. So in a quality's block, a set of a lift the program planned in that workout
+is the program's: `recordLastSessions` and `summarizeBlock` leave it out. Otherwise a program day's
+260 lb Deadlift became the block's next weight, and counted toward its totals. The workout page
+already lists such a lift once, as the program's, so no focus set is lost. The lift's include setting
+isn't asked, since changing it later would change whose past sets they were. The planned lifts are
+the program day's as it is now, with the lift changes made to that workout, read once per macrocycle.
+An area block still counts every set of its lifts.
+
+One case stays wrong: a program lift logged and then removed or swapped in that workout is no longer
+planned, so its sets count for the block. Nothing on the record tells it from a lift swapped out
+first and then done as focus work, which is the likelier order.
 
 **Rotation.** Every lift in a default quality pool can sit a workout out, so Rotate now steps through
 the whole pool and takes the next lift when the one whose turn it is sits out. Stepping through only
 the day's eligible lifts gave Deadlift 7 of 12 workouts and Overhead Press 1 on a program that plans
-both. This holds for area blocks too, where it changes only a pool with a `rule` lift.
+both. When the week's workouts and the pool line up (three lifts, three days), a lift's turn would
+always fall on the same day, and never come if that day plans it, so the order moves on by one each
+time they do. This holds for area blocks too, where it changes only a pool with a `rule` lift.
 
 **Selection and progression.** A quality's block rotates one lift per workout, and progresses by hand
 when a default lift is `manual`, else by double progression. These belong to the target, so moving a

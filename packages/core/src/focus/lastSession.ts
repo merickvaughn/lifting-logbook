@@ -1,11 +1,10 @@
 import type { FocusBlock, FocusPoolEntry } from '@lifting-logbook/types';
-import { FOCUS_LIMITS } from '@lifting-logbook/types/values';
+import { FOCUS_LIMITS, isStrengthQuality } from '@lifting-logbook/types/values';
 import { lookupByStoredId } from '../catalog/liftIdentity';
 import type { LiftRecord } from '../models/LiftRecord';
 import { toIsoDate } from '../utils/dates';
 import { blockRange } from './dates';
 import { deloadSets } from './deload';
-import { ruleExcludes } from './select';
 
 /**
  * A `double` block's pool with each lift's last session recorded on its entry (#1221), or
@@ -27,8 +26,8 @@ import { ruleExcludes } from './select';
  * block's Reduce choice cuts that lift's sets: the top of the range is easier to reach in fewer
  * sets (#2363). A lift planned for one set isn't cut, so its session counts.
  *
- * Nor is a set logged in a workout whose `plannedLifts` kept the lift out of the block by its
- * own `rule`: the program planned that set, at the program's weight (#2477).
+ * Nor, for a strength quality, is a set of a lift the program planned in that workout, which
+ * `plannedByProgram` tells: it was done at the program's weight (#2477).
  *
  * Values are capped at the bounds the focus block DTOs accept, which are tighter than a
  * lift record's, so the pool still saves when the setup page sends it back.
@@ -37,11 +36,11 @@ import { ruleExcludes } from './select';
  * The caller passes records whose `lift` holds a custom lift's name, not its id.
  */
 export function recordLastSessions(
-  block: Pick<FocusBlock, 'start' | 'period' | 'align' | 'progression' | 'deload' | 'pool'>,
+  block: Pick<FocusBlock, 'area' | 'start' | 'period' | 'align' | 'progression' | 'deload' | 'pool'>,
   records: readonly LiftRecord[],
   today: string,
   inDeloadWeek: (record: LiftRecord) => boolean = () => false,
-  plannedLifts: (record: LiftRecord) => readonly string[] = () => [],
+  plannedByProgram: (record: LiftRecord) => boolean = () => false,
 ): FocusPoolEntry[] | null {
   if (block.progression !== 'double') return null;
   const { start } = blockRange(block);
@@ -51,7 +50,7 @@ export function recordLastSessions(
       ? block.pool.filter((entry) => deloadSets(entry.sets) < entry.sets).map((entry) => entry.lift)
       : [],
   );
-  const entryFor = new Map(block.pool.map((entry) => [entry.lift, entry] as const));
+  const isQuality = isStrengthQuality(block.area);
   const latest = new Map<string, { day: string; sets: LiftRecord[] }>();
   for (const record of records) {
     const lift = poolLiftFor(record.lift);
@@ -62,8 +61,7 @@ export function recordLastSessions(
     // ISO dates compare correctly as strings.
     if (day < start || day >= today) continue;
     if (cutLifts.has(lift) && inDeloadWeek(record)) continue;
-    const entry = entryFor.get(lift);
-    if (entry && ruleExcludes(entry, plannedLifts(record))) continue;
+    if (isQuality && plannedByProgram(record)) continue;
     const current = latest.get(lift);
     if (!current || day > current.day) latest.set(lift, { day, sets: [record] });
     else if (day === current.day) current.sets.push(record);

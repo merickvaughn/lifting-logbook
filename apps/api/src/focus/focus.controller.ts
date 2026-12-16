@@ -66,7 +66,7 @@ import {
   parseIsoDateParam,
   parseToday,
   parseWorkoutNum,
-  plannedLiftsLookup,
+  plannedByProgramLookup,
   recordFocusSessions,
   saveBlockEdit,
   toFocusBlockResponse,
@@ -216,11 +216,11 @@ export class FocusController {
     );
     // Only a set in the range can be the block's, so earlier workouts aren't looked up.
     const inRange = records.filter((record) => record.date >= parseIsoDate(range.start));
-    const plannedLifts = await plannedLiftsLookup(repos, [block], inRange, customs);
+    const plannedByProgram = await plannedByProgramLookup(repos, [block], inRange, customs);
     const totals = summarizeBlock(
       records.map((record) => ({ ...record, lift: nameById.get(record.lift) ?? record.lift })),
       block,
-      plannedLifts,
+      plannedByProgram,
     );
     return { blockId: block.id, rangeStart: range.start, rangeEnd: range.end, ...totals };
   }
@@ -319,6 +319,7 @@ export class FocusWorkoutController {
       // Keeps counting across weeks, so a pool larger than a week's workouts still reaches
       // every lift; an index within the week would repeat (ADR-039).
       rotationIndex: workoutNum - 1,
+      workoutsPerWeek: context.workoutsPerWeek,
       dayState,
       budget,
       today,

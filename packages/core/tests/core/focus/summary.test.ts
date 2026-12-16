@@ -48,14 +48,14 @@ describe('summarizeBlock', () => {
     ]);
   });
 
-  it("leaves out the program's sets of a lift its own rule kept out of that workout (#2477)", () => {
+  it("leaves the program's sets out of a quality's block, and keeps them in an area's (#2477)", () => {
     const focus = { ...record('Deadlift', '2026-09-10', 160, 5), workoutNum: 2 };
     const program = { ...record('Deadlift', '2026-09-12', 340, 7), workoutNum: 3 };
-    const power = block({ period: 'monthly', start: '2026-09-01', pool: [entry('Deadlift', { include: 'rule', ruleLift: 'Deadlift' })] });
-    const summary = summarizeBlock([record('Deadlift', '2026-08-20', 150, 5), focus, program], power, ({ workoutNum }) =>
-      workoutNum === 3 ? ['Deadlift'] : [],
-    );
-    expect(summary).toEqual({
+    const power = block({ area: 'Maximal strength', period: 'monthly', start: '2026-09-01', pool: [entry('Deadlift')] });
+    const records = [record('Deadlift', '2026-08-20', 150, 5), focus, program];
+    const planned = ({ workoutNum }: LiftRecord) => workoutNum === 3;
+    expect(summarizeBlock(records, { ...power, area: 'Hamstrings' }, planned)).toMatchObject({ sessions: 2, sets: 2 });
+    expect(summarizeBlock(records, power, planned)).toEqual({
       sessions: 1,
       sets: 1,
       volume: 800,

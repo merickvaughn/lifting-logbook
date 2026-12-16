@@ -1,4 +1,4 @@
-import type { FocusSelection } from '@lifting-logbook/types';
+import type { FocusPoolEntry, FocusSelection } from '@lifting-logbook/types';
 import { FOCUS_AREAS, FOCUS_AREA_MUSCLES, MUSCLE_GROUPS } from '@lifting-logbook/types/values';
 import { buildMuscleTargetResolver, defaultFocusPool, selectForDay } from '@src/core';
 import { block, entry, resolveMuscles } from './focusFixtures';
@@ -61,10 +61,36 @@ describe('selectForDay', () => {
     const b = block({ area: 'Maximal strength', selection: 'rotate', pool: defaultFocusPool('Maximal strength') });
     const week = ['Back Squat', 'Bench Press', 'Deadlift', 'Overhead Press'];
     const picked = Array.from({ length: 12 }, (_, index) =>
-      lifts(selectForDay(b, [week[index % 4] as string], index, undefined, buildMuscleTargetResolver([])).items),
+      lifts(selectForDay(b, [week[index % 4] as string], index, undefined, buildMuscleTargetResolver([]), 4).items),
     );
-    expect(picked.slice(0, 4)).toEqual([['Deadlift'], ['Deadlift'], ['Overhead Press'], ['Back Squat']]);
+    // Back Squat's turn, which the program plans; then Deadlift's, Overhead Press's and so on. Four
+    // workouts and three lifts don't line up until the twelfth, so the order is plain until then.
+    expect(picked.slice(0, 6)).toEqual(
+      [['Deadlift'], ['Deadlift'], ['Overhead Press'], ['Back Squat'], ['Deadlift'], ['Overhead Press']],
+    );
     for (const { lift } of b.pool) expect(picked.filter(([pick]) => pick === lift)).toHaveLength(4);
+  });
+
+  it('Rotate reaches a lift whose turn would always fall on the day that plans it (#2477)', () => {
+    const week = ['Back Squat', 'Bench Press', 'Overhead Press'];
+    const times = (pool: FocusPoolEntry[], perWeek: number) => {
+      const b = block({ area: 'Maximal strength', selection: 'rotate', pool });
+      const picked = Array.from({ length: 36 }, (_, index) =>
+        lifts(selectForDay(b, [week[index % 3] as string], index, undefined, buildMuscleTargetResolver([]), perWeek).items)[0],
+      );
+      return pool.map(({ lift }) => picked.filter((pick) => pick === lift).length);
+    };
+    const ruled = defaultFocusPool('Maximal strength');
+    // Without the shift, Overhead Press's turn is always the third day, which plans it.
+    expect(times(ruled, 0)[2]).toBe(0);
+    for (const count of times(ruled, 3)) expect(count).toBeGreaterThanOrEqual(8);
+    // Two lifts over a four-day week line up every week too.
+    const two = [entry('A', { include: 'rule', ruleLift: 'Squat' }), entry('B')];
+    const onDay = (index: number) => lifts(selectForDay(block({ selection: 'rotate', pool: two }), [], index, undefined, resolveMuscles, 4).items);
+    expect([0, 4, 8].map(onDay)).toEqual([['A'], ['B'], ['A']]);
+    // A pool with no rule keeps its plain order.
+    const plain = block({ selection: 'rotate', pool: [entry('A'), entry('B'), entry('C')] });
+    expect(lifts(selectForDay(plain, [], 3, undefined, resolveMuscles, 3).items)).toEqual(['A']);
   });
 
   it('Rotate with only Always lifts selects just those', () => {

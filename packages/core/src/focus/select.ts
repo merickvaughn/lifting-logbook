@@ -77,15 +77,25 @@ function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T
 }
 
 /** True when a `rule` entry's lift is planned today, so the rule keeps it out. */
-export function ruleExcludes(
-  entry: Pick<FocusPoolEntry, 'include' | 'ruleLift'>,
-  plannedLifts: readonly string[],
-): boolean {
+function ruleExcludes(entry: FocusPoolEntry, plannedLifts: readonly string[]): boolean {
   return (
     entry.include === 'rule' &&
     entry.ruleLift !== '' &&
     plannedLifts.some((planned) => isSameLift(planned, entry.ruleLift))
   );
+}
+
+/**
+ * The place in a rotation of `size` lifts a workout starts from. When the workouts in a week are a
+ * multiple of the lifts, or the other way round, a lift's turn keeps falling on the same days, and
+ * one the program plans on those days would never be picked. So for a pool with a `rule` lift the
+ * order moves on by one each time the weeks and the lifts line up.
+ */
+function rotationStart(rotationIndex: number, size: number, workoutsPerWeek: number, hasRule: boolean): number {
+  let alignment = workoutsPerWeek;
+  while (alignment % size !== 0) alignment += workoutsPerWeek;
+  const shift = hasRule && workoutsPerWeek > 0 ? Math.floor(rotationIndex / alignment) : 0;
+  return (((rotationIndex + shift) % size) + size) % size;
 }
 
 /**
@@ -105,7 +115,8 @@ export function ruleExcludes(
  * favor some, since that list changes from day to day. Pass a counter that keeps increasing across
  * weeks — the workout's number since the block started — so a pool larger than the workouts in a
  * week still cycles through every lift. The workout's index within its week repeats each week
- * instead.
+ * instead. `workoutsPerWeek` keeps a lift's turn from always falling on a day that plans it; 0 when
+ * the week isn't known.
  *
  * Lift names are compared exactly; the caller passes planned lifts and pool lifts by name.
  */
@@ -115,6 +126,7 @@ export function selectForDay(
   rotationIndex: number,
   dayState: Pick<FocusDayState, 'modes' | 'picks'> | undefined,
   resolveMuscles: FocusMuscleResolver,
+  workoutsPerWeek = 0,
 ): FocusSelectionResult {
   const mode = own(dayState?.modes, block.id) ?? block.selection;
   const skipped: FocusSkippedLift[] = [];
@@ -138,7 +150,8 @@ export function selectForDay(
       chosen = [...always];
       if (flex.length > 0) {
         const pool = block.pool.filter((entry) => entry.include === 'auto' || entry.include === 'rule');
-        const at = ((rotationIndex % pool.length) + pool.length) % pool.length;
+        const hasRule = pool.some((entry) => entry.include === 'rule');
+        const at = rotationStart(rotationIndex, pool.length, workoutsPerWeek, hasRule);
         const pick = [...pool.slice(at), ...pool.slice(0, at)].find((entry) => flex.includes(entry));
         for (const entry of flex) {
           if (entry === pick) chosen.push(entry);
