@@ -8,9 +8,9 @@ This document maps every critical user flow to its test coverage across the API 
 |---|---|---|---|
 | Log a workout (lift records) | ✅ | ✅ | ✅ |
 | Onboarding — initialize first macrocycle | ❌ | ✅ | ✅ |
-| Advance a macrocycle | ✅ | ✅ | ❌ |
+| Advance a macrocycle | ✅ | ✅ | ✅ |
 | Recalculate training maxes | ✅ | ✅ | ❌ |
-| Reschedule a workout | ✅ | ✅ | ✅ (staging only — see `apps/web/e2e/staging.spec.ts`) |
+| Reschedule a workout | ✅ | ✅ | ✅ |
 | Manage lifts (overrides) | ✅ | ✅ | ❌ |
 | Training max history / mark PR | ✅ | ✅ | ✅ |
 | Strength goals | ✅ | ✅ | ✅ |
@@ -18,7 +18,7 @@ This document maps every critical user flow to its test coverage across the API 
 | Body weight logging | ✅ | ✅† | ❌ |
 | History page — lift records + TM history together | ✅ each | ✅ | ✅ |
 | User settings (`GET`/`PATCH /users/me/settings`) | ✅ | ✅ | ❌ |
-| Custom programs (`GET`/`POST /programs/custom`) | ✅‡ | ✅ | ❌ |
+| Custom programs (`GET`/`POST /programs/custom`) | ✅‡ | ✅ | ✅ |
 | Switch program (`POST /programs/:p/switch`) | ✅ | ✅ | ✅ |
 | Set up a missing training max (Settings, Finish workout, import result) | ✅ | ✅ | ✅ |
 
@@ -57,6 +57,10 @@ under `/__reset?withJourney=true&withComplex=true`, and checks what each page ha
 weigh-in reaches the logger's added load and the strength goal, sets reach History, and a later
 weigh-in moves the next workout and the goal but not the sets already logged. The narrow specs
 cover each page; this one covers the hand-offs between them.
+
+`apps/web/e2e/macrocycle-changes.spec.ts` (issue #2239) changes a macrocycle in progress through its
+pages and reads the result back: rescheduling a workout, ending the macrocycle early, changing a
+custom program's length, and switching program.
 
 **Architecture note:** Next.js server components make API calls server-side, so `page.route()`
 cannot intercept them. The mock server handles both server-side (Next.js → API) and browser-side

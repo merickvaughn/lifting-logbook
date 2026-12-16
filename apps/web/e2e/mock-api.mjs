@@ -2504,9 +2504,8 @@ const server = createServer(async (req, res) => {
   // -------------------------------------------------------------------------
   // GET /users/me/recorded-programs (#1454, #1304): the programs holding sets. Both hold macrocycles
   // too, so ?macrocycles=true changes nothing here. The fixtures are 5-3-1's, and an Assign commit
-  // adds its program. The seeded custom
-  // program's id isn't a UUID, so custom programs are left out: the pickers would never read a real
-  // custom id as a template.
+  // adds its program. The seeded custom program's id isn't a UUID, so custom programs are left out:
+  // the pickers would never read a real custom id as a template.
   // -------------------------------------------------------------------------
   if (method === 'GET' && url.pathname === '/users/me/recorded-programs') {
     const programs = new Set(['5-3-1']);
