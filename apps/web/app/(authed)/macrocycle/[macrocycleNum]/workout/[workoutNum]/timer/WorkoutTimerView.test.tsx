@@ -244,7 +244,7 @@ describe('WorkoutTimerView', () => {
       // It says the timer recorded nothing, and links to where the sets are logged (#1977, #2146).
       const log = screen.getByRole('link', { name: 'Start Logging' });
       expect(log).toHaveAttribute('href', '/macrocycle/1/workout/2');
-      expect(log.parentElement).toHaveTextContent('The timer logs nothing: record your sets with Start Logging');
+      expect(screen.getByText('The timer logs nothing: record your sets with')).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Start again' }));
       expect(screen.queryByRole('link', { name: 'Start Logging' })).not.toBeInTheDocument();

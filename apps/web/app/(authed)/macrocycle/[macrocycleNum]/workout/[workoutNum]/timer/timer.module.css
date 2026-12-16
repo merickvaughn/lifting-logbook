@@ -184,13 +184,7 @@
 
 /* --------------------------------------------------------------- controls */
 
-.finishedHint {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-}
-
-.finishedHint a {
+.liftLineName a {
   color: var(--color-accent-text);
   text-decoration: underline;
 }

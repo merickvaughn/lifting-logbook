@@ -263,22 +263,25 @@ export default function WorkoutTimerView({
         {/* A rest's "Up next" already names the lift to load, so the lift just finished isn't shown
             beside it; the lines stay, empty, so the controls don't move (#1882). */}
         <div className={styles.liftLine}>
-          {timer.finished && (
-            <p className={styles.finishedHint}>
-              {TIMER_LOGS_NOTHING_LEAD}{' '}
+          {/* The finished screen's two lines are as tall as a lift's, so Skip doesn't move as it ends. */}
+          {timer.finished && <p className={styles.liftLineSpec}>{TIMER_LOGS_NOTHING_LEAD}</p>}
+          <p className={styles.liftLineName}>
+            {timer.finished ?
               <Link href={workoutHref} className="focus-ring">
                 {START_LOGGING_LABEL}
               </Link>
-            </p>
-          )}
-          <p className={styles.liftLineName}>
-            {phase ? (restNamesNextLift(phase) ? '' : phaseSubject(phase)) : firstPhase ? phaseSubject(firstPhase) : timer.finished ? '' : '—'}
+            : phase ?
+              restNamesNextLift(phase) ? '' : phaseSubject(phase)
+            : firstPhase ? phaseSubject(firstPhase)
+            : '—'}
           </p>
           {groupPlaceLabel(phase ?? firstPhase ?? {}) && (
             <p className={styles.liftLineSpec}>{groupPlaceLabel(phase ?? firstPhase ?? {})}</p>
           )}
           {/* A round's rest is every lift's, so no one lift's training max (#1876). */}
-          <p className={styles.liftLineSpec}>{phase && (isRoundRest(phase) || restNamesNextLift(phase)) ? '' : (phase?.tm ?? firstPhase?.tm ?? '')}</p>
+          {!timer.finished && (
+            <p className={styles.liftLineSpec}>{phase && (isRoundRest(phase) || restNamesNextLift(phase)) ? '' : (phase?.tm ?? firstPhase?.tm ?? '')}</p>
+          )}
         </div>
 
         <div className={styles.controls}>
