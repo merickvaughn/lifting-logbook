@@ -29,9 +29,9 @@ export function isTimeable(status: WorkoutStatus): boolean {
 }
 
 /**
- * The date a workout actually falls on: the reschedule override, else its
- * original date. The one owner of that rule — `statusOf` judges against it and
- * the detail page displays it, so a second copy could put the two out of step.
+ * The date an unlogged workout falls on: the reschedule override, else its
+ * original date. The one owner of that rule: `statusOf` judges against it, and
+ * {@link sessionDateOf}, which the pages display, falls back to it.
  */
 export function effectiveDateOf(workout: { date: string; overrideDate?: string | null }): string {
   return workout.overrideDate ?? workout.date;

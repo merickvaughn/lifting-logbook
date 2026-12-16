@@ -44,6 +44,7 @@ const MACROCYCLE_DASHBOARD = {
   // Top-level per-workout metadata the Macrocycle Dashboard reads instead of a
   // per-workout fetch (issue #740). skippedWorkoutNums is filled from state below.
   dateOverrides: {},
+  loggedDates: {},
   skippedWorkoutNums: [],
   completedWorkoutNums: [],
   // Each workout's lift overrides and logged set counts, for the weekly counts (#1019).
@@ -575,6 +576,11 @@ function scheduledWeeksFor(program, today) {
 let state = createInitialState();
 // A logged set's id. Counted, not timed: sets logged in one millisecond would share a timestamp.
 let nextLiftRecordId = 1;
+
+/** The first day a set was kept for the workout, or undefined with none. */
+function keptDate(workoutNum) {
+  return state.keptSets.filter((s) => s.workoutNum === workoutNum).map((s) => s.date).sort()[0];
+}
 
 /**
  * A planned lift of workout 1 with the sets kept for it under /__reset?withGroups=true (#1744), as
@@ -2937,6 +2943,9 @@ const server = createServer(async (req, res) => {
         }
         dashboard.skippedWorkoutNums = [...state.skippedWorkouts];
         dashboard.dateOverrides = { ...state.dateOverrides };
+        // As the API: a workout with a set kept for it is logged, on its first set's day (#2464).
+        dashboard.completedWorkoutNums = [...new Set(state.keptSets.map((s) => s.workoutNum))].sort((a, b) => a - b);
+        for (const workoutNum of dashboard.completedWorkoutNums) dashboard.loggedDates[workoutNum] = keptDate(workoutNum);
         dashboard.macrocycleNum = state.macrocycleNum;
         json(res, dashboard);
       }
@@ -3051,7 +3060,7 @@ const server = createServer(async (req, res) => {
       // logged sets' day, which the reschedule moved, or else the day it was planned for.
       const overrideDate = state.dateOverrides[workoutNum];
       const moved = overrideDate !== undefined && planned.some((l) => !l.planned);
-      const date = moved ? overrideDate : state.journey && day ? day : WORKOUT.date;
+      const date = keptDate(workoutNum) ?? (moved ? overrideDate : state.journey && day ? day : WORKOUT.date);
       // A complex added to the workout is planned for it, as the API plans an `add` of its slot.
       const added = (state.addedComplexes[workoutNum] ?? []).map((lift) => ({ lift, planned: true, sets: [] }));
       const lifts = state.complexSlot
@@ -3084,6 +3093,7 @@ const server = createServer(async (req, res) => {
       const macrocycleNum = Number(rest[1]);
       const workoutNum = Number(rest[3]);
       state.dateOverrides[workoutNum] = newDate;
+      for (const s of state.keptSets) if (s.workoutNum === workoutNum) s.date = newDate;
       state.liftRecords = state.liftRecords.map((r) =>
         r.macrocycleNum === macrocycleNum && r.workoutNum === workoutNum ? { ...r, date: newDate } : r,
       );

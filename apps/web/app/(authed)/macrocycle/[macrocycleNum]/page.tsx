@@ -142,7 +142,7 @@ export default async function MacrocycleDashboardPage({
       .map((w): WorkoutCell => {
         const logged = completedWorkoutNums.has(w.workoutNum);
         const skipped = skippedWorkoutNums.has(w.workoutNum);
-        // Priority: user override date > API scheduled date > spec-computed date.
+        // Priority: logged day > user override date > API scheduled date > spec-computed date.
         const effectiveDate = dateOf(w);
         const status: WorkoutCell['status'] = logged
           ? 'completed'

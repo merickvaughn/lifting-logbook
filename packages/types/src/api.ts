@@ -814,13 +814,18 @@ export interface MacrocycleDashboardResponse {
    * these to render every tiled workout's status without a per-workout fetch
    * (issue #740). Keys are global `workoutNum`s.
    *
-   * These three are the canonical per-workout source of truth. The per-week
+   * These are the canonical per-workout source of truth. The per-week
    * `weeks[].workouts[].date` / `.skipped` fields are a schedule-mode display
    * projection derived from the same override/skip data — prefer these top-level
    * maps in new consumers.
    */
   /** `workoutNum` → override date (ISO 8601). Absent key = no override. */
   dateOverrides: Record<number, string>;
+  /**
+   * `workoutNum` → the first day its sets were logged on (ISO 8601), which can differ from its
+   * planned day (#2464). Absent key = nothing logged. `weeks[].workouts[].date` stays the planned day.
+   */
+  loggedDates: Record<number, string>;
   /** `workoutNum`s explicitly skipped in this macrocycle. */
   skippedWorkoutNums: number[];
   /** `workoutNum`s with at least one logged lift record in this macrocycle. */

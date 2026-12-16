@@ -83,7 +83,8 @@ the #740 bug. A schedule only dates the days.
 5. **Plan page.** The Program Plan's estimated completion is the latest date among the cycle's
    workouts, in both modes (`estimateCompletionDate`). Each workout is dated with the Cycle
    Dashboard's own precedence, `workoutDateResolver`: override, then scheduled date, then
-   spec-relative date. With a schedule, program weeks are no longer calendar weeks, and a
+   spec-relative date (a logged workout's own day now comes first: see the 2026-12-15
+   amendment). With a schedule, program weeks are no longer calendar weeks, and a
    rescheduled workout moves the estimate whether or not there is a schedule.
 
 ## Alternatives Considered
@@ -247,6 +248,22 @@ from its first and a later week, a far-off `today`, pre-#1023 rows, a macrocycle
 today, and `distributeWorkouts` dating too few. `macrocycle.db.e2e.spec.ts` checks the endpoint is
 refused while an import holds the lock. `ScheduleForm.test.tsx` and the Playwright
 `settings.spec.ts` cover the page.
+
+## Amendment (2026-12-15): a logged workout is dated by its sets
+
+**Issue:** [#2464](https://github.com/merickvaughn/lifting-logbook/issues/2464).
+
+The precedence in decision 5 covers planned dates only. A workout logged on another day than it was
+planned for kept its planned date on the dashboard, while the logger and History showed the day it
+was logged.
+
+- **`workoutDateResolver` now puts the logged day first:** the first day the workout's sets were
+  logged, then the override, the scheduled date and the spec-relative date. The dashboard cards, the
+  estimated completion, the calendar's phase bars and focus setup all follow, as they share the rule.
+- **The response gains `loggedDates`,** by `workoutNum`. `weeks[].workouts[].date` stays the planned
+  date, and so does what `weekTypeForDate` reads.
+- **Rejected:** changing the date on the cards alone, which would separate them from the estimate
+  that decision 5 tied to them.
 
 ## References
 

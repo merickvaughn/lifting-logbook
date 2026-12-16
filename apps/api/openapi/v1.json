@@ -12433,6 +12433,12 @@
               "type": "string"
             }
           },
+          "loggedDates": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "skippedWorkoutNums": {
             "type": "array",
             "items": {
@@ -12468,6 +12474,7 @@
           "weeks",
           "currentWeekType",
           "dateOverrides",
+          "loggedDates",
           "skippedWorkoutNums",
           "completedWorkoutNums",
           "liftOverrides",

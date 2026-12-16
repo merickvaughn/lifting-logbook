@@ -1718,6 +1718,44 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
         expect(workoutRes.json().date).toBe(scheduled!.date);
       });
 
+      it.each([
+        ['with a schedule', true],
+        ['with none', false],
+      ])('the dashboard dates a logged workout by its sets, as the workout does, %s (#2464)', async (label, scheduled) => {
+        const userId = backend.user(`logged-dates-${scheduled}`);
+        const authorization = `Bearer ${userId}`;
+        if (scheduled) await setScheduleForUser(userId);
+        const send = async (method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown) => {
+          const res = await injectPage(app, {
+            method,
+            url: `${API}/programs/${SEED_PROGRAM}/${path}`,
+            headers: { authorization, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+            ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
+          });
+          expect({ label, path, ok: res.statusCode < 300 }).toEqual({ label, path, ok: true });
+          return res;
+        };
+        const loggedDates = async () => (await send('GET', 'macrocycles/current')).json().loggedDates;
+        const log = (setNum: number, date: string) =>
+          send('POST', 'lift-records', { macrocycleNum: 1, workoutNum: 1, date, lift: 'Squat', setNum, weight: 225, reps: 5 });
+
+        await send('POST', 'macrocycles/initialize', { macrocycleDate: '2026-05-19' });
+        expect(await loggedDates()).toEqual({});
+        await send('PATCH', 'macrocycles/1/workouts/1/reschedule', { newDate: '2026-05-21' });
+        expect(await loggedDates()).toEqual({});
+
+        // Logged over two days, neither the one it was moved to: the first day is the workout's.
+        await log(1, '2026-05-23');
+        await log(2, '2026-05-22');
+
+        expect(await loggedDates()).toEqual({ 1: '2026-05-22' });
+        expect((await send('GET', 'workouts/1')).json().date).toBe('2026-05-22');
+
+        // Moving it again moves its sets, so the dashboard follows.
+        await send('PATCH', 'macrocycles/1/workouts/1/reschedule', { newDate: '2026-05-25' });
+        expect(await loggedDates()).toEqual({ 1: '2026-05-25' });
+      });
+
       it('POST lift-records without date uses scheduled date', async () => {
         const userId = backend.user('schedule-e2e-lift-record-date');
         const token = `Bearer ${userId}`;

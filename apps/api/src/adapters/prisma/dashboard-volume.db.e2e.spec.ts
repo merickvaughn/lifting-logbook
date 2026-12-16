@@ -18,6 +18,7 @@ const TEST_TIMEOUT_MS = 30_000;
 
 const PROGRAM = 'rpt';
 const day = new Date('2026-01-05T00:00:00.000Z');
+const nextDay = new Date('2026-01-06T00:00:00.000Z');
 
 describeOrSkip('Dashboard set-count reads (#1019, e2e, lifting_app role)', () => {
   let owner: PrismaClient;
@@ -59,14 +60,15 @@ describeOrSkip('Dashboard set-count reads (#1019, e2e, lifting_app role)', () =>
     await clean();
     await owner.liftRecord.createMany({
       data: [
-        set(userId, 1, 'Squat', 1),
+        // Logged over two days: the first day counts, within one SQL group and across folded ones.
+        set(userId, 1, 'Squat', 1, { date: nextDay }),
         set(userId, 1, 'Squat', 2),
         set(userId, 1, 'Squat', 3, { occurrence: 1 }),
-        set(userId, 1, 'Squat', 4, { complex: 'Bear', complexRound: 1 }),
+        set(userId, 1, 'Squat', 4, { complex: 'Bear', complexRound: 1, date: nextDay }),
         // Another complex's set joins the same in-complex count.
         set(userId, 1, 'Squat', 5, { complex: 'Wolf', complexRound: 2 }),
         // A complex with no round isn't a complex set, as on the workout page.
-        set(userId, 1, 'Squat', 6, { complex: 'Bear' }),
+        set(userId, 1, 'Squat', 6, { complex: 'Bear', date: nextDay }),
         set(userId, 2, 'Bench Press', 1),
         // Another macrocycle's set, and another user's, count for neither.
         { ...set(userId, 1, 'Squat', 9), macrocycleNum: 2 },
@@ -98,10 +100,10 @@ describeOrSkip('Dashboard set-count reads (#1019, e2e, lifting_app role)', () =>
       (a, b) => a.workoutNum - b.workoutNum || a.occurrence - b.occurrence || Number(a.inComplex) - Number(b.inComplex),
     );
     expect(sorted).toEqual([
-      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: false, sets: 3 },
-      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: true, sets: 2 },
-      { workoutNum: 1, lift: 'Squat', occurrence: 1, inComplex: false, sets: 1 },
-      { workoutNum: 2, lift: 'Bench Press', occurrence: 0, inComplex: false, sets: 1 },
+      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: false, sets: 3, firstDate: day },
+      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: true, sets: 2, firstDate: day },
+      { workoutNum: 1, lift: 'Squat', occurrence: 1, inComplex: false, sets: 1, firstDate: day },
+      { workoutNum: 2, lift: 'Bench Press', occurrence: 0, inComplex: false, sets: 1, firstDate: day },
     ]);
   }, TEST_TIMEOUT_MS);
 
