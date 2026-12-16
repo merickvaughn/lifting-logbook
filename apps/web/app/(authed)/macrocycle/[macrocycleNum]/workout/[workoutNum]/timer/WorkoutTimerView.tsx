@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   END_SESSION_LABEL,
   RESET_PHASE_LABEL,
@@ -42,8 +43,6 @@ interface Props {
   macrocycleId?: string | undefined;
   workoutNum: number;
   week: number;
-  /** The tab the page's address asks for (#2399). */
-  initialTab?: Tab;
 }
 
 type Tab = 'live' | 'settings';
@@ -56,9 +55,11 @@ export default function WorkoutTimerView({
   macrocycleId,
   workoutNum,
   week,
-  initialTab = 'live',
 }: Props) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+  // The Timer settings links name their tab in the address (#2399); anything else opens the timer.
+  // Read here, not in the page: Back reuses the page as it was first rendered.
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<Tab>(searchParams.get('tab') === 'settings' ? 'settings' : 'live');
   // Each tab keeps its own scroll position, so going back to Settings returns to
   // the row being edited rather than the top (#1882).
   const tabScroll = useRef<Partial<Record<Tab, number>>>({});
@@ -66,6 +67,8 @@ export default function WorkoutTimerView({
     if (next === tab) return;
     tabScroll.current[tab] = window.scrollY;
     setTab(next);
+    // The address follows the tab, so a reload or Back returns to it (#2399).
+    window.history.replaceState(null, '', next === 'settings' ? '?tab=settings' : window.location.pathname);
   };
   useLayoutEffect(() => {
     const saved = tabScroll.current[tab];
@@ -236,7 +239,7 @@ export default function WorkoutTimerView({
           <div className={styles.progressTrack}>
             <div
               className={styles.progressFill}
-              style={{ width: `${Math.round(sessionProgress * 100)}%` }}
+              style={{ width: `${timer.finished ? 100 : Math.round(sessionProgress * 100)}%` }}
             />
           </div>
         </div>
@@ -383,7 +386,8 @@ export default function WorkoutTimerView({
           this panel disagree with the queue/dial above about a lift a live
           run has pinned differently (issue #966).
         */}
-        {tab === 'settings' && settingsPanel}
+        {/* Not before the saved settings load, or the defaults would show first (#2399). */}
+        {tab === 'settings' && timer.hydrated && settingsPanel}
       </section>
     </div>
   );

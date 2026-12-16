@@ -8,6 +8,10 @@ import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import { toTimerLiftPlans } from '@/lib/timerPlan';
 import WorkoutTimerView from './WorkoutTimerView';
 
+/** The page's address query, which names the tab to open (#2399). */
+let mockQuery = '';
+jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mockQuery) }));
+
 jest.mock('@/lib/timerAlerts', () => ({
   playSound: jest.fn(),
   supportsAudioSession: jest.fn(() => false),
@@ -28,16 +32,10 @@ const LIFTS: TimerLiftPlan[] = [
 ];
 
 /** Renders, then settles the timer's async read of storage after mount, inside `act`. */
-async function renderView(lifts: TimerLiftPlan[] = LIFTS, initialTab?: 'settings') {
+async function renderView(lifts: TimerLiftPlan[] = LIFTS, query = '') {
+  mockQuery = query;
   const rendered = render(
-    <WorkoutTimerView
-      lifts={lifts}
-      program="531"
-      macrocycleNum={1}
-      workoutNum={2}
-      week={3}
-      {...(initialTab && { initialTab })}
-    />,
+    <WorkoutTimerView lifts={lifts} program="531" macrocycleNum={1} workoutNum={2} week={3} />,
   );
   await settleTimerStorage();
   return rendered;
@@ -45,6 +43,7 @@ async function renderView(lifts: TimerLiftPlan[] = LIFTS, initialTab?: 'settings
 
 beforeEach(() => {
   window.localStorage.clear();
+  mockQuery = '';
 });
 
 describe('WorkoutTimerView', () => {
@@ -57,10 +56,24 @@ describe('WorkoutTimerView', () => {
   });
 
   it('opens on the Settings tab when the address asks for it (#2399)', async () => {
-    await renderView(LIFTS, 'settings');
+    await renderView(LIFTS, 'tab=settings');
 
     expect(screen.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('heading', { name: 'Timer settings' })).toBeVisible();
+  });
+
+  // The server renders default settings, so showing them before the saved ones load would be wrong.
+  it('shows no durations until the saved ones have loaded (#2399)', async () => {
+    mockQuery = 'tab=settings';
+    render(<WorkoutTimerView lifts={LIFTS} program="531" macrocycleNum={1} workoutNum={2} week={3} />);
+    expect(screen.queryByRole('textbox', { name: 'Between working sets' })).not.toBeInTheDocument();
+    await settleTimerStorage();
+    expect(screen.getByRole('textbox', { name: 'Between working sets' })).toBeInTheDocument();
+  });
+
+  it('opens on the Timer tab for a tab it does not know', async () => {
+    await renderView(LIFTS, 'tab=other');
+    expect(screen.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('summarises the timed plan before starting', async () => {
@@ -143,7 +156,7 @@ describe('WorkoutTimerView', () => {
 
     it('says which setting was saved and to what, through a polite live region (#2188)', async () => {
       const user = userEvent.setup();
-      const { container } = await renderView(LIFTS, 'settings');
+      const { container } = await renderView(LIFTS, 'tab=settings');
       expect(savedMessage(container)).toBeUndefined();
 
       // A trailing full stop makes every second save a new message.
@@ -164,7 +177,7 @@ describe('WorkoutTimerView', () => {
 
     it('announces the same change made twice in a row as two messages (#2188)', async () => {
       const user = userEvent.setup();
-      const { container } = await renderView(LIFTS, 'settings');
+      const { container } = await renderView(LIFTS, 'tab=settings');
       const field = screen.getByRole('textbox', { name: 'Between working sets' });
 
       await user.clear(field);
@@ -178,7 +191,7 @@ describe('WorkoutTimerView', () => {
     // Leaving a field used to save it, so tabbing through a lift's fields overrode every one.
     it('saves nothing when a duration field is left as it was', async () => {
       const user = userEvent.setup();
-      const { container } = await renderView(LIFTS, 'settings');
+      const { container } = await renderView(LIFTS, 'tab=settings');
       await user.click(screen.getByRole('button', { name: /^Bench Press/ }));
 
       await user.click(screen.getByRole('textbox', { name: 'Working set (Bench Press)' }));

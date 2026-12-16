@@ -214,6 +214,24 @@ test('Timer settings opens the Settings tab, from the workout page and from the 
   await page.getByRole('dialog').getByRole('link', { name: 'Timer settings' }).click();
   await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
 
+  // Switching tabs updates the address, so a reload or Back returns to the tab left.
+  const timerTab = page.getByRole('tab', { name: 'Timer' });
+  await timerTab.click();
+  await expect(page).toHaveURL(/\/timer$/);
+  await page.reload();
+  await expect(timerTab).toHaveAttribute('aria-selected', 'true');
+  await settingsTab.click();
+  await expect(page).toHaveURL(/\/timer\?tab=settings$/);
+  await page.getByRole('link', { name: /Week \d+ · Workout \d+/ }).click();
+  await expect(page).toHaveURL(/\/detail$/);
+  await page.goBack();
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+  await timerTab.click();
+  await page.getByRole('link', { name: /Week \d+ · Workout \d+/ }).click();
+  await expect(page).toHaveURL(/\/detail$/);
+  await page.goBack();
+  await expect(timerTab).toHaveAttribute('aria-selected', 'true');
+
   await page.goto('/macrocycle/1/workout/1/timer');
   await expect(page.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
 });
