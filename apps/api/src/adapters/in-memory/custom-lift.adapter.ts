@@ -14,22 +14,29 @@ export class InMemoryCustomLiftRepository implements ICustomLiftRepository {
   constructor(private readonly userId: string) {}
 
   async list(): Promise<CustomLift[]> {
-    return Array.from(this.store.values()).sort((a, b) => a.name.localeCompare(b.name));
+    return Array.from(this.store.values())
+      .filter((l) => !l.archivedAt)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async get(id: string): Promise<CustomLift | undefined> {
+    return this.store.get(id);
   }
 
   async create(input: CreateCustomLiftInput): Promise<CustomLift> {
-    if (this.nameTaken(input.name)) {
+    const archived = Array.from(this.store.values()).find((l) => l.name === input.name && l.archivedAt);
+    if (this.nameTaken(input.name) && !archived) {
       throw new CustomLiftConflictError(input.name);
     }
     const lift: CustomLift = {
-      id: randomUUID(),
+      id: archived?.id ?? randomUUID(),
       userId: this.userId,
       name: input.name,
       classification: input.classification,
       movementProfile: input.movementProfile ?? { patterns: [], jointActions: [], complexity: 'simple' },
       isBodyweightComponent: input.isBodyweightComponent ?? false,
       isCustom: true,
-      createdAt: new Date(),
+      createdAt: archived?.createdAt ?? new Date(),
     };
     this.store.set(lift.id, lift);
     return lift;
@@ -37,7 +44,7 @@ export class InMemoryCustomLiftRepository implements ICustomLiftRepository {
 
   async update(id: string, patch: UpdateCustomLiftPatch): Promise<CustomLift> {
     const existing = this.store.get(id);
-    if (!existing) {
+    if (!existing || existing.archivedAt) {
       throw new CustomLiftNotFoundError(id);
     }
     if (patch.name !== undefined && this.nameTaken(patch.name, id)) {
@@ -57,10 +64,11 @@ export class InMemoryCustomLiftRepository implements ICustomLiftRepository {
   }
 
   async delete(id: string): Promise<void> {
-    if (!this.store.has(id)) {
+    const existing = this.store.get(id);
+    if (!existing || existing.archivedAt) {
       throw new CustomLiftNotFoundError(id);
     }
-    this.store.delete(id);
+    this.store.set(id, { ...existing, archivedAt: new Date() });
   }
 
   private nameTaken(name: string, exceptId?: string): boolean {

@@ -225,6 +225,17 @@ describe('Custom Lifts HTTP (e2e, in-memory adapters)', () => {
     expect((list.json() as CustomLiftResponse[]).some((l) => l.id === id)).toBe(false);
   });
 
+  it('archives on delete: GET by id still names it, and the name can be created again (#1137)', async () => {
+    const id = ((await create({ name: 'Hack Squat', classification: 'accessory' })).json() as CustomLiftResponse).id;
+    await inject('DELETE', `/lifts/custom/${id}`);
+    const got = await inject('GET', `/lifts/custom/${id}`);
+    expect(got.statusCode).toBe(200);
+    expect(got.json()).toEqual(expect.objectContaining({ id, name: 'Hack Squat', archivedAt: expect.any(String) }));
+    const again = await create({ name: 'Hack Squat', classification: 'compound' });
+    expect(again.statusCode).toBe(201);
+    expect(again.json()).toEqual(expect.objectContaining({ id, classification: 'compound' }));
+  });
+
   it('returns 404 when DELETEing an unknown id', async () => {
     const res = await inject('DELETE', '/lifts/custom/does-not-exist');
     expect(res.statusCode).toBe(404);
