@@ -77,6 +77,36 @@ test('the body map works from the keyboard, and each area’s findings are in th
   await expect(row).toContainText('15.2 in');
 });
 
+test('choosing an area shows its newest size and the date, with a finding or without (#2522)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.goto('/physique');
+  const areas = page.getByRole('list', { name: 'Body map areas' });
+  await areas.getByRole('button', { name: /^Calf, left: no findings/ }).click();
+  // 38.0 and 38.6 cm, in the mock's inches.
+  await expect(page.getByText(/^Calf: 15\.0 in on \d{4}-\d{2}-\d{2}$/)).toBeVisible();
+  await expect(page.getByText('No findings for this area.')).toBeVisible();
+  await areas.getByRole('button', { name: /^Upper arm, right: no findings/ }).click();
+  await expect(page.getByText(/^Upper arm: 15\.2 in on \d{4}-\d{2}-\d{2}$/)).toBeVisible();
+  await areas.getByRole('button', { name: 'Back: not measured yet' }).click();
+  await expect(page.getByText('No size recorded for this area.')).toBeVisible();
+  await axe(page);
+});
+
+test('on a phone, choosing an area brings its size into view (#2522)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/physique');
+  const areas = page.getByRole('list', { name: 'Body map areas' });
+  for (const [area, size] of [
+    [/^Neck/, /^Neck \(collar\): .* in on \d{4}-\d{2}-\d{2}$/],
+    [/^Thigh, left/, /^Thigh: .* in on \d{4}-\d{2}-\d{2}, recorded without left or right$/],
+    [/^Neck/, /^Neck \(collar\): .* in on \d{4}-\d{2}-\d{2}$/],
+  ] as const) {
+    await areas.getByRole('button', { name: area }).click();
+    await expect(page.getByText(size)).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test('the page fits a 320 px wide screen without scrolling sideways', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.setViewportSize({ width: 320, height: 720 });
