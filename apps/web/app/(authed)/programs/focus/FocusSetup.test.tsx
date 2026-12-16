@@ -672,6 +672,16 @@ describe('FocusSetup', () => {
       expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ selection: 'rotate', progression: 'manual' });
     });
 
+    it('says what one rep of a hold means under Fixed progression only', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      const progression = () => screen.getByRole('group', { name: 'Progression' });
+      expect(progression()).not.toHaveAccessibleDescription();
+      await user.click(within(progression()).getByRole('radio', { name: 'Fixed' }));
+      expect(progression()).toHaveAccessibleDescription(/For a hold or a carry, 1 rep is one timed effort/);
+    });
+
     it('changes a block to a quality with its lifts, selection and progression, and words its overlap', async () => {
       const user = userEvent.setup();
       renderPage();

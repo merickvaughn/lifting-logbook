@@ -310,7 +310,15 @@ export default function FocusBlockCard({
                 onChange={(deload) => onPatch({ deload })}
               />
             </Field>
-            <Field label="Progression" stack>
+            <Field
+              label="Progression"
+              hint={
+                block.progression === 'manual' ?
+                  'The same sets, reps and weight until you change them. For a hold or a carry, 1 rep is one timed effort, and 0 weight means none added.'
+                : undefined
+              }
+              stack
+            >
               <Seg
                 label="Progression"
                 options={FOCUS_PROGRESSION_TYPES.map((progression) => [progression, FOCUS_PROGRESSION_LABELS[progression]] as const)}

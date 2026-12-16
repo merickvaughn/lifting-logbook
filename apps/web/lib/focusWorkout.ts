@@ -94,6 +94,13 @@ export function describePrescription(rx: FocusPrescriptionResponse, unit: Weight
     }
     case 'manual': {
       // No weight yet, as on a hold or a carry a strength quality starts with (#2306).
+      if (rx.reps === 1 && rx.weight === 0) {
+        return {
+          summary: `${rx.sets} × 1 rep`,
+          perSet: '1 rep',
+          hint: 'Fixed prescription. For a hold or a carry, 1 rep is one timed effort.',
+        };
+      }
       const load = rx.weight > 0 ? ` @ ${formatWeight(rx.weight, 'lbs', unit)}` : '';
       return {
         summary: `${rx.sets} × ${rx.reps}`,

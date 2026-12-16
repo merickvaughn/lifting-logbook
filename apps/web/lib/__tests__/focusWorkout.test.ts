@@ -69,7 +69,12 @@ describe('describePrescription', () => {
   it('shows weights in the lifter’s unit', () => {
     expect(describePrescription({ progression: 'manual', sets: 1, reps: 10, weight: 22.05, }, 'kg').perSet).toBe('10 reps @ 10 kg');
     // A hold has no weight until the lifter sets one (#2306).
-    expect(describePrescription({ progression: 'manual', sets: 3, reps: 1, weight: 0 }, 'lbs').perSet).toBe('1 rep');
+    expect(describePrescription({ progression: 'manual', sets: 3, reps: 1, weight: 0 }, 'lbs')).toEqual({
+      summary: '3 × 1 rep',
+      perSet: '1 rep',
+      hint: 'Fixed prescription. For a hold or a carry, 1 rep is one timed effort.',
+    });
+    expect(describePrescription({ progression: 'manual', sets: 3, reps: 8, weight: 0 }, 'lbs')).toMatchObject({ summary: '3 × 8', perSet: '8 reps' });
   });
 });
 
