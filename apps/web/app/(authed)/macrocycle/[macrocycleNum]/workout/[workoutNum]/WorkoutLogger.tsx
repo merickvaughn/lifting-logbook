@@ -693,7 +693,7 @@ export default function WorkoutLogger({
                 )} × ${nextPlanned.warmUpSets[0].reps}`}
             </span>
           ) : (
-            <span id={endEarlyFooterId} className={styles.nextLabel}>Last lift{canEndEarly && ` · ${setsLoggedText}`}</span>
+            <span id={endEarlyFooterId} className={styles.nextLabel}>Last lift{canEndEarly && ` · Workout: ${setsLoggedText}`}</span>
           )}
         </div>
         {next && (
