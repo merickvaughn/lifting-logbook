@@ -12,6 +12,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import GroupCard, { COMPLEX_MAXES_NOTE } from './GroupCard';
 import type { ComplexSlot, LoggedComplexSet } from './types';
+import { clearDraft, readComplexDraft, writeComplexDraft } from './workoutDraftStorage';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
@@ -76,6 +77,7 @@ export default function ComplexCard({
   onSaved,
   onWritten,
   timerLiftIndex,
+  draftKey,
 }: {
   slot: ComplexSlot;
   program: string;
@@ -100,6 +102,8 @@ export default function ComplexCard({
    */
   onWritten?: () => void;
   timerLiftIndex?: number;
+  /** Where rounds added but not saved are kept on this device (#2180). Without it, they aren't. */
+  draftKey?: string;
 }) {
   const timer = useTimerRowState();
   const { complex, tm, workWeights, ordinal } = slot;
@@ -132,6 +136,34 @@ export default function ComplexCard({
     if (focusRound === null) return;
     roundButtons.current.get(`${focusRound.on}-${focusRound.round}`)?.focus();
   }, [focusRound]);
+
+  // Read after mounting, since the server can't know it. A set logged since, here or on another
+  // device, isn't staged again: its round shows as saved, or as partly saved.
+  const [draftRead, setDraftRead] = useState(false);
+  useEffect(() => {
+    if (draftKey === undefined || draftRead) return;
+    const draft = readComplexDraft(draftKey, components.length);
+    const staged = (draft?.rounds ?? [])
+      .map(({ round, reps }) => ({
+        round,
+        reps,
+        saved: reps.map((_, j) => {
+          const setNum = complexSetKey(ordinal, round, j, components.length)?.setNum;
+          return slot.logged.find((s) => s.complexRound === round && s.setNum === setNum)?.id;
+        }),
+      }))
+      .filter((p) => p.saved.includes(undefined));
+    if (draft && staged.length > 0) {
+      setPending(staged);
+      setWeight(draft.weight);
+    }
+    setDraftRead(true);
+  }, [draftKey, draftRead, components.length, ordinal, slot.logged]);
+  useEffect(() => {
+    if (draftKey === undefined || !draftRead) return;
+    if (pending.length === 0) clearDraft(draftKey);
+    else writeComplexDraft(draftKey, { weight, rounds: pending.map(({ round, reps }) => ({ round, reps })) });
+  }, [draftKey, draftRead, pending, weight]);
 
   const rounds = byRound(logged);
   const nextRound = Math.max(0, ...rounds.map(([round]) => round), ...pending.map((p) => p.round)) + 1;

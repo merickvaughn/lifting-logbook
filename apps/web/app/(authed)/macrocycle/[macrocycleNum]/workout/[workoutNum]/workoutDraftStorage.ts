@@ -19,6 +19,9 @@
 //   Logging a set clears each amount it holds; a different one, typed while the log was in flight
 //   or for a modification that is off, stays.
 //
+// A complex's rounds added but not saved (#2180) are kept too, under `buildComplexDraftKey`, and
+// cleared when they are saved or discarded and by Finish workout.
+//
 // Storage failures (quota exceeded, disabled storage, corrupted JSON) are handled by
 // failing open silently rather than through logClientError — that helper is scoped to
 // API mutation failures (see apps/web/lib/log-client-error.ts) and beacons every call;
@@ -234,6 +237,50 @@ export interface DraftWorkout {
   macrocycleNum: number;
   macrocycleId: string | undefined;
   workoutNum: number;
+}
+
+/** The key of the rounds staged in the workout's complex at `ordinal` (#2180). */
+export function buildComplexDraftKey(workout: DraftWorkout, ordinal: number): string {
+  const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
+  return macrocycleId
+    ? `${KEY_PREFIX}:id:${macrocycleId}:${workoutNum}:complex:${ordinal}`
+    : `${KEY_PREFIX}:${program}:${macrocycleNum}:${workoutNum}:complex:${ordinal}`;
+}
+
+/** A complex card's typed weight and the rounds added but not saved. */
+export interface ComplexDraft {
+  weight: string;
+  rounds: { round: number; reps: string[] }[];
+}
+
+/** The rounds staged at `key` for a complex of `lifts` lifts, or `null` when none fit it. */
+export function readComplexDraft(key: string, lifts: number): ComplexDraft | null {
+  if (!isBrowser()) return null;
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? 'null');
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const { weight, rounds } = parsed as Record<string, unknown>;
+    if (typeof weight !== 'string' || !Array.isArray(rounds)) return null;
+    const fits = rounds.every(
+      (r: { round?: unknown; reps?: unknown } | null) =>
+        Number.isInteger(r?.round) &&
+        Array.isArray(r?.reps) &&
+        r.reps.length === lifts &&
+        r.reps.every((reps) => typeof reps === 'string'),
+    );
+    return fits ? { weight, rounds } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeComplexDraft(key: string, draft: ComplexDraft): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(draft));
+  } catch {
+    // Same rationale as writeDraft.
+  }
 }
 
 /** `buildModificationsDraftKey` for a lift occurrence of `workout`. */

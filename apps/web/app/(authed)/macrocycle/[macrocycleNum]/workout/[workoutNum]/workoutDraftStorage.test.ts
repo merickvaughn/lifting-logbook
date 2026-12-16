@@ -1,6 +1,7 @@
 import type { StageEntries } from '@lifting-logbook/view-models';
 import { buildDayEditsKey, readDayEdits, writeDayEdits } from '@/lib/workoutDayEdits';
 import {
+  buildComplexDraftKey,
   buildDraftKey,
   buildModificationsDraftKey,
   clearDraft,
@@ -33,6 +34,7 @@ it('clears one workout’s drafts, by id and by number, and no other workout’s
     buildDraftKey('non-cycle', 1, 7, 'Bench Press', 2, undefined, 'mc-1'),
     buildDraftKey('non-cycle', 1, 7, 'Bench Press', 2),
     buildModificationsDraftKey('non-cycle', 1, 7, 'Bench Press', undefined, 'mc-1'),
+    buildComplexDraftKey(workout, 0),
   ];
   const others = [
     buildDraftKey('non-cycle', 1, 70, 'Bench Press', 2, undefined, 'mc-1'),

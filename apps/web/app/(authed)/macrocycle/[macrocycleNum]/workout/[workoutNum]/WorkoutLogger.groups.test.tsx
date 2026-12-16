@@ -595,7 +595,7 @@ describe('the day of the program in the header (#1848)', () => {
     render(<WorkoutLogger {...makeProps({ workoutNum: 3, week: 1, offset: 4, dayNumber: 3 })} />);
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Workout 3 · Week 1, Day 3');
-    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Workout 3 · Week 1, Day 3');
   });
 

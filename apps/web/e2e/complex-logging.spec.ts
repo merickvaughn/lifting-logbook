@@ -37,6 +37,34 @@ test('logs two rounds of a complex, and shows them again on reload', async ({ pa
   await expect(reloaded.getByText('Round 2: deadlift × 1, squat × 1 at 135 lbs')).toBeVisible();
 });
 
+test('keeps a round added but not saved through a reload and the overview (#2180)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  const card = page.getByRole('region', { name: 'Bear' });
+  await card.getByLabel('Weight (lbs) for Bear').fill('135');
+  await card.getByRole('button', { name: 'Add a round of Bear' }).click();
+  await card.getByLabel('Bear round 1 squat reps').fill('3');
+
+  for (const leave of [
+    () => page.reload(),
+    async () => {
+      await page.getByRole('button', { name: /^Overview/ }).click();
+      await page.getByRole('button', { name: 'Switch to per-lift view' }).click();
+    },
+  ]) {
+    await leave();
+    await expect(card.getByText('Round 1, not saved yet')).toBeVisible();
+    await expect(card.getByLabel('Bear round 1 squat reps')).toHaveValue('3');
+    await expect(card.getByLabel('Weight (lbs) for Bear')).toHaveValue('135');
+  }
+
+  await card.getByRole('button', { name: 'Save Bear rounds' }).click();
+  const logged = card.getByRole('list', { name: 'Bear logged rounds' });
+  await expect(logged.getByText('Round 1: deadlift × 1, squat × 3 at 135 lbs')).toBeVisible();
+  await page.reload();
+  await expect(logged.getByText('Round 1: deadlift × 1, squat × 3 at 135 lbs')).toBeVisible();
+  await expect(card.getByText(/not saved yet/)).toHaveCount(0);
+});
+
 // Next.js serves Back and Forward from its cache of each page, so the logger came back as it was
 // before this visit's rounds until it refreshed after each save (#1773).
 test('shows a round saved on this visit after going to another page and back', async ({ page }) => {

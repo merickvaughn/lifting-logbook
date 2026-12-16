@@ -55,7 +55,7 @@ import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useUngroup } from './useUngroup';
 import { useWorkoutDate } from './useWorkoutDate';
 import { useZoneClocks, ZoneClock } from './useZoneClocks';
-import { clearLiftDrafts } from './workoutDraftStorage';
+import { buildComplexDraftKey, clearDraft, clearLiftDrafts } from './workoutDraftStorage';
 import WorkoutDateRow from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
 import WorkoutOverview from './WorkoutOverview';
@@ -127,6 +127,13 @@ export default function WorkoutLogger({
   // Where a work/rest note links to time its rounds (#2150), while the workout can still be timed.
   const timerHref = timerAvailable && !isReadOnly ? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail` : undefined;
   const [viewMode, setViewMode] = useState<'per-lift' | 'overview'>('per-lift');
+  // Closing the overview takes its button away, so focus goes to the one that opens it (#2512).
+  const overviewClosed = useRef(false);
+  const focusOverviewButton = (button: HTMLButtonElement | null) => {
+    if (!button || !overviewClosed.current) return;
+    overviewClosed.current = false;
+    button.focus();
+  };
   // Which day of the program this is, so "Every Day N" can be checked against it (#1848). A
   // workout with no program day says nothing.
   const dayLabel = week !== undefined && dayNumber !== undefined ? `Week ${week}, Day ${dayNumber}` : undefined;
@@ -258,6 +265,7 @@ export default function WorkoutLogger({
   // max follows what was lifted (#1580).
   function handleFinishWorkout() {
     for (const l of lifts) clearDrafts(l);
+    for (const { ordinal } of complexes) clearDraft(buildComplexDraftKey(workout, ordinal));
     day.finish();
     finish.start(
       maxResetRows({
@@ -351,9 +359,12 @@ export default function WorkoutLogger({
         liftName={liftName}
         loggedSets={loggedSets}
         unit={unit}
-        onClose={() => setViewMode('per-lift')}
+        onClose={() => {
+          overviewClosed.current = true;
+          setViewMode('per-lift');
+        }}
         onGoTo={(i) => {
-          setShownPosition(positionOf(i));
+          focus.toPosition(positionOf(i));
           setViewMode('per-lift');
         }}
       >
@@ -597,12 +608,13 @@ export default function WorkoutLogger({
           {dayLabel && <span className={styles.screenDay}> · {dayLabel}</span>}
         </h1>
         <button
-          className={styles.viewToggle}
+          ref={focusOverviewButton}
+          className={`${styles.viewToggle} ${styles.overviewToggle}`}
           type="button"
-          aria-label="Switch to overview"
           onClick={() => setViewMode('overview')}
         >
-          ⊞
+          {/* Finish and End workout are there once a set is logged, from any lift (#2176). */}
+          {canEndEarly || finishButton ? 'Overview and finish' : 'Overview'}
         </button>
       </header>
 
@@ -659,6 +671,7 @@ export default function WorkoutLogger({
               onSaved={(set) => updateComplexLogged(slot, (sets) => [...sets.filter((s) => s.id !== set.id), set])}
               onRemoved={(id) => updateComplexLogged(slot, (sets) => sets.filter((s) => s.id !== id))}
               onWritten={refreshAfterWrite}
+              draftKey={buildComplexDraftKey(workout, slot.ordinal)}
             />
           ))}
         </section>

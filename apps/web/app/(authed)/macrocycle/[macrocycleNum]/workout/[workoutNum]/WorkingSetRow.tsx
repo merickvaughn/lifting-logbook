@@ -189,6 +189,7 @@ export default function WorkingSetRow({
   }, []);
 
   const isLogged = !!loggedRecord && !isEditing;
+  const isEdit = isEditing && !!loggedRecord;
   // On a group's card, the set is named with its lift (#1744).
   const setTitle = liftLabel === undefined ? `Set ${set.setNum}` : `${liftLabel}, set ${set.setNum}`;
   const setName = liftLabel === undefined ? `set ${set.setNum}` : `${liftLabel} set ${set.setNum}`;
@@ -203,12 +204,33 @@ export default function WorkingSetRow({
   const weightInput = useRef<HTMLInputElement>(null);
   const repsInput = useRef<HTMLInputElement>(null);
   const focus = useRowFocus();
+  // Whether anything was changed since Edit opened the form (#2510).
+  const edited = useRef(false);
+  const cancelButton = useRef<HTMLButtonElement>(null);
 
   function handleEditStart() {
+    edited.current = false;
+    if (loggedRecord) entry.startFrom(loggedRecord);
+    setError(null);
+    setInvalidStage(undefined);
+    setBadEntry(null);
     setEditModifications(modificationIds(loggedRecord));
     setStageEntries(initialStageEntries(loggedRecord, undefined, stageInput));
     focus.moveTo('weight');
     onEditStart();
+  }
+
+  function cancelEdit(record: LoggedSet) {
+    focus.moveTo('edit');
+    onEditSave(record);
+  }
+
+  /** Escape cancels an edit that changed nothing, and goes to Cancel otherwise (#2510). */
+  function handleEscape(e: React.KeyboardEvent) {
+    // The AMRAP explanation, open in the form, closes on it first.
+    if (e.key !== 'Escape' || e.defaultPrevented || !isEdit || submitting) return;
+    if (edited.current) cancelButton.current?.focus();
+    else cancelEdit(loggedRecord);
   }
 
   /** The set's weight and reps and its stages, or `null` once the error saying why not is shown. */
@@ -431,7 +453,6 @@ export default function WorkingSetRow({
     );
   }
 
-  const isEdit = isEditing && !!loggedRecord;
   // A bodyweight set stored as total load is edited as the total, which the row shows as added
   // weight (#1628), so the form says which it is.
   const editsTotal = isEdit && isBodyweightComponent && loggedRecord.loggedBodyWeight === undefined;
@@ -440,6 +461,8 @@ export default function WorkingSetRow({
       <form
         className={styles.setForm}
         onSubmit={isEdit ? handleSave : handleLog}
+        onChange={() => (edited.current = true)}
+        onKeyDown={handleEscape}
       >
         <span className={styles.setNum}>{setTitle}</span>
         {set.amrap && (
@@ -507,6 +530,7 @@ export default function WorkingSetRow({
           onChange={(entries) => {
             setStageEntries(entries);
             setStagesTyped(true);
+            edited.current = true;
             if (!isEdit) entry.saveStages(entries);
             // The error and its marker were about the stages as they were: the marker is by position,
             // so after a remove it would point at another stage.
@@ -521,7 +545,10 @@ export default function WorkingSetRow({
             modifications={choices}
             active={editModifications}
             disabled={submitting}
-            onToggle={(id) => setEditModifications((ids) => toggleModification(ids, id, choices))}
+            onToggle={(id) => {
+              edited.current = true;
+              setEditModifications((ids) => toggleModification(ids, id, choices));
+            }}
           />
         )}
         {error && (
@@ -540,12 +567,10 @@ export default function WorkingSetRow({
         </button>
         {isEdit && (
           <button
+            ref={cancelButton}
             className={styles.cancelBtn}
             type="button"
-            onClick={() => {
-              focus.moveTo('edit');
-              onEditSave(loggedRecord);
-            }}
+            onClick={() => cancelEdit(loggedRecord)}
             disabled={submitting}
             aria-label={`Cancel editing ${setName}`}
           >

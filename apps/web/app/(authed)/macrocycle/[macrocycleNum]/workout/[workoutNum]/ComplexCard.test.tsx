@@ -428,3 +428,86 @@ describe('ComplexCard (#1496)', () => {
     expect(screen.queryByRole('button', { name: 'Add a round of Bear' })).not.toBeInTheDocument();
   });
 });
+
+describe('a round staged but not saved is kept on this device (#2180)', () => {
+  const KEY = 'workout-draft:id:m-2:3:complex:0';
+
+  function renderKept(s = slot()) {
+    return render(
+      <ComplexCard
+        slot={s}
+        program="p1"
+        macrocycleNum={2}
+        macrocycleId="m-2"
+        workoutNum={3}
+        date="2026-11-27"
+        unit="lbs"
+        draftKey={KEY}
+      />,
+    );
+  }
+  const squatReps = (round: number) => screen.queryByRole('spinbutton', { name: `Bear round ${round} Front Squat reps` });
+
+  beforeEach(() => window.localStorage.clear());
+
+  it('shows the round, its reps and the weight again, and keeps nothing once it is discarded', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderKept();
+    await user.clear(screen.getByLabelText('Weight (lbs) for Bear'));
+    await user.type(screen.getByLabelText('Weight (lbs) for Bear'), '95');
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.clear(squatReps(1) as HTMLElement);
+    await user.type(squatReps(1) as HTMLElement, '4');
+    unmount();
+
+    const again = renderKept();
+    expect(squatReps(1)).toHaveValue(4);
+    expect(screen.getByLabelText('Weight (lbs) for Bear')).toHaveValue(95);
+    expect(screen.getByText('Round 1, not saved yet')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Discard Bear round 1' }));
+    again.unmount();
+
+    renderKept();
+    expect(squatReps(1)).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('keeps nothing once the round is saved', async () => {
+    const user = userEvent.setup();
+    mockedCreate.mockImplementation((_, body) => Promise.resolve({ ...body, id: `r-${body.setNum}` } as never));
+    renderKept();
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    expect(window.localStorage.getItem(KEY)).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+    await waitFor(() => expect(window.localStorage.getItem(KEY)).toBeNull());
+  });
+
+  it('does not stage again what was logged meanwhile, and sends only the rest of a part-saved round', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderKept();
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    unmount();
+
+    const set = (setNum: number, lift: string, complexRound: number) => ({ id: `r-${setNum}`, setNum, weight: 135, reps: 1, lift, complexRound });
+    const logged = [set(1, 'Deadlift', 1), set(2, 'front-squat', 1), set(3, 'Deadlift', 2)];
+    renderKept(slot({ logged }));
+    expect(squatReps(1)).not.toBeInTheDocument();
+    expect(screen.getByText('Round 2, partly saved')).toBeInTheDocument();
+
+    mockedCreate.mockImplementation((_, body) => Promise.resolve({ ...body, id: 'r-4' } as never));
+    await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalledTimes(1));
+    expect(sent()[0]).toMatchObject({ lift: 'front-squat', setNum: 4, complexRound: 2 });
+  });
+
+  it.each(['not json', '{"weight":"95"}', '{"weight":"95","rounds":[{"round":1,"reps":["1"]}]}'])(
+    'ignores a draft that does not fit the complex: %s',
+    (stored) => {
+      window.localStorage.setItem(KEY, stored);
+      renderKept();
+      expect(squatReps(1)).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Weight (lbs) for Bear')).toHaveValue(135);
+    },
+  );
+});

@@ -563,7 +563,7 @@ describe('WorkoutLogger — Finish workout complex-max reset (#1594)', () => {
     saveComplexSets(gate);
     render(<WorkoutLogger {...makeProps(squat(record(1)))} complexes={[bear()]} />);
     await logRound(user, 115);
-    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
     expect(screen.queryByRole('region', { name: 'Bear' })).not.toBeInTheDocument();
     open();
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(2));
