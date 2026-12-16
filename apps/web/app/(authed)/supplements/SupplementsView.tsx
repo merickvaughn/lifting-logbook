@@ -40,7 +40,7 @@ function Row({ row, onOpen, edit }: { row: RowModel; onOpen: (row: RowModel, ope
               {row.amount ? (
                 <>
                   {row.amount}
-                  {row.range && <span className={styles.muted}> ({row.range})</span>}
+                  {row.range && <span className={styles.muted}> (typical {row.range})</span>}
                 </>
               ) : (
                 <em className={styles.muted}>dose?</em>
@@ -130,7 +130,9 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   const [writeError, setWriteError] = useState<string | undefined>();
+  // What the last change did (#2379). A select-all count is for screen readers only: the bar shows it.
   const [announcement, setAnnouncement] = useState('');
+  const [countOnly, setCountOnly] = useState(false);
   // Bumped by each select-all click, so a count the same as the last one is still read (#2309).
   const [announceKey, setAnnounceKey] = useState(0);
   const router = useRouter();
@@ -300,6 +302,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           }
           setSelected(next);
           setAnnouncement(next.size === 0 ? 'Selection cleared' : `${next.size} selected`);
+          setCountOnly(true);
           setAnnounceKey((n) => n + 1);
         }}
       />
@@ -307,7 +310,14 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   };
 
   return (
-    <div>
+    // The next tap or click anywhere here, dialogs included, clears the last message. Not in the
+    // capture phase: that renders before a ticked checkbox's change is handled, which undoes the tick.
+    <div
+      onClick={() => {
+        setAnnouncement('');
+        setCountOnly(false);
+      }}
+    >
       <div className={styles.toolbar}>
         <button ref={historyOpener} type="button" onClick={() => setHistoryOpen(true)}>
           History
@@ -327,9 +337,6 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           {editing ? 'Done' : 'Edit stack'}
         </button>
       </div>
-      <p className={styles.srOnly} aria-live="polite" data-testid="supp-announcement">
-        <span key={announceKey}>{announcement}</span>
-      </p>
       <p className={styles.subtitle}>
         {view.activeCount} active · {flagged} item{flagged === 1 ? ' has' : 's have'} a note worth a look · tap any item for details
       </p>
@@ -509,60 +516,66 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
 
       <p className={styles.muted}>Not medical advice.</p>
 
-      {editing && (writeError || rowCount > 0) && (
-        <div className={styles.bulkBar} role="region" aria-label="Selected items">
-          <span>{selectedText}</span>
-          {writeError && <span role="alert">{writeError}</span>}
-          <span className={styles.bulkButtons}>
-            {rowCount > 0 && (
-              <>
-                <button
-                  type="button"
-                  disabled={writing}
-                  onClick={(e) => {
-                    bulkOpener.current = e.currentTarget;
-                    setDialog('move');
-                  }}
-                >
-                  Move to…
-                </button>
-                <button
-                  type="button"
-                  disabled={writing}
-                  onClick={(e) => {
-                    bulkOpener.current = e.currentTarget;
-                    setDialog('combine');
-                  }}
-                >
-                  Combine into mix…
-                </button>
-                <button type="button" disabled={writing} onClick={() => void markAll('active')}>
-                  Mark active
-                </button>
-                <button type="button" disabled={writing} onClick={() => void markAll('pending')}>
-                  Mark pending
-                </button>
-                {/* Remove takes the whole item, every dose, so it counts items, not rows. */}
-                <button
-                  type="button"
-                  className={styles.removeButton}
-                  disabled={writing}
-                  onClick={(e) => {
-                    // The second click of a double-click isn't a second, deliberate tap.
-                    if (e.detail > 1) return;
-                    void removeAll();
-                  }}
-                >
-                  {confirmRemove === removeKey ? `Tap again to remove ${plural(itemIds.length)}` : 'Remove'}
-                </button>
-              </>
-            )}
-            <button type="button" disabled={writing} onClick={clearSelection}>
-              Clear
-            </button>
-          </span>
-        </div>
-      )}
+      {/* Pinned to the bottom of the window, so a message shows wherever the lifter has scrolled to. */}
+      <div className={styles.pinned}>
+        <p className={announcement && !countOnly ? styles.saved : styles.srOnly} aria-live="polite" data-testid="supp-announcement">
+          <span key={announceKey}>{announcement}</span>
+        </p>
+        {editing && (writeError || rowCount > 0) && (
+          <div className={styles.bulkBar} role="region" aria-label="Selected items">
+            <span>{selectedText}</span>
+            {writeError && <span role="alert">{writeError}</span>}
+            <span className={styles.bulkButtons}>
+              {rowCount > 0 && (
+                <>
+                  <button
+                    type="button"
+                    disabled={writing}
+                    onClick={(e) => {
+                      bulkOpener.current = e.currentTarget;
+                      setDialog('move');
+                    }}
+                  >
+                    Move to…
+                  </button>
+                  <button
+                    type="button"
+                    disabled={writing}
+                    onClick={(e) => {
+                      bulkOpener.current = e.currentTarget;
+                      setDialog('combine');
+                    }}
+                  >
+                    Combine into mix…
+                  </button>
+                  <button type="button" disabled={writing} onClick={() => void markAll('active')}>
+                    Mark active
+                  </button>
+                  <button type="button" disabled={writing} onClick={() => void markAll('pending')}>
+                    Mark pending
+                  </button>
+                  {/* Remove takes the whole item, every dose, so it counts items, not rows. */}
+                  <button
+                    type="button"
+                    className={styles.removeButton}
+                    disabled={writing}
+                    onClick={(e) => {
+                      // The second click of a double-click isn't a second, deliberate tap.
+                      if (e.detail > 1) return;
+                      void removeAll();
+                    }}
+                  >
+                    {confirmRemove === removeKey ? `Tap again to remove ${plural(itemIds.length)}` : 'Remove'}
+                  </button>
+                </>
+              )}
+              <button type="button" disabled={writing} onClick={clearSelection}>
+                Clear
+              </button>
+            </span>
+          </div>
+        )}
+      </div>
 
       {dialog === 'move' && (
         <MoveDialog stack={stack} rows={selectedRows} onCancel={closeDialog} onDone={() => dialogDone(`Moved ${rowCount === 1 ? '1 row' : `${rowCount} rows`}.`)} />

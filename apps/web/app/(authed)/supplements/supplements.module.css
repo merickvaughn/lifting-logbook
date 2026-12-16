@@ -123,7 +123,16 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .startButton { background: var(--color-accent); color: var(--color-on-accent); border: 0; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .editButton { border: 1px solid var(--color-border-strong); background: none; color: inherit; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .row:has(.rowControls) { display: flex; align-items: center; }
-.bulkBar { position: sticky; bottom: 0.5rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--color-text-heading); color: var(--color-bg); }
+/* The last change's message and the selection bar (#2379). */
+.pinned { position: sticky; bottom: 0.5rem; display: grid; gap: 0.5rem; }
+.saved { justify-self: start; margin: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-success-bg); color: var(--color-text); }
+/* Room for them when a focused control is scrolled into view, so it never ends up behind them
+   (WCAG 2.2 SC 2.4.11, #2378). Sized for the tallest of each from 320 to 1280 px wide: a two-line
+   message, the bar at 127 px, and the bar with a message or an error at 186 px. */
+html:has(.saved) { scroll-padding-bottom: 5rem; }
+html:has(.bulkBar) { scroll-padding-bottom: 9rem; }
+html:has(.saved + .bulkBar), html:has(.bulkBar [role='alert']) { scroll-padding-bottom: 12.5rem; }
+.bulkBar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--color-text-heading); color: var(--color-bg); }
 .bulkButtons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .bulkBar button { background: none; color: inherit; border: 1px solid currentColor; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .bulkBar .removeButton { color: var(--color-error-text); background: var(--color-bg); }
