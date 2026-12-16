@@ -20,7 +20,7 @@ const NOW = 1_800_000_000_000;
 
 const record = (over: Partial<WorkoutInProgress> = {}): WorkoutInProgress => ({
   workout: WORKOUT,
-  title: 'Week 2 · Workout 7',
+  title: 'Workout 7 · Week 2',
   href: '/macrocycle/3/workout/7/detail',
   endsAt: NOW + 80_000,
   pausedLeft: null,
@@ -32,7 +32,7 @@ const run = (over: Partial<TimerRunState> = {}) =>
 const REST = { kind: 'rest', dur: 90 } as TimerPhase;
 
 function Publisher(props: { hydrated: boolean; run: TimerRunState | null; phase: TimerPhase | null; workout?: TimerWorkoutKey }) {
-  usePublishWorkoutInProgress(props, props.workout ?? WORKOUT, 'Week 2 · Workout 7');
+  usePublishWorkoutInProgress(props, props.workout ?? WORKOUT, 'Workout 7 · Week 2');
   return null;
 }
 
@@ -54,7 +54,7 @@ describe('WorkoutInProgressBar (#1785)', () => {
     render(<WorkoutInProgressBar />);
 
     // Named outright, so the workout number and the time don't run together when read (#1785).
-    const link = await screen.findByRole('link', { name: 'Back to Week 2 · Workout 7, 1:20 left' });
+    const link = await screen.findByRole('link', { name: 'Back to Workout 7 · Week 2, 1:20 left' });
     expect(link).toHaveAttribute('href', '/macrocycle/3/workout/7/detail');
     expect(link).toHaveTextContent('1:20 left');
     expect(screen.getByRole('navigation', { name: 'Workout in progress' })).toBeInTheDocument();
@@ -79,7 +79,7 @@ describe('WorkoutInProgressBar (#1785)', () => {
         <WorkoutInProgressBar />
       </>,
     );
-    expect(readWorkoutInProgress()).toMatchObject({ title: 'Week 2 · Workout 7', endsAt: NOW + 80_000 });
+    expect(readWorkoutInProgress()).toMatchObject({ title: 'Workout 7 · Week 2', endsAt: NOW + 80_000 });
 
     // Running past the last set (or ending) leaves no run on the page.
     rerender(

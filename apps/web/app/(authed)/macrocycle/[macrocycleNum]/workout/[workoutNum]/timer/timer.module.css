@@ -137,6 +137,11 @@
   text-wrap: pretty;
 }
 
+.dialRow {
+  display: flex;
+  justify-content: center;
+}
+
 .liftLine {
   text-align: center;
   margin: var(--space-5) 0;

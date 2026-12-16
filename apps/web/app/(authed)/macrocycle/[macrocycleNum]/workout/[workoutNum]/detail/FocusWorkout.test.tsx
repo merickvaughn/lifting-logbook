@@ -133,7 +133,7 @@ describe('FocusWorkout — placement', () => {
   it('puts focus work after the planned lifts by default', () => {
     renderFocus();
     expect(moduleOrder()).toEqual(['Workout Summary', 'Planned', 'Focus work']);
-    expect(liftsIn('Planned')).toEqual(['Squat, TM: 315 lbs', 'Bench Press, TM: 285 lbs']);
+    expect(liftsIn('Planned')).toEqual(['Squat, Training max: 315 lbs', 'Bench Press, Training max: 285 lbs']);
     expect(liftsIn('Focus work')).toEqual(['Lateral Raise', 'Face Pull']);
   });
 
@@ -204,9 +204,9 @@ describe('FocusWorkout — placement', () => {
 
     expect(moduleOrder()).toEqual(['Workout Summary', 'Today’s order', 'Focus controls for today']);
     expect(liftsIn('Today’s order')).toEqual([
-      'Squat, TM: 315 lbs',
+      'Squat, Training max: 315 lbs',
       'Lateral Raise, Shoulders',
-      'Bench Press, TM: 285 lbs',
+      'Bench Press, Training max: 285 lbs',
       'Face Pull, Shoulders',
     ]);
     // The focus block's controls stay reachable without a list of their own.
@@ -248,9 +248,9 @@ describe('FocusWorkout — placement', () => {
 
     expect(liftsIn('Today’s order')).toEqual([
       'Face Pull, Shoulders',
-      'Squat, TM: 315 lbs',
+      'Squat, Training max: 315 lbs',
       'Lateral Raise, Shoulders',
-      'Bench Press, TM: 285 lbs',
+      'Bench Press, Training max: 285 lbs',
     ]);
     expect(DRAG.dataTransfer.setData).toHaveBeenCalledWith('text/plain', FACE_ID);
     await waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -259,11 +259,11 @@ describe('FocusWorkout — placement', () => {
   it('follows a saved order and resets it', async () => {
     const order = [BENCH_ID, FACE_ID, SQUAT_ID, LATERAL_ID];
     renderFocus(focusPlan({ dayState: dayState({ placement: 'interleave', order }) }));
-    expect(liftsIn('Today’s order')[0]).toBe('Bench Press, TM: 285 lbs');
+    expect(liftsIn('Today’s order')[0]).toBe('Bench Press, Training max: 285 lbs');
 
     await userEvent.click(screen.getByRole('button', { name: 'Reset order' }));
 
-    expect(liftsIn('Today’s order')[0]).toBe('Squat, TM: 315 lbs');
+    expect(liftsIn('Today’s order')[0]).toBe('Squat, Training max: 315 lbs');
     await expectSaved(dayState({ placement: 'interleave', order: null }));
     expect(screen.queryByRole('button', { name: 'Reset order' })).not.toBeInTheDocument();
   });
@@ -319,7 +319,7 @@ describe('FocusWorkout — the timed workout (#1060)', () => {
       for (const header of headers) await user.click(header);
 
       await user.click(screen.getByRole('button', { name: 'Start timer at Squat Set 1' }));
-      expect(screen.getByText(/Squat — Get ready: Set 1 · 5 × 285 lbs/)).toBeInTheDocument();
+      expect(screen.getByText(/Squat — Get ready: Set 1 · 285 lbs × 5/)).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Start timer at Face Pull Set 2' }));
       expect(screen.getByText(/Face Pull — Get ready: Set 2 · 10–12 reps @ 25 lbs/)).toBeInTheDocument();
@@ -363,7 +363,7 @@ describe('FocusWorkout — the timed workout (#1060)', () => {
 
     await user.click(screen.getByRole('button', { name: /^Squat/ }));
     await user.click(screen.getByRole('button', { name: 'Start timer at Squat Set 1' }));
-    expect(screen.getByText(/Squat — Get ready: Set 1 · 5 × 285 lbs/)).toBeInTheDocument();
+    expect(screen.getByText(/Squat — Get ready: Set 1 · 285 lbs × 5/)).toBeInTheDocument();
     // Let the reorder's save and re-plan settle inside the test.
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });

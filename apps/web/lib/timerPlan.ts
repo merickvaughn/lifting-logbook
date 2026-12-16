@@ -105,18 +105,18 @@ export function toTimerLiftPlans(
       lift: slotName(detail),
       name: slotName(detail, liftName),
       classification: liftClassificationFor(detail.lift, customLifts),
-      tm: detail.tm > 0 ? `TM: ${formatWeight(detail.tm, 'lbs', unit)}` : undefined,
+      tm: detail.tm > 0 ? `Training max: ${formatWeight(detail.tm, 'lbs', unit)}` : undefined,
       activation: detail.activationMovement,
       sets: detail.plannedSets.map((set) => ({
         type: set.type,
         setLabel: set.setLabel,
-        spec: `${set.reps} × ${formatPlannedWeight(set, detail, unit)}`,
+        spec: `${formatPlannedWeight(set, detail, unit)} × ${set.reps}`,
         // A planned rest-pause set (#1741): the queue times its mini-sets on its stage rests. A drop
         // set's drops follow with no rest, inside the set's one phase, so the queue needs none of them.
         ...(set.stagePlan?.setStyle === 'rest_pause' && {
           setStyle: set.stagePlan.setStyle,
           stages: set.stagePlan.stages.map((stage) => ({
-            spec: `${stage.reps ?? 'AMRAP'} × ${formatPlannedWeight({ type: set.type, weight: stage.weight }, detail, unit)}`,
+            spec: `${formatPlannedWeight({ type: set.type, weight: stage.weight }, detail, unit)} × ${stage.reps ?? 'AMRAP'}`,
             ...(stage.restSeconds !== undefined && { restSeconds: stage.restSeconds }),
           })),
         }),

@@ -76,7 +76,7 @@ export default function WorkoutTimerView({
 
   const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer = useWorkoutTimer(lifts, workout);
-  usePublishWorkoutInProgress(timer, workout, `Week ${week} · Workout ${workoutNum}`);
+  usePublishWorkoutInProgress(timer, workout, `Workout ${workoutNum} · Week ${week}`);
   const {
     effectiveLifts,
     queue,
@@ -173,7 +173,7 @@ export default function WorkoutTimerView({
     <div className={styles.container}>
       <div className={styles.topBar}>
         <Link href={detailHref} className={styles.backLink}>
-          ‹ Week {week} · Workout {workoutNum}
+          ‹ Workout {workoutNum} · Week {week}
         </Link>
         <div className={styles.tabs} role="tablist" aria-label="Timer views">
           <button
@@ -218,7 +218,7 @@ export default function WorkoutTimerView({
       >
         <div className={styles.sessionHead}>
           <h1 className={styles.sessionName}>
-            Week {week} · Workout {workoutNum}
+            Workout {workoutNum} · Week {week}
           </h1>
           <p className={styles.sessionMeta}>
             {running ?
@@ -236,24 +236,26 @@ export default function WorkoutTimerView({
           </div>
         </div>
 
-        <TimerDial
-          size={260}
-          stroke={10}
-          progress={running ? progress : 0}
-          kind={phase?.kind ?? null}
-          overrun={overrun}
-        >
-          <span className={styles.phaseLabel}>
-            {!running ? (timer.finished ? 'Done' : 'Ready') : `${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
-          </span>
-          <span
-            role="timer"
-            className={`${styles.dialTime} ${counting ? styles.dialTimeCounting : ''}`}
+        <div className={styles.dialRow}>
+          <TimerDial
+            size={260}
+            stroke={10}
+            progress={running ? progress : 0}
+            kind={phase?.kind ?? null}
+            overrun={overrun}
           >
-            {timeLabel}
-          </span>
-          <span className={styles.dialSub}>{subLabel}</span>
-        </TimerDial>
+            <span className={styles.phaseLabel}>
+              {!running ? (timer.finished ? 'Done' : 'Ready') : `${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
+            </span>
+            <span
+              role="timer"
+              className={`${styles.dialTime} ${counting ? styles.dialTimeCounting : ''}`}
+            >
+              {timeLabel}
+            </span>
+            <span className={styles.dialSub}>{subLabel}</span>
+          </TimerDial>
+        </div>
 
         {/* A rest's "Up next" already names the lift to load, so the lift just finished isn't shown
             beside it; the lines stay, empty, so the controls don't move (#1882). */}

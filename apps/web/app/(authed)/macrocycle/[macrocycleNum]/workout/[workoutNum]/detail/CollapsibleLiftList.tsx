@@ -170,7 +170,7 @@ function PlannedPanel({
       name={name}
       timerIndex={timerIndex}
       setLabel={s.setLabel}
-      spec={`${s.reps} × ${formatPlannedWeight(s, detail, unit)}`}
+      spec={`${formatPlannedWeight(s, detail, unit)} × ${s.reps}`}
       timer={timer}
     />
   );
@@ -368,7 +368,7 @@ export default function CollapsibleLiftList({
               {detail.tm > 0 && (
                 <span className={styles.liftTM}>
                   <NameBreak />
-                  TM: {formatWeight(detail.tm, 'lbs', unit)}
+                  Training max: {formatWeight(detail.tm, 'lbs', unit)}
                 </span>
               )}
               {groupTitle && (
@@ -463,14 +463,16 @@ export default function CollapsibleLiftList({
                     ›
                   </span>
 
-                  <span className={styles.liftName}>
-                    {name}
-                    {label}
-                  </span>
+                  <span className={styles.liftText}>
+                    <span className={styles.liftName}>
+                      {name}
+                      {label}
+                    </span>
 
-                  <span className={styles.liftSummary}>
-                    <NameBreak />
-                    {summary}
+                    <span className={styles.liftSummary}>
+                      <NameBreak />
+                      {summary}
+                    </span>
                   </span>
                 </button>
               </h3>

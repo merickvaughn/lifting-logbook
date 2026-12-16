@@ -248,7 +248,7 @@ export function buildTimerQueue(
             setOrdinal: -1,
             // Its own set rather than the one it precedes: the dial names the
             // movement, and borrowing the first set's label would announce
-            // "Warm-up 1 · 5 × 135 lbs" while the lifter is doing hip airplanes.
+            // "Warm-up 1 · 135 lbs × 5" while the lifter is doing hip airplanes.
             set: { type: 'activation', setLabel: activation, spec: '' },
           });
         }
