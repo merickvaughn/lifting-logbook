@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { DEFAULT_PHYSIQUE_SETTINGS } from '@lifting-logbook/core';
 import userEvent from '@/lib/__tests__/fastUserEvent';
-import type { BodyMeasurementResponse } from '@lifting-logbook/types';
+import type { BodyFatHistoryResponse, BodyFatMethod, BodyMeasurementResponse } from '@lifting-logbook/types';
 import { deleteMeasurement, fetchBodyFatHistory, fetchPhysiqueSettings, recordMeasurements } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { saveBodyFatFormula, saveLengthUnit } from '../settings/units/actions';
@@ -82,6 +82,19 @@ function latestRows(): string[][] {
     ]);
 }
 
+/** A button in the latest-values table; the newest value's Delete is in the by-date table too (#2167). */
+const latestButton = (name: string) =>
+  within(screen.getByRole('table', { name: 'Latest measurements' })).getByRole('button', { name });
+
+/** The by-date table's button, and its rows without their Delete buttons' text. */
+const byDateTable = () => screen.getByRole('table', { name: / by date, newest first$/ });
+const byDateButton = (name: string) => within(byDateTable()).getByRole('button', { name });
+const byDateRows = () =>
+  within(byDateTable())
+    .getAllByRole('row')
+    .slice(1)
+    .map((r) => [...r.children].map((c) => (c.textContent ?? '').replace(/Delete$/, '')));
+
 describe('MeasurementsTab (#1866)', () => {
   it('records a limb split left and right as two values', async () => {
     const user = await openTab();
@@ -126,12 +139,8 @@ describe('MeasurementsTab (#1866)', () => {
     expect(screen.getByText('Left: dotted line. Right: dashed line.')).toBeInTheDocument();
     // The values behind the chart, by date, so a past value can be read and compared.
     const byDate = screen.getByRole('table', { name: 'Upper arm by date, newest first' });
-    expect(
-      within(byDate)
-        .getAllByRole('row')
-        .map((r) => [...r.children].map((c) => c.textContent)),
-    ).toEqual([
-      ['Date', 'Left', 'Right'],
+    expect(within(byDate).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Date', 'Left', 'Right']);
+    expect(byDateRows()).toEqual([
       ['2026-11-20', '15 in', '14.6 in'],
       ['2026-11-01', '14.5 in', '14.2 in'],
     ]);
@@ -311,31 +320,31 @@ describe('Deleting a measurement (#1999)', () => {
   it('asks to confirm, deletes the value, and shows the earlier one in its place', async () => {
     const user = await openTab([m('2026-11-01', 'chest', 40), m('2026-11-20', 'chest', 41)]);
 
-    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    await user.click(latestButton('Delete Chest of 2026-11-20'));
     expect(mockDelete).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' }));
 
     expect(mockDelete).toHaveBeenCalledWith('2026-11-20', 'chest', 'none');
     await waitFor(() => expect(latestRows()).toEqual([['Chest', '40 in', '2026-11-01']]));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Chest of 2026-11-01' })).toHaveFocus());
+    await waitFor(() => expect(latestButton('Delete Chest of 2026-11-01')).toHaveFocus());
   });
 
   it('Keep sends nothing and returns focus to Delete', async () => {
     const user = await openTab([m('2026-11-20', 'chest', 41)]);
 
-    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    await user.click(latestButton('Delete Chest of 2026-11-20'));
     await user.click(screen.getByRole('button', { name: 'Keep Chest of 2026-11-20' }));
 
     expect(mockDelete).not.toHaveBeenCalled();
     expect(latestRows()).toEqual([['Chest', '41 in', '2026-11-20']]);
-    expect(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' })).toHaveFocus();
+    expect(latestButton('Delete Chest of 2026-11-20')).toHaveFocus();
   });
 
   it('deletes one side of a split measurement and leaves the other', async () => {
     const user = await openTab([m('2026-11-01', 'upper_arm', 14.5, 'left'), m('2026-11-01', 'upper_arm', 14.2, 'right')]);
 
-    await user.click(screen.getByRole('button', { name: 'Delete Upper arm (left) of 2026-11-01' }));
+    await user.click(latestButton('Delete Upper arm (left) of 2026-11-01'));
     await user.click(screen.getByRole('button', { name: 'Confirm delete: Upper arm (left) of 2026-11-01' }));
 
     expect(mockDelete).toHaveBeenCalledWith('2026-11-01', 'upper_arm', 'left');
@@ -348,7 +357,7 @@ describe('Deleting a measurement (#1999)', () => {
     );
     const user = await openTab([m('2026-11-20', 'chest', 41)]);
 
-    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    await user.click(latestButton('Delete Chest of 2026-11-20'));
     await user.click(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('date must be a calendar date');
@@ -369,7 +378,7 @@ describe('Deleting a measurement (#1999)', () => {
     mockDelete.mockRejectedValue(new Error('offline'));
     const user = await openTab([m('2026-11-20', 'chest', 41)]);
 
-    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    await user.click(latestButton('Delete Chest of 2026-11-20'));
     await user.click(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Deleting the measurement failed. Try again in a moment.');
@@ -379,7 +388,7 @@ describe('Deleting a measurement (#1999)', () => {
   it('moves focus to the section heading when the last value is deleted', async () => {
     const user = await openTab([m('2026-11-20', 'chest', 41)]);
 
-    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    await user.click(latestButton('Delete Chest of 2026-11-20'));
     await user.click(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' }));
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Body measurements' })).toHaveFocus());
@@ -390,21 +399,95 @@ describe('Deleting a measurement (#1999)', () => {
   it('moves focus to the next row’s Delete when the deleted row leaves the table', async () => {
     const user = await openTab([m('2026-11-10', 'neck', 15.5), m('2026-11-20', 'chest', 41)]);
 
-    await user.click(screen.getByRole('button', { name: 'Delete Neck (collar) of 2026-11-10' }));
+    await user.click(latestButton('Delete Neck (collar) of 2026-11-10'));
     await user.click(screen.getByRole('button', { name: 'Confirm delete: Neck (collar) of 2026-11-10' }));
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' })).toHaveFocus());
+    await waitFor(() => expect(latestButton('Delete Chest of 2026-11-20')).toHaveFocus());
     expect(screen.getByText('Deleted Neck (collar) of 2026-11-10.')).toBeInTheDocument();
   });
 
   it('Escape cancels the confirm step like Keep', async () => {
     const user = await openTab([m('2026-11-20', 'chest', 41)]);
 
-    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' }));
+    await user.click(latestButton('Delete Chest of 2026-11-20'));
     await user.keyboard('{Escape}');
 
     expect(mockDelete).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Delete Chest of 2026-11-20' })).toHaveFocus();
+    expect(latestButton('Delete Chest of 2026-11-20')).toHaveFocus();
+  });
+});
+
+describe('Deleting an older measurement (#2167)', () => {
+  const mockDelete = deleteMeasurement as jest.MockedFunction<typeof deleteMeasurement>;
+  beforeEach(() => mockDelete.mockReset().mockResolvedValue(undefined));
+
+  it('deletes an older value from the by-date table after confirming, and the others stay', async () => {
+    const user = await openTab([m('2026-10-01', 'chest', 39), m('2026-11-01', 'chest', 60), m('2026-11-20', 'chest', 41)]);
+    await user.click(byDateButton('Delete Chest of 2026-11-01'));
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(byDateButton('Confirm delete: Chest of 2026-11-01')).toHaveFocus();
+    await user.click(byDateButton('Confirm delete: Chest of 2026-11-01'));
+
+    expect(mockDelete).toHaveBeenCalledWith('2026-11-01', 'chest', 'none');
+    await waitFor(() =>
+      expect(byDateRows()).toEqual([
+        ['2026-11-20', '41 in'],
+        ['2026-10-01', '39 in'],
+      ]),
+    );
+    expect(latestRows()).toEqual([['Chest', '41 in', '2026-11-20']]);
+    expect(screen.getByText('Deleted Chest of 2026-11-01.')).toHaveAttribute('role', 'status');
+    await waitFor(() => expect(byDateButton('Delete Chest of 2026-10-01')).toHaveFocus());
+  });
+
+  it('asks to confirm only where Delete was pressed, for a value both tables show', async () => {
+    const user = await openTab([m('2026-11-20', 'chest', 41)]);
+    await user.click(byDateButton('Delete Chest of 2026-11-20'));
+    expect(screen.getAllByRole('button', { name: 'Confirm delete: Chest of 2026-11-20' })).toHaveLength(1);
+    expect(latestButton('Delete Chest of 2026-11-20')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(byDateButton('Delete Chest of 2026-11-20')).toHaveFocus();
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it('deletes one side of an older date and leaves the other, which takes focus', async () => {
+    const user = await openTab([
+      m('2026-11-01', 'upper_arm', 14.5, 'left'),
+      m('2026-11-01', 'upper_arm', 14.2, 'right'),
+      m('2026-11-20', 'upper_arm', 15, 'left'),
+    ]);
+    await user.click(byDateButton('Delete Upper arm (left) of 2026-11-01'));
+    await user.click(byDateButton('Confirm delete: Upper arm (left) of 2026-11-01'));
+    expect(mockDelete).toHaveBeenCalledWith('2026-11-01', 'upper_arm', 'left');
+    await waitFor(() =>
+      expect(byDateRows()).toEqual([
+        ['2026-11-20', '15 in', '—'],
+        ['2026-11-01', '—', '14.2 in'],
+      ]),
+    );
+    await waitFor(() => expect(byDateButton('Delete Upper arm (right) of 2026-11-01')).toHaveFocus());
+  });
+
+  it('moves focus to the Chart picker when a kind’s last value is deleted and others are left', async () => {
+    const user = await openTab([m('2026-11-01', 'neck', 15), m('2026-11-01', 'chest', 40)]);
+    await user.click(byDateButton('Delete Neck (collar) of 2026-11-01'));
+    await user.click(byDateButton('Confirm delete: Neck (collar) of 2026-11-01'));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Chart' })).toHaveFocus());
+    expect(screen.getByRole('table', { name: 'Chest by date, newest first' })).toBeInTheDocument();
+    expect(screen.getByText('Deleted Neck (collar) of 2026-11-01.')).toBeInTheDocument();
+  });
+
+  it('keeps the value and says so beside the by-date table when the delete fails', async () => {
+    mockDelete.mockRejectedValue(new Error('offline'));
+    const user = await openTab([m('2026-11-01', 'chest', 40), m('2026-11-20', 'chest', 41)]);
+    await user.click(byDateButton('Delete Chest of 2026-11-01'));
+    await user.click(byDateButton('Confirm delete: Chest of 2026-11-01'));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Deleting the measurement failed. Try again in a moment.');
+    expect(alert.nextElementSibling).toContainElement(byDateTable());
+    await waitFor(() => expect(byDateButton('Confirm delete: Chest of 2026-11-01')).toHaveFocus());
+    expect(byDateRows()).toHaveLength(2);
+    expect(screen.queryByText(/^Deleted/)).toBeNull();
   });
 });
 
@@ -530,7 +613,7 @@ describe('Body fat by method (#2072)', () => {
       ['Body fat: Calipers (skinfold)', '22 %', '2026-11-01'],
       ['Body fat: DEXA (dual-energy X-ray absorptiometry)', '20 %', '2026-11-01'],
     ]);
-    await user.click(screen.getByRole('button', { name: 'Delete Body fat: Calipers (skinfold) of 2026-11-01' }));
+    await user.click(latestButton('Delete Body fat: Calipers (skinfold) of 2026-11-01'));
     await user.click(screen.getByRole('button', { name: 'Confirm delete: Body fat: Calipers (skinfold) of 2026-11-01' }));
     expect(mockDelete).toHaveBeenCalledWith('2026-11-01', 'body_fat', 'none', 'calipers');
     await waitFor(() =>
@@ -547,17 +630,78 @@ describe('Body fat by method (#2072)', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Body fat');
     const filter = screen.getByRole('combobox', { name: 'Body-fat method' });
     expect(filter).toHaveValue('calipers');
-    const rows = () =>
-      within(screen.getByRole('table', { name: /^Body fat, .* by date, newest first$/ }))
-        .getAllByRole('row')
-        .slice(1)
-        .map((r) => [...r.children].map((c) => c.textContent));
-    expect(rows()).toEqual([['2026-11-15', '24 %']]);
+    expect(byDateRows()).toEqual([['2026-11-15', '24 %']]);
     await user.selectOptions(filter, 'DEXA (dual-energy X-ray absorptiometry)');
-    expect(rows()).toEqual([
+    expect(byDateRows()).toEqual([
       ['2026-11-01', '20 %'],
       ['2026-10-01', '21 %'],
     ]);
+  });
+
+  it("deletes an older body-fat reading by its method, leaving another method's reading of that date (#2167)", async () => {
+    const mockDelete = deleteMeasurement as jest.MockedFunction<typeof deleteMeasurement>;
+    mockDelete.mockReset().mockResolvedValue(undefined);
+    const user = await openTab([
+      fat('2026-11-20', 22, 'calipers'),
+      fat('2026-11-06', 35, 'calipers'),
+      fat('2026-11-06', 20, 'dexa'),
+    ]);
+    await user.click(byDateButton('Delete Body fat: Calipers (skinfold) of 2026-11-06'));
+    await user.click(byDateButton('Confirm delete: Body fat: Calipers (skinfold) of 2026-11-06'));
+    expect(mockDelete).toHaveBeenCalledWith('2026-11-06', 'body_fat', 'none', 'calipers');
+    await waitFor(() => expect(byDateRows()).toEqual([['2026-11-20', '22 %']]));
+    expect(latestRows()).toEqual([
+      ['Body fat: Calipers (skinfold)', '22 %', '2026-11-20'],
+      ['Body fat: DEXA (dual-energy X-ray absorptiometry)', '20 %', '2026-11-06'],
+    ]);
+  });
+
+  /** An API answer with a US Navy and a Relative Fat Mass series beside a recorded one. */
+  const calculatedHistory = async (method?: BodyFatMethod): Promise<BodyFatHistoryResponse> => {
+    const reading = (date: string, of: BodyFatMethod, percent: number) => ({ date, method: of, percent, calculated: true });
+    const readings = {
+      us_navy: [reading('2026-11-02', 'us_navy', 18.1), reading('2026-11-20', 'us_navy', 17.3)],
+      relative_fat_mass: [reading('2026-11-20', 'relative_fat_mass', 19.4)],
+    }[method === 'relative_fat_mass' ? 'relative_fat_mass' : 'us_navy'];
+    return { formula: 'male', methods: ['us_navy', 'relative_fat_mass', 'dexa'], method: method ?? 'us_navy', readings };
+  };
+
+  it('shows the newest calculated percentage for each calculated method, marked calculated, with no Delete (#2170)', async () => {
+    mockFatHistory.mockImplementation(calculatedHistory);
+    const user = await openTab([m('2026-11-20', 'chest', 40), m('2026-11-20', 'wrist', 7), fat('2026-11-01', 20, 'dexa')]);
+    await screen.findByRole('rowheader', { name: /US Navy tape method \(calculated\)/ });
+    const rows = latestRows();
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        ['Body fat: DEXA (dual-energy X-ray absorptiometry)', '20 %', '2026-11-01'],
+        ['Body fat: US Navy tape method (calculated)', '17.3 %', '2026-11-20'],
+        ['Body fat: Relative Fat Mass (calculated)', '19.4 %', '2026-11-20'],
+      ]),
+    );
+    const names = rows.map(([name]) => name);
+    expect(names.indexOf('Body fat: US Navy tape method (calculated)')).toBe(
+      names.indexOf('Body fat: DEXA (dual-energy X-ray absorptiometry)') + 1,
+    );
+    const latest = screen.getByRole('table', { name: 'Latest measurements' });
+    expect(within(latest).getByRole('button', { name: /^Delete Body fat: DEXA/ })).toBeInTheDocument();
+    for (const row of within(latest).getAllByRole('row', { name: /\(calculated\)/ })) {
+      expect(within(row).queryByRole('button', { name: /^Delete/ })).toBeNull();
+    }
+    // Nor does the by-date table of a calculated method.
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Body fat');
+    await waitFor(() => expect(byDateRows()).toEqual([['2026-11-20', '17.3 %'], ['2026-11-02', '18.1 %']]));
+    expect(within(byDateTable()).queryByRole('button')).toBeNull();
+  });
+
+  it('says so when a calculated percentage can’t be read, and still shows the recorded values (#2170)', async () => {
+    mockFatHistory.mockImplementation(async (method) => {
+      if (method === 'relative_fat_mass') throw new Error('offline');
+      return calculatedHistory(method);
+    });
+    await openTab([fat('2026-11-01', 20, 'dexa')]);
+    expect(await screen.findByText(/^We couldn’t load your calculated body fat just now/)).toBeInTheDocument();
+    expect(latestRows()).toEqual([['Body fat: DEXA (dual-energy X-ray absorptiometry)', '20 %', '2026-11-01']]);
+    expect(logClientError).toHaveBeenCalledWith('fetchBodyFatHistory', expect.any(Error));
   });
 
   it('shows no method filter with one method', async () => {
@@ -663,7 +807,7 @@ describe('Body fat by method (#2072)', () => {
     const mockDelete = deleteMeasurement as jest.MockedFunction<typeof deleteMeasurement>;
     mockDelete.mockReset().mockResolvedValue(undefined);
     const user = await openTab([m('2026-11-01', 'chest', 40), m('2026-11-01', 'neck', 15)]);
-    await user.click(screen.getByRole('button', { name: 'Delete Chest of 2026-11-01' }));
+    await user.click(latestButton('Delete Chest of 2026-11-01'));
     await user.click(screen.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-01' }));
     await screen.findByText('Deleted Chest of 2026-11-01.');
     await user.type(within(form()).getByRole('spinbutton', { name: 'Chest (in)' }), '41');

@@ -81,12 +81,12 @@ test('deletes one side of a measurement after confirming, and it stays gone afte
   await form.getByRole('button', { name: 'Save measurements' }).click();
   await expect(form.getByText('Saved 2 measurements for 2026-12-01.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Delete Upper arm (left) of 2026-12-01' }).click();
+  const latest = page.getByRole('table', { name: 'Latest measurements' });
+  await latest.getByRole('button', { name: 'Delete Upper arm (left) of 2026-12-01' }).click();
   const deleteRequest = page.waitForRequest((req) => req.method() === 'DELETE');
   await page.getByRole('button', { name: 'Confirm delete: Upper arm (left) of 2026-12-01' }).click();
   expect((await deleteRequest).url()).toMatch(/\/measurements\/2026-12-01\/upper_arm\?side=left$/);
 
-  const latest = page.getByRole('table', { name: 'Latest measurements' });
   await expect(latest.getByRole('row', { name: /Upper arm \(left\)/ })).toHaveCount(0);
   await page.reload();
   await page.getByRole('tab', { name: 'Measurements' }).click();
@@ -124,7 +124,7 @@ test('records body fat by method, filters its chart by method, and deletes one m
   await filter.selectOption({ label: 'DEXA (dual-energy X-ray absorptiometry)' });
   await expect(page.getByRole('table', { name: 'Body fat, DEXA (dual-energy X-ray absorptiometry) by date, newest first' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Delete Body fat: Calipers (skinfold) of 2026-11-15' }).click();
+  await latest.getByRole('button', { name: 'Delete Body fat: Calipers (skinfold) of 2026-11-15' }).click();
   const del = page.waitForRequest((req) => req.method() === 'DELETE');
   await page.getByRole('button', { name: 'Confirm delete: Body fat: Calipers (skinfold) of 2026-11-15' }).click();
   expect((await del).url()).toMatch(/\/measurements\/2026-11-15\/body_fat\?side=none&method=calipers$/);
@@ -132,4 +132,38 @@ test('records body fat by method, filters its chart by method, and deletes one m
   await page.getByRole('tab', { name: 'Measurements' }).click();
   await expect(latest.getByRole('row', { name: /Calipers/ })).toHaveCount(0);
   await expect(latest.getByRole('row', { name: /Body fat: DEXA .*20 %/ })).toBeVisible();
+});
+
+test('deletes an older value by date, and the newer one stays (#2167)', async ({ page }) => {
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  const form = page.getByRole('form', { name: 'Record measurements' });
+  for (const [date, value] of [['2026-11-01', '60'], ['2026-12-01', '41']] as const) {
+    await form.getByLabel('Measurement date').fill(date);
+    await form.getByRole('spinbutton', { name: 'Chest (in)' }).fill(value);
+    await form.getByRole('button', { name: 'Save measurements' }).click();
+    await expect(form.getByText(`Saved 1 measurement for ${date}.`)).toBeVisible();
+  }
+  await page.getByRole('combobox', { name: 'Chart' }).selectOption('Chest');
+  const byDate = page.getByRole('table', { name: 'Chest by date, newest first' });
+  await byDate.getByRole('button', { name: 'Delete Chest of 2026-11-01' }).click();
+  await byDate.getByRole('button', { name: 'Confirm delete: Chest of 2026-11-01' }).click();
+  await expect(page.getByText('Deleted Chest of 2026-11-01.')).toBeInViewport();
+
+  await page.reload();
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  await page.getByRole('combobox', { name: 'Chart' }).selectOption('Chest');
+  await expect(byDate.getByRole('row', { name: /2026-12-01 41 in/ })).toBeVisible();
+  await expect(byDate.getByRole('row', { name: /2026-11-01/ })).toHaveCount(0);
+});
+
+test('"Show flat widths" is at least 24 px tall on a phone (#2168)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  const form = page.getByRole('form', { name: 'Record measurements' });
+  await form.getByRole('spinbutton', { name: 'Chest (in)' }).fill('41');
+  await form.getByRole('button', { name: 'Save measurements' }).click();
+  const toggle = page.locator('label', { has: page.getByRole('checkbox', { name: 'Show flat widths' }) });
+  expect(await toggle.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(24);
 });

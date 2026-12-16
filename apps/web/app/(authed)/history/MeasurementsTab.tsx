@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { memo, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BODY_FAT_KIND, BODY_FAT_SOURCE_KINDS, isCalculatedBodyFatMethod, type MeasurementKindDef } from '@lifting-logbook/core';
 import { BODY_FAT_FORMULAS, BODY_FAT_METHODS, LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types/values';
 import type {
   BodyFatFormula,
   BodyFatMethod,
+  BodyFatHistoryResponse,
+  BodyFatReadingResponse,
   BodyMeasurementResponse,
   BodyMeasurementSide,
   BodyMeasurementValue,
@@ -25,6 +27,7 @@ import {
   MEASUREMENT_GROUP_LABELS,
   RECORDABLE_MEASUREMENT_KINDS,
   recordedBodyFatMethods,
+  type LatestMeasurement,
   type MeasurementSeries,
 } from '@lifting-logbook/view-models/measurements';
 import buttons from '@/components/button.module.css';
@@ -49,6 +52,31 @@ const GROUPS = Object.entries(MEASUREMENT_GROUP_LABELS) as [MeasurementKindDef['
 function rowName(row: { kind: { label: string }; side: BodyMeasurementSide; method?: BodyFatMethod }): string {
   const name = [row.kind.label, row.side === 'none' ? '' : `(${SIDE_LABEL[row.side].toLowerCase()})`].filter(Boolean).join(' ');
   return row.method ? `${name}: ${BODY_FAT_METHOD_LABELS[row.method]}` : name;
+}
+
+/** One stored value, as its Delete names it and the API finds it. */
+interface StoredValue {
+  date: string;
+  kind: { id: string; label: string };
+  side: BodyMeasurementSide;
+  method?: BodyFatMethod;
+}
+/** The two tables that offer Delete: the newest values, and the chosen kind's values by date (#2167). */
+type DeletePlace = 'latest' | 'chart';
+/** The focus key of the chart's kind picker, for when a kind's last value is deleted. */
+const CHART_PICKER = 'chart-picker';
+
+/** A Latest row: a recorded value, or a body-fat percentage the API worked out (#2170). */
+type LatestRow = LatestMeasurement & { calculated?: boolean };
+const BODY_FAT_DEF = RECORDABLE_MEASUREMENT_KINDS.find((k) => k.id === BODY_FAT_KIND);
+/** The recorded rows with the calculated ones after recorded body fat, in catalog order. */
+function withCalculated(recorded: readonly LatestMeasurement[], calculated: readonly BodyFatReadingResponse[]): LatestRow[] {
+  if (!BODY_FAT_DEF) return [...recorded];
+  const rows = calculated.map(
+    (c): LatestRow => ({ kind: BODY_FAT_DEF, side: 'none', date: c.date, value: c.percent, unit: '%', method: c.method, calculated: true }),
+  );
+  const place = (row: LatestRow) => RECORDABLE_MEASUREMENT_KINDS.indexOf(row.kind);
+  return [...recorded, ...rows].sort((a, b) => place(a) - place(b));
 }
 
 /** The recordable methods the form offers, then the two the app calculates (#2072). */
@@ -117,27 +145,43 @@ export default function MeasurementsTab({
   const [midThighDistanceCm, setMidThighDistanceCm] = useState(initialMidThighCm);
   const latest = useMemo(() => latestMeasurements(measurements), [measurements]);
   const chartKinds = useMemo(() => latest.map((r) => r.kind), [latest]);
-  // Deleting a latest value (#1999): the row asks to confirm first, as a weigh-in does.
+  // Deleting a value (#1999, #2167): it asks to confirm first, as a weigh-in does.
   const [confirming, setConfirming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const actionButtons = useRef(new Map<string, HTMLButtonElement>());
+  // Each message shows at the table the Delete was pressed in (#2167).
+  const [deleteError, setDeleteError] = useState<{ place: DeletePlace; text: string } | null>(null);
+  const focusTargets = useRef(new Map<string, HTMLElement>());
   const heading = useRef<HTMLHeadingElement>(null);
-  const [deleted, setDeleted] = useState<string | null>(null);
+  const [deleted, setDeleted] = useState<{ place: DeletePlace; text: string } | null>(null);
   // The formula setting and the body-fat methods the API lists, newest reading's first (#2072), read
   // again when a value body fat is worked out from changes, or the formula does. Without them the
   // form still records, and the chart offers the recorded methods.
   const [formula, setFormula] = useState<FormulaState>('unread');
   const [apiMethods, setApiMethods] = useState<BodyFatMethod[]>([]);
   const [formulaSaves, setFormulaSaves] = useState(0);
+  // Each calculated method's newest reading (#2170); 'failed' when one couldn't be read.
+  const [estimates, setEstimates] = useState<BodyFatReadingResponse[] | 'failed'>([]);
   const fatSources = useMemo(() => bodyFatSourcesKey(measurements), [measurements]);
   useEffect(() => {
     let live = true;
+    const readEstimates = async (history: BodyFatHistoryResponse) => {
+      const newest = await Promise.all(
+        history.methods.filter(isCalculatedBodyFatMethod).map(async (method) => {
+          const { readings } = history.method === method ? history : await fetchBodyFatHistory(method);
+          return readings.slice(-1);
+        }),
+      );
+      if (live) setEstimates(newest.flat());
+    };
     fetchBodyFatHistory()
       .then((history) => {
         if (!live) return;
         setFormula(history.formula);
         setApiMethods(history.methods);
+        readEstimates(history).catch((e: unknown) => {
+          logClientError('fetchBodyFatHistory', e);
+          if (live) setEstimates('failed');
+        });
       })
       .catch((e: unknown) => {
         logClientError('fetchBodyFatHistory', e);
@@ -148,6 +192,7 @@ export default function MeasurementsTab({
     };
   }, [fatSources, formulaSaves]);
   const calculated = useMemo(() => apiMethods.filter(isCalculatedBodyFatMethod), [apiMethods]);
+  const rows = useMemo(() => withCalculated(latest, estimates === 'failed' ? [] : estimates), [latest, estimates]);
   /**
    * The rows whose button may take focus after a render, first one still shown wins: its Confirm or
    * Delete, then the row after it, then the one before; the heading if none is left.
@@ -155,12 +200,17 @@ export default function MeasurementsTab({
   const [focusRows, setFocusRows] = useState<string[] | null>(null);
   useEffect(() => {
     if (focusRows === null) return;
-    const button = focusRows.map((k) => actionButtons.current.get(k)).find(Boolean);
+    const button = focusRows.map((k) => focusTargets.current.get(k)).find(Boolean);
     (button ?? heading.current)?.focus();
     setFocusRows(null);
   }, [focusRows]);
   const rowKey = (row: { kind: { id: string }; side: BodyMeasurementSide; method?: BodyFatMethod }) =>
     `${row.kind.id}|${row.side}|${row.method ?? ''}`;
+  const chartKey = (row: StoredValue) => `chart|${rowKey(row)}|${row.date}`;
+  const keep = (key: string) => (el: HTMLElement | null) => {
+    if (el) focusTargets.current.set(key, el);
+    else focusTargets.current.delete(key);
+  };
 
   function cancelDelete(key: string) {
     setConfirming(null);
@@ -168,15 +218,10 @@ export default function MeasurementsTab({
     setFocusRows([key]);
   }
 
-  async function handleDelete(
-    row: { date: string; kind: { id: string; label: string }; side: BodyMeasurementSide; method?: BodyFatMethod },
-    key: string,
-  ) {
+  async function handleDelete(row: StoredValue, place: DeletePlace, key: string, neighbours: readonly string[]) {
     setDeleting(true);
     setDeleteError(null);
     setDeleted(null);
-    const at = latest.findIndex((r) => rowKey(r) === key);
-    const neighbours = [latest[at + 1], latest[at - 1]].flatMap((r) => (r ? [rowKey(r)] : []));
     try {
       await deleteMeasurement(row.date, row.kind.id, row.side, ...(row.method ? [row.method] : []));
       const gone = measurements.find(
@@ -184,17 +229,82 @@ export default function MeasurementsTab({
       );
       if (gone) onDeleted(gone);
       setConfirming(null);
-      setDeleted(`Deleted ${rowName(row)} of ${row.date}.`);
+      setDeleted({ place, text: `Deleted ${rowName(row)} of ${row.date}.` });
       // An earlier value of the same kind and side takes the row's place; else a neighbour's Delete takes focus.
       setFocusRows([key, ...neighbours]);
     } catch (e) {
       logClientError('deleteMeasurement', e, { date: row.date, kind: row.kind.id, side: row.side, ...(row.method && { method: row.method }) });
-      setDeleteError(bodyWeightError(e, 'Deleting the measurement failed. Try again in a moment.'));
+      setDeleteError({ place, text: bodyWeightError(e, 'Deleting the measurement failed. Try again in a moment.') });
       setFocusRows([key]);
     } finally {
       setDeleting(false);
     }
   }
+
+  /** A value's Delete, then Confirm delete and Keep. `neighbours` take focus, in order, once it is gone. */
+  function deleteControl(row: StoredValue, place: DeletePlace, key: string, neighbours: readonly string[]) {
+    const name = `${rowName(row)} of ${row.date}`;
+    return (
+      <span
+        className={styles.measureActions}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && confirming === key && !deleting) cancelDelete(key);
+        }}
+      >
+        {confirming === key ? (
+          <>
+            <button
+              ref={keep(key)}
+              type="button"
+              className={styles.bodyWeightButton}
+              aria-label={`Confirm delete: ${name}`}
+              onClick={() => void handleDelete(row, place, key, neighbours)}
+              disabled={deleting}
+            >
+              Confirm delete
+            </button>
+            <button
+              type="button"
+              className={styles.bodyWeightButton}
+              aria-label={`Keep ${name}`}
+              onClick={() => cancelDelete(key)}
+              disabled={deleting}
+            >
+              Keep
+            </button>
+          </>
+        ) : (
+          <button
+            ref={keep(key)}
+            type="button"
+            className={styles.bodyWeightButton}
+            aria-label={`Delete ${name}`}
+            onClick={() => {
+              setConfirming(key);
+              setDeleteError(null);
+              setDeleted(null);
+              setFocusRows([key]);
+            }}
+            disabled={deleting}
+          >
+            Delete
+          </button>
+        )}
+      </span>
+    );
+  }
+
+  /** What a table's last Delete did. With no table left, the message shows above where Latest was. */
+  const deletedAt = (place: DeletePlace) => {
+    const shownAt = latest.length === 0 ? 'latest' : deleted?.place;
+    return shownAt === place ? deleted?.text : undefined;
+  };
+  const deleteErrorAt = (place: DeletePlace) =>
+    deleteError?.place === place && (
+      <p role="alert" className={styles.bodyWeightError}>
+        {deleteError.text}
+      </p>
+    );
 
   // One save at a time (the select is disabled meanwhile), so a failure rolls back to the unit
   // the server still holds.
@@ -271,11 +381,9 @@ export default function MeasurementsTab({
           }}
         />
 
-        {deleted && (
-          <p role="status" className={styles.bodyWeightHint}>
-            {deleted}
-          </p>
-        )}
+        <p role="status" className={styles.doneLine}>
+          {deletedAt('latest')}
+        </p>
 
         {latest.length === 0 ? (
           !loadFailed && <p className={styles.empty}>No measurements yet.</p>
@@ -286,11 +394,12 @@ export default function MeasurementsTab({
               <input type="checkbox" checked={showFlat} onChange={(e) => setShowFlat(e.target.checked)} />
               Show flat widths
             </label>
-            {deleteError && (
-              <p role="alert" className={styles.bodyWeightError}>
-                {deleteError}
+            {estimates === 'failed' && (
+              <p role="status" className={styles.bodyWeightHint}>
+                We couldn’t load your calculated body fat just now. Refresh the page in a moment to try again.
               </p>
             )}
+            {deleteErrorAt('latest')}
             <div className={styles.tableWrapper}>
               <table className={`${styles.table} ${styles.measureTable}`} aria-label="Latest measurements">
                 <thead>
@@ -304,16 +413,14 @@ export default function MeasurementsTab({
                   </tr>
                 </thead>
                 <tbody>
-                  {latest.map((row) => {
+                  {rows.map((row) => {
                     const unit = displayUnitFor(row.kind, lengthUnit);
                     const shown = convertMeasurement(row.value, row.unit, unit);
                     const flat = showFlat && row.kind.flatSpan;
-                    const name = rowName(row);
+                    const name = row.calculated ? `${rowName(row)} (calculated)` : rowName(row);
                     const key = rowKey(row);
-                    const keep = (el: HTMLButtonElement | null) => {
-                      if (el) actionButtons.current.set(key, el);
-                      else actionButtons.current.delete(key);
-                    };
+                    const at = latest.indexOf(row);
+                    const neighbours = [latest[at + 1], latest[at - 1]].flatMap((r) => (r ? [rowKey(r)] : []));
                     return (
                       <tr key={key}>
                         <th scope="row" className={styles.measureRowHeader}>
@@ -324,52 +431,7 @@ export default function MeasurementsTab({
                           {flat ? `${aroundToFlat(row.kind.id, shown)} ${unit} flat` : `${shown} ${unit}`}
                         </td>
                         <td>{row.date}</td>
-                        <td
-                          className={styles.measureActions}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Escape' && confirming === key && !deleting) cancelDelete(key);
-                          }}
-                        >
-                          {confirming === key ? (
-                            <>
-                              <button
-                                ref={keep}
-                                type="button"
-                                className={styles.bodyWeightButton}
-                                aria-label={`Confirm delete: ${name} of ${row.date}`}
-                                onClick={() => void handleDelete(row, key)}
-                                disabled={deleting}
-                              >
-                                Confirm delete
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.bodyWeightButton}
-                                aria-label={`Keep ${name} of ${row.date}`}
-                                onClick={() => cancelDelete(key)}
-                                disabled={deleting}
-                              >
-                                Keep
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              ref={keep}
-                              type="button"
-                              className={styles.bodyWeightButton}
-                              aria-label={`Delete ${name} of ${row.date}`}
-                              onClick={() => {
-                                setConfirming(key);
-                                setDeleteError(null);
-                                setDeleted(null);
-                                setFocusRows([key]);
-                              }}
-                              disabled={deleting}
-                            >
-                              Delete
-                            </button>
-                          )}
-                        </td>
+                        <td className={styles.measureActionsCell}>{row.calculated ? null : deleteControl(row, 'latest', key, neighbours)}</td>
                       </tr>
                     );
                   })}
@@ -383,6 +445,13 @@ export default function MeasurementsTab({
               calculated={calculated}
               newestMethod={apiMethods[0]}
               fatSources={fatSources}
+              pickerRef={keep(CHART_PICKER)}
+              // Date in the key: the newest value is in both tables.
+              deleteControl={(row, neighbours) =>
+                deleteControl(row, 'chart', chartKey(row), [...neighbours.map(chartKey), CHART_PICKER])
+              }
+              deleted={deletedAt('chart')}
+              deleteError={deleteErrorAt('chart')}
             />
           </>
         )}
@@ -760,13 +829,17 @@ const DAY_MS = 86_400_000;
  * One kind over time, picked from the kinds the lifter has recorded, one line per side, each side
  * with its own line pattern and a legend in words.
  */
-const MeasurementChart = memo(function MeasurementChart({
+function MeasurementChart({
   measurements,
   kinds,
   lengthUnit,
   calculated,
   newestMethod,
   fatSources,
+  pickerRef,
+  deleteControl,
+  deleted,
+  deleteError,
 }: {
   measurements: BodyMeasurementResponse[];
   /** The kinds with a value, in catalog order; a limb's sides repeat its kind. */
@@ -778,6 +851,12 @@ const MeasurementChart = memo(function MeasurementChart({
   newestMethod: BodyFatMethod | undefined;
   /** Changes when a value body fat is worked out from changes, to read a calculated series again. */
   fatSources: string;
+  pickerRef: (el: HTMLSelectElement | null) => void;
+  /** A stored value's Delete (#2167), with the values that take focus, in order, once it is gone. */
+  deleteControl: (row: StoredValue, neighbours: readonly StoredValue[]) => ReactNode;
+  /** What the last Delete pressed here did, for the live region. */
+  deleted: string | undefined;
+  deleteError: ReactNode;
 }) {
   // Body fat is offered once the API calculates it, even with no recorded reading (#2072).
   const fatKind = RECORDABLE_MEASUREMENT_KINDS.find((k) => k.id === BODY_FAT_KIND);
@@ -847,7 +926,7 @@ const MeasurementChart = memo(function MeasurementChart({
   const kindPicker = (
     <label className={styles.measureUnit}>
       Chart{' '}
-      <select className={styles.select} value={kind.id} onChange={(e) => setPicked(e.target.value)}>
+      <select ref={pickerRef} className={styles.select} value={kind.id} onChange={(e) => setPicked(e.target.value)}>
         {options.map((k) => (
           <option key={k.id} value={k.id}>
             {k.label}
@@ -888,6 +967,15 @@ const MeasurementChart = memo(function MeasurementChart({
   const x = (day: number) => (maxDay === minDay ? width / 2 : padX + ((day - minDay) / (maxDay - minDay)) * (width - 2 * padX));
   const y = (v: number) => (max === min ? height / 2 : padY + ((max - v) / (max - min)) * (height - 2 * padY));
   const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))].sort();
+  // The stored values in the table's order, each date's sides together. A calculated one isn't stored.
+  const stored: StoredValue[] =
+    fetchMethod !== null
+      ? []
+      : [...dates].reverse().flatMap((date) =>
+          series
+            .filter((s) => s.points.some((p) => p.date === date))
+            .map((s) => ({ date, kind, side: s.side, ...(isFat && method !== undefined && { method }) })),
+        );
   const firstDate = dates[0];
   const lastDate = dates[dates.length - 1];
   const sideNames = series.map((s) => (s.side === 'none' ? 'one value' : SIDE_LABEL[s.side].toLowerCase()));
@@ -933,6 +1021,10 @@ const MeasurementChart = memo(function MeasurementChart({
       {series.some((s) => s.side !== 'none') && (
         <p className={styles.bodyWeightHint}>{series.map((s) => SIDE_LINE[s.side].legend).join('. ')}.</p>
       )}
+      <p role="status" className={styles.doneLine}>
+        {deleted}
+      </p>
+      {deleteError}
       <div className={styles.tableWrapper}>
         <table className={styles.table} aria-label={`${chartName} by date, newest first`}>
           <thead>
@@ -951,7 +1043,16 @@ const MeasurementChart = memo(function MeasurementChart({
                 <td>{date}</td>
                 {series.map((s) => {
                   const point = s.points.find((p) => p.date === date);
-                  return <td key={s.side}>{point ? `${point.value} ${unit}` : '—'}</td>;
+                  const at = stored.findIndex((v) => v.date === date && v.side === s.side);
+                  const value = stored[at];
+                  return (
+                    <td key={s.side}>
+                      <span className={styles.measureValue}>
+                        {point ? `${point.value} ${unit}` : '—'}
+                        {value && deleteControl(value, [stored[at + 1], stored[at - 1]].filter((v) => v !== undefined))}
+                      </span>
+                    </td>
+                  );
                 })}
               </tr>
             ))}
@@ -960,4 +1061,4 @@ const MeasurementChart = memo(function MeasurementChart({
       </div>
     </div>
   );
-});
+}
