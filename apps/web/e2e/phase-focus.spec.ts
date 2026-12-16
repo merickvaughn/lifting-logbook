@@ -74,11 +74,14 @@ test('a suggestion turned down stays away after a reload, until the phase change
 });
 
 test('saving a Power phase offers the block, and the link opens it on Focus work', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/settings/phases');
   await page.getByRole('button', { name: 'Add training phase' }).click();
   await page.getByRole('combobox', { name: 'Training phase' }).selectOption({ label: 'Power (plyometric)' });
   await page.getByLabel('Start date').fill(today());
   await page.getByRole('button', { name: 'Save training phase' }).click();
+  // The offer lands below the form just closed, so a phone has to bring all of it into view.
+  await expect(page.getByRole('button', { name: 'Start focus block' })).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Start focus block' }).click();
   await page.getByRole('link', { name: 'See it on Focus work' }).click();
   await expect(page.getByRole('button', { name: /^Power Quarterly/, expanded: true })).toBeVisible();
