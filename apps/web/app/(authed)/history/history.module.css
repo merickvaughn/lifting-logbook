@@ -386,6 +386,11 @@
   gap: 0.25rem 0.75rem;
 }
 
+/* The Latest table fits every screen, so its box needn't scroll, which would cut off a row's hint. */
+.measureLatest {
+  overflow: visible;
+}
+
 /* On a phone every Delete goes under its value, so a limb's two columns look the same. */
 @media (max-width: 480px) {
   .measureValue {

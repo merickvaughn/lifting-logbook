@@ -440,6 +440,26 @@ describe('Deleting an older measurement (#2167)', () => {
     await waitFor(() => expect(byDateButton('Delete Chest of 2026-10-01')).toHaveFocus());
   });
 
+  it('says where the older values are, once there are any', async () => {
+    await openTab([m('2026-10-01', 'chest', 39), m('2026-11-20', 'chest', 41)]);
+    expect(screen.getByText(/^To see or delete an older value, pick its measurement under Chart/)).toBeInTheDocument();
+  });
+
+  it('points nowhere when every value is in the latest table', async () => {
+    await openTab([m('2026-11-20', 'chest', 41)]);
+    expect(screen.queryByText(/^To see or delete an older value/)).not.toBeInTheDocument();
+  });
+
+  it('drops what the last delete did when another measurement is charted', async () => {
+    const user = await openTab([m('2026-11-01', 'chest', 60), m('2026-11-20', 'chest', 41), m('2026-11-20', 'neck', 15.5)]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Chest');
+    await user.click(byDateButton('Delete Chest of 2026-11-01'));
+    await user.click(byDateButton('Confirm delete: Chest of 2026-11-01'));
+    expect(await screen.findByText('Deleted Chest of 2026-11-01.')).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Neck (collar)');
+    expect(screen.queryByText('Deleted Chest of 2026-11-01.')).not.toBeInTheDocument();
+  });
+
   it('asks to confirm only where Delete was pressed, for a value both tables show', async () => {
     const user = await openTab([m('2026-11-20', 'chest', 41)]);
     await user.click(byDateButton('Delete Chest of 2026-11-20'));

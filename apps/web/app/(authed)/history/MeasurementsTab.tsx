@@ -401,8 +401,13 @@ export default function MeasurementsTab({
                 We couldn’t load your calculated body fat just now. Refresh the page in a moment to try again.
               </p>
             )}
+            {measurements.length > latest.length && (
+              <p className={styles.bodyWeightHint}>
+                To see or delete an older value, pick its measurement under Chart, below this table.
+              </p>
+            )}
             {deleteErrorAt('latest')}
-            <div className={styles.tableWrapper}>
+            <div className={`${styles.tableWrapper} ${styles.measureLatest}`}>
               <table className={`${styles.table} ${styles.measureTable}`} aria-label="Latest measurements">
                 <thead>
                   <tr>
@@ -455,6 +460,11 @@ export default function MeasurementsTab({
               newestMethod={apiMethods[0]}
               fatSources={fatSources}
               pickerRef={keep(CHART_PICKER)}
+              onPicked={() => {
+                // The last delete's message is about the measurement shown before.
+                setDeleted(null);
+                setDeleteError(null);
+              }}
               // Date in the key: the newest value is in both tables.
               deleteControl={(row, neighbours) =>
                 deleteControl(row, 'chart', chartKey(row), [...neighbours.map(chartKey), CHART_PICKER])
@@ -846,6 +856,7 @@ function MeasurementChart({
   newestMethod,
   fatSources,
   pickerRef,
+  onPicked,
   deleteControl,
   deleted,
   deleteError,
@@ -861,6 +872,8 @@ function MeasurementChart({
   /** Changes when a value body fat is worked out from changes, to read a calculated series again. */
   fatSources: string;
   pickerRef: (el: HTMLSelectElement | null) => void;
+  /** Another measurement or body-fat method was picked. */
+  onPicked: () => void;
   /** A stored value's Delete (#2167), with the values that take focus, in order, once it is gone. */
   deleteControl: (row: StoredValue, neighbours: readonly StoredValue[]) => ReactNode;
   /** What the last Delete pressed here did, for the live region. */
@@ -923,7 +936,14 @@ function MeasurementChart({
   const methodPicker = isFat && methods.length > 1 && (
     <label className={styles.measureUnit}>
       Body-fat method{' '}
-      <select className={styles.select} value={method} onChange={(e) => setPickedMethod(e.target.value as BodyFatMethod)}>
+      <select
+        className={styles.select}
+        value={method}
+        onChange={(e) => {
+          setPickedMethod(e.target.value as BodyFatMethod);
+          onPicked();
+        }}
+      >
         {methods.map((m) => (
           <option key={m} value={m}>
             {isCalculatedBodyFatMethod(m) ? `${BODY_FAT_METHOD_LABELS[m]} (calculated)` : BODY_FAT_METHOD_LABELS[m]}
@@ -935,7 +955,15 @@ function MeasurementChart({
   const kindPicker = (
     <label className={styles.measureUnit}>
       Chart{' '}
-      <select ref={pickerRef} className={styles.select} value={kind.id} onChange={(e) => setPicked(e.target.value)}>
+      <select
+        ref={pickerRef}
+        className={styles.select}
+        value={kind.id}
+        onChange={(e) => {
+          setPicked(e.target.value);
+          onPicked();
+        }}
+      >
         {options.map((k) => (
           <option key={k.id} value={k.id}>
             {k.label}
