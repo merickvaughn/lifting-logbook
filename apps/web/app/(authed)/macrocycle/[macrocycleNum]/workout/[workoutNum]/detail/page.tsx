@@ -205,22 +205,6 @@ export default async function WorkoutDetailPage({
             Start Logging (untimed)
           </Link>
         )}
-        <RescheduleForm
-          program={program}
-          macrocycleNum={macrocycleNum}
-          macrocycleId={macrocycleId}
-          workoutNum={workoutNum}
-          currentDate={sessionDate}
-        />
-        {status !== 'completed' && (
-          <SkipForm
-            program={program}
-            macrocycleNum={macrocycleNum}
-            macrocycleId={macrocycleId}
-            workoutNum={workoutNum}
-            skipped={workout.skipped}
-          />
-        )}
       </section>
     </>
   );
@@ -241,6 +225,26 @@ export default async function WorkoutDetailPage({
           {body}
         </WorkoutTimerProvider>
       : body}
+      {/* Outside the timer's provider: a skip unmounts it, and these would lose their message and
+          keyboard focus (#2472). */}
+      <section className={`${styles.actions} ${styles.planActions}`}>
+        <RescheduleForm
+          program={program}
+          macrocycleNum={macrocycleNum}
+          macrocycleId={macrocycleId}
+          workoutNum={workoutNum}
+          currentDate={sessionDate}
+        />
+        {status !== 'completed' && (
+          <SkipForm
+            program={program}
+            macrocycleNum={macrocycleNum}
+            macrocycleId={macrocycleId}
+            workoutNum={workoutNum}
+            skipped={workout.skipped}
+          />
+        )}
+      </section>
     </div>
   );
 }
