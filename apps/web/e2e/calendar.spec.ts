@@ -198,7 +198,7 @@ test('removing a queued auto-roll asks first, says so, and stops the roll', asyn
   await openCalendar(page);
   await page.getByRole('button', { name: 'Back focus block, Q2 2025, queued' }).click();
   const card = page.getByRole('region', { name: 'Selected focus block' });
-  await expect(card).toContainText('Auto-rolls from Shoulders when it ends.');
+  await expect(card).toContainText('Auto-rolls from Shoulders when it ends. Removing it turns that off.');
   await card.getByRole('button', { name: 'Remove this focus block: Back (Q2 2025)' }).click();
   await card.getByRole('button', { name: 'Confirm remove: Back (Q2 2025)' }).click();
   await expect(page.getByRole('status')).toHaveText('Removed the Back (Q2 2025) focus block.');

@@ -594,7 +594,7 @@ function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps
     <section className={styles.card} aria-label="Selected focus block">
       <h2 className={styles.detailTitle}>
         <Dot area={block.area} />
-        {block.area} · {rangeLabel(block)}
+        {block.area} · {rangeLabel(block)}{' '}
         <span className={`${styles.statusPill} ${block.status === 'active' ? styles.statusActive : ''}`}>
           {STATUS_LABELS[block.status]}
         </span>
@@ -614,7 +614,7 @@ function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps
         <>
           <p className={styles.hint}>
             {source
-              ? `Auto-rolls from ${source.area} when it ends.`
+              ? `Auto-rolls from ${source.area} when it ends. Removing it turns that off.`
               : `Queued. Starts ${shortDate(block.rangeStart)}.`}
           </p>
           <ConfirmRemove

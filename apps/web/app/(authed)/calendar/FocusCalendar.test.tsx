@@ -342,7 +342,10 @@ describe('FocusCalendar', () => {
     mockDelete.mockResolvedValue(undefined);
     renderCalendar();
     await user.click(await screen.findByRole('button', { name: /Back focus block/ }));
-    expect(screen.getByText('Auto-rolls from Shoulders when it ends.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Auto-rolls from Shoulders when it ends. Removing it turns that off.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Back · Q1 2027 Queued' })).toBeInTheDocument();
 
     mockFetchBlocks.mockResolvedValue([{ ...SHOULDERS, onEnd: 'prompt' }, BICEPS, BICEPS_SEP]);
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
