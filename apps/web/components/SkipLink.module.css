@@ -26,5 +26,5 @@
 
 /* <main> takes focus only from this link; the next Tab shows a ring on the control it reaches. */
 :global(main[tabindex='-1']:focus) {
-  outline: none;
+  outline: none; /* focus shown by: the control the next Tab reaches */
 }
