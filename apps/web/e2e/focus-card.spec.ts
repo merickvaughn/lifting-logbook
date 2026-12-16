@@ -114,7 +114,7 @@ test.describe('the renewal prompt', () => {
   });
 
   test('Queue adds another area from the same day', async ({ page }) => {
-    await prompt(page).getByRole('combobox', { name: 'Area to follow Biceps' }).selectOption('Triceps');
+    await prompt(page).getByRole('combobox', { name: 'Area or quality to follow Biceps' }).selectOption('Triceps');
     const created = await sent(page, 'POST', () => prompt(page).getByRole('button', { name: 'Queue' }).click());
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({ series: 'fs-2', area: 'Triceps', start: '2026-12-01' });
