@@ -209,6 +209,7 @@ describe('FocusWorkout — placement', () => {
       'Bench Press, TM: 285 lbs',
       'Face Pull, Shoulders',
     ]);
+    expect(screen.queryByText(/together/)).not.toBeInTheDocument();
     // The focus block's controls stay reachable without a list of their own.
     expect(screen.getByRole('combobox', { name: 'Shoulders selection today' })).toBeInTheDocument();
   });
@@ -241,6 +242,7 @@ describe('FocusWorkout — placement', () => {
     renderFocus(focusPlan({ dayState: dayState({ placement: 'interleave' }) }), superset);
     const names = () => liftsIn('Today’s order').map((text) => text.split(',')[0]);
     expect(names()).toEqual(['Squat', 'Bench Press', 'Lateral Raise', 'Face Pull']);
+    expect(screen.getByText(/Superset A stays together, so other lifts go before or after it\./)).toBeInTheDocument();
 
     // Inside the group a lift moves on its own; the arrow out of it names the group it takes along.
     expect(screen.getByRole('button', { name: 'Move Squat down' })).toBeInTheDocument();

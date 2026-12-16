@@ -14,7 +14,7 @@ import type {
 import {
   FOCUS_SELECTIONS,
 } from '@lifting-logbook/types/values';
-import { rangeLabel } from '@lifting-logbook/core';
+import { GROUP_KIND_LABELS, groupKindOf, rangeLabel } from '@lifting-logbook/core';
 import { saveFocusDayState } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -112,6 +112,16 @@ function focusRows(
  * built the queue from, not the local state: until the refresh lands, a row reordered
  * here still starts the timer at its own sets in the queue as it stands.
  */
+/** Why no lift goes between a group's lifts, given each grouped lift's letter (#2462). */
+function groupsStayTogether(letters: readonly string[]): string {
+  const names = [...new Set(letters)].map(
+    (letter) => `${GROUP_KIND_LABELS[groupKindOf(letters.filter((l) => l === letter).length)]} ${letter}`,
+  );
+  if (names.length === 0) return '';
+  const one = names.length === 1;
+  return ` ${names.join(' and ')} ${one ? 'stays' : 'each stay'} together, so other lifts go before or after ${one ? 'it' : 'them'}.`;
+}
+
 export default function FocusWorkout({
   program,
   macrocycleNum,
@@ -440,7 +450,7 @@ export default function FocusWorkout({
             'order',
             null,
             'Today’s order',
-            'Planned and focus lifts mixed; drag or use the arrows to reorder',
+            `Planned and focus lifts mixed; drag or use the arrows to reorder.${groupsStayTogether([...groupOf.values()])}`,
             state.order && (
               <button
                 type="button"

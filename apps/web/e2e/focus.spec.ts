@@ -175,6 +175,8 @@ for (const width of [375, 320]) {
     await expect(rows.nth(1)).toContainText('Superset A');
     await expect(rows.nth(2)).toContainText('Lateral Raise');
 
+    await expect(order).toContainText('Superset A stays together, so other lifts go before or after it.');
+
     const card = await order.boundingBox();
     const controls = order.locator('a:visible, button:visible');
     // History, up and down on every row, besides its header.
