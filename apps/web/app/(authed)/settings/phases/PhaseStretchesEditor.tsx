@@ -390,7 +390,7 @@ export default function PhaseStretchesEditor({
 
       <p role="status">{status}</p>
       {addedBlockId && (
-        <p>
+        <p className={own.addedLink}>
           <Link href={`/programs/focus?block=${encodeURIComponent(addedBlockId)}`}>See it on Focus work</Link>
         </p>
       )}

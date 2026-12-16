@@ -447,4 +447,13 @@ describe('PhaseStretchesEditor — the focus block a training phase suggests (#2
     await user.click(screen.getByRole('button', { name: 'Add training phase' }));
     expect(offer()).toBeNull();
   });
+
+  it('clears the offer when its phase is deleted', async () => {
+    const user = await addPhase(POWER);
+    mockedDelete.mockResolvedValue(undefined);
+    await user.click(screen.getByRole('button', { name: /^Delete Power/ }));
+    await user.click(screen.getByRole('button', { name: /^Yes, delete Power/ }));
+    expect(await screen.findByText(/^Deleted Power/)).toBeInTheDocument();
+    expect(offer()).toBeNull();
+  });
 });

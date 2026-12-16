@@ -25,6 +25,12 @@
   font-weight: 600;
 }
 
+/* globals.css takes links' color and underline away, so this one puts them back. */
+.addedLink a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
 .error {
   margin: 0;
   padding: var(--space-2) var(--space-3);
