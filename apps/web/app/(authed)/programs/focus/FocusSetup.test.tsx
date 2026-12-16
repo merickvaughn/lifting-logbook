@@ -1180,7 +1180,7 @@ describe('FocusSetup — the block a training phase suggests (#2478)', () => {
     renderPage();
     await user.click(within(await card()).getByRole('button', { name: 'Don’t suggest for this phase' }));
     noCard();
-    expect(mocks.updatePhase).toHaveBeenCalledWith('p1', { focusSuggestionDismissed: true });
+    expect(mocks.updatePhase).toHaveBeenCalledWith('p1', { ifPhase: 'power', focusSuggestionDismissed: true });
     expect(await screen.findByText('This phase’s focus block won’t be suggested again.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^Active focus blocks/ })).toHaveFocus();
     expect(mocks.create).not.toHaveBeenCalled();
@@ -1196,6 +1196,43 @@ describe('FocusSetup — the block a training phase suggests (#2478)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save that, so the suggestion is still here.');
     expect(await card()).toBeInTheDocument();
     expect(mocks.logError).toHaveBeenCalledWith('updatePhaseStretch', down, { stretchId: 'p1' });
+
+    // Adding the block instead takes the error away with the card it was about.
+    await user.click(within(await card()).getByRole('button', { name: 'Add Power focus block' }));
+    await waitFor(() => noCard());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('leaves focus where the lifter went while the block was being added', async () => {
+    const user = userEvent.setup();
+    mocks.phases.mockResolvedValue([power()]);
+    renderPage();
+    const add = within(await card()).getByRole('button', { name: 'Add Power focus block' });
+    const real = mocks.create.getMockImplementation()!;
+    let go: () => void = () => {};
+    const held = new Promise<void>((resolve) => (go = resolve));
+    mocks.create.mockImplementationOnce(async (...args) => {
+      await held;
+      return real(...args);
+    });
+    await user.click(add);
+    expect(screen.getByRole('heading', { name: /^Active focus blocks/ })).toHaveFocus();
+    const elsewhere = screen.getByRole('button', { name: /^Shoulders.*Quarterly/ });
+    elsewhere.focus();
+    go();
+    expect(await screen.findByText(/^Added the Power focus block/)).toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it('shows what the phase suggests now when it was given another phase elsewhere', async () => {
+    const user = userEvent.setup();
+    mocks.phases.mockResolvedValueOnce([power()]).mockResolvedValue([power({ phase: 'strength' })]);
+    mocks.updatePhase.mockResolvedValue({ ok: false, conflictMessage: 'This stretch is now a strength phase' });
+    renderPage();
+    await user.click(within(await card()).getByRole('button', { name: 'Don’t suggest for this phase' }));
+    expect(await screen.findByRole('region', { name: 'Focus block for your Strength phase' })).toBeInTheDocument();
+    expect(screen.getByText('That phase has changed since, so nothing was turned down.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('leaves the card away when the phase was deleted elsewhere', async () => {

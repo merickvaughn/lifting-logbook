@@ -18,11 +18,17 @@ import own from './Phases.module.css';
 export default function PhaseFocusOffer({
   stretch,
   block,
+  disabled,
+  onBusy,
   onAdded,
   onDecline,
 }: {
   stretch: PhaseStretchResponse;
   block: CreateFocusBlockRequest;
+  /** While the editor saves or deletes a phase. */
+  disabled: boolean;
+  /** Holds the editor while the block is created, so its answer can't close a form opened since. */
+  onBusy: (busy: boolean) => void;
   onAdded: (created: FocusBlockResponse) => void;
   onDecline: () => void;
 }) {
@@ -31,13 +37,16 @@ export default function PhaseFocusOffer({
 
   async function start() {
     setSaving(true);
+    onBusy(true);
     setFailed(false);
     try {
       onAdded(await createFocusBlock(block, localToday()));
     } catch (err) {
       logClientError('createFocusBlock', err, { area: block.area, stretchId: stretch.id });
       setFailed(true);
+    } finally {
       setSaving(false);
+      onBusy(false);
     }
   }
 
@@ -54,10 +63,10 @@ export default function PhaseFocusOffer({
         </p>
       )}
       <div className={styles.row}>
-        <button type="button" className={buttons.primary} disabled={saving} onClick={() => void start()}>
+        <button type="button" className={buttons.primary} disabled={disabled} onClick={() => void start()}>
           {saving ? 'Starting…' : 'Start focus block'}
         </button>
-        <button type="button" className={buttons.button} disabled={saving} onClick={onDecline}>
+        <button type="button" className={buttons.button} disabled={disabled} onClick={onDecline}>
           Not now
         </button>
       </div>

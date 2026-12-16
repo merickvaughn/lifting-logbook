@@ -272,9 +272,9 @@ export function newFocusBlock(area: FocusTarget, today: string): CreateFocusBloc
 }
 
 /**
- * A new focus block for `area` from a physique finding (#2276): its default pool, on a custom
- * calendar from `start`, otherwise as "+ Add focus block" makes one. Nothing saves it; the lifter
- * does, on focus setup.
+ * A new focus block for `area` from a physique finding (#2276) or a training phase (#2478): its
+ * default pool, on a custom calendar from `start`, otherwise as "+ Add focus block" makes one.
+ * Nothing saves it; the lifter does, where it is offered.
  */
 export function prefilledFocusBlock(area: FocusTarget, start: string, today: string): CreateFocusBlockRequest {
   return { ...newFocusBlock(area, today), align: 'custom', start };

@@ -1904,7 +1904,12 @@ const server = createServer(async (req, res) => {
     }
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
-    const candidate = { ...existing, ...body };
+    const { ifPhase, ...changes } = body;
+    if (ifPhase !== undefined && ifPhase !== existing.phase) {
+      json(res, { statusCode: 409, message: `This stretch is now a ${existing.phase} phase` }, 409);
+      return;
+    }
+    const candidate = { ...existing, ...changes };
     const { clash } = phaseClash(candidate, id);
     if (clash) {
       json(res, { statusCode: 409, message: overlapMessage(clash) }, 409);
@@ -1912,7 +1917,7 @@ const server = createServer(async (req, res) => {
     }
     // Another phase suggests another focus block, so the API forgets a dismissal (#2478).
     if (body.phase !== undefined && body.phase !== existing.phase) existing.focusSuggestionDismissed = false;
-    Object.assign(existing, body);
+    Object.assign(existing, changes);
     json(res, existing);
     return;
   }

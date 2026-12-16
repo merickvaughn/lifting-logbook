@@ -6808,6 +6808,7 @@
           "overwrite-counts-changed",
           "overwrite-undo-backup-gone",
           "overwrite-undo-later-overwrite",
+          "phase-stretch-changed",
           "phase-stretch-not-found",
           "phase-stretch-overlap",
           "program-day-group-not-found",
@@ -16444,6 +16445,9 @@
       "UpdatePhaseStretchDto": {
         "type": "object",
         "properties": {
+          "ifPhase": {
+            "type": "string"
+          },
           "phase": {
             "type": "string"
           },

@@ -1,6 +1,6 @@
 import type { FocusBlock, PhaseStretchResponse, SettingPhase } from '@lifting-logbook/types';
 import { newFocusBlock } from './focusSetup';
-import { leftoverFocusBlock, phaseFocusBlock, phaseFocusSuggestions } from './phaseFocus';
+import { leftoverFocusBlocks, phaseFocusBlock, phaseFocusSuggestions } from './phaseFocus';
 
 const TODAY = '2026-12-16';
 
@@ -83,6 +83,7 @@ describe('phaseFocusBlock (#2478)', () => {
     expect(offered(block('Power', '2026-11-10'))).toBe(true); // ends Dec 9
     expect(offered(block('Power', '2026-11-11'))).toBe(false); // ends Dec 10
     expect(offered(block('Power', '2027-01-20'))).toBe(false);
+    // The offered block runs Dec 10 to Jan 9, inside the phase, so a block after the phase is clear of it.
     expect(offered(block('Power', '2027-01-21'))).toBe(true);
     expect(offered(block('Maximal strength', '2026-12-10'))).toBe(true);
     // An open phase runs on, so any later block for the quality counts.
@@ -90,26 +91,52 @@ describe('phaseFocusBlock (#2478)', () => {
   });
 });
 
-describe('leftoverFocusBlock (#2478)', () => {
+describe('phaseFocusBlock beside another phase’s block (#2478)', () => {
+  // Strength, then Peaking the day after: both work on Maximal strength.
+  const strength = stretch(training('strength'), '2026-12-01', '2026-12-25');
+  const peaking = stretch(training('peaking'), '2026-12-26', '2027-01-31');
+
+  it('offers no block that would run alongside one for the same quality, past the phase’s end', () => {
+    // Strength's block would run Dec 1 to Dec 31.
+    expect(phaseFocusBlock(strength, [block('Maximal strength', '2026-12-26')], TODAY)).toBeNull();
+    expect(phaseFocusBlock(strength, [block('Maximal strength', '2026-12-31')], TODAY)).toBeNull();
+    expect(phaseFocusBlock(strength, [block('Maximal strength', '2027-01-01')], TODAY)).not.toBeNull();
+    expect(phaseFocusBlock(strength, [block('Power', '2026-12-26')], TODAY)).not.toBeNull();
+  });
+
+  it('stops suggesting for both once either’s block is added', () => {
+    expect(suggested([strength, peaking])).toEqual([strength.id, peaking.id]);
+    for (const { block: offered } of phaseFocusSuggestions([strength, peaking], [], TODAY)) {
+      expect(suggested([strength, peaking], [block('Maximal strength', offered.start, offered.period)])).toEqual([]);
+    }
+  });
+});
+
+describe('leftoverFocusBlocks (#2478)', () => {
   const before = stretch(POWER, '2026-12-20', '2027-01-31');
   const power = block('Power', '2026-12-20');
-  const left = (after: PhaseStretchResponse | null, blocks = [power]) =>
-    leftoverFocusBlock(before, after, blocks, TODAY);
+  const left = (after: PhaseStretchResponse[], blocks = [power]) => leftoverFocusBlocks(before, after, blocks, TODAY);
 
   it('finds the block a changed, moved or deleted phase leaves behind', () => {
-    expect(left(stretch(training('peaking'), '2026-12-20'))).toBe(power);
-    expect(left(stretch(POWER, '2027-03-01'))).toBe(power);
-    expect(left(null)).toBe(power);
+    expect(left([stretch(training('peaking'), '2026-12-20')])).toEqual([power]);
+    expect(left([stretch(POWER, '2027-03-01')])).toEqual([power]);
+    expect(left([])).toEqual([power]);
+  });
+
+  it('finds every block left, and not one that goes with another phase now', () => {
+    const next = block('Power', '2027-01-20');
+    expect(left([], [power, next])).toEqual([power, next]);
+    expect(left([stretch(POWER, '2027-02-01')], [power, next])).toEqual([power]);
   });
 
   it('finds none while the block still goes with the phase, or never did', () => {
-    expect(left(stretch(POWER, '2026-12-27'))).toBeUndefined();
-    expect(left(null, [block('Grip', '2026-12-20'), block('Power', '2027-02-01')])).toBeUndefined();
-    expect(leftoverFocusBlock(stretch(training('hypertrophy'), '2026-12-20'), null, [power], TODAY)).toBeUndefined();
+    expect(left([stretch(POWER, '2026-12-27')])).toEqual([]);
+    expect(left([], [block('Grip', '2026-12-20'), block('Power', '2027-02-01')])).toEqual([]);
+    expect(leftoverFocusBlocks(stretch(training('hypertrophy'), '2026-12-20'), [], [power], TODAY)).toEqual([]);
   });
 
   it('finds none once the block has ended', () => {
-    expect(leftoverFocusBlock(stretch(POWER, '2026-11-01'), null, [block('Power', '2026-11-01')], TODAY)).toBeUndefined();
+    expect(leftoverFocusBlocks(stretch(POWER, '2026-11-01'), [], [block('Power', '2026-11-01')], TODAY)).toEqual([]);
   });
 });
 

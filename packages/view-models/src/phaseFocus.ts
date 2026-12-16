@@ -43,18 +43,21 @@ function fitsPhase(block: FocusBlock, phase: PhaseStretchResponse): boolean {
 }
 
 /**
- * The block that went with a phase before it was changed to `after`, or deleted (`after` null), and
- * no longer does. It stays planned, since only the lifter removes a block, so the page says so.
+ * The blocks that went with `before`, a phase since changed, ended or deleted, and go with none of
+ * the phases in `after`, the list as it is now. They stay planned, since only the lifter removes a
+ * block, so the page says so.
  */
-export function leftoverFocusBlock<B extends FocusBlock>(
+export function leftoverFocusBlocks<B extends FocusBlock>(
   before: PhaseStretchResponse,
-  after: PhaseStretchResponse | null,
+  after: readonly PhaseStretchResponse[],
   blocks: readonly B[],
   today: string,
-): B | undefined {
-  return blocks.find(
+): B[] {
+  return blocks.filter(
     (block) =>
-      blockStatus(block, today) !== 'ended' && fitsPhase(block, before) && !(after && fitsPhase(block, after)),
+      blockStatus(block, today) !== 'ended' &&
+      fitsPhase(block, before) &&
+      !after.some((phase) => fitsPhase(block, phase)),
   );
 }
 
@@ -81,7 +84,8 @@ function blockFrom(
 /**
  * The block to offer for `phase`, or null when there is none to offer: a diet phase, a training
  * phase that maps to no quality, one that has ended, one whose offer was turned down, or one with a
- * block for its quality already.
+ * block for its quality already, over its days or over the days the offered block would run: two
+ * blocks for one quality at once would double the added work.
  * It starts with the phase. When the phase began so long ago that such a block has ended, it starts
  * today, for the weeks that are left.
  */
@@ -94,8 +98,14 @@ export function phaseFocusBlock(
   const ended = phase.endDate !== null && phase.endDate < today;
   if (quality === null || ended || phase.focusSuggestionDismissed) return null;
   if (blocks.some((block) => fitsPhase(block, phase))) return null;
-  const block = blockFrom(quality, phase, phase.startDate, today);
-  return blockStatus(block, today) === 'ended' ? blockFrom(quality, phase, today, today) : block;
+  const fromStart = blockFrom(quality, phase, phase.startDate, today);
+  const block = blockStatus(fromStart, today) === 'ended' ? blockFrom(quality, phase, today, today) : fromStart;
+  const runs = blockRange(block);
+  const runsWith = (other: FocusBlock) => {
+    const { start, end } = blockRange(other);
+    return other.area === quality && start <= runs.end && end >= runs.start;
+  };
+  return blocks.some(runsWith) ? null : block;
 }
 
 /**

@@ -111,6 +111,14 @@ describe('Diet and training phases HTTP (e2e, in-memory adapters, #1562)', () =>
     expect((await patch({ phase: 'power', startDate: '2026-12-20' })).focusSuggestionDismissed).toBe(true);
     expect((await patch({ phase: 'strength' })).focusSuggestionDismissed).toBe(false);
     expect((await patch({ phase: 'peaking', focusSuggestionDismissed: true })).focusSuggestionDismissed).toBe(true);
+    // A dismissal meant for the phase it was is refused, and changes nothing.
+    await patch({ phase: 'power' });
+    const late = await user('PATCH', `/phases/${power.id}`, { ifPhase: 'peaking', focusSuggestionDismissed: true });
+    expect(late.statusCode).toBe(409);
+    expect(late.json()).toMatchObject({ code: 'phase-stretch-changed' });
+    expect((await user('GET', '/phases')).json()).toMatchObject([{ phase: 'power', focusSuggestionDismissed: false }]);
+    expect((await patch({ ifPhase: 'power', focusSuggestionDismissed: true })).focusSuggestionDismissed).toBe(true);
+    expect((await user('PATCH', `/phases/${power.id}`, { ifPhase: 'sprint' })).statusCode).toBe(400);
     for (const value of [null, 'true', 1]) {
       expect((await user('PATCH', `/phases/${power.id}`, { focusSuggestionDismissed: value })).statusCode).toBe(400);
     }

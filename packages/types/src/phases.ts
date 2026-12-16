@@ -71,6 +71,11 @@ export interface CreatePhaseStretchRequest {
  * change to another phase clears `focusSuggestionDismissed`, unless the request sets it.
  */
 export interface UpdatePhaseStretchRequest {
+  /**
+   * Change the stretch only while it still holds this phase, else a 409 `phase-stretch-changed`: a
+   * dismissal from an out-of-date page must not turn down another phase's suggestion (#2478).
+   */
+  ifPhase?: string;
   phase?: string;
   startDate?: string;
   endDate?: string | null;

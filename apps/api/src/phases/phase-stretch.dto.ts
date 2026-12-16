@@ -31,6 +31,10 @@ export class CreatePhaseStretchDto implements CreatePhaseStretchRequest {
 // @ValidateIf, not @IsOptional(): see UpdateCustomLiftDto's comment on why an explicit `null` must
 // not pass where it means nothing. `endDate: null` does mean something here: it reopens the stretch.
 export class UpdatePhaseStretchDto implements UpdatePhaseStretchRequest {
+  @ValidateIf((o: UpdatePhaseStretchDto) => o.ifPhase !== undefined)
+  @IsIn(ALL_PHASES)
+  ifPhase?: string;
+
   @ValidateIf((o: UpdatePhaseStretchDto) => o.phase !== undefined)
   @IsIn(ALL_PHASES)
   phase?: string;

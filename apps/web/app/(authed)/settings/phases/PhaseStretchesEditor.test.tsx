@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { newFocusBlock } from '@lifting-logbook/view-models';
@@ -23,6 +23,14 @@ jest.mock('@/lib/client-api', () => ({
   createFocusBlock: jest.fn(),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+// The real race, with a limit short enough to reach in a test.
+jest.mock('@/lib/with-timeout', () => {
+  const { withTimeout } = jest.requireActual('@/lib/with-timeout');
+  return {
+    withTimeout: (promise: Promise<unknown>, ms: number, ...rest: unknown[]) =>
+      withTimeout(promise, Math.min(ms, 50), ...rest),
+  };
+});
 jest.mock('@/lib/calendarDay', () => ({
   ...jest.requireActual('@/lib/calendarDay'),
   localToday: () => '2026-12-16',
@@ -408,8 +416,11 @@ describe('PhaseStretchesEditor — the focus block a training phase suggests (#2
     expect(offer()).toHaveTextContent('It runs for a quarter, Dec 16 – Mar 15,');
   });
 
-  it('offers nothing for Hypertrophy or a diet phase, and reads no focus blocks for them', async () => {
-    await addPhase({ ...POWER, setting: 'training', phase: 'hypertrophy' });
+  it.each([
+    ['Hypertrophy', { setting: 'training', phase: 'hypertrophy' }],
+    ['a diet phase', { setting: 'diet', phase: 'cut' }],
+  ] as const)('offers nothing for %s, and reads no focus blocks for it', async (_name, phase) => {
+    await addPhase({ ...POWER, ...phase });
     expect(screen.queryByRole('button', { name: 'Start focus block' })).toBeNull();
     expect(mockedBlocks).not.toHaveBeenCalled();
   });
@@ -440,6 +451,28 @@ describe('PhaseStretchesEditor — the focus block a training phase suggests (#2
     await user.click(screen.getByRole('button', { name: 'Start focus block' }));
     expect(await screen.findByText(/^Added the Power focus block/)).toBeInTheDocument();
     expect(mockedAddBlock.mock.calls[1]).toEqual(mockedAddBlock.mock.calls[0]);
+  });
+
+  it('gives up on focus blocks that don’t answer, and shows the phase saved', async () => {
+    mockedBlocks.mockReturnValue(new Promise(() => {}));
+    await addPhase(POWER);
+    expect(screen.getByRole('status')).toHaveTextContent('Saved Power (plyometric), Jan 4, 2027 onward.');
+    expect(screen.getByRole('button', { name: 'Add training phase' })).toBeEnabled();
+    expect(offer()).toBeNull();
+    expect(logClientError).toHaveBeenCalledWith('fetchFocusBlocks', new Error('No answer in 3000 ms'), { stretchId: 'power-1' });
+  });
+
+  it('holds the phases while the block is being created, so its answer can’t close a form', async () => {
+    const user = await addPhase(POWER);
+    let answer: (created: FocusBlockResponse) => void = () => {};
+    mockedAddBlock.mockReturnValue(new Promise<FocusBlockResponse>((resolve) => (answer = resolve)));
+    await user.click(screen.getByRole('button', { name: 'Start focus block' }));
+    const held = [/^Add training phase/, /^Edit Power/, /^Delete Power/, /^Starting…/, /^Not now/];
+    for (const name of held) expect(screen.getByRole('button', { name })).toBeDisabled();
+
+    await act(async () => answer(powerBlock('2027-01-04')));
+    expect(await screen.findByText(/^Added the Power focus block/)).toBeInTheDocument();
+    for (const name of held.slice(0, 3)) expect(screen.getByRole('button', { name })).toBeEnabled();
   });
 
   it('clears the offer when the lifter goes on to another phase', async () => {
@@ -482,6 +515,37 @@ describe('PhaseStretchesEditor — the focus block a training phase suggests (#2
       await change({ ...POWER, startDate: '2027-01-11' });
       expect(screen.getByRole('status')).toHaveTextContent(/^Saved Power \(plyometric\), Jan 11, 2027 onward\.$/);
       expect(focusLink()).toBeNull();
+    });
+
+    it('names every block the phase leaves', async () => {
+      const next = { ...powerBlock('2027-04-04'), id: 'block-2' };
+      mockedBlocks.mockResolvedValue([powerBlock('2027-01-04'), next]);
+      await change({ ...POWER, phase: 'hypertrophy' });
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Your Power focus blocks, Jan 4 – Apr 3 and Apr 4 – Jul 3, are still planned.',
+      );
+      expect(screen.getByRole('link', { name: 'See them on Focus work' })).toHaveAttribute(
+        'href',
+        '/programs/focus?block=block-1',
+      );
+    });
+
+    it('says so when adding another phase ends it before the block starts', async () => {
+      const user = userEvent.setup();
+      const added: PhaseStretchResponse = { ...POWER, id: 'hyper-1', phase: 'hypertrophy', startDate: '2027-04-04' } as PhaseStretchResponse;
+      mockedBlocks.mockResolvedValue([powerBlock('2027-01-04'), { ...powerBlock('2027-04-04'), id: 'block-2' }]);
+      mockedCreate.mockResolvedValue({ ok: true, data: added });
+      mockedFetch.mockResolvedValue([{ ...POWER, endDate: '2027-04-03' }, added]);
+      render(<PhaseStretchesEditor setting="training" initialStretches={[POWER]} />);
+      await user.click(screen.getByRole('button', { name: 'Add training phase' }));
+      await fill(user, 'hypertrophy', '2027-04-04');
+      await user.click(screen.getByRole('button', { name: 'Save training phase' }));
+      await screen.findByText(/^Saved /);
+      // The first block still runs in the Power phase; only the next one is left over.
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Power (plyometric) now ends Apr 3, 2027. Your Power focus block, Apr 4 – Jul 3, is still planned.',
+      );
+      expect(focusLink()).toHaveAttribute('href', '/programs/focus?block=block-2');
     });
 
     it('says so when the phase is deleted, and still deletes it when the blocks can’t be read', async () => {

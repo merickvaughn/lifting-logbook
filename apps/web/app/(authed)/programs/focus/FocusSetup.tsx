@@ -140,7 +140,8 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const [loadFailed, setLoadFailed] = useState(false);
   /** The lifter's phases, for the blocks they suggest (#2478). Empty until read, and when they can't be. */
   const [stretches, setStretches] = useState<PhaseStretchResponse[]>([]);
-  const [dismissFailed, setDismissFailed] = useState(false);
+  /** The phase whose dismissal was not stored, by stretch id. */
+  const [dismissFailed, setDismissFailed] = useState<string | null>(null);
   const [budget, setBudget] = useState<FocusBudget | null>(null);
   const [guideFailed, setGuideFailed] = useState(false);
   const [saveFailed, setSaveFailed] = useState<SaveFailure | null>(null);
@@ -554,11 +555,11 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
 
   function addSuggested({ block }: PhaseFocusSuggestion) {
     if (!today) return;
+    // Focus was on the card's own button, which goes with it. Moved now, not when the answer
+    // comes, since the lifter may be somewhere else by then.
+    activeHeading.current?.focus();
     createBlock(block, block.start <= today, {
-      saved: (created) => {
-        announce(`Added the ${created.area} focus block, ${rangeLabel(created)}.`);
-        activeHeading.current?.focus();
-      },
+      saved: (created) => announce(`Added the ${created.area} focus block, ${rangeLabel(created)}.`),
     });
   }
 
@@ -568,20 +569,28 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
       setStretches((current) =>
         current.map((s) => (s.id === stretch.id ? { ...s, focusSuggestionDismissed: dismissed } : s)),
       );
-    setDismissFailed(false);
+    setDismissFailed(null);
     setAnnouncement(null);
     mark(true);
     activeHeading.current?.focus();
     try {
-      const result = await updatePhaseStretch(stretch.id, { focusSuggestionDismissed: true });
-      if (!result.ok) throw new Error(result.conflictMessage);
+      const result = await updatePhaseStretch(stretch.id, {
+        ifPhase: stretch.phase,
+        focusSuggestionDismissed: true,
+      });
+      if (!result.ok) {
+        // Given another phase elsewhere, such as another tab: show what that one suggests.
+        setStretches(await fetchPhaseStretches());
+        announce('That phase has changed since, so nothing was turned down.');
+        return;
+      }
       announce('This phase’s focus block won’t be suggested again.');
     } catch (error) {
       logClientError('updatePhaseStretch', error, { stretchId: stretch.id });
       // Deleted elsewhere, such as another tab: there is nothing left to suggest for.
       if (error instanceof ApiClientError && error.status === 404) return;
       mark(false);
-      setDismissFailed(true);
+      setDismissFailed(stretch.id);
     }
   }
 
@@ -739,7 +748,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         />
       ))}
 
-      {dismissFailed && (
+      {suggestions.some(({ stretch }) => stretch.id === dismissFailed) && (
         <p className={styles.alert} role="alert">
           Couldn’t save that, so the suggestion is still here. Try again.
         </p>
