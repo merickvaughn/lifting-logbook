@@ -34,7 +34,7 @@ export function focusAreaKey(area: FocusTarget): FocusArea | 'Quality' {
 
 /** What a suggested focus block would be, before it is added: its dates, and the lifts it rotates (#2478). */
 export function focusBlockSummary(block: CreateFocusBlockRequest): string {
-  return `It runs ${rangeLabel(block)} and adds one lift to each workout, in turn: ${block.pool.map((entry) => entry.lift).join(', ')}.`;
+  return `It runs for a ${block.period === 'quarterly' ? 'quarter' : 'month'}, ${rangeLabel(block)}, and adds one lift to each workout, in turn: ${block.pool.map((entry) => entry.lift).join(', ')}.`;
 }
 
 /** What a focus block can target, under two headings, leaving out `except`. */

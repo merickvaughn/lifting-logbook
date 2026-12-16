@@ -26,7 +26,7 @@
 }
 
 /* globals.css takes links' color and underline away, so this one puts them back. */
-.addedLink a {
+.blockLink a {
   color: var(--color-accent-text);
   text-decoration: underline;
 }

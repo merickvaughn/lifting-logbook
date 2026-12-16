@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { rangeLabel } from '@lifting-logbook/core';
-import type { CreateFocusBlockRequest, PhaseSetting, PhaseStretchResponse } from '@lifting-logbook/types';
-import { phaseFocusBlock } from '@lifting-logbook/view-models';
+import type { CreateFocusBlockRequest, FocusBlockResponse, PhaseSetting, PhaseStretchResponse } from '@lifting-logbook/types';
+import { leftoverFocusBlock, phaseFocusBlock, phaseQuality } from '@lifting-logbook/view-models';
 import { localToday } from '@/lib/calendarDay';
 import {
   createPhaseStretch,
@@ -78,7 +78,8 @@ export default function PhaseStretchesEditor({
   const [status, setStatus] = useState('');
   /** The focus block the phase just saved suggests, until it is answered. */
   const [offer, setOffer] = useState<{ stretch: PhaseStretchResponse; block: CreateFocusBlockRequest } | null>(null);
-  const [addedBlockId, setAddedBlockId] = useState<string | null>(null);
+  /** The focus block the status line names, to link to. */
+  const [linkedBlockId, setLinkedBlockId] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
   const ids = useId();
   const errorId = `${ids}-error`;
@@ -100,7 +101,7 @@ export default function PhaseStretchesEditor({
     setError(null);
     setStatus('');
     setOffer(null);
-    setAddedBlockId(null);
+    setLinkedBlockId(null);
   }
 
   function close() {
@@ -135,15 +136,23 @@ export default function PhaseStretchesEditor({
     }
   }
 
-  /** The focus block to offer for a saved phase. None when the blocks can't be read: the lifter may have it. */
-  async function offerFor(saved: PhaseStretchResponse, today: string): Promise<CreateFocusBlockRequest | null> {
+  /** The lifter's focus blocks, or `null` when they can't be read: nothing is then said about them. */
+  async function readBlocks(stretchId: string, today: string): Promise<FocusBlockResponse[] | null> {
     try {
-      return phaseFocusBlock(saved, await fetchFocusBlocks(today), today);
+      return await fetchFocusBlocks(today);
     } catch (err) {
       // fallback-covered-by: apps/web/app/(authed)/settings/phases/PhaseStretchesEditor.test.tsx
-      logClientError('fetchFocusBlocks', err, { stretchId: saved.id });
+      logClientError('fetchFocusBlocks', err, { stretchId });
       return null;
     }
+  }
+
+  /** Adds the focus block a changed or deleted phase leaves planned, if any, to what was done. */
+  function report(done: string, leftover: FocusBlockResponse | undefined) {
+    setStatus(
+      leftover ? `${done} Your ${leftover.area} focus block, ${rangeLabel(leftover)}, is still planned.` : done,
+    );
+    setLinkedBlockId(leftover?.id ?? null);
   }
 
   async function save() {
@@ -184,18 +193,22 @@ export default function PhaseStretchesEditor({
       const fresh = draft.id === null ? await reread() : null;
       const ended = fresh && endedStretch(stretches, fresh, saved);
       const today = localToday();
-      // Most saved phases suggest nothing, whatever blocks there are, so they need no read.
-      const block = phaseFocusBlock(saved, [], today) && (await offerFor(saved, today));
+      const before = stretches.find((s) => s.id === draft.id);
+      // Most saved phases have nothing to do with focus blocks, so they need no read.
+      const blocks =
+        phaseQuality(saved) || (before && phaseQuality(before)) ? await readBlocks(saved.id, today) : null;
+      const block = blocks && phaseFocusBlock(saved, blocks, today);
       setStretches((list) => fresh ?? newestFirst([...list.filter((s) => s.id !== saved.id), saved]));
       close();
       if (block) {
         setOffer({ stretch: saved, block });
         setFocusTarget('offer');
       }
-      setStatus(
+      report(
         ended ? `Saved ${name(saved)}, ${span(saved)}. ${name(ended)} now ends ${formatDay(ended.endDate)}.`
         : draft.id === null && !fresh ? `Saved ${name(saved)}, ${span(saved)}. Reload to see any phase it ended.`
         : `Saved ${name(saved)}, ${span(saved)}.`,
+        (before && blocks && leftoverFocusBlock(before, saved, blocks, today)) || undefined,
       );
     } catch (err) {
       logClientError(draft.id === null ? 'createPhaseStretch' : 'updatePhaseStretch', err, {
@@ -223,11 +236,15 @@ export default function PhaseStretchesEditor({
     setError(null);
     try {
       await deletePhaseStretch(stretch.id);
+      const today = localToday();
+      const blocks = phaseQuality(stretch) && (await readBlocks(stretch.id, today));
       setStretches((list) => list.filter((s) => s.id !== stretch.id));
       setConfirmingDelete(null);
       setOffer(null);
-      setAddedBlockId(null);
-      setStatus(`Deleted ${name(stretch)}, ${span(stretch)}.`);
+      report(
+        `Deleted ${name(stretch)}, ${span(stretch)}.`,
+        blocks ? leftoverFocusBlock(stretch, null, blocks, today) : undefined,
+      );
       const formStays = draft !== null && draft.id !== stretch.id;
       if (!formStays) setDraft(null);
       setFocusTarget(formStays ? 'phase' : 'add');
@@ -389,9 +406,9 @@ export default function PhaseStretchesEditor({
       }
 
       <p role="status">{status}</p>
-      {addedBlockId && (
-        <p className={own.addedLink}>
-          <Link href={`/programs/focus?block=${encodeURIComponent(addedBlockId)}`}>See it on Focus work</Link>
+      {linkedBlockId && (
+        <p className={own.blockLink}>
+          <Link href={`/programs/focus?block=${encodeURIComponent(linkedBlockId)}`}>See it on Focus work</Link>
         </p>
       )}
       {offer && (
@@ -401,7 +418,7 @@ export default function PhaseStretchesEditor({
           onAdded={(created) => {
             close();
             setStatus(`Added the ${created.area} focus block, ${rangeLabel(created)}.`);
-            setAddedBlockId(created.id);
+            setLinkedBlockId(created.id);
           }}
           onDecline={close}
         />

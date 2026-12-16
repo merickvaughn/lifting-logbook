@@ -582,6 +582,10 @@ to offer once any block for the quality overlaps the phase.
 that phase, so changing the phase clears it. Only the Focus page stores it. "Not now" in Settings
 stores nothing, so a lifter who passes the offer by there still meets it once on the Focus page.
 
+**A block left behind.** A block and the phase that suggested it aren't linked, so changing, moving or
+deleting the phase leaves the block planned. Settings then names the block and links to it
+(`leftoverFocusBlock`). It isn't removed, because only the lifter removes a block.
+
 **Alternatives considered.**
 
 | # | Alternative | Why not |
@@ -590,6 +594,7 @@ stores nothing, so a lifter who passes the offer by there still meets it once on
 | 2 | A table of dismissed suggestions | There is one yes or no per phase, so a table adds a join and a delete rule for nothing |
 | 3 | A checkbox in the phase form that creates the block with the phase | The lifter confirms each block, and a ticked box is easy to miss |
 | 4 | Compute the suggestion in the API | It depends on the lifter's calendar day, and both screens already hold the phases and the blocks |
+| 5 | Remove or convert the block when its phase changes | It may hold edits or logged sessions, and nothing records which phase it came from |
 
 ## References
 

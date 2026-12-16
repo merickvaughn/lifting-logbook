@@ -29,6 +29,35 @@ const QUALITY_OF_PHASE: Readonly<Record<TrainingPhase, StrengthQuality | null>> 
   maintenance: null,
 };
 
+/** The strength quality `phase` works on, or null when it suggests no focus block. */
+export function phaseQuality(phase: PhaseStretchResponse): StrengthQuality | null {
+  // A phase this build doesn't know (an API newer than the web app) suggests nothing.
+  return phase.setting === 'training' ? (QUALITY_OF_PHASE[phase.phase] ?? null) : null;
+}
+
+/** Whether `block` works on the phase's quality and runs on any of its days. */
+function fitsPhase(block: FocusBlock, phase: PhaseStretchResponse): boolean {
+  if (block.area !== phaseQuality(phase)) return false;
+  const { start, end } = blockRange(block);
+  return end >= phase.startDate && (phase.endDate === null || start <= phase.endDate);
+}
+
+/**
+ * The block that went with a phase before it was changed to `after`, or deleted (`after` null), and
+ * no longer does. It stays planned, since only the lifter removes a block, so the page says so.
+ */
+export function leftoverFocusBlock<B extends FocusBlock>(
+  before: PhaseStretchResponse,
+  after: PhaseStretchResponse | null,
+  blocks: readonly B[],
+  today: string,
+): B | undefined {
+  return blocks.find(
+    (block) =>
+      blockStatus(block, today) !== 'ended' && fitsPhase(block, before) && !(after && fitsPhase(block, after)),
+  );
+}
+
 /** A phase's suggestion: the stretch it is for, and the block it would add. */
 export interface PhaseFocusSuggestion {
   stretch: PhaseStretchResponse;
@@ -61,16 +90,10 @@ export function phaseFocusBlock(
   blocks: readonly FocusBlock[],
   today: string,
 ): CreateFocusBlockRequest | null {
-  // A phase this build doesn't know (an API newer than the web app) suggests nothing.
-  const quality = phase.setting === 'training' ? (QUALITY_OF_PHASE[phase.phase] ?? null) : null;
+  const quality = phaseQuality(phase);
   const ended = phase.endDate !== null && phase.endDate < today;
   if (quality === null || ended || phase.focusSuggestionDismissed) return null;
-  const taken = blocks.some((block) => {
-    if (block.area !== quality) return false;
-    const { start, end } = blockRange(block);
-    return end >= phase.startDate && (phase.endDate === null || start <= phase.endDate);
-  });
-  if (taken) return null;
+  if (blocks.some((block) => fitsPhase(block, phase))) return null;
   const block = blockFrom(quality, phase, phase.startDate, today);
   return blockStatus(block, today) === 'ended' ? blockFrom(quality, phase, today, today) : block;
 }

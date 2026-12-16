@@ -1155,7 +1155,7 @@ describe('FocusSetup — the block a training phase suggests (#2478)', () => {
     renderPage();
     const section = await card();
     expect(section).toHaveTextContent('Your Power (plyometric) phase starts Mon, Nov 2');
-    expect(section).toHaveTextContent('It runs Nov 2 – Feb 1 and adds one lift to each workout, in turn: Power Clean, Clean and Press, Push Press.');
+    expect(section).toHaveTextContent('It runs for a quarter, Nov 2 – Feb 1, and adds one lift to each workout, in turn: Power Clean, Clean and Press, Push Press.');
     expect(mocks.create).not.toHaveBeenCalled();
 
     await user.click(within(section).getByRole('button', { name: 'Add Power focus block' }));

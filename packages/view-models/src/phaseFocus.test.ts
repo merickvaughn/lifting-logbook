@@ -1,6 +1,6 @@
 import type { FocusBlock, PhaseStretchResponse, SettingPhase } from '@lifting-logbook/types';
 import { newFocusBlock } from './focusSetup';
-import { phaseFocusBlock, phaseFocusSuggestions } from './phaseFocus';
+import { leftoverFocusBlock, phaseFocusBlock, phaseFocusSuggestions } from './phaseFocus';
 
 const TODAY = '2026-12-16';
 
@@ -87,6 +87,29 @@ describe('phaseFocusBlock (#2478)', () => {
     expect(offered(block('Maximal strength', '2026-12-10'))).toBe(true);
     // An open phase runs on, so any later block for the quality counts.
     expect(phaseFocusBlock(stretch(POWER, '2026-12-10'), [block('Power', '2027-06-01')], TODAY)).toBeNull();
+  });
+});
+
+describe('leftoverFocusBlock (#2478)', () => {
+  const before = stretch(POWER, '2026-12-20', '2027-01-31');
+  const power = block('Power', '2026-12-20');
+  const left = (after: PhaseStretchResponse | null, blocks = [power]) =>
+    leftoverFocusBlock(before, after, blocks, TODAY);
+
+  it('finds the block a changed, moved or deleted phase leaves behind', () => {
+    expect(left(stretch(training('peaking'), '2026-12-20'))).toBe(power);
+    expect(left(stretch(POWER, '2027-03-01'))).toBe(power);
+    expect(left(null)).toBe(power);
+  });
+
+  it('finds none while the block still goes with the phase, or never did', () => {
+    expect(left(stretch(POWER, '2026-12-27'))).toBeUndefined();
+    expect(left(null, [block('Grip', '2026-12-20'), block('Power', '2027-02-01')])).toBeUndefined();
+    expect(leftoverFocusBlock(stretch(training('hypertrophy'), '2026-12-20'), null, [power], TODAY)).toBeUndefined();
+  });
+
+  it('finds none once the block has ended', () => {
+    expect(leftoverFocusBlock(stretch(POWER, '2026-11-01'), null, [block('Power', '2026-11-01')], TODAY)).toBeUndefined();
   });
 });
 

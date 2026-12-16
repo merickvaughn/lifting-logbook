@@ -376,7 +376,7 @@ describe('PhaseStretchesEditor — the focus block a training phase suggests (#2
     const user = await addPhase({ ...POWER, endDate });
     const question = screen.getByText('Also start a Power focus block from this phase’s start?');
     expect(question).toHaveFocus();
-    expect(offer()).toHaveTextContent(`It runs ${runs} and adds one lift to each workout, in turn: Power Clean, Clean and Press, Push Press.`);
+    expect(offer()).toHaveTextContent(`It runs for a ${period === 'quarterly' ? 'quarter' : 'month'}, ${runs}, and adds one lift to each workout, in turn: Power Clean, Clean and Press, Push Press.`);
     expect(mockedAddBlock).not.toHaveBeenCalled();
 
     mockedAddBlock.mockResolvedValue({ ...powerBlock('2027-01-04'), period });
@@ -405,7 +405,7 @@ describe('PhaseStretchesEditor — the focus block a training phase suggests (#2
   it('offers to start today when a block from the phase’s start would be over', async () => {
     await addPhase({ ...POWER, startDate: '2026-03-02' });
     expect(screen.getByText('Also start a Power focus block today?')).toBeInTheDocument();
-    expect(offer()).toHaveTextContent('It runs Dec 16 – Mar 15');
+    expect(offer()).toHaveTextContent('It runs for a quarter, Dec 16 – Mar 15,');
   });
 
   it('offers nothing for Hypertrophy or a diet phase, and reads no focus blocks for them', async () => {
@@ -446,6 +446,65 @@ describe('PhaseStretchesEditor — the focus block a training phase suggests (#2
     const user = await addPhase(POWER);
     await user.click(screen.getByRole('button', { name: 'Add training phase' }));
     expect(offer()).toBeNull();
+  });
+
+  describe('a phase whose block is already planned', () => {
+    const left = 'Your Power focus block, Jan 4 – Apr 3, is still planned.';
+    const focusLink = () => screen.queryByRole('link', { name: 'See it on Focus work' });
+
+    /** Saves the Power phase as `saved` through its Edit form. */
+    async function change(saved: PhaseStretchResponse) {
+      const user = userEvent.setup();
+      mockedUpdate.mockResolvedValue({ ok: true, data: saved });
+      render(<PhaseStretchesEditor setting="training" initialStretches={[POWER]} />);
+      await user.click(screen.getByRole('button', { name: /^Edit Power/ }));
+      await fill(user, saved.phase, saved.startDate);
+      await user.click(screen.getByRole('button', { name: 'Save training phase' }));
+      await screen.findByText(/^Saved /);
+      return user;
+    }
+    beforeEach(() => mockedBlocks.mockResolvedValue([powerBlock('2027-01-04')]));
+
+    it('says the block stays when the phase changes, beside the new phase’s offer', async () => {
+      await change({ ...POWER, phase: 'peaking' });
+      expect(screen.getByRole('status')).toHaveTextContent(`Saved Peaking, Jan 4, 2027 onward. ${left}`);
+      expect(focusLink()).toHaveAttribute('href', '/programs/focus?block=block-1');
+      expect(screen.getByRole('region', { name: 'Maximal strength focus block' })).toBeInTheDocument();
+    });
+
+    it('says so when the phase changes to one that suggests nothing', async () => {
+      await change({ ...POWER, phase: 'hypertrophy' });
+      expect(screen.getByRole('status')).toHaveTextContent(left);
+      expect(screen.queryByRole('button', { name: 'Start focus block' })).toBeNull();
+    });
+
+    it('says nothing of it when the block still goes with the phase', async () => {
+      await change({ ...POWER, startDate: '2027-01-11' });
+      expect(screen.getByRole('status')).toHaveTextContent(/^Saved Power \(plyometric\), Jan 11, 2027 onward\.$/);
+      expect(focusLink()).toBeNull();
+    });
+
+    it('says so when the phase is deleted, and still deletes it when the blocks can’t be read', async () => {
+      const user = userEvent.setup();
+      mockedDelete.mockResolvedValue(undefined);
+      const { unmount } = render(<PhaseStretchesEditor setting="training" initialStretches={[POWER]} />);
+      await user.click(screen.getByRole('button', { name: /^Delete Power/ }));
+      await user.click(screen.getByRole('button', { name: /^Yes, delete Power/ }));
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent(`Deleted Power (plyometric), Jan 4, 2027 onward. ${left}`),
+      );
+      expect(focusLink()).toBeInTheDocument();
+      unmount();
+
+      mockedBlocks.mockRejectedValue(new Error('API down'));
+      render(<PhaseStretchesEditor setting="training" initialStretches={[POWER]} />);
+      await user.click(screen.getByRole('button', { name: /^Delete Power/ }));
+      await user.click(screen.getByRole('button', { name: /^Yes, delete Power/ }));
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent(/^Deleted Power \(plyometric\), Jan 4, 2027 onward\.$/),
+      );
+      expect(screen.getByText('No training phases yet.')).toBeInTheDocument();
+    });
   });
 
   it('clears the offer when its phase is deleted', async () => {
