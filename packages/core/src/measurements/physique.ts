@@ -252,9 +252,7 @@ interface FrameFormula {
  * 2015-08-11; the captures of 2009-01-22 and 2010-12-01 give the same six).
  * Each entry holds the coefficients of size = wrist × w + ankle × a + height × h, in inches.
  *
- * The page tapes three areas a little differently from the catalog's hints: the forearm with the
- * fist clenched (here, relaxed), the neck at its smallest point below the Adam's apple (here, at
- * the base), and the thigh midway between hip and knee (here, at its fullest).
+ * The page tapes three areas differently from the catalog's hints: see `FRAME_MEASUREMENT_NOTES`.
  */
 export const FRAME_FORMULAS: Readonly<Record<FrameArea, FrameFormula>> = {
   // "chest", archived 2015-08-11 at the URL above.
@@ -269,6 +267,23 @@ export const FRAME_FORMULAS: Readonly<Record<FrameArea, FrameFormula>> = {
   thigh: { ankle: 1.3868, height: 0.1805 },
   // "calves", same page and date.
   calf: { ankle: 0.9298, height: 0.121 },
+};
+
+/**
+ * What the lifter is told where the formulas' author tapes an area differently from the catalog's
+ * hint, and which way that shifts its percentage; null where they tape it alike. The hints stay as
+ * they are, so past entries stay comparable (owner decision on #2438). How far each one shifts
+ * hasn't been measured, so the words give only the direction.
+ */
+export const FRAME_MEASUREMENT_NOTES: Readonly<Record<FrameArea, string | null>> = {
+  chest: null,
+  flexed_upper_arm: null,
+  forearm:
+    'The formula was made for a forearm measured with the fist clenched. This app measures it relaxed, which is usually smaller, so the percentage may come out too low.',
+  neck: 'The formula was made for a neck measured at its narrowest point. This app measures it at the base, which is usually larger, so the percentage may come out too high.',
+  thigh:
+    'The formula was made for a thigh measured midway between hip and knee. This app measures it at its fullest, which is usually larger, so the percentage may come out too high.',
+  calf: null,
 };
 
 /** The frame sizes an area's formula reads. */

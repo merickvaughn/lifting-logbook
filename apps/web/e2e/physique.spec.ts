@@ -185,6 +185,24 @@ test('a Physique setting changes the findings, and the settings page passes axe'
   await expect(findings(page).getByRole('heading', { name: /^\d+\. Calf, left/ })).toBeVisible();
 });
 
+test('a frame area measured differently from the formula says so in its setting and its finding (#2438)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.goto('/settings/physique');
+  const areas = page.getByRole('group', { name: 'Areas to compare' });
+  await expect(areas.getByRole('listitem').filter({ hasText: 'Forearm' })).toContainText('may come out too low');
+  await areas.getByRole('checkbox', { name: 'Forearm' }).check();
+  await areas.getByRole('checkbox', { name: 'Chest' }).check();
+  await page.getByRole('button', { name: 'Save Physique settings' }).click();
+  await expect(page.getByText('Saved your Physique settings.')).toBeVisible();
+
+  await page.goto('/physique');
+  const frameFinding = (title: string) =>
+    findings(page).getByRole('listitem').filter({ has: page.getByRole('heading', { name: new RegExp(`${title}\\s*Size against frame$`) }) });
+  await expect(frameFinding('Forearm')).toContainText('measured with the fist clenched');
+  await expect(frameFinding('Forearm')).toContainText('may come out too low');
+  await expect(frameFinding('Chest')).not.toContainText('may come out');
+});
+
 // The weigh-in form comes first on that tab, and on a phone it hid the form the link is for (#2277
 // usability test). The mobile app opens the address directly; the web page follows a link.
 for (const [how, open] of [

@@ -13,8 +13,8 @@ import { findingDomId } from './ids';
 import styles from './physique.module.css';
 
 /**
- * The ranked findings, largest first, each with the numbers behind it, its reference and source,
- * and for each of its focus areas either the block already on it or Start a focus block.
+ * The ranked findings, largest first, each with the numbers behind it, its reference and source, a
+ * note where its area is measured differently from that reference, and for each of its focus areas either the block already on it or Start a focus block.
  */
 export default function FindingList({ findings }: { findings: readonly PhysiqueFindingView[] }) {
   return (
@@ -29,6 +29,7 @@ export default function FindingList({ findings }: { findings: readonly PhysiqueF
           <p className={styles.muted}>
             Reference: {finding.reference}. Source: <SourceText text={finding.source} />
           </p>
+          {finding.note !== null && <p className={styles.muted}>{finding.note}</p>}
           <FocusOffers title={finding.title} offers={finding.focus} />
         </li>
       ))}
