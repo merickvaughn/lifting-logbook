@@ -41,6 +41,20 @@ test('Settings: ticks are saved, an empty list stays apart from having everythin
   await expect(everything(page)).toBeChecked();
 });
 
+// Next.js reuses its copy of a page on Back, so without a refresh the form reopened on the old list.
+test('Settings: Back reopens the form on the list just saved', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.goto('/settings/equipment');
+  await some(page).check();
+  await item(page, 'Dumbbells').check();
+  await page.getByRole('button', { name: 'Save equipment' }).click();
+  await expect(page.getByText('Saved: 1 item.')).toBeVisible();
+  await page.getByRole('link', { name: 'What does “Equipment” mean?' }).click();
+  await expect(page).toHaveURL(/\/glossary/);
+  await page.goBack();
+  await expect(item(page, 'Dumbbells')).toBeChecked();
+});
+
 test('onboarding: the equipment step saves the list and goes on to the program', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?noCurrentMacrocycle=true&noTrainingMaxes=true`);
   await page.goto('/onboarding');

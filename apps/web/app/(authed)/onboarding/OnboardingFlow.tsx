@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useState, useTransition } from 'react';
 import { Wizard } from '@/components/wizard/Wizard';
 import styles from './onboarding.module.css';
@@ -45,6 +46,7 @@ export function OnboardingFlow({
   /** The saved equipment list, null for none; undefined leaves out the equipment step (#2287). */
   equipment: EquipmentItem[] | null | undefined;
 }) {
+  const router = useRouter();
   const [steps] = useState(() => STEPS.filter((s) => s.id !== 'equipment' || savedEquipment !== undefined));
   const [step, setStep] = useState(0);
   const at = steps[step]?.id;
@@ -119,6 +121,8 @@ export function OnboardingFlow({
     setSavingEquipment(true);
     try {
       await putEquipment({ equipment });
+      // Back to this page later would otherwise reuse Next's copy of it, with the old list (#1773).
+      router.refresh();
       goNext();
     } catch (err) {
       logClientError('putEquipment', err);
@@ -218,7 +222,12 @@ export function OnboardingFlow({
     >
       {at === 'method' && <StepMethod method={method} onSelect={setMethod} />}
       {at === 'equipment' && (
-        <StepEquipment value={equipment} onChange={setEquipment} error={equipmentError} />
+        <StepEquipment
+          value={equipment}
+          onChange={setEquipment}
+          saving={savingEquipment}
+          error={equipmentError}
+        />
       )}
       {at === 'program' && (
         <StepProgram

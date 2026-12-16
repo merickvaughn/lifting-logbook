@@ -11,6 +11,8 @@ import EquipmentSettingsPage from './page';
 jest.mock('@/lib/api', () => ({ fetchEquipment: jest.fn() }));
 jest.mock('@/lib/client-api', () => ({ putEquipment: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+const mockRefresh = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
 
 const mockPut = jest.mocked(putEquipment);
 
@@ -53,6 +55,19 @@ describe('Settings > Equipment (#2287)', () => {
     await user.click(save());
     expect(mockPut).toHaveBeenCalledWith({ equipment: ['barbell', 'dumbbells'] });
     expect(await screen.findByText('Saved: 2 items.')).toBeInTheDocument();
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no change while a save is in flight', async () => {
+    let finish = () => {};
+    mockPut.mockImplementation((body) => new Promise((resolve) => { finish = () => resolve({ equipment: body.equipment }); }));
+    const user = await open(['rack']);
+    await user.click(save());
+    expect(everything()).toBeDisabled();
+    expect(item('Dumbbells')).toBeDisabled();
+    finish();
+    expect(await screen.findByText('Saved: 1 item.')).toBeInTheDocument();
+    expect(item('Dumbbells')).toBeEnabled();
   });
 
   it('clears the list by saving "I have everything", and keeps the ticks for a change of mind', async () => {
@@ -84,13 +99,14 @@ describe('Settings > Equipment (#2287)', () => {
     expect(item('Dumbbells')).not.toHaveAccessibleDescription();
   });
 
-  it('says a failed save changed nothing, keeps the ticks and logs the error', async () => {
+  it('says a failed save could not be confirmed, keeps the ticks and logs the error', async () => {
     const failure = new Error('API 503');
     mockPut.mockRejectedValue(failure);
     const user = await open(['rack']);
     await user.click(item('Dumbbells'));
     await user.click(save());
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save your equipment, so nothing changed.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t confirm your equipment was saved.');
+    expect(mockRefresh).not.toHaveBeenCalled();
     expect(item('Dumbbells')).toBeChecked();
     expect(logClientError).toHaveBeenCalledWith('putEquipment', failure);
   });

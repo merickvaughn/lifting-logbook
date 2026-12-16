@@ -22,9 +22,12 @@ function alsoCountsAs(id: EquipmentItem): string | null {
 export default function EquipmentChoice({
   value,
   onChange,
+  disabled,
 }: {
   value: readonly EquipmentItem[] | null;
   onChange: (value: EquipmentItem[] | null) => void;
+  /** While a save is in flight: a change made then would look saved and not be. */
+  disabled: boolean;
 }) {
   const id = useId();
   const [ticked, setTicked] = useState<readonly EquipmentItem[]>(value ?? []);
@@ -63,13 +66,13 @@ export default function EquipmentChoice({
 
   return (
     <div className={styles.choice}>
-      <fieldset className={styles.modes}>
+      <fieldset className={styles.modes} disabled={disabled}>
         <legend className={styles.legend}>What can you train with?</legend>
         {mode(true, 'I have everything', 'For a full gym. Every lift counts as one you can do.')}
         {mode(false, 'Only what I tick', 'For a home gym, or a gym that lacks some equipment.')}
       </fieldset>
       {value !== null && (
-        <fieldset className={styles.items}>
+        <fieldset className={styles.items} disabled={disabled}>
           <legend className={styles.legend}>Equipment I have</legend>
           <SelectAllCheckbox
             label="Select all equipment"

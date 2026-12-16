@@ -38,12 +38,14 @@ export function buildCommitRequest({ state, model }: WizardContext, sourceFile: 
   // A complex's delta covers all its rows, so it has no rowIndex, and its key is the complex's
   // name as is: stripping a "#2" from it would miss a complex named "Complex #2" (#1514). A
   // custom lift's delta is keyed by its name the same way (#1531), a saved group's (#1742), and a
-  // program-day group's by its day and lifts (#1845), and a piece of equipment by its label (#2287).
-  const wholeKey =
-    destination !== null && ['complexes', 'custom-lifts', 'groups', 'day-groups', 'equipment'].includes(destination);
+  // program-day group's by its day and lifts (#1845).
   const excludeKeys = deltas
     .filter((d) => excludedKeys.has(d.key))
-    .map((d) => (wholeKey ? d.key : excludeKeyFor(d)));
+    .map((d) =>
+      destination === 'complexes' || destination === 'custom-lifts' || destination === 'groups' || destination === 'day-groups'
+        ? d.key
+        : excludeKeyFor(d),
+    );
   const overrides = columns.overridesRecord;
   return {
     file: sourceFile,

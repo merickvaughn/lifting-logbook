@@ -13,6 +13,8 @@ jest.mock('./actions', () => ({
 }));
 jest.mock('@/lib/client-api', () => ({ putEquipment: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+const mockRefresh = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
 
 /** Leaves the Method step, and skips the equipment step after it (#2287), for the Program step. */
 async function toProgram(user: ReturnType<typeof userEvent.setup>) {
@@ -64,23 +66,23 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
 
     render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
 
-    // Step 0 (Method) → Step 1 (Program)
+    // Method → Program
     await toProgram(user);
 
-    // Step 1 (Program): choose RPT → seeds 9 lifts → Step 2 (Enter Lifts)
+    // Program: choose RPT → seeds 9 lifts → Enter Lifts
     await selectRpt(user);
 
-    // Step 2: fill each seeded lift with 200 × 5 → Brzycki 1RM 225 → TM 202.5
+    // Enter Lifts: fill each seeded lift with 200 × 5 → Brzycki 1RM 225 → TM 202.5
     // (floored to the nearest 2.5, not rounded — 225 * 0.9 = 202.5 exactly)
     for (const lift of RPT_LIFTS) {
       await enter(user, weightInput(lift), '200');
       await enter(user, screen.getByLabelText(`${lift} reps`), '5');
     }
 
-    // Step 2 → Step 3 (Confirm)
+    // Enter Lifts → Confirm
     await user.click(screen.getByRole('button', { name: /next/i }));
 
-    // Step 3: submit
+    // Confirm: submit
     await user.click(screen.getByRole('button', { name: /start my program/i }));
 
     expect(mockCreateFirstMacrocycle).toHaveBeenCalledTimes(1);
@@ -97,11 +99,11 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
 
     render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
 
-    // Step 0: pick the "Enter training maxes" method, then advance.
+    // Method: pick the "Enter training maxes" method, then advance.
     await user.click(screen.getByRole('button', { name: /enter training maxes/i }));
     await toProgram(user);
 
-    // Step 1 (Program): choose RPT → seeds 9 lifts → Step 2 (Enter Lifts)
+    // Program: choose RPT → seeds 9 lifts → Enter Lifts
     await selectRpt(user);
 
     // Weight-only rows (no reps input) — enter 315 for each, except the first
@@ -132,15 +134,15 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
 
     render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
 
-    // Step 0: pick "Import from a file", then advance.
+    // Method: pick "Import from a file", then advance.
     await user.click(screen.getByRole('button', { name: /import from a file/i }));
     await toProgram(user);
 
-    // Step 1 (Program): choose RPT → seeds RPT lifts into state (not visible on import step)
-    // → Step 2 (Import)
+    // Program: choose RPT → seeds RPT lifts into state (not visible on import step)
+    // → Import
     await selectRpt(user);
 
-    // Step 2: Upload a training-maxes CSV — Squat has history, so the latest
+    // Import: Upload a training-maxes CSV — Squat has history, so the latest
     // (316.25, a 2.5/1.25-increment decimal) wins.
     const csv = [
       'Date Updated,Lift,Weight',
@@ -156,7 +158,7 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
       expect(screen.getByText(/loaded 2 training maxes/i)).toBeInTheDocument(),
     );
 
-    // Step 2 → Step 3 (Confirm) → submit
+    // Import → Confirm → submit
     await user.click(screen.getByRole('button', { name: /next/i }));
     await user.click(screen.getByRole('button', { name: /start my program/i }));
 
@@ -176,11 +178,11 @@ describe('OnboardingFlow — persistence of confirmed maxes', () => {
 
     render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
 
-    // Step 0: pick "Enter manually" (1RM), then advance.
+    // Method: pick "Enter manually" (1RM), then advance.
     await user.click(screen.getByRole('button', { name: /enter manually/i }));
     await toProgram(user);
 
-    // Step 1 (Program): choose RPT → seeds 9 lifts → Step 2 (Enter Lifts)
+    // Program: choose RPT → seeds 9 lifts → Enter Lifts
     await selectRpt(user);
 
     // 203 floors to 202.5 (not rounds to 203); 202.5 * 0.9 = 182.25, which
@@ -215,15 +217,15 @@ describe('OnboardingFlow — lift seeding', () => {
 
     render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
 
-    // Step 0 → Step 1
+    // Method → Program
     await toProgram(user);
 
-    // Step 1: select Leangains (intermediate) → "Choose This Program"
+    // Program: select Leangains (intermediate) → "Choose This Program"
     await user.click(screen.getByRole('tab', { name: new RegExp(leangains.experience, 'i') }));
     await user.click(screen.getByText(leangains.name));
     await user.click(screen.getByRole('button', { name: /choose this program/i }));
 
-    // Step 2 should show all Leangains lifts pre-seeded
+    // Enter Lifts should show all Leangains lifts pre-seeded
     for (const lift of leangainsLifts) {
       expect(weightInput(lift)).toBeInTheDocument();
     }
@@ -240,10 +242,10 @@ describe('OnboardingFlow — lift seeding', () => {
 
     render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
 
-    // Step 0 → Step 1
+    // Method → Program
     await toProgram(user);
 
-    // Step 1: select Leangains → seeds 12 lifts → Step 2
+    // Program: select Leangains → seeds 12 lifts → Enter Lifts
     await user.click(screen.getByRole('tab', { name: new RegExp(leangains.experience, 'i') }));
     await user.click(screen.getByText(leangains.name));
     await user.click(screen.getByRole('button', { name: /choose this program/i }));
@@ -251,14 +253,14 @@ describe('OnboardingFlow — lift seeding', () => {
     // Verify seeded: a Leangains-only lift is visible
     expect(screen.getByLabelText('Incline DB Press weight, one dumbbell')).toBeInTheDocument();
 
-    // Go back to Step 1
+    // Go back to Program
     await user.click(screen.getByRole('button', { name: /back/i }));
 
     // Re-select: switch to RPT (lifts.length > 0, so no re-seeding should fire)
     await user.click(screen.getByText(rpt.name));
     await user.click(screen.getByRole('button', { name: /choose this program/i }));
 
-    // Step 2: still shows all 12 Leangains lifts — not replaced by RPT's 9
+    // Enter Lifts: still shows all 12 Leangains lifts — not replaced by RPT's 9
     for (const lift of leangainsLifts) {
       expect(weightInput(lift)).toBeInTheDocument();
     }
@@ -274,14 +276,14 @@ describe('OnboardingFlow — lift seeding', () => {
 
     render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
 
-    // Step 0: import method
+    // Method: import
     await user.click(screen.getByRole('button', { name: /import from a file/i }));
     await toProgram(user);
 
-    // Step 1: choose RPT (seeds RPT lifts into state, invisible on import step)
+    // Program: choose RPT (seeds RPT lifts into state, invisible on import step)
     await selectRpt(user);
 
-    // Step 2 (Import): upload CSV with only 2 lifts
+    // Import: upload CSV with only 2 lifts
     const csv = ['Date Updated,Lift,Weight', '2026-01-01,Squat,315', '2026-01-01,Bench Press,225'].join('\n');
     await user.upload(
       screen.getByLabelText(/training-maxes csv/i),
@@ -306,6 +308,7 @@ describe('OnboardingFlow — equipment step (#2287)', () => {
   const mockPut = jest.mocked(putEquipment);
   beforeEach(() => {
     mockPut.mockReset();
+    mockRefresh.mockClear();
     mockPut.mockImplementation(async (body) => ({ equipment: body.equipment }));
   });
 
@@ -324,6 +327,7 @@ describe('OnboardingFlow — equipment step (#2287)', () => {
     await user.click(screen.getByRole('button', { name: 'Save and continue' }));
     expect(await onProgram()).toBeInTheDocument();
     expect(mockPut).toHaveBeenCalledWith({ equipment: ['dumbbells'] });
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 
   it('skips without saving', async () => {
@@ -389,25 +393,24 @@ describe('OnboardingFlow — navigation', () => {
     const user = userEvent.setup();
     render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
 
-    // Step 0 → Step 1
     await user.click(screen.getByRole('button', { name: /next/i }));
 
     // The step after Method must show a Back button (this was missing before the bug fix)
     const backBtn = screen.getByRole('button', { name: /back/i });
     expect(backBtn).toBeInTheDocument();
 
-    // Press Back → should return to step 0 (Method step shows Next again)
+    // Press Back → should return to Method, which shows Next again
     await user.click(backBtn);
     expect(screen.getByRole('button', { name: /next/i })).toBeInTheDocument();
-    // Step 0 has no Back button
+    // Method has no Back button
     expect(screen.queryByRole('button', { name: /back/i })).not.toBeInTheDocument();
   });
 
-  it('Back button at step 3 (Confirm) navigates back to step 2 (Enter Lifts)', async () => {
+  it('Back button on Confirm Maxes navigates back to Enter Lifts', async () => {
     const user = userEvent.setup({ delay: null });
     render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
 
-    // Navigate all the way to step 3
+    // Navigate all the way to Confirm
     await toProgram(user);
     await selectRpt(user);
     for (const lift of RPT_LIFTS) {
@@ -416,27 +419,27 @@ describe('OnboardingFlow — navigation', () => {
     }
     await user.click(screen.getByRole('button', { name: /next/i }));
 
-    // On step 3 (Confirm) — press Back
+    // On Confirm — press Back
     await user.click(screen.getByRole('button', { name: /back/i }));
 
-    // Should be back on step 2: a lift weight input is visible
+    // Should be back on Enter Lifts: a lift weight input is visible
     const firstLift = RPT_LIFTS[0];
     if (!firstLift) throw new Error('Test setup: RPT_LIFTS is empty');
     expect(screen.getByLabelText(`${firstLift} weight`)).toBeInTheDocument();
   });
 
-  it('Next button is disabled on step 2 (import) before a file is uploaded', async () => {
+  it('Next button is disabled on the import step before a file is uploaded', async () => {
     const user = userEvent.setup();
     render(<OnboardingFlow catalog={CATALOG} equipment={null} />);
 
-    // Step 0: pick import method
+    // Method: pick import
     await user.click(screen.getByRole('button', { name: /import from a file/i }));
     await toProgram(user);
 
-    // Step 1: choose RPT → Step 2 (Import view)
+    // Program: choose RPT → Import
     await selectRpt(user);
 
-    // On step 2 with no file uploaded, Next should be disabled
+    // On Import with no file uploaded, Next should be disabled
     expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
   });
 });

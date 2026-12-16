@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import type { EquipmentItem } from '@lifting-logbook/types';
 import buttons from '@/components/button.module.css';
@@ -10,6 +11,7 @@ import { logClientError } from '@/lib/log-client-error';
 
 /** Settings > Equipment (#2287). Choosing "I have everything" and saving clears the list. */
 export default function EquipmentForm({ initial }: { initial: EquipmentItem[] | null }) {
+  const router = useRouter();
   const [value, setValue] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,9 +29,11 @@ export default function EquipmentForm({ initial }: { initial: EquipmentItem[] | 
           ? 'Saved: you have everything.'
           : `Saved: ${equipment.length} ${equipment.length === 1 ? 'item' : 'items'}.`,
       );
+      // Back and Forward reuse Next's copy of this page, with the old list, until a refresh (#1773).
+      router.refresh();
     } catch (err) {
       logClientError('putEquipment', err);
-      setError('Couldn’t save your equipment, so nothing changed. Please try again.');
+      setError('Couldn’t confirm your equipment was saved. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -45,6 +49,7 @@ export default function EquipmentForm({ initial }: { initial: EquipmentItem[] | 
         </p>
         <EquipmentChoice
           value={value}
+          disabled={saving}
           onChange={(next) => {
             setValue(next);
             setStatus(null);
