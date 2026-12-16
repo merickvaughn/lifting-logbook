@@ -1,4 +1,4 @@
-import { IsIn, IsString, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsString, ValidateIf } from 'class-validator';
 import type {
   CreatePhaseStretchRequest,
   PhaseSetting,
@@ -42,4 +42,8 @@ export class UpdatePhaseStretchDto implements UpdatePhaseStretchRequest {
   @ValidateIf((o: UpdatePhaseStretchDto) => o.endDate !== undefined && o.endDate !== null)
   @IsString()
   endDate?: string | null;
+
+  @ValidateIf((o: UpdatePhaseStretchDto) => o.focusSuggestionDismissed !== undefined)
+  @IsBoolean()
+  focusSuggestionDismissed?: boolean;
 }

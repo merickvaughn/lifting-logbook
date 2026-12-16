@@ -13029,6 +13029,9 @@
                 "type": "string",
                 "nullable": true
               },
+              "focusSuggestionDismissed": {
+                "type": "boolean"
+              },
               "createdAt": {
                 "type": "string"
               }
@@ -13039,6 +13042,7 @@
               "id",
               "startDate",
               "endDate",
+              "focusSuggestionDismissed",
               "createdAt"
             ]
           },
@@ -13064,6 +13068,9 @@
                 "type": "string",
                 "nullable": true
               },
+              "focusSuggestionDismissed": {
+                "type": "boolean"
+              },
               "createdAt": {
                 "type": "string"
               }
@@ -13074,6 +13081,7 @@
               "id",
               "startDate",
               "endDate",
+              "focusSuggestionDismissed",
               "createdAt"
             ]
           }
@@ -13109,6 +13117,9 @@
                     "type": "string",
                     "nullable": true
                   },
+                  "focusSuggestionDismissed": {
+                    "type": "boolean"
+                  },
                   "createdAt": {
                     "type": "string"
                   }
@@ -13119,6 +13130,7 @@
                   "id",
                   "startDate",
                   "endDate",
+                  "focusSuggestionDismissed",
                   "createdAt"
                 ]
               },
@@ -13144,6 +13156,9 @@
                     "type": "string",
                     "nullable": true
                   },
+                  "focusSuggestionDismissed": {
+                    "type": "boolean"
+                  },
                   "createdAt": {
                     "type": "string"
                   }
@@ -13154,6 +13169,7 @@
                   "id",
                   "startDate",
                   "endDate",
+                  "focusSuggestionDismissed",
                   "createdAt"
                 ]
               }
@@ -13184,6 +13200,9 @@
                     "type": "string",
                     "nullable": true
                   },
+                  "focusSuggestionDismissed": {
+                    "type": "boolean"
+                  },
                   "createdAt": {
                     "type": "string"
                   }
@@ -13194,6 +13213,7 @@
                   "id",
                   "startDate",
                   "endDate",
+                  "focusSuggestionDismissed",
                   "createdAt"
                 ]
               },
@@ -13219,6 +13239,9 @@
                     "type": "string",
                     "nullable": true
                   },
+                  "focusSuggestionDismissed": {
+                    "type": "boolean"
+                  },
                   "createdAt": {
                     "type": "string"
                   }
@@ -13229,6 +13252,7 @@
                   "id",
                   "startDate",
                   "endDate",
+                  "focusSuggestionDismissed",
                   "createdAt"
                 ]
               }
@@ -16429,6 +16453,9 @@
           "endDate": {
             "type": "string",
             "nullable": true
+          },
+          "focusSuggestionDismissed": {
+            "type": "boolean"
           }
         }
       },

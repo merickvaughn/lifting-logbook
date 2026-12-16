@@ -1884,7 +1884,7 @@ const server = createServer(async (req, res) => {
     }
     if (open) open.endDate = dayBefore(candidate.startDate);
     state.phaseSeq += 1;
-    const created = { id: `phase-${state.phaseSeq}`, ...candidate, createdAt: '2026-01-01T00:00:00.000Z' };
+    const created = { id: `phase-${state.phaseSeq}`, ...candidate, focusSuggestionDismissed: false, createdAt: '2026-01-01T00:00:00.000Z' };
     state.phaseStretches.push(created);
     json(res, created, 201);
     return;
@@ -1910,6 +1910,8 @@ const server = createServer(async (req, res) => {
       json(res, { statusCode: 409, message: overlapMessage(clash) }, 409);
       return;
     }
+    // Another phase suggests another focus block, so the API forgets a dismissal (#2478).
+    if (body.phase !== undefined && body.phase !== existing.phase) existing.focusSuggestionDismissed = false;
     Object.assign(existing, body);
     json(res, existing);
     return;

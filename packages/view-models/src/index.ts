@@ -3,6 +3,7 @@ export * from './glossary';
 export * from './liftDemo';
 export * from './macrocycleDates';
 export * from './nonCycleMaxReset';
+export * from './phaseFocus';
 export * from './programs';
 export * from './progression';
 export * from './tmAtTime';

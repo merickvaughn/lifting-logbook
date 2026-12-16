@@ -959,6 +959,7 @@ phase.
 | **Phase stretch** | `PhaseStretch` (`packages/types/src/phases.ts`): setting, phase, start date, optional end date | One `phase_stretch` row, keyed by user, with no program column. Both dates are `DATE` columns |
 | **No overlap within a setting** | `planStretch` (`packages/core/src/services/phaseStretches.ts`) | **Checked** by the API on every write; a new stretch after an open one's start ends it the day before |
 | **A date's phases** | The stretch of each setting that holds the date (`GET /phases/on/:date`) | **Derived** per request |
+| **The focus block a training phase suggests** | `phaseFocusBlock` and `phaseFocusSuggestions` (`packages/view-models/src/phaseFocus.ts`), from the phase, the lifter's focus blocks and their calendar day ([ADR-039](adr/ADR-039-focus-block-persistence.md) Amendment 13) | **Derived** in the browser. Only a dismissal is stored, as the stretch's `focusSuggestionDismissed` |
 
 The two settings are read apart: a date has at most one diet phase and one training phase, and
 may have neither. These are not a program's spans: the program-structure names `ProgramPhase`,

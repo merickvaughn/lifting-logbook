@@ -140,7 +140,8 @@ particular. There are eight:
 | 8 | Rotational | Producing rotation fast, and resisting it | [Szymanski et al. 2007](https://doi.org/10.1519/R-18415.1) (medicine-ball training) |
 
 A quality is not a muscle group, and not a training phase: a phase says what a stretch of dates is
-for, a quality says what a lift trains. In code it is `StrengthQuality`
+for, a quality says what a lift trains. Some phases suggest a focus block for a quality: Strength and
+Peaking suggest Maximal strength, and Power suggests Power. In code it is `StrengthQuality`
 (`packages/types/src/strength-qualities.ts`), carried by every built-in lift
 ([domain-model.md](domain-model.md#strength-qualities-what-kind-of-strength-a-built-in-lift-trains)).
 The in-app glossary has the same entry.

@@ -1,9 +1,19 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import type { PhaseSetting, PhaseStretchResponse } from '@lifting-logbook/types';
-import { createPhaseStretch, deletePhaseStretch, fetchPhaseStretches, updatePhaseStretch } from '@/lib/client-api';
+import { rangeLabel } from '@lifting-logbook/core';
+import type { CreateFocusBlockRequest, PhaseSetting, PhaseStretchResponse } from '@lifting-logbook/types';
+import { phaseFocusBlock } from '@lifting-logbook/view-models';
+import { localToday } from '@/lib/calendarDay';
+import {
+  createPhaseStretch,
+  deletePhaseStretch,
+  fetchFocusBlocks,
+  fetchPhaseStretches,
+  updatePhaseStretch,
+} from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import {
   DIET_PHASE_LABELS,
@@ -16,6 +26,7 @@ import {
 import { formatDay, isIsoDay } from '@/lib/supplementHistory';
 import buttons from '@/components/button.module.css';
 import styles from '../groups/GroupsEditor.module.css';
+import PhaseFocusOffer from './PhaseFocusOffer';
 import own from './Phases.module.css';
 
 const LABELS: Record<PhaseSetting, Record<string, string>> = {
@@ -49,6 +60,7 @@ const span = (s: Pick<PhaseStretchResponse, 'startDate' | 'endDate'>) =>
  *
  * Focus moves as in the Settings → Groups editors: to the phase when the form opens, to the
  * confirm button when Delete asks, and back to **Add** when the form closes or a stretch is deleted.
+ * A saved training phase that suggests a focus block (#2478) takes it to that offer instead.
  */
 export default function PhaseStretchesEditor({
   setting,
@@ -64,6 +76,9 @@ export default function PhaseStretchesEditor({
   const [error, setError] = useState<{ message: string; field?: Field } | null>(null);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
   const [status, setStatus] = useState('');
+  /** The focus block the phase just saved suggests, until it is answered. */
+  const [offer, setOffer] = useState<{ stretch: PhaseStretchResponse; block: CreateFocusBlockRequest } | null>(null);
+  const [addedBlockId, setAddedBlockId] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
   const ids = useId();
   const errorId = `${ids}-error`;
@@ -84,6 +99,8 @@ export default function PhaseStretchesEditor({
     setConfirmingDelete(null);
     setError(null);
     setStatus('');
+    setOffer(null);
+    setAddedBlockId(null);
   }
 
   function close() {
@@ -114,6 +131,17 @@ export default function PhaseStretchesEditor({
       return newestFirst((await fetchPhaseStretches()).filter((s) => s.setting === setting));
     } catch (err) {
       logClientError('fetchPhaseStretches', err, { setting });
+      return null;
+    }
+  }
+
+  /** The focus block to offer for a saved phase. None when the blocks can't be read: the lifter may have it. */
+  async function offerFor(saved: PhaseStretchResponse, today: string): Promise<CreateFocusBlockRequest | null> {
+    try {
+      return phaseFocusBlock(saved, await fetchFocusBlocks(today), today);
+    } catch (err) {
+      // fallback-covered-by: apps/web/app/(authed)/settings/phases/PhaseStretchesEditor.test.tsx
+      logClientError('fetchFocusBlocks', err, { stretchId: saved.id });
       return null;
     }
   }
@@ -155,8 +183,15 @@ export default function PhaseStretchesEditor({
       // so read the list back rather than guess from this page's copy.
       const fresh = draft.id === null ? await reread() : null;
       const ended = fresh && endedStretch(stretches, fresh, saved);
+      const today = localToday();
+      // Most saved phases suggest nothing, whatever blocks there are, so they need no read.
+      const block = phaseFocusBlock(saved, [], today) && (await offerFor(saved, today));
       setStretches((list) => fresh ?? newestFirst([...list.filter((s) => s.id !== saved.id), saved]));
       close();
+      if (block) {
+        setOffer({ stretch: saved, block });
+        setFocusTarget('offer');
+      }
       setStatus(
         ended ? `Saved ${name(saved)}, ${span(saved)}. ${name(ended)} now ends ${formatDay(ended.endDate)}.`
         : draft.id === null && !fresh ? `Saved ${name(saved)}, ${span(saved)}. Reload to see any phase it ended.`
@@ -190,6 +225,8 @@ export default function PhaseStretchesEditor({
       await deletePhaseStretch(stretch.id);
       setStretches((list) => list.filter((s) => s.id !== stretch.id));
       setConfirmingDelete(null);
+      setOffer(null);
+      setAddedBlockId(null);
       setStatus(`Deleted ${name(stretch)}, ${span(stretch)}.`);
       const formStays = draft !== null && draft.id !== stretch.id;
       if (!formStays) setDraft(null);
@@ -352,6 +389,23 @@ export default function PhaseStretchesEditor({
       }
 
       <p role="status">{status}</p>
+      {addedBlockId && (
+        <p>
+          <Link href={`/programs/focus?block=${encodeURIComponent(addedBlockId)}`}>See it on Focus work</Link>
+        </p>
+      )}
+      {offer && (
+        <PhaseFocusOffer
+          key={offer.stretch.id}
+          {...offer}
+          onAdded={(created) => {
+            close();
+            setStatus(`Added the ${created.area} focus block, ${rangeLabel(created)}.`);
+            setAddedBlockId(created.id);
+          }}
+          onDecline={close}
+        />
+      )}
       {draft === null && errorMessage}
     </section>
   );

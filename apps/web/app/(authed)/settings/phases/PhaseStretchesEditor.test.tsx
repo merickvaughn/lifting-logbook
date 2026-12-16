@@ -1,8 +1,16 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import type { PhaseStretchResponse } from '@lifting-logbook/types';
-import { createPhaseStretch, deletePhaseStretch, fetchPhaseStretches, updatePhaseStretch } from '@/lib/client-api';
+import { newFocusBlock } from '@lifting-logbook/view-models';
+import type { FocusBlockResponse, PhaseStretchResponse } from '@lifting-logbook/types';
+import {
+  createFocusBlock,
+  createPhaseStretch,
+  deletePhaseStretch,
+  fetchFocusBlocks,
+  fetchPhaseStretches,
+  updatePhaseStretch,
+} from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import PhaseStretchesEditor from './PhaseStretchesEditor';
 
@@ -11,8 +19,14 @@ jest.mock('@/lib/client-api', () => ({
   createPhaseStretch: jest.fn(),
   updatePhaseStretch: jest.fn(),
   deletePhaseStretch: jest.fn(),
+  fetchFocusBlocks: jest.fn(),
+  createFocusBlock: jest.fn(),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+jest.mock('@/lib/calendarDay', () => ({
+  ...jest.requireActual('@/lib/calendarDay'),
+  localToday: () => '2026-12-16',
+}));
 
 const mockedFetch = fetchPhaseStretches as jest.Mock;
 const mockedCreate = createPhaseStretch as jest.Mock;
@@ -25,6 +39,7 @@ const CUT: PhaseStretchResponse = {
   phase: 'cut',
   startDate: '2026-01-05',
   endDate: null,
+  focusSuggestionDismissed: false,
   createdAt: '2026-12-09T00:00:00.000Z',
 };
 
@@ -34,13 +49,14 @@ const OLD_BULK: PhaseStretchResponse = {
   phase: 'bulk',
   startDate: '2025-09-01',
   endDate: '2025-12-31',
+  focusSuggestionDismissed: false,
   createdAt: '2026-12-09T00:00:00.000Z',
 };
 
 /** Fills the open form's fields. Dates are typed whole, as a date picker sets them. */
 async function fill(user: ReturnType<typeof userEvent.setup>, phase: string, start: string, end?: string) {
   const form = within(screen.getByRole('form'));
-  await user.selectOptions(form.getByLabelText('Diet phase'), phase);
+  await user.selectOptions(form.getByLabelText(/^(Diet|Training) phase$/), phase);
   const startField = form.getByLabelText('Start date');
   await user.clear(startField);
   await user.type(startField, start);
@@ -306,5 +322,129 @@ describe('PhaseStretchesEditor (#1563)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t delete the diet phase. Try again.');
     expect(logClientError).toHaveBeenCalledWith('deletePhaseStretch', err, { setting: 'diet', stretchId: 'cut-1' });
     expect(screen.getByText('Jan 5, 2026 onward')).toBeInTheDocument();
+  });
+});
+
+describe('PhaseStretchesEditor — the focus block a training phase suggests (#2478)', () => {
+  const mockedBlocks = fetchFocusBlocks as jest.Mock;
+  const mockedAddBlock = createFocusBlock as jest.Mock;
+  const POWER: PhaseStretchResponse = {
+    id: 'power-1',
+    setting: 'training',
+    phase: 'power',
+    startDate: '2027-01-04',
+    endDate: null,
+    focusSuggestionDismissed: false,
+    createdAt: '2026-12-16T00:00:00.000Z',
+  };
+  const powerBlock = (start: string): FocusBlockResponse => ({
+    ...newFocusBlock('Power', start),
+    id: 'block-1',
+    series: 's',
+    align: 'custom',
+    start,
+    period: 'quarterly',
+    priority: 1,
+    deload: 'none',
+    version: 1,
+    status: 'queued',
+    rangeStart: start,
+    rangeEnd: start,
+  });
+
+  /** Adds the stretch through the form, with the API storing it as given. */
+  async function addPhase(saved: PhaseStretchResponse) {
+    const user = userEvent.setup();
+    mockedCreate.mockResolvedValue({ ok: true, data: saved });
+    mockedFetch.mockResolvedValue([saved]);
+    render(<PhaseStretchesEditor setting={saved.setting} initialStretches={[]} />);
+    await user.click(screen.getByRole('button', { name: /^Add (diet|training) phase$/ }));
+    await fill(user, saved.phase, saved.startDate, saved.endDate ?? undefined);
+    await user.click(screen.getByRole('button', { name: /^Save (diet|training) phase$/ }));
+    await screen.findByText(/^Saved /);
+    return user;
+  }
+  const offer = () => screen.queryByRole('region', { name: 'Power focus block' });
+
+  beforeEach(() => mockedBlocks.mockResolvedValue([]));
+
+  it.each([
+    ['an open phase', null, 'quarterly', 'Jan 4 – Apr 3'],
+    ['ten weeks', '2027-03-14', 'quarterly', 'Jan 4 – Apr 3'],
+    ['a day under ten weeks', '2027-03-13', 'monthly', 'Jan 4 – Feb 3'],
+  ])('offers a Power block from the start of %s, and adds it only when confirmed', async (_name, endDate, period, runs) => {
+    const user = await addPhase({ ...POWER, endDate });
+    const question = screen.getByText('Also start a Power focus block from this phase’s start?');
+    expect(question).toHaveFocus();
+    expect(offer()).toHaveTextContent(`It runs ${runs} and adds one lift to each workout, in turn: Power Clean, Clean and Press, Push Press.`);
+    expect(mockedAddBlock).not.toHaveBeenCalled();
+
+    mockedAddBlock.mockResolvedValue({ ...powerBlock('2027-01-04'), period });
+    await user.click(screen.getByRole('button', { name: 'Start focus block' }));
+    expect(mockedAddBlock).toHaveBeenCalledTimes(1);
+    expect(mockedAddBlock).toHaveBeenCalledWith(
+      expect.objectContaining({ area: 'Power', align: 'custom', start: '2027-01-04', period }),
+      '2026-12-16',
+    );
+    expect(await screen.findByText(`Added the Power focus block, ${runs}.`)).toBeInTheDocument();
+    expect(offer()).toBeNull();
+    expect(screen.getByRole('link', { name: 'See it on Focus work' })).toHaveAttribute('href', '/programs/focus?block=block-1');
+    expect(screen.getByRole('button', { name: 'Add training phase' })).toHaveFocus();
+  });
+
+  it('saves only the phase when the offer is declined', async () => {
+    const user = await addPhase(POWER);
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(offer()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add training phase' })).toHaveFocus();
+    expect(screen.getByText('Jan 4, 2027 onward')).toBeInTheDocument();
+    expect(mockedAddBlock).not.toHaveBeenCalled();
+    expect(mockedUpdate).not.toHaveBeenCalled();
+  });
+
+  it('offers to start today when a block from the phase’s start would be over', async () => {
+    await addPhase({ ...POWER, startDate: '2026-03-02' });
+    expect(screen.getByText('Also start a Power focus block today?')).toBeInTheDocument();
+    expect(offer()).toHaveTextContent('It runs Dec 16 – Mar 15');
+  });
+
+  it('offers nothing for Hypertrophy or a diet phase, and reads no focus blocks for them', async () => {
+    await addPhase({ ...POWER, setting: 'training', phase: 'hypertrophy' });
+    expect(screen.queryByRole('button', { name: 'Start focus block' })).toBeNull();
+    expect(mockedBlocks).not.toHaveBeenCalled();
+  });
+
+  it('offers nothing when the lifter has a Power block over the phase already', async () => {
+    mockedBlocks.mockResolvedValue([powerBlock('2027-01-10')]);
+    await addPhase(POWER);
+    expect(mockedBlocks).toHaveBeenCalledWith('2026-12-16');
+    expect(offer()).toBeNull();
+  });
+
+  it('saves the phase and offers nothing when the focus blocks can’t be read', async () => {
+    const down = new Error('API down');
+    mockedBlocks.mockRejectedValue(down);
+    await addPhase(POWER);
+    expect(screen.getByRole('status')).toHaveTextContent('Saved Power (plyometric), Jan 4, 2027 onward.');
+    expect(offer()).toBeNull();
+    expect(logClientError).toHaveBeenCalledWith('fetchFocusBlocks', down, { stretchId: 'power-1' });
+  });
+
+  it('keeps the offer open when the block can’t be confirmed, and sends the same block again', async () => {
+    const user = await addPhase(POWER);
+    mockedAddBlock.mockRejectedValueOnce(new Error('network'));
+    await user.click(screen.getByRole('button', { name: 'Start focus block' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t confirm the focus block was added.');
+
+    mockedAddBlock.mockResolvedValue(powerBlock('2027-01-04'));
+    await user.click(screen.getByRole('button', { name: 'Start focus block' }));
+    expect(await screen.findByText(/^Added the Power focus block/)).toBeInTheDocument();
+    expect(mockedAddBlock.mock.calls[1]).toEqual(mockedAddBlock.mock.calls[0]);
+  });
+
+  it('clears the offer when the lifter goes on to another phase', async () => {
+    const user = await addPhase(POWER);
+    await user.click(screen.getByRole('button', { name: 'Add training phase' }));
+    expect(offer()).toBeNull();
   });
 });

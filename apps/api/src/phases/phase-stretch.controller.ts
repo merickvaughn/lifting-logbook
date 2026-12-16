@@ -101,7 +101,11 @@ export class PhaseStretchController {
     return toResponse(await phaseStretch.create({ ...checked, ...candidate }, endOpen));
   }
 
-  /** Changes a stretch's phase or dates. Ends no other stretch: a change that would overlap is a 409. */
+  /**
+   * Changes a stretch's phase or dates, or stores that its focus block suggestion was turned down
+   * (#2478). Ends no other stretch: a change that would overlap is a 409. Another phase suggests
+   * another block, so changing the phase clears the dismissal unless the request sets it.
+   */
   @Patch(':id')
   async update(
     @Param('id') id: string,
@@ -120,10 +124,13 @@ export class PhaseStretchController {
     const startDate = dto.startDate === undefined ? stored.startDate : parseIsoDateParam('startDate', dto.startDate);
     const endDate = dto.endDate === undefined ? stored.endDate : checkedEnd(dto.endDate);
     planned(stretches, stored.setting, { startDate, endDate }, id);
+    const focusSuggestionDismissed =
+      dto.focusSuggestionDismissed ?? (phase !== undefined && phase !== stored.phase ? false : undefined);
     const updated = await phaseStretch.update(id, {
       ...(phase !== undefined ? { phase } : {}),
       ...(dto.startDate !== undefined ? { startDate } : {}),
       ...(dto.endDate !== undefined ? { endDate } : {}),
+      ...(focusSuggestionDismissed !== undefined ? { focusSuggestionDismissed } : {}),
     });
     return toResponse(updated);
   }

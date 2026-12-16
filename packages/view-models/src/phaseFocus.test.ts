@@ -1,0 +1,110 @@
+import type { FocusBlock, PhaseStretchResponse, SettingPhase } from '@lifting-logbook/types';
+import { newFocusBlock } from './focusSetup';
+import { phaseFocusBlock, phaseFocusSuggestions } from './phaseFocus';
+
+const TODAY = '2026-12-16';
+
+function stretch(
+  phase: SettingPhase,
+  startDate: string,
+  endDate: string | null = null,
+  focusSuggestionDismissed = false,
+): PhaseStretchResponse {
+  const id = `${phase.phase}-${startDate}`;
+  return { id, ...phase, startDate, endDate, focusSuggestionDismissed, createdAt: '2026-12-01T00:00:00.000Z' };
+}
+const training = (phase: 'hypertrophy' | 'strength' | 'power' | 'peaking' | 'maintenance'): SettingPhase => ({
+  setting: 'training',
+  phase,
+});
+const POWER = training('power');
+
+function block(area: FocusBlock['area'], start: string, period: FocusBlock['period'] = 'monthly'): FocusBlock {
+  return { ...newFocusBlock(area, TODAY), id: `${area}-${start}`, series: 's', align: 'custom', priority: 1, deload: 'none', start, period };
+}
+
+/** The phases suggested, by id. */
+const suggested = (stretches: PhaseStretchResponse[], blocks: FocusBlock[] = []) =>
+  phaseFocusSuggestions(stretches, blocks, TODAY).map((s) => s.stretch.id);
+
+describe('phaseFocusBlock (#2478)', () => {
+  it.each([
+    ['power', 'Power'],
+    ['strength', 'Maximal strength'],
+    ['peaking', 'Maximal strength'],
+  ] as const)('offers a %s phase a %s block on its own dates from the phase’s start', (phase, quality) => {
+    expect(phaseFocusBlock(stretch(training(phase), '2027-03-01'), [], TODAY)).toMatchObject({
+      area: quality,
+      align: 'custom',
+      start: '2027-03-01',
+    });
+  });
+
+  it('offers nothing for Hypertrophy, Maintenance or a diet phase', () => {
+    expect(phaseFocusBlock(stretch(training('hypertrophy'), TODAY), [], TODAY)).toBeNull();
+    expect(phaseFocusBlock(stretch(training('maintenance'), TODAY), [], TODAY)).toBeNull();
+    expect(phaseFocusBlock(stretch({ setting: 'diet', phase: 'cut' }, TODAY), [], TODAY)).toBeNull();
+  });
+
+  it('offers nothing for a phase this build does not know', () => {
+    const unknown = { ...stretch(POWER, TODAY), phase: 'conditioning' } as unknown as PhaseStretchResponse;
+    expect(phaseFocusBlock(unknown, [], TODAY)).toBeNull();
+  });
+
+  it('gives a quarter to ten weeks or more and to an open phase, else a month', () => {
+    const period = (end: string | null) => phaseFocusBlock(stretch(POWER, TODAY, end), [], TODAY)?.period;
+    expect(period(null)).toBe('quarterly');
+    // Dec 16 to Feb 23 is 70 days, both inside the phase.
+    expect(period('2027-02-23')).toBe('quarterly');
+    expect(period('2027-02-22')).toBe('monthly');
+  });
+
+  it('offers nothing for a phase that has ended, and still offers on its last day', () => {
+    expect(phaseFocusBlock(stretch(POWER, '2026-12-01', '2026-12-15'), [], TODAY)).toBeNull();
+    expect(phaseFocusBlock(stretch(POWER, '2026-12-01', TODAY), [], TODAY)).not.toBeNull();
+  });
+
+  it('starts today, for the weeks left, when a block from the phase’s start would be over', () => {
+    // A quarter from Sep 1 ran out on Nov 30. Dec 16 to Jan 31 is under ten weeks.
+    expect(phaseFocusBlock(stretch(POWER, '2026-09-01', '2027-01-31'), [], TODAY)).toMatchObject({
+      start: TODAY,
+      period: 'monthly',
+    });
+    // One from Oct 1 runs to Dec 31, so it keeps the phase's start.
+    expect(phaseFocusBlock(stretch(POWER, '2026-10-01'), [], TODAY)).toMatchObject({
+      start: '2026-10-01',
+      period: 'quarterly',
+    });
+  });
+
+  it('offers nothing once a block for the quality overlaps the phase, however little', () => {
+    const phase = stretch(POWER, '2026-12-10', '2027-01-20');
+    const offered = (b: FocusBlock) => phaseFocusBlock(phase, [b], TODAY) !== null;
+    expect(offered(block('Power', '2026-11-10'))).toBe(true); // ends Dec 9
+    expect(offered(block('Power', '2026-11-11'))).toBe(false); // ends Dec 10
+    expect(offered(block('Power', '2027-01-20'))).toBe(false);
+    expect(offered(block('Power', '2027-01-21'))).toBe(true);
+    expect(offered(block('Maximal strength', '2026-12-10'))).toBe(true);
+    // An open phase runs on, so any later block for the quality counts.
+    expect(phaseFocusBlock(stretch(POWER, '2026-12-10'), [block('Power', '2027-06-01')], TODAY)).toBeNull();
+  });
+});
+
+describe('phaseFocusSuggestions (#2478)', () => {
+  it('suggests for a phase that covers today or starts within 14 days', () => {
+    expect(suggested([stretch(POWER, '2026-12-01')])).toEqual(['power-2026-12-01']);
+    expect(suggested([stretch(POWER, '2026-12-30')])).toEqual(['power-2026-12-30']);
+    expect(suggested([stretch(POWER, '2026-12-31')])).toEqual([]);
+  });
+
+  it('stays away once turned down, and once the block is there', () => {
+    expect(suggested([stretch(POWER, TODAY, null, true)])).toEqual([]);
+    expect(suggested([stretch(POWER, TODAY)], [block('Power', TODAY)])).toEqual([]);
+  });
+
+  it('lists the soonest phase first, and leaves the given list as it was', () => {
+    const stretches = [stretch(POWER, '2026-12-28'), stretch(training('strength'), '2026-12-01', '2026-12-27')];
+    expect(suggested(stretches)).toEqual(['strength-2026-12-01', 'power-2026-12-28']);
+    expect(stretches[0]?.phase).toBe('power');
+  });
+});

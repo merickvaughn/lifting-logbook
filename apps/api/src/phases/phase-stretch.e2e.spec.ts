@@ -94,4 +94,25 @@ describe('Diet and training phases HTTP (e2e, in-memory adapters, #1562)', () =>
     expect((await user('PATCH', `/phases/${cut.id}`, { endDate: null })).json()).toMatchObject({ endDate: null });
     expect((await user('DELETE', `/phases/${bulk.id}`)).json()).toMatchObject({ code: 'phase-stretch-not-found' });
   });
+
+  it('stores that a phase’s focus block suggestion was turned down, and clears it when the phase changes (#2478)', async () => {
+    const user = as('phase-dismiss');
+    const power = await add(user, { setting: 'training', phase: 'power', startDate: '2026-12-16' });
+    expect(power.focusSuggestionDismissed).toBe(false);
+    const patch = async (body: Record<string, unknown>) => {
+      const res = await user('PATCH', `/phases/${power.id}`, body);
+      expect(res.statusCode).toBe(200);
+      return res.json() as PhaseStretchResponse;
+    };
+    // Nothing else about the stretch changes.
+    expect(await patch({ focusSuggestionDismissed: true })).toEqual({ ...power, focusSuggestionDismissed: true });
+    expect((await user('GET', '/phases')).json()).toMatchObject([{ id: power.id, focusSuggestionDismissed: true }]);
+    // New dates, and the phase sent back unchanged as the form does, keep it.
+    expect((await patch({ phase: 'power', startDate: '2026-12-20' })).focusSuggestionDismissed).toBe(true);
+    expect((await patch({ phase: 'strength' })).focusSuggestionDismissed).toBe(false);
+    expect((await patch({ phase: 'peaking', focusSuggestionDismissed: true })).focusSuggestionDismissed).toBe(true);
+    for (const value of [null, 'true', 1]) {
+      expect((await user('PATCH', `/phases/${power.id}`, { focusSuggestionDismissed: value })).statusCode).toBe(400);
+    }
+  });
 });
