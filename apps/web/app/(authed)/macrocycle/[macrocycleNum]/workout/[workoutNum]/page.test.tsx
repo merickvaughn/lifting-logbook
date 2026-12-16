@@ -59,8 +59,10 @@ jest.mock('./WorkoutLogger', () => ({
     dayNumber,
     timerAvailable,
     openLift,
+    date,
   }: {
     openLift?: string;
+    date: string;
     lifts: LiftData[];
     isReadOnly: boolean;
     timerAvailable?: boolean;
@@ -74,6 +76,7 @@ jest.mock('./WorkoutLogger', () => ({
   }) => (
     <div
       data-open-lift={JSON.stringify(openLift ?? null)}
+      data-date={JSON.stringify(date)}
       data-day={JSON.stringify({ offset: offset ?? null, dayNumber: dayNumber ?? null })}
       data-custom-lifts={JSON.stringify(customLifts ?? [])}
       data-initial-body-weight={JSON.stringify(initialBodyWeight)}
@@ -947,6 +950,31 @@ describe('WorkoutLoggingPage — bodyweight-component lifts by any of their name
       ['Chin-up', true, 'lat pulldown'],
       ['Squat', false, undefined],
     ]);
+  });
+});
+
+describe('WorkoutLoggingPage — a rescheduled workout (#2456)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  /** The date the logger opens on, for a workout planned for 2026-01-06 and moved to 2026-01-09. */
+  async function openedOn(lift: { planned: boolean; sets: Record<string, unknown>[] }) {
+    seedWorkout([{ lift: 'Squat', ...lift }]);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), overrideDate: '2026-01-09' });
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+    return attrOf(renderToStaticMarkup(element), 'data-date');
+  }
+
+  it('opens on the new day, with that day’s weigh-in, while nothing is logged', async () => {
+    expect(await openedOn({ planned: true, sets: [] })).toBe('2026-01-09');
+    expect(mockedBodyWeights).toHaveBeenCalledWith({ from: '2026-01-09', to: '2026-01-09' });
+  });
+
+  // The API dates a logged workout by its sets, which may be on a day other than the one it was moved to.
+  it('opens on the day its sets were logged, with that day’s weigh-in, once one is', async () => {
+    expect(await openedOn({ planned: false, sets: [LOGGED_SET] })).toBe('2026-01-06');
+    expect(mockedBodyWeights).toHaveBeenCalledWith({ from: '2026-01-06', to: '2026-01-06' });
   });
 });
 

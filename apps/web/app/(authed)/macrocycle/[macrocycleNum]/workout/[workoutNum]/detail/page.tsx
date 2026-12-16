@@ -5,7 +5,7 @@ import { fetchPhaseStretches } from '@/lib/api';
 import { phaseTag } from '@/lib/phases';
 import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
-import { isTimeable } from '@/lib/workoutStatus';
+import { isTimeable, sessionDateOf } from '@/lib/workoutStatus';
 import { plannedLiftName } from '@/lib/liftNames';
 import { timerGrouping } from '@/lib/timerPlan';
 import { liftDisplayName, slotName } from '@lifting-logbook/view-models';
@@ -84,10 +84,7 @@ export default async function WorkoutDetailPage({
   ]);
   // Without an active focus block the page keeps its plain layout.
   const focusPlan = focus.plan;
-  // A workout counts on the day its sets were logged (`workout.date`, the first logged record's
-  // date), or on its scheduled day when none are logged yet.
-  const logged = workout.lifts.some((l) => !l.planned);
-  const tag = stretches ? phaseTag(stretches, logged ? workout.date : effectiveDate) : null;
+  const tag = stretches ? phaseTag(stretches, sessionDateOf(workout)) : null;
 
   const plannedSets = liftDetails.reduce((acc, d) => acc + d.warmUpCount + d.workCount, 0);
   const actualSets = workout.lifts.reduce((acc, wl) => acc + wl.sets.length, 0);
