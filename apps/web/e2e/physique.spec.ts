@@ -92,12 +92,19 @@ test('choosing an area shows its newest size and the date, with a finding or wit
   await axe(page);
 });
 
-test('on a phone, choosing the first area brings its size into view (#2522)', async ({ page, request }) => {
+test('on a phone, choosing an area brings its size into view (#2522)', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/physique');
-  await page.getByRole('list', { name: 'Body map areas' }).getByRole('button', { name: /^Neck/ }).click();
-  await expect(page.getByText(/^Neck: .* in on \d{4}-\d{2}-\d{2}$/)).toBeInViewport({ ratio: 1 });
+  const areas = page.getByRole('list', { name: 'Body map areas' });
+  for (const [area, size] of [
+    [/^Neck/, /^Neck \(collar\): .* in on \d{4}-\d{2}-\d{2}$/],
+    [/^Thigh, left/, /^Thigh: .* in on \d{4}-\d{2}-\d{2}, recorded without left or right$/],
+    [/^Neck/, /^Neck \(collar\): .* in on \d{4}-\d{2}-\d{2}$/],
+  ] as const) {
+    await areas.getByRole('button', { name: area }).click();
+    await expect(page.getByText(size)).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test('the page fits a 320 px wide screen without scrolling sideways', async ({ page, request }) => {
