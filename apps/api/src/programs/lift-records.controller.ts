@@ -57,6 +57,7 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { CreateLiftRecordDto } from './create-lift-record.dto';
 import { MAX_WORKOUT_NUM } from './lift-record.limits';
 import { assertNonCycleSet } from './non-cycle.util';
+import { storeStandingSwaps } from './standing-swaps.util';
 import { AllowsNonCycleProgram } from './reserved-program.guard';
 import { UpdateLiftRecordDto } from './update-lift-record.dto';
 import { MAX_IMPORT_ROWS, parseUploadedCsv, readUploadedCsv } from './import-file.util';
@@ -210,6 +211,13 @@ export class LiftRecordsController {
       ...withLoggedBodyWeight(body.loggedBodyWeight),
       ...withSetStructure(body.setGroup, body.setStyle, body.stages),
     };
+    // A workout keeps the standing swaps it was planned with from its first set on (#2288).
+    if (!nonCycle) {
+      await storeStandingSwaps(repos, program, record.macrocycleNum, record.workoutNum, {
+        lift: record.lift,
+        occurrence: record.occurrence ?? 0,
+      });
+    }
     const written = await liftRecord.appendLiftRecords(program, [record]);
     if (written === 0) {
       // Same root cause as issue #884's import-path fix: skipDuplicates silently

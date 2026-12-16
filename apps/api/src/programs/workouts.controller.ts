@@ -18,6 +18,7 @@ import { ILiftRecordRepository } from '../ports/ILiftRecordRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { isValidWorkoutNum, toWorkoutResponse } from './mappers';
 import { currentMacrocycleOrFirst, resolveWorkoutDay } from './workout-day.util';
+import { loadStandingSwaps, plannedOverrides } from './standing-swaps.util';
 import { dayGroupLiftKey } from './program-day-group.util';
 import { macrocycleIdFor } from './macrocycle-history.util';
 import { withBuiltInComplexes } from '../lifts/barbell-complex.util';
@@ -51,7 +52,7 @@ export class WorkoutsController {
       currentMacrocycleOrFirst(repos, program),
       liftingProgramSpec.getProgramSpec(program),
     ]);
-    const [records, overrideDate, liftOverrides, scheduledWorkouts, skipReasons, programDayGroups] = await Promise.all([
+    const [records, overrideDate, storedOverrides, scheduledWorkouts, skipReasons, programDayGroups, swapFor] = await Promise.all([
       // fallback-covered-by: apps/api/src/programs/workouts.controller.spec.ts
       workout
         .getWorkout(program, dashboard.macrocycleNum, workoutNum)
@@ -70,7 +71,10 @@ export class WorkoutsController {
       // could keep the fallback, but only for this read; failing matches the request's others.
       workoutSkipOverride.getSkipReasonsForMacrocycle(program, dashboard.macrocycleNum),
       repos.programDayGroup.list(program),
+      loadStandingSwaps(repos),
     ]);
+    // The lifter's standing swaps count as the workout's own until a set is logged (#2288).
+    const liftOverrides = plannedOverrides(program, workoutNum, spec, storedOverrides, swapFor, records.length > 0);
     const scheduledWorkout = scheduledWorkouts.find((s) => s.workoutNum === workoutNum);
     const scheduledDate = scheduledWorkout?.scheduledDate;
 
