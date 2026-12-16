@@ -80,14 +80,23 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
       by: ['workoutNum', 'lift', 'occurrence', 'complex', 'complexRound'],
       where: { userId: this.userId, program, macrocycleNum },
       _count: { _all: true },
+      _min: { date: true },
     });
     const counts = new Map<string, LoggedSetCount>();
     for (const r of rows) {
       const inComplex = Boolean(r.complex) && r.complexRound !== null;
       const key = JSON.stringify([r.workoutNum, r.lift, r.occurrence, inComplex]);
+      const firstDate = r._min.date;
+      // Typed nullable, but the column isn't and a group has a row.
+      if (!firstDate) continue;
       const count = counts.get(key);
-      if (count) count.sets += r._count._all;
-      else counts.set(key, { workoutNum: r.workoutNum, lift: r.lift, occurrence: r.occurrence, inComplex, sets: r._count._all });
+      if (count) {
+        count.sets += r._count._all;
+        if (firstDate < count.firstDate) count.firstDate = firstDate;
+      } else {
+        const { workoutNum, lift, occurrence } = r;
+        counts.set(key, { workoutNum, lift, occurrence, inComplex, sets: r._count._all, firstDate });
+      }
     }
     return [...counts.values()];
   }

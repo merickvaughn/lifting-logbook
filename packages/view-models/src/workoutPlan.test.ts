@@ -172,14 +172,28 @@ describe('workoutDateResolver — the dashboard’s one date precedence (issue #
   };
 
   it('prefers an override, then the scheduled date, then the spec-relative date', () => {
-    const dateOf = workoutDateResolver({ weeks: [scheduledWeek], dateOverrides: { 2: '2026-05-23' } });
+    const dateOf = workoutDateResolver({ weeks: [scheduledWeek], dateOverrides: { 2: '2026-05-23' }, loggedDates: {} });
     expect(dateOf(day(1, '2026-05-19'))).toBe('2026-05-18'); // scheduled beats spec-relative
     expect(dateOf(day(2, '2026-05-21'))).toBe('2026-05-23'); // override beats scheduled
     expect(dateOf(day(3, '2026-05-25'))).toBe('2026-05-25'); // neither: spec-relative
   });
 
+  it('prefers the day a workout was logged to any planned one, with a schedule or not (#2464)', () => {
+    const logged = { dateOverrides: { 2: '2026-05-23' }, loggedDates: { 1: '2026-05-19', 2: '2026-05-24' } };
+    for (const weeks of [[scheduledWeek], []]) {
+      const dateOf = workoutDateResolver({ weeks, ...logged });
+      expect(dateOf(day(1, '2026-05-18'))).toBe('2026-05-19');
+      expect(dateOf(day(2, '2026-05-20'))).toBe('2026-05-24');
+    }
+  });
+
+  it('uses the planned dates when an older API sends no logged ones', () => {
+    const older = { weeks: [scheduledWeek], dateOverrides: {} } as unknown as Parameters<typeof workoutDateResolver>[0];
+    expect(workoutDateResolver(older)(day(1, '2026-05-19'))).toBe('2026-05-18');
+  });
+
   it('uses the spec-relative date for every workout with no schedule and no overrides', () => {
-    const dateOf = workoutDateResolver({ weeks: [], dateOverrides: {} });
+    const dateOf = workoutDateResolver({ weeks: [], dateOverrides: {}, loggedDates: {} });
     expect(dateOf(day(1, '2026-05-19'))).toBe('2026-05-19');
   });
 });

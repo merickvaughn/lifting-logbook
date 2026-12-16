@@ -88,7 +88,7 @@ jest.mock('./StartTimedWorkout', () => ({
 }));
 jest.mock('./RescheduleForm', () => ({
   __esModule: true,
-  default: () => <div>reschedule-form</div>,
+  default: ({ currentDate }: { currentDate: string }) => <div>{`reschedule-form from ${currentDate}`}</div>,
 }));
 jest.mock('./SkipForm', () => ({ __esModule: true, default: () => <div>skip-form</div> }));
 
@@ -488,6 +488,35 @@ describe('WorkoutDetailPage — phase tag (#1564)', () => {
     mockedStretches.mockResolvedValue([cut]);
 
     expect(await renderTag()).toBeNull();
+  });
+
+  it('dates a workout logged on the day it was moved to by that day, as rescheduled (#2464)', async () => {
+    seedDated('2026-04-02', true);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), overrideDate: '2026-04-02' });
+
+    document.body.innerHTML = await renderPage();
+
+    expect(document.querySelector('time')?.textContent).toBe('2026-04-02 (rescheduled)');
+  });
+
+  it('dates a workout logged on another day than it was moved to by its sets’ day (#2464)', async () => {
+    seedDated('2026-04-03', true);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), overrideDate: '2026-04-02' });
+
+    const html = await renderPage();
+    document.body.innerHTML = html;
+
+    expect(document.querySelector('time')?.textContent).toBe('2026-04-03');
+    expect(html).toContain('reschedule-form from 2026-04-03');
+  });
+
+  it('dates a moved workout with nothing logged by its new day (#2464)', async () => {
+    seedDated('2026-03-30', false);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), overrideDate: '2026-04-02' });
+
+    document.body.innerHTML = await renderPage();
+
+    expect(document.querySelector('time')?.textContent).toBe('2026-04-02 (rescheduled)');
   });
 
   it('shows no tag, and still renders, when the phases read fails', async () => {
