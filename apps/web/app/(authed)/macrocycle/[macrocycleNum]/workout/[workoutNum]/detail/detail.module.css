@@ -505,6 +505,7 @@
 
 .quiet a {
   color: var(--color-accent-text);
+  text-decoration: underline;
 }
 
 .linkBtn {

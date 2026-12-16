@@ -528,6 +528,24 @@ describe('FocusSetup', () => {
     ).toHaveAccessibleDescription(/This week, Overhead Press train shoulders\./);
   });
 
+  it('numbers the running blocks from 1, whatever numbers queued and ended blocks hold (#2454)', async () => {
+    stored = [
+      block({ id: 'old', series: 's8', area: 'Calves', start: '2026-09-01', priority: 1 }),
+      { ...SHOULDERS, priority: 2 },
+      { ...BACK, priority: 3 },
+      { ...BICEPS, priority: 4 },
+    ];
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('button', { name: 'Raise priority of Biceps' });
+    const shown = () => screen.getAllByText(/^P\d+$/).map((label) => label.textContent);
+    expect(shown()).toEqual(['P1', 'P2']);
+
+    await user.click(screen.getByRole('button', { name: 'Lower priority of Shoulders' }));
+    expect(await screen.findByText('Moved Shoulders to priority 2.')).toBeInTheDocument();
+    expect(shown()).toEqual(['P1', 'P2']);
+  });
+
   it('saves pool edits as the whole pool', async () => {
     const user = userEvent.setup();
     renderPage();
@@ -675,6 +693,34 @@ describe('FocusSetup', () => {
       renderPage();
       await user.click(await screen.findByRole('button', { name: 'Raise priority of Biceps' }));
       await status('Moved Biceps to priority 1.');
+    });
+
+    it('says a lift was added to a pool (#2454)', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Add a lift to the Biceps pool' }), 'Hammer Curl');
+      await status('Added Hammer Curl to the Biceps pool.');
+    });
+
+    it('says a lift was removed from a pool, and keeps keyboard focus by the list (#2454)', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.click(screen.getByRole('button', { name: 'Remove Lateral Raise from the pool' }));
+      await status('Removed Lateral Raise from the Biceps pool.');
+      expect(screen.getByRole('heading', { name: 'Lift pool' })).toHaveFocus();
+    });
+
+    it('says nothing about lifts when a lift’s sets change, or a new area brings its own', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.click(screen.getByRole('button', { name: 'Increase Sets (Lateral Raise)' }));
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Calves');
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2));
+      expect(said().join()).not.toMatch(/pool/);
     });
 
     it('says nothing when the change did not save', async () => {

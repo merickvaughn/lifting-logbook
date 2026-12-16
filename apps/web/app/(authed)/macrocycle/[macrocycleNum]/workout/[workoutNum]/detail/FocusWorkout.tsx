@@ -284,7 +284,8 @@ export default function FocusWorkout({
     };
   }
 
-  function groupControls(group: FocusPlanGroupResponse): ReactNode {
+  /** `rank` counts today's focus blocks, as their cards on the focus page do (#2454). */
+  function groupControls(group: FocusPlanGroupResponse, rank: number): ReactNode {
     const { block } = group;
     const override = state.modes[block.id] ?? '';
     const picks = state.picks[block.id] ?? [];
@@ -295,7 +296,7 @@ export default function FocusWorkout({
           <span className={styles.dot} data-area={block.area} aria-hidden="true" />
           <h3 className={styles.fgName}>{block.area}</h3>
           <span className={styles.fgMeta}>
-            {rangeLabel(block)} · priority {block.priority}
+            {rangeLabel(block)} · priority {rank}
           </span>
           <select
             className={styles.sel}
@@ -415,11 +416,11 @@ export default function FocusWorkout({
           {plan.sets} sets · {toMinutes(plan.seconds)} min
         </span>,
       )}
-      {groups.map((group) => {
+      {groups.map((group, index) => {
         const rows = rowsByGroup.get(group.block.id) ?? [];
         return (
           <div key={group.block.id} className={styles.focusGroup}>
-            {groupControls(group)}
+            {groupControls(group, index + 1)}
             {rows.length > 0 && <CollapsibleLiftList {...listProps} rows={rows} />}
           </div>
         );
@@ -478,9 +479,9 @@ export default function FocusWorkout({
         </section>
         <section aria-labelledby={`${ids}-controls`} className={styles.module}>
           {moduleHead('controls', null, 'Focus controls for today', null, null)}
-          {groups.map((group) => (
+          {groups.map((group, index) => (
             <div key={group.block.id} className={styles.focusGroup}>
-              {groupControls(group)}
+              {groupControls(group, index + 1)}
             </div>
           ))}
         </section>
@@ -609,7 +610,7 @@ export default function FocusWorkout({
       : [plannedModule, focusModule]}
 
       <p className={styles.quiet}>
-        Focus blocks are set up under <Link href="/programs">Programs</Link>.
+        Focus blocks are set up under <Link href="/programs/focus">Programs → Focus</Link>.
       </p>
     </div>
   );
