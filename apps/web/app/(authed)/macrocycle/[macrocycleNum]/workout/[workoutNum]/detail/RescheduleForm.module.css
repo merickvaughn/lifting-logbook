@@ -14,6 +14,20 @@
   background: var(--color-surface-alt);
 }
 
+/* On its own line under the row's buttons, so that it doesn't push them around. */
+.status {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+
+/* Out of the row while empty, so that it adds no gap. */
+.status:empty {
+  position: absolute;
+}
+
 .form {
   width: 100%;
   padding: var(--space-4);

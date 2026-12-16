@@ -47,6 +47,9 @@ test.describe('rescheduling a workout', () => {
     await page.getByRole('button', { name: 'Move', exact: true }).click();
     expect((await sent).postDataJSON()).toMatchObject({ newDate: '2025-01-09' });
     await expect(page.getByText('2025-01-09 (rescheduled)')).toBeVisible();
+    // Both outlast the refresh that brought in the new date (#2472).
+    await expect(page.getByRole('status').filter({ hasText: 'Workout moved to 2025-01-09.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reschedule' })).toBeFocused();
 
     await page.goto('/macrocycle/1');
     await page.reload();

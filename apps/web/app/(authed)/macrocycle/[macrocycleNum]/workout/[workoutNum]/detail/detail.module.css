@@ -116,6 +116,11 @@
      body by its own height, which a fixed allowance here fell short of (#1923). */
 }
 
+/* Moving or skipping the workout, under the row for doing it. */
+.planActions {
+  margin-top: var(--space-3);
+}
+
 .btnPrimary {
   display: inline-block;
   padding: var(--space-2) var(--space-4);
