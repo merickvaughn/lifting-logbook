@@ -155,19 +155,27 @@
   margin: 0 auto;
 }
 
+/* Two lines in the height the strip's 44px buttons need. */
+.stripText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  line-height: 1.4;
+}
+
+.shownName {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .nextLabel {
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.nextName {
-  font-weight: 600;
-  flex: 1;
-}
-
-.nextWeight {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
 }
 
 .nextBtn {
@@ -178,12 +186,6 @@
   border-radius: var(--radius-md);
   font-size: var(--font-size-lg);
   cursor: pointer;
-}
-
-.lastExercise {
-  flex: 1;
-  color: var(--color-text-muted);
-  font-style: italic;
 }
 
 /* The day's changes (#1579): a lift's Swap and Remove, + Lift and + Group, and their pickers. */

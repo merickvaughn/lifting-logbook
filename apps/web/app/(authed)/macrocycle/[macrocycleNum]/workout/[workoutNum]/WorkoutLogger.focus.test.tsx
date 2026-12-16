@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftRecordResponse } from '@lifting-logbook/types';
 import { createLiftRecord, deleteLiftRecord, fetchLiftModificationsByLift, updateLiftRecord } from '@/lib/client-api';
@@ -224,5 +224,50 @@ describe('WorkoutLogger — keyboard focus after a set’s button is pressed (#2
 
     expect(screen.getByRole('button', { name: 'Edit set 1' })).toBeInTheDocument();
     expect(next).toHaveFocus();
+  });
+});
+
+describe('WorkoutLogger — a saved edit is confirmed at its set (#2485)', () => {
+  const row = (setNum: number) => screen.getByRole('button', { name: `Edit set ${setNum}` }).closest('li') as HTMLElement;
+
+  it('marks the set just saved until the lifter does something else, and a screen reader hears it once', async () => {
+    jest.mocked(updateLiftRecord).mockResolvedValue(record(1, 6));
+    render(<WorkoutLogger {...props([logged(1), logged(2)])} />);
+
+    await press('Edit set 1');
+    await press('Save set 1');
+
+    await waitFor(() => expect(within(row(1)).getByText('Saved')).toBeVisible());
+    expect(within(row(2)).queryByText('Saved')).not.toBeInTheDocument();
+    // The status line says it; the mark on the row is for the eye.
+    expect(screen.getAllByText(/^Saved/).filter((el) => !el.closest('[aria-hidden="true"]'))).toHaveLength(1);
+
+    await press('Edit set 2');
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+  });
+
+  it('marks nothing when the edit is cancelled', async () => {
+    render(<WorkoutLogger {...props([logged(1), planned(2)])} />);
+
+    await press('Edit set 1');
+    await press('Cancel editing set 1');
+
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+  });
+});
+
+describe('WorkoutLogger — the bar at the bottom names the lift shown (#2504)', () => {
+  const bar = () => within(screen.getByRole('contentinfo'));
+
+  it('names each lift, and says what is next or that it is the last', async () => {
+    const base = props([planned(1)]);
+    const lifts = ['Back Squat', 'Deadlift'].map((lift) => ({ ...base.lifts[0], lift }) as (typeof base.lifts)[number]);
+    render(<WorkoutLogger {...base} lifts={lifts} />);
+
+    expect(bar().getByText('Back Squat')).toBeVisible();
+    expect(bar().getByText(/^Next:/)).toHaveTextContent('Next: Deadlift');
+    await press('Next: Deadlift');
+    expect(bar().getByText('Deadlift')).toBeVisible();
+    expect(bar().getByText('Last lift')).toBeVisible();
   });
 });

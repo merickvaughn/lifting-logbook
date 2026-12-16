@@ -181,6 +181,7 @@
 }
 
 .setRow {
+  position: relative; /* for .savedTag */
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -190,6 +191,21 @@
 .setRowLogged {
   border-color: var(--color-success-border);
   background: var(--color-success-bg);
+}
+
+/* Over the row's top edge (#2485), so it takes no space: no row grows, and no set moves. */
+.savedTag {
+  position: absolute;
+  top: 0;
+  left: var(--space-3);
+  transform: translateY(-50%);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-success-mark);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
 }
 
 /* Space between a logged or dropped row's parts, with its button at the row's end (#2174). */

@@ -186,6 +186,10 @@ export default function WorkoutLogger({
     },
   });
 
+  // The set whose edit was last saved, and what the status line said then: the row says it too while
+  // that line stands, which the lifter's next action replaces or clears (#2485).
+  const [saved, setSaved] = useState<{ key: string; message: string } | null>(null);
+
   // The lift a set was last deleted from, and the position shown then: a lifter who has moved to
   // another position isn't brought back (#2483).
   const deletedFrom = useRef<{ lift: string; position: number } | null>(null);
@@ -220,10 +224,12 @@ export default function WorkoutLogger({
 
   /** An edit saved, or cancelled with the set as it was: Cancel hands back the stored set itself. */
   function handleEdited(lift: LiftData, key: string, record: LoggedSet, setNum: number) {
-    const saved = record !== loggedSets.get(key);
+    const changed = record !== loggedSets.get(key);
     sets.edited(key, record);
-    if (!saved) return;
-    focus.announce(`Saved ${liftName(lift.lift)}, set ${setNum}.`);
+    if (!changed) return;
+    const message = `Saved ${liftName(lift.lift)}, set ${setNum}.`;
+    focus.announce(message);
+    setSaved({ key, message });
     refreshAfterWrite();
   }
 
@@ -405,6 +411,7 @@ export default function WorkoutLogger({
       isReadOnly,
       loggedSets,
       editingSet: sets.editingSet,
+      savedSet: saved?.message === focus.status ? saved.key : null,
       program,
       macrocycleNum,
       macrocycleId,
@@ -528,7 +535,7 @@ export default function WorkoutLogger({
   const nextPosition = positions[positionIdx + 1];
   const nextLift = nextPosition?.kind === 'lift' ? lifts[nextPosition.index] : undefined;
   const shownZone = position?.kind === 'group' ? zoneOf(position.group) : undefined;
-  const nextPlanned = nextLift && mods.planned(nextLift);
+  const nextPlanned = onLift && nextLift ? mods.planned(nextLift) : undefined;
   const positionName = (p: (typeof positions)[number]) =>
     p.kind === 'group' ? groupTitle(p.group) : liftName(lifts[p.index]?.lift ?? '');
   const positionLogged = (p: (typeof positions)[number]) => {
@@ -538,6 +545,20 @@ export default function WorkoutLogger({
     if (zone) return zone.state.status === 'over';
     return p.group.members.every((m) => isLiftLogged(m, state));
   };
+
+  const shownName = onLift ? position && positionName(position) : complexes[shownComplex]?.complex.name;
+  // What the bottom strip's button goes to: the next position, or after the last lift the complexes
+  // below it (#1877).
+  const next =
+    onLift && nextPosition ?
+      { name: positionName(nextPosition), label: positionName(nextPosition), go: () => focus.toPosition(positionIdx + 1) }
+    : nextComplex ?
+      {
+        name: nextComplex.complex.name,
+        label: `${nextComplex.complex.name}, complex`,
+        go: () => goToComplex(onLift ? 0 : shownComplex + 1),
+      }
+    : undefined;
 
   // + Group's lifts: the day's, each named, and marked with the group it is already in.
   const groupOf = new Map(groups.flatMap((g) => g.members.map((m) => [occurrenceKey(m), groupTitle(g)] as const)));
@@ -643,63 +664,45 @@ export default function WorkoutLogger({
         </section>
       )}
 
-      {/* Bottom strip */}
+      {/* Bottom strip: what is shown, since its heading scrolls away (#2504), over what is next. */}
       <footer className={styles.bottomStrip}>
-        {/* The shown capped group's time left (#2066), which the card's own clock scrolls away
-            from. Hidden from screen readers: the card's clock is the one they read. */}
-        {onLift && position?.kind === 'group' && shownZone && shownZone.state.status !== 'waiting' && (
-          <span className={styles.stripClock} aria-hidden="true" data-testid="strip-zone-clock">
-            {`${groupTitle(position.group)}: `}
-            {shownZone.state.status === 'running' ?
-              <>
-                <ZoneClock startedAt={shownZone.state.startedAt} capSeconds={shownZone.capSeconds} /> left
-              </>
-            : 'time’s up'}
-          </span>
-        )}
-        {onLift && nextPosition ? (
-          <>
-            <span className={styles.nextLabel}>Next:</span>
-            <span className={styles.nextName}>{positionName(nextPosition)}</span>
-            {nextPlanned?.warmUpSets[0] && (
-              <span className={styles.nextWeight}>
-                {formatWarmUpWeight(
+        <div className={styles.stripText}>
+          {onLift && position?.kind === 'group' && shownZone && shownZone.state.status !== 'waiting' ? (
+            // The shown capped group's time left (#2066), which the card's own clock scrolls away
+            // from. Hidden from screen readers: the card's clock is the one they read.
+            <span className={styles.stripClock} aria-hidden="true" data-testid="strip-zone-clock">
+              {`${groupTitle(position.group)}: `}
+              {shownZone.state.status === 'running' ?
+                <>
+                  <ZoneClock startedAt={shownZone.state.startedAt} capSeconds={shownZone.capSeconds} /> left
+                </>
+              : 'time’s up'}
+            </span>
+          ) : (
+            <span className={styles.shownName}>{shownName}</span>
+          )}
+          {next ? (
+            <span className={styles.nextLabel}>
+              Next: <span>{next.name}</span>
+              {nextPlanned?.warmUpSets[0] &&
+                ` · ${formatWarmUpWeight(
                   nextPlanned.warmUpSets[0].totalLoad,
                   bodyWeight,
                   nextPlanned.isBodyweightComponent,
                   unit,
-                )}{' '}
-                × {nextPlanned.warmUpSets[0].reps}
-              </span>
-            )}
-            <button
-              className={styles.nextBtn}
-              type="button"
-              aria-label={`Next: ${positionName(nextPosition)}`}
-              onClick={() => focus.toPosition(positionIdx + 1)}
-            >
-              →
-            </button>
-          </>
-        ) : nextComplex ? (
-          // After the last lift, the complexes below it are next (#1877).
-          <>
-            <span className={styles.nextLabel}>Next:</span>
-            <span className={styles.nextName}>{nextComplex.complex.name}</span>
-            <button
-              className={styles.nextBtn}
-              type="button"
-              aria-label={`Next: ${nextComplex.complex.name}, complex`}
-              onClick={() => goToComplex(shownComplex === null ? 0 : shownComplex + 1)}
-            >
-              →
-            </button>
-          </>
-        ) : (
-          <span id={endEarlyFooterId} className={styles.lastExercise}>Last lift{canEndEarly && ` · ${setsLoggedText}`}</span>
+                )} × ${nextPlanned.warmUpSets[0].reps}`}
+            </span>
+          ) : (
+            <span id={endEarlyFooterId} className={styles.nextLabel}>Last lift{canEndEarly && ` · ${setsLoggedText}`}</span>
+          )}
+        </div>
+        {next && (
+          <button className={styles.nextBtn} type="button" aria-label={`Next: ${next.label}`} onClick={next.go}>
+            →
+          </button>
         )}
         {finishButton}
-        {!nextComplex && !(onLift && nextPosition) && endEarlyButton(endEarlyFooterId)}
+        {!next && endEarlyButton(endEarlyFooterId)}
       </footer>
       {finishDialog}
     </div>

@@ -48,6 +48,7 @@ export default function WorkingSetRow({
   isReadOnly,
   loggedRecord,
   isEditing,
+  isSaved = false,
   program,
   macrocycleNum,
   macrocycleId,
@@ -132,6 +133,8 @@ export default function WorkingSetRow({
   isReadOnly: boolean;
   loggedRecord?: LoggedSet;
   isEditing: boolean;
+  /** An edit to the set was just saved (#2485): the row says so, over its edge. */
+  isSaved?: boolean;
   program: string;
   macrocycleNum: number;
   /** The macrocycle's stable id, sent with each write (#1198). */
@@ -385,6 +388,12 @@ export default function WorkingSetRow({
       : formatWorkingWeight(set.totalLoad, bodyWeight, isBodyweightComponent, unit).display;
     return (
       <li ref={focus.row} className={`${styles.setRow} ${styles.setRowLogged}`}>
+        {/* For the eye only: the logger's status line says it to a screen reader. */}
+        {isSaved && (
+          <span className={styles.savedTag} aria-hidden="true">
+            Saved
+          </span>
+        )}
         <span className={styles.setNum}>{setTitle}</span>
         {/* The check mark and colour mark it logged to the eye; the text says so to a screen reader (#1877). */}
         <span className={styles.setCheck} aria-hidden="true">
