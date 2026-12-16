@@ -24,7 +24,7 @@ export default function SkipForm({ program, macrocycleNum, macrocycleId, workout
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
-  const { triggerRef, submitRef } = useFormFocus(open, error);
+  const { triggerRef, formRef, submitRef } = useFormFocus(open, error);
 
   async function handleSkip() {
     setLoading(true);
@@ -64,7 +64,7 @@ export default function SkipForm({ program, macrocycleNum, macrocycleId, workout
   return (
     <>
       {open ? (
-        <div className={styles.form}>
+        <div ref={formRef} role="group" aria-label={skipped ? 'Undo skip' : 'Skip workout'} tabIndex={-1} className={styles.form}>
           {skipped ? (
             <p className={styles.infoBox}>
               Undo the skip for this workout. It will return to its previous status.

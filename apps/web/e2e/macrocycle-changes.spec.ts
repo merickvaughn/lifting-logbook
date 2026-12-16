@@ -133,6 +133,16 @@ test.describe('rescheduling a workout', () => {
   });
 });
 
+test('on a phone, opening the move form brings it into view and focuses it', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.setViewportSize({ width: 375, height: 600 });
+  await page.goto('/macrocycle/1/workout/1/detail');
+  const form = page.getByRole('group', { name: 'Reschedule workout' });
+  await clickOnceHydrated(page.getByRole('button', { name: 'Reschedule' }), form);
+  await expect(form).toBeFocused();
+  await expect(form).toBeInViewport({ ratio: 1 });
+});
+
 // The submit button is disabled while the write runs, which in a browser drops its focus (#2472).
 test('a failed move or skip says why and keeps focus on its button', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset`);

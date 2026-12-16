@@ -24,7 +24,7 @@ export default function RescheduleForm({ program, macrocycleNum, macrocycleId, w
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
-  const { triggerRef, submitRef } = useFormFocus(open, error);
+  const { triggerRef, formRef, submitRef } = useFormFocus(open, error);
 
   async function handleMove() {
     if (!newDate) return;
@@ -49,7 +49,7 @@ export default function RescheduleForm({ program, macrocycleNum, macrocycleId, w
   return (
     <>
       {open ? (
-        <div className={styles.form}>
+        <div ref={formRef} role="group" aria-label="Reschedule workout" tabIndex={-1} className={styles.form}>
           <p className={styles.infoBox}>
             Move this workout to a different day. Lifts stay the same.
           </p>

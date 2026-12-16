@@ -110,11 +110,12 @@ describe('RescheduleForm: the result is said and keyboard focus is kept (#2472)'
     expect(screen.getByLabelText('New date')).toHaveValue('');
   });
 
-  it('focuses Reschedule on Cancel, and not when the page first loads', async () => {
+  it('focuses the form on opening and Reschedule on Cancel, and neither when the page first loads', async () => {
     const user = userEvent.setup();
     renderForm();
     expect(document.body).toHaveFocus();
     await openAndPickDate(user);
+    expect(screen.getByRole('group', { name: 'Reschedule workout' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: /Reschedule/ })).toHaveFocus();
     expect(screen.getByRole('status')).toBeEmptyDOMElement();

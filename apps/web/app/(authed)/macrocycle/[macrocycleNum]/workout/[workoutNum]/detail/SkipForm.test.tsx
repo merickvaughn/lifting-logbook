@@ -40,6 +40,7 @@ describe('SkipForm: the result is said and keyboard focus is kept (#2472)', () =
     expect(status).toBeEmptyDOMElement();
 
     await user.click(screen.getByRole('button', { name: /Mark as Skipped/ }));
+    expect(screen.getByRole('group', { name: 'Skip workout' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Skip Workout' }));
 
     // The same element, or a screen reader wouldn't announce it.
