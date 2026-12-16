@@ -1,4 +1,4 @@
-import { buildTimerQueue, defaultTimerSettings } from '@lifting-logbook/core';
+import { buildTimerQueue, defaultTimerSettings, flattenSets } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import type { WorkoutLiftResponse } from '@lifting-logbook/types';
@@ -334,6 +334,25 @@ describe('toTimerLiftPlans', () => {
         }),
       );
       expect(order(saved)).toEqual(['Face Pull', 'Squat', 'Lateral Raise', 'Bench Press']);
+    });
+
+    it('keeps a superset together when interleaving, in the plan and in the sets it runs (#2462)', () => {
+      const sets = [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Set ${n}`, weight: 150, reps: 5 }));
+      const superset = ['Squat', 'Deadlift'].map((lift) => detail(lift, { group: 'A', plannedSets: sets }));
+      const plans = toTimerLiftPlans(
+        superset,
+        'lbs',
+        [],
+        focusPlan({ dayState: { ...emptyFocusDayState(), placement: 'interleave' } }),
+      );
+      expect(order(plans)).toEqual(['Squat', 'Deadlift', 'Lateral Raise', 'Face Pull']);
+      expect(flattenSets(plans, false).slice(0, 5).map((set) => set.lift)).toEqual([
+        'Squat',
+        'Deadlift',
+        'Squat',
+        'Deadlift',
+        'Lateral Raise',
+      ]);
     });
 
     it('keeps the order of each focus block and of its lifts', () => {

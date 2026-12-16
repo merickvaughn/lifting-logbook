@@ -61,7 +61,7 @@ function dayState(overrides: Partial<FocusDayState> = {}): FocusDayState {
   return { ...emptyFocusDayState(), ...overrides };
 }
 
-function renderFocus(plan: FocusDayPlanResponse = focusPlan()) {
+function renderFocus(plan: FocusDayPlanResponse = focusPlan(), liftDetails = LIFT_DETAILS) {
   return render(
     <FocusWorkout
       program="5-3-1"
@@ -69,7 +69,7 @@ function renderFocus(plan: FocusDayPlanResponse = focusPlan()) {
       workoutNum={1}
       week={2}
       unit="lbs"
-      liftDetails={LIFT_DETAILS}
+      liftDetails={liftDetails}
       plan={plan}
     />,
   );
@@ -209,6 +209,7 @@ describe('FocusWorkout — placement', () => {
       'Bench Press, TM: 285 lbs',
       'Face Pull, Shoulders',
     ]);
+    expect(screen.queryByText(/together/)).not.toBeInTheDocument();
     // The focus block's controls stay reachable without a list of their own.
     expect(screen.getByRole('combobox', { name: 'Shoulders selection today' })).toBeInTheDocument();
   });
@@ -234,6 +235,22 @@ describe('FocusWorkout — placement', () => {
     expect(screen.getByRole('button', { name: 'Move Lateral Raise up' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Move Lateral Raise down' })).toHaveFocus();
     expect(screen.getByText('Lateral Raise moved to position 1 of 4')).toBeInTheDocument();
+  });
+
+  it('keeps a superset together when interleaving, and moves it as one (#2462)', async () => {
+    const superset = LIFT_DETAILS.map((d) => ({ ...d, group: 'A' }));
+    renderFocus(focusPlan({ dayState: dayState({ placement: 'interleave' }) }), superset);
+    const names = () => liftsIn('Today’s order').map((text) => text.split(',')[0]);
+    expect(names()).toEqual(['Squat', 'Bench Press', 'Lateral Raise', 'Face Pull']);
+    expect(screen.getByText(/Superset A stays together, so other lifts go before or after it\./)).toBeInTheDocument();
+
+    // Inside the group a lift moves on its own; the arrow out of it names the group it takes along.
+    expect(screen.getByRole('button', { name: 'Move Squat down' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Move Superset A down' }));
+
+    expect(names()).toEqual(['Lateral Raise', 'Squat', 'Bench Press', 'Face Pull']);
+    expect(screen.getByText('Superset A moved to positions 2 to 3 of 4')).toBeInTheDocument();
+    await expectSaved(dayState({ placement: 'interleave', order: [LATERAL_ID, SQUAT_ID, BENCH_ID, FACE_ID] }));
   });
 
   it('reorders by dragging a lift onto another by its grip', async () => {
