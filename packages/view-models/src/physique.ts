@@ -32,6 +32,9 @@ export const PHYSIQUE_INTRO =
 /** Shown in place of the What's missing list when it is empty. */
 export const PHYSIQUE_NOTHING_MISSING = 'Nothing: every check that is on has the measurements it needs.';
 
+/** Shown for a body-map area with no size of its own. */
+export const PHYSIQUE_NO_SIZE = 'No size recorded for this area.';
+
 /** Said under a finding no focus block can act on: "Natural waist has no focus area, …". */
 export function noFocusAreaText(title: string): string {
   return `${title} has no focus area, so this finding is for information.`;
@@ -216,6 +219,8 @@ export interface PhysiqueRegionView {
   /** Its largest finding, which shades it; null with none. */
   largest: PhysiqueFindingView | null;
   findingIds: string[];
+  /** Its newest sizes, each with its measurement and date; empty when none is recorded for it. */
+  sizes: readonly string[];
   /** Whether the lifter has measured it; without a size, "no findings" would read as "it's fine" (#2277). */
   measured: boolean;
   /** The region's state in words, so the shading is never colour alone. */
@@ -362,22 +367,32 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
   return views.sort((a, b) => b.sizePercent - a.sizePercent);
 }
 
-/** The body-map regions with a recorded size: a limb's side on its own, or both from one unsided size. */
-function measuredRegions(res: PhysiqueResponse): ReadonlySet<PhysiqueRegionId> {
-  return new Set(
-    res.areas.flatMap(({ kind, newest, left, right }) => {
-      if (newest === null) return [];
-      // Neither side was recorded on the newest date, so that size is one value for the whole area.
-      if (newest.date !== left?.date && newest.date !== right?.date) return physiqueRegionsOf(kind);
-      return [...(left ? physiqueRegionsOf(kind, 'left') : []), ...(right ? physiqueRegionsOf(kind, 'right') : [])];
-    }),
-  );
+/**
+ * Each body-map region's newest sizes in words, one line per measurement recorded for it (#2522). A
+ * limb's side lists its own size. A size recorded for the whole limb on a later date comes first and
+ * says it was recorded without a side, so it can't be read as that side's.
+ */
+function regionSizes(res: PhysiqueResponse, unit: LengthUnit): ReadonlyMap<PhysiqueRegionId, readonly string[]> {
+  const sizes = new Map<PhysiqueRegionId, string[]>();
+  for (const { kind, newest, left, right } of res.areas) {
+    if (newest === null) continue;
+    const add = (id: PhysiqueRegionId, figure: { date: string; cm: number }, note = '') =>
+      sizes.set(id, [...(sizes.get(id) ?? []), `${kindLabel(kind)}: ${formatLength(figure.cm, unit)} on ${figure.date}${note}`]);
+    // Neither side was recorded on the newest date, so that size is one value for the whole area.
+    if (newest.date !== left?.date && newest.date !== right?.date) {
+      const ids = physiqueRegionsOf(kind);
+      for (const id of ids) add(id, newest, ids.length > 1 ? ', recorded without left or right' : '');
+    }
+    if (left !== null) for (const id of physiqueRegionsOf(kind, 'left')) add(id, left);
+    if (right !== null) for (const id of physiqueRegionsOf(kind, 'right')) add(id, right);
+  }
+  return sizes;
 }
 
 /** Every body-map region, each with its largest finding and the state in words. */
 export function physiqueRegions(
   findings: readonly PhysiqueFindingView[],
-  measuredIds: ReadonlySet<PhysiqueRegionId>,
+  sizesById: ReadonlyMap<PhysiqueRegionId, readonly string[]>,
 ): PhysiqueRegionView[] {
   return PHYSIQUE_REGIONS.map((id) => {
     // `findings` is largest first, so the first is the largest.
@@ -385,7 +400,8 @@ export function physiqueRegions(
     const first = own[0];
     const largest = first === undefined ? null : first;
     const label = REGION_LABELS[id];
-    const measured = largest !== null || measuredIds.has(id);
+    const sizes = sizesById.get(id) ?? [];
+    const measured = largest !== null || sizes.length > 0;
     const text =
       largest === null
         ? `${label}: ${measured ? 'no findings' : 'not measured yet'}`
@@ -394,7 +410,7 @@ export function physiqueRegions(
           // figure (#2276 usability test). The finding in the list carries the numbers.
           // Several findings are listed by check, unranked: their sizes aren't comparable (#2385 re-review 22).
           `${label}: ${own.length} finding${own.length === 1 ? '' : 's'} (${[...new Set(own.map((f) => f.checkLabel))].join(', ')})`;
-    return { id, label, largest, findingIds: own.map((f) => f.id), measured, text };
+    return { id, label, largest, findingIds: own.map((f) => f.id), sizes, measured, text };
   });
 }
 
@@ -518,7 +534,7 @@ export function physiqueView(res: PhysiqueResponse, unit: LengthUnit): PhysiqueV
       'No findings: nothing the checks could compare is past your thresholds.' +
       (missing.length > 0 ? ` Some checks need ${missingWhat(missing)} first; see What’s missing below.` : ''),
     checks: PHYSIQUE_CHECK_IDS.map((id) => ({ id, label: PHYSIQUE_CHECK_LABELS[id], text: checkStateText(res.checks[id]) })),
-    regions: physiqueRegions(findings, measuredRegions(res)),
+    regions: physiqueRegions(findings, regionSizes(res, unit)),
     rows: physiqueTableRows(res, unit),
     missing,
     notes: [PHYSIQUE_NOT_A_HEALTH_ASSESSMENT, ...(largeGap ? [PHYSIQUE_PROFESSIONAL_NOTE] : [])],
