@@ -75,7 +75,7 @@ To see it in the trace (see [Reading the trace of a failing local test](#reading
 
 What to do:
 
-1. Re-run the spec alone, once other sessions' suites have finished. If it passes, there is nothing to fix in the app.
+1. Re-run the spec alone, once other sessions' suites have finished, from the repo root: `npm run test:e2e -w @lifting-logbook/web -- <name>.spec.ts`. If it passes, there is nothing to fix in the app.
 2. Check whether Windows ran out of network ports, in PowerShell. [Event 4231](https://learn.microsoft.com/en-us/troubleshoot/windows-client/networking/tcp-ip-port-exhaustion-troubleshooting) means it did for TCP, and 4266 for UDP. Windows seems to log each at most about once a day, so finding none proves nothing:
 
    ```powershell
@@ -92,11 +92,11 @@ What to do:
    ```
 
    Add the counts to [dev-env#1701](https://github.com/brownm09/dev-env/issues/1701): what uses up the ports isn't known.
-4. For any other reason, such as `HTTP 500` or `net::ERR_CONNECTION_REFUSED`, look at `next dev`'s `[WebServer]` lines in the run output first.
+4. For any other reason, such as `net::ERR_CONNECTION_REFUSED`, or `HTTP 500` on a script or stylesheet, look at `next dev`'s `[WebServer]` lines in the run output first.
 
 Don't add a retry for this: it would hide the next real failure too.
 
-How it works: specs import `test` and `expect` from [`apps/web/e2e/fixtures.ts`](../../apps/web/e2e/fixtures.ts), which records the app's scripts and stylesheets that fail to load or answer 400 or above, and the requests to the mock API that get no answer, and reports them only when the test has already failed. An API request that answers 400 or above isn't listed, because the mock does that on purpose. It leaves out `net::ERR_ABORTED`, `net::ERR_FAILED` and `net::ERR_BLOCKED_BY_CLIENT`, which are what leaving a page or a test's own `route.abort()` gives. It watches the test's own `page` and `context`, not a page that a `beforeAll` opens with `browser.newPage()`.
+How it works: specs import `test` and `expect` from [`apps/web/e2e/fixtures.ts`](../../apps/web/e2e/fixtures.ts), which records the app's scripts and stylesheets that fail to load or answer 400 or above, and the requests to the mock API that get no answer, and reports them only when the test has already failed. An API request that gets an answer is never listed, even an `HTTP 500`, because the mock gives error answers on purpose. It leaves out `net::ERR_ABORTED`, `net::ERR_FAILED` and `net::ERR_BLOCKED_BY_CLIENT`, which are what leaving a page or a test's own `route.abort()` gives. It watches the test's own `page` and `context`, not a page that a `beforeAll` opens with `browser.newPage()`.
 
 Evidence, from [#2422](https://github.com/merickvaughn/lifting-logbook/issues/2422): on 2026-12-15 one of 275 tests in a full local run failed, `skip-link.spec.ts` at phone size. The skip link was on screen before Tab was pressed, because the page had lost the stylesheet that hides it. Every other request of that page load returned 200, and the spec then passed 4 of 4 alone. Several sessions were running suites at the time. About 20 minutes later the machine had only 497 sockets in `TIME_WAIT`, but Windows had logged running out of TCP ports (event 4231) at 08:56:59 that morning, 12 minutes before the failure was filed. From [#2473](https://github.com/merickvaughn/lifting-logbook/issues/2473), late the same day: `import-assign.spec.ts` waited 30 s for **Next** because its import request had failed with "Failed to fetch", and passed five times alone. No event was logged then, and the browser's reason was lost with the trace. These tests aren't what uses up the ports: two overlapping runs peaked at 1,243 of the 16,384.
 
