@@ -319,14 +319,14 @@ describe('FocusSetup', () => {
         ),
       ).toBeInTheDocument();
       expect(section).not.toHaveTextContent('press Save focus block again');
-      expect(within(section).getByRole('button', { name: 'Save focus block' })).toBeDisabled();
+      expect(within(section).getByRole('button', { name: 'Save focus block' })).toHaveAttribute('aria-disabled', 'true');
       // Another area and back would otherwise drop the failure and turn Save on (#2385 review 39).
       expect(within(section).getByRole('combobox', { name: 'Area' })).toBeDisabled();
 
       // Once the list is current, what it shows can be relied on.
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       await waitFor(() => expect(section).toHaveTextContent('If it isn’t listed under Active focus blocks below, press Save focus block again.'));
-      expect(within(section).getByRole('button', { name: 'Save focus block' })).toBeEnabled();
+      expect(within(section).getByRole('button', { name: 'Save focus block' })).not.toHaveAttribute('aria-disabled');
       expect(within(section).getByRole('combobox', { name: 'Area' })).toBeEnabled();
     });
 
@@ -340,14 +340,14 @@ describe('FocusSetup', () => {
       const saveButton = within(section).getByRole('button', { name: 'Save focus block' });
       await user.click(saveButton);
       expect(await within(section).findByText('Checking whether the Quads focus block was saved…')).toBeInTheDocument();
-      expect(saveButton).toBeDisabled();
+      expect(saveButton).toHaveAttribute('aria-disabled', 'true');
       // The message names the draft's area, so the area can't change under it (#2385 review 39).
       expect(within(section).getByRole('combobox', { name: 'Area' })).toBeDisabled();
       expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
 
       reread([]);
       expect(await within(section).findByRole('alert')).toHaveTextContent('press Save focus block again');
-      expect(saveButton).toBeEnabled();
+      expect(saveButton).not.toHaveAttribute('aria-disabled');
       expect(within(section).getByRole('combobox', { name: 'Area' })).toBeEnabled();
       expect(section).not.toHaveTextContent('Checking whether');
       expect(mocks.create).toHaveBeenCalledTimes(1);
@@ -362,10 +362,10 @@ describe('FocusSetup', () => {
       mocks.list.mockRejectedValueOnce(new Error('network'));
       await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
       const retry = await screen.findByRole('button', { name: 'Try again' });
-      expect(add).toBeDisabled();
+      expect(add).toHaveAttribute('aria-disabled', 'true');
 
       await user.click(retry);
-      await waitFor(() => expect(add).toBeEnabled());
+      await waitFor(() => expect(add).not.toHaveAttribute('aria-disabled'));
       expect(mocks.create).toHaveBeenCalledTimes(1);
     });
 
@@ -381,17 +381,17 @@ describe('FocusSetup', () => {
       await user.selectOptions(screen.getByRole('combobox', { name: 'Area for a new focus block' }), 'Quads');
       await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
       await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(1));
-      expect(saveButton).toBeDisabled();
+      expect(saveButton).toHaveAttribute('aria-disabled', 'true');
 
       // Still held once the re-read has failed: the list can't show whether it was stored.
       failReread(new Error('network'));
       const retry = await screen.findByRole('button', { name: 'Try again' });
-      expect(saveButton).toBeDisabled();
+      expect(saveButton).toHaveAttribute('aria-disabled', 'true');
       // The draft's own save didn't fail, so it shows no error of its own.
       expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
 
       await user.click(retry);
-      await waitFor(() => expect(saveButton).toBeEnabled());
+      await waitFor(() => expect(saveButton).not.toHaveAttribute('aria-disabled'));
       expect(mocks.create).toHaveBeenCalledTimes(1);
     });
 
@@ -942,11 +942,75 @@ describe('FocusSetup', () => {
     renderPage();
     const add = await screen.findByRole('button', { name: '+ Add focus block' });
     await user.click(add);
-    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute('aria-disabled', 'true');
     await user.click(add);
+    expect(add).toHaveFocus();
     finish();
-    await waitFor(() => expect(add).toBeEnabled());
+    await waitFor(() => expect(add).not.toHaveAttribute('aria-disabled'));
     expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+
+  describe('keyboard focus after a button that goes away or waits (#2518)', () => {
+    const listHeading = () => screen.getByRole('heading', { name: /^Active focus blocks/ });
+
+    it.each(['Renew for November', 'Queue', 'Let it end'])('goes to the heading below the prompt after "%s"', async (name) => {
+      const user = userEvent.setup();
+      renderPage();
+      const prompt = await screen.findByRole('region', { name: 'Biceps focus block ending' });
+      await user.click(within(prompt).getByRole('button', { name }));
+      expect(prompt).not.toBeInTheDocument();
+      expect(listHeading()).toHaveFocus();
+    });
+
+    it('stays put when Renew is pressed while a create is unanswered, and queues nothing', async () => {
+      const user = userEvent.setup();
+      mocks.create.mockImplementationOnce(() => new Promise(() => undefined));
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: '+ Add focus block' }));
+      const renew = screen.getByRole('button', { name: 'Renew for November' });
+      await user.click(renew);
+      expect(renew).toHaveAttribute('aria-disabled', 'true');
+      expect(renew).toHaveFocus();
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays on Add after its save fails, and Add works again', async () => {
+      const user = userEvent.setup();
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      renderPage();
+      const add = await screen.findByRole('button', { name: '+ Add focus block' });
+      await user.click(add);
+      expect(await screen.findByText(/A change didn’t save/)).toBeInTheDocument();
+      expect(add).toHaveFocus();
+      await waitFor(() => expect(add).not.toHaveAttribute('aria-disabled'));
+      await user.click(add);
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    });
+
+    it.each(['Save focus block', 'Cancel'])('goes to the list’s heading when "%s" closes a new block’s form', async (name) => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await screen.findByRole('region', { name: 'New Quads focus block' });
+      await user.click(within(section).getByRole('button', { name }));
+      await waitFor(() => expect(section).not.toBeInTheDocument());
+      expect(listHeading()).toHaveFocus();
+    });
+
+    it('leaves focus where the lifter has moved on to while the form was saving', async () => {
+      const user = userEvent.setup();
+      let finish: () => void = () => undefined;
+      mocks.create.mockImplementationOnce(
+        (request) => new Promise((resolve) => (finish = () => resolve(block({ ...request, id: 'new', priority: 4 })))),
+      );
+      renderPage(undefined, { area: 'Quads' });
+      const section = await screen.findByRole('region', { name: 'New Quads focus block' });
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      const area = screen.getByRole('combobox', { name: 'Area for a new focus block' });
+      await user.click(area);
+      finish();
+      await waitFor(() => expect(section).not.toBeInTheDocument());
+      expect(area).toHaveFocus();
+    });
   });
 
   it('hides a renewal prompt as soon as it is answered', async () => {
