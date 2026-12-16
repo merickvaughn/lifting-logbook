@@ -514,7 +514,7 @@ model UserSettings {
   @@map("user_settings")
 }
 
-// A focus block (#1053, #1056): accessory work for one muscle area over a calendar month or
+// A focus block (#1053, #1056): accessory work for one muscle area or strength quality over a calendar month or
 // quarter, on a timeline separate from the program. Status (queued/active/ended) is derived
 // from `start`, `period` and `align` on every read and never stored (ADR-039).
 model FocusBlock {
