@@ -75,6 +75,20 @@ above. How lifts are classified is in [domain-model.md §2](domain-model.md#2-th
 
 ---
 
+## Equipment
+
+**Equipment** — what a lifter has to train with, such as a rack, a cable or dumbbells, ticked from a
+fixed checklist in Settings → Equipment or in onboarding. With no saved list the lifter has
+everything; a saved empty list means they have none of it. Some items cover others: an adjustable
+bench is also a flat bench, and a dual cable is also a single stack.
+
+In code it is `EquipmentItem` (`packages/types/src/equipment.ts`), stored in
+`user_settings.equipment`. A lift is **doable** when the lifter has everything for at least one of its
+**setups** (developer terms; see
+[domain-model.md](domain-model.md#equipment-the-setups-a-built-in-lift-can-be-done-with)).
+
+---
+
 ## Complex
 
 **Complex** — a run of lifts done back to back with one bar and one weight, such as a Bear. Its

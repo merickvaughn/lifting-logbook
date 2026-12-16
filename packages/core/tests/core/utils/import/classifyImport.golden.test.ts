@@ -26,6 +26,9 @@ import { loadCsvFixture } from "../../../testUtils";
  *
  * #1845 added the day-groups profile the same way: groups.csv (its `Lift` column) and the
  * ambiguous table (its shape) give it a little, every other fixture 0, and nothing else moved.
+ *
+ * #2287 added the equipment profile the same way: the ambiguous table (its shape) gives it 0.1,
+ * every other fixture 0, and nothing else moved.
  */
 const AMBIGUOUS = [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]];
 
@@ -76,7 +79,8 @@ describe("classifyImport — golden outputs", () => {
           type: "day-groups",
           confidence: 0,
           closeCall: false
-        }
+        },
+        { type: "equipment", confidence: 0, closeCall: false }
       ]
     });
   });
@@ -127,7 +131,8 @@ describe("classifyImport — golden outputs", () => {
           type: "day-groups",
           confidence: 0,
           closeCall: false
-        }
+        },
+        { type: "equipment", confidence: 0, closeCall: false }
       ]
     });
   });
@@ -177,7 +182,8 @@ describe("classifyImport — golden outputs", () => {
           type: "day-groups",
           confidence: 0,
           closeCall: false
-        }
+        },
+        { type: "equipment", confidence: 0, closeCall: false }
       ]
     });
   });
@@ -228,7 +234,8 @@ describe("classifyImport — golden outputs", () => {
           type: "day-groups",
           confidence: 0,
           closeCall: false
-        }
+        },
+        { type: "equipment", confidence: 0, closeCall: false }
       ]
     });
   });
@@ -253,7 +260,8 @@ describe("classifyImport — golden outputs", () => {
         { type: "strength-goals", confidence: 0.1356, closeCall: false },
         { type: "custom-lifts", confidence: 0, closeCall: false },
         { type: "groups", confidence: 0, closeCall: false },
-        { type: "day-groups", confidence: 0, closeCall: false }
+        { type: "day-groups", confidence: 0, closeCall: false },
+        { type: "equipment", confidence: 0, closeCall: false }
       ]
     });
   });
@@ -276,7 +284,8 @@ describe("classifyImport — golden outputs", () => {
         { type: "program-spec", confidence: 0.1508, closeCall: false },
         { type: "complexes", confidence: 0, closeCall: false },
         { type: "groups", confidence: 0, closeCall: false },
-        { type: "day-groups", confidence: 0, closeCall: false }
+        { type: "day-groups", confidence: 0, closeCall: false },
+        { type: "equipment", confidence: 0, closeCall: false }
       ]
     });
   });
@@ -299,7 +308,8 @@ describe("classifyImport — golden outputs", () => {
         { type: "complexes", confidence: 0.2, closeCall: false },
         { type: "strength-goals", confidence: 0.1756, closeCall: false },
         { type: "custom-lifts", confidence: 0.1, closeCall: false },
-        { type: "program-spec", confidence: 0.0962, closeCall: false }
+        { type: "program-spec", confidence: 0.0962, closeCall: false },
+        { type: "equipment", confidence: 0, closeCall: false }
       ]
     });
   });
@@ -337,6 +347,7 @@ describe("classifyImport — golden outputs", () => {
           confidence: 0.1,
           closeCall: true
         },
+        { type: "equipment", confidence: 0.1, closeCall: true },
         {
           type: "complexes",
           confidence: 0.075,

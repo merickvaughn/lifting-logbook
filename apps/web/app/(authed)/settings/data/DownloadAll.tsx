@@ -80,6 +80,10 @@ export default function DownloadAll() {
           <code>groups.csv</code> has your saved supersets and circuits.
         </li>
         <li>
+          <code>equipment.csv</code> has the equipment you ticked. It&apos;s left out if you
+          haven&apos;t saved a list.
+        </li>
+        <li>
           <code>logbook.json</code>{' '}
           is the complete record. Importing doesn&apos;t read it, so it&apos;s the only copy of what the CSV files leave out, such as a custom
           program&apos;s name and description.

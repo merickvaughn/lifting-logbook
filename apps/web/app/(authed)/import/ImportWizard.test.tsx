@@ -2808,6 +2808,54 @@ describe('ImportWizard', () => {
       expect(screen.queryByRole('link', { name: /See them/ })).not.toBeInTheDocument();
     });
 
+    it('takes an equipment file to Settings, leaving out an excluded item (#2287)', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue({
+        classification: { type: 'equipment', confidence: 1, bucket: 'high', reasons: [], alternatives: [] },
+        destination: 'equipment',
+        columnMappings: ['Equipment', 'Have'].map((h) => ({
+          sourceHeader: h,
+          destinationField: h === 'Equipment' ? 'item' : 'have',
+          confidence: 1,
+          required: true,
+        })),
+        preview: {
+          creates: 2,
+          updates: 0,
+          skips: 0,
+          unresolved: 0,
+          deltas: [
+            { key: 'Dumbbells', label: 'Dumbbells', kind: 'create', after: 'Have it' },
+            { key: 'Kettlebells', label: 'Kettlebells', kind: 'create', after: 'Don’t have it' },
+          ],
+        },
+        errors: [],
+      });
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'equipment', created: 1, updated: 0, skipped: 1, batchId: 'batch-equipment' },
+      });
+      const file = new File(['Equipment,Have\nDumbbells,Yes\nKettlebells,No\n'], 'equipment.csv', { type: 'text/csv' });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await user.upload(screen.getByLabelText('CSV file'), file);
+      await user.click(screen.getByRole('button', { name: 'Analyze' }));
+      await user.click(await screen.findByRole('button', { name: 'Next' })); // Classify → Map
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await user.click(screen.getByRole('button', { name: 'Exclude Kettlebells' }));
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      const [, , destination, opts] = mockCommit.mock.calls[0] as [string, File, string, { excludeKeys?: string[] }];
+      expect(destination).toBe('equipment');
+      expect(opts.excludeKeys).toEqual(['Kettlebells']);
+      expect(await screen.findByRole('link', { name: 'See it in Settings → Equipment' })).toHaveAttribute(
+        'href',
+        '/settings/equipment',
+      );
+    });
+
     it('excludes a saved group by its whole name (#1742)', async () => {
       const user = userEvent.setup();
       mockPreview.mockResolvedValue({

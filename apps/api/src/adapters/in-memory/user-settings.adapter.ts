@@ -2,12 +2,14 @@ import type {
   BodyFatFormula,
   DefaultProgressionSetting,
   LengthUnit,
+  EquipmentItem,
   UserSettingsResponse,
   UserWorkoutSchedule,
   WeightUnit,
 } from '@lifting-logbook/types';
 import {
   resolveLengthUnit,
+  readStoredEquipment,
   resolveMidThighDistanceCm,
 } from '@lifting-logbook/types/values';
 import {
@@ -89,6 +91,16 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
   // Stored as a JSON round trip, as the Prisma column would.
   async setTimerSettings(settings: object): Promise<void> {
     this.timerSettings = JSON.parse(JSON.stringify(settings));
+  }
+
+  private equipment: readonly EquipmentItem[] | null = null;
+
+  async getEquipment(): Promise<EquipmentItem[] | null> {
+    return readStoredEquipment(this.equipment);
+  }
+
+  async setEquipment(equipment: readonly EquipmentItem[] | null): Promise<void> {
+    this.equipment = equipment && [...equipment];
   }
 
   private physique: StoredPhysique = { age: null, ageSetOn: null, settings: null };
