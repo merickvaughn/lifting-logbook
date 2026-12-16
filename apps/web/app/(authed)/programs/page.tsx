@@ -37,8 +37,8 @@ export default async function ProgramsPage() {
         A program sets your lifts, sets and reps. Choose a built-in one or build your own.
       </p>
       <p className={styles.focusLink}>
-        <Link href="/programs/focus">Focus work</Link>: extra accessory work for one muscle area, a
-        month or quarter at a time, on top of your program.
+        <Link href="/programs/focus">Focus work</Link>: extra accessory work for one muscle area or
+        strength quality, a month or quarter at a time, on top of your program.
       </p>
       {/* Complexes are kept in Settings, so name them here where they are planned (#2089). */}
       <p className={styles.focusLink}>

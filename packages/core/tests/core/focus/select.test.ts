@@ -180,3 +180,44 @@ describe('selectForDay', () => {
     expect(result.overlap).toEqual({ lifts: ['Fixture Overhead Press'], mode: 'anyway' });
   });
 });
+
+// A quality isn't a muscle, so each lift is judged by the muscles it shares with planned ones (#2306).
+describe("a strength quality's overlap", () => {
+  // Dips shares Chest with the planned bench; Chin-up shares nothing with it.
+  const quality = (overrides: Parameters<typeof block>[0]) =>
+    block({
+      area: 'Unilateral and stability',
+      pool: [entry('Fixture Dips', { swapTo: 'Fixture Overhead Press' }), entry('Fixture Chin-up'), entry('Fixture Overhead Press', { include: 'swap' })],
+      ...overrides,
+    });
+  const on = (overrides: Parameters<typeof block>[0], planned = ['Fixture Bench']) =>
+    selectForDay(quality(overrides), planned, 0, undefined, resolveMuscles);
+
+  it('reduces only the lifts that overlap', () => {
+    const result = on({ overlap: 'reduce' });
+    expect(result.overlap).toEqual({ lifts: ['Fixture Bench'], mode: 'reduce' });
+    expect(result.items.map((item) => [item.lift, item.sets, item.reducedFrom])).toEqual([
+      ['Fixture Dips', 2, 3],
+      ['Fixture Chin-up', 3, undefined],
+    ]);
+  });
+
+  it('skips only the lifts that overlap, each naming the planned lifts it shares muscles with', () => {
+    const result = on({ overlap: 'skip' }, ['Fixture Bench', 'Fixture Squat']);
+    expect(lifts(result.items)).toEqual(['Fixture Chin-up']);
+    expect(result.skipped).toEqual([{ lift: 'Fixture Dips', reason: 'overlap', detail: 'Fixture Bench' }]);
+    expect(result.overlap?.lifts).toEqual(['Fixture Bench']);
+  });
+
+  it('swaps only the lifts that overlap', () => {
+    expect(lifts(on({ overlap: 'swap' }).items)).toEqual(['Fixture Overhead Press', 'Fixture Chin-up']);
+  });
+
+  it('has no overlap when no lift in today’s work shares a muscle', () => {
+    expect(on({}, ['Fixture Squat']).overlap).toBeNull();
+    // Rotated to Chin-up today, so the bench overlaps nothing.
+    const rotated = selectForDay(quality({ selection: 'rotate' }), ['Fixture Bench'], 1, undefined, resolveMuscles);
+    expect(lifts(rotated.items)).toEqual(['Fixture Chin-up']);
+    expect(rotated.overlap).toBeNull();
+  });
+});

@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type {
-  FocusArea,
   FocusBlock,
   FocusPoolEntry,
+  FocusTarget,
   UpdateFocusBlockRequest,
   WeightUnit,
 } from '@lifting-logbook/types';
@@ -17,13 +17,14 @@ import {
   FOCUS_OVERLAPS,
   FOCUS_PROGRESSION_TYPES,
   FOCUS_SELECTIONS,
+  isStrengthQuality,
 } from '@lifting-logbook/types/values';
 import {
   LIFT_CATALOG,
   blockRange,
   blockStatus,
-  defaultFocusPool,
   defaultPoolEntry,
+  focusSettingsFor,
   formatDuration,
   rangeLabel,
 } from '@lifting-logbook/core';
@@ -42,6 +43,8 @@ import {
   runLabel,
   suggestDeload,
 } from '@lifting-logbook/view-models';
+import { focusAreaKey, focusTargetOptions } from '@/lib/focusDisplay';
+import { sharedWork } from '@/lib/focusWorkout';
 import ConfirmRemove from './ConfirmRemove';
 import FocusPoolRow from './FocusPoolRow';
 import styles from './focus.module.css';
@@ -49,8 +52,8 @@ import styles from './focus.module.css';
 const { MAX_POOL, MAX_TIMER_SEC } = FOCUS_LIMITS;
 
 /** The dot in an area's colour. */
-export function AreaDot({ area }: { area: FocusArea }) {
-  return <span className={`${styles.dot} ${styles[`area${area}`]}`} aria-hidden="true" />;
+export function AreaDot({ area }: { area: FocusTarget }) {
+  return <span className={`${styles.dot} ${styles[`area${focusAreaKey(area)}`]}`} aria-hidden="true" />;
 }
 
 /** How long a start date rests unchanged before it saves by itself. */
@@ -62,13 +65,18 @@ export function focusBlockCardId(id: string): string {
 }
 
 /**
- * The "+ Add lift…" choices: catalog lifts not in the pool, those training the area first.
+ * The "+ Add lift…" choices: catalog lifts not in the pool, those training the area or quality first.
  * The value is the lift's name; the empty value is the placeholder.
  */
 function addLiftOptions(block: FocusBlock): (readonly [string, string])[] {
-  const groups: readonly string[] = FOCUS_AREA_MUSCLES[block.area];
+  const target = block.area;
+  const groups: readonly string[] = isStrengthQuality(target) ? [] : FOCUS_AREA_MUSCLES[target];
   const available = LIFT_CATALOG.filter((lift) => !block.pool.some((entry) => entry.lift === lift.name));
-  const near = available.filter((lift) => lift.muscles.primary.some((muscle) => groups.includes(muscle)));
+  const near = available.filter((lift) =>
+    isStrengthQuality(target) ?
+      lift.qualities.includes(target)
+    : lift.muscles.primary.some((muscle) => groups.includes(muscle)),
+  );
   const rest = available.filter((lift) => !near.includes(lift));
   return [
     ['', '+ Add lift…'],
@@ -113,7 +121,8 @@ export default function FocusBlockCard({
   const range = blockRange(block);
   const bodyId = `focus-block-${block.id}`;
   const repeatId = `${bodyId}-repeat`;
-  const areaWord = area.toLowerCase();
+  const quality = isStrengthQuality(area);
+  const shared = sharedWork(area);
   const unitLabel = block.period === 'quarterly' ? 'quarter' : 'month';
   // Auto-roll moves on to another area unless the user picks this one again.
   const nextArea = block.nextArea ?? FOCUS_AREAS.find((other) => other !== area) ?? area;
@@ -152,8 +161,9 @@ export default function FocusBlockCard({
   if (detected) {
     overlapHint =
       (detected.length > 0 ?
-        `This week, ${detected.join(', ')} train ${areaWord}.`
-      : `No lift planned this week has ${areaWord} as a primary mover.`) + ` ${overlapHint}`;
+        `This week, ${detected.join(', ')} train ${quality ? 'muscles these lifts do' : shared}.`
+      : quality ? 'No lift planned this week shares a primary mover with these lifts on the same day.'
+      : `No lift planned this week has ${shared} as a primary mover.`) + ` ${overlapHint}`;
   }
 
   return (
@@ -210,13 +220,13 @@ export default function FocusBlockCard({
       <div id={bodyId} className={styles.blockBody} hidden={!open}>
         {open && (
           <>
-            <Field label="Area">
-              <Select<FocusArea>
-                label="Area"
+            <Field label="Area or quality">
+              <Select<FocusTarget>
+                label="Area or quality"
                 value={area}
-                options={FOCUS_AREAS}
-                // A new area needs new lifts.
-                onChange={(next) => onPatch({ area: next, pool: defaultFocusPool(next) })}
+                options={focusTargetOptions()}
+                // A new area needs new lifts, and a quality its own way of using them.
+                onChange={(next) => onPatch({ area: next, ...focusSettingsFor(next, block) })}
               />
             </Field>
             <Field label="Period" hint={`Runs ${runLabel(range.start, range.end)}`}>
@@ -280,9 +290,9 @@ export default function FocusBlockCard({
                 onChange={(selection) => onPatch({ selection })}
               />
             </Field>
-            <Field label={`When planned work trains ${areaWord}`} hint={overlapHint} stack>
+            <Field label={`When planned work trains ${shared}`} hint={overlapHint} stack>
               <Seg
-                label={`When planned work trains ${areaWord}`}
+                label={`When planned work trains ${shared}`}
                 options={FOCUS_OVERLAPS.map((overlap) => [overlap, OVERLAP_LABELS[overlap]] as const)}
                 value={block.overlap}
                 onChange={(overlap) => onPatch({ overlap })}
@@ -399,10 +409,10 @@ export default function FocusBlockCard({
                   }
                 />
                 {block.onEnd === 'autoroll' && (
-                  <Select<FocusArea>
-                    label="Next area"
+                  <Select<FocusTarget>
+                    label="Next area or quality"
                     value={nextArea}
-                    options={FOCUS_AREAS.map((next) => [next, `Next: ${next}`] as const)}
+                    options={focusTargetOptions(undefined, (next) => `Next: ${next}`)}
                     onChange={(nextArea) => onPatch({ nextArea })}
                   />
                 )}

@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { daysLeft, defaultFocusPool, rangeLabel } from '@lifting-logbook/core';
+import { daysLeft, focusSettingsFor, rangeLabel } from '@lifting-logbook/core';
 import type {
   CreateFocusBlockRequest,
   FocusArea,
   FocusBlock,
   FocusBudget,
   FocusDayPlanResponse,
+  FocusTarget,
   StoredFocusBlock,
   UpdateFocusBlockRequest,
   WeightUnit,
@@ -52,6 +53,7 @@ import {
   type FocusWeekWorkout,
 } from '@lifting-logbook/view-models';
 import { localToday } from '@/lib/calendarDay';
+import { focusTargetOptions } from '@/lib/focusDisplay';
 import { logClientError } from '@/lib/log-client-error';
 import ConfirmRemove from './ConfirmRemove';
 import FocusBlockCard, { AreaDot, focusBlockCardId } from './FocusBlockCard';
@@ -135,7 +137,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const [saveFailed, setSaveFailed] = useState<SaveFailure | null>(null);
   const [week, setWeek] = useState<WeekPlans>({ status: 'loading' });
   const [openId, setOpenId] = useState<string | null>(null);
-  const [newArea, setNewArea] = useState<FocusArea | null>(null);
+  const [newArea, setNewArea] = useState<FocusTarget | null>(null);
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
   /** Creates still in flight: the buttons that create are disabled until they land. */
   const [creating, setCreating] = useState(0);
@@ -163,7 +165,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   /** The `?block=` focus block, until the first load of the blocks has opened it. */
   const arrival = useRef(requestedBlock);
   /** The new block a physique finding asked for, until it is saved or cancelled (#2276). */
-  const [draftArea, setDraftArea] = useState<FocusArea | null>(prefillArea ?? null);
+  const [draftArea, setDraftArea] = useState<FocusTarget | null>(prefillArea ?? null);
   const [draftSaved, setDraftSaved] = useState<string | null>(null);
   const [draftFailed, setDraftFailed] = useState(false);
   const draftSavedRef = useRef<HTMLDivElement>(null);
@@ -377,7 +379,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     const dropSuccessor = successor && full.onEnd === 'prompt' ? successor : undefined;
     const retarget =
       successor && !dropSuccessor && full.nextArea && full.nextArea !== successor.area ?
-        { id: successor.id, patch: { area: full.nextArea, pool: defaultFocusPool(full.nextArea) } }
+        { id: successor.id, patch: { area: full.nextArea, ...focusSettingsFor(full.nextArea, after) } }
       : undefined;
 
     setBlocks(
@@ -399,7 +401,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         const saved = await updateFocusBlock(id, version === undefined ? full : { ...full, version }, day);
         if (version !== undefined && Number.isInteger(saved.version)) savedVersions.current.set(id, saved.version);
         // The successor follows only a saved edit: one refused leaves the block's next area
-        // as it was. The retarget replaces the successor's area and pool whatever they hold,
+        // as it was. The retarget replaces the successor's area and lifts whatever they hold,
         // so it sends no version.
         if (retarget) await updateFocusBlock(retarget.id, retarget.patch, day);
         if (dropSuccessor) await deleteFocusBlock(dropSuccessor.id);
@@ -456,7 +458,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
    * waits for the blocks to be re-read, since a lost answer can follow a stored block (#2385
    * review 38).
    */
-  function saveDraft(area: FocusArea, start: string) {
+  function saveDraft(area: FocusTarget, start: string) {
     if (!today) return;
     setDraftSaved(null);
     setDraftFailed(false);
@@ -522,7 +524,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     save('updateFocusSettings', () => updateFocusSettings(next).then(() => undefined), { ...NOTHING, week: true });
   }
 
-  function answer(block: FocusBlock, area: FocusArea) {
+  function answer(block: FocusBlock, area: FocusTarget) {
     setAnswered((current) => new Set(current).add(block.id));
     createBlock(followOnBlock(block, area), false, {
       saved: (created) => announce(`Queued a focus block: ${created.area}, ${rangeLabel(created)}.`),
@@ -709,7 +711,12 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         </ul>
       }
       <div className={`${styles.row} ${styles.addRow}`}>
-        <Select<FocusArea> label="Area for a new focus block" value={addArea} options={FOCUS_AREAS} onChange={setNewArea} />
+        <Select<FocusTarget>
+          label="Area or quality for a new focus block"
+          value={addArea}
+          options={focusTargetOptions()}
+          onChange={setNewArea}
+        />
         <button
           type="button"
           className={`${styles.btn} ${styles.btnPrimary} focus-ring`}
@@ -816,12 +823,13 @@ function RenewPrompt({
   today: string;
   /** While another create is unanswered or the blocks are out of date, so one click can't queue two blocks. */
   disabled: boolean;
-  onQueue: (area: FocusArea) => void;
+  onQueue: (area: FocusTarget) => void;
   onLetItEnd: () => void;
 }) {
-  const others = FOCUS_AREAS.filter((area) => area !== block.area);
-  const [pick, setPick] = useState<FocusArea>(
-    block.nextArea && block.nextArea !== block.area ? block.nextArea : (others[0] ?? block.area),
+  const [pick, setPick] = useState<FocusTarget>(
+    block.nextArea && block.nextArea !== block.area ?
+      block.nextArea
+    : (FOCUS_AREAS.find((area) => area !== block.area) ?? block.area),
   );
   return (
     <section className={styles.prompt} aria-label={`${block.area} focus block ending`}>
@@ -839,7 +847,12 @@ function RenewPrompt({
         >
           Renew for {block.period === 'quarterly' ? 'next quarter' : nextMonthName(block)}
         </button>
-        <Select<FocusArea> label={`Area to follow ${block.area}`} value={pick} options={others} onChange={setPick} />
+        <Select<FocusTarget>
+          label={`Area or quality to follow ${block.area}`}
+          value={pick}
+          options={focusTargetOptions(block.area)}
+          onChange={setPick}
+        />
         <button type="button" className={`${styles.btn} focus-ring`} disabled={disabled} onClick={() => onQueue(pick)}>
           Queue
         </button>

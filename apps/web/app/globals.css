@@ -186,6 +186,7 @@ a {
   --color-area-quads: oklch(0.45 0.13 47);
   --color-area-hamstrings: oklch(0.45 0.13 272);
   --color-area-forearms: oklch(0.45 0.13 325);
+  --color-area-quality: oklch(0.45 0.03 260);
   --color-success: #1e8449;
   --color-success-text: #14633a;
   --color-success-mark: #1e8449;
@@ -269,6 +270,7 @@ a {
   --color-area-quads: oklch(0.45 0.13 47);
   --color-area-hamstrings: oklch(0.45 0.13 272);
   --color-area-forearms: oklch(0.45 0.13 325);
+  --color-area-quality: oklch(0.45 0.03 260);
   --color-success: #22c55e;
   --color-success-text: #15703a;
   --color-success-mark: #15803d;
@@ -343,6 +345,7 @@ a {
   --color-area-quads: oklch(0.76 0.12 47);
   --color-area-hamstrings: oklch(0.76 0.12 272);
   --color-area-forearms: oklch(0.76 0.12 325);
+  --color-area-quality: oklch(0.76 0.03 260);
   --color-success: #4cc47a;
   --color-success-text: #4fd1b0;
   --color-success-mark: #4cc47a;
@@ -417,6 +420,7 @@ a {
   --color-area-quads: oklch(0.76 0.12 47);
   --color-area-hamstrings: oklch(0.76 0.12 272);
   --color-area-forearms: oklch(0.76 0.12 325);
+  --color-area-quality: oklch(0.76 0.03 260);
   --color-success: #22c55e;
   --color-success-text: #4ade80;
   --color-success-mark: #22c55e;

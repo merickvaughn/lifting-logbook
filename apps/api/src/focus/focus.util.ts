@@ -4,6 +4,7 @@ import {
   blockStatus,
   defaultFocusPool,
   expandRollovers,
+  keepsFocusMode,
   nextStart,
   parseIsoDate,
   recordLastSessions,
@@ -208,7 +209,8 @@ function startAfter(after: FocusBlock, followOn: FocusBlock): FocusBlockPatch {
 /**
  * What a queued successor takes from its block's edit. Selection, overlap, deload, progression,
  * period, align and each timer value follow when the successor still holds the block's value
- * from before the edit; one the lifter changed on the successor stays. Under `percent_wave`,
+ * from before the edit; one the lifter changed on the successor stays. Selection and progression
+ * don't follow between a strength quality and anything else, which each have their own. Under `percent_wave`,
  * each shared lift's max moves by the same amount the block's did, which keeps an edit already
  * made to the successor's max (ADR-039, Amendments 2 and 4). The successor moves to start the
  * day after the block's new range ends, so the series has no overlap and no gap (Amendment 6).
@@ -217,10 +219,11 @@ function successorPatch(before: FocusBlock, after: FocusBlock, successor: FocusB
   const patch: FocusBlockPatch = {};
   const follows = (field: 'selection' | 'overlap' | 'deload' | 'progression' | 'period' | 'align') =>
     before[field] !== after[field] && successor[field] === before[field];
-  if (follows('selection')) patch.selection = after.selection;
+  const sameMode = keepsFocusMode(after.area, successor.area);
+  if (sameMode && follows('selection')) patch.selection = after.selection;
   if (follows('overlap')) patch.overlap = after.overlap;
   if (follows('deload')) patch.deload = after.deload;
-  if (follows('progression')) patch.progression = after.progression;
+  if (sameMode && follows('progression')) patch.progression = after.progression;
   if (follows('period')) patch.period = after.period;
   if (follows('align')) patch.align = after.align;
   Object.assign(patch, startAfter(after, successor));

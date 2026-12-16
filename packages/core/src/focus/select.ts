@@ -8,6 +8,7 @@ import type {
 } from '@lifting-logbook/types';
 import {
   FOCUS_AREA_MUSCLES,
+  isStrengthQuality,
 } from '@lifting-logbook/types/values';
 import { isSameLift } from '../catalog/liftIdentity';
 import type { ResolvedMuscleTargets } from '../catalog/muscles';
@@ -23,7 +24,7 @@ export interface FocusSkippedLift {
   reason: FocusSkipReason;
   /**
    * `rule`: the planned lift that triggered the rule. `fixed`: the lift fixed mode uses.
-   * `overlap`: the planned lifts that train the area, joined with " & ". `rotation` and
+   * `overlap`: the planned lifts it overlaps, joined with " & ". `rotation` and
    * `deload`: empty.
    */
   detail: string;
@@ -42,7 +43,7 @@ export interface FocusItem {
   deloadFrom?: number;
 }
 
-/** The planned lifts that train a block's area, and how the block responds. */
+/** The planned lifts that overlap a block's work today, and how the block responds. */
 export interface FocusOverlapInfo {
   lifts: string[];
   mode: FocusOverlap;
@@ -62,6 +63,23 @@ export interface FocusSelectionResult {
 export function trainsArea(lift: string, area: FocusArea, resolveMuscles: FocusMuscleResolver): boolean {
   const groups: readonly string[] = FOCUS_AREA_MUSCLES[area];
   return resolveMuscles(lift).primary.some((muscle) => groups.includes(muscle));
+}
+
+/**
+ * The planned lifts `lift` overlaps in `block`. An area block's are those that train the area,
+ * whichever of its lifts is asked about. A quality isn't a muscle, so its block is judged lift by
+ * lift: a planned lift overlaps when the two share a primary muscle (#2306).
+ */
+function overlapsOf(
+  block: FocusBlock,
+  lift: string,
+  plannedLifts: readonly string[],
+  resolveMuscles: FocusMuscleResolver,
+): string[] {
+  const target = block.area;
+  if (!isStrengthQuality(target)) return plannedLifts.filter((planned) => trainsArea(planned, target, resolveMuscles));
+  const muscles: readonly string[] = resolveMuscles(lift).primary;
+  return plannedLifts.filter((planned) => resolveMuscles(planned).primary.some((muscle) => muscles.includes(muscle)));
 }
 
 /** A record's own value for `key` — never one inherited from `Object.prototype`. */
@@ -87,7 +105,8 @@ function ruleExcludes(entry: FocusPoolEntry, plannedLifts: readonly string[]): b
  * lift's primary muscles train the area, the overlap mode applies: Skip drops everything,
  * Reduce takes one set off each lift (never below 1), Swap replaces each lift with its
  * `swapTo` (keeping the first of any duplicates, and keeping the original when the target
- * is `off` or excluded by its own rule today), and Do it anyway changes nothing.
+ * is `off` or excluded by its own rule today), and Do it anyway changes nothing. In a strength
+ * quality's block it applies only to the lifts that share a primary muscle with a planned one.
  *
  * Rotate picks the flex lift at `rotationIndex` modulo the flex count. Pass a counter that
  * keeps increasing across weeks — the workout's number since the block started — so a pool
@@ -104,7 +123,6 @@ export function selectForDay(
   resolveMuscles: FocusMuscleResolver,
 ): FocusSelectionResult {
   const mode = own(dayState?.modes, block.id) ?? block.selection;
-  const overlapBy = [...new Set(plannedLifts.filter((lift) => trainsArea(lift, block.area, resolveMuscles)))];
   const skipped: FocusSkippedLift[] = [];
   const eligible: FocusPoolEntry[] = [];
   let suggestions: FocusPoolEntry[] = [];
@@ -159,20 +177,30 @@ export function selectForDay(
 
   let items: FocusItem[] = chosen.map((entry) => ({ entry, lift: entry.lift, sets: entry.sets }));
   let overlap: FocusOverlapInfo | null = null;
+  const overlapsToday = (lift: string) => new Set(overlapsOf(block, lift, plannedLifts, resolveMuscles));
+  // An area block overlaps whether or not it has a lift today, so it is asked about once, by area.
+  const overlapBy = isStrengthQuality(block.area)
+    ? plannedLifts.filter((planned) => items.some((item) => overlapsToday(item.lift).has(planned)))
+    : [...overlapsToday('')];
   if (overlapBy.length > 0) {
-    overlap = { lifts: overlapBy, mode: block.overlap };
-    const who = overlapBy.join(' & ');
+    overlap = { lifts: [...new Set(overlapBy)], mode: block.overlap };
     if (block.overlap === 'skip') {
-      for (const item of items) skipped.push({ lift: item.lift, reason: 'overlap', detail: who });
-      items = [];
+      items = items.filter((item) => {
+        const who = [...overlapsToday(item.lift)];
+        if (who.length > 0) skipped.push({ lift: item.lift, reason: 'overlap', detail: who.join(' & ') });
+        return who.length === 0;
+      });
     } else if (block.overlap === 'reduce') {
       items = items.map((item) =>
-        item.sets > 1 ? { ...item, sets: item.sets - 1, reducedFrom: item.sets } : item,
+        item.sets > 1 && overlapsToday(item.lift).size > 0
+          ? { ...item, sets: item.sets - 1, reducedFrom: item.sets }
+          : item,
       );
     } else if (block.overlap === 'swap') {
       const seen = new Set<string>();
       items = items
         .map((item): FocusItem => {
+          if (overlapsToday(item.lift).size === 0) return item;
           const target = block.pool.find((entry) => entry.lift === item.entry.swapTo);
           const usable = target && target.include !== 'off' && !ruleExcludes(target, plannedLifts);
           return usable

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { MROUND, defaultFocusPool, defaultPoolEntry } from '@lifting-logbook/core';
+import { MROUND, defaultFocusPool, defaultPoolEntry, focusSettingsFor } from '@lifting-logbook/core';
 import type {
   FocusBlockResponse,
   FocusBlockSummaryResponse,
@@ -96,6 +96,30 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect(block).toMatchObject({ area, nextArea, pool });
       const stored = (await user.list()).find((candidate) => candidate.id === block.id);
       expect(stored).toMatchObject({ area, nextArea });
+    });
+  });
+
+  describe('strength qualities (#2306)', () => {
+    const user = as('focus-e2e-qualities');
+
+    it('saves a Grip block that rolls into Power, whose successor has its own settings', async () => {
+      const res = await user.create(
+        blockBody({ area: 'Grip', ...focusSettingsFor('Grip'), onEnd: 'autoroll', nextArea: 'Power' }),
+      );
+      expect(res.statusCode).toBe(201);
+      const stored = (await user.list()).find((block) => block.id === (res.json() as FocusBlockResponse).id);
+      expect(stored).toMatchObject({ area: 'Grip', nextArea: 'Power', ...focusSettingsFor('Grip') });
+      const successor = (await user.list()).find((block) => block.series === stored?.series && block.id !== stored?.id);
+      expect(successor).toMatchObject({ area: 'Power', status: 'queued', ...focusSettingsFor('Power') });
+    });
+
+    it('changes a block to a quality and back', async () => {
+      const block = (await user.create(blockBody())).json() as FocusBlockResponse;
+      for (const area of ['Rotational', 'Calves'] as const) {
+        const res = await user.inject('PATCH', `/focus/blocks/${block.id}?today=${TODAY}`, { area });
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toMatchObject({ area });
+      }
     });
   });
 
@@ -271,6 +295,8 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     it.each([
       // Forearms was the unknown area here until #2273 made it a focus area.
       ['an unknown area', { area: 'Thighs' }],
+      ['an unknown strength quality', { area: 'Speed' }],
+      ['an unknown next area', { nextArea: 'Speed' }],
       ['a start that is not an ISO date', { start: 'October' }],
       ['a start the month does not have', { start: '2026-02-30' }],
       ['a primitive timer', { timer: 60 }],
@@ -549,6 +575,14 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
         const { october, stored, successor, patch } = await setUp('focus-e2e-follow-not');
         await patch(october.id, { area: 'Chest', nextArea: 'Back', onEnd: 'prompt', pool: [entry('Cable Fly')] });
         expect(await successor()).toEqual(stored);
+      });
+
+      it("doesn't give an area's successor a strength quality's selection and progression (#2306)", async () => {
+        const { october, stored, successor, patch } = await setUp('focus-e2e-follow-quality');
+        await patch(october.id, { area: 'Grip', ...focusSettingsFor('Grip') });
+        expect(await successor()).toEqual(stored);
+        await patch(october.id, { overlap: 'swap' });
+        expect(await successor()).toMatchObject({ overlap: 'swap', selection: 'rules', progression: 'double' });
       });
 
       it('leaves a successor that has already started alone', async () => {

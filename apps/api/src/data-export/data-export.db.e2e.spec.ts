@@ -267,7 +267,8 @@ async function seedUser(
     data: {
       userId,
       series: mark,
-      area: 'Biceps',
+      // A strength quality is the block's area like any other (#2306).
+      area: 'Power',
       period: 'monthly',
       align: 'calendar',
       start: DAY,

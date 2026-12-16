@@ -3,7 +3,7 @@ import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { parseIsoDate, toIsoDate } from '@lifting-logbook/core';
 import type {
   FocusAlign,
-  FocusArea,
+  FocusTarget,
   FocusBlock,
   FocusBudget,
   FocusDayState,
@@ -56,7 +56,7 @@ function toFocusBlock(row: FocusBlockRow): StoredFocusBlock {
   return {
     id: row.id,
     series: row.series,
-    area: row.area as FocusArea,
+    area: row.area as FocusTarget,
     period: row.period as FocusPeriod,
     align: row.align as FocusAlign,
     start: toIsoDate(row.start),
@@ -68,7 +68,7 @@ function toFocusBlock(row: FocusBlockRow): StoredFocusBlock {
     priority: row.priority,
     timer: parseFocusTimer(row.timer),
     onEnd: row.onEnd as FocusOnEnd,
-    nextArea: row.nextArea as FocusArea | null,
+    nextArea: row.nextArea as FocusTarget | null,
     pool: parseFocusPool(row.pool),
     version: row.version,
   };

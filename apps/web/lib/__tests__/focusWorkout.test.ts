@@ -6,6 +6,7 @@ import {
   deloadNote,
   describePrescription,
   focusRowIds,
+  groupOverlapNote,
   formatClock,
   interleavedOrder,
   moveRow,
@@ -67,6 +68,8 @@ describe('describePrescription', () => {
 
   it('shows weights in the lifter’s unit', () => {
     expect(describePrescription({ progression: 'manual', sets: 1, reps: 10, weight: 22.05, }, 'kg').perSet).toBe('10 reps @ 10 kg');
+    // A hold has no weight until the lifter sets one (#2306).
+    expect(describePrescription({ progression: 'manual', sets: 3, reps: 1, weight: 0 }, 'lbs').perSet).toBe('1 rep');
   });
 });
 
@@ -255,5 +258,32 @@ describe('prescribedSet', () => {
       weight: 0,
       reps: 12,
     });
+  });
+});
+
+describe("a strength quality's overlap wording (#2306)", () => {
+  const asStored = (lift: string) => lift;
+  const quality = (mode: 'reduce' | 'skip' | 'swap' | 'anyway') => {
+    const base = group({ overlap: { lifts: ['Back Squat'], mode } });
+    return { ...base, block: { ...base.block, area: 'Power' as const } };
+  };
+
+  it('says which lifts change, since only the ones that overlap do', () => {
+    expect(groupOverlapNote(quality('reduce'), asStored)).toBe(
+      'Back Squat trains the same muscles today, so one set fewer for a lift that overlaps.',
+    );
+    expect(groupOverlapNote(quality('skip'), asStored)).toBe(
+      'Back Squat trains the same muscles today, so a lift that overlaps is skipped.',
+    );
+    expect(groupOverlapNote({ ...quality('skip'), overlap: null }, asStored)).toBeNull();
+  });
+
+  it('words a lift it reduced or left out', () => {
+    expect(overlapNote({ ...planItem('Jump Squat', 2), reducedFrom: 3 }, quality('reduce'), asStored)).toBe(
+      'Reduced 3 → 2 sets: planned work trains the same muscles today',
+    );
+    expect(skipReason({ lift: 'A', reason: 'overlap', detail: 'Back Squat' }, 'Power', asStored)).toBe(
+      'Back Squat already trains the same muscles',
+    );
   });
 });

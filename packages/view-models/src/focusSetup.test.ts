@@ -264,6 +264,13 @@ describe('followOnBlock', () => {
   it("gives a different area that area's default pool", () => {
     expect(followOnBlock(shoulders, 'Core').pool).toEqual(defaultFocusPool('Core'));
   });
+
+  it('follows with a strength quality on its own selection and progression, and renews it as it is (#2306)', () => {
+    const grip = followOnBlock(shoulders, 'Grip');
+    expect(grip).toMatchObject({ area: 'Grip', selection: 'rotate', progression: 'manual', pool: defaultFocusPool('Grip') });
+    const edited = block({ id: 'g', area: 'Grip', selection: 'fixed', progression: 'rpe' });
+    expect(followOnBlock(edited, 'Grip')).toMatchObject({ selection: 'fixed', progression: 'rpe', pool: edited.pool });
+  });
 });
 
 describe('suggestDeload (#2234)', () => {

@@ -508,6 +508,40 @@ counting the other muscles, gives Glutes High-pull Snatch, which also trains ham
 curated list for each area gives the most control, but has to be kept up by hand as the catalog
 grows.
 
+## Amendment 12 — a focus block can target a strength quality (#2477)
+
+A focus block targets one thing: a muscle area, or one of the eight strength qualities
+([proposal](../proposals/2026-12-13-strength-quality-focus.md)). `area` and `nextArea` keep their
+names and hold either, as a `FocusTarget`; migration `20261216060000_focus_strength_qualities` adds
+the qualities to both CHECKs.
+
+**The default pool.** Lifts tagged with the quality, those it is the main quality of first, then
+catalog order, one per movement pattern while there are enough. Compounds and timed lifts count,
+unlike in an area's pool (Amendment 11), since they are most of what trains a quality. Starting reps
+follow the quality: 3–5 for Maximal strength and Power, 5–8 for Eccentric strength, 15–20 for
+Strength endurance, one for a hold or a carry, and 10–12 otherwise. A `manual` lift starts with no
+weight. Each lift sits out a workout that already plans it, through the pool's own `rule` include,
+so the lifter sees the rule and can change it.
+
+**Selection and progression.** A quality's block rotates one lift per workout, and progresses by hand
+when a default lift is `manual`, else by double progression. These belong to the target, so moving a
+block to or from a quality (an edit, a queued follow-on, an auto-roll successor) replaces both, and
+an edit to them isn't carried into a successor across that line (Amendment 4). Between two areas
+nothing changes.
+
+**Overlap.** A quality isn't a muscle. A planned lift overlaps the block's lifts that share a primary
+muscle with it, and the overlap choice changes only those lifts.
+
+**Alternatives considered.**
+
+| # | Alternative | Why not |
+|---|---|---|
+| 1 | A second column for the quality | Two nullable columns need a rule that exactly one is set, and every reader needs both |
+| 2 | The first three tagged lifts in catalog order, as the proposal said | Maximal strength starts with two squats, and Isometric strength with a carry |
+| 3 | A list picked by hand for each quality | The equipment filter ([#2289](https://github.com/merickvaughn/lifting-logbook/issues/2289)) needs a ranked list to draw from |
+| 4 | A quality's muscles as the union of its pool's, with area overlap unchanged | One squat on the plan would cut sets from a Power block's presses |
+| 5 | Leaving planned lifts out with a new rule in the planner | The pool's `rule` include already does it, in view of the lifter |
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.

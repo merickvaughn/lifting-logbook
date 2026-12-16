@@ -688,7 +688,7 @@ function focusNextStart(block) {
   return isoDay(new Date(end.getTime() + 86_400_000));
 }
 
-// One accessory per area stands in for core's defaultFocusPool, which this mock can't import.
+// One lift per area or strength quality stands in for core's defaultFocusPool, which this mock can't import.
 const FOCUS_AREA_LIFT = {
   Shoulders: 'Lateral Raise',
   Biceps: 'Hammer Curl',
@@ -701,6 +701,14 @@ const FOCUS_AREA_LIFT = {
   Quads: 'Goblet Squat',
   Hamstrings: 'Leg Curl',
   Forearms: 'Wrist Curl',
+  'Maximal strength': 'Back Squat',
+  Power: 'Power Clean',
+  'Isometric strength': 'Plank',
+  'Eccentric strength': 'Nordic Hamstring Curl',
+  'Strength endurance': 'Goblet Squat',
+  Grip: "Farmer's Carry",
+  'Unilateral and stability': 'Reverse Lunge',
+  Rotational: 'Cable Woodchop',
 };
 
 // ---------------------------------------------------------------------------

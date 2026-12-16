@@ -1182,6 +1182,31 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261213210000_focus_areas_thigh_forearm
 ```
 
+#### The strength quality focus blocks migration (#2477)
+
+`20261216060000_focus_strength_qualities` adds the eight strength qualities to the values
+`focus_block` allows as a block's area and as its next area. It changes no column or row. The old API
+revision never writes them, so it keeps working while the new one starts. It locks `focus_block`
+briefly, waiting up to 40 seconds, and runs in one transaction, so a failure changes nothing: mark it
+rolled back as above, naming this migration, and re-run the failed deploy jobs.
+
+To reverse it after it succeeded, deploy API and web revisions from before #2477 first, then run its
+`down.sql` as the migrator (see [Connecting as the migrator](#connecting-as-the-migrator)) and mark
+the migration rolled back. As with the thigh and forearm areas above, `down.sql` refuses while any
+focus block uses a quality. Count them first; delete or edit them deliberately if going back is worth
+that.
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
+  -c "BEGIN" \
+  -c "ALTER TABLE focus_block NO FORCE ROW LEVEL SECURITY" \
+  -c "SELECT count(*) FROM focus_block WHERE area IN ('Maximal strength', 'Power', 'Isometric strength', 'Eccentric strength', 'Strength endurance', 'Grip', 'Unilateral and stability', 'Rotational') OR \"nextArea\" IN ('Maximal strength', 'Power', 'Isometric strength', 'Eccentric strength', 'Strength endurance', 'Grip', 'Unilateral and stability', 'Rotational')" \
+  -c "ROLLBACK"
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261216060000_focus_strength_qualities/down.sql
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261216060000_focus_strength_qualities
+```
+
 #### The physique settings and age migration (#2275)
 
 `20261214120000_physique_settings_age` adds three nullable columns to `user_settings`: `age`,

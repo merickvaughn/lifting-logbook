@@ -19,13 +19,13 @@ import { saveFocusDayState } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import {
-  FOCUS_OVERLAP_DESCRIPTION,
   FOCUS_PROGRESSION_LABEL,
   FOCUS_SELECTION_LABEL,
   deloadGroupNote,
   deloadNote,
   describePrescription,
   focusRowIds,
+  groupOverlapNote,
   interleavedOrder,
   moveRow,
   overlapNote,
@@ -36,6 +36,7 @@ import {
   toMinutes,
   workoutOrder,
 } from '@/lib/focusWorkout';
+import { focusAreaKey } from '@/lib/focusDisplay';
 import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import CollapsibleLiftList, { type FocusLiftRow, type LiftDetail, type LiftListRow } from './CollapsibleLiftList';
@@ -276,11 +277,12 @@ export default function FocusWorkout({
     const { block } = group;
     const override = state.modes[block.id] ?? '';
     const picks = state.picks[block.id] ?? [];
+    const overlapText = groupOverlapNote(group, liftName);
     const deloadText = deloadGroupNote(group);
     return (
       <div className={styles.fgHead}>
         <div className={styles.fgTop}>
-          <span className={styles.dot} data-area={block.area} aria-hidden="true" />
+          <span className={styles.dot} data-area={focusAreaKey(block.area)} aria-hidden="true" />
           <h3 className={styles.fgName}>{block.area}</h3>
           <span className={styles.fgMeta}>
             {rangeLabel(block)} · priority {block.priority}
@@ -300,12 +302,7 @@ export default function FocusWorkout({
             ))}
           </select>
         </div>
-        {group.overlap && (
-          <p className={styles.fgNote}>
-            {group.overlap.lifts.map(liftName).join(' & ')} trains {block.area.toLowerCase()} today, so{' '}
-            {FOCUS_OVERLAP_DESCRIPTION[group.overlap.mode]}.
-          </p>
-        )}
+        {overlapText && <p className={styles.fgNote}>{overlapText}</p>}
         {deloadText && <p className={styles.fgNote}>{deloadText}</p>}
         {/* A Skip deload plans nothing, so there is nothing to pick. */}
         {group.mode === 'pick' && group.deload !== 'skip' && (
