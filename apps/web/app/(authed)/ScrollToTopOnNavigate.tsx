@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { focusMain } from '@/lib/focus-main';
 import { arrivedByLink, navigationCount } from '@/lib/last-navigation';
@@ -25,6 +25,7 @@ export default function ScrollToTopOnNavigate() {
   const pathname = usePathname();
   const previous = useRef(pathname);
   const handled = useRef(navigationCount());
+  const focusDue = useRef(false);
   useLayoutEffect(() => {
     if (previous.current === pathname) return;
     previous.current = pathname;
@@ -33,6 +34,14 @@ export default function ScrollToTopOnNavigate() {
     handled.current = count;
     if (window.location.hash) return;
     if (arrivedByLink()) window.scrollTo(0, 0);
+    focusDue.current = true;
+  }, [pathname]);
+  // After every layout effect, so a page that focuses something itself already has. Making <main>
+  // focusable any earlier also lets Next.js's own focus call on the new page, which otherwise does
+  // nothing, take focus back from it.
+  useEffect(() => {
+    if (!focusDue.current) return;
+    focusDue.current = false;
     if (document.activeElement === document.body) focusMain();
   }, [pathname]);
   return null;

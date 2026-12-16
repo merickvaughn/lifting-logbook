@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { render, screen } from '@testing-library/react';
 import { onRouterTransitionStart } from '@/instrumentation-client';
 import ScrollToTopOnNavigate from './ScrollToTopOnNavigate';
@@ -93,6 +94,22 @@ describe('ScrollToTopOnNavigate', () => {
     it('stays on a field the new page focused itself', () => {
       follow('/glossary', 'push', <input aria-label="Search" autoFocus />);
       expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus();
+    });
+
+    it('leaves <main> unfocusable when the new page focuses its own message', () => {
+      function Message() {
+        const ref = useRef<HTMLParagraphElement>(null);
+        useLayoutEffect(() => ref.current?.focus(), []);
+        return (
+          <p ref={ref} tabIndex={-1} role="status">
+            Finished
+          </p>
+        );
+      }
+      follow('/history', 'push', <Message />);
+      expect(screen.getByRole('status')).toHaveFocus();
+      // With a tabindex, Next.js's focus call on the new page would take focus from the message.
+      expect(screen.getByRole('main')).not.toHaveAttribute('tabindex');
     });
 
     it('moves nothing when a page first loads', () => {
