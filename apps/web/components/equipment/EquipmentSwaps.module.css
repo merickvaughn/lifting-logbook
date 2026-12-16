@@ -12,20 +12,33 @@
   color: var(--color-warn-text);
 }
 
+/* A swap is planned, so there is nothing left to warn about. */
+.settled {
+  color: var(--color-text-muted);
+}
+
 .panel {
   flex-basis: 100%;
   font-size: var(--font-size-sm);
 }
 
 .panel p {
-  margin: 0 0 var(--space-3);
+  margin: 0;
+}
+
+.panel > * + * {
+  margin-top: var(--space-3);
+}
+
+.text a,
+.panel a {
+  text-decoration: underline;
 }
 
 .choices {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-bottom: var(--space-3);
 }
 
 .more {
@@ -37,6 +50,6 @@
 }
 
 .status {
-  margin: var(--space-3) 0 0;
+  margin: var(--space-3) 0;
   font-size: var(--font-size-sm);
 }

@@ -134,7 +134,7 @@ export default function EquipmentNote({
 
   return (
     <div className={styles.note} data-equipment-slot={slot}>
-      <p className={styles.text}>
+      <p className={swap !== undefined && manageHref === undefined ? `${styles.text} ${styles.settled}` : styles.text}>
         {text}
         {manageHref !== undefined && !locked && (
           <>
