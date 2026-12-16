@@ -85,7 +85,7 @@ describe('MaxResetDialog (#1580)', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     const dialog = screen.getByRole('dialog', { name: 'Your answers are saved' });
     expect(within(dialog).queryByRole('button')).not.toBeInTheDocument();
-    expect(dialog).not.toHaveTextContent('Choose whether');
+    expect(dialog).toHaveAccessibleDescription('Finishing your workout…');
     expect(within(dialog).getByRole('status')).toHaveTextContent("Back Squat's training max stays 200 lbs.");
     expect(within(dialog).getByRole('heading', { name: 'Your answers are saved' })).toHaveFocus();
   });

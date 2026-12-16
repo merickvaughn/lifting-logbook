@@ -68,7 +68,7 @@ function maxOpsOf(row: MaxResetRow, program: string) {
  * complex's through `PATCH /lifts/complexes/:id`), **No** leaves the max as it is. **Not now** (or
  * Esc) leaves the rest unanswered, and the end of the macrocycle reads their sets as it always has.
  * Every way out calls `onDone` once. A saved answer calls `onAnswered` with its row. Once every row
- * is answered, the dialog asks nothing and offers no button while the next page loads (#2400).
+ * is answered, the dialog says so and offers no button while the next page loads (#2400).
  *
  * An answer saves all or nothing: if a hold or the max write fails, the holds it made are undone,
  * so an unanswered lift's sets still move its max at the macrocycle's end.
@@ -242,24 +242,22 @@ export default function MaxResetDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        aria-describedby={allAnswered ? undefined : `${id}-intro`}
+        aria-describedby={`${id}-intro`}
       >
         <h2 id={`${id}-title`} ref={titleRef} tabIndex={-1} className={styles.title}>
           {allAnswered ? 'Your answers are saved' : 'Reset training maxes?'}
         </h2>
-        {!allAnswered && (
-          <p id={`${id}-intro`} className={styles.intro}>
-            {intro ?? (
-              <>
-                {proposals.some((p) => p.complexId !== undefined)
-                  ? 'You changed these lifts and complexes today.'
-                  : 'You changed these lifts today.'}{' '}
-                Choose whether each one&apos;s training max follows what you lifted. Either way, today&apos;s sets
-                won&apos;t move the max again at the end of the macrocycle.
-              </>
-            )}
-          </p>
-        )}
+        <p id={`${id}-intro`} className={styles.intro}>
+          {allAnswered ? 'Finishing your workout…' : intro ?? (
+            <>
+              {proposals.some((p) => p.complexId !== undefined)
+                ? 'You changed these lifts and complexes today.'
+                : 'You changed these lifts today.'}{' '}
+              Choose whether each one&apos;s training max follows what you lifted. Either way, today&apos;s sets
+              won&apos;t move the max again at the end of the macrocycle.
+            </>
+          )}
+        </p>
         <p role="status" className={styles.notice}>
           {notice}
         </p>
