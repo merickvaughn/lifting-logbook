@@ -21,6 +21,8 @@
 .line1 { display: flex; justify-content: space-between; gap: 1rem; }
 .name { font-weight: 600; }
 .dose { font-weight: 700; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+/* Lighter than the dose, so it reads as a reference, not as a second dose (#2379). */
+.range { font-weight: 400; }
 .protein { font-weight: 400; font-size: 0.85rem; color: var(--color-accent-text); }
 .line2 { font-size: 0.85rem; color: var(--color-text-muted); }
 /* The lifter's own note: a left bar and darker text set it apart from the reference line above. */

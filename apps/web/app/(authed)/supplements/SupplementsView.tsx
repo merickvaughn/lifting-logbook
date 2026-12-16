@@ -40,7 +40,7 @@ function Row({ row, onOpen, edit }: { row: RowModel; onOpen: (row: RowModel, ope
               {row.amount ? (
                 <>
                   {row.amount}
-                  {row.range && <span className={styles.muted}> (typical {row.range})</span>}
+                  {row.range && <span className={`${styles.muted} ${styles.range}`}> (typical {row.range})</span>}
                 </>
               ) : (
                 <em className={styles.muted}>dose?</em>
