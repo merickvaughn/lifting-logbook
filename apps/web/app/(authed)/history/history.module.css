@@ -386,6 +386,14 @@
   gap: 0.25rem 0.75rem;
 }
 
+/* On a phone every Delete goes under its value, so a limb's two columns look the same. */
+@media (max-width: 480px) {
+  .measureValue {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 /* A live region: in the page before it has text, taking no room while it is empty (#1972). */
 .doneLine {
   margin: 0 0 1rem;

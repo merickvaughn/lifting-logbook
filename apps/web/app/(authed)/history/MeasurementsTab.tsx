@@ -110,6 +110,8 @@ function bodyFatSourcesKey(measurements: readonly BodyMeasurementResponse[]): st
  * failed read never offers to overwrite a saved setting.
  */
 type FormulaState = BodyFatFormula | null | 'unread' | 'failed';
+const knownFormula = (formula: FormulaState): BodyFatFormula | null =>
+  formula === 'male' || formula === 'female' ? formula : null;
 
 /**
  * History > Measurements (#1866): the weigh-ins section (`weight`), then the other body
@@ -425,7 +427,14 @@ export default function MeasurementsTab({
                       <tr key={key}>
                         <th scope="row" className={styles.measureRowHeader}>
                           {name}
-                          <InfoTip label={row.kind.label} hint={measurementHint(row.kind, lengthUnit, midThighDistanceCm)} />
+                          <InfoTip
+                            label={row.kind.label}
+                            hint={
+                              row.calculated && row.method
+                                ? `The app calculates this from ${calculatedFrom(row.method, knownFormula(formula))}. To change it, correct those.`
+                                : measurementHint(row.kind, lengthUnit, midThighDistanceCm)
+                            }
+                          />
                         </th>
                         <td>
                           {flat ? `${aroundToFlat(row.kind.id, shown)} ${unit} flat` : `${shown} ${unit}`}
@@ -489,7 +498,7 @@ function RecordMeasurements({
   const errorId = useId();
   const fatCalculated = fatMethod !== '' && isCalculatedBodyFatMethod(fatMethod);
   const [changingFormula, setChangingFormula] = useState(false);
-  const knownFormula = formula === 'male' || formula === 'female' ? formula : null;
+  const known = knownFormula(formula);
 
   const set = (key: string, value: string) => {
     setFields((f) => ({ ...f, [key]: value }));
@@ -608,12 +617,12 @@ function RecordMeasurements({
                 )}
                 {kind.id === BODY_FAT_KIND && fatCalculated && (
                   <p className={styles.bodyWeightHint} aria-live="polite">
-                    The app calculates this from {calculatedFrom(fatMethod, knownFormula)}. Record those here; no
+                    The app calculates this from {calculatedFrom(fatMethod, known)}. Record those here; no
                     percentage is saved.
-                    {knownFormula && !changingFormula && (
+                    {known && !changingFormula && (
                       <>
                         {' '}
-                        It uses the {knownFormula} formula.{' '}
+                        It uses the {known} formula.{' '}
                         <button type="button" className={styles.bodyWeightButton} onClick={() => setChangingFormula(true)}>
                           Change formula
                         </button>
@@ -625,7 +634,7 @@ function RecordMeasurements({
                 {kind.id === BODY_FAT_KIND && fatMethod === SKINFOLD_METHOD && <AgeHint />}
                 {kind.id === BODY_FAT_KIND && fatCalculated && (formula === null || changingFormula) && (
                   <FormulaPrompt
-                    current={knownFormula}
+                    current={known}
                     onSaved={(chosen) => {
                       onFormulaSaved(chosen);
                       setChangingFormula(false);

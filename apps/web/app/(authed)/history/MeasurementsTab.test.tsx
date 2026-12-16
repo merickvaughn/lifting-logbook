@@ -678,6 +678,9 @@ describe('Body fat by method (#2072)', () => {
         ['Body fat: Relative Fat Mass (calculated)', '19.4 %', '2026-11-20'],
       ]),
     );
+    expect(screen.getByRole('rowheader', { name: /US Navy tape method/ })).toHaveTextContent(
+      'The app calculates this from your height, neck and natural waist. To change it, correct those.',
+    );
     const names = rows.map(([name]) => name);
     expect(names.indexOf('Body fat: US Navy tape method (calculated)')).toBe(
       names.indexOf('Body fat: DEXA (dual-energy X-ray absorptiometry)') + 1,
