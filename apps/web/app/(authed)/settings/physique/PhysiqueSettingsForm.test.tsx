@@ -152,6 +152,16 @@ describe('PhysiqueSettingsForm (#2276)', () => {
     }
   });
 
+  it('says which frame areas are measured differently from the formula, and which way that shifts them (#2438)', () => {
+    renderForm();
+    const areas = within(screen.getByRole('group', { name: 'Areas to compare' }));
+    expect(areas.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/^Forearm: .*fist clenched.*too low\.$/),
+      expect.stringMatching(/^Neck \(collar\): .*narrowest point.*too high\.$/),
+      expect.stringMatching(/^Thigh: .*midway between hip and knee.*too high\.$/),
+    ]);
+  });
+
   it('saves a frame area and a ratio band, leaving an empty band out', async () => {
     const user = renderForm();
     await user.click(within(group('Areas to compare')).getByRole('checkbox', { name: 'Calf' }));

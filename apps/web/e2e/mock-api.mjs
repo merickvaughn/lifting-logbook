@@ -758,7 +758,8 @@ const physiqueTapeSource = (threshold, defaultPercent) =>
  * The measured lifter's comparisons (/__reset?withPhysique=true), dated 2026-12-01: a left upper
  * arm 6.5% under the right, a left forearm 11.5% under (so the page adds the check-with-a-
  * professional line), calves 1.6% apart (a finding only once the threshold is lowered under it),
- * thighs that grew 0.3% over the window, and the chest the frame check compares once it is chosen.
+ * thighs that grew 0.3% over the window, and the chest, forearm and neck the frame check compares
+ * once each is chosen.
  */
 const PHYSIQUE_FIXTURE = {
   leftRight: [
@@ -766,7 +767,11 @@ const PHYSIQUE_FIXTURE = {
     { kind: 'forearm', leftCm: 27.0, rightCm: 30.5 },
     { kind: 'calf', leftCm: 38.0, rightCm: 38.6 },
   ],
-  frame: { kind: 'chest', measuredCm: 105.0, referenceCm: 120.4, heightCm: 180.0, wristCm: 17.5, ankleCm: 22.5 },
+  frame: [
+    { kind: 'chest', measuredCm: 105.0, referenceCm: 120.4 },
+    { kind: 'forearm', measuredCm: 28.8, referenceCm: 34.6 },
+    { kind: 'neck', measuredCm: 37.0, referenceCm: 42.2 },
+  ],
   ratios: [
     { ratio: 'shoulders_to_waist', label: 'Shoulders to waist', numeratorKind: 'shoulders', denominatorKind: 'natural_waist', numeratorCm: 120.0, denominatorCm: 82.0 },
     { ratio: 'chest_to_waist', label: 'Chest to waist', numeratorKind: 'chest', denominatorKind: 'natural_waist', numeratorCm: 105.0, denominatorCm: 82.0 },
@@ -834,20 +839,22 @@ function physiqueResponse(today) {
       return { findings: [], missing: [{ kind: 'areas', side: 'none', reason: 'no_area_chosen' }] };
     }
     if (!measured) return { findings: [], missing: [notRecorded('height'), notRecorded('wrist'), notRecorded('ankle')] };
-    const f = PHYSIQUE_FIXTURE.frame;
-    const sharePercent = round2((f.measuredCm / f.referenceCm) * 100);
-    const findings =
-      settings.frame.areas.chest && sharePercent < settings.frame.sharePercent ?
-        [{
-          ...f,
-          date: PHYSIQUE_DATE,
-          sharePercent,
-          thresholdSharePercent: settings.frame.sharePercent,
-          focus: physiqueOffers(f.kind, today),
-          reference: `At least ${settings.frame.sharePercent}% of the size your frame predicts`,
-          source: "Butt C., Your Maximum Muscular Bodyweight and Measurements (the author's own site, archived 11 August 2015).",
-        }]
-      : [];
+    const findings = PHYSIQUE_FIXTURE.frame.flatMap((f) => {
+      const sharePercent = round2((f.measuredCm / f.referenceCm) * 100);
+      if (!settings.frame.areas[f.kind] || sharePercent >= settings.frame.sharePercent) return [];
+      return [{
+        ...f,
+        heightCm: 180.0,
+        wristCm: 17.5,
+        ankleCm: 22.5,
+        date: PHYSIQUE_DATE,
+        sharePercent,
+        thresholdSharePercent: settings.frame.sharePercent,
+        focus: physiqueOffers(f.kind, today),
+        reference: `At least ${settings.frame.sharePercent}% of the size your frame predicts`,
+        source: "Butt C., Your Maximum Muscular Bodyweight and Measurements (the author's own site, archived 11 August 2015).",
+      }];
+    });
     return { findings, missing: [] };
   });
   const ratio = physiqueCheck(settings.ratio.enabled, () => {
