@@ -219,6 +219,23 @@ describe('physiqueFindings (#2275)', () => {
     expect(frameIn('in')?.reference).toBe('At least 90% of the size your frame predicts, 15.7 in');
     expect(frameIn('cm')?.reference).toBe('At least 90% of the size your frame predicts, 40.0 cm');
   });
+
+  it('says where an area is measured differently from the frame formula, and which way that shifts it (#2438)', () => {
+    const base = response().checks.frame;
+    const noteFor = (kind: (typeof FRAME_AREAS)[number]) =>
+      physiqueFindings(response({ frame: { ...base, findings: [{ ...firstOf(base.findings), kind }] } }), 'cm').find((f) => f.check === 'frame')?.note;
+    expect(noteFor('forearm')).toBe(
+      'The formula was made for a forearm measured with the fist clenched. This app measures it relaxed, which is usually smaller, so the percentage may come out too low.',
+    );
+    expect(noteFor('neck')).toBe(
+      'The formula was made for a neck measured at its narrowest point. This app measures it at the base, which is usually larger, so the percentage may come out too high.',
+    );
+    expect(noteFor('thigh')).toBe(
+      'The formula was made for a thigh measured midway between hip and knee. This app measures it at its fullest, which is usually larger, so the percentage may come out too high.',
+    );
+    expect((['chest', 'flexed_upper_arm', 'calf'] as const).map(noteFor)).toEqual([null, null, null]);
+    expect(physiqueFindings(response(), 'cm').filter((f) => f.check !== 'frame').map((f) => f.note)).toEqual([null, null, null]);
+  });
 });
 
 describe('physiqueRegions (#2275)', () => {
