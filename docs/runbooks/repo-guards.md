@@ -179,6 +179,26 @@ node scripts/check-css-custom-properties.mjs && node --test scripts/check-css-cu
 Both also run as CI steps (`ci.yml` → `lint-and-test`). A new token belongs in every theme block of
 [`apps/web/app/globals.css`](../../apps/web/app/globals.css), or in `:root` if it doesn't vary by theme.
 
+## Keyboard focus ring (`apps/web`)
+
+`outline: none` removes the ring that shows which control has keyboard focus
+([WCAG 2.2 SC 2.4.7](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)), and nothing
+looks broken with a mouse. Seventeen rules did that before
+[#2279](https://github.com/merickvaughn/lifting-logbook/pull/2279) gave every field one ring in
+`globals.css`. The check fails on any `outline`, `outline-style` or `outline-width` that removes
+it, on any selector, unless the same line says what shows focus instead
+([#2280](https://github.com/merickvaughn/lifting-logbook/issues/2280)):
+
+```css
+outline: none; /* focus shown by: the box around the field */
+```
+
+```bash
+node scripts/check-focus-outline.mjs && node --test scripts/check-focus-outline.test.mjs
+```
+
+It doesn't see a ring hidden another way, such as by `overflow` or a color that matches the page.
+
 ## Design tokens (`globals.css` ↔ `packages/design-tokens`)
 
 The tokens' source is [`packages/design-tokens/src/tokens.ts`](../../packages/design-tokens/src/tokens.ts),
