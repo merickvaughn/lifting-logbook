@@ -196,6 +196,57 @@ it('survives a half-typed start date when the lifter has training days', async (
   expect(row('Focus blocks')).toHaveTextContent('None during this macrocycle');
 });
 
+describe('the message for a screen reader once Review has loaded (#2449)', () => {
+  const ALL = 'Training maxes, training phase, focus blocks and strength goals loaded.';
+
+  it('says so once, when the last read arrives', async () => {
+    const maxes = late<NextMacrocycleResponse>();
+    const blocks = late<FocusBlockResponse[]>();
+    const goals = late<StrengthGoalResponse[]>();
+    mocks.preview.mockReturnValue(maxes.answer);
+    mocks.blocks.mockReturnValue(blocks.answer);
+    mocks.goals.mockReturnValue(goals.answer);
+    renderForm();
+    await waitFor(() => expect(row('Training phase')).toHaveTextContent('Hypertrophy'));
+
+    // In the page before there is anything to say, so a screen reader hears it change.
+    const status = screen.getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+    await act(async () => goals.arrive([GOAL]));
+    await act(async () => blocks.arrive([]));
+    expect(status).toBeEmptyDOMElement();
+    await act(async () => maxes.arrive(maxOf(CUSTOM, 315)));
+
+    expect(screen.getAllByRole('status')).toEqual([status]);
+    expect(status).toHaveTextContent(ALL);
+    expect(status).toHaveClass('srOnly');
+  });
+
+  it('names only what loaded, then everything once a retry works', async () => {
+    mocks.goals.mockRejectedValueOnce(new Error('down'));
+    const user = userEvent.setup();
+    renderForm();
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Training maxes, training phase and focus blocks loaded.'),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Try again to load Your strength goals' }));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(ALL));
+  });
+
+  it('isn’t repeated on coming back from a step that changed nothing', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(ALL));
+
+    await openStep(user, 'training phase');
+    await user.click(back());
+
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+});
+
 describe('the training phase step (#2318)', () => {
   it('shows the phase on the start date, and the other one once the date moves', async () => {
     const user = userEvent.setup();

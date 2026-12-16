@@ -118,8 +118,25 @@ describe('EndMacrocycle (#1862, #2317)', () => {
     const squat = screen.getByRole('row', { name: /squat/i });
     expect(within(squat).getAllByRole('cell').map((c) => c.textContent)).toEqual(['300 lbs', '310 lbs']);
     expect(screen.getByRole('link', { name: 'Go to Macrocycle 3' })).toHaveAttribute('href', '/macrocycle/3');
+    // This answer carries no closing status, so the page claims none (#2457).
+    expect(screen.queryByText(/listed in History/)).not.toBeInTheDocument();
     // The grid links into the ended macrocycle, so it goes.
     expect(screen.queryByText('the grid')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['abandoned', 'Unfinished'],
+    ['completed', 'Completed'],
+  ])('says a macrocycle that closed as %s is in History as %s (#2457)', async (endedStatus, label) => {
+    start.mockResolvedValue({ activeProgram: '5-3-1', dashboard: { macrocycleNum: 3 }, endedStatus });
+    maxes.mockResolvedValue([max('squat', 310)]);
+    const user = userEvent.setup();
+    renderControl();
+
+    await openAndStart(user);
+
+    await screen.findByRole('heading', { name: 'Macrocycle 3 has started' });
+    expect(screen.getByText(`The macrocycle you ended is listed in History as “${label}”.`)).toBeInTheDocument();
   });
 
   it('names the new active program after a switch', async () => {

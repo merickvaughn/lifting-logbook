@@ -222,6 +222,39 @@ describe('/macrocycles/next (e2e, in-memory adapters)', () => {
     expect(await maxes('5-3-1')).toEqual(recalculated);
   });
 
+  it.each(['5-3-1', 'rpt'])('says how the macrocycle it ends closed, starting %s (#2457)', async (program) => {
+    const { repos, call, start } = await seededUser();
+
+    const first = (await start({ fromProgram: '5-3-1', program, macrocycleDate: '2026-12-14', expectedMacrocycleNum: 1 }))
+      .body as StartNextMacrocycleResponse;
+
+    // One workout logged, so it closes as abandoned, which is what the list then shows.
+    expect(first.endedStatus).toBe('abandoned');
+    const listed = (await call('GET', '/programs/5-3-1/macrocycles')).body as { macrocycleNum: number; status: string }[];
+    expect(listed.find((m) => m.macrocycleNum === 1)?.status).toBe('abandoned');
+
+    // A status the lifter chose stays, whatever was logged.
+    const current = (await repos.macrocycle.list(program)).find((m) => m.status === 'in-progress')!;
+    await repos.macrocycle.update(current.id, { status: 'completed', statusChosen: true });
+    const second = await start({
+      fromProgram: program,
+      program,
+      macrocycleDate: '2027-03-15',
+      expectedMacrocycleNum: first.dashboard.macrocycleNum,
+    });
+    expect((second.body as StartNextMacrocycleResponse).endedStatus).toBe('completed');
+  });
+
+  it('sends no status when the program left had no macrocycle to end (#2457)', async () => {
+    const { repos, start } = await seededUser();
+    await repos.macrocycleDashboard.deleteMacrocycleDashboard('5-3-1');
+
+    const res = await start({ fromProgram: '5-3-1', program: 'rpt', macrocycleDate: '2026-12-14' });
+
+    expect(res.status).toBe(201);
+    expect((res.body as StartNextMacrocycleResponse).endedStatus).toBeNull();
+  });
+
   it('refuses a stale expected macrocycle and writes nothing', async () => {
     const { repos, start, maxes, current } = await seededUser();
     const before = await maxes('5-3-1');

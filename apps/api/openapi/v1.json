@@ -14609,11 +14609,24 @@
           },
           "dashboard": {
             "$ref": "#/components/schemas/MacrocycleDashboardResponse"
+          },
+          "endedStatus": {
+            "type": "string",
+            "enum": [
+              "abandoned",
+              "completed",
+              "in-progress",
+              "overran",
+              "unknown",
+              null
+            ],
+            "nullable": true
           }
         },
         "required": [
           "activeProgram",
-          "dashboard"
+          "dashboard",
+          "endedStatus"
         ]
       },
       "SupplementAiSuggestionDto": {

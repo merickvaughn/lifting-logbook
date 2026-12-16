@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import buttons from '@/components/button.module.css';
 import type { Loaded } from '@/lib/useLoaded';
@@ -68,6 +68,27 @@ export function LoadError({ what, onRetry }: { what: string; onRetry: () => void
         Try again
       </button>
     </span>
+  );
+}
+
+/** Joins names as a sentence does: "a, b and c". */
+const inWords = (names: string[]) =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/**
+ * Tells a screen reader once that the reads on screen have finished, whose values replace
+ * "Loading…" without a sound (#2449). It names those that loaded, as a failed one is an alert of
+ * its own. It says nothing when everything had loaded before it opened, as on coming back to Review.
+ */
+export function LoadedStatus({ reads }: { reads: [name: string, read: Pick<Loaded<unknown>, 'data' | 'failed'>][] }) {
+  const pending = reads.some(([, read]) => read.data === null && !read.failed);
+  const [waited, setWaited] = useState(pending);
+  if (pending && !waited) setWaited(true);
+  const loaded = inWords(reads.filter(([, read]) => read.data !== null).map(([name]) => name));
+  return (
+    <p role="status" className={styles.srOnly}>
+      {waited && !pending && loaded && `${loaded.charAt(0).toUpperCase()}${loaded.slice(1)} loaded.`}
+    </p>
   );
 }
 

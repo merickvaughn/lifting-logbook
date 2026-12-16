@@ -37,7 +37,7 @@ import { isCustomProgramId } from '@/lib/user-programs';
 import FocusStep, { FocusBlockList, type UnconfirmedBlock } from './FocusStep';
 import GoalsStep, { GoalList, type StartingMax, type WeighIn } from './GoalsStep';
 import PhaseStep, { phaseText, trainingPhaseOn } from './PhaseStep';
-import { WhenLoaded } from './StepCard';
+import { LoadedStatus, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
 
 /** The rows of Review that open a step. */
@@ -645,6 +645,14 @@ export default function NextMacrocycleForm({
         what the next one starts with, change anything, then start it.
       </p>
       {intro && <p className={styles.text}>{intro}</p>}
+      <LoadedStatus
+        reads={[
+          ['training maxes', { data: preview, failed: previewError }],
+          ['training phase', phases],
+          ['focus blocks', focusRead],
+          ['strength goals', goals],
+        ]}
+      />
       <dl className={styles.rows}>
         <div className={styles.row}>
           <div>
