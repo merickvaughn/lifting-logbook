@@ -5,7 +5,7 @@ import { fetchPhaseStretches } from '@/lib/api';
 import { phaseTag } from '@/lib/phases';
 import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
-import { isTimeable, sessionDateOf } from '@/lib/workoutStatus';
+import { isTimeable } from '@/lib/workoutStatus';
 import { plannedLiftName } from '@/lib/liftNames';
 import { timerGrouping } from '@/lib/timerPlan';
 import { liftDisplayName, slotName } from '@lifting-logbook/view-models';
@@ -53,9 +53,7 @@ export default async function WorkoutDetailPage({
     return null;
   }
 
-  // `effectiveDate` comes off the plan rather than being recomputed here, so the
-  // date this page displays is the same one `statusOf` derived the status from.
-  const { workout, dayNumber, unit, status, effectiveDate, liftDetails } = plan;
+  const { workout, dayNumber, unit, status, sessionDate, liftDetails } = plan;
   // A program row can store a custom lift's id or a catalog id (#1780). Only the id and name
   // cross to the client components, which show a stored `lift` through `plannedLiftName`.
   const customLifts = plan.customLifts.map(({ id, name }) => ({ id, name }));
@@ -84,7 +82,7 @@ export default async function WorkoutDetailPage({
   ]);
   // Without an active focus block the page keeps its plain layout.
   const focusPlan = focus.plan;
-  const tag = stretches ? phaseTag(stretches, sessionDateOf(workout)) : null;
+  const tag = stretches ? phaseTag(stretches, sessionDate) : null;
 
   const plannedSets = liftDetails.reduce((acc, d) => acc + d.warmUpCount + d.workCount, 0);
   const actualSets = workout.lifts.reduce((acc, wl) => acc + wl.sets.length, 0);
@@ -109,9 +107,10 @@ export default async function WorkoutDetailPage({
           {dayNumber !== undefined && `, Day ${dayNumber}`} · Workout {workoutNum}
         </h1>
         <div className={styles.headerMeta}>
-          <time dateTime={effectiveDate} className={styles.date}>
-            {effectiveDate}
-            {workout.overrideDate && (
+          <time dateTime={sessionDate} className={styles.date}>
+            {sessionDate}
+            {/* Logged on another day than it was moved to, this isn't the rescheduled day (#2464). */}
+            {workout.overrideDate === sessionDate && (
               <span className={styles.rescheduled}> (rescheduled)</span>
             )}
           </time>
@@ -211,7 +210,7 @@ export default async function WorkoutDetailPage({
           macrocycleNum={macrocycleNum}
           macrocycleId={macrocycleId}
           workoutNum={workoutNum}
-          currentDate={effectiveDate}
+          currentDate={sessionDate}
         />
         {status !== 'completed' && (
           <SkipForm

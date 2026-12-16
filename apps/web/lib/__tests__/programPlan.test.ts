@@ -53,6 +53,7 @@ const weeklyDays = (n: number) =>
 const noSchedule = (overrides: Partial<PhaseDashboard> = {}): PhaseDashboard => ({
   weeks: [],
   dateOverrides: {},
+  loggedDates: {},
   completedWorkoutNums: [],
   skippedWorkoutNums: [],
   ...overrides,
@@ -266,7 +267,7 @@ describe('estimateCompletionDate', () => {
   const START = '2026-05-18';
 
   it('is the last workout’s date with no schedule', () => {
-    expect(estimateCompletionDate(days, { macrocycleStartDate: START, weeks: [], dateOverrides: {} })).toBe(
+    expect(estimateCompletionDate(days, { macrocycleStartDate: START, weeks: [], dateOverrides: {}, loggedDates: {} })).toBe(
       '2026-08-06',
     );
   });
@@ -274,7 +275,7 @@ describe('estimateCompletionDate', () => {
   it('is the last scheduled workout’s date with a schedule, whose pace sets the length (issue #1023)', () => {
     // On Mon/Wed/Fri, 5-3-1's last day falls in calendar week 8.
     const weeks = [makeWeek(1, ['2026-05-18', '2026-07-10'], false)];
-    expect(estimateCompletionDate(days, { macrocycleStartDate: START, weeks, dateOverrides: {} })).toBe(
+    expect(estimateCompletionDate(days, { macrocycleStartDate: START, weeks, dateOverrides: {}, loggedDates: {} })).toBe(
       '2026-07-10',
     );
   });
@@ -283,20 +284,27 @@ describe('estimateCompletionDate', () => {
     // A schedule that puts every workout on its spec-relative day (5-3-1 on
     // Mon/Thu) must not change the estimate. Before #1023's review it did.
     const weeks = [makeWeek(1, ['2026-05-18', '2026-08-06'], false)];
-    expect(estimateCompletionDate(days, { macrocycleStartDate: START, weeks, dateOverrides: {} })).toBe(
-      estimateCompletionDate(days, { macrocycleStartDate: START, weeks: [], dateOverrides: {} }),
+    expect(estimateCompletionDate(days, { macrocycleStartDate: START, weeks, dateOverrides: {}, loggedDates: {} })).toBe(
+      estimateCompletionDate(days, { macrocycleStartDate: START, weeks: [], dateOverrides: {}, loggedDates: {} }),
     );
   });
 
   it('counts a rescheduled workout in both modes', () => {
     const dateOverrides = { 2: '2026-08-20' };
-    expect(estimateCompletionDate(days, { macrocycleStartDate: START, weeks: [], dateOverrides })).toBe('2026-08-20');
+    expect(estimateCompletionDate(days, { macrocycleStartDate: START, weeks: [], dateOverrides, loggedDates: {} })).toBe('2026-08-20');
     const weeks = [makeWeek(1, ['2026-05-18', '2026-07-10'], false)];
-    expect(estimateCompletionDate(days, { macrocycleStartDate: START, weeks, dateOverrides })).toBe('2026-08-20');
+    expect(estimateCompletionDate(days, { macrocycleStartDate: START, weeks, dateOverrides, loggedDates: {} })).toBe('2026-08-20');
+  });
+
+  it('counts a last workout logged on another day on that day (#2464)', () => {
+    const loggedDates = { 2: '2026-08-04' };
+    expect(
+      estimateCompletionDate(days, { macrocycleStartDate: START, weeks: [], dateOverrides: {}, loggedDates }),
+    ).toBe('2026-08-04');
   });
 
   it('is the start date for a program with no workouts', () => {
-    expect(estimateCompletionDate([], { macrocycleStartDate: START, weeks: [], dateOverrides: {} })).toBe(START);
+    expect(estimateCompletionDate([], { macrocycleStartDate: START, weeks: [], dateOverrides: {}, loggedDates: {} })).toBe(START);
   });
 });
 

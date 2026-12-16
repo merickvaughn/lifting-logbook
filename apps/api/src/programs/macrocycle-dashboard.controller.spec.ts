@@ -54,7 +54,14 @@ const SCHEDULED_SPEC = () => stubSpec('training', 2);
 
 // One set of Squat logged in each of `workoutNums`, as the grouped count returns it.
 const loggedIn = (...workoutNums: number[]) =>
-  workoutNums.map((workoutNum) => ({ workoutNum, lift: 'Squat', occurrence: 0, inComplex: false, sets: 1 }));
+  workoutNums.map((workoutNum) => ({
+    workoutNum,
+    lift: 'Squat',
+    occurrence: 0,
+    inComplex: false,
+    sets: 1,
+    firstDate: new Date('2026-04-21T00:00:00.000Z'),
+  }));
 
 const stubScheduled = (): ScheduledWorkout[] => [
   { workoutNum: 1, weekNum: 1, scheduledDate: new Date('2026-04-21T00:00:00.000Z') },
@@ -144,6 +151,7 @@ describe('MacrocycleDashboardController', () => {
       weeks: [],
       currentWeekType: 'training',
       dateOverrides: {},
+      loggedDates: {},
       skippedWorkoutNums: [],
       completedWorkoutNums: [],
       liftOverrides: {},
@@ -358,8 +366,9 @@ describe('MacrocycleDashboardController', () => {
       ]),
     );
     liftRecordRepo.getLoggedSetCounts.mockResolvedValue([
-      { workoutNum: 2, lift: 'Bench Press', occurrence: 0, inComplex: false, sets: 3 },
-      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: true, sets: 2 },
+      { workoutNum: 2, lift: 'Bench Press', occurrence: 0, inComplex: false, sets: 3, firstDate: new Date('2026-04-24') },
+      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: true, sets: 2, firstDate: new Date('2026-04-22') },
+      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: false, sets: 1, firstDate: new Date('2026-04-21') },
     ]);
 
     const result = await controller.getCurrentMacrocycle('5-3-1', MOCK_USER);
@@ -373,10 +382,13 @@ describe('MacrocycleDashboardController', () => {
     });
     // In workout order, and a workout with any set counts as completed.
     expect(result.loggedSetCounts).toEqual([
+      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: false, sets: 1 },
       { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: true, sets: 2 },
       { workoutNum: 2, lift: 'Bench Press', occurrence: 0, inComplex: false, sets: 3 },
     ]);
     expect(result.completedWorkoutNums).toEqual([1, 2]);
+    // Dated by the earliest of a workout's counts (#2464).
+    expect(result.loggedDates).toEqual({ 1: '2026-04-21', 2: '2026-04-24' });
   });
 
   it('DELETE /programs/:program/macrocycles/current calls service.deleteCurrentMacrocycle with repos and program', async () => {

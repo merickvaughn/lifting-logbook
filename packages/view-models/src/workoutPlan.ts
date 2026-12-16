@@ -158,26 +158,30 @@ export function buildWorkoutDays(
 }
 
 /**
- * How the Macrocycle Dashboard dates a workout: its override if it was rescheduled,
- * else the date the dashboard response lists it on, else its spec-relative date
- * (`WorkoutDay.date`). The grid and the Macrocycle Plan's estimate both date workouts
- * through this, so the two can't drift (issue #1023).
+ * How the Macrocycle Dashboard dates a workout: the day its sets were logged once any are
+ * (#2464), as its details page does; else its override if it was rescheduled, else the date
+ * the dashboard response lists it on, else its spec-relative date (`WorkoutDay.date`). The
+ * grid and the Macrocycle Plan's estimate both date workouts through this, so the two can't
+ * drift (issue #1023).
  *
- * With a schedule, the response already applies this order: it lists every workout
+ * With a schedule, the response already orders the planned dates: it lists every workout
  * on its override, else its scheduled date, else its spec-relative date. The fallbacks
  * here matter without a schedule, where `weeks` is empty, and against an older API pod
- * during a non-atomic web/api rolling deploy. That is also why `dateOverrides` is read
- * with `?.`: a response missing it degrades instead of crashing the page.
+ * during a non-atomic web/api rolling deploy. That is also why `dateOverrides` and
+ * `loggedDates` are read with `?.`: a response missing one degrades instead of crashing the page.
  */
 export function workoutDateResolver(
-  dashboard: Pick<MacrocycleDashboardResponse, 'weeks' | 'dateOverrides'>,
+  dashboard: Pick<MacrocycleDashboardResponse, 'weeks' | 'dateOverrides' | 'loggedDates'>,
 ): (day: Pick<WorkoutDay, 'workoutNum' | 'date'>) => string {
   const listed = new Map<number, string>();
   for (const week of dashboard.weeks) {
     for (const ws of week.workouts) listed.set(ws.workoutNum, ws.date);
   }
   return (day) =>
-    dashboard.dateOverrides?.[day.workoutNum] ?? listed.get(day.workoutNum) ?? day.date;
+    dashboard.loggedDates?.[day.workoutNum] ??
+    dashboard.dateOverrides?.[day.workoutNum] ??
+    listed.get(day.workoutNum) ??
+    day.date;
 }
 
 /**

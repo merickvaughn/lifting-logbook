@@ -20,7 +20,7 @@ import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
 import { withTimeout } from '@/lib/with-timeout';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { buildLiftDetails, liftSpecsForWorkout, programDayNumber, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
-import { effectiveDateOf, sessionDateOf, statusOf } from '@/lib/workoutStatus';
+import { sessionDateOf, statusOf } from '@/lib/workoutStatus';
 import type { WorkoutStatus } from '@/lib/workoutStatus';
 
 type CustomLifts = Promise<Awaited<ReturnType<typeof fetchCustomLifts>>>;
@@ -52,12 +52,11 @@ export interface WorkoutPlan {
   unit: WeightUnit;
   status: WorkoutStatus;
   /**
-   * The date the workout actually falls on — the reschedule override when there
-   * is one. Carried here so the page renders the same date `statusOf` judged the
-   * status against; recomputing `overrideDate ?? date` at the call site let the
-   * two drift.
+   * The day the workout falls on (`sessionDateOf`): the day its sets were logged, else the
+   * reschedule override when there is one, else its planned day. Carried here so the page
+   * doesn't recompute it.
    */
-  effectiveDate: string;
+  sessionDate: string;
   /** The day of the program (`programDayNumber`); absent for a workout with no program day (#1848). */
   dayNumber?: number;
   /**
@@ -316,7 +315,7 @@ export async function loadWorkoutPlan(
     ...(dayNumber !== undefined && { dayNumber }),
     unit,
     status: statusOf(workout, today),
-    effectiveDate: effectiveDateOf(workout),
+    sessionDate,
     liftDetails,
     timerLifts: async (focus) => {
       const [customLifts, focusPlan] = await Promise.all([boundedCustomLifts(), focus]);
