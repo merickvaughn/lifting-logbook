@@ -701,6 +701,15 @@ describe('loadWorkoutPlan — a bodyweight lift shows added weight, as the logge
     expect(mockedBodyWeight).toHaveBeenCalledWith({ from: DAY, to: DAY });
   });
 
+  it('reads it for the day an unlogged workout was moved to (#2456)', async () => {
+    seedPullUps();
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), overrideDate: '2999-01-05' });
+
+    await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
+
+    expect(mockedBodyWeight).toHaveBeenCalledWith({ from: '2999-01-05', to: '2999-01-05' });
+  });
+
   it('logs a failed body-weight read and shows the same fallback', async () => {
     seedPullUps();
     mockedBodyWeight.mockRejectedValue(new Error('boom'));
