@@ -44,7 +44,7 @@ import {
   workRestPrefill,
 } from '@lifting-logbook/view-models';
 import { getUserToday } from '@/lib/userToday';
-import { effectiveDateOf, isTimeable, statusOf } from '@/lib/workoutStatus';
+import { effectiveDateOf, isTimeable, sessionDateOf, statusOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
 import WorkoutLogger from './WorkoutLogger';
 import type { ComplexSlot, LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
@@ -132,7 +132,7 @@ export default async function WorkoutLoggingPage({
     // the day has none.
     // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/page.test.tsx
     workoutRead
-      .then((w) => (w ? fetchBodyWeights({ from: w.date, to: w.date }) : []))
+      .then((w) => (w ? fetchBodyWeights({ from: sessionDateOf(w), to: sessionDateOf(w) }) : []))
       .then((entries): BodyWeightResponse | null => entries[0] ?? null)
       .catch((err: unknown) => {
         console.error('[WorkoutLoggingPage] body weight read failed, the logger asks for it', err);
@@ -395,7 +395,7 @@ export default async function WorkoutLoggingPage({
     ...(typeof workout.offset === 'number' && { offset: workout.offset }),
     ...(dayNumber !== undefined && { dayNumber }),
     week: workout.week,
-    date: workout.date,
+    date: sessionDateOf(workout),
     lifts,
     // Names only: the Finish dialog shows a lift stored under a custom lift's id by name (#1758).
     ...(customLifts.length > 0 && { customLifts: customLifts.map(({ id, name }) => ({ id, name })) }),

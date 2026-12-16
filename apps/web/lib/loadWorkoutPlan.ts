@@ -20,7 +20,7 @@ import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
 import { withTimeout } from '@/lib/with-timeout';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { buildLiftDetails, liftSpecsForWorkout, programDayNumber, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
-import { effectiveDateOf, statusOf } from '@/lib/workoutStatus';
+import { effectiveDateOf, sessionDateOf, statusOf } from '@/lib/workoutStatus';
 import type { WorkoutStatus } from '@/lib/workoutStatus';
 
 type CustomLifts = Promise<Awaited<ReturnType<typeof fetchCustomLifts>>>;
@@ -271,11 +271,12 @@ export async function loadWorkoutPlan(
 
   if (!workout) return null;
 
+  const sessionDate = sessionDateOf(workout);
   // The weigh-in for the workout's own date: "latest" is the latest date, so a past workout's
   // would never be it once a later one exists. Started here so it runs alongside the progression
   // and complex reads below, not after them.
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const dayBodyWeightPromise = fetchBodyWeights({ from: workout.date, to: workout.date })
+  const dayBodyWeightPromise = fetchBodyWeights({ from: sessionDate, to: sessionDate })
     .then((entries) => entries[0] ?? null)
     .catch((err: unknown) => {
       console.error(`[${caller}] body weight fetch failed, bodyweight lifts show no added weight`, err);

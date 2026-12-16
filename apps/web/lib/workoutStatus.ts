@@ -37,6 +37,19 @@ export function effectiveDateOf(workout: { date: string; overrideDate?: string |
   return workout.overrideDate ?? workout.date;
 }
 
+/**
+ * The day a workout's sets belong to (#2456): the day they were logged, which `date` is once any
+ * are, else the day the workout falls on. The two differ when a rescheduled workout was logged on
+ * another day.
+ */
+export function sessionDateOf(workout: {
+  date: string;
+  overrideDate?: string | null;
+  lifts: { planned?: boolean }[];
+}): string {
+  return workout.lifts.some((l) => !l.planned) ? workout.date : effectiveDateOf(workout);
+}
+
 /** Status inputs, derived from a workout the API returned. */
 export function statusOf(
   workout: {
