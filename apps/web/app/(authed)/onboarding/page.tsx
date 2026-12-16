@@ -40,6 +40,7 @@ export default async function OnboardingPage() {
   // upstream catalog-fetch failure is observable (#458).
   // Fallback coverage (docs/standards/error-fallback-test-coverage.md, option b):
   // page.test.tsx asserts the fallback catalog is the full built-in list.
+  // fallback-covered-by: apps/web/app/(authed)/onboarding/page.test.tsx
   const catalogRead = fetchLiftCatalog(program).catch((e: unknown) => {
     console.error(
       "OnboardingPage: lift catalog fetch failed, falling back to built-in PICKER_LIFT_NAMES",
