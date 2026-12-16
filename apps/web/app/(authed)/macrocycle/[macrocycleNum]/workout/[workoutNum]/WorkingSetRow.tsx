@@ -227,9 +227,10 @@ export default function WorkingSetRow({
 
   /** Escape cancels an edit that changed nothing, and goes to Cancel otherwise (#2510). */
   function handleEscape(e: React.KeyboardEvent) {
-    // The AMRAP explanation, open in the form, closes on it first.
     if (e.key !== 'Escape' || e.defaultPrevented || !isEdit || submitting) return;
-    if (edited.current) cancelButton.current?.focus();
+    // An open AMRAP explanation closes first, from its badge and link (`AmrapBadge`) or any field.
+    if (amrapOpen) setAmrapOpen(false);
+    else if (edited.current) cancelButton.current?.focus();
     else cancelEdit(loggedRecord);
   }
 

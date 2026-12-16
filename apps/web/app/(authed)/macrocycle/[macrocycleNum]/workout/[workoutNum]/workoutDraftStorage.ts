@@ -20,7 +20,8 @@
 //   or for a modification that is off, stays.
 //
 // A complex's rounds added but not saved (#2180) are kept too, under `buildComplexDraftKey`, and
-// cleared when they are saved or discarded and by Finish workout.
+// cleared only when they are saved or discarded. Finish workout keeps them: nothing else says the
+// rounds weren't logged.
 //
 // Storage failures (quota exceeded, disabled storage, corrupted JSON) are handled by
 // failing open silently rather than through logClientError — that helper is scoped to
@@ -249,26 +250,29 @@ export function buildComplexDraftKey(workout: DraftWorkout, ordinal: number): st
 
 /** A complex card's typed weight and the rounds added but not saved. */
 export interface ComplexDraft {
+  /** The complex's name and its lifts, in order: the place can be given to another complex. */
+  of: string[];
   weight: string;
   rounds: { round: number; reps: string[] }[];
 }
 
-/** The rounds staged at `key` for a complex of `lifts` lifts, or `null` when none fit it. */
-export function readComplexDraft(key: string, lifts: number): ComplexDraft | null {
+/** The rounds staged at `key` for the complex `of` names, moved from `legacyKey` as `readDraft` does. */
+export function readComplexDraft(key: string, legacyKey: string | undefined, of: string[]): ComplexDraft | null {
   if (!isBrowser()) return null;
   try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? 'null');
+    const parsed: unknown = JSON.parse(readMoved(key, legacyKey) ?? 'null');
     if (typeof parsed !== 'object' || parsed === null) return null;
-    const { weight, rounds } = parsed as Record<string, unknown>;
+    const { of: stored, weight, rounds } = parsed as Record<string, unknown>;
     if (typeof weight !== 'string' || !Array.isArray(rounds)) return null;
+    if (JSON.stringify(stored) !== JSON.stringify(of)) return null;
     const fits = rounds.every(
       (r: { round?: unknown; reps?: unknown } | null) =>
         Number.isInteger(r?.round) &&
         Array.isArray(r?.reps) &&
-        r.reps.length === lifts &&
+        r.reps.length === of.length - 1 &&
         r.reps.every((reps) => typeof reps === 'string'),
     );
-    return fits ? { weight, rounds } : null;
+    return fits ? { of, weight, rounds } : null;
   } catch {
     return null;
   }

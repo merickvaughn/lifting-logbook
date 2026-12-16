@@ -55,7 +55,7 @@ import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useUngroup } from './useUngroup';
 import { useWorkoutDate } from './useWorkoutDate';
 import { useZoneClocks, ZoneClock } from './useZoneClocks';
-import { buildComplexDraftKey, clearDraft, clearLiftDrafts } from './workoutDraftStorage';
+import { buildComplexDraftKey, clearLiftDrafts } from './workoutDraftStorage';
 import WorkoutDateRow from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
 import WorkoutOverview from './WorkoutOverview';
@@ -144,6 +144,9 @@ export default function WorkoutLogger({
   function updateComplexLogged(slot: ComplexSlot, update: (sets: LoggedComplexSet[]) => LoggedComplexSet[]) {
     setComplexLogged((prev) => new Map(prev).set(slot.ordinal, update(prev.get(slot.ordinal) ?? slot.logged)));
   }
+
+  // The ordinals of the complexes whose card has a save running, which the overview doesn't stop (#2180).
+  const [savingComplexes, setSavingComplexes] = useState<readonly number[]>([]);
 
   // initialBodyWeight is non-null (and in lbs) when the server found a same-day body weight entry.
   const [bodyWeight, setBodyWeight] = useState<number | null>(initialBodyWeight);
@@ -265,7 +268,6 @@ export default function WorkoutLogger({
   // max follows what was lifted (#1580).
   function handleFinishWorkout() {
     for (const l of lifts) clearDrafts(l);
-    for (const { ordinal } of complexes) clearDraft(buildComplexDraftKey(workout, ordinal));
     day.finish();
     finish.start(
       maxResetRows({
@@ -672,6 +674,11 @@ export default function WorkoutLogger({
               onRemoved={(id) => updateComplexLogged(slot, (sets) => sets.filter((s) => s.id !== id))}
               onWritten={refreshAfterWrite}
               draftKey={buildComplexDraftKey(workout, slot.ordinal)}
+              legacyDraftKey={macrocycleId ? buildComplexDraftKey({ ...workout, macrocycleId: undefined }, slot.ordinal) : undefined}
+              saving={savingComplexes.includes(slot.ordinal)}
+              onSaving={(saving) =>
+                setSavingComplexes((list) => [...list.filter((o) => o !== slot.ordinal), ...(saving ? [slot.ordinal] : [])])
+              }
             />
           ))}
         </section>

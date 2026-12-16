@@ -263,6 +263,20 @@ describe('WorkoutLogger — keyboard focus after a set’s button is pressed (#2
       expect(screen.getByRole('button', { name: 'Cancel editing set 1' })).toBeInTheDocument();
     });
 
+    it('closes an open AMRAP explanation first from any field', async () => {
+      render(<WorkoutLogger {...props([{ ...logged(1), amrap: true }])} />);
+      await press('Edit set 1');
+      await press('AMRAP, as many reps as possible, set 1');
+      act(() => screen.getByRole('spinbutton', { name: 'Set 1 reps' }).focus());
+
+      await userEvent.keyboard('{Escape}');
+      expect(screen.getByRole('button', { name: /^AMRAP/ })).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByRole('spinbutton', { name: 'Set 1 reps' })).toHaveFocus();
+
+      await userEvent.keyboard('{Escape}');
+      expect(screen.getByRole('button', { name: 'Edit set 1' })).toHaveFocus();
+    });
+
     it('does nothing in the form of a set not logged yet', async () => {
       render(<WorkoutLogger {...props([planned(1)])} />);
       const weight = screen.getByRole('spinbutton', { name: 'Set 1 weight in lbs' });
