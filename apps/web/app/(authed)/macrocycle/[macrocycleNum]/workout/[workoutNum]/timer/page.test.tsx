@@ -40,8 +40,8 @@ jest.mock('next/navigation', () => ({
 // rather than inferring it from the live timer's rendered durations.
 jest.mock('./WorkoutTimerView', () => ({
   __esModule: true,
-  default: ({ lifts }: { lifts: TimerLiftPlan[] }) => (
-    <div data-lifts={JSON.stringify(lifts.map((l) => [l.lift, l.classification]))} />
+  default: ({ lifts, initialTab }: { lifts: TimerLiftPlan[]; initialTab: string }) => (
+    <div data-lifts={JSON.stringify(lifts.map((l) => [l.lift, l.classification]))} data-tab={initialTab} />
   ),
 }));
 
@@ -96,12 +96,35 @@ function passedLifts(html: string): [string, string | null][] {
   return JSON.parse(encoded.replace(/&quot;/g, '"'));
 }
 
-async function renderPage(): Promise<string> {
+async function renderPage(tab?: string | string[], macrocycleNum = '1'): Promise<string> {
   const element = (await WorkoutTimerPage({
-    params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    params: Promise.resolve({ macrocycleNum, workoutNum: '1' }),
+    searchParams: Promise.resolve(tab === undefined ? {} : { tab }),
   })) as ReactElement;
   return renderToStaticMarkup(element);
 }
+
+describe('WorkoutTimerPage — the tab the address names (#2399)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    seedWorkout(['Squat']);
+    mockedCustomLifts.mockResolvedValue([]);
+  });
+
+  it.each([
+    [undefined, 'live'],
+    ['settings', 'settings'],
+    ['other', 'live'],
+    [['settings', 'settings'], 'live'],
+  ])('opens tab=%j on %s', async (tab, opened) => {
+    expect(await renderPage(tab)).toContain(`data-tab="${opened}"`);
+  });
+
+  it('keeps the tab when an old macrocycle number moves to the current one', async () => {
+    await expect(renderPage('settings', '7')).rejects.toThrow('REDIRECT:/macrocycle/1/workout/1/timer?tab=settings');
+    await expect(renderPage(undefined, '7')).rejects.toThrow(/timer$/);
+  });
+});
 
 describe('WorkoutTimerPage — accessory classification', () => {
   beforeEach(() => {

@@ -5,7 +5,10 @@
 }
 
 .backLink {
-  display: inline-block;
+  /* At least 24px tall, the smallest target size (WCAG 2.2, 2.5.8; #2143). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   text-decoration: none;
@@ -356,6 +359,9 @@
 }
 
 .timerHint a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--color-accent-text);
   text-decoration: underline;
 }

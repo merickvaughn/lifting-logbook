@@ -22,7 +22,8 @@ import TimerDial from '@/components/timer/TimerDial';
 import type { TimerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
 import {
-  TIMER_LOGS_NOTHING_HINT,
+  START_LOGGING_LABEL,
+  TIMER_LOGS_NOTHING_LEAD,
   WORKOUT_FINISHED_LABEL,
   playStartChime,
   useWorkoutTimer,
@@ -41,6 +42,8 @@ interface Props {
   macrocycleId?: string | undefined;
   workoutNum: number;
   week: number;
+  /** The tab the page's address asks for (#2399). */
+  initialTab?: Tab;
 }
 
 type Tab = 'live' | 'settings';
@@ -53,8 +56,9 @@ export default function WorkoutTimerView({
   macrocycleId,
   workoutNum,
   week,
+  initialTab = 'live',
 }: Props) {
-  const [tab, setTab] = useState<Tab>('live');
+  const [tab, setTab] = useState<Tab>(initialTab);
   // Each tab keeps its own scroll position, so going back to Settings returns to
   // the row being edited rather than the top (#1882).
   const tabScroll = useRef<Partial<Record<Tab, number>>>({});
@@ -92,16 +96,17 @@ export default function WorkoutTimerView({
   } = timer;
 
   const summary = useMemo(() => queueSummary(queue), [queue]);
-  const detailHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`;
+  const workoutHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}`;
 
-  const firstPhase = queue[0] ?? null;
+  // Once the session is over nothing is next, so the dial and the line under it show no phase (#2146).
+  const firstPhase = timer.finished ? null : (queue[0] ?? null);
   // Derived in @lifting-logbook/core (`timer/labels`) so this and the detail-page dock cannot drift.
   const timeLabel =
     running ? signedTime(remaining, overrun) : formatDuration(firstPhase?.dur ?? 0);
 
   const subLabel =
     phase == null ?
-      timer.finished ? `${WORKOUT_FINISHED_LABEL} · ${TIMER_LOGS_NOTHING_HINT}`
+      timer.finished ? WORKOUT_FINISHED_LABEL
       : queue.length > 0 ? 'Tap start to begin'
       : 'Nothing scheduled'
     : phaseSubLabel(phase);
@@ -172,7 +177,7 @@ export default function WorkoutTimerView({
   return (
     <div className={styles.container}>
       <div className={styles.topBar}>
-        <Link href={detailHref} className={styles.backLink}>
+        <Link href={`${workoutHref}/detail`} className={styles.backLink}>
           ‹ Week {week} · Workout {workoutNum}
         </Link>
         <div className={styles.tabs} role="tablist" aria-label="Timer views">
@@ -258,8 +263,16 @@ export default function WorkoutTimerView({
         {/* A rest's "Up next" already names the lift to load, so the lift just finished isn't shown
             beside it; the lines stay, empty, so the controls don't move (#1882). */}
         <div className={styles.liftLine}>
+          {timer.finished && (
+            <p className={styles.finishedHint}>
+              {TIMER_LOGS_NOTHING_LEAD}{' '}
+              <Link href={workoutHref} className="focus-ring">
+                {START_LOGGING_LABEL}
+              </Link>
+            </p>
+          )}
           <p className={styles.liftLineName}>
-            {phase ? (restNamesNextLift(phase) ? '' : phaseSubject(phase)) : firstPhase ? phaseSubject(firstPhase) : '—'}
+            {phase ? (restNamesNextLift(phase) ? '' : phaseSubject(phase)) : firstPhase ? phaseSubject(firstPhase) : timer.finished ? '' : '—'}
           </p>
           {groupPlaceLabel(phase ?? firstPhase ?? {}) && (
             <p className={styles.liftLineSpec}>{groupPlaceLabel(phase ?? firstPhase ?? {})}</p>
@@ -283,7 +296,7 @@ export default function WorkoutTimerView({
             onClick={handlePrimary}
             disabled={queue.length === 0}
           >
-            {primaryActionLabel(running, phase, overrun)}
+            {timer.finished ? 'Start again' : primaryActionLabel(running, phase, overrun)}
           </button>
         </div>
 

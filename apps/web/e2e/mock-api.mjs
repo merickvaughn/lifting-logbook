@@ -450,6 +450,7 @@ function createInitialState() {
     physiqueAge: null,
     physiqueAgeSetOn: null,
     physiqueSettings: null,
+    timerSettings: null,
   };
 }
 
@@ -2460,6 +2461,25 @@ const server = createServer(async (req, res) => {
     }
     if (body.settings !== undefined) state.physiqueSettings = body.settings;
     json(res, physiqueSettingsResponse());
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // GET/PUT /users/me/settings/timer (#2375): stored as sent, where the API also normalizes
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/users/me/settings/timer') {
+    json(res, { settings: state.timerSettings });
+    return;
+  }
+  if (method === 'PUT' && url.pathname === '/users/me/settings/timer') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    if (typeof body.settings !== 'object' || body.settings === null) {
+      json(res, { statusCode: 400, message: 'settings must be an object' }, 400);
+      return;
+    }
+    state.timerSettings = body.settings;
+    json(res, { settings: state.timerSettings });
     return;
   }
 

@@ -255,6 +255,16 @@ describe('mock-api JSON body fidelity (#699)', () => {
       expect(await read()).toHaveLength(2);
     });
 
+    it('stores the timer settings it is sent, whole (#2375)', async () => {
+      const path = '/users/me/settings/timer';
+      expect(await (await fetch(`${API}${path}`)).json()).toEqual({ settings: null });
+      const settings = { preset: 'Light day' };
+      const put = await jsonRequest(path, 'PUT', JSON.stringify({ settings }));
+      expect(await put.json()).toEqual({ settings });
+      expect(await (await fetch(`${API}${path}`)).json()).toEqual({ settings });
+      expect((await jsonRequest(path, 'PUT', JSON.stringify({}))).status).toBe(400);
+    });
+
     it('stores the daily focus guide', async () => {
       const put = await jsonRequest('/focus/settings', 'PUT', JSON.stringify({ sets: 12, minutes: 25 }));
       expect(put.status).toBe(200);

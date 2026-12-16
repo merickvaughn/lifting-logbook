@@ -15,12 +15,16 @@ import WorkoutTimerView from './WorkoutTimerView';
  */
 export default async function WorkoutTimerPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ macrocycleNum: string; workoutNum: string }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const { macrocycleNum: macrocycleNumParam, workoutNum: workoutNumParam } = await params;
   const macrocycleNum = Number(macrocycleNumParam);
   const workoutNum = Number(workoutNumParam);
+  // The Timer settings links name their tab (#2399); anything else opens the timer.
+  const tab = (await searchParams).tab === 'settings' ? 'settings' : 'live';
 
   if (!Number.isInteger(macrocycleNum) || !Number.isInteger(workoutNum) || workoutNum < 1) {
     notFound();
@@ -40,7 +44,7 @@ export default async function WorkoutTimerPage({
 
   // The plan is the current macrocycle's, so an old URL follows it (#1198).
   const moved = movedWorkoutPath(`/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`, macrocycleNum, plan.workout.macrocycleNum);
-  if (moved) redirect(moved);
+  if (moved) redirect(tab === 'settings' ? `${moved}?tab=settings` : moved);
 
   // The detail page declines to mount the timer for a finished or skipped
   // workout; this route has to agree, or it would hand out a fully working timer
@@ -61,6 +65,7 @@ export default async function WorkoutTimerPage({
       macrocycleId={plan.workout.macrocycleId}
       workoutNum={workoutNum}
       week={plan.workout.week}
+      initialTab={tab}
     />
   );
 }

@@ -41,6 +41,21 @@ test('History keeps its tabs on screen and marks the link in its intro', async (
   );
 });
 
+// 24px is the smallest target size (WCAG 2.2, 2.5.8).
+test('the workout and timer pages’ standalone links are at least 24px tall (#2143)', async ({ page }) => {
+  const height = async (name: string | RegExp) =>
+    (await page.getByRole('link', { name }).boundingBox())?.height;
+
+  await page.goto('/macrocycle/1/workout/1/detail');
+  await expect(page.getByRole('link', { name: 'Timer settings' })).toBeVisible();
+  expect(await height('Timer settings')).toBeGreaterThanOrEqual(24);
+  expect(await height(/Back to macrocycle/)).toBeGreaterThanOrEqual(24);
+
+  await page.goto('/macrocycle/1/workout/1/timer');
+  await expect(page.getByRole('link', { name: /Week \d+ · Workout \d+/ })).toBeVisible();
+  expect(await height(/Week \d+ · Workout \d+/)).toBeGreaterThanOrEqual(24);
+});
+
 test('the header is one row while a long page scrolls, and Menu reaches every destination (#2191)', async ({
   page,
 }) => {

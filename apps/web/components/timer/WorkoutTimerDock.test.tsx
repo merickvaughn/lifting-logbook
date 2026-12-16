@@ -378,7 +378,7 @@ describe('WorkoutTimerDock', () => {
       expect(document.activeElement).toBe(expand);
     });
 
-    // Named as the workout page names its link to the same page (#2313).
+    // Named as the workout page names its link to the same page (#2313), and opening its Settings tab (#2399).
     it('offers the timer page as Timer settings', async () => {
       const user = userEvent.setup();
       await renderHarness();
@@ -387,7 +387,7 @@ describe('WorkoutTimerDock', () => {
 
       expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Timer settings' })).toHaveAttribute(
         'href',
-        '/macrocycle/1/workout/1/timer',
+        '/macrocycle/1/workout/1/timer?tab=settings',
       );
     });
 
