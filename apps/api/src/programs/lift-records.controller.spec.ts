@@ -79,6 +79,8 @@ describe('LiftRecordsController', () => {
     macrocycleRepo = new InMemoryMacrocycleRepository([macrocycleRow(4, 'live'), macrocycleRow(3, 'imported')]);
     factory = {
       forUser: jest.fn().mockResolvedValue({
+        // No equipment saved, so no standing swaps (#2288).
+        userSettings: { getEquipment: jest.fn().mockResolvedValue(null) },
         liftRecord: liftRecordRepo,
         macrocycle: macrocycleRepo,
         macrocycleDashboard: dashboardRepo,
@@ -132,6 +134,8 @@ describe('LiftRecordsController', () => {
 
     beforeEach(() => {
       factory.forUser.mockResolvedValue({
+        // No equipment saved, so no standing swaps (#2288).
+        userSettings: { getEquipment: jest.fn().mockResolvedValue(null) },
         liftRecord: liftRecordRepo,
         macrocycle: macrocycleRepo,
         macrocycleDashboard: dashboardRepo,

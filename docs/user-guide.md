@@ -185,7 +185,7 @@ Once you save a list, your program's lifts and each workout mark a lift you can'
 
 - **Choose a swap** — lists lifts for the same muscles that you can do. Your pick takes the lift's place in every program, in workouts with nothing logged yet. A workout says "In place of Leg Curl" under the swap.
 - **Change swap** — picks another, or goes back to the program's lift.
-- Getting the equipment brings the lift back: tick it and save. Workouts you have logged keep what you did.
+- Getting the equipment brings the lift back: tick it and save. A workout you have logged, or whose lifts you changed in Manage Lifts, stays as it is.
 
 Your pick is saved first in the lift's **Substitutions**, on its **Edit** page. If you had already listed substitutions there, the first one you can do is used without asking again.
 
