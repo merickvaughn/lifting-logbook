@@ -1223,7 +1223,8 @@ function isFocusDayState(body) {
 
 // A canned stand-in for the API's planFocusDay: the day's trims are applied and
 // the totals, guide check and trim suggestion recomputed, as core does for one
-// focus block. Selection modes and picks are echoed but not re-planned.
+// focus block. Pick mode plans the day's picks and Fixed mode the first lift, as core's
+// selection does (packages/core/src/focus/select.ts); the other modes plan the whole pool.
 function buildFocusPlan(workoutNum, today, dayState) {
   const base = {
     program: '5-3-1',
@@ -1248,7 +1249,15 @@ function buildFocusPlan(workoutNum, today, dayState) {
     entry,
     prescription: { progression: 'double', sets: entry.sets, repsLow: entry.repsLow, repsHigh: entry.repsHigh, weight: entry.weight, lastReps: null, progressed: false },
   }));
-  const items = all.filter((item) => !trims.includes(item.lift));
+  const mode = dayState.modes[FOCUS_BLOCK.id] ?? FOCUS_BLOCK.selection;
+  const picks = dayState.picks[FOCUS_BLOCK.id] ?? [];
+  const chosen =
+    mode === 'pick' ? all.filter((item) => picks.includes(item.lift))
+    : mode === 'fixed' ? all.slice(0, 1)
+    : all;
+  const skipped =
+    mode === 'fixed' ? all.slice(1).map((item) => ({ lift: item.lift, reason: 'fixed', detail: all[0].lift })) : [];
+  const items = chosen.filter((item) => !trims.includes(item.lift));
   const cost = (sets) => sets * (FOCUS_TIMER.prep + FOCUS_TIMER.set) + Math.max(0, sets - 1) * FOCUS_TIMER.rest + FOCUS_TIMER.rest;
   const sets = items.reduce((n, item) => n + item.sets, 0);
   const seconds = items.reduce((n, item) => n + cost(item.sets), 0);
@@ -1259,12 +1268,12 @@ function buildFocusPlan(workoutNum, today, dayState) {
     groups: [
       {
         block: { ...FOCUS_BLOCK, status: 'active' },
-        mode: dayState.modes[FOCUS_BLOCK.id] ?? FOCUS_BLOCK.selection,
+        mode,
         items,
-        skipped: [],
-        suggestions: [],
+        skipped,
+        suggestions: mode === 'pick' ? FOCUS_BLOCK.pool : [],
         overlap: null,
-        trimmed: all.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
+        trimmed: chosen.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
         // The mock has no deload weeks.
         deload: null,
       },
@@ -1506,6 +1515,11 @@ const server = createServer(async (req, res) => {
       // The API refuses a version on create and starts every block at 1.
       if (body.version !== undefined) {
         json(res, { statusCode: 400, message: ['property version should not exist'], error: 'Bad Request' }, 400);
+        return;
+      }
+      // One block per series and start, as the API's unique index on them keeps.
+      if (state.focusBlocks.some((b) => b.series === body.series && b.start === body.start)) {
+        json(res, { statusCode: 409, message: `Focus block series '${body.series}' already has a focus block starting ${body.start}`, error: 'Conflict', code: 'focus-block-exists' }, 409);
         return;
       }
       // An omitted deload choice is 'none', as the API's DEFAULT_FOCUS_DELOAD.

@@ -58,7 +58,9 @@ test('trims the suggested lift, then undoes the trim', async ({ page }) => {
   await clickOnceHydrated(advice.getByRole('button', { name: 'Trim Arnold Press' }), page.getByText('6 sets / 6 guide'));
 
   await expect(advice).toBeHidden();
-  await expect(page.getByText(/Arnold Press\s+trimmed for today/)).toBeVisible();
+  const trimmed = page.locator('p', { hasText: /Arnold Press\s+trimmed for today/ });
+  await expect(trimmed).toBeVisible();
+  await expect(trimmed.locator('s')).toHaveText('Arnold Press');
 
   // Persisted: still trimmed after a reload.
   await page.reload();
@@ -66,6 +68,44 @@ test('trims the suggested lift, then undoes the trim', async ({ page }) => {
 
   await clickOnceHydrated(page.getByRole('button', { name: 'Undo' }), page.getByText('9 sets / 6 guide'));
   await expect(page.getByRole('region', { name: 'Focus guide advice' })).toBeVisible();
+});
+
+// Today's own mode and picks (#2235): both go to PUT focus-state, and the plan follows them.
+test('changes how today’s lifts are chosen, then picks one', async ({ page }) => {
+  await page.goto(DETAIL);
+  const focus = page.getByRole('region', { name: 'Focus work' });
+  const mode = focus.getByRole('combobox', { name: 'Shoulders selection today' });
+  const savedState = () =>
+    page.waitForResponse((res) => res.request().method() === 'PUT' && new URL(res.url()).pathname.endsWith('/focus-state'));
+  /** Chooses until `landed` shows, as `clickOnceHydrated` does for a click. */
+  const choose = (value: string, landed: Locator) =>
+    expect(async () => {
+      await mode.selectOption(value, { timeout: 1_000 });
+      await expect(landed).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
+
+  // Fixed keeps the pool's first lift and says why the others are out.
+  const skipped = focus.locator('p', { hasText: 'Face Pull skipped: fixed mode uses Lateral Raise' });
+  await choose('fixed', skipped);
+  await expect(skipped.locator('s')).toHaveText('Face Pull');
+
+  const pickMode = savedState();
+  const lateral = focus.getByRole('button', { name: '+ Lateral Raise' });
+  await choose('pick', lateral);
+  expect((await pickMode).request().postDataJSON()).toMatchObject({ modes: { 'fb-shoulders': 'pick' } });
+
+  const picked = savedState();
+  await lateral.click();
+  expect((await picked).request().postDataJSON()).toMatchObject({
+    modes: { 'fb-shoulders': 'pick' },
+    picks: { 'fb-shoulders': ['Lateral Raise'] },
+  });
+  await expect(page.getByText('3 sets / 6 guide')).toBeVisible();
+
+  await page.reload();
+  await expect(mode).toHaveValue('pick');
+  await expect(focus.getByRole('button', { name: '✓ Lateral Raise', pressed: true })).toBeVisible();
+  await expect(page.getByText('3 sets / 6 guide')).toBeVisible();
 });
 
 test('keeps everything when asked, and remembers it', async ({ page }) => {
