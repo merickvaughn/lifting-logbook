@@ -287,6 +287,16 @@ function hasBlock(focus: readonly PhysiqueFocusOffer[]): boolean {
   return focus.some((offer) => offer.block !== null);
 }
 
+/**
+ * Whether a kind's size on `date` is the mean of its two sides, from the newest left and right
+ * values in the all-areas table. An older date has only the newest values to go by, so it is
+ * false there even when both sides were recorded.
+ */
+function isSideAverage(res: PhysiqueResponse, kind: string, date: string): boolean {
+  const area = res.areas.find((row) => row.kind === kind);
+  return area?.left?.date === date && area.right?.date === date;
+}
+
 /** Every finding the response holds, largest first; ties keep page order. */
 export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): PhysiqueFindingView[] {
   const { leftRight, frame, ratio, change } = res.checks;
@@ -307,7 +317,7 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
       id: `frame:${f.kind}:none`,
       check: 'frame' as const,
       title: kindLabel(f.kind),
-      summary: `${formatLength(f.measuredCm, unit)} on ${f.date} is ${pct(f.sharePercent)} of the ${formatLength(f.referenceCm, unit)} your frame predicts`,
+      summary: `${formatLength(f.measuredCm, unit)}${isSideAverage(res, f.kind, f.date) ? ', the average of left and right,' : ''} on ${f.date} is ${pct(f.sharePercent)} of the ${formatLength(f.referenceCm, unit)} your frame predicts`,
       sizePercent: 100 - f.sharePercent,
       // The size is added here, not in core, which doesn't know the lifter's unit (#2432).
       reference: `${f.reference}, ${formatLength(f.referenceCm, unit)}`,
@@ -318,11 +328,13 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
     })),
     ...ratio.findings.map((f) => {
       const lagging = f.outside === 'above' ? f.denominatorKind : f.numeratorKind;
+      const sized = (kind: string, cm: number) =>
+        `${kindLabel(kind)} ${formatLength(cm, unit)}${isSideAverage(res, kind, f.date) ? ' (average of left and right)' : ''}`;
       return {
         id: `ratio:${f.ratio}:none`,
         check: 'ratio' as const,
         title: PHYSIQUE_RATIOS[f.ratio].label,
-        summary: `${kindLabel(f.numeratorKind)} ${formatLength(f.numeratorCm, unit)} to ${kindLabel(f.denominatorKind)} ${formatLength(f.denominatorCm, unit)}: ${f.value.toFixed(2)} on ${f.date}, ${f.outside} your band`,
+        summary: `${sized(f.numeratorKind, f.numeratorCm)} to ${sized(f.denominatorKind, f.denominatorCm)}: ${f.value.toFixed(2)} on ${f.date}, ${f.outside} your band`,
         sizePercent: (Math.abs(f.value - f.bandEnd) / f.bandEnd) * 100,
         reference: f.reference,
         source: f.source,

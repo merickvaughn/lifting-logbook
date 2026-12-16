@@ -220,6 +220,41 @@ describe('physiqueFindings (#2275)', () => {
     expect(frameIn('cm')?.reference).toBe('At least 90% of the size your frame predicts, 40.0 cm');
   });
 
+  describe('a size that is the average of both sides (#2469)', () => {
+    const DAY = '2026-11-02';
+    const EARLIER = '2026-10-02';
+    /** The response with the calf's newest sides replaced; each is recorded on the date given, or not at all. */
+    const withCalf = (left: string | null, right: string | null, overrides: Partial<PhysiqueResponse['checks']> = {}) => {
+      const res = response(overrides);
+      const side = (date: string | null) => (date === null ? null : { date, cm: 35.2 });
+      return { ...res, areas: res.areas.map((row) => (row.kind === 'calf' ? { ...row, left: side(left), right: side(right) } : row)) };
+    };
+    const summaryOf = (res: PhysiqueResponse, check: 'frame' | 'ratio') => physiqueFindings(res, 'cm').find((f) => f.check === check)?.summary;
+
+    it('says so in a frame finding when both sides were measured that day', () => {
+      expect(summaryOf(withCalf(DAY, DAY), 'frame')).toBe(
+        '35.2 cm, the average of left and right, on 2026-11-02 is 88.0% of the 40.0 cm your frame predicts',
+      );
+    });
+
+    it.each([
+      ['the limb was measured once', null, null],
+      ['only one side was measured that day', DAY, EARLIER],
+      ['only one side was ever measured', DAY, null],
+      ['both sides are from an earlier day', EARLIER, EARLIER],
+    ])('says nothing when %s', (_when, left, right) => {
+      expect(summaryOf(withCalf(left, right), 'frame')).toBe('35.2 cm on 2026-11-02 is 88.0% of the 40.0 cm your frame predicts');
+    });
+
+    it('says so for each area of a ratio on its own', () => {
+      const base = response().checks.ratio;
+      const armToCalf = { ...firstOf(base.findings), ratio: 'upper_arm_to_calf' as const, numeratorKind: 'upper_arm', denominatorKind: 'calf', numeratorCm: 39, denominatorCm: 35.2 };
+      const ratio = { ...base, findings: [armToCalf] };
+      expect(summaryOf(withCalf(null, null, { ratio }), 'ratio')).toMatch(/^Upper arm 39\.0 cm \(average of left and right\) to Calf 35\.2 cm: /);
+      expect(summaryOf(withCalf(DAY, DAY, { ratio }), 'ratio')).toMatch(/ to Calf 35\.2 cm \(average of left and right\): /);
+    });
+  });
+
   it('says where an area is measured differently from the frame formula, and which way that shifts it (#2438)', () => {
     const base = response().checks.frame;
     const noteFor = (kind: (typeof FRAME_AREAS)[number]) =>
