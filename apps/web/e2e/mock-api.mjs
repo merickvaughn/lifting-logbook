@@ -316,7 +316,7 @@ function createInitialState() {
     missingMaxes: [],
     missingMaxDismissals: new Set(),
     strengthGoals: [],
-    skippedWorkouts: new Set(),
+    skippedWorkouts: new Map(), // workoutNum → the reason given, else null
     // Dates workouts were rescheduled to, by workoutNum.
     dateOverrides: {},
     // The current macrocycle's weeks once a re-date has dated a custom program's workouts (#2239).
@@ -450,6 +450,8 @@ function createInitialState() {
     physiqueAge: null,
     physiqueAgeSetOn: null,
     physiqueSettings: null,
+    // The lifter's equipment (#2287), null while no list is saved.
+    equipment: null,
   };
 }
 
@@ -2486,6 +2488,25 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
+  // GET/PUT /equipment (#2287)
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/equipment') {
+    json(res, { equipment: state.equipment });
+    return;
+  }
+  if (method === 'PUT' && url.pathname === '/equipment') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    if (body.equipment !== null && !Array.isArray(body.equipment)) {
+      json(res, { statusCode: 400, message: 'equipment must be a list or null' }, 400);
+      return;
+    }
+    state.equipment = body.equipment;
+    json(res, { equipment: state.equipment });
+    return;
+  }
+
+  // -------------------------------------------------------------------------
   // GET /users/me/settings
   // -------------------------------------------------------------------------
   if (method === 'GET' && url.pathname === '/users/me/settings') {
@@ -2950,7 +2971,7 @@ const server = createServer(async (req, res) => {
           }
           week.completed = week.workouts.every((wo) => wo.skipped);
         }
-        dashboard.skippedWorkoutNums = [...state.skippedWorkouts];
+        dashboard.skippedWorkoutNums = [...state.skippedWorkouts.keys()];
         dashboard.dateOverrides = { ...state.dateOverrides };
         // As the API: a workout with a set kept for it is logged, on its first set's day (#2464).
         dashboard.completedWorkoutNums = [...new Set(state.keptSets.map((s) => s.workoutNum))].sort((a, b) => a - b);
@@ -3082,6 +3103,7 @@ const server = createServer(async (req, res) => {
         ...(overrideDate !== undefined && { overrideDate }),
         lifts,
         skipped: state.skippedWorkouts.has(workoutNum),
+        ...(state.skippedWorkouts.get(workoutNum) && { skipReason: state.skippedWorkouts.get(workoutNum) }),
       });
       return;
     }
@@ -3089,7 +3111,8 @@ const server = createServer(async (req, res) => {
     // POST /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/skip
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'skip') {
       const workoutNum = Number(rest[3]);
-      state.skippedWorkouts.add(workoutNum);
+      const { reason } = await readBody(req);
+      state.skippedWorkouts.set(workoutNum, reason ?? null);
       noContent(res);
       return;
     }

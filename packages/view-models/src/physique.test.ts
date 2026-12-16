@@ -302,11 +302,38 @@ describe('physiqueRegions (#2275)', () => {
     expect(measured({ newest: null, left: null, right: null })).toEqual([]);
   });
 
+  it('gives each region its newest sizes, by measurement and date, in the lifter’s unit (#2522)', () => {
+    const base = response({ leftRight: off, frame: off, ratio: off, change: off });
+    const [arm] = base.areas;
+    if (arm === undefined) throw new Error('the fixture has no area');
+    const at = (date: string, cm: number) => ({ date, cm });
+    const none = { newest: null, left: null, right: null };
+    const sizes = (areas: PhysiqueResponse['areas'], unit: 'cm' | 'in' = 'cm') =>
+      Object.fromEntries(physiqueView({ ...base, areas }, unit).regions.filter((r) => r.sizes.length > 0).map((r) => [r.id, r.sizes]));
+
+    // Each side has its own size, never the mean in `newest`; an area's two measurements are both named.
+    const sided = { ...arm, newest: at('2026-11-02', 39), left: at('2026-11-02', 38), right: at('2026-11-02', 40) };
+    const flexed = { ...arm, kind: 'flexed_upper_arm', newest: at('2026-11-09', 41), left: at('2026-11-09', 41), right: null };
+    expect(sizes([sided, flexed])).toEqual({
+      upper_arm_left: ['Upper arm: 38.0 cm on 2026-11-02', 'Flexed upper arm: 41.0 cm on 2026-11-09'],
+      upper_arm_right: ['Upper arm: 40.0 cm on 2026-11-02'],
+    });
+    // A later size for the whole limb is listed first and says it has no side.
+    expect(sizes([{ ...arm, newest: at('2026-11-20', 42), left: at('2026-11-02', 38), right: null }])).toEqual({
+      upper_arm_left: ['Upper arm: 42.0 cm on 2026-11-20, recorded without left or right', 'Upper arm: 38.0 cm on 2026-11-02'],
+      upper_arm_right: ['Upper arm: 42.0 cm on 2026-11-20, recorded without left or right'],
+    });
+    // A trunk area has no sides to mention, and one never measured has no size.
+    expect(sizes([{ ...arm, ...none, kind: 'back_width', newest: at('2026-11-02', 45.72) }, { ...arm, ...none }], 'in')).toEqual({
+      back: ['Back width: 18.0 in on 2026-11-02'],
+    });
+  });
+
   it('names the largest finding by its check, never by a percentage that differs from the finding’s own figure (#2276)', () => {
     const [first] = physiqueFindings(response(), 'cm');
     if (first === undefined) throw new Error('fixture has no findings');
     const second = { ...first, id: `${first.id}-2`, check: 'change' as const, checkLabel: 'Change over time', sizePercent: 0.1 };
-    const region = physiqueRegions([first, second], new Set()).find((r) => r.id === first.regions[0]);
+    const region = physiqueRegions([first, second], new Map()).find((r) => r.id === first.regions[0]);
     expect(region?.text).toBe(`${region?.label}: 2 findings (${first.checkLabel}, Change over time)`);
     expect(region?.text).not.toMatch(/largest/);
     expect(region?.text).not.toMatch(/%/);

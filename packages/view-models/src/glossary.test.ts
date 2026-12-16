@@ -44,6 +44,10 @@ describe('glossary data', () => {
     );
   });
 
+  it('says what having no saved equipment list means (#2287)', () => {
+    expect(glossaryTerm('equipment').definition).toContain('you have everything, which is how the app starts');
+  });
+
   it('defines strength quality and names all eight (#2306)', () => {
     const { kinds } = glossaryTerm('strength-quality');
     expect(kinds?.map((kind) => kind.name)).toEqual(STRENGTH_QUALITIES);

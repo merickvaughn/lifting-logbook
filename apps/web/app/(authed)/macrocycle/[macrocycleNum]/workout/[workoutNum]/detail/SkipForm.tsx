@@ -30,7 +30,7 @@ export default function SkipForm({ program, macrocycleNum, macrocycleId, workout
     setLoading(true);
     setError(null);
     try {
-      await skipWorkout(program, macrocycleNum, workoutNum, reason || undefined, macrocycleId);
+      await skipWorkout(program, macrocycleNum, workoutNum, reason.trim() || undefined, macrocycleId);
       setOpen(false);
       setReason('');
       setMessage('Workout skipped.');
@@ -67,12 +67,12 @@ export default function SkipForm({ program, macrocycleNum, macrocycleId, workout
         <div ref={formRef} role="group" aria-label={skipped ? 'Undo skip' : 'Skip workout'} tabIndex={-1} className={styles.form}>
           {skipped ? (
             <p className={styles.infoBox}>
-              Undo the skip for this workout. It will return to its previous status.
+              The workout will go back to Upcoming, or to Missed if its day has passed. Any reason you gave is removed.
             </p>
           ) : (
             <>
               <p className={styles.infoBox}>
-                Mark this workout as skipped. It will count as done for the week.
+                The dashboard will show this workout as skipped. It won’t count as done in your progress.
               </p>
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="skip-reason">
