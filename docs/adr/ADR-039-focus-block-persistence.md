@@ -519,9 +519,21 @@ the qualities to both CHECKs.
 catalog order, one per movement pattern while there are enough. Compounds and timed lifts count,
 unlike in an area's pool (Amendment 11), since they are most of what trains a quality. Starting reps
 follow the quality: 3–5 for Maximal strength and Power, 5–8 for Eccentric strength, 15–20 for
-Strength endurance, one for a hold or a carry, and 10–12 otherwise. A `manual` lift starts with no
-weight. Each lift sits out a workout that already plans it, through the pool's own `rule` include,
+Strength endurance, one for a hold or a carry, and 10–12 otherwise. A `manual` lift, a
+push-up and an inverted row start with no weight. Each lift sits out a workout that already plans it, through the pool's own `rule` include,
 so the lifter sees the rule and can change it.
+
+**Whose set it is.** A lift record doesn't say which block it was for, and a quality's lifts are often
+ones the program plans. So a set logged in a workout where the lift's own `rule` kept it out of the
+block is the program's: `recordLastSessions` and `summarizeBlock` leave it out. Otherwise a program
+day's 260 lb Deadlift became the block's next weight, and counted toward its totals. The planned
+lifts are the program day's as it is now, with the lift changes made to that workout. A plan or a
+summary read for a pool with a `rule` lift also reads those changes, once per macrocycle.
+
+**Rotation.** Every lift in a default quality pool can sit a workout out, so Rotate now steps through
+the whole pool and takes the next lift when the one whose turn it is sits out. Stepping through only
+the day's eligible lifts gave Deadlift 7 of 12 workouts and Overhead Press 1 on a program that plans
+both. This holds for area blocks too, where it changes only a pool with a `rule` lift.
 
 **Selection and progression.** A quality's block rotates one lift per workout, and progresses by hand
 when a default lift is `manual`, else by double progression. These belong to the target, so moving a

@@ -65,19 +65,8 @@ export function trainsArea(lift: string, area: FocusArea, resolveMuscles: FocusM
   return resolveMuscles(lift).primary.some((muscle) => groups.includes(muscle));
 }
 
-/**
- * The planned lifts `lift` overlaps in `block`. An area block's are those that train the area,
- * whichever of its lifts is asked about. A quality isn't a muscle, so its block is judged lift by
- * lift: a planned lift overlaps when the two share a primary muscle (#2306).
- */
-function overlapsOf(
-  block: FocusBlock,
-  lift: string,
-  plannedLifts: readonly string[],
-  resolveMuscles: FocusMuscleResolver,
-): string[] {
-  const target = block.area;
-  if (!isStrengthQuality(target)) return plannedLifts.filter((planned) => trainsArea(planned, target, resolveMuscles));
+/** The planned lifts that share a primary muscle with `lift`. */
+function sharingMuscles(lift: string, plannedLifts: readonly string[], resolveMuscles: FocusMuscleResolver): string[] {
   const muscles: readonly string[] = resolveMuscles(lift).primary;
   return plannedLifts.filter((planned) => resolveMuscles(planned).primary.some((muscle) => muscles.includes(muscle)));
 }
@@ -88,7 +77,10 @@ function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T
 }
 
 /** True when a `rule` entry's lift is planned today, so the rule keeps it out. */
-function ruleExcludes(entry: FocusPoolEntry, plannedLifts: readonly string[]): boolean {
+export function ruleExcludes(
+  entry: Pick<FocusPoolEntry, 'include' | 'ruleLift'>,
+  plannedLifts: readonly string[],
+): boolean {
   return (
     entry.include === 'rule' &&
     entry.ruleLift !== '' &&
@@ -108,10 +100,12 @@ function ruleExcludes(entry: FocusPoolEntry, plannedLifts: readonly string[]): b
  * is `off` or excluded by its own rule today), and Do it anyway changes nothing. In a strength
  * quality's block it applies only to the lifts that share a primary muscle with a planned one.
  *
- * Rotate picks the flex lift at `rotationIndex` modulo the flex count. Pass a counter that
- * keeps increasing across weeks — the workout's number since the block started — so a pool
- * larger than the workouts in a week still cycles through every lift. The workout's index
- * within its week repeats each week instead.
+ * Rotate steps through the flex lifts by `rotationIndex`, those a rule keeps out today included,
+ * and takes the next one that isn't kept out. Stepping through today's eligible lifts instead would
+ * favor some, since that list changes from day to day. Pass a counter that keeps increasing across
+ * weeks — the workout's number since the block started — so a pool larger than the workouts in a
+ * week still cycles through every lift. The workout's index within its week repeats each week
+ * instead.
  *
  * Lift names are compared exactly; the caller passes planned lifts and pool lifts by name.
  */
@@ -143,7 +137,9 @@ export function selectForDay(
     case 'rotate': {
       chosen = [...always];
       if (flex.length > 0) {
-        const pick = flex[((rotationIndex % flex.length) + flex.length) % flex.length];
+        const pool = block.pool.filter((entry) => entry.include === 'auto' || entry.include === 'rule');
+        const at = ((rotationIndex % pool.length) + pool.length) % pool.length;
+        const pick = [...pool.slice(at), ...pool.slice(0, at)].find((entry) => flex.includes(entry));
         for (const entry of flex) {
           if (entry === pick) chosen.push(entry);
           else skipped.push({ lift: entry.lift, reason: 'rotation', detail: '' });
@@ -177,22 +173,25 @@ export function selectForDay(
 
   let items: FocusItem[] = chosen.map((entry) => ({ entry, lift: entry.lift, sets: entry.sets }));
   let overlap: FocusOverlapInfo | null = null;
-  const overlapsToday = (lift: string) => new Set(overlapsOf(block, lift, plannedLifts, resolveMuscles));
-  // An area block overlaps whether or not it has a lift today, so it is asked about once, by area.
-  const overlapBy = isStrengthQuality(block.area)
-    ? plannedLifts.filter((planned) => items.some((item) => overlapsToday(item.lift).has(planned)))
-    : [...overlapsToday('')];
+  const planned = [...new Set(plannedLifts)];
+  const { area } = block;
+  // An area block overlaps as a whole, whether or not it has a lift today. A quality isn't a
+  // muscle, so its block is judged lift by lift (#2306).
+  const byArea = isStrengthQuality(area) ? null : planned.filter((lift) => trainsArea(lift, area, resolveMuscles));
+  const byLift = new Map(items.map(({ lift }) => [lift, byArea ?? sharingMuscles(lift, planned, resolveMuscles)]));
+  const overlapsToday = (lift: string) => byLift.get(lift) ?? [];
+  const overlapBy = byArea ?? planned.filter((lift) => items.some((item) => overlapsToday(item.lift).includes(lift)));
   if (overlapBy.length > 0) {
-    overlap = { lifts: [...new Set(overlapBy)], mode: block.overlap };
+    overlap = { lifts: overlapBy, mode: block.overlap };
     if (block.overlap === 'skip') {
       items = items.filter((item) => {
-        const who = [...overlapsToday(item.lift)];
+        const who = overlapsToday(item.lift);
         if (who.length > 0) skipped.push({ lift: item.lift, reason: 'overlap', detail: who.join(' & ') });
         return who.length === 0;
       });
     } else if (block.overlap === 'reduce') {
       items = items.map((item) =>
-        item.sets > 1 && overlapsToday(item.lift).size > 0
+        item.sets > 1 && overlapsToday(item.lift).length > 0
           ? { ...item, sets: item.sets - 1, reducedFrom: item.sets }
           : item,
       );
@@ -200,7 +199,7 @@ export function selectForDay(
       const seen = new Set<string>();
       items = items
         .map((item): FocusItem => {
-          if (overlapsToday(item.lift).size === 0) return item;
+          if (overlapsToday(item.lift).length === 0) return item;
           const target = block.pool.find((entry) => entry.lift === item.entry.swapTo);
           const usable = target && target.include !== 'off' && !ruleExcludes(target, plannedLifts);
           return usable

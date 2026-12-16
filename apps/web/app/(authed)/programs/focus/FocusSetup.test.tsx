@@ -995,12 +995,8 @@ describe('FocusSetup', () => {
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('sh', { nextArea: 'Biceps', version: 1 }, TODAY));
     await waitFor(() =>
       // No version: the successor's area and lifts are replaced whatever they hold. From one area to
-      // another it keeps the block's own selection and progression.
-      expect(mocks.update).toHaveBeenCalledWith(
-        'roll',
-        { area: 'Biceps', selection: 'rules', progression: 'double', pool: defaultFocusPool('Biceps') },
-        TODAY,
-      ),
+      // another, its own selection and progression aren't sent, so it keeps them.
+      expect(mocks.update).toHaveBeenCalledWith('roll', { area: 'Biceps', pool: defaultFocusPool('Biceps') }, TODAY),
     );
   });
 

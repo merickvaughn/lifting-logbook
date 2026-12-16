@@ -75,6 +75,8 @@ describe('describePrescription', () => {
       hint: 'Fixed prescription. For a hold or a carry, 1 rep is one timed effort.',
     });
     expect(describePrescription({ progression: 'manual', sets: 3, reps: 8, weight: 0 }, 'lbs')).toMatchObject({ summary: '3 × 8', perSet: '8 reps' });
+    const pushUps = { progression: 'double', sets: 3, repsLow: 15, repsHigh: 20, weight: 0, lastReps: null, progressed: false } as const;
+    expect(describePrescription(pushUps, 'lbs')).toMatchObject({ summary: '3 × 15–20', perSet: '15–20 reps' });
   });
 });
 

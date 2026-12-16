@@ -88,7 +88,8 @@ export function describePrescription(rx: FocusPrescriptionResponse, unit: Weight
         : `Hit ${rx.repsHigh} on every set and the weight goes up next time.`;
       return {
         summary: `${rx.sets} × ${reps}`,
-        perSet: `${reps} reps @ ${formatWeight(rx.weight, 'lbs', unit)}`,
+        // No weight on a bodyweight lift until it goes up (#2477).
+        perSet: rx.weight > 0 ? `${reps} reps @ ${formatWeight(rx.weight, 'lbs', unit)}` : `${reps} reps`,
         hint: `${last}${next}`,
       };
     }

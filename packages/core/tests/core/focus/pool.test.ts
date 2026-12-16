@@ -91,8 +91,19 @@ describe('a strength quality', () => {
   });
 });
 
-it('gives a hold or a carry no starting weight, and a loaded lift the usual one', () => {
-  expect(defaultFocusPool('Grip').map((e) => [e.lift, e.weight])).toEqual([["Farmer's Carry", 0], ['Hammer Curl', 25], ['Dead Hang', 0]]);
+it.each([
+  ['Maximal strength', [25, 25, 25]],
+  ['Power', [25, 25, 25]],
+  ['Isometric strength', [0, 0, 0]],
+  ['Eccentric strength', [0, 0]],
+  // Goblet Squat, then Push-up and Inverted Row.
+  ['Strength endurance', [25, 0, 0]],
+  // Hammer Curl is between a carry and a hang.
+  ['Grip', [0, 25, 0]],
+  ['Unilateral and stability', [25, 25, 25]],
+  ['Rotational', [25, 25, 25]],
+] as const)('starts %s with no weight on a hold, a carry or a bodyweight lift', (quality, weights) => {
+  expect(defaultFocusPool(quality).map((e) => e.weight)).toEqual(weights);
 });
 
 describe('focusSettingsFor', () => {

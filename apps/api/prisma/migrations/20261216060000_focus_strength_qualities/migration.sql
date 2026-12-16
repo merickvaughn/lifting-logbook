@@ -10,7 +10,8 @@
 -- for a request's transaction. The file runs as one transaction.
 --
 -- Deploy ordering (ADR-027): the old API revision never writes a quality, so it runs unchanged
--- against the migrated schema.
+-- against the migrated schema. It can't plan a workout for a block that has one (the area has no
+-- muscles it knows), so going back to it means changing those blocks first: docs/deploy.md.
 --
 -- Rollback: down.sql in this directory. It refuses while any block uses a quality as its area or
 -- next area, since the narrower CHECKs would otherwise fail on those rows or need them changed.

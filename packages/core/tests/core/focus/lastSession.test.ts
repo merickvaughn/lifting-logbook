@@ -43,6 +43,21 @@ describe('recordLastSessions', () => {
     expect(lateral && prescribe(b, lateral, 3, 2.5)).toMatchObject({ weight: 27.5, progressed: false });
   });
 
+  it("leaves out the program's sets of a lift its own rule kept out of that workout (#2477)", () => {
+    const deadlift = entry('Deadlift', { include: 'rule', ruleLift: 'Deadlift', weight: 155 });
+    const power = block({ pool: [deadlift] });
+    const program = [record('Deadlift', '2026-10-12', 260, 5, 1, 3), record('Deadlift', '2026-10-12', 340, 7, 2, 3)];
+    const planned = ({ workoutNum }: LiftRecord) => (workoutNum === 3 ? ['Deadlift'] : ['Bench Press']);
+    const last = (records: LiftRecord[], b = power) => recordLastSessions(b, records, TODAY, undefined, planned);
+    expect(last(program)).toBeNull();
+    // Its focus session on another day counts, though the program's is later.
+    expect(last([record('Deadlift', '2026-10-10', 160, 5, 1, 2), ...program])).toEqual([
+      { ...deadlift, weight: 160, lastReps: [5], lastDate: '2026-10-10' },
+    ]);
+    // Without the rule, the lift is done in both, and either can be its last session.
+    expect(last(program, block({ pool: [entry('Deadlift')] }))?.[0]).toMatchObject({ weight: 260 });
+  });
+
   it("leaves today's sets for a later day, so a session in progress keeps its plan", () => {
     expect(recordLastSessions(b, session(TODAY, 25, [12, 12, 12]), TODAY)).toBeNull();
     expect(recordLastSessions(b, session(TODAY, 25, [12]), '2026-10-21')?.[0]).toMatchObject({ lastDate: TODAY });

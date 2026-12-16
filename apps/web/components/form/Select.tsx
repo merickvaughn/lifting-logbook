@@ -23,6 +23,17 @@ function renderOption<T extends string>(option: SelectOption<T>) {
   );
 }
 
+/** A native select's options, under their headings. For a select with its own styling. */
+export function SelectOptions<T extends string>({ options }: { options: readonly (SelectOption<T> | SelectGroup<T>)[] }) {
+  return options.map((item) =>
+    isGroup(item) ?
+      <optgroup key={item.heading} label={item.heading}>
+        {item.options.map(renderOption)}
+      </optgroup>
+    : renderOption(item),
+  );
+}
+
 /** A native select. `label` is its accessible name. */
 export function Select<T extends string>({
   label,
@@ -45,13 +56,7 @@ export function Select<T extends string>({
       disabled={disabled}
       onChange={(e) => onChange(e.target.value as T)}
     >
-      {options.map((item) =>
-        isGroup(item) ?
-          <optgroup key={item.heading} label={item.heading}>
-            {item.options.map(renderOption)}
-          </optgroup>
-        : renderOption(item),
-      )}
+      <SelectOptions options={options} />
     </select>
   );
 }

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { daysLeft, focusSettingsFor, rangeLabel } from '@lifting-logbook/core';
+import { daysLeft, defaultFocusPool, focusSettingsFor, keepsFocusMode, rangeLabel } from '@lifting-logbook/core';
 import type {
   CreateFocusBlockRequest,
   FocusArea,
@@ -379,7 +379,16 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     const dropSuccessor = successor && full.onEnd === 'prompt' ? successor : undefined;
     const retarget =
       successor && !dropSuccessor && full.nextArea && full.nextArea !== successor.area ?
-        { id: successor.id, patch: { area: full.nextArea, ...focusSettingsFor(full.nextArea, after) } }
+        {
+          id: successor.id,
+          patch: {
+            area: full.nextArea,
+            // Between two areas the successor keeps its own selection and progression.
+            ...(keepsFocusMode(successor.area, full.nextArea) ?
+              { pool: defaultFocusPool(full.nextArea) }
+            : focusSettingsFor(full.nextArea, after)),
+          },
+        }
       : undefined;
 
     setBlocks(
@@ -601,7 +610,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const nextStart = nextMacrocycleStart(workouts, today);
 
   const plans = week.status === 'ready' ? week.plans : null;
-  /** This week's planned lifts that train a block's area, from the API's own overlap check. */
+  /** This week's planned lifts that overlap a block's work, from the API's own overlap check. */
   const detectedFor = (id: string): string[] | null =>
     plans &&
     [

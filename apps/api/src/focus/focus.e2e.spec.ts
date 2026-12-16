@@ -1170,6 +1170,70 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // The program plans Deadlift too, at its own weight, on days the block's rule keeps it out.
+  describe("a strength quality's lift that the program also plans (#2477)", () => {
+    const user = as('focus-e2e-program-lift');
+    const DAYS = [1, 2, 3, 4];
+    const WEEK = DAYS.length;
+    let blockId = '';
+    let programDay = 0;
+    let otherDays: number[] = [];
+    let noPressDay = 0;
+
+    const log = async (workoutNum: number, date: string, weight: number, reps: number, lift = 'Deadlift') => {
+      const body = { macrocycleNum: 1, workoutNum, date, lift, setNum: 1, weight, reps };
+      expect((await user.inject('POST', `/programs/${PROGRAM}/lift-records`, body)).statusCode).toBe(201);
+    };
+    const deadlift = async () => {
+      // A plan read records the sessions due.
+      await user.plan(programDay);
+      const stored = (await user.list()).find((block) => block.id === blockId);
+      return stored?.pool.find((candidate) => candidate.lift === 'Deadlift');
+    };
+    const summary = async () =>
+      (await user.inject('GET', `/focus/blocks/${blockId}/summary`)).json() as FocusBlockSummaryResponse;
+
+    beforeAll(async () => {
+      expect((await user.inject('POST', `/programs/${PROGRAM}/macrocycles/initialize`, {})).statusCode).toBe(201);
+      const pool = defaultFocusPool('Maximal strength').map((candidate) =>
+        candidate.lift === 'Deadlift' ? { ...candidate, weight: 155 } : candidate,
+      );
+      const body = blockBody({ area: 'Maximal strength', ...focusSettingsFor('Maximal strength'), pool });
+      blockId = ((await user.create(body)).json() as FocusBlockResponse).id;
+      const planned = await Promise.all(DAYS.map(async (day) => [day, (await user.plan(day)).plannedLifts] as const));
+      programDay = planned.find(([, lifts]) => lifts.includes('Deadlift'))?.[0] ?? 0;
+      otherDays = planned.filter(([, lifts]) => !lifts.includes('Deadlift')).map(([day]) => day);
+      noPressDay = planned.find(([day, lifts]) => day !== programDay && !lifts.includes('Overhead Press'))?.[0] ?? 0;
+      expect(programDay).toBeGreaterThan(0);
+      expect(noPressDay).toBeGreaterThan(0);
+      expect(otherDays.length).toBeGreaterThan(1);
+    });
+
+    it("keeps its weight and totals through the program's sets, and takes its own", async () => {
+      // Logged in the next week's same day, as the planned workout's own sets never count.
+      await log(programDay + WEEK, '2026-10-20', 340, 7);
+      expect(await deadlift()).toMatchObject({ weight: 155 });
+      expect((await deadlift())?.lastReps).toBeUndefined();
+      expect(await summary()).toMatchObject({ sessions: 0, sets: 0, volume: 0, prs: [] });
+
+      await log(otherDays[0] as number, '2026-10-21', 160, 5);
+      expect(await deadlift()).toMatchObject({ weight: 160, lastReps: [5], lastDate: '2026-10-21' });
+      expect(await summary()).toMatchObject({ sessions: 1, sets: 1, volume: 800 });
+    });
+
+    it('counts a lift added to a workout as planned there', async () => {
+      const day = otherDays[1] as number;
+      const url = `/programs/${PROGRAM}/macrocycles/1/workouts/${day}/lift-overrides`;
+      expect((await user.inject('POST', url, { action: 'add', lift: 'Deadlift' })).statusCode).toBe(201);
+      await log(day, '2026-10-22', 300, 3);
+      // The block is stored again for this lift's session, and leaves Deadlift's alone.
+      await log(noPressDay, '2026-10-22', 95, 5, 'Overhead Press');
+      expect(await deadlift()).toMatchObject({ weight: 160, lastDate: '2026-10-21' });
+      const stored = (await user.list()).find((block) => block.id === blockId);
+      expect(stored?.pool.find((candidate) => candidate.lift === 'Overhead Press')).toMatchObject({ weight: 95, lastReps: [5] });
+    });
+  });
+
   // A workout dated in the past, part way through logging. Each test acts as its own user.
   describe('the focus plan of a back-dated workout being logged (#2439)', () => {
     const lift = 'Standing Calf Raise';

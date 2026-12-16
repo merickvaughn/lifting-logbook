@@ -1190,11 +1190,15 @@ revision never writes them, so it keeps working while the new one starts. It loc
 briefly, waiting up to 40 seconds, and runs in one transaction, so a failure changes nothing: mark it
 rolled back as above, naming this migration, and re-run the failed deploy jobs.
 
-To reverse it after it succeeded, deploy API and web revisions from before #2477 first, then run its
-`down.sql` as the migrator (see [Connecting as the migrator](#connecting-as-the-migrator)) and mark
-the migration rolled back. As with the thigh and forearm areas above, `down.sql` refuses while any
-focus block uses a quality. Count them first; delete or edit them deliberately if going back is worth
-that.
+**Reverse it in this order, not the one above.** API and web revisions from before #2477 fail on a
+block that already uses a quality: the workout's focus plan returns a 500 and the block's card doesn't
+open. So once a lifter has one, prefer a fix in a new release to going back. To go back anyway:
+
+1. Count the blocks that use a quality, and delete or edit them deliberately.
+2. Run `down.sql` as the migrator (see [Connecting as the migrator](#connecting-as-the-migrator)) and
+   mark the migration rolled back. It refuses while a block still uses a quality. From here the running
+   revision can't save a new one, so none appears before step 3.
+3. Deploy API and web revisions from before #2477.
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \

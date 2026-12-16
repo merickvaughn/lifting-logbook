@@ -79,6 +79,8 @@ export type FocusSelection = (typeof FOCUS_SELECTIONS)[number];
 /**
  * What a block does when the day's planned lifts already train its area:
  * swap to complementary lifts, one set fewer per lift, skip, or do it anyway.
+ * A strength quality's block does it only to the lifts that share a primary muscle
+ * with a planned one.
  */
 export const FOCUS_OVERLAPS = ['swap', 'reduce', 'skip', 'anyway'] as const;
 export type FocusOverlap = (typeof FOCUS_OVERLAPS)[number];

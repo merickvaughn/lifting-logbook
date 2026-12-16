@@ -66,6 +66,7 @@ import {
   parseIsoDateParam,
   parseToday,
   parseWorkoutNum,
+  plannedLiftsLookup,
   recordFocusSessions,
   saveBlockEdit,
   toFocusBlockResponse,
@@ -199,22 +200,27 @@ export class FocusController {
   /** Sessions, sets, volume and PRs on the block's pool lifts within its date range. */
   @Get('blocks/:id/summary')
   async summary(@Param('id') id: string, @CurrentUser() user: AuthUser): Promise<FocusBlockSummaryResponse> {
-    const { focus, customLift, liftRecord } = await this.factory.forUser(user);
+    const repos = await this.factory.forUser(user);
+    const { focus, customLift, liftRecord } = repos;
     const block = await focus.getBlock(id);
     if (!block) throw new FocusBlockNotFoundError(id);
     const range = blockRange(block);
 
     // Records can store a custom lift by its uuid; summarizeBlock matches by name.
     const poolLifts = new Set(block.pool.map((entry) => entry.lift));
-    const customs = (await customLift.list()).filter((lift) => poolLifts.has(lift.name));
-    const nameById = new Map(customs.map((lift) => [lift.id, lift.name] as const));
+    const customs = await customLift.list();
+    const nameById = new Map(customs.filter((lift) => poolLifts.has(lift.name)).map((lift) => [lift.id, lift.name] as const));
     const records = await liftRecord.getRecordsForLifts(
       [...poolLifts, ...nameById.keys()],
       parseIsoDate(range.end),
     );
+    // Only a set in the range can be the block's, so earlier workouts aren't looked up.
+    const inRange = records.filter((record) => record.date >= parseIsoDate(range.start));
+    const plannedLifts = await plannedLiftsLookup(repos, [block], inRange, customs);
     const totals = summarizeBlock(
       records.map((record) => ({ ...record, lift: nameById.get(record.lift) ?? record.lift })),
       block,
+      plannedLifts,
     );
     return { blockId: block.id, rangeStart: range.start, rangeEnd: range.end, ...totals };
   }

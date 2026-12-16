@@ -8,6 +8,7 @@ import {
   nextStart,
   parseIsoDate,
   recordLastSessions,
+  resolveDayPrescriptions,
   withoutOwnSession,
   withoutStaleLastReps,
   type LiftingProgramSpec,
@@ -266,10 +267,11 @@ function trainingMaxChanges(before: FocusBlock, after: FocusBlock): Map<string, 
  * Returns `blocks` with the stored changes applied, for planning `workout`. Its own sets
  * aren't recorded here and never progress it, whatever its date: the next workout's plan
  * records them (Amendment 9). A deload-week session a block's Reduce choice cut isn't
- * recorded either (Amendment 10).
+ * recorded either (Amendment 10), nor is the program's own work on a lift the block's rule
+ * kept out that day (Amendment 12).
  */
 export async function recordFocusSessions(
-  repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec'>,
+  repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec' | 'workoutLiftOverride'>,
   blocks: StoredFocusBlock[],
   today: string,
   workout: Pick<LiftRecord, 'program' | 'macrocycleNum' | 'workoutNum'>,
@@ -279,8 +281,8 @@ export async function recordFocusSessions(
 
   // Records can store a custom lift by its uuid; recordLastSessions matches by name.
   const poolLifts = new Set(doubles.flatMap((block) => block.pool.map((entry) => entry.lift)));
-  const customs = (await repos.customLift.list()).filter((lift) => poolLifts.has(lift.name));
-  const nameById = new Map(customs.map((lift) => [lift.id, lift.name] as const));
+  const customs = await repos.customLift.list();
+  const nameById = new Map(customs.filter((lift) => poolLifts.has(lift.name)).map((lift) => [lift.id, lift.name] as const));
   // Nothing before the earliest block's start can be recorded, so it isn't read.
   const from = doubles.map((block) => blockRange(block).start).reduce((a, b) => (a < b ? a : b));
   const all = (
@@ -296,10 +298,11 @@ export async function recordFocusSessions(
     block.progression === 'double' ? { ...block, pool: withoutOwnSession(block.pool, own) } : block;
 
   const deloadWeek = await deloadWeekLookup(repos, doubles, records);
+  const plannedLifts = await plannedLiftsLookup(repos, doubles, records, customs);
 
   // Only blocks with a session to record are written, and only those are locked, so a plan
   // read with nothing new doesn't wait on other requests.
-  const due = doubles.filter((block) => recordLastSessions(block, records, today, deloadWeek) !== null);
+  const due = doubles.filter((block) => recordLastSessions(block, records, today, deloadWeek, plannedLifts) !== null);
 
   // The pool written is computed from the block's current pool, so it's read again under the
   // row lock: a setup edit saved since `blocks` was read lands first and is kept (ADR-039,
@@ -309,7 +312,7 @@ export async function recordFocusSessions(
   for (const block of await repos.focus.lockBlocks(due.map((block) => block.id))) {
     const pool =
       block.progression === 'double' && blockStatus(block, today) === 'active'
-        ? recordLastSessions(block, records, today, deloadWeek)
+        ? recordLastSessions(block, records, today, deloadWeek, plannedLifts)
         : null;
     current.set(block.id, pool ? await repos.focus.updateBlock(block.id, { pool }) : block);
   }
@@ -331,13 +334,53 @@ async function deloadWeekLookup(
   records: readonly LiftRecord[],
 ): Promise<(record: LiftRecord) => boolean> {
   if (!blocks.some((block) => block.deload === 'reduce')) return () => false;
+  const specs = await specsOf(repos, records);
+  return ({ program, workoutNum }) => isDeloadDay(workoutDayRows(program, workoutNum, specs.get(program) ?? []).dayRows);
+}
+
+/** Each record's program, as it is now, by name. */
+async function specsOf(
+  repos: Pick<RepositoryBundle, 'liftingProgramSpec'>,
+  records: readonly LiftRecord[],
+): Promise<Map<string, LiftingProgramSpec[]>> {
   const programs = [...new Set(records.map((record) => record.program))];
-  const specs = new Map(
+  return new Map(
     await Promise.all(
       programs.map(async (program) => [program, await repos.liftingProgramSpec.getProgramSpec(program)] as const),
     ),
   );
-  return ({ program, workoutNum }) => isDeloadDay(workoutDayRows(program, workoutNum, specs.get(program) ?? []).dayRows);
+}
+
+/**
+ * The lifts a record's workout plans, by name: its program day, as the program is now, with the
+ * lift changes made to that workout. A pool lift's rule kept the lift out of the block's work on a
+ * day that planned its rule lift, so the sets logged then are the program's (#2477). Read only
+ * when a pool has such a rule: no other block asks.
+ */
+export async function plannedLiftsLookup(
+  repos: Pick<RepositoryBundle, 'liftingProgramSpec' | 'workoutLiftOverride'>,
+  blocks: readonly Pick<FocusBlock, 'pool'>[],
+  records: readonly LiftRecord[],
+  customs: readonly { id: string; name: string }[],
+): Promise<(record: LiftRecord) => readonly string[]> {
+  if (!blocks.some(({ pool }) => pool.some((entry) => entry.include === 'rule' && entry.ruleLift !== ''))) return () => [];
+  const specs = await specsOf(repos, records);
+  const macrocycleKey = ({ program, macrocycleNum }: LiftRecord) => JSON.stringify([program, macrocycleNum]);
+  const macrocycles = new Map(records.map((record) => [macrocycleKey(record), record] as const));
+  const overrides = new Map(
+    await Promise.all(
+      [...macrocycles].map(
+        async ([key, { program, macrocycleNum }]) =>
+          [key, await repos.workoutLiftOverride.getOverridesForMacrocycle(program, macrocycleNum)] as const,
+      ),
+    ),
+  );
+  const nameById = new Map(customs.map((lift) => [lift.id, lift.name] as const));
+  return (record) => {
+    const { dayRows } = workoutDayRows(record.program, record.workoutNum, specs.get(record.program) ?? []);
+    const changes = overrides.get(macrocycleKey(record))?.get(record.workoutNum) ?? [];
+    return resolveDayPrescriptions(dayRows, changes).planned.map(({ lift }) => nameById.get(lift) ?? lift);
+  };
 }
 
 export interface FocusWorkoutContext {

@@ -74,6 +74,12 @@ const QUALITY_REPS: Readonly<Partial<Record<StrengthQuality, readonly [low: numb
   'Strength endurance': [15, 20],
 };
 
+/**
+ * Lifts done against body weight that progress by reps, so `progression` doesn't tell. They aren't
+ * `isBodyweightComponent` either, since the hands or the bar carry only part of body weight.
+ */
+const UNLOADED_LIFTS: readonly string[] = ['push-up', 'inverted-row'];
+
 /** The qualities whose `manual` lifts are holds and carries: one rep each, on the block's timer. */
 const HELD_QUALITIES: readonly StrengthQuality[] = ['Isometric strength', 'Grip'];
 
@@ -101,7 +107,6 @@ function qualityPool(quality: StrengthQuality): FocusPoolEntry[] {
     .slice(0, DEFAULT_FOCUS_POOL_SIZE)
     .map((lift) => {
       const entry = defaultPoolEntry(lift.name);
-      // A hold, a carry or a bodyweight lift: a starting weight would be made up.
       const byHand = lift.progression.type === 'manual';
       const [repsLow, repsHigh] =
         byHand && HELD_QUALITIES.includes(quality) ? [1, 1] : (QUALITY_REPS[quality] ?? [entry.repsLow, entry.repsHigh]);
@@ -111,7 +116,8 @@ function qualityPool(quality: StrengthQuality): FocusPoolEntry[] {
         ruleLift: lift.name,
         repsLow,
         repsHigh,
-        ...(byHand && { weight: 0 }),
+        // A hold, a carry or a bodyweight lift: a starting weight would be made up.
+        ...((byHand || UNLOADED_LIFTS.includes(lift.id)) && { weight: 0 }),
       };
     });
 }

@@ -48,6 +48,21 @@ describe('summarizeBlock', () => {
     ]);
   });
 
+  it("leaves out the program's sets of a lift its own rule kept out of that workout (#2477)", () => {
+    const focus = { ...record('Deadlift', '2026-09-10', 160, 5), workoutNum: 2 };
+    const program = { ...record('Deadlift', '2026-09-12', 340, 7), workoutNum: 3 };
+    const power = block({ period: 'monthly', start: '2026-09-01', pool: [entry('Deadlift', { include: 'rule', ruleLift: 'Deadlift' })] });
+    const summary = summarizeBlock([record('Deadlift', '2026-08-20', 150, 5), focus, program], power, ({ workoutNum }) =>
+      workoutNum === 3 ? ['Deadlift'] : [],
+    );
+    expect(summary).toEqual({
+      sessions: 1,
+      sets: 1,
+      volume: 800,
+      prs: [{ lift: 'Deadlift', weight: 160, reps: 5, previousWeight: 150, previousReps: 5 }],
+    });
+  });
+
   it("adds a drop set's later stages to the volume, and counts it as one set (#1738)", () => {
     const dropSet: LiftRecord = {
       ...record('Hammer Curl', '2026-09-01', 40, 10),

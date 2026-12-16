@@ -38,6 +38,7 @@ import {
   type CalendarWindow,
   type DatedPhase,
 } from '@/lib/focusCalendar';
+import { SelectOptions } from '@/components/form/Select';
 import { focusAreaColor, focusTargetOptions } from '@/lib/focusDisplay';
 import { localToday } from '@/lib/calendarDay';
 import {
@@ -754,18 +755,7 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
             onChange={(e) => setPick(FOCUS_TARGETS.find((a) => a === e.target.value) ?? pick)}
             disabled={busy}
           >
-            {others.map((group) => (
-              <optgroup key={group.heading} label={group.heading}>
-                {group.options.map((option) => {
-                  const area = typeof option === 'string' ? option : option[0];
-                  return (
-                    <option key={area} value={area}>
-                      {area}
-                    </option>
-                  );
-                })}
-              </optgroup>
-            ))}
+            <SelectOptions options={others} />
           </select>
           <button type="button" className={styles.button} onClick={() => queue(pick)} disabled={busy}>
             Queue

@@ -1,6 +1,6 @@
 import type { FocusSelection } from '@lifting-logbook/types';
 import { FOCUS_AREAS, FOCUS_AREA_MUSCLES, MUSCLE_GROUPS } from '@lifting-logbook/types/values';
-import { buildMuscleTargetResolver, selectForDay } from '@src/core';
+import { buildMuscleTargetResolver, defaultFocusPool, selectForDay } from '@src/core';
 import { block, entry, resolveMuscles } from './focusFixtures';
 
 const lifts = (items: { lift: string }[]) => items.map((item) => item.lift);
@@ -55,6 +55,16 @@ describe('selectForDay', () => {
     // Three workouts a week: workouts 0–5 of the block.
     const picked = [0, 1, 2, 3, 4, 5].map((index) => lifts(selectForDay(b, [], index, undefined, resolveMuscles).items));
     expect(picked).toEqual([['A'], ['B'], ['C'], ['D'], ['A'], ['B']]);
+  });
+
+  it('Rotate takes the next lift when the one whose turn it is sits out, and keeps the others even (#2477)', () => {
+    const b = block({ area: 'Maximal strength', selection: 'rotate', pool: defaultFocusPool('Maximal strength') });
+    const week = ['Back Squat', 'Bench Press', 'Deadlift', 'Overhead Press'];
+    const picked = Array.from({ length: 12 }, (_, index) =>
+      lifts(selectForDay(b, [week[index % 4] as string], index, undefined, buildMuscleTargetResolver([])).items),
+    );
+    expect(picked.slice(0, 4)).toEqual([['Deadlift'], ['Deadlift'], ['Overhead Press'], ['Back Squat']]);
+    for (const { lift } of b.pool) expect(picked.filter(([pick]) => pick === lift)).toHaveLength(4);
   });
 
   it('Rotate with only Always lifts selects just those', () => {
