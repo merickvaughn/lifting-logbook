@@ -2,11 +2,15 @@ import {
   LiftingProgramSpec,
   LiftOccurrence,
   LiftOverride,
+  PlannedLift,
   liftIdFor,
+  liftOccurrenceKey,
   programWorkoutKeys,
   standingSwapOverrides,
   standingSwapResolver,
+  takesStandingSwap,
 } from '@lifting-logbook/core';
+import type { WorkoutLiftResponse } from '@lifting-logbook/types';
 import type { RepositoryBundle } from '../ports/factory';
 import { currentMacrocycleOrFirst, workoutDayRows } from './workout-day.util';
 
@@ -25,7 +29,7 @@ export async function loadStandingSwaps(repos: SwapInputRepos): Promise<SwapFor 
   const [metadata, customLifts] = await Promise.all([repos.liftMetadata.listMetadata(), repos.customLift.list()]);
   return standingSwapResolver({
     owned,
-    substitutions: metadata.map((m) => [m.lift, m.substitutions] as const),
+    metadata,
     customLifts,
   });
 }
@@ -47,6 +51,28 @@ export function plannedOverrides(
   const dayLifts = workoutDayRows(program, workoutNum, spec).dayRows.map(({ lift }) => lift);
   const swaps = standingSwapOverrides(dayLifts, stored, swapFor);
   return swaps.length > 0 ? [...stored, ...swaps] : stored;
+}
+
+/**
+ * What a standing swap does to each planned lift of a workout with nothing logged, by lift
+ * occurrence: `applied` where one took the slot, `open` where one would if the lifter chose it.
+ * A slot the lifter changed by hand is absent. `overrides` is what {@link plannedOverrides} gave.
+ */
+export function standingSwapStates(
+  planned: readonly PlannedLift[],
+  stored: readonly LiftOverride[],
+  overrides: readonly LiftOverride[],
+): ReadonlyMap<string, NonNullable<WorkoutLiftResponse['standingSwap']>> {
+  const applied = new Set(
+    overrides.slice(stored.length).map((o) => liftOccurrenceKey(o.replacedBy ?? o.lift, o.replacedByOccurrence)),
+  );
+  const states = new Map<string, NonNullable<WorkoutLiftResponse['standingSwap']>>();
+  for (const lift of planned) {
+    const key = liftOccurrenceKey(lift.lift, lift.occurrence);
+    if (applied.has(key)) states.set(key, 'applied');
+    else if (takesStandingSwap(stored, lift)) states.set(key, 'open');
+  }
+  return states;
 }
 
 /** {@link plannedOverrides} for every workout of the current macrocycle; those with none are absent. */

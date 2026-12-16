@@ -83,6 +83,31 @@ describe('Standing swaps (e2e, in-memory adapters, #2288)', () => {
     }
   });
 
+  it('says which lifts a saved swap reaches, only while nothing is logged and a list is saved', async () => {
+    const states = (w: WorkoutResponse) => new Map(w.lifts.map((l) => [l.lift, l.standingSwap]));
+    const lifter = await swapped('standing-states');
+    const before = states(await lifter.workout(lifter.first));
+    expect(before.get(SWAP)).toBe('applied');
+    const others = [...before].filter(([lift]) => lift !== SWAP);
+    expect(others.length).toBeGreaterThan(0);
+    for (const [, state] of others) expect(state).toBe('open');
+
+    // Put back by hand: a saved swap no longer reaches the slot.
+    await lifter.send(
+      'POST',
+      `${lifter.base}/macrocycles/1/workouts/${lifter.first}/lift-overrides`,
+      { action: 'replace', lift: SWAP, replacedBy: 'Squat' },
+      201,
+    );
+    expect(states(await lifter.workout(lifter.first)).get('Squat')).toBeUndefined();
+
+    await lifter.log(lifter.second, SWAP);
+    expect([...states(await lifter.workout(lifter.second)).values()].every((s) => s === undefined)).toBe(true);
+
+    await lifter.equip(null);
+    expect([...states(await lifter.workout(lifter.first)).values()].every((s) => s === undefined)).toBe(true);
+  });
+
   it('plans it in every program', async () => {
     const user = 'standing-other-program';
     await swapped(user);

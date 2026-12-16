@@ -18,7 +18,7 @@ import { ILiftRecordRepository } from '../ports/ILiftRecordRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { isValidWorkoutNum, toWorkoutResponse } from './mappers';
 import { currentMacrocycleOrFirst, resolveWorkoutDay } from './workout-day.util';
-import { loadStandingSwaps, plannedOverrides } from './standing-swaps.util';
+import { loadStandingSwaps, plannedOverrides, standingSwapStates } from './standing-swaps.util';
 import { dayGroupLiftKey } from './program-day-group.util';
 import { macrocycleIdFor } from './macrocycle-history.util';
 import { withBuiltInComplexes } from '../lifts/barbell-complex.util';
@@ -163,6 +163,15 @@ export class WorkoutsController {
       complexNames,
     });
     const response = await this.withLastSessions(repos.liftRecord, program, dashboard.macrocycleNum, grouped);
+    // Which lifts the page may offer a swap for, and which have one (#2288). None once a set is
+    // logged, or for a lifter with no equipment saved.
+    if (swapFor !== undefined && records.length === 0) {
+      const states = standingSwapStates(planned, storedOverrides, liftOverrides);
+      response.lifts = response.lifts.map((l) => {
+        const standingSwap = states.get(liftOccurrenceKey(l.lift, l.occurrence));
+        return standingSwap ? { ...l, standingSwap } : l;
+      });
+    }
     const skipReason = skipReasons.get(workoutNum);
     return { ...response, ...(macrocycleId && { macrocycleId }), ...(skipReason && { skipReason }) };
   }

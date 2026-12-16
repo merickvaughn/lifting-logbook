@@ -2,6 +2,7 @@
 // Started by playwright.config.ts via webServer; Next.js is pointed at it via API_URL.
 // No npm dependencies — plain Node.js http module only.
 import { createServer } from 'node:http';
+import { undoableLiftLookup } from '@lifting-logbook/core';
 
 /** Javorek's Barbell Complex 1 and 2 (#1818): `COMPLEX_CATALOG` in packages/core, as the API lists them. */
 const JAVOREK_LIFTS = ['Upright Row', 'High-pull Snatch', 'Push Press', 'Good Morning', 'Barbell Row'];
@@ -580,6 +581,25 @@ let nextLiftRecordId = 1;
 /** The first day a set was kept for the workout, or undefined with none. */
 function keptDate(workoutNum) {
   return state.keptSets.filter((s) => s.workoutNum === workoutNum).map((s) => s.date).sort()[0];
+}
+
+/**
+ * A workout's lifts with the lifter's standing swaps, by core's own rule, as the API plans them for
+ * a workout with nothing logged (#2288).
+ */
+function standingSwapped(lifts) {
+  if (state.equipment === null || lifts.some((l) => l.sets.length > 0)) return lifts;
+  const undoable = undoableLiftLookup({
+    owned: state.equipment,
+    metadata: Object.values(state.liftMetadata),
+    customLifts: state.customLifts,
+  });
+  return lifts.map((l) => {
+    const swap = undoable(l.lift)?.swaps[0];
+    return swap === undefined
+      ? { ...l, standingSwap: 'open' }
+      : { ...l, lift: swap, replaces: l.lift, standingSwap: 'applied' };
+  });
 }
 
 /**
@@ -3075,7 +3095,7 @@ const server = createServer(async (req, res) => {
     if (method === 'GET' && rest[0] === 'workouts' && rest.length === 2) {
       const workoutNum = Number(rest[1]);
       const rows = state.journey ? [...WORKOUT.lifts, { lift: 'chin-up', planned: true, sets: [] }] : WORKOUT.lifts;
-      const planned = groupedLifts(rows.map((l) => keptLift(l, workoutNum)), workoutNum);
+      const planned = groupedLifts(standingSwapped(rows.map((l) => keptLift(l, workoutNum))), workoutNum);
       // Under withJourney, each workout is on its dashboard day, so a weigh-in is for one workout.
       const day = MACROCYCLE_DASHBOARD.weeks[0].workouts.find((w) => w.workoutNum === workoutNum)?.date;
       // As the API: a rescheduled workout carries its new day as `overrideDate`, and `date` is its

@@ -6,7 +6,7 @@ const OWNED: EquipmentItem[] = ["barbell", "rack", "adjustable-bench", "cable-si
 const resolver = (
   substitutions: Record<string, string[]>,
   { owned = OWNED, customLifts = [] }: { owned?: EquipmentItem[] | null; customLifts?: { id: string; name: string }[] } = {},
-) => standingSwapResolver({ owned: owned ?? undefined, substitutions: Object.entries(substitutions), customLifts });
+) => standingSwapResolver({ owned: owned ?? undefined, metadata: Object.entries(substitutions).map(([lift, list]) => ({ lift, substitutions: list })), customLifts });
 
 describe("standingSwapResolver (#2288)", () => {
   it("swaps a lift the lifter can't do for its first substitution they can do", () => {
@@ -27,6 +27,11 @@ describe("standingSwapResolver (#2288)", () => {
 
   it("finds a lift's substitutions under another spelling of it, and skips the lift itself", () => {
     expect(resolver({ "db-row": ["Dumbbell Row", "Barbell Row"] })("Dumbbell Row")).toBe("Barbell Row");
+  });
+
+  it("reads a row stored under the lift's old URL-encoded name, unless the real name has one", () => {
+    expect(resolver({ "Dumbbell%20Row": ["Cable Row"] })("Dumbbell Row")).toBe("Cable Row");
+    expect(resolver({ "Dumbbell%20Row": ["Cable Row"], "Dumbbell Row": [] })("Dumbbell Row")).toBeUndefined();
   });
 
   it("uses a custom lift as a swap but skips a name nothing is known about", () => {

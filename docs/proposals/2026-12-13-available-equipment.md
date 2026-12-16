@@ -147,7 +147,8 @@ Sub-issues of #2285: [#2286](https://github.com/merickvaughn/lifting-logbook/iss
    usually loaded once the lifter is strong enough?
 3. Should an accepted swap apply to that one program slot, or everywhere the lift appears? This
    proposal saves it to the lift's `substitutions`, which applies everywhere; part 3 decides how
-   the plan uses it.
+   the plan uses it. **Decided 2026-12-16 by the owner: everywhere**
+   ([ADR-059](../adr/ADR-059-standing-equipment-swaps.md)).
 
 ## References
 

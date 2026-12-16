@@ -1,0 +1,88 @@
+import {
+  legacyEncodedLiftName,
+  liftIdFor,
+  missingEquipment,
+  suggestSwaps,
+  undoableLiftLookup,
+  type StandingSwapInputs,
+} from '@lifting-logbook/core';
+import type { EquipmentItem } from '@lifting-logbook/types';
+
+/** Each checklist item as a sentence names it, after "needs". */
+const ITEM_PHRASES: Readonly<Record<EquipmentItem, string>> = {
+  barbell: 'a barbell',
+  rack: 'a squat rack',
+  'flat-bench': 'a flat bench',
+  'adjustable-bench': 'an adjustable bench',
+  'pull-up-bar': 'a pull-up bar',
+  'dip-bars': 'dip bars',
+  'cable-single': 'a cable stack',
+  'cable-dual': 'a dual cable station',
+  dumbbells: 'dumbbells',
+  kettlebells: 'kettlebells',
+  bands: 'resistance bands',
+  'battle-ropes': 'battle ropes',
+  'medicine-ball': 'a medicine ball',
+  'leg-curl-machine': 'a leg curl machine',
+  'calf-raise-machine': 'a calf raise machine',
+  'lat-pulldown-machine': 'a lat pulldown machine',
+};
+
+/** "a, b and c". */
+function sentenceList(phrases: readonly string[]): string {
+  return phrases.length < 2 ? phrases.join('') : `${phrases.slice(0, -1).join(', ')} and ${phrases.slice(-1).join('')}`;
+}
+
+/** "a cable stack or a lat pulldown machine": what would let the lifter do `lift`, or '' when they can. */
+export function missingEquipmentText(lift: string, owned: readonly EquipmentItem[]): string {
+  const setups = missingEquipment(lift, owned).map((items) => items.map((item) => ITEM_PHRASES[item]));
+  return setups.map(sentenceList).join(setups.some((items) => items.length > 1) ? ', or ' : ' or ');
+}
+
+/** A lift the lifter's equipment can't do, as a page marks it (#2288). Plain data, so a server page can pass it on. */
+export interface LiftEquipmentMark {
+  /** The program's lift, as stored. */
+  lift: string;
+  /** What it needs that the lifter lacks, after "needs": "a leg curl machine". */
+  needs: string;
+  /** The lift planned in its place, when the lifter has accepted one. */
+  swap?: string;
+  /** Catalog lifts the lifter could do instead, best first, without the current swap. */
+  suggestions: string[];
+  /** The name to save its `substitutions` under: its row's, else its own. Saving under the real name retires a URL-encoded row (#1017). */
+  metadataLift: string;
+  /** Its `substitutions` as stored. */
+  substitutions: string[];
+  /** Its `substitutions` less the ones a swap could use, which brings the lift back. */
+  withoutSwaps: string[];
+}
+
+/** {@link LiftEquipmentMark} for a lift, or undefined for one the lifter can do. */
+export function equipmentMarker(inputs: StandingSwapInputs): (lift: string) => LiftEquipmentMark | undefined {
+  const { owned } = inputs;
+  if (owned === undefined) return () => undefined;
+  const lookup = undoableLiftLookup(inputs);
+  return (lift) => {
+    const undoable = lookup(lift);
+    if (!undoable) return undefined;
+    const { row, swaps } = undoable;
+    const swap = swaps[0];
+    const substitutions = [...(row?.substitutions ?? [])];
+    return {
+      lift,
+      needs: missingEquipmentText(lift, owned),
+      ...(swap !== undefined && { swap }),
+      suggestions: suggestSwaps(lift, owned)
+        .filter(({ id }) => swap === undefined || id !== liftIdFor(swap))
+        .map(({ name }) => name),
+      metadataLift: row ? (legacyEncodedLiftName(row.lift) ?? row.lift) : lift,
+      substitutions,
+      withoutSwaps: substitutions.filter((s) => !swaps.includes(s)),
+    };
+  };
+}
+
+/** The `substitutions` that make `swap` the mark's swap: first, with the lifter's others kept. */
+export function acceptedSubstitutions(mark: LiftEquipmentMark, swap: string): string[] {
+  return [swap, ...mark.substitutions.filter((s) => liftIdFor(s) !== liftIdFor(swap))];
+}

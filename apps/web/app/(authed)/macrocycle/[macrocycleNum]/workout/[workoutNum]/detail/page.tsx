@@ -4,6 +4,7 @@ import { getActiveProgram } from '@/lib/active-program';
 import { fetchPhaseStretches } from '@/lib/api';
 import { phaseTag } from '@/lib/phases';
 import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
+import { loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { isTimeable } from '@/lib/workoutStatus';
 import { plannedLiftName } from '@/lib/liftNames';
@@ -11,6 +12,7 @@ import { timerGrouping } from '@/lib/timerPlan';
 import { liftDisplayName, slotName } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import PhaseTag from '@/components/PhaseTag';
+import { EquipmentSwapsProvider } from '@/components/equipment/EquipmentSwaps';
 import CollapsibleLiftList from './CollapsibleLiftList';
 import DuplicateLiftAdvisory from './DuplicateLiftAdvisory';
 import FocusWorkout from './FocusWorkout';
@@ -39,6 +41,9 @@ export default async function WorkoutDetailPage({
     console.error('[WorkoutDetailPage] phase stretches fetch failed, showing no phase tag', err);
     return null;
   });
+
+  // Marks the lifts the lifter's equipment can't do (#2288); beside the plan's reads too.
+  const markerLoad = loadEquipmentMarker('WorkoutDetailPage');
 
   const program = await getActiveProgram();
   // One loader for this page and the timer route, so the plan the dock counts
@@ -75,11 +80,13 @@ export default async function WorkoutDetailPage({
     timerAvailable ?
       loadFocusPlan(program, workoutNum, 'WorkoutDetailPage')
     : Promise.resolve({ plan: null, failed: false });
-  const [focus, timerLifts, stretches] = await Promise.all([
+  const [focus, timerLifts, stretches, marker] = await Promise.all([
     focusLoad,
     timerAvailable ? plan.timerLifts(focusLoad.then((f) => f.plan)) : Promise.resolve([]),
     stretchesLoad,
+    markerLoad,
   ]);
+  const equipment = slotEquipment(workout.lifts, marker, timerAvailable);
   // Without an active focus block the page keeps its plain layout.
   const focusPlan = focus.plan;
   const tag = stretches ? phaseTag(stretches, sessionDate) : null;
@@ -143,6 +150,7 @@ export default async function WorkoutDetailPage({
         />
       )}
 
+      <EquipmentSwapsProvider>
       {focusPlan ?
         <FocusWorkout
           program={program}
@@ -153,6 +161,7 @@ export default async function WorkoutDetailPage({
           unit={unit}
           liftDetails={liftDetails}
           customLifts={customLifts}
+          equipment={equipment}
           plan={focusPlan}
         />
       : <>
@@ -187,10 +196,12 @@ export default async function WorkoutDetailPage({
               workoutNum={workoutNum}
               unit={unit}
               program={program}
+              equipment={equipment}
             />
           </section>
         </>
       }
+      </EquipmentSwapsProvider>
 
       <section className={styles.actions}>
         {timerAvailable && <StartTimedWorkout macrocycleNum={macrocycleNum} workoutNum={workoutNum} />}

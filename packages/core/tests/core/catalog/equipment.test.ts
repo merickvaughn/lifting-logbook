@@ -1,5 +1,5 @@
 import { EQUIPMENT_ITEMS, type EquipmentItem } from "@lifting-logbook/types/values";
-import { LIFT_CATALOG, complexLift, isLiftDoable, suggestSwaps } from "../../../src";
+import { LIFT_CATALOG, complexLift, isLiftDoable, missingEquipment, suggestSwaps } from "../../../src";
 
 // The owner's setup, the proposal's worked example (docs/proposals/2026-12-13-available-equipment.md).
 const OWNER: EquipmentItem[] = ["barbell", "rack", "adjustable-bench", "pull-up-bar", "dip-bars", "cable-single"];
@@ -18,6 +18,21 @@ describe("catalog lift setups (#2286)", () => {
   it.each(LIFT_CATALOG.map((l) => [l.name, l] as const))("%s has a setup, naming only checklist items", (_name, lift) => {
     expect(lift.equipment.length).toBeGreaterThan(0);
     for (const setup of lift.equipment) for (const item of setup) expect(items).toContain(item);
+  });
+});
+
+describe("missingEquipment (#2288)", () => {
+  it("names what each of a lift's nearest setups lacks", () => {
+    expect(missingEquipment("Lat Pulldown", ["pull-up-bar"])).toEqual([["cable-single"], ["lat-pulldown-machine"]]);
+    expect(missingEquipment("Back Squat", ["barbell"])).toEqual([["rack"]]);
+    expect(missingEquipment("Back Squat", [])).toEqual([["barbell", "rack"]]);
+  });
+
+  it("is empty exactly for the lifts the lifter can do", () => {
+    for (const lift of LIFT_CATALOG) {
+      expect([lift.name, missingEquipment(lift.name, OWNER).length === 0]).toEqual([lift.name, isLiftDoable(lift.name, OWNER)]);
+    }
+    expect(missingEquipment("My Own Lift", [])).toEqual([]);
   });
 });
 
