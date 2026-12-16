@@ -54,7 +54,8 @@ test('shows focus work after the planned lifts, with the summary against the gui
 // WCAG 2.2 SC 1.4.1: the Programs link differed from its sentence by color alone (#2460).
 test('a link inside a sentence is underlined', async ({ page }) => {
   await page.goto(DETAIL);
-  await expect(page.getByText('Focus blocks are set up under').getByRole('link', { name: 'Programs' })).toBeVisible();
+  const link = page.getByText('Focus blocks are set up under').getByRole('link', { name: 'Programs → Focus' });
+  await expect(link).toHaveAttribute('href', '/programs/focus');
   const results = await new AxeBuilder({ page }).withRules(['link-in-text-block']).analyze();
   expect(results.violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ')))).toEqual([]);
   // The rule ran on the link, so an empty list means it passed.

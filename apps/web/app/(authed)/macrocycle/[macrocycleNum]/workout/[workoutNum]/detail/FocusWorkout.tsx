@@ -591,7 +591,7 @@ export default function FocusWorkout({
       : [plannedModule, focusModule]}
 
       <p className={styles.quiet}>
-        Focus blocks are set up under <Link href="/programs">Programs</Link>.
+        Focus blocks are set up under <Link href="/programs/focus">Programs → Focus</Link>.
       </p>
     </div>
   );
