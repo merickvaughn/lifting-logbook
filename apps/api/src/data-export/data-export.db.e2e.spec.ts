@@ -260,6 +260,8 @@ async function seedUser(
       // The age and Physique settings are the lifter's data too (#2275).
       age: 38,
       ageSetOn: DAY,
+      // Their equipment too (#2287).
+      equipment: ['barbell', 'rack'],
       physiqueSettings: { leftRight: { thresholdPercent: 4 }, change: { enabled: false } },
     },
   });
@@ -505,6 +507,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
       midThighDistanceCm: 18,
       age: 38,
       ageSetOn: '2026-01-05T00:00:00.000Z',
+      equipment: ['barbell', 'rack'],
       physiqueSettings: { leftRight: { thresholdPercent: 4 }, change: { enabled: false } },
     });
   });
@@ -643,6 +646,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     // Before the program spec, which names its complex (#1514).
     ['complexes.csv', 'complexes', () => files['complexes.csv']!, ACTIVE_PROGRAM],
     ['groups.csv', 'groups', () => files['groups.csv'] ?? '', ACTIVE_PROGRAM],
+    ['equipment.csv', 'equipment', () => files['equipment.csv'] ?? '', ACTIVE_PROGRAM],
     [
       'program-spec.csv',
       'program-spec',
@@ -743,6 +747,11 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     const press = await prisma.customLift.findFirstOrThrow({ where: { userId: USER_IMPORT, name: 'owner-marker press' } });
     const restored = await prisma.savedGroup.findFirstOrThrow({ where: { userId: USER_IMPORT, name: 'owner-marker group' } });
     expect(restored.lifts).toEqual(['Bench Press', press.id]);
+  });
+
+  it("restores the owner's equipment list (#2287)", async () => {
+    const restored = await prisma.userSettings.findUnique({ where: { userId: USER_IMPORT } });
+    expect(restored?.equipment).toEqual(['barbell', 'rack']);
   });
 
   it('restores the relative goal and the goal in kg as they were', async () => {

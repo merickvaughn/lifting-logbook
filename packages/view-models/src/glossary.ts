@@ -174,6 +174,12 @@ export const GLOSSARY = [
         definition:
           'A lift where your body weight is part of the load, such as chin-ups or dips. Logging a workout with one asks for your current body weight.',
       },
+      {
+        id: 'equipment',
+        term: 'Equipment',
+        definition:
+          'What you have to train with, such as a rack, a cable or dumbbells. You choose it in Settings → Equipment: either you have everything, which is how the app starts, or only what you tick. Having more than an item covers it too: an adjustable bench is also a flat bench, and a dual cable is also a single one. You can do a lift if you have everything for at least one way of doing it, and a lift that needs no equipment is always one you can do.',
+      },
     ],
   },
   {

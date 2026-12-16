@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { PhysiqueSettingsController, UserSettingsController } from './user-settings.controller';
+import { EquipmentController, PhysiqueSettingsController, UserSettingsController } from './user-settings.controller';
 
 @Module({
-  controllers: [UserSettingsController, PhysiqueSettingsController],
+  controllers: [UserSettingsController, PhysiqueSettingsController, EquipmentController],
 })
 export class UserSettingsModule {}

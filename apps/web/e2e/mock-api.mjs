@@ -449,6 +449,8 @@ function createInitialState() {
     physiqueAge: null,
     physiqueAgeSetOn: null,
     physiqueSettings: null,
+    // The lifter's equipment (#2287), null while no list is saved.
+    equipment: null,
   };
 }
 
@@ -2446,6 +2448,25 @@ const server = createServer(async (req, res) => {
     }
     if (body.settings !== undefined) state.physiqueSettings = body.settings;
     json(res, physiqueSettingsResponse());
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // GET/PUT /equipment (#2287)
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/equipment') {
+    json(res, { equipment: state.equipment });
+    return;
+  }
+  if (method === 'PUT' && url.pathname === '/equipment') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    if (body.equipment !== null && !Array.isArray(body.equipment)) {
+      json(res, { statusCode: 400, message: 'equipment must be a list or null' }, 400);
+      return;
+    }
+    state.equipment = body.equipment;
+    json(res, { equipment: state.equipment });
     return;
   }
 

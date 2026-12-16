@@ -1388,6 +1388,8 @@ export type ImportErrorCode =
   | 'saved-group-lifts-invalid'
   /** A `day-groups.csv` row whose day offset or a member's occurrence isn't a whole number, or a member with no lift (#1845). */
   | 'day-group-invalid'
+  /** An `equipment.csv` row naming no checklist item, or one twice, or with no yes or no (#2287). */
+  | 'equipment-invalid'
   | 'lift-name-invalid'
   | 'classification-invalid'
   | 'movement-profile-invalid'
@@ -1476,7 +1478,8 @@ export interface ImportLiftRecordsResponse {
  * barbell complexes (#1514), custom lifts (#1531) and saved supersets and circuits (`groups`,
  * #1742). Those three belong to the lifter, not a program, so their imports ignore the program
  * they're made in. A program's day groups (`day-groups`, #1845) belong to the program the import is
- * made in, as its spec does.
+ * made in, as its spec does. The lifter's equipment list (`equipment`, #2287) belongs to the lifter
+ * too, and is the one kind that updates a single stored value.
  */
 export type ImportKind =
   | 'lift-records'
@@ -1486,7 +1489,8 @@ export type ImportKind =
   | 'complexes'
   | 'custom-lifts'
   | 'groups'
-  | 'day-groups';
+  | 'day-groups'
+  | 'equipment';
 
 /** Confidence bucket for a classification, derived from per-type thresholds. */
 export type ImportConfidenceBucket = 'high' | 'medium' | 'low';

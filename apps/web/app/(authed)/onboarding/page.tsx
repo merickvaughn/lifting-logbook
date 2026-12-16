@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PICKER_LIFT_NAMES } from "@lifting-logbook/core";
-import { fetchMacrocycleDashboard, fetchLiftCatalog, fetchTrainingMaxes } from "@/lib/api";
+import type { EquipmentItem } from "@lifting-logbook/types";
+import { fetchEquipment, fetchMacrocycleDashboard, fetchLiftCatalog, fetchTrainingMaxes } from "@/lib/api";
 import { getActiveProgram } from "@/lib/active-program";
 import { OnboardingFlow } from "./OnboardingFlow";
 
@@ -50,5 +51,15 @@ export default async function OnboardingPage() {
     catalog = [...PICKER_LIFT_NAMES];
   }
 
-  return <OnboardingFlow catalog={catalog} />;
+  // The equipment step opens on a list saved before. If it can't be read the flow leaves the step
+  // out (undefined), since saving from a wrong start would replace that list (#2287).
+  // fallback-covered-by: apps/web/app/(authed)/onboarding/page.test.tsx
+  let equipment: EquipmentItem[] | null | undefined;
+  try {
+    equipment = (await fetchEquipment()).equipment;
+  } catch (e) {
+    console.error("OnboardingPage: equipment fetch failed, leaving out the equipment step", e);
+  }
+
+  return <OnboardingFlow catalog={catalog} equipment={equipment} />;
 }

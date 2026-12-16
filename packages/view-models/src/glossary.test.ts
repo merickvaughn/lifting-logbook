@@ -43,6 +43,10 @@ describe('glossary data', () => {
     );
   });
 
+  it('says what having no saved equipment list means (#2287)', () => {
+    expect(glossaryTerm('equipment').definition).toContain('you have everything, which is how the app starts');
+  });
+
   it('explains AMRAP in plain words: how far to go, which set it is, what a training max is (#2266)', () => {
     const { definition } = glossaryTerm('amrap');
     expect(definition).not.toMatch(/technical failure/i);

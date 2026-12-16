@@ -92,7 +92,13 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     // `ageSetOn` is a date column, a `Date` at UTC midnight there too.
     const physique = await this.userSettings.getPhysique();
     const ageSetOn = physique.ageSetOn === null ? null : parseIsoDate(physique.ageSetOn);
-    const userSettings = { ...settings, age: physique.age, ageSetOn, physiqueSettings: physique.settings };
+    const userSettings = {
+      ...settings,
+      age: physique.age,
+      ageSetOn,
+      physiqueSettings: physique.settings,
+      equipment: await this.userSettings.getEquipment(),
+    };
     return {
       liftRecords: this.allLiftRecords(),
       trainingMaxes: this.trainingMax.allByProgram(),
