@@ -129,6 +129,15 @@ describe('FocusWorkout — summary', () => {
   });
 });
 
+describe('FocusWorkout — priority', () => {
+  it('numbers the day’s focus blocks from 1, as the focus page does (#2454)', () => {
+    const back = focusBlock({ id: 'b-back', area: 'Back', priority: 4 });
+    const groups = [planGroup({ block: focusBlock({ priority: 2 }) }), planGroup({ block: back, items: [planItem('Face Pull')] })];
+    renderFocus(focusPlan({ groups }));
+    expect(screen.getAllByText(/· priority \d/).map((line) => line.textContent?.split('· ')[1])).toEqual(['priority 1', 'priority 2']);
+  });
+});
+
 describe('FocusWorkout — placement', () => {
   it('puts focus work after the planned lifts by default', () => {
     renderFocus();
