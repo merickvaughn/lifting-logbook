@@ -618,7 +618,7 @@ function frameOf(index: ReadingIndex, settings: PhysiqueSettings['frame'], formu
       ankleCm,
       flagged: sharePercent < settings.sharePercent,
       focusAreas: physiqueFocusAreas(area),
-      reference: `At least ${settings.sharePercent}% of the size your frame predicts, ${referenceCm.toFixed(1)} cm`,
+      reference: `At least ${settings.sharePercent}% of the size your frame predicts`,
       source: FRAME_REFERENCE_SOURCE,
     });
   }

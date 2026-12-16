@@ -113,7 +113,7 @@ export interface PhysiqueFocusOffer {
 interface PhysiqueFindingBase {
   /** The focus areas the finding offers; none for the waist. */
   focus: PhysiqueFocusOffer[];
-  /** The reference, in words. */
+  /** The reference, in words. Holds no size: `referenceCm` carries a frame finding's, for the page to show in the lifter's unit. */
   reference: string;
   source: string;
 }

@@ -80,7 +80,7 @@ function response(overrides: Partial<PhysiqueResponse['checks']> = {}): Physique
             wristCm: null,
             ankleCm: 22,
             focus: [{ area: 'Calves', block: null }],
-            reference: 'At least 90%',
+            reference: 'At least 90% of the size your frame predicts',
             source: 'Butt',
           },
         ],
@@ -211,6 +211,13 @@ describe('physiqueFindings (#2275)', () => {
     expect(leftRight?.summary).toBe('Left 15.0 in, right 15.7 in: 5.0% apart on 2026-11-02');
     expect(findings.find((f) => f.check === 'ratio')?.regions).toEqual(['shoulders']);
     expect(findings.find((f) => f.check === 'change')?.regions).toEqual(['thigh_left', 'thigh_right']);
+  });
+
+  it("gives a frame finding's predicted size in the lifter's unit in both lines (#2432)", () => {
+    const frameIn = (unit: 'cm' | 'in') => physiqueFindings(response(), unit).find((f) => f.check === 'frame');
+    expect(frameIn('in')?.summary).toBe('13.9 in on 2026-11-02 is 88.0% of the 15.7 in your frame predicts');
+    expect(frameIn('in')?.reference).toBe('At least 90% of the size your frame predicts, 15.7 in');
+    expect(frameIn('cm')?.reference).toBe('At least 90% of the size your frame predicts, 40.0 cm');
   });
 });
 

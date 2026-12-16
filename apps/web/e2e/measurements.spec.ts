@@ -133,3 +133,37 @@ test('records body fat by method, filters its chart by method, and deletes one m
   await expect(latest.getByRole('row', { name: /Calipers/ })).toHaveCount(0);
   await expect(latest.getByRole('row', { name: /Body fat: DEXA .*20 %/ })).toBeVisible();
 });
+
+for (const [name, viewport] of [
+  ['a phone', { width: 375, height: 812 }],
+  ['a desktop', { width: 1280, height: 800 }],
+] as const) {
+  test(`every "How to measure" hint opens within the screen on ${name} (#2303)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/history');
+    await page.getByRole('tab', { name: 'Measurements' }).click();
+    const buttons = page.getByRole('button', { name: /^How to measure / });
+    await expect(page.getByRole('button', { name: 'How to measure Natural waist' })).toBeVisible();
+    const offScreen: string[] = [];
+    let besideButton = 0;
+    const count = await buttons.count();
+    for (let i = 0; i < count; i++) {
+      const button = buttons.nth(i);
+      await button.focus();
+      const tip = page.getByRole('tooltip');
+      await expect(tip).toBeVisible();
+      const box = await tip.evaluate((el) => {
+        const { left, right } = el.getBoundingClientRect();
+        return { left, right, buttonLeft: el.previousElementSibling?.getBoundingClientRect().left ?? NaN, screen: window.innerWidth };
+      });
+      if (box.left < 0 || box.right > box.screen) offScreen.push(`${await button.getAttribute('aria-label')}: ${box.left} to ${box.right}`);
+      if (Math.abs(box.left - box.buttonLeft) < 1) besideButton++;
+      await page.keyboard.press('Escape');
+      await expect(tip).toBeHidden();
+    }
+    expect(count).toBeGreaterThan(10);
+    expect(offScreen).toEqual([]);
+    // With room to spare, no hint leaves its button.
+    if (viewport.width > 1000) expect(besideButton).toBe(count);
+  });
+}

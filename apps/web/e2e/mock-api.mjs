@@ -844,7 +844,7 @@ function physiqueResponse(today) {
           sharePercent,
           thresholdSharePercent: settings.frame.sharePercent,
           focus: physiqueOffers(f.kind, today),
-          reference: `At least ${settings.frame.sharePercent}% of the size your frame predicts, ${f.referenceCm.toFixed(1)} cm`,
+          reference: `At least ${settings.frame.sharePercent}% of the size your frame predicts`,
           source: "Butt C., Your Maximum Muscular Bodyweight and Measurements (the author's own site, archived 11 August 2015).",
         }]
       : [];
