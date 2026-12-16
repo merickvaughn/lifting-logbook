@@ -133,6 +133,29 @@ test.describe('rescheduling a workout', () => {
   });
 });
 
+// The submit button is disabled while the write runs, which in a browser drops its focus (#2472).
+test('a failed move or skip says why and keeps focus on its button', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.route(/\/workouts\/1\/(reschedule|skip)/, (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"statusCode":500,"message":"down"}' }),
+  );
+  await page.goto('/macrocycle/1/workout/1/detail');
+
+  const newDate = page.getByLabel('New date');
+  await clickOnceHydrated(page.getByRole('button', { name: 'Reschedule' }), newDate);
+  await newDate.fill('2025-01-09');
+  const move = page.getByRole('button', { name: 'Move', exact: true });
+  await move.click();
+  await expect(page.getByText('Failed to reschedule. Please try again.')).toBeVisible();
+  await expect(move).toBeFocused();
+
+  await page.getByRole('button', { name: '⊘ Mark as Skipped' }).click();
+  const skip = page.getByRole('button', { name: 'Skip Workout' });
+  await skip.click();
+  await expect(page.getByRole('alert').filter({ hasText: /skip/i })).toBeVisible();
+  await expect(skip).toBeFocused();
+});
+
 test.describe('ending a macrocycle early', () => {
   async function reviewNext(page: Page) {
     await page.goto('/macrocycle/1');
