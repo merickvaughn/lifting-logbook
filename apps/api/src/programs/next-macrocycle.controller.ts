@@ -35,7 +35,7 @@ export class NextMacrocycleController {
     @CurrentUser() user: AuthUser,
   ): Promise<StartNextMacrocycleResponse> {
     const repos = await this.factory.forUser(user);
-    const { activeProgram, ...started } = await this.nextMacrocycle.start(repos, dto);
-    return { activeProgram, dashboard: toStartedMacrocycleResponse(started) };
+    const { activeProgram, endedStatus, ...started } = await this.nextMacrocycle.start(repos, dto);
+    return { activeProgram, dashboard: toStartedMacrocycleResponse(started), endedStatus };
   }
 }

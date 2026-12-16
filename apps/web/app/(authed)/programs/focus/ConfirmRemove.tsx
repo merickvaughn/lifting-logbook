@@ -13,6 +13,7 @@ export default function ConfirmRemove({
   name,
   buttonName,
   danger = false,
+  busy = false,
   onConfirm,
 }: {
   label: string;
@@ -21,6 +22,8 @@ export default function ConfirmRemove({
   /** The first button's accessible name, when `label` alone doesn't say which block. */
   buttonName?: string;
   danger?: boolean;
+  /** The removal is being saved: the buttons do nothing, and focus stays on "Confirm remove". */
+  busy?: boolean;
   onConfirm: () => void;
 }) {
   const [asking, setAsking] = useState(false);
@@ -49,7 +52,7 @@ export default function ConfirmRemove({
     <span
       className={styles.confirmRemove}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') ask(false);
+        if (e.key === 'Escape' && !busy) ask(false);
       }}
     >
       <button
@@ -57,11 +60,12 @@ export default function ConfirmRemove({
         type="button"
         className={`${styles.btn} ${styles.danger} focus-ring`}
         aria-label={`Confirm remove: ${name}`}
-        onClick={onConfirm}
+        aria-disabled={busy || undefined}
+        onClick={busy ? undefined : onConfirm}
       >
         Confirm remove
       </button>
-      <button type="button" className={`${styles.btn} focus-ring`} aria-label={`Keep ${name}`} onClick={() => ask(false)}>
+      <button type="button" className={`${styles.btn} focus-ring`} aria-label={`Keep ${name}`} disabled={busy} onClick={() => ask(false)}>
         Keep
       </button>
     </span>

@@ -119,6 +119,7 @@ test.describe('ending a macrocycle early', () => {
     await request.get(`${MOCK_API}/__reset`);
     await (await reviewNext(page)).click();
     await expect(page.getByRole('heading', { name: 'Macrocycle 2 has started' })).toBeVisible();
+    await expect(page.getByText('The macrocycle you ended is listed in History as “Unfinished”.')).toBeVisible();
 
     await page.goto('/history');
     const tab = page.getByRole('tab', { name: 'Macrocycles' });

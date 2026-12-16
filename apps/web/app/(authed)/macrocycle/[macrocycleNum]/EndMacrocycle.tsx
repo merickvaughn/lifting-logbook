@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { formatWeight } from '@lifting-logbook/core';
 import type {
   CustomLiftResponse,
+  MacrocycleStatus,
   NextMacrocycleResponse,
   StartNextMacrocycleResponse,
   UserWorkoutSchedule,
@@ -13,6 +14,7 @@ import type {
 } from '@lifting-logbook/types';
 import { fetchTrainingMaxes } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import type { ProgramChoice } from '@/lib/programChoices';
 import { trainingMaxLiftName } from '@/lib/trainingMaxLiftName';
 import NextMacrocycleForm from '../NextMacrocycleForm';
@@ -47,6 +49,8 @@ type Outcome =
       macrocycleNum: number;
       /** The program's name when the lifter moved to another program, else null. */
       switchedTo: string | null;
+      /** How the macrocycle this ended closed; null when the API didn't say. */
+      endedStatus: MacrocycleStatus | null;
       before: Max[] | null;
       after: Max[] | null;
     };
@@ -103,6 +107,7 @@ export default function EndMacrocycle({
       kind: 'started',
       macrocycleNum: result.dashboard.macrocycleNum,
       switchedTo: result.activeProgram === program ? null : programName,
+      endedStatus: result.endedStatus,
       before,
       after,
     });
@@ -138,6 +143,11 @@ export default function EndMacrocycle({
         </h1>
         {outcome.switchedTo && (
           <p className={styles.text}>{outcome.switchedTo} is now your active program.</p>
+        )}
+        {outcome.endedStatus && (
+          <p className={styles.text}>
+            The macrocycle you ended is listed in History as “{STATUS_LABEL[outcome.endedStatus]}”.
+          </p>
         )}
         {outcome.after && !outcome.before && (
           <p className={styles.text}>
