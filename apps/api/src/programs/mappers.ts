@@ -224,6 +224,7 @@ export const toMacrocycleDashboardResponse = (
   completedWorkoutNums: number[] = [],
   liftOverrides: Record<number, LiftOverrideResponse[]> = {},
   loggedSetCounts: LoggedSetCountResponse[] = [],
+  loggedDates: Record<number, string> = {},
 ): MacrocycleDashboardResponse => ({
   program: d.program,
   macrocycleNum: d.macrocycleNum,
@@ -231,6 +232,7 @@ export const toMacrocycleDashboardResponse = (
   weeks: [],
   currentWeekType,
   dateOverrides,
+  loggedDates,
   skippedWorkoutNums,
   completedWorkoutNums,
   liftOverrides,
@@ -306,13 +308,21 @@ export function buildMacrocycleDashboardResponse(
     liftOverrides[workoutNum] = list.map(toDashboardLiftOverride);
   }
   // One row per workout, lift, occurrence and inComplex, so this order is total.
-  const loggedSetCounts = [...(inputs.loggedSetCounts ?? [])].sort(
+  const loggedSetCounts: LoggedSetCountResponse[] = [];
+  // The first day each workout was logged on, as `toWorkoutResponse` dates it (#2464).
+  const loggedDates: Record<number, string> = {};
+  for (const { firstDate, ...count } of [...(inputs.loggedSetCounts ?? [])].sort(
     (a, b) =>
       a.workoutNum - b.workoutNum ||
       a.lift.localeCompare(b.lift) ||
       a.occurrence - b.occurrence ||
       Number(a.inComplex) - Number(b.inComplex),
-  );
+  )) {
+    loggedSetCounts.push(count);
+    const day = toIsoDate(firstDate);
+    const first = loggedDates[count.workoutNum];
+    if (first === undefined || day < first) loggedDates[count.workoutNum] = day;
+  }
   // Per-workout metadata for the whole macrocycle, surfaced top-level so the macrocycle
   // dashboard can render every tiled workout's status without a per-workout fetch
   // (issue #740). Populated identically in both modes; only `weeks` differs.
@@ -332,6 +342,7 @@ export function buildMacrocycleDashboardResponse(
       completedList,
       liftOverrides,
       loggedSetCounts,
+      loggedDates,
     );
   }
 
@@ -367,6 +378,7 @@ export function buildMacrocycleDashboardResponse(
     weeks,
     currentWeekType,
     dateOverrides,
+    loggedDates,
     skippedWorkoutNums: skippedList,
     completedWorkoutNums: completedList,
     liftOverrides,
@@ -512,7 +524,7 @@ export interface WorkoutResponseOptions {
  * `planned: false`. When `plannedLifts` is omitted, all logged lifts are emitted
  * in record order with `planned: false` (preserves pre-override behaviour).
  *
- * The response `date` is the first logged record's date, else `scheduledDate`
+ * The response `date` is the earliest logged record's date, else `scheduledDate`
  * (schedule mode), else — for a no-schedule unlogged workout — the spec-relative
  * date `macrocycleStart + (week-1)*7 + offset` derived from `macrocycleStartDate` + `offset`
  * (this workout's `(week, offset)` key offset, from `workoutKeyForWorkoutNum`) via
@@ -785,8 +797,9 @@ export const toWorkoutResponse = (
     }));
   }
 
-  const date = records[0]
-    ? toIsoDate(records[0].date)
+  const firstLogged = records.reduce<Date | undefined>((min, r) => (min && min <= r.date ? min : r.date), undefined);
+  const date = firstLogged
+    ? toIsoDate(firstLogged)
     : scheduledDate
       ? toIsoDate(scheduledDate)
       : macrocycleStartDate !== undefined && typeof offset === 'number'

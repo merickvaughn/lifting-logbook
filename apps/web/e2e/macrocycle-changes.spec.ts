@@ -72,6 +72,31 @@ test.describe('rescheduling a workout', () => {
     expect((await sent).postDataJSON()).toMatchObject({ workoutNum: 1, lift: 'squat', date: '2025-01-09' });
   });
 
+  test('and logging it on another day shows that day on its details page and the dashboard', async ({ page, request }) => {
+    // withGroups makes the mock keep the sets logged here.
+    await request.get(`${MOCK_API}/__reset?withGroups=true`);
+    const moved = await request.patch(`${MOCK_API}/v1/programs/5-3-1/macrocycles/1/workouts/1/reschedule`, {
+      data: { newDate: '2025-01-09' },
+    });
+    expect(moved.ok()).toBe(true);
+    await page.goto('/macrocycle/1/workout/1');
+    const date = page.getByLabel('Date', { exact: true });
+    await expect(date).toHaveValue('2025-01-09');
+    // A date filled in before the page hydrates is never sent, so change lift first.
+    const squat = page.getByRole('button', { name: 'Go to squat' });
+    await clickOnceHydrated(squat, squat.and(page.locator('[aria-current="true"]')));
+    await date.fill('2025-01-10');
+    const saved = page.waitForResponse((res) => res.request().method() === 'POST' && res.url().endsWith('/lift-records'));
+    await page.getByRole('region', { name: 'Working sets' }).getByRole('button', { name: 'Log' }).first().click();
+    expect((await saved).request().postDataJSON()).toMatchObject({ date: '2025-01-10' });
+
+    await page.goto('/macrocycle/1/workout/1/detail');
+    await expect(page.locator('time').first()).toHaveText('2025-01-10');
+    await page.goto('/macrocycle/1');
+    await page.reload();
+    await expect(await dashboardDate(page, 1)).toHaveText('2025-01-10');
+  });
+
   test('from a logged workout’s date row moves it on the dashboard', async ({ page, request }) => {
     // The date row reschedules a workout whose sets are all logged; until then it only dates the
     // sets to come. withGroups makes the mock keep the sets logged here.

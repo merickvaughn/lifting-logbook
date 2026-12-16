@@ -96,6 +96,8 @@ export function dateRangesByMacrocycle(rows: Iterable<{ macrocycleNum: number; d
  */
 export interface LoggedSetCount extends LoggedSetGroup {
   workoutNum: number;
+  /** The earliest day one of these records was logged on. */
+  firstDate: Date;
 }
 
 export interface ILiftRecordRepository {
@@ -121,7 +123,7 @@ export interface ILiftRecordRepository {
   /**
    * The macrocycle's records counted per workout, stored lift occurrence and whether they were
    * logged in a complex, without reading a set (#1019): what the macrocycle dashboard's weekly
-   * Done counts and its `completedWorkoutNums` are built from. Like {@link getLoggedWorkoutNums},
+   * Done counts, its `completedWorkoutNums` and its `loggedDates` are built from. Like {@link getLoggedWorkoutNums},
    * a grouped query, not `getLiftRecords` (#982).
    */
   getLoggedSetCounts(program: string, macrocycleNum: number): Promise<LoggedSetCount[]>;
