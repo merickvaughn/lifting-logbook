@@ -44,8 +44,8 @@ textarea {
   border: 1px solid var(--color-border-field);
 }
 
-/* One focus ring for every field, the same mark as .focus-ring (SC 2.4.7, #2231). A field
-   rule must not set `outline: none` on focus, or this ring is lost. */
+/* One focus ring for every field, the same mark as .focus-ring (SC 2.4.7, #2231). A rule
+   that sets `outline: none` can lose it, so scripts/check-focus-outline.mjs asks for a reason. */
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {

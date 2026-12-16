@@ -32,6 +32,9 @@ test('skip a workout from detail page — Skipped badge shown', async ({ page })
   await expect(page.getByRole('link', { name: 'Start Logging' })).not.toBeVisible();
   // Undo button is now shown
   await expect(page.getByRole('button', { name: '↩ Undo Skip' })).toBeVisible();
+  // The skip takes the timer off the page, and the message and focus outlast that (#2472).
+  await expect(page.getByRole('status').filter({ hasText: 'Workout skipped.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '↩ Undo Skip' })).toBeFocused();
 });
 
 test('skip a workout — macrocycle dashboard card shows Skipped status', async ({ page, request }) => {
@@ -83,6 +86,8 @@ test('undo skip — workout reverts to Upcoming/Missed status', async ({ page, r
   // After refresh, ⊘ Skipped is gone; Skip button is back
   await expect(page.getByText('⊘ Skipped')).not.toBeVisible();
   await expect(page.getByRole('button', { name: '⊘ Mark as Skipped' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Skip undone.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '⊘ Mark as Skipped' })).toBeFocused();
 });
 
 // ---------------------------------------------------------------------------

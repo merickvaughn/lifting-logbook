@@ -10,6 +10,7 @@ import {
   formatClock,
   interleavedOrder,
   moveRow,
+  plannedRowGroups,
   overlapNote,
   plannedRowIds,
   plannedSeconds,
@@ -204,12 +205,53 @@ describe('row ids and order', () => {
     expect(moveRow(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
     expect(moveRow(['a', 'b'], 1, 2)).toEqual(['a', 'b']);
   });
+
+  describe('with a superset of p1 and p2 (#2462)', () => {
+    const groupOf = new Map([
+      ['p1', 'A'],
+      ['p2', 'A'],
+    ]);
+
+    it('puts a focus lift after the whole group, not between its lifts', () => {
+      expect(interleavedOrder(['p1', 'p2', 'p3'], ['f1', 'f2'], null, groupOf)).toEqual(['p1', 'p2', 'f1', 'p3', 'f2']);
+    });
+
+    it('closes up a group a saved order split, where its first lift is', () => {
+      expect(interleavedOrder(['p1', 'p2', 'p3'], ['f1'], ['p3', 'p2', 'f1', 'p1'], groupOf)).toEqual([
+        'p3',
+        'p2',
+        'p1',
+        'f1',
+      ]);
+    });
+
+    it('moves the whole group when a lift leaves it, and past it when a lift moves onto it', () => {
+      const order = ['f1', 'p1', 'p2', 'p3'];
+      expect(moveRow(order, 1, 0, groupOf)).toEqual(['p1', 'p2', 'f1', 'p3']);
+      expect(moveRow(order, 2, 3, groupOf)).toEqual(['f1', 'p3', 'p1', 'p2']);
+      expect(moveRow(order, 3, 2, groupOf)).toEqual(['f1', 'p3', 'p1', 'p2']);
+      expect(moveRow(order, 0, 1, groupOf)).toEqual(['p1', 'p2', 'f1', 'p3']);
+    });
+
+    it('changes places inside the group', () => {
+      expect(moveRow(['f1', 'p1', 'p2', 'p3'], 1, 2, groupOf)).toEqual(['f1', 'p2', 'p1', 'p3']);
+    });
+  });
+
+  it('groups only the lifts whose letter another lift shares (#2462)', () => {
+    const lifts = [{ lift: 'Squat', group: 'A' }, { lift: 'Deadlift', group: 'A' }, { lift: 'Dip', group: 'B' }, { lift: 'Row' }];
+    const [squat, deadlift] = plannedRowIds(lifts.map((l) => l.lift));
+    expect([...plannedRowGroups(lifts)]).toEqual([
+      [squat, 'A'],
+      [deadlift, 'A'],
+    ]);
+  });
 });
 
 describe('workoutOrder (#1060)', () => {
   const groups = [planGroup({ items: [planItem('Lateral Raise'), planItem('Face Pull')] })];
   const describeOrder = (placement: FocusPlacement, order: string[] | null = null) =>
-    workoutOrder(['Squat', 'Bench Press'], groups, { placement, order }).map((entry) =>
+    workoutOrder([{ lift: 'Squat' }, { lift: 'Bench Press' }], groups, { placement, order }).map((entry) =>
       entry.kind === 'planned' ? `p${entry.liftIndex}` : entry.item.lift,
     );
 
@@ -237,14 +279,14 @@ describe('workoutOrder (#1060)', () => {
       planGroup({ items: [planItem('Face Pull'), planItem('Lateral Raise')] }),
       planGroup({ block: focusBlock({ id: 'b-back', area: 'Back' }), items: [planItem('Lateral Raise'), planItem('Lat Pulldown')] }),
     ];
-    const lifts = workoutOrder(['Face Pull'], shared, { placement: 'after', order: null }).map((entry) =>
+    const lifts = workoutOrder([{ lift: 'Face Pull' }], shared, { placement: 'after', order: null }).map((entry) =>
       entry.kind === 'planned' ? `p:${entry.liftIndex}` : `${entry.group.block.id}:${entry.item.lift}`,
     );
     expect(lifts).toEqual(['p:0', 'b-shoulders:Lateral Raise', 'b-back:Lat Pulldown']);
   });
 
   it('carries the row ids the details page renders', () => {
-    const ids = workoutOrder(['Squat'], groups, { placement: 'after', order: null }).map((entry) => entry.id);
+    const ids = workoutOrder([{ lift: 'Squat' }], groups, { placement: 'after', order: null }).map((entry) => entry.id);
     expect(ids).toEqual([...plannedRowIds(['Squat']), ...focusRowIds('b-shoulders', ['Lateral Raise', 'Face Pull'])]);
   });
 });

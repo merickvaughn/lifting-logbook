@@ -61,7 +61,11 @@ export type LiftListRow = PlannedLiftRow | FocusLiftRow;
 
 /** Lets the lifter reorder rows: drag by the grip, or the ↑ ↓ buttons. */
 export interface LiftListReorder {
-  onMove: (from: number, to: number) => void;
+  /**
+   * Returns the row ids in their new order. A superset's or circuit's lifts stay together, so
+   * moving one out of its group moves them all (#2462).
+   */
+  onMove: (from: number, to: number) => readonly string[];
 }
 
 interface Props {
@@ -281,10 +285,10 @@ export default function CollapsibleLiftList({
     return new Map(
       [...groups]
         .filter(([, g]) => g.lifts > 1)
-        .map(([letter, g]) => [
-          letter,
-          `${GROUP_KIND_LABELS[groupKindOf(g.lifts)]} ${letter} · ${g.rounds} round${g.rounds === 1 ? '' : 's'}`,
-        ]),
+        .map(([letter, g]) => {
+          const name = `${GROUP_KIND_LABELS[groupKindOf(g.lifts)]} ${letter}`;
+          return [letter, { name, title: `${name} · ${g.rounds} round${g.rounds === 1 ? '' : 's'}` }];
+        }),
     );
   }, [liftDetails]);
   // Keyed by row id, not lift name: the same lift can appear twice in one
@@ -336,13 +340,33 @@ export default function CollapsibleLiftList({
     });
   }
 
+  /** The superset or circuit `row` is in, by its letter. */
+  function groupOf(row: LiftListRow | undefined): string | undefined {
+    const letter = row?.kind === 'planned' ? liftDetails[row.liftIndex]?.group : undefined;
+    return letter !== undefined && groupTitles.has(letter) ? letter : undefined;
+  }
+
+  /** What moving `row` to `to` moves: its whole group when that leaves the group, else the lift. */
+  function groupMoved(row: LiftListRow, to: number): string | undefined {
+    const letter = groupOf(row);
+    return letter === groupOf(list[to]) ? undefined : letter;
+  }
+
   function moveByArrow(onMove: LiftListReorder['onMove'], row: LiftListRow, name: string, from: number, to: number) {
-    onMove(from, to);
+    const letter = groupMoved(row, to);
+    const order = onMove(from, to);
+    const ids = letter === undefined ? [row.id] : list.filter((r) => groupOf(r) === letter).map((r) => r.id);
+    const first = Math.min(...ids.map((id) => order.indexOf(id))) + 1;
+    const place = ids.length === 1 ? `position ${first}` : `positions ${first} to ${first + ids.length - 1}`;
     setMoved({
       id: row.id,
       direction: to < from ? 'up' : 'down',
-      message: `${name} moved to position ${to + 1} of ${list.length}`,
+      message: `${moverName(letter, name)} moved to ${place} of ${list.length}`,
     });
+  }
+
+  function moverName(letter: string | undefined, name: string): string {
+    return (letter !== undefined && groupTitles.get(letter)?.name) || name;
   }
 
   return (
@@ -363,7 +387,7 @@ export default function CollapsibleLiftList({
           lift = detail.lift;
           name = slotName(detail, liftName);
           historyLink = detail.complex === undefined;
-          const groupTitle = detail.group === undefined ? undefined : groupTitles.get(detail.group);
+          const groupTitle = detail.group === undefined ? undefined : groupTitles.get(detail.group)?.title;
           label = (
             <>
               {detail.tm > 0 && (
@@ -431,7 +455,7 @@ export default function CollapsibleLiftList({
             data-row-id={row.id}
             {...dropProps}
           >
-            <div className={styles.liftItemRow}>
+            <div className={`${styles.liftItemRow} ${reorder ? styles.liftItemRowMovable : ''}`}>
               {reorder && (
                 <span
                   className={styles.grip}
@@ -487,7 +511,7 @@ export default function CollapsibleLiftList({
                   <button
                     type="button"
                     className={`${styles.moveBtn} focus-ring`}
-                    aria-label={`Move ${name} up`}
+                    aria-label={`Move ${moverName(groupMoved(row, position - 1), name)} up`}
                     data-move="up"
                     disabled={position === 0}
                     onClick={() => moveByArrow(reorder.onMove, row, name, position, position - 1)}
@@ -497,7 +521,7 @@ export default function CollapsibleLiftList({
                   <button
                     type="button"
                     className={`${styles.moveBtn} focus-ring`}
-                    aria-label={`Move ${name} down`}
+                    aria-label={`Move ${moverName(groupMoved(row, position + 1), name)} down`}
                     data-move="down"
                     disabled={position === list.length - 1}
                     onClick={() => moveByArrow(reorder.onMove, row, name, position, position + 1)}

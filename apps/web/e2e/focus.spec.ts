@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Locator, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
@@ -48,6 +49,17 @@ test('shows focus work after the planned lifts, with the summary against the gui
   const focus = page.getByRole('region', { name: 'Focus work' });
   await expect(focus.getByRole('button', { name: /Lateral Raise/ })).toBeVisible();
   await expect(focus.getByRole('button', { name: /Arnold Press/ })).toBeVisible();
+});
+
+// WCAG 2.2 SC 1.4.1: the Programs link differed from its sentence by color alone (#2460).
+test('a link inside a sentence is underlined', async ({ page }) => {
+  await page.goto(DETAIL);
+  const link = page.getByText('Focus blocks are set up under').getByRole('link', { name: 'Programs → Focus' });
+  await expect(link).toHaveAttribute('href', '/programs/focus');
+  const results = await new AxeBuilder({ page }).withRules(['link-in-text-block']).analyze();
+  expect(results.violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ')))).toEqual([]);
+  // The rule ran on the link, so an empty list means it passed.
+  expect(results.passes.map((v) => v.id)).toContain('link-in-text-block');
 });
 
 test('trims the suggested lift, then undoes the trim', async ({ page }) => {
@@ -158,6 +170,38 @@ test('places focus work before, then interleaves and reorders it from the keyboa
     reloadedFirstRow.filter({ hasNotText: 'Lateral Raise' }),
   );
 });
+
+for (const width of [375, 320]) {
+  test(`keeps every control of an interleaved superset inside a ${width} px screen (#2461, #2462)`, async ({ page }) => {
+    await page.request.get(`${MOCK_API}/__reset?withFocus=true&withRowGroup=true`);
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto(DETAIL);
+    await clickOnceHydrated(
+      page.getByRole('radio', { name: 'Interleave' }),
+      page.getByRole('radio', { name: 'Interleave', checked: true }),
+    );
+
+    const order = page.getByRole('region', { name: 'Today’s order' });
+    const rows = order.getByRole('listitem');
+    await expect(rows.nth(0)).toContainText('Superset A');
+    await expect(rows.nth(1)).toContainText('Superset A');
+    await expect(rows.nth(2)).toContainText('Lateral Raise');
+
+    await expect(order).toContainText('Superset A stays together, so other lifts go before or after it.');
+
+    const card = await order.boundingBox();
+    const controls = order.locator('a:visible, button:visible');
+    // History, up and down on every row, besides its header.
+    expect(await controls.count()).toBeGreaterThanOrEqual((await rows.count()) * 4);
+    for (const control of await controls.all()) {
+      const box = await control.boundingBox();
+      const right = (box?.x ?? Infinity) + (box?.width ?? 0);
+      expect(right, (await control.getAttribute('aria-label')) ?? (await control.innerText())).toBeLessThanOrEqual(
+        Math.min(width, (card?.x ?? 0) + (card?.width ?? 0)),
+      );
+    }
+  });
+}
 
 test('the untimed logging page lists focus lifts and logs them as lift records (#1060)', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');

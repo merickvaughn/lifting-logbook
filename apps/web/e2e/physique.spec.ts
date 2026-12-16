@@ -201,6 +201,9 @@ test('a frame area measured differently from the formula says so in its setting 
   await expect(frameFinding('Forearm')).toContainText('measured with the fist clenched');
   await expect(frameFinding('Forearm')).toContainText('may come out too low');
   await expect(frameFinding('Chest')).not.toContainText('may come out');
+  // The forearm was measured on both sides that day, the chest once (#2469).
+  await expect(frameFinding('Forearm')).toContainText('the average of left and right, on 2026-12-01');
+  await expect(frameFinding('Chest')).not.toContainText('average');
 });
 
 // The weigh-in form comes first on that tab, and on a phone it hid the form the link is for (#2277

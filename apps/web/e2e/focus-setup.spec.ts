@@ -68,6 +68,55 @@ test('the program page links to focus work', async ({ page, request }) => {
   await expect(page.getByRole('link', { name: 'Set up focus work' })).toHaveAttribute('href', '/programs/focus');
 });
 
+// A browser drops focus from a button that becomes disabled, which jsdom doesn't (#2518).
+test.describe('keyboard focus after a create', () => {
+  /** A day in the last ten of its month, so the seeded Biceps block asks what follows it. */
+  const ENDING = '2026-10-26';
+  const focused = (page: Page) => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+
+  test.beforeEach(async ({ page, request }) => {
+    await request.get(`${MOCK_API}/__reset?withFocusBlocks=${ENDING}`);
+    await page.clock.setFixedTime(new Date(`${ENDING}T12:00:00`));
+    await page.goto('/programs/focus');
+  });
+
+  test('stays on + Add focus block while it saves and after', async ({ page }) => {
+    const add = page.getByRole('button', { name: '+ Add focus block' });
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/v1/focus**', async (route) => {
+      if (route.request().method() === 'POST') await held;
+      await route.continue();
+    });
+    await page.getByRole('combobox', { name: 'Area or quality for a new focus block' }).selectOption('Triceps');
+    await add.press('Enter');
+    await expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(await focused(page)).toBe('+ Add focus block');
+    answer();
+    await expect(page.getByText('Added the Triceps focus block.')).toBeAttached();
+    await expect(add).not.toHaveAttribute('aria-disabled');
+    expect(await focused(page)).toBe('+ Add focus block');
+  });
+
+  test('stays on + Add focus block when the save fails', async ({ page }) => {
+    await page.route('**/v1/focus**', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+    await page.getByRole('button', { name: '+ Add focus block' }).press('Enter');
+    await expect(page.getByText(/A change didn’t save/)).toBeVisible();
+    expect(await focused(page)).toBe('+ Add focus block');
+  });
+
+  for (const name of ['Renew for November', 'Queue'] as const) {
+    test(`goes to the list’s heading after ${name}`, async ({ page }) => {
+      const prompt = page.getByRole('region', { name: 'Biceps focus block ending' });
+      const created = saved(page, 'POST');
+      await prompt.getByRole('button', { name }).press('Enter');
+      await created;
+      await expect(prompt).toHaveCount(0);
+      expect(await focused(page)).toMatch(/^Active focus blocks/);
+    });
+  }
+});
+
 // The lift pool autosaves every edit as a PATCH of the whole pool (#2233).
 test.describe('the lift pool', () => {
   const shoulders = /^Shoulders (Monthly|Quarterly)/;
