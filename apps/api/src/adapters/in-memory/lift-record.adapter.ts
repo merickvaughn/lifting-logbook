@@ -120,8 +120,12 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
       const inComplex = Boolean(r.complex) && r.complexRound != null;
       const key = JSON.stringify([r.workoutNum, r.lift, occurrence, inComplex]);
       const count = counts.get(key);
-      if (count) count.sets += 1;
-      else counts.set(key, { workoutNum: r.workoutNum, lift: r.lift, occurrence, inComplex, sets: 1 });
+      if (count) {
+        count.sets += 1;
+        if (r.date < count.firstDate) count.firstDate = r.date;
+      } else {
+        counts.set(key, { workoutNum: r.workoutNum, lift: r.lift, occurrence, inComplex, sets: 1, firstDate: r.date });
+      }
     }
     return [...counts.values()];
   }

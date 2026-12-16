@@ -18,6 +18,7 @@ const TEST_TIMEOUT_MS = 30_000;
 
 const PROGRAM = 'rpt';
 const day = new Date('2026-01-05T00:00:00.000Z');
+const nextDay = new Date('2026-01-06T00:00:00.000Z');
 
 describeOrSkip('Dashboard set-count reads (#1019, e2e, lifting_app role)', () => {
   let owner: PrismaClient;
@@ -98,10 +99,10 @@ describeOrSkip('Dashboard set-count reads (#1019, e2e, lifting_app role)', () =>
       (a, b) => a.workoutNum - b.workoutNum || a.occurrence - b.occurrence || Number(a.inComplex) - Number(b.inComplex),
     );
     expect(sorted).toEqual([
-      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: false, sets: 3 },
-      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: true, sets: 2 },
-      { workoutNum: 1, lift: 'Squat', occurrence: 1, inComplex: false, sets: 1 },
-      { workoutNum: 2, lift: 'Bench Press', occurrence: 0, inComplex: false, sets: 1 },
+      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: false, sets: 3, firstDate: day },
+      { workoutNum: 1, lift: 'Squat', occurrence: 0, inComplex: true, sets: 2, firstDate: day },
+      { workoutNum: 1, lift: 'Squat', occurrence: 1, inComplex: false, sets: 1, firstDate: day },
+      { workoutNum: 2, lift: 'Bench Press', occurrence: 0, inComplex: false, sets: 1, firstDate: day },
     ]);
   }, TEST_TIMEOUT_MS);
 
