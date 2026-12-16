@@ -60,14 +60,15 @@ describeOrSkip('Dashboard set-count reads (#1019, e2e, lifting_app role)', () =>
     await clean();
     await owner.liftRecord.createMany({
       data: [
-        set(userId, 1, 'Squat', 1),
+        // Logged over two days: the first day counts, within one SQL group and across folded ones.
+        set(userId, 1, 'Squat', 1, { date: nextDay }),
         set(userId, 1, 'Squat', 2),
         set(userId, 1, 'Squat', 3, { occurrence: 1 }),
-        set(userId, 1, 'Squat', 4, { complex: 'Bear', complexRound: 1 }),
+        set(userId, 1, 'Squat', 4, { complex: 'Bear', complexRound: 1, date: nextDay }),
         // Another complex's set joins the same in-complex count.
         set(userId, 1, 'Squat', 5, { complex: 'Wolf', complexRound: 2 }),
         // A complex with no round isn't a complex set, as on the workout page.
-        set(userId, 1, 'Squat', 6, { complex: 'Bear' }),
+        set(userId, 1, 'Squat', 6, { complex: 'Bear', date: nextDay }),
         set(userId, 2, 'Bench Press', 1),
         // Another macrocycle's set, and another user's, count for neither.
         { ...set(userId, 1, 'Squat', 9), macrocycleNum: 2 },
