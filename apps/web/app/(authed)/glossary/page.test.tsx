@@ -53,6 +53,22 @@ describe('Glossary page', () => {
     expect(container.querySelector('#mesocycle')).not.toHaveAttribute('data-targeted');
   });
 
+  it('focuses the entry the hash names, and nothing with no hash or an unknown one (#2414)', () => {
+    window.history.pushState(null, '', '/glossary');
+    const { container } = render(<GlossaryPage />);
+    expect(document.body).toHaveFocus();
+    act(() => {
+      window.history.pushState(null, '', '/glossary#not-a-term');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(document.body).toHaveFocus();
+    act(() => {
+      window.history.pushState(null, '', '/glossary#training-max');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(container.querySelector('#training-max')).toHaveFocus();
+  });
+
   it('ignores a malformed hash instead of throwing', () => {
     window.history.pushState(null, '', '/glossary#%E0');
     const { container } = render(<GlossaryPage />);

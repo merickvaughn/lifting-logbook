@@ -67,7 +67,8 @@ function maxOpsOf(row: MaxResetRow, program: string) {
  * read them again and a complex isn't asked about twice: **Yes** also writes the proposed max (a
  * complex's through `PATCH /lifts/complexes/:id`), **No** leaves the max as it is. **Not now** (or
  * Esc) leaves the rest unanswered, and the end of the macrocycle reads their sets as it always has.
- * Every way out calls `onDone` once. A saved answer calls `onAnswered` with its row.
+ * Every way out calls `onDone` once. A saved answer calls `onAnswered` with its row. Once every row
+ * is answered, the dialog asks nothing and offers no button while the next page loads (#2400).
  *
  * An answer saves all or nothing: if a hold or the max write fails, the holds it made are undone,
  * so an unanswered lift's sets still move its max at the macrocycle's end.
@@ -115,6 +116,7 @@ export default function MaxResetDialog({
   const [error, setError] = useState<{ key: string; accept: boolean; message: string } | null>(null);
   const [notice, setNotice] = useState('');
   const left = useRef(false);
+  const allAnswered = rows.length === 0;
 
   const leave = useCallback(() => {
     if (left.current || busyRef.current) return;
@@ -126,12 +128,12 @@ export default function MaxResetDialog({
   useFocusTrap(dialogRef, { active: true, onEscape: leave, initialFocusRef: titleRef, returnFocus: () => null });
 
   useEffect(() => {
-    if (rows.length === 0) leave();
-  }, [rows.length, leave]);
+    if (allAnswered) leave();
+  }, [allAnswered, leave]);
 
-  // An answered row took focus with it: put it back on the title, above the rows left.
+  // An answered row took focus with it: put it back on the title, above any rows left.
   useEffect(() => {
-    if (rows.length > 0 && rows.length < proposals.length) titleRef.current?.focus();
+    if (rows.length < proposals.length) titleRef.current?.focus();
   }, [rows.length, proposals.length]);
 
   // A failed answer re-enables its buttons, which lost focus while disabled: focus the one pressed,
@@ -240,22 +242,24 @@ export default function MaxResetDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        aria-describedby={`${id}-intro`}
+        aria-describedby={allAnswered ? undefined : `${id}-intro`}
       >
         <h2 id={`${id}-title`} ref={titleRef} tabIndex={-1} className={styles.title}>
-          Reset training maxes?
+          {allAnswered ? 'Your answers are saved' : 'Reset training maxes?'}
         </h2>
-        <p id={`${id}-intro`} className={styles.intro}>
-          {intro ?? (
-            <>
-              {proposals.some((p) => p.complexId !== undefined)
-                ? 'You changed these lifts and complexes today.'
-                : 'You changed these lifts today.'}{' '}
-              Choose whether each one&apos;s training max follows what you lifted. Either way, today&apos;s sets
-              won&apos;t move the max again at the end of the macrocycle.
-            </>
-          )}
-        </p>
+        {!allAnswered && (
+          <p id={`${id}-intro`} className={styles.intro}>
+            {intro ?? (
+              <>
+                {proposals.some((p) => p.complexId !== undefined)
+                  ? 'You changed these lifts and complexes today.'
+                  : 'You changed these lifts today.'}{' '}
+                Choose whether each one&apos;s training max follows what you lifted. Either way, today&apos;s sets
+                won&apos;t move the max again at the end of the macrocycle.
+              </>
+            )}
+          </p>
+        )}
         <p role="status" className={styles.notice}>
           {notice}
         </p>
@@ -309,11 +313,13 @@ export default function MaxResetDialog({
             {error.message}
           </p>
         )}
-        <div className={styles.footer}>
-          <button type="button" className={styles.secondary} onClick={leave} disabled={busy !== null}>
-            Not now
-          </button>
-        </div>
+        {!allAnswered && (
+          <div className={styles.footer}>
+            <button type="button" className={styles.secondary} onClick={leave} disabled={busy !== null}>
+              Not now
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

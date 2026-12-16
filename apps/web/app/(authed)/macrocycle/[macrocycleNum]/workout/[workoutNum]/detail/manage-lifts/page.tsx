@@ -4,17 +4,22 @@ import { fetchWorkout } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { loadComplexes, loadCustomLiftNames } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath, withMacrocycleId } from '@/lib/macrocycleUrl';
+import { SAVED_LIFT_PARAM, savedLiftMessage } from '@/lib/savedLiftFlag';
+import FinishedNotice from '@/components/FinishedNotice';
 import ManageLiftsActions from './ManageLiftsActions';
 import styles from './manage-lifts.module.css';
 
 export default async function ManageLiftsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ macrocycleNum: string; workoutNum: string }>;
+  searchParams: Promise<{ [SAVED_LIFT_PARAM]?: string | string[] }>;
 }) {
   const { macrocycleNum: macrocycleNumParam, workoutNum: workoutNumParam } = await params;
   const macrocycleNum = Number(macrocycleNumParam);
   const workoutNum = Number(workoutNumParam);
+  const { [SAVED_LIFT_PARAM]: saved } = await searchParams;
 
   if (!Number.isInteger(macrocycleNum) || !Number.isInteger(workoutNum) || workoutNum < 1) {
     notFound();
@@ -50,6 +55,8 @@ export default async function ManageLiftsPage({
       >
         ← Back to Workout
       </Link>
+
+      <FinishedNotice flag={SAVED_LIFT_PARAM} message={savedLiftMessage(saved, workout.lifts, customLifts)} />
 
       <header className={styles.header}>
         <h1 className={styles.title}>Manage Lifts</h1>
