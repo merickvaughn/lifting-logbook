@@ -262,11 +262,7 @@ export default function FocusCalendar({
                 const placed = placementStyle(block.rangeStart, block.rangeEnd, view);
                 if (!placed) return null;
                 const selected = selectedBlock?.id === block.id;
-                const color = focusAreaColor(block.area);
-                const style: CSSProperties =
-                  block.status === 'queued'
-                    ? { ...placed, borderColor: color, color }
-                    : { ...placed, background: color };
+                const style = { ...placed, '--area-color': focusAreaColor(block.area) } as CSSProperties;
                 return (
                   <button
                     key={block.id}
@@ -305,19 +301,19 @@ export default function FocusCalendar({
 
       <div className={styles.legend} aria-hidden="true">
         <span>
-          <i className={`${styles.swatch} ${styles.swatchActive}`} />
+          <i className={`${styles.swatch} ${styles.active}`} />
           Active
         </span>
         <span>
-          <i className={`${styles.swatch} ${styles.swatchEnded}`} />
+          <i className={`${styles.swatch} ${styles.ended}`} />
           Ended
         </span>
         <span>
-          <i className={`${styles.swatch} ${styles.swatchQueued}`} />
+          <i className={`${styles.swatch} ${styles.queued}`} />
           Queued
         </span>
         <span>
-          <i className={`${styles.swatch} ${styles.swatchToday}`} />
+          <i className={styles.swatchToday} />
           Today
         </span>
       </div>

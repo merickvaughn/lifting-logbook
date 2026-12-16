@@ -98,6 +98,85 @@ test('an ended focus block shows its summary', async ({ page }) => {
   await expect(card).toContainText('Hammer Curl: 40 lbs × 12 (+5 lbs)');
 });
 
+/**
+ * A status mark's contrast, from its painted colors: `mark` is its solid fill, or its edge when it
+ * has one, against what's behind it, and `edgeOnFill` that edge against the mark's own fill.
+ */
+const markContrast = (el: HTMLElement | SVGElement) => {
+  type Rgba = [number, number, number, number];
+  const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('no 2d canvas');
+  const rgba = (color: string): Rgba => {
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0, a = 0] = context.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = ([r, g, b, a]: Rgba, under: Rgba, opacity = 1): Rgba => {
+    const t = a * opacity;
+    return [r * t + under[0] * (1 - t), g * t + under[1] * (1 - t), b * t + under[2] * (1 - t), 1];
+  };
+  const luminance = (color: Rgba) => {
+    const [r, g, b] = color.slice(0, 3).map((v) => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a: Rgba, b: Rgba) => {
+    const [x, y] = [luminance(a), luminance(b)];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  let behind: Rgba = [255, 255, 255, 1];
+  for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+    const color = rgba(getComputedStyle(parent).backgroundColor);
+    if (color[3] === 1) {
+      behind = color;
+      break;
+    }
+  }
+  const style = getComputedStyle(el);
+  const opacity = Number(style.opacity);
+  const fill = over(rgba(style.backgroundColor), behind, opacity);
+  const edge = over(rgba(style.borderTopColor), fill, opacity);
+  const hasEdge = parseFloat(style.borderTopWidth) > 0 && rgba(style.borderTopColor)[3] > 0;
+  return { mark: ratio(hasEdge ? edge : fill, behind), edgeOnFill: ratio(edge, fill), edgeStyle: hasEdge ? style.borderTopStyle : 'none' };
+};
+
+// #2211: WCAG 2.2 SC 1.4.11 asks 3:1 of a graphic that carries meaning, as a bar's status does.
+for (const [accent, mode] of [
+  ['navy', 'light'],
+  ['navy', 'dark'],
+  ['iron', 'light'],
+  ['iron', 'dark'],
+] as const) {
+  test(`each status and its legend swatch stand out at 3:1 under ${accent} ${mode}`, async ({ page }) => {
+    await page.addInitScript(
+      ([theme, colorMode]) => {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('color-mode', colorMode);
+      },
+      [accent, mode] as const,
+    );
+    await openCalendar(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', mode === 'dark' ? `${accent}-dark` : accent);
+    for (const [bar, label, edgeStyle] of [
+      ['Shoulders focus block, Q1 2025, active', 'Active', 'none'],
+      ['Biceps focus block, December 2024, ended', 'Ended', 'solid'],
+      ['Back focus block, Q2 2025, queued', 'Queued', 'dashed'],
+    ] as const) {
+      for (const mark of [page.getByRole('button', { name: bar }), page.getByText(label, { exact: true }).locator('i')]) {
+        const measured = await mark.evaluate(markContrast);
+        expect(measured.mark, `${label} against the page`).toBeGreaterThanOrEqual(3);
+        expect(measured.edgeStyle, label).toBe(edgeStyle);
+        // A pale fill is what tells Ended from Active, so the edge has to stand out from it.
+        if (edgeStyle !== 'none') expect(measured.edgeOnFill, `${label}'s edge on its fill`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+}
+
 // #1884: links inherit the text color, so these two read as plain text; and the rows' names
 // weren't in the heading outline.
 test('underlines its links to Programs, and names each row with a heading', async ({ page, request }) => {
