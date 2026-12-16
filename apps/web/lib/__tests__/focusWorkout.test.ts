@@ -134,10 +134,10 @@ describe('skipReason and overlapNote', () => {
   it('notes a reduced or swapped lift, and nothing for one run as planned', () => {
     const item = planItem('Lateral Raise', 2);
     expect(overlapNote({ ...item, reducedFrom: 3 }, group(), asStored)).toBe(
-      'Reduced 3 → 2 sets: Overhead Press & Dips trains shoulders today',
+      'Reduced 3 → 2 sets: Overhead Press & Dips train shoulders today',
     );
     expect(overlapNote({ ...item, swappedFrom: 'Arnold Press' }, group(), asStored)).toBe(
-      'Swapped from Arnold Press: Overhead Press & Dips trains shoulders today',
+      'Swapped from Arnold Press: Overhead Press & Dips train shoulders today',
     );
     expect(overlapNote(item, group(), asStored)).toBeNull();
     expect(overlapNote({ ...item, reducedFrom: 3 }, group({ overlap: null }), asStored)).toBeNull();
@@ -151,7 +151,7 @@ describe('skipReason and overlapNote', () => {
       '<p3> already trains shoulders',
     );
     expect(overlapNote({ ...planItem('Lateral Raise', 2), swappedFrom: 'p4' }, group(), name)).toBe(
-      'Swapped from <p4>: <Overhead Press> & <Dips> trains shoulders today',
+      'Swapped from <p4>: <Overhead Press> & <Dips> train shoulders today',
     );
   });
 });
@@ -275,6 +275,9 @@ describe("a strength quality's overlap wording (#2306)", () => {
     expect(groupOverlapNote(quality('skip'), asStored)).toBe(
       'Back Squat trains the same muscles today, so a lift that overlaps is skipped.',
     );
+    expect(groupOverlapNote({ ...quality('anyway'), overlap: { lifts: ['Back Squat', 'Deadlift'], mode: 'anyway' } }, asStored)).toBe(
+      'Back Squat & Deadlift train the same muscles today, so doing the full prescription anyway.',
+    );
     expect(groupOverlapNote({ ...quality('skip'), overlap: null }, asStored)).toBeNull();
   });
 
@@ -284,6 +287,9 @@ describe("a strength quality's overlap wording (#2306)", () => {
     );
     expect(skipReason({ lift: 'A', reason: 'overlap', detail: 'Back Squat' }, 'Power', asStored)).toBe(
       'Back Squat already trains the same muscles',
+    );
+    expect(skipReason({ lift: 'A', reason: 'overlap', detail: 'Back Squat & Deadlift' }, 'Power', asStored)).toBe(
+      'Back Squat & Deadlift already train the same muscles',
     );
   });
 });

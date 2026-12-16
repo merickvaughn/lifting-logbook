@@ -56,6 +56,11 @@ export function sharedWork(area: FocusTarget): string {
   return isStrengthQuality(area) ? 'the same muscles' : area.toLowerCase();
 }
 
+/** "Squat trains", "Squat & Deadlift train". */
+function liftsTrain(names: readonly string[], adverb = ''): string {
+  return `${names.join(' & ')} ${adverb}${names.length > 1 ? 'train' : 'trains'}`;
+}
+
 /** The note under a block's heading when planned lifts overlap it, or null when none do. */
 export function groupOverlapNote(
   { block, overlap }: Pick<FocusPlanGroupResponse, 'block' | 'overlap'>,
@@ -63,7 +68,7 @@ export function groupOverlapNote(
 ): string | null {
   if (!overlap) return null;
   const response = (isStrengthQuality(block.area) ? QUALITY_OVERLAP_DESCRIPTION : FOCUS_OVERLAP_DESCRIPTION)[overlap.mode];
-  return `${overlap.lifts.map(name).join(' & ')} trains ${sharedWork(block.area)} today, so ${response}.`;
+  return `${liftsTrain(overlap.lifts.map(name))} ${sharedWork(block.area)} today, so ${response}.`;
 }
 
 /** How a focus lift's sets read: the collapsed summary, each set's spec, and a hint. */
@@ -160,7 +165,8 @@ export function skipReason(
     case 'fixed':
       return `fixed mode uses ${name(skip.detail)}`;
     case 'overlap':
-      return `${name(skip.detail)} already trains ${sharedWork(area)}`;
+      // Core joins more than one planned lift with " & ".
+      return liftsTrain(skip.detail.split(' & ').map(name), 'already ') + ` ${sharedWork(area)}`;
     case 'deload':
       return 'deload week';
     default: {
@@ -185,8 +191,8 @@ export function overlapNote(
   if (!group.overlap) return null;
   // A quality's overlap lists every planned lift that overlaps any of its lifts, so the note under
   // one of them doesn't name them.
-  const who = isStrengthQuality(group.block.area) ? 'planned work' : group.overlap.lifts.map(name).join(' & ');
-  const why = `${who} trains ${sharedWork(group.block.area)} today`;
+  const who = isStrengthQuality(group.block.area) ? ['planned work'] : group.overlap.lifts.map(name);
+  const why = `${liftsTrain(who)} ${sharedWork(group.block.area)} today`;
   if (item.reducedFrom !== undefined) return `Reduced ${item.reducedFrom} → ${item.sets} sets: ${why}`;
   if (item.swappedFrom !== undefined) return `Swapped from ${name(item.swappedFrom)}: ${why}`;
   return null;
