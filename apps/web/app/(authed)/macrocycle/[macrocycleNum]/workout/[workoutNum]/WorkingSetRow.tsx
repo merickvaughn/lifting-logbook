@@ -183,8 +183,10 @@ export default function WorkingSetRow({
   // On a group's card, the set is named with its lift (#1744).
   const setTitle = liftLabel === undefined ? `Set ${set.setNum}` : `${liftLabel}, set ${set.setNum}`;
   const setName = liftLabel === undefined ? `set ${set.setNum}` : `${liftLabel} set ${set.setNum}`;
-  // Each field and button says its set, since a screen reader can list them out of the row (#2413).
+  // Every control says its set, since a screen reader can list them out of the row (#2413). A name
+  // starts with a capital, and a group's card puts a comma after the lift on its submit button only.
   const fieldName = liftLabel === undefined ? setTitle : setName;
+  const submitName = liftLabel === undefined ? setName : setTitle;
   const choices = editChoices(modifications, loggedRecord);
   const errorId = useId();
   const amrapId = useId();
@@ -395,6 +397,7 @@ export default function WorkingSetRow({
         <span className={styles.setNum}>{setTitle}</span>
         {set.amrap && (
           <AmrapBadge
+            setName={setName}
             expanded={amrapOpen}
             controls={amrapId}
             onToggle={() => setAmrapOpen((open) => !open)}
@@ -403,11 +406,7 @@ export default function WorkingSetRow({
         {/* Straight after the badge, on its own line while open, so it reads next to the badge and
             its link comes next in keyboard order (#2204). */}
         {set.amrap && <AmrapExplanation id={amrapId} hidden={!amrapOpen} onClose={() => setAmrapOpen(false)} />}
-        <label className={styles.srOnly} htmlFor={`weight-${lift}-${set.setNum}`}>
-          {editsTotal ? 'Total weight (lbs)' : 'Weight (lbs)'}
-        </label>
         <input
-          id={`weight-${lift}-${set.setNum}`}
           ref={weightInput}
           className={styles.setInput}
           type="number"
@@ -424,11 +423,7 @@ export default function WorkingSetRow({
           aria-label={`${fieldName} ${editsTotal ? 'total weight in lbs, body weight included' : 'weight in lbs'}`}
         />
         <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : 'lbs ×'}</span>
-        <label className={styles.srOnly} htmlFor={`reps-${lift}-${set.setNum}`}>
-          Reps
-        </label>
         <input
-          id={`reps-${lift}-${set.setNum}`}
           ref={repsInput}
           className={styles.setInput}
           type="number"
@@ -444,11 +439,7 @@ export default function WorkingSetRow({
           aria-describedby={badEntry?.reps ? errorId : undefined}
           aria-label={`${fieldName} reps`}
         />
-        <label className={styles.srOnly} htmlFor={`notes-${lift}-${set.setNum}`}>
-          Notes (optional)
-        </label>
         <input
-          id={`notes-${lift}-${set.setNum}`}
           className={styles.notesInput}
           type="text"
           placeholder="Notes (optional)"
@@ -494,7 +485,7 @@ export default function WorkingSetRow({
           className={styles.logBtn}
           type="submit"
           disabled={submitting}
-          aria-label={`${isEdit ? 'Save' : 'Log'} ${liftLabel === undefined ? setName : setTitle}`}
+          aria-label={`${isEdit ? 'Save' : 'Log'} ${submitName}`}
         >
           {submitting ? '…' : isEdit ? 'Save' : 'Log'}
         </button>

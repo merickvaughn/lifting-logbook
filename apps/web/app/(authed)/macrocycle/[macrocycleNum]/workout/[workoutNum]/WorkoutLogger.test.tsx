@@ -471,6 +471,20 @@ describe('WorkoutLogger — each set’s fields and buttons say their set (#2413
     expect(screen.getByRole('button', { name: 'Add a rest-pause to set 2' })).toHaveTextContent('Add a rest-pause');
   });
 
+  it('tells two sets’ stages apart by role and name', async () => {
+    const user = userEvent.setup();
+    const sets = [1, 2].map((setNum) => ({ setNum, totalLoad: 225, reps: 5, amrap: false }));
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets })] })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Add a drop to set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Add a drop to set 2' }));
+
+    expect(screen.getByRole('spinbutton', { name: 'Set 1 stage 2 weight in lbs' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Set 2 stage 2 weight in lbs' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Set 2 stage 2 reps' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove stage 2 of set 2' })).toHaveTextContent('Remove stage 2');
+  });
+
   it('says a saved edit on the status line, and nothing for a cancelled one', async () => {
     const user = userEvent.setup();
     // A new object each time, as the API sends: the logger knows Cancel by the stored one coming back.
