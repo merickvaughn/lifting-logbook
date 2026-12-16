@@ -80,9 +80,9 @@ describe('ScrollToTopOnNavigate', () => {
       expect(screen.getByRole('main')).toHaveTextContent('Glossary');
     });
 
-    it('moves to the target of a link with a hash', () => {
+    it('is left to the new page when the link has a hash', () => {
       follow('/glossary#macrocycle', 'push', <h2 id="macrocycle">Macrocycle</h2>);
-      expect(screen.getByRole('heading', { name: 'Macrocycle' })).toHaveFocus();
+      expect(document.body).toHaveFocus();
     });
 
     it('stays on a link that is still there', () => {

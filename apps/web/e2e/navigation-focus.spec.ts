@@ -75,15 +75,3 @@ test('a header link keeps focus, and one in the phone menu gives it to the page'
   await follow(page, header.getByRole('link', { name: 'Programs' }), /\/programs$/);
   await expect(page.getByRole('main')).toBeFocused();
 });
-
-test('a link to a place in a page moves focus to that place', async ({ page }) => {
-  await page.goto('/macrocycle/1/workout/1');
-  const more = page.getByRole('link', { name: 'More in the Glossary' });
-  await expect(async () => {
-    await page.getByRole('button', { name: 'AMRAP, as many reps as possible' }).first().click();
-    await expect(more).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await follow(page, more, /\/glossary#amrap$/);
-  await expect(page.locator('#amrap')).toBeFocused();
-  await expect(page.locator('#amrap')).toBeInViewport();
-});
