@@ -14,53 +14,53 @@ describe('defaultFocusPool', () => {
     }
   });
 
-  it('takes lifts in catalog order with the starting prescription', () => {
-    const expected = LIFT_CATALOG.filter(
-      (lift) => lift.classification === 'accessory' && lift.muscles.primary.includes('Biceps'),
-    )
-      .slice(0, DEFAULT_FOCUS_POOL_SIZE)
-      .map((lift) => defaultPoolEntry(lift.name));
-    expect(defaultFocusPool('Biceps')).toEqual(expected);
+  it('gives each lift the starting prescription', () => {
+    expect(defaultFocusPool('Biceps')).toEqual(
+      ['Cable Curl', 'Wide-Grip Cable Curl', 'Hammer Curl'].map((lift) => defaultPoolEntry(lift)),
+    );
+  });
+
+  // The rule (#2336): fewest primary muscles outside the area, then the area listed first, then
+  // catalog order. A catalog change that moves one of these changes what new blocks start with.
+  it.each([
+    ['Shoulders', ['Face Pull', 'Lateral Raise', 'Arnold Press']],
+    ['Biceps', ['Cable Curl', 'Wide-Grip Cable Curl', 'Hammer Curl']],
+    ['Triceps', ['Rope Pushdown', 'Overhead Extension', 'Skull Crusher']],
+    ['Back', ['Lat Pulldown', 'Dumbbell Row', 'Cable Row']],
+    ['Chest', ['Incline Dumbbell Press', 'Dumbbell Bench Press', 'Cable Fly']],
+    ['Calves', ['Calf Raise', 'Seated Calf Raise']],
+    // Kettlebell Swing lists Glutes first, so it beats the lunges and Good Morning, which also have
+    // one other primary muscle; High-pull Snatch comes earlier in the catalog but has two.
+    ['Glutes', ['Hip Thrust', 'Cable Pull-Through', 'Kettlebell Swing']],
+    ['Core', ['Cable Crunch', 'Hanging Leg Raise', 'Cable Woodchop']],
+    ['Quads', ['Goblet Squat', 'Reverse Lunge', 'Dumbbell Lunge']],
+    ['Hamstrings', ['Leg Curl', 'Good Morning', 'Single-Leg Romanian Deadlift']],
+    ['Forearms', ['Wrist Curl', 'Reverse Wrist Curl']],
+  ] as const)('starts %s with the lifts that train it most specifically', (area, lifts) => {
+    expect(defaultFocusPool(area).map((entry) => entry.lift)).toEqual(lifts);
+  });
+
+  it('gives no two areas the same default lift', () => {
+    const areaOf = new Map<string, string>();
+    const shared: string[] = [];
+    for (const area of FOCUS_AREAS) {
+      for (const { lift } of defaultFocusPool(area)) {
+        const other = areaOf.get(lift);
+        if (other) shared.push(`${lift}: ${other} and ${area}`);
+        areaOf.set(lift, area);
+      }
+    }
+    expect(areaOf.size).toBeGreaterThan(FOCUS_AREAS.length);
+    expect(shared).toEqual([]);
   });
 
   // #2298: every pool entry gets a sets-and-reps-at-a-weight prescription, which a timed lift
-  // (Battle Ropes, Plank, Dead Hang) can't use. The catalog's order keeps them out of every pool:
-  // this fails if a timed accessory lands among an area's first matches.
+  // (Battle Ropes, Plank, Dead Hang) can't use. Forearms' first catalog accessories are timed (#2273).
   it.each(FOCUS_AREAS)('never picks a timed (manual-progression) lift for %s', (area) => {
     for (const entry of defaultFocusPool(area)) {
       const lift = LIFT_CATALOG.find((candidate) => candidate.name === entry.lift);
       expect(lift?.progression.type).not.toBe('manual');
     }
-  });
-
-  // #2298 added its lifts at the end of the catalog so that no area's existing pool shifts. Core
-  // had two lifts, so it gains the first new rep-based Core lift as its third. Forearms (#2273) had
-  // no rep-based accessory before #2298, so its pool comes only from the wrist curls added after it.
-  // The expected pool here doesn't skip timed lifts, so this also proves that skipping them
-  // (#2273) changes no other area's pool.
-  it.each(FOCUS_AREAS.filter((area) => area !== 'Core' && area !== 'Forearms'))('keeps %s\'s pool as it was before #2298', (area) => {
-    const firstNew = LIFT_CATALOG.findIndex((lift) => lift.id === 'cable-woodchop');
-    expect(firstNew).toBeGreaterThan(0);
-    const before = LIFT_CATALOG.slice(0, firstNew);
-    const groups: readonly string[] = FOCUS_AREA_MUSCLES[area];
-    const expected = before
-      .filter((lift) => lift.classification === 'accessory' && lift.muscles.primary.some((m) => groups.includes(m)))
-      .slice(0, DEFAULT_FOCUS_POOL_SIZE)
-      .map((lift) => lift.name);
-    expect(defaultFocusPool(area).map((entry) => entry.lift)).toEqual(expected);
-  });
-
-  it('gives Core Cable Woodchop as its third lift (#2298)', () => {
-    expect(defaultFocusPool('Core').map((entry) => entry.lift)).toEqual(['Cable Crunch', 'Hanging Leg Raise', 'Cable Woodchop']);
-  });
-
-  // #2273: the three areas a physique finding on the thigh or forearm maps to.
-  it.each(['Quads', 'Hamstrings', 'Forearms'] as const)('gives %s at least two lifts', (area) => {
-    expect(defaultFocusPool(area).length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('gives Forearms the wrist curls, skipping its timed accessories (#2273)', () => {
-    expect(defaultFocusPool('Forearms').map((entry) => entry.lift)).toEqual(['Wrist Curl', 'Reverse Wrist Curl']);
   });
 
   it('never picks a compound, even when one trains the area', () => {

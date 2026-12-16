@@ -606,9 +606,9 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // --- Strength qualities (issue #2298) ---
   // Lifts the owner chose on 2026-12-13 to train power, isometric and eccentric strength,
   // strength endurance, grip, unilateral strength and rotation. They sit at the end of the
-  // catalog, not with their patterns, because a new focus block's default pool takes the first
-  // matching accessories in catalog order (`defaultFocusPool`), so placing them earlier would
-  // change existing areas' default pools. The rotational lifts come first: Core's default pool had
+  // catalog, not with their patterns, because catalog order breaks ties between a focus area's
+  // default lifts (`defaultFocusPool`), so placing them earlier could change which lifts a new
+  // focus block starts with. The rotational lifts come first: Core's default pool had
   // two lifts, so the first Core-primary accessory here becomes its third, and a rep-based cable
   // lift fits that pool's sets-and-reps prescription. Paused, tempo, eccentric-only, hang, pin and
   // deficit variants are lift modifications of the existing lifts, not lifts of their own.
