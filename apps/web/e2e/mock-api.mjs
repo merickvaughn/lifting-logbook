@@ -318,6 +318,10 @@ function createInitialState() {
     skippedWorkouts: new Set(),
     // Dates workouts were rescheduled to, by workoutNum.
     dateOverrides: {},
+    // The current macrocycle's weeks once a re-date has dated a custom program's workouts (#2239).
+    scheduledWeeks: null,
+    // 5-3-1's macrocycles, as History lists them. POST /macrocycles/next ends the current one (#2239).
+    macrocycles: structuredClone(MACROCYCLES),
     workoutSchedule: null,
     defaultWeightIncrement: null,
     unit: null,
@@ -537,6 +541,33 @@ function seedFocusBlocks(today) {
       start: isoDay(utcDay(y, m - 2, 1)), priority: 9,
     }),
   ];
+}
+
+/**
+ * The schedule's days for every workout of a saved custom program, from `today` on, as the API's
+ * re-date gives them: in the dashboard's week shape. Null for a program the mock has no rows for.
+ * Only a fixed schedule is dated.
+ */
+function scheduledWeeksFor(program, today) {
+  const specs = state.customProgramSpecs.get(program);
+  if (!specs?.length || state.workoutSchedule?.type !== 'fixed') return null;
+  const blockWeeks = Math.max(...specs.map((row) => row.week));
+  const day = new Date(`${today}T00:00:00Z`);
+  let workoutNum = 0;
+  const weeks = [];
+  for (let week = 1; week <= (state.customProgramLengths.get(program) ?? blockWeeks); week++) {
+    const inBlock = ((week - 1) % blockWeeks) + 1;
+    const offsets = new Set(specs.filter((row) => row.week === inBlock).map((row) => row.offset));
+    const workouts = [...offsets].map(() => {
+      // A schedule numbers Monday 0; getUTCDay numbers Sunday 0.
+      while (!state.workoutSchedule.days.includes((day.getUTCDay() + 6) % 7)) day.setUTCDate(day.getUTCDate() + 1);
+      const date = isoDay(day);
+      day.setUTCDate(day.getUTCDate() + 1);
+      return { workoutNum: ++workoutNum, date, skipped: false };
+    });
+    weeks.push({ week, completed: false, workouts });
+  }
+  return weeks;
 }
 
 let state = createInitialState();
@@ -2473,8 +2504,8 @@ const server = createServer(async (req, res) => {
   // -------------------------------------------------------------------------
   // GET /users/me/recorded-programs (#1454, #1304): the programs holding sets. Both hold macrocycles
   // too, so ?macrocycles=true changes nothing here. The fixtures are 5-3-1's, and an Assign commit
-  // adds its program. The mock's custom ids aren't
-  // UUIDs, so it leaves them out, as the pickers would never read a real custom id as a template.
+  // adds its program. The seeded custom program's id isn't a UUID, so custom programs are left out:
+  // the pickers would never read a real custom id as a template.
   // -------------------------------------------------------------------------
   if (method === 'GET' && url.pathname === '/users/me/recorded-programs') {
     const programs = new Set(['5-3-1']);
@@ -2499,7 +2530,9 @@ const server = createServer(async (req, res) => {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
     const created = {
-      id: `cust-${state.customPrograms.length + 1}`,
+      // A UUID, as the API's is: the web app reads a custom program's spec fresh by that, and
+      // caches any other program's for an hour (`fetchProgramSpec`).
+      id: `00000000-0000-4000-8000-${String(state.customPrograms.length + 1).padStart(12, '0')}`,
       name: body.name ?? 'Custom Program',
       description: body.description ?? null,
       baseTemplate: body.baseTemplate ?? null,
@@ -2805,6 +2838,19 @@ const server = createServer(async (req, res) => {
       if (existing) existing.weight = chosen.weight;
       else state.trainingMaxes.push({ lift: chosen.lift, weight: chosen.weight, unit: 'lbs', dateUpdated: body.macrocycleDate });
     }
+    // The macrocycle that ends has workouts left, as the mock's dashboard never lists one as logged,
+    // so it closes as `abandoned` on its last set's day, the API's `closingStatus` (#2239).
+    if (current !== undefined && state.activeProgram === '5-3-1') {
+      state.macrocycles = state.macrocycles.map((m) =>
+        m.current ? { ...m, endDate: m.startDate, status: 'abandoned', current: false } : m,
+      );
+    }
+    if (body.program === '5-3-1') {
+      const id = `mc-${state.macrocycles.length + 1}`;
+      state.macrocycles.push({ ...MACROCYCLES[1], id, startDate: body.macrocycleDate });
+    }
+    state.dateOverrides = {};
+    state.scheduledWeeks = null;
     state.macrocycleNum = body.program === state.activeProgram ? (current ?? 0) + 1 : 1;
     state.activeProgram = body.program;
     state.noCurrentMacrocycle = false;
@@ -2836,8 +2882,8 @@ const server = createServer(async (req, res) => {
         program !== '5-3-1'
           ? []
           : state.legacyHistory
-            ? MACROCYCLES.map((m) => (m.origin === 'imported' ? { ...m, origin: 'legacy' } : m))
-            : MACROCYCLES;
+            ? state.macrocycles.map((m) => (m.origin === 'imported' ? { ...m, origin: 'legacy' } : m))
+            : state.macrocycles;
       json(res, [...assigned, ...fixtures].map((m, i) => ({ ...m, macrocycleNum: i + 1 })));
       return;
     }
@@ -2860,6 +2906,7 @@ const server = createServer(async (req, res) => {
         json(res, { statusCode: 404, message: 'No active macrocycle' }, 404);
       } else {
         const dashboard = structuredClone(MACROCYCLE_DASHBOARD);
+        if (state.scheduledWeeks) dashboard.weeks = structuredClone(state.scheduledWeeks);
         for (const week of dashboard.weeks) {
           for (const wo of week.workouts) {
             wo.skipped = state.skippedWorkouts.has(wo.workoutNum);
@@ -2916,11 +2963,14 @@ const server = createServer(async (req, res) => {
         return;
       }
       const scheduled = state.workoutSchedule !== null;
+      // A custom program saved here is re-dated, so the dashboard shows the new days (#2239); any
+      // other program gets the canned count.
+      state.scheduledWeeks = scheduledWeeksFor(decodeURIComponent(parts[1]), body.today);
       json(res, {
         macrocycleNum: 1,
         scheduled,
-        redated: scheduled ? 5 : 0,
-        firstDate: scheduled ? body.today : null,
+        redated: state.scheduledWeeks?.flatMap((w) => w.workouts).length ?? (scheduled ? 5 : 0),
+        firstDate: state.scheduledWeeks?.[0]?.workouts[0]?.date ?? (scheduled ? body.today : null),
         kept: 0,
       });
       return;
@@ -2975,13 +3025,24 @@ const server = createServer(async (req, res) => {
       const planned = groupedLifts(rows.map((l) => keptLift(l, workoutNum)), workoutNum);
       // Under withJourney, each workout is on its dashboard day, so a weigh-in is for one workout.
       const day = MACROCYCLE_DASHBOARD.weeks[0].workouts.find((w) => w.workoutNum === workoutNum)?.date;
-      const date = state.journey && day ? day : WORKOUT.date;
+      // As the API: a rescheduled workout carries its new day as `overrideDate`, and `date` is its
+      // logged sets' day, which the reschedule moved, or else the day it was planned for.
+      const overrideDate = state.dateOverrides[workoutNum];
+      const moved = overrideDate !== undefined && planned.some((l) => !l.planned);
+      const date = moved ? overrideDate : state.journey && day ? day : WORKOUT.date;
       // A complex added to the workout is planned for it, as the API plans an `add` of its slot.
       const added = (state.addedComplexes[workoutNum] ?? []).map((lift) => ({ lift, planned: true, sets: [] }));
       const lifts = state.complexSlot
         ? [...planned, { lift: COMPLEX_SLOT, planned: true, sets: state.complexSets }, ...added]
         : [...planned, ...added];
-      json(res, { ...WORKOUT, workoutNum, date, lifts, skipped: state.skippedWorkouts.has(workoutNum) });
+      json(res, {
+        ...WORKOUT,
+        workoutNum,
+        date,
+        ...(overrideDate !== undefined && { overrideDate }),
+        lifts,
+        skipped: state.skippedWorkouts.has(workoutNum),
+      });
       return;
     }
 
@@ -3020,7 +3081,15 @@ const server = createServer(async (req, res) => {
     if (method === 'GET' && rest[0] === 'spec') {
       // The same rows whatever /__reset was asked for: the web app caches a built-in program's spec
       // for an hour (`fetchProgramSpec`), so a spec that changed between tests reached a later test
-      // stale. A row for a lift a workout doesn't plan is ignored.
+      // stale. A row for a lift a workout doesn't plan is ignored. A custom program's is read fresh,
+      // so one saved here gets its own rows, its length on each as the API sends it (#1552).
+      const program = decodeURIComponent(parts[1]);
+      const own = state.customProgramSpecs.get(program);
+      if (own) {
+        const lengthWeeks = state.customProgramLengths.get(program);
+        json(res, lengthWeeks == null ? own : own.map((row) => ({ ...row, lengthWeeks })));
+        return;
+      }
       json(res, [...PROGRAM_SPEC, COMPLEX_SPEC_ROW, CHIN_UP_SPEC_ROW]);
       return;
     }
@@ -3319,7 +3388,11 @@ const server = createServer(async (req, res) => {
     // POST /programs/:p/switch
     if (method === 'POST' && rest[0] === 'switch') {
       state.activeProgram = decodeURIComponent(parts[1]);
-      json(res, { activeProgram: state.activeProgram, macrocycleNum: 1 });
+      // The program switched to is on its own Macrocycle 1, whichever the last one was on (#2239).
+      state.macrocycleNum = 1;
+      state.dateOverrides = {};
+      state.scheduledWeeks = null;
+      json(res, { activeProgram: state.activeProgram, macrocycleNum: state.macrocycleNum });
       return;
     }
 
