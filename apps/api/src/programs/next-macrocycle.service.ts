@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type {
+  MacrocycleStatus,
   NextMacrocycleMax,
   NextMacrocycleMaxSource,
   NextMacrocycleResponse,
@@ -139,7 +140,7 @@ export class NextMacrocycleService {
   async start(
     repos: RepositoryBundle,
     dto: StartNextMacrocycleRequest,
-  ): Promise<{ activeProgram: string } & MacrocycleGenerationResult> {
+  ): Promise<{ activeProgram: string; endedStatus: MacrocycleStatus | null } & Omit<MacrocycleGenerationResult, 'endedStatus'>> {
     const { fromProgram, program, macrocycleDate } = dto;
     const chosen: readonly ChosenMax[] = dto.trainingMaxes ?? [];
     await assertOwnsProgram(repos, program);
@@ -150,15 +151,19 @@ export class NextMacrocycleService {
     assertCurrent(fromProgram, ending, dto.expectedMacrocycleNum);
 
     let target = ending;
+    let leftStatus: MacrocycleStatus | null = null;
     if (program !== fromProgram) {
       target = await dashboardOrNull(repos, program);
       assertCurrent(program, target, dto.expectedTargetMacrocycleNum);
-      if (ending) await this.generation.endMacrocycle(repos, fromProgram, new Date(macrocycleDate));
+      if (ending) leftStatus = await this.generation.endMacrocycle(repos, fromProgram, new Date(macrocycleDate));
     }
     const result = target
       ? await this.generation.startNewMacrocycle(repos, program, { macrocycleDate }, undefined, chosen)
       : await this.startFirst(repos, program, macrocycleDate, chosen);
     await repos.userSettings.upsertSettings({ activeProgram: program });
+    // On a switch the start may also end a macrocycle the target program still had. The lifter
+    // asked to end `fromProgram`'s, so that one's status is the answer.
+    const endedStatus = program === fromProgram ? (result.endedStatus ?? null) : leftStatus;
 
     this.logger.log(
       {
@@ -173,7 +178,7 @@ export class NextMacrocycleService {
       },
       'Started the next macrocycle (#2316)',
     );
-    return { activeProgram: program, ...result };
+    return { activeProgram: program, ...result, endedStatus };
   }
 
   /**

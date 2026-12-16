@@ -2854,7 +2854,8 @@ const server = createServer(async (req, res) => {
     state.macrocycleNum = body.program === state.activeProgram ? (current ?? 0) + 1 : 1;
     state.activeProgram = body.program;
     state.noCurrentMacrocycle = false;
-    json(res, { activeProgram: state.activeProgram, dashboard: { ...MACROCYCLE_DASHBOARD, macrocycleNum: state.macrocycleNum } }, 201);
+    const dashboard = { ...MACROCYCLE_DASHBOARD, macrocycleNum: state.macrocycleNum };
+    json(res, { activeProgram: state.activeProgram, dashboard, endedStatus: current === undefined ? null : 'abandoned' }, 201);
     return;
   }
 

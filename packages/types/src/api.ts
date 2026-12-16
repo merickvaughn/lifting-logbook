@@ -137,6 +137,8 @@ export interface StartNextMacrocycleRequest {
 export interface StartNextMacrocycleResponse {
   activeProgram: string;
   dashboard: MacrocycleDashboardResponse;
+  /** The status `fromProgram`'s macrocycle closed with, as its history lists it; null when it had none to end. */
+  endedStatus: MacrocycleStatus | null;
 }
 
 /** Request body for POST /macrocycle-plan: asks the planning agent for a macrocycle plan. */

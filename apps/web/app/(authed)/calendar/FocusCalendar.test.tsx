@@ -98,6 +98,12 @@ function renderCalendar() {
   return render(<FocusCalendar phases={PHASES} unit="lbs" />);
 }
 
+/** Presses the selected Back block's remove button, then confirms. */
+async function removeBack(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Remove this focus block: Back (Q1 2027)' }));
+  await user.click(screen.getByRole('button', { name: 'Confirm remove: Back (Q1 2027)' }));
+}
+
 function leftWidth(el: HTMLElement): [number, number] {
   return [parseFloat(el.style.left), parseFloat(el.style.width)];
 }
@@ -213,7 +219,7 @@ describe('FocusCalendar', () => {
     await user.click(await screen.findByRole('button', { name: /Back focus block/ }));
 
     mockFetchBlocks.mockRejectedValue(new Error('network'));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await removeBack(user);
     await waitFor(() => expect(screen.queryByRole('button', { name: /Back focus block/ })).not.toBeInTheDocument());
     // The API sets the predecessor to prompt; the calendar shows that without the refetch.
     await user.click(screen.getByRole('button', { name: /Shoulders focus block/ }));
@@ -331,7 +337,7 @@ describe('FocusCalendar', () => {
     expect(mockLog).toHaveBeenCalledWith('fetchFocusBlockSummary', err, { blockId: 'bi-sep' });
   });
 
-  it('says a queued focus block auto-rolls, and cancels it', async () => {
+  it('says a queued focus block auto-rolls, and removes it once confirmed', async () => {
     const user = userEvent.setup();
     mockDelete.mockResolvedValue(undefined);
     renderCalendar();
@@ -339,20 +345,63 @@ describe('FocusCalendar', () => {
     expect(screen.getByText('Auto-rolls from Shoulders when it ends.')).toBeInTheDocument();
 
     mockFetchBlocks.mockResolvedValue([{ ...SHOULDERS, onEnd: 'prompt' }, BICEPS, BICEPS_SEP]);
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await removeBack(user);
     expect(mockDelete).toHaveBeenCalledWith('back');
     await waitFor(() => expect(screen.queryByRole('button', { name: /Back focus block/ })).not.toBeInTheDocument());
     expect(screen.queryByRole('region', { name: 'Selected focus block' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Removed the Back (Q1 2027) focus block.');
+    expect(screen.getByRole('heading', { name: 'Focus' })).toHaveFocus();
+
+    // It was about the last change, so it goes once the lifter moves on.
+    await user.click(screen.getByRole('button', { name: /Shoulders focus block/ }));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
-  it('logs and reports a cancel that fails, keeping the focus block', async () => {
+  it('keeps a queued focus block when the lifter declines (#2452)', async () => {
+    const user = userEvent.setup();
+    renderCalendar();
+    await user.click(await screen.findByRole('button', { name: /Back focus block/ }));
+    const remove = { name: 'Remove this focus block: Back (Q1 2027)' };
+    await user.click(screen.getByRole('button', remove));
+    expect(mockDelete).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Keep Back (Q1 2027)' }));
+
+    expect(screen.getByRole('button', remove)).toHaveFocus();
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Back focus block/ })).toBeInTheDocument();
+  });
+
+  it('deletes once when Confirm remove is pressed again while it saves (#2452)', async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => undefined;
+    mockDelete.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    renderCalendar();
+    await user.click(await screen.findByRole('button', { name: /Back focus block/ }));
+    await removeBack(user);
+
+    const confirm = screen.getByRole('button', { name: 'Confirm remove: Back (Q1 2027)' });
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Keep Back (Q1 2027)' })).toBeDisabled();
+    await user.click(confirm);
+    await user.keyboard('{Escape}');
+    expect(confirm).toHaveFocus();
+
+    await act(async () => finish());
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs and reports a removal that fails, keeping the focus block', async () => {
     const user = userEvent.setup();
     const err = new Error('API 503');
     mockDelete.mockRejectedValue(err);
     renderCalendar();
     await user.click(await screen.findByRole('button', { name: /Back focus block/ }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t cancel this focus block.');
+    await removeBack(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t remove this focus block.');
+    // Focus stays on the button, so pressing it again retries.
+    expect(screen.getByRole('button', { name: 'Confirm remove: Back (Q1 2027)' })).toHaveFocus();
     expect(mockLog).toHaveBeenCalledWith('deleteFocusBlock', err, { blockId: 'back' });
     expect(screen.getByRole('button', { name: /Back focus block/ })).toBeInTheDocument();
   });

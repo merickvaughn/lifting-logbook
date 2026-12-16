@@ -1,5 +1,5 @@
 import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
-import { RedateMacrocycleResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
+import { MacrocycleStatus, RedateMacrocycleResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
 import {
   MacrocycleDashboard,
   LiftingProgramSpec,
@@ -301,6 +301,8 @@ export interface MacrocycleGenerationResult {
   programSpec: LiftingProgramSpec[];
   /** The rows just saved for the new macrocycle, so its current week type needs no re-read. */
   scheduledWorkouts: ScheduledWorkout[];
+  /** The status the macrocycle before it closed with; absent when the start ended none. */
+  endedStatus?: MacrocycleStatus;
 }
 
 @Injectable()
@@ -380,7 +382,7 @@ export class MacrocycleGenerationService {
     });
     // Every write here shares the request's transaction, so a failure at any step leaves none of
     // them; the order only puts the dashboard, which other reads key on, last.
-    await this.closeMacrocycle(repos, {
+    const endedStatus = await this.closeMacrocycle(repos, {
       dashboard,
       closingRow,
       programSpec,
@@ -395,7 +397,7 @@ export class MacrocycleGenerationService {
     // A start dated before stored history sorts among it, so the program renumbers (#1199).
     const changes = await renumberProgram(repos, program);
     const macrocycleNum = changes.get(newMacrocycle.macrocycleNum) ?? newMacrocycle.macrocycleNum;
-    return { dashboard: { ...newMacrocycle, macrocycleNum }, programSpec, scheduledWorkouts };
+    return { dashboard: { ...newMacrocycle, macrocycleNum }, programSpec, scheduledWorkouts, endedStatus };
   }
 
   /**
@@ -436,8 +438,9 @@ export class MacrocycleGenerationService {
    * recalculated from its sets, with history dated `macrocycleDate` (the next macrocycle's start),
    * and its row is closed. The program is then left with no current macrocycle. It takes the
    * macrocycle lock; the caller has checked the macrocycle is the one the lifter meant to end.
+   * Returns the status it closed with.
    */
-  async endMacrocycle(repos: MacrocycleRepos, program: string, macrocycleDate: Date): Promise<void> {
+  async endMacrocycle(repos: MacrocycleRepos, program: string, macrocycleDate: Date): Promise<MacrocycleStatus> {
     await lockForMacrocycleWrite(repos);
     const dashboard = await repos.macrocycleDashboard.getMacrocycleDashboard(program);
     const closingRow = await ensureCurrentRow(repos, dashboard);
@@ -461,7 +464,7 @@ export class MacrocycleGenerationService {
     ]);
     const ended = await this.endOfMacrocycleMaxes(repos, program, programSpec, trainingMaxes, liftRecords, liftOverrides, settings, customLifts);
     this.warnSkipped(program, num, ended.skipped);
-    await this.closeMacrocycle(repos, { dashboard, closingRow, programSpec, trainingMaxes, ended, date: macrocycleDate });
+    return this.closeMacrocycle(repos, { dashboard, closingRow, programSpec, trainingMaxes, ended, date: macrocycleDate });
   }
 
   /**
@@ -469,7 +472,7 @@ export class MacrocycleGenerationService {
    * next one and an end with none (#2316). The row ends on its last session, or its start with
    * none (decision 1), and a status the lifter chose stays. The lifter's `chosen` maxes replace
    * the recalculated ones before anything is stored, so each change is one history entry, dated
-   * `date`.
+   * `date`. Returns the status the row closed with.
    */
   private async closeMacrocycle(
     repos: MacrocycleRepos,
@@ -482,7 +485,7 @@ export class MacrocycleGenerationService {
       date: Date;
       chosen?: readonly ChosenMax[];
     },
-  ): Promise<void> {
+  ): Promise<MacrocycleStatus> {
     const { dashboard, closingRow, programSpec, trainingMaxes, ended, date } = closing;
     const { program, macrocycleNum: num } = dashboard;
     const [scheduled, dateOverrides, workoutNums, ranges] = await Promise.all([
@@ -491,11 +494,8 @@ export class MacrocycleGenerationService {
       repos.liftRecord.getLoggedWorkoutNums(program, num),
       repos.liftRecord.getMacrocycleDateRanges(program, num),
     ]);
-    await repos.macrocycle.close(
-      program,
-      num,
-      closingEnd(closingRow, ranges.get(num)?.last, workoutNums, programWorkoutKeys(program, programSpec).length),
-    );
+    const end = closingEnd(closingRow, ranges.get(num)?.last, workoutNums, programWorkoutKeys(program, programSpec).length);
+    await repos.macrocycle.close(program, num, end);
     const maxes = withChosenMaxes(ended.maxes, closing.chosen ?? [], date);
     await repos.trainingMax.saveTrainingMaxes(program, maxes);
     // The source is the week type of the macrocycle being closed, not the one being opened.
@@ -508,6 +508,7 @@ export class MacrocycleGenerationService {
       await repos.trainingMaxHistory.appendHistoryEntries(program, historyEntries);
     }
     await saveOwnMaxes(repos, program, ended.modificationLifts, ended.modificationMaxes, ended.newModificationMaxes, date, source);
+    return end.status;
   }
 
   /**
