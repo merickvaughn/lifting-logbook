@@ -2970,7 +2970,7 @@ const server = createServer(async (req, res) => {
         macrocycleNum: 1,
         scheduled,
         redated: state.scheduledWeeks?.flatMap((w) => w.workouts).length ?? (scheduled ? 5 : 0),
-        firstDate: scheduled ? body.today : null,
+        firstDate: state.scheduledWeeks?.[0]?.workouts[0]?.date ?? (scheduled ? body.today : null),
         kept: 0,
       });
       return;

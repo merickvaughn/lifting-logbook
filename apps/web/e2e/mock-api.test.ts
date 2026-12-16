@@ -697,7 +697,7 @@ describe('mock-api groups (#1744)', () => {
       // A Tuesday, with a Mon/Wed/Fri schedule.
       const path = `/programs/${id}/macrocycles/current/redate`;
       const redated = await jsonRequest(path, 'POST', JSON.stringify({ today: '2025-03-04' }));
-      expect(await redated.json()).toMatchObject({ scheduled: true, redated: 5 });
+      expect(await redated.json()).toMatchObject({ scheduled: true, redated: 5, firstDate: '2025-03-05' });
       const { weeks } = (await read(`/programs/${id}/macrocycles/current`)) as { weeks: { workouts: { workoutNum: number; date: string }[] }[] };
       expect(weeks.map((w) => w.workouts.map((x) => [x.workoutNum, x.date]))).toEqual([
         [[1, '2025-03-05'], [2, '2025-03-07']],
