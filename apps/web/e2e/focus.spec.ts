@@ -188,7 +188,7 @@ test('a focus lift logged at the top of its range plans more weight in the next 
   // Workout 1, done two days ago: every set opens at the top of the range, and is logged so.
   await openLateralRaise(1);
   await page.getByLabel('Date', { exact: true }).fill(session);
-  const log = page.getByRole('button', { name: 'Log', exact: true });
+  const log = page.getByRole('button', { name: 'Log set' });
   for (let left = 3; left > 0; left--) {
     await expect(log).toHaveCount(left);
     const posted = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));

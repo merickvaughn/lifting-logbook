@@ -100,7 +100,7 @@ function setRow(n: number): HTMLElement {
 
 async function logSet(user: ReturnType<typeof userEvent.setup>, n: number) {
   mockCreateLiftRecord.mockResolvedValueOnce(record(n));
-  await user.click(within(setRow(n)).getByRole('button', { name: 'Log' }));
+  await user.click(within(setRow(n)).getByRole('button', { name: /^Log set \d+$/ }));
   await waitFor(() => expect(within(setRow(n)).getByText('✓')).toBeInTheDocument());
 }
 
@@ -127,8 +127,8 @@ describe('WorkoutLogger — + Set (#1579)', () => {
 
     await user.click(screen.getByRole('button', { name: '+ Set' }));
     const row = within(setRow(4));
-    expect(row.getByLabelText('Weight in lbs')).toHaveValue(200);
-    expect(row.getByLabelText('Reps')).toHaveValue(5);
+    expect(row.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(200);
+    expect(row.getByLabelText(/^Set \d+ reps$/)).toHaveValue(5);
 
     await logSet(user, 4);
     expect(mockCreateLiftRecord).toHaveBeenLastCalledWith(
@@ -144,8 +144,8 @@ describe('WorkoutLogger — + Set (#1579)', () => {
 
     // Set 1 offered at 200, logged at 205.
     const first = within(setRow(1));
-    await user.clear(first.getByLabelText('Weight in lbs'));
-    await user.type(first.getByLabelText('Weight in lbs'), '205');
+    await user.clear(first.getByLabelText(/^Set \d+ weight in lbs$/));
+    await user.type(first.getByLabelText(/^Set \d+ weight in lbs$/), '205');
     await logSet(user, 1);
     expect(mockCreateLiftRecord).toHaveBeenLastCalledWith(
       '5-3-1',
@@ -173,8 +173,8 @@ describe('WorkoutLogger — + Set (#1579)', () => {
     );
 
     await user.click(screen.getByRole('button', { name: '+ Set' }));
-    expect(within(setRow(2)).getByLabelText('Weight in lbs')).toHaveValue(185);
-    expect(within(setRow(2)).getByLabelText('Reps')).toHaveValue(8);
+    expect(within(setRow(2)).getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(185);
+    expect(within(setRow(2)).getByLabelText(/^Set \d+ reps$/)).toHaveValue(8);
   });
 
   it('keeps an added set after a reload, and needs it logged or dropped to finish', async () => {
@@ -190,7 +190,7 @@ describe('WorkoutLogger — + Set (#1579)', () => {
     // The page sees every set it knows of logged, so it sends the workout read-only.
     const done = makeLift({ workingSets: sets(1).map((s) => ({ ...s, existing: record(s.setNum) })) });
     render(<WorkoutLogger {...makeProps({ isReadOnly: true, lifts: [done] })} />);
-    expect(await within(setRow(2)).findByRole('button', { name: 'Log' })).toBeInTheDocument();
+    expect(await within(setRow(2)).findByRole('button', { name: /^Log set \d+$/ })).toBeInTheDocument();
     await user.click(within(setRow(2)).getByRole('button', { name: 'Drop set 2' }));
     expect(screen.getByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
   });
@@ -304,7 +304,7 @@ describe('WorkoutLogger — after a change refreshes the page (#1579)', () => {
 
     expect(await within(setRow(1)).findByText('✓')).toBeInTheDocument();
     expect(within(setRow(2)).getByText('✓')).toBeInTheDocument();
-    expect(within(setRow(1)).queryByRole('button', { name: 'Log' })).not.toBeInTheDocument();
+    expect(within(setRow(1)).queryByRole('button', { name: /^Log set \d+$/ })).not.toBeInTheDocument();
   });
 
   it('stays open to logging when the refresh finds every set it knows of logged', async () => {
@@ -317,7 +317,7 @@ describe('WorkoutLogger — after a change refreshes the page (#1579)', () => {
     const done = makeLift({ workingSets: sets(1).map((s) => ({ ...s, existing: record(1) })) });
     rerender(<WorkoutLogger {...makeProps({ isReadOnly: true, lifts: [done] })} />);
 
-    expect(within(setRow(2)).getByRole('button', { name: 'Log' })).toBeInTheDocument();
+    expect(within(setRow(2)).getByRole('button', { name: /^Log set \d+$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '+ Lift' })).toBeInTheDocument();
   });
 

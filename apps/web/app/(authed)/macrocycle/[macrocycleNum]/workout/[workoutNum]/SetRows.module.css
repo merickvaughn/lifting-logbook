@@ -192,6 +192,9 @@
   background: var(--color-success-bg);
 }
 
+/* Space between a logged or dropped row's parts, with its button at the row's end (#2174). */
+.setRowLogged,
+.setRowDropped,
 .setForm {
   display: flex;
   flex-wrap: wrap;
@@ -396,7 +399,9 @@
   flex: 1;
 }
 
+/* Last, on a line of its own, so Edit stays on the set's line. */
 .setNotes {
+  order: 1;
   width: 100%;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);

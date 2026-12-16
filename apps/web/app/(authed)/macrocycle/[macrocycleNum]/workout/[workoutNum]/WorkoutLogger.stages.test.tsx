@@ -126,7 +126,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     await user.type(stages.getByLabelText('Stage 3 reps'), '8');
     const saved = record(2, { setStyle: 'drop', stages: [{ weight: 190, reps: 6 }, { weight: 180, reps: 8 }] });
     mockCreateLiftRecord.mockResolvedValueOnce(saved);
-    await user.click(within(setRow(2)).getByRole('button', { name: 'Log' }));
+    await user.click(within(setRow(2)).getByRole('button', { name: /^Log set \d+$/ }));
 
     expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1);
     expect(mockCreateLiftRecord).toHaveBeenCalledWith(
@@ -160,7 +160,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     expect(stages.getByText('after 15 s')).toBeInTheDocument();
     await user.type(stages.getByLabelText('Stage 2 reps'), '3');
     mockCreateLiftRecord.mockResolvedValueOnce(record(1));
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Log' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ }));
 
     expect(mockCreateLiftRecord).toHaveBeenCalledWith(
       '5-3-1',
@@ -177,12 +177,12 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     const stages = stagesOf(1);
     await user.click(stages.getByRole('button', { name: 'Add a rest-pause' }));
     await user.type(stages.getByLabelText('Stage 2 reps'), '3');
-    const weight = within(setRow(1)).getByLabelText('Weight in lbs');
+    const weight = within(setRow(1)).getByLabelText(/^Set \d+ weight in lbs$/);
     await user.clear(weight);
     await user.type(weight, '210');
     expect(stages.getByText('210 lbs ×')).toBeInTheDocument();
     mockCreateLiftRecord.mockResolvedValueOnce(record(1));
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Log' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ }));
 
     expect(mockCreateLiftRecord).toHaveBeenCalledWith(
       '5-3-1',
@@ -196,7 +196,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     render(<WorkoutLogger {...makeProps()} />);
 
     await user.click(stagesOf(1).getByRole('button', { name: 'Add a drop' }));
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Log' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ }));
 
     expect(within(setRow(1)).getByRole('alert')).toHaveTextContent('Enter reps for stage 2.');
     expect(stagesOf(1).getByLabelText('Stage 2 reps')).toHaveAttribute('aria-invalid', 'true');
@@ -213,7 +213,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     await user.click(stages.getByRole('button', { name: 'Add a drop' }));
     await user.click(stages.getByRole('button', { name: 'Add a drop' }));
     await user.type(stages.getByLabelText('Stage 3 reps'), '8');
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Log' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ }));
     expect(stages.getByLabelText('Stage 2 reps')).toHaveAttribute('aria-invalid', 'true');
 
     await user.click(stages.getByRole('button', { name: 'Remove stage 2' }));
@@ -229,7 +229,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     render(<WorkoutLogger {...makeProps()} />);
     await user.click(stagesOf(1).getByRole('button', { name: 'Add a drop' }));
 
-    expect(within(setRow(1)).getByLabelText('Weight in lbs')).toHaveAttribute('step', 'any');
+    expect(within(setRow(1)).getByLabelText(/^Set \d+ weight in lbs$/)).toHaveAttribute('step', 'any');
     expect(stagesOf(1).getByLabelText('Stage 2 weight in lbs')).toHaveAttribute('step', 'any');
   });
 
@@ -242,7 +242,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     await user.clear(stages.getByLabelText('Stage 2 weight in lbs'));
     await user.type(stages.getByLabelText('Stage 2 weight in lbs'), '200');
     await user.type(stages.getByLabelText('Stage 2 reps'), '6');
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Log' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ }));
 
     expect(within(setRow(1)).getByText('Stage 2 of a drop set must be lighter than the stage before it.')).toBeInTheDocument();
     expect(mockCreateLiftRecord).not.toHaveBeenCalled();
@@ -278,7 +278,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps()} />);
     mockCreateLiftRecord.mockResolvedValueOnce(record(1));
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Log' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ }));
 
     const sent = mockCreateLiftRecord.mock.calls[0]?.[1];
     expect(sent).not.toHaveProperty('setStyle');
@@ -337,7 +337,7 @@ describe('WorkoutLogger — a planned staged set (#1741)', () => {
       />,
     );
 
-    expect(within(setRow(1)).getByLabelText('Weight in lbs')).toHaveValue(20);
+    expect(within(setRow(1)).getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(20);
     expect(stagesOf(1).getByLabelText('Stage 2 weight in lbs')).toHaveValue(15);
     expect(stagesOf(1).getByLabelText('Stage 3 weight in lbs')).toHaveValue(10);
   });
@@ -375,7 +375,7 @@ describe('WorkoutLogger — a planned staged set (#1741)', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     // 20 added: 20 × 0.75 = 15, then 11.25 → 10.
-    expect(await within(setRow(1)).findByLabelText('Weight in lbs')).toHaveValue(20);
+    expect(await within(setRow(1)).findByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(20);
     expect(stagesOf(1).getByLabelText('Stage 2 weight in lbs')).toHaveValue(15);
     expect(stagesOf(1).getByLabelText('Stage 3 weight in lbs')).toHaveValue(10);
   });
@@ -445,16 +445,16 @@ describe('WorkoutLogger — a logged staged set (#1741)', () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps()} />);
     mockCreateLiftRecord.mockResolvedValueOnce(record(1));
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Log' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ }));
     await user.click(await screen.findByRole('button', { name: 'Edit set 1' }));
 
-    expect(within(setRow(1)).getByLabelText('Weight in lbs')).toBeEnabled();
-    expect(within(setRow(1)).getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(within(setRow(1)).getByLabelText(/^Set \d+ weight in lbs$/)).toBeEnabled();
+    expect(within(setRow(1)).getByRole('button', { name: /^Save set \d+$/ })).toBeEnabled();
 
     mockUpdateLiftRecord.mockResolvedValueOnce(record(1, { reps: 6 }));
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Save' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Save set \d+$/ }));
     await user.click(await screen.findByRole('button', { name: 'Edit set 1' }));
-    expect(within(setRow(1)).getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(within(setRow(1)).getByRole('button', { name: /^Save set \d+$/ })).toBeEnabled();
   });
 
   it('shows a rest-pause stage’s rest', () => {
@@ -483,7 +483,7 @@ describe('WorkoutLogger — a logged staged set (#1741)', () => {
     await user.clear(stages.getByLabelText('Stage 3 reps'));
     await user.type(stages.getByLabelText('Stage 3 reps'), '10');
     mockUpdateLiftRecord.mockResolvedValueOnce({ ...staged, stages: [{ weight: 185, reps: 6 }, { weight: 135, reps: 10 }] });
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Save' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Save set \d+$/ }));
 
     expect(mockUpdateLiftRecord).toHaveBeenCalledWith(
       '5-3-1',
@@ -521,11 +521,11 @@ describe('WorkoutLogger — a logged staged set (#1741)', () => {
     render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets })] })} />);
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
 
-    const weight = within(setRow(1)).getByLabelText('Weight in lbs');
+    const weight = within(setRow(1)).getByLabelText(/^Set \d+ weight in lbs$/);
     await user.clear(weight);
     await user.type(weight, '190');
     mockUpdateLiftRecord.mockResolvedValueOnce(restPause);
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Save' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Save set \d+$/ }));
 
     expect(mockUpdateLiftRecord).toHaveBeenCalledWith(
       '5-3-1',
@@ -551,7 +551,7 @@ describe('WorkoutLogger — a logged staged set (#1741)', () => {
     // A set of one stage can be either style again.
     expect(stagesOf(1).getByRole('button', { name: 'Add a rest-pause' })).toBeInTheDocument();
     mockUpdateLiftRecord.mockResolvedValueOnce(record(1, { weight: 225, reps: 8 }));
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Save' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Save set \d+$/ }));
 
     expect(mockUpdateLiftRecord).toHaveBeenCalledWith(
       '5-3-1',
@@ -595,7 +595,7 @@ describe('WorkoutLogger — stages typed, then the page left (#2293)', () => {
 
     const saved = record(1, { setStyle: 'drop', stages: [{ weight: 190, reps: 6 }] });
     mockCreateLiftRecord.mockResolvedValueOnce(saved);
-    await user.click(within(setRow(1)).getByRole('button', { name: 'Log' }));
+    await user.click(within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ }));
     expect(await within(setRow(1)).findByText(/then 190 lbs × 6/)).toBeInTheDocument();
     second.unmount();
 

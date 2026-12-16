@@ -183,6 +183,8 @@ export default function WorkingSetRow({
   // On a group's card, the set is named with its lift (#1744).
   const setTitle = liftLabel === undefined ? `Set ${set.setNum}` : `${liftLabel}, set ${set.setNum}`;
   const setName = liftLabel === undefined ? `set ${set.setNum}` : `${liftLabel} set ${set.setNum}`;
+  // Each field and button says its set, since a screen reader can list them out of the row (#2413).
+  const fieldName = liftLabel === undefined ? setTitle : setName;
   const choices = editChoices(modifications, loggedRecord);
   const errorId = useId();
   const amrapId = useId();
@@ -419,11 +421,7 @@ export default function WorkingSetRow({
           disabled={submitting}
           aria-invalid={badEntry?.weight || undefined}
           aria-describedby={badEntry?.weight ? errorId : undefined}
-          aria-label={
-            liftLabel === undefined ?
-              editsTotal ? 'Total weight in lbs, body weight included' : 'Weight in lbs'
-            : `${setName} ${editsTotal ? 'total weight in lbs, body weight included' : 'weight in lbs'}`
-          }
+          aria-label={`${fieldName} ${editsTotal ? 'total weight in lbs, body weight included' : 'weight in lbs'}`}
         />
         <span className={styles.inputSep}>{editsTotal ? 'lbs total ×' : 'lbs ×'}</span>
         <label className={styles.srOnly} htmlFor={`reps-${lift}-${set.setNum}`}>
@@ -444,7 +442,7 @@ export default function WorkingSetRow({
           disabled={submitting}
           aria-invalid={badEntry?.reps || undefined}
           aria-describedby={badEntry?.reps ? errorId : undefined}
-          aria-label={liftLabel === undefined ? 'Reps' : `${setName} reps`}
+          aria-label={`${fieldName} reps`}
         />
         <label className={styles.srOnly} htmlFor={`notes-${lift}-${set.setNum}`}>
           Notes (optional)
@@ -457,7 +455,7 @@ export default function WorkingSetRow({
           value={entry.notes}
           onChange={(e) => entry.changeNotes(e.target.value)}
           disabled={submitting}
-          aria-label={liftLabel === undefined ? undefined : `${setName} notes (optional)`}
+          aria-label={`${fieldName} notes (optional)`}
         />
         <StageRows
           setNum={set.setNum}
@@ -496,7 +494,7 @@ export default function WorkingSetRow({
           className={styles.logBtn}
           type="submit"
           disabled={submitting}
-          aria-label={liftLabel === undefined ? undefined : `${isEdit ? 'Save' : 'Log'} ${setTitle}`}
+          aria-label={`${isEdit ? 'Save' : 'Log'} ${liftLabel === undefined ? setName : setTitle}`}
         >
           {submitting ? '…' : isEdit ? 'Save' : 'Log'}
         </button>

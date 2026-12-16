@@ -447,30 +447,33 @@ export default function CollapsibleLiftList({
                   ⠿
                 </span>
               )}
-              <button
-                type="button"
-                className={styles.liftItemHeader}
-                onClick={() => toggle(row.id)}
-                aria-expanded={isExpanded}
-                aria-controls={panelId}
-              >
-                <span
-                  className={`${styles.liftToggleIcon} ${isExpanded ? styles.liftToggleIconExpanded : ''}`}
-                  aria-hidden="true"
+              {/* A heading, so a screen reader can move from lift to lift (#2398). */}
+              <h3 className={styles.liftItemHeading}>
+                <button
+                  type="button"
+                  className={styles.liftItemHeader}
+                  onClick={() => toggle(row.id)}
+                  aria-expanded={isExpanded}
+                  aria-controls={panelId}
                 >
-                  ›
-                </span>
+                  <span
+                    className={`${styles.liftToggleIcon} ${isExpanded ? styles.liftToggleIconExpanded : ''}`}
+                    aria-hidden="true"
+                  >
+                    ›
+                  </span>
 
-                <span className={styles.liftName}>
-                  {name}
-                  {label}
-                </span>
+                  <span className={styles.liftName}>
+                    {name}
+                    {label}
+                  </span>
 
-                <span className={styles.liftSummary}>
-                  <NameBreak />
-                  {summary}
-                </span>
-              </button>
+                  <span className={styles.liftSummary}>
+                    <NameBreak />
+                    {summary}
+                  </span>
+                </button>
+              </h3>
 
               {historyLink && (
                 <Link

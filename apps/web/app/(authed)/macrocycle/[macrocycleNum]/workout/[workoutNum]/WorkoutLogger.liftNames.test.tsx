@@ -175,7 +175,7 @@ describe.each([
     await user.click(screen.getByRole('button', { name: 'Save modification' }));
     expect(createLiftModification).toHaveBeenCalledWith({ lift: stored, name: 'Paused' });
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() =>
       expect(createLiftRecord).toHaveBeenCalledWith('5-3-1', expect.objectContaining({ lift: stored, setNum: 1 }), undefined),
     );

@@ -59,6 +59,13 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
+it('makes each lift a heading that holds its expand button (#2398)', () => {
+  renderList();
+  const heading = screen.getByRole('heading', { level: 3, name: /^Landmine Press/ });
+  expect(within(heading).getByRole('button', { name: /^Landmine Press/ })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(2);
+});
+
 describe('CollapsibleLiftList — a row header’s accessible name (#1835)', () => {
   it('separates the lift name, its training max and its set summary', () => {
     renderList();
