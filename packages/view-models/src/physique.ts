@@ -306,7 +306,8 @@ export function physiqueFindings(res: PhysiqueResponse, unit: LengthUnit): Physi
       title: kindLabel(f.kind),
       summary: `${formatLength(f.measuredCm, unit)} on ${f.date} is ${pct(f.sharePercent)} of the ${formatLength(f.referenceCm, unit)} your frame predicts`,
       sizePercent: 100 - f.sharePercent,
-      reference: f.reference,
+      // The size is added here, not in core, which doesn't know the lifter's unit (#2432).
+      reference: `${f.reference}, ${formatLength(f.referenceCm, unit)}`,
       source: f.source,
       regions: physiqueRegionsOf(f.kind),
       focus: f.focus,

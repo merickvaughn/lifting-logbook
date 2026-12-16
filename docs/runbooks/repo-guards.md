@@ -217,6 +217,13 @@ also on `--color-surface-alt`, the fill under the + Workout Lift list's arrow-ke
 `--color-accent` behind its `--color-on-accent` text, and gains a `--color-accent-mark` edge. The
 check can't see which token a rule uses.
 
+The focus area colors (`--color-area-*`) are `oklch()` values that differ only in hue. Each must reach
+4.5:1 on `--color-bg`, `--color-surface` and `--color-surface-alt`, on a 14% tint of itself over each
+of those (the workout page's area tag), and under `--color-text-inverted` (a filled calendar bar's
+label). The tint is the strictest: it caps a light theme's lightness at about 0.45
+([#2325](https://github.com/merickvaughn/lifting-logbook/issues/2325)). The check finds these tokens
+by their prefix, so a new area needs no new pair.
+
 ```bash
 node scripts/check-theme-contrast.mjs && node --test scripts/check-theme-contrast.test.mjs
 ```

@@ -433,7 +433,8 @@ export default function MeasurementsTab({
                         <th scope="row" className={styles.measureRowHeader}>
                           {name}
                           <InfoTip
-                            label={row.kind.label}
+                            label={rowName(row)}
+                            name={row.calculated ? `How ${rowName(row)} is calculated` : undefined}
                             hint={
                               row.calculated && row.method
                                 ? `The app calculates this from ${calculatedFrom(row.method, knownFormula(formula))}. To change it, correct those.`

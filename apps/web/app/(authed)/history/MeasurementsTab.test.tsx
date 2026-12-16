@@ -701,6 +701,7 @@ describe('Body fat by method (#2072)', () => {
     expect(screen.getByRole('rowheader', { name: /US Navy tape method/ })).toHaveTextContent(
       'The app calculates this from your height, neck and natural waist. To change it, correct those.',
     );
+    expect(screen.getByRole('button', { name: 'How Body fat: US Navy tape method is calculated' })).toBeInTheDocument();
     const names = rows.map(([name]) => name);
     expect(names.indexOf('Body fat: US Navy tape method (calculated)')).toBe(
       names.indexOf('Body fat: DEXA (dual-energy X-ray absorptiometry)') + 1,

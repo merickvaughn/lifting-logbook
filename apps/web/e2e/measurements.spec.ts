@@ -167,3 +167,60 @@ test('"Show flat widths" is at least 24 px tall on a phone (#2168)', async ({ pa
   const toggle = page.locator('label', { has: page.getByRole('checkbox', { name: 'Show flat widths' }) });
   expect(await toggle.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(24);
 });
+
+test('a hint in the Latest table is not cut off on a phone (#2167)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  const form = page.getByRole('form', { name: 'Record measurements' });
+  await form.getByRole('spinbutton', { name: 'Chest (in)' }).fill('41');
+  await form.getByRole('button', { name: 'Save measurements' }).click();
+  await page.getByRole('table', { name: 'Latest measurements' }).getByRole('button', { name: 'How to measure Chest' }).focus();
+  const tip = page.getByRole('tooltip');
+  await expect(tip).toBeVisible();
+  // Each corner is the hint itself, not what lies past the edge of a box that cut it off.
+  const cutOff = await tip.evaluate((el) => {
+    el.scrollIntoView({ block: 'center' });
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    const corners = [[left, top], [right, top], [left, bottom], [right, bottom]] as const;
+    return corners.filter(([x, y]) => {
+      const at = document.elementFromPoint(x + (x === left ? 6 : -6), y + (y === top ? 6 : -6));
+      return at !== el;
+    });
+  });
+  expect(cutOff).toEqual([]);
+});
+
+for (const [name, viewport] of [
+  ['a phone', { width: 375, height: 812 }],
+  ['a desktop', { width: 1280, height: 800 }],
+] as const) {
+  test(`every "How to measure" hint opens within the screen on ${name} (#2303)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/history');
+    await page.getByRole('tab', { name: 'Measurements' }).click();
+    const buttons = page.getByRole('button', { name: /^How to measure / });
+    await expect(page.getByRole('button', { name: 'How to measure Natural waist' })).toBeVisible();
+    const offScreen: string[] = [];
+    let besideButton = 0;
+    const count = await buttons.count();
+    for (let i = 0; i < count; i++) {
+      const button = buttons.nth(i);
+      await button.focus();
+      const tip = page.getByRole('tooltip');
+      await expect(tip).toBeVisible();
+      const box = await tip.evaluate((el) => {
+        const { left, right } = el.getBoundingClientRect();
+        return { left, right, buttonLeft: el.previousElementSibling?.getBoundingClientRect().left ?? NaN, screen: window.innerWidth };
+      });
+      if (box.left < 0 || box.right > box.screen) offScreen.push(`${await button.getAttribute('aria-label')}: ${box.left} to ${box.right}`);
+      if (Math.abs(box.left - box.buttonLeft) < 1) besideButton++;
+      await page.keyboard.press('Escape');
+      await expect(tip).toBeHidden();
+    }
+    expect(count).toBeGreaterThan(10);
+    expect(offScreen).toEqual([]);
+    // With room to spare, no hint leaves its button.
+    if (viewport.width > 1000) expect(besideButton).toBe(count);
+  });
+}

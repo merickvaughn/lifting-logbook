@@ -681,8 +681,10 @@
 }
 
 /* A grouped lift's "Superset A · 3 rounds" (#1876), on a line of its own under the name so it
-   doesn't widen the row past a phone's width. */
+   doesn't widen the row past a phone's width. Its grey is too pale to read on a tint of itself
+   (#2325), so the words take the text color. */
 .groupTag {
+  color: var(--color-text);
   display: block;
   width: fit-content;
   margin: var(--space-1) 0 0;
