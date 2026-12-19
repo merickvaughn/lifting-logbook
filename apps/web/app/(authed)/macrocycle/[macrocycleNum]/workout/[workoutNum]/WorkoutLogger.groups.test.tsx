@@ -175,6 +175,21 @@ describe('WorkoutLogger — a planned group on one card (#1744)', () => {
     );
   });
 
+  it('replaces a filled-in weight and reps with what is typed, without clearing them first (#2466)', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValueOnce(record('Barbell Row', 1, 'A'));
+    render(<WorkoutLogger {...makeProps({ lifts: planned })} />);
+
+    await user.click(screen.getByRole('spinbutton', { name: 'Barbell Row set 1 weight in lbs' }));
+    await user.keyboard('165');
+    await user.click(screen.getByRole('spinbutton', { name: 'Barbell Row set 1 reps' }));
+    await user.keyboard('4');
+    await user.click(screen.getByRole('button', { name: 'Log Barbell Row, set 1' }));
+
+    await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalled());
+    expect(mockCreateLiftRecord.mock.calls[0]?.[1]).toMatchObject({ weight: 165, reps: 4 });
+  });
+
   it('logs a lift outside any group with no letter', async () => {
     const user = userEvent.setup();
     mockCreateLiftRecord.mockResolvedValueOnce(record('Back Squat', 1));
