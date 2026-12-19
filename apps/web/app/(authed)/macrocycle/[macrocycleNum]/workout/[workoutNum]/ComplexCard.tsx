@@ -375,7 +375,7 @@ export default function ComplexCard({
           {rounds.length > 0 && (
             <ol className={rowStyles.setList} aria-label={`${name} logged rounds`}>
               {rounds.map(([round, sets]) => (
-                <li key={round} className={rowStyles.setRowLogged}>
+                <li key={round} className={`${rowStyles.setRow} ${rowStyles.setRowLogged}`}>
                   <span className={rowStyles.setSummary}>
                     Round {round}: {sets.map((s) => `${nameOf(s.lift)} × ${s.reps}`).join(', ')} at{' '}
                     {formatWeight(sets[0]?.weight ?? 0, 'lbs', unit)}

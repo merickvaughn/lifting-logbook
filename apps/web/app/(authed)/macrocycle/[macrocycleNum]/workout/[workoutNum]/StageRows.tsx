@@ -86,9 +86,9 @@ export default function StageRows({
     onChange(rest.length > 0 ? { setStyle, stages: rest } : { setStyle: null, stages: [] });
   }
 
-  // A group's card has stages for each lift's sets, so its controls say whose they are (#1945).
+  // Two sets can each have stages, so every control says whose it is (#1945, #2413).
   const named = setName !== `Set ${setNum}`;
-  const stageName = (n: number) => (named ? `${setName} stage ${n}` : `Stage ${n}`);
+  const stageName = (n: number) => `${setName} stage ${n}`;
   const offers: { style: SetStyle; label: string }[] = [
     { style: 'drop', label: 'Add a drop' },
     { style: 'rest_pause', label: 'Add a rest-pause' },
@@ -145,7 +145,7 @@ export default function StageRows({
               type="button"
               onClick={() => remove(i)}
               disabled={disabled}
-              aria-label={named ? `Remove ${stageName(n)}` : undefined}
+              aria-label={named ? `Remove ${stageName(n)}` : `Remove stage ${n} of set ${setNum}`}
             >
               Remove stage {n}
             </button>
@@ -162,7 +162,7 @@ export default function StageRows({
               type="button"
               onClick={() => add(o.style)}
               disabled={disabled}
-              aria-label={named ? `${o.label} to ${setName}` : undefined}
+              aria-label={`${o.label} to ${named ? setName : `set ${setNum}`}`}
               ref={(el) => {
                 if (el) addButtons.current.set(o.style, el);
                 else addButtons.current.delete(o.style);

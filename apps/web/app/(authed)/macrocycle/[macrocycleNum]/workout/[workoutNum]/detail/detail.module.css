@@ -223,6 +223,14 @@
   align-items: center;
 }
 
+/* Wraps the expand button without changing how it looks. */
+.liftItemHeading {
+  display: flex;
+  flex: 1;
+  color: inherit;
+  font: inherit;
+}
+
 .liftItemHeader {
   display: flex;
   align-items: center;

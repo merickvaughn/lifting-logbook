@@ -59,7 +59,7 @@ export interface SetContext {
   /** `setNum` names the set on the logger's status line (#1877). */
   onLogged: (key: string, record: LoggedSet, setNum: number) => void;
   onEditStart: (key: string) => void;
-  onEditSave: (key: string, record: LoggedSet) => void;
+  onEditSave: (key: string, record: LoggedSet, setNum: number) => void;
   /** The logged set was deleted (#1996); `setNum` names it on the status line. */
   onDeleted: (key: string, setNum: number) => void;
 }
@@ -150,7 +150,7 @@ export function WorkingSetItem({
       onRefreshModifications={mods.onRefreshModifications}
       onLogged={(record) => context.onLogged(key, record, ws.setNum)}
       onEditStart={() => context.onEditStart(key)}
-      onEditSave={(record) => context.onEditSave(key, record)}
+      onEditSave={(record) => context.onEditSave(key, record, ws.setNum)}
       onDeleted={() => context.onDeleted(key, ws.setNum)}
       setGroup={setGroup}
       {...(isOverTime && { isOverTime })}
