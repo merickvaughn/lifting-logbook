@@ -32,7 +32,7 @@ describe('equipmentMarker (#2288)', () => {
 
   it('suggests lifts for an unswapped lift, and saves under its own name', () => {
     const mark = markFor('Squat');
-    expect(mark).toMatchObject({ lift: 'Squat', metadataLift: 'Squat', substitutions: [], withoutSwaps: [] });
+    expect(mark).toMatchObject({ lift: 'Squat', metadataLift: 'Squat', storedUnder: 'Squat', substitutions: [], withoutSwaps: [] });
     expect(mark?.swap).toBeUndefined();
     expect(mark?.suggestions).toContain('Goblet Squat');
   });
@@ -51,6 +51,8 @@ describe('equipmentMarker (#2288)', () => {
       customLifts: [],
     })('Dumbbell Row');
     expect(legacy).toMatchObject({ metadataLift: 'Dumbbell Row', substitutions: ['Cable Row'] });
+    // Read back under the name it is stored by.
+    expect(legacy?.storedUnder).toBe('Dumbbell%20Row');
   });
 });
 

@@ -1,6 +1,7 @@
 // Lightweight mock API server for Playwright E2E tests.
 // Started by playwright.config.ts via webServer; Next.js is pointed at it via API_URL.
 // No npm dependencies — plain Node.js http module only.
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
 /** Javorek's Barbell Complex 1 and 2 (#1818): `COMPLEX_CATALOG` in packages/core, as the API lists them. */
@@ -583,36 +584,39 @@ function keptDate(workoutNum) {
 }
 
 /**
- * What the lifts this mock plans or offers as swaps need, by lower-case catalog name, from core's
- * catalog (which this mock can't import). A name not here needs nothing; `squat` is not a catalog
- * spelling, so core marks nothing for it either.
+ * Core's catalog lifts by every exact spelling, with their equipment setups, and what each item
+ * stands in for: lift-equipment.json, which lift-equipment.test.ts keeps equal to core, since this
+ * mock can't import it (CI runs the web tests before any library is built).
  */
-const LIFT_EQUIPMENT = {
-  deadlift: ['barbell'],
-  'back squat': ['barbell', 'rack'],
-  'bench press': ['barbell', 'rack', 'flat-bench'],
-  'overhead press': ['barbell', 'rack'],
-  'chin-up': ['pull-up-bar'],
-  'kettlebell swing': ['kettlebells'],
-};
+const LIFT_EQUIPMENT = JSON.parse(readFileSync(new URL('./lift-equipment.json', import.meta.url), 'utf8'));
+const CATALOG_BY_SPELLING = new Map(
+  Object.entries(LIFT_EQUIPMENT.lifts).flatMap(([id, { spellings, setups }]) => spellings.map((s) => [s, { id, setups }])),
+);
 
-function doable(lift) {
-  // "Squat" is a catalog spelling of Back Squat; "squat" isn't.
-  const needs = LIFT_EQUIPMENT[lift === 'Squat' ? 'back squat' : lift.toLowerCase()] ?? [];
-  return needs.every((item) => state.equipment.includes(item));
+/** core's isLiftDoable: a name that isn't a catalog lift counts as doable. */
+function doable(lift, owned) {
+  const entry = CATALOG_BY_SPELLING.get(lift);
+  if (entry === undefined) return true;
+  const have = new Set(owned.flatMap((item) => [item, ...(LIFT_EQUIPMENT.implies[item] ?? [])]));
+  return entry.setups.some((setup) => setup.every((item) => have.has(item)));
 }
 
 /**
  * A workout's lifts with the lifter's standing swaps, as the API plans them for a workout with
- * nothing logged (#2288): a lift the saved equipment can't do takes the first doable lift in its
- * saved `substitutions`.
+ * nothing logged (#2288), by core's undoableLiftLookup: a catalog lift the saved equipment can't
+ * do takes the first doable catalog lift in its saved `substitutions`. Every other slot is `open`.
+ * Unlike the API, this ignores the workout's own swaps and custom lifts, which no spec here mixes in.
  */
 function standingSwapped(lifts) {
-  if (state.equipment === null || lifts.some((l) => l.sets.length > 0)) return lifts;
+  const owned = state.equipment;
+  if (owned === null || lifts.some((l) => l.sets.length > 0)) return lifts;
+  const idOf = (lift) => CATALOG_BY_SPELLING.get(lift)?.id ?? lift;
   return lifts.map((l) => {
-    if (doable(l.lift)) return l;
-    const subs = Object.values(state.liftMetadata).find((m) => m.lift.toLowerCase() === l.lift.toLowerCase())?.substitutions ?? [];
-    const swap = subs.find((s) => s.toLowerCase() !== l.lift.toLowerCase() && doable(s));
+    if (doable(l.lift, owned)) return { ...l, standingSwap: 'open' };
+    const row = Object.values(state.liftMetadata).find((m) => idOf(m.lift) === idOf(l.lift));
+    const swap = (row?.substitutions ?? []).find(
+      (s) => idOf(s) !== idOf(l.lift) && CATALOG_BY_SPELLING.has(s) && doable(s, owned),
+    );
     return swap === undefined
       ? { ...l, standingSwap: 'open' }
       : { ...l, lift: swap, replaces: l.lift, standingSwap: 'applied' };

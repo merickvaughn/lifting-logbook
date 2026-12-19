@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { acceptedSubstitutions, type LiftEquipmentMark } from '@lifting-logbook/view-models';
 import LiveStatus from '@/components/LiveStatus';
-import { patchLiftMetadata } from '@/lib/client-api';
+import { fetchLiftMetadata, patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '../button.module.css';
 import styles from './EquipmentSwaps.module.css';
@@ -33,6 +33,15 @@ interface Swaps {
 
 const SwapsContext = createContext<Swaps | null>(null);
 
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((s, i) => s === b[i]);
+}
+
+/** "A, B and C". */
+function listText(names: readonly string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
 /**
  * Holds what outlives a lift's row when a swap renames it (#2288): the save, its message and the
  * keyboard's place. Wrap the list whose rows have an {@link EquipmentNote}.
@@ -46,18 +55,24 @@ export function EquipmentSwapsProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<string | null>(null);
   const [refreshing, startRefresh] = useTransition();
   const savedSlot = useRef<string | null>(null);
+  const savedStatus = useRef<string | null>(null);
+  // Counts saves, so the effect below runs after one even if the refresh never shows as pending.
+  const [saves, setSaves] = useState(0);
 
-  // The choice just pressed is gone once the page refreshes, so focus goes to its slot's button,
-  // unless the lifter has moved on meanwhile.
+  // The message waits for the refreshed page, so it never says one thing while the row says
+  // another. The choice just pressed is gone by then, so focus goes to its slot's button, unless
+  // the lifter has moved on meanwhile.
   useEffect(() => {
     if (refreshing || savedSlot.current === null) return;
     const slot = savedSlot.current;
     savedSlot.current = null;
+    setStatus(savedStatus.current);
+    savedStatus.current = null;
     const active = document.activeElement;
     if (active !== null && active !== document.body && !active.closest('[hidden]')) return;
     const notes = root.current?.querySelectorAll<HTMLElement>('[data-equipment-slot]') ?? [];
     [...notes].find((note) => note.dataset.equipmentSlot === slot)?.querySelector('button')?.focus();
-  }, [refreshing]);
+  }, [refreshing, saves]);
 
   const setOpen = (slot: string | null) => {
     if (saving || refreshing) return;
@@ -72,13 +87,22 @@ export function EquipmentSwapsProvider({ children }: { children: ReactNode }) {
     setError(null);
     setStatus(null);
     try {
+      // The list is saved whole, so one changed since the page loaded (in another tab, or on the
+      // lift's own page before Back) would be overwritten: show it instead, and save nothing.
+      const stored = await fetchLiftMetadata(mark.storedUnder);
+      if (!sameList(stored.substitutions, mark.substitutions)) {
+        setError('This lift’s substitutions changed since the page loaded. They now show as saved; please choose again.');
+        startRefresh(() => router.refresh());
+        return;
+      }
       await patchLiftMetadata(mark.metadataLift, { substitutions });
       savedSlot.current = slot;
+      savedStatus.current = saved;
       setOpenSlot(null);
-      setStatus(saved);
+      setSaves((n) => n + 1);
       startRefresh(() => router.refresh());
     } catch (err) {
-      logClientError('patchLiftMetadata', err, { lift: mark.metadataLift });
+      logClientError('saveEquipmentSwap', err, { lift: mark.metadataLift });
       setError('Couldn’t save the swap. Please try again.');
     } finally {
       setSaving(false);
@@ -122,10 +146,20 @@ export default function EquipmentNote({
   const swaps = useContext(SwapsContext);
   const panelId = useId();
   const [showAll, setShowAll] = useState(false);
+  const choices = useRef<HTMLDivElement>(null);
+  const shownAll = useRef(false);
+  // "Show all" goes once pressed, so the keyboard moves on to the first lift it showed.
+  useEffect(() => {
+    if (!showAll || !shownAll.current) return;
+    shownAll.current = false;
+    choices.current?.querySelectorAll('button')[FIRST_SUGGESTIONS]?.focus();
+  }, [showAll]);
   if (!swaps) throw new Error('EquipmentNote needs an EquipmentSwapsProvider');
   const { swap, needs, suggestions } = mark;
   const open = swaps.open === slot;
   const shown = showAll ? suggestions : suggestions.slice(0, FIRST_SUGGESTIONS);
+  // Going back takes off every substitution that could stand in, the lifter's own ones too.
+  const lost = mark.substitutions.filter((s) => s !== swap && !mark.withoutSwaps.includes(s));
 
   let text = `Needs ${needs}.`;
   if (stoodIn) text = `In place of ${name}, which needs ${needs}.`;
@@ -150,7 +184,7 @@ export default function EquipmentNote({
           className={buttons.button}
           aria-expanded={open}
           aria-controls={panelId}
-          aria-label={swap === undefined ? `Choose a swap for ${name}` : `Change the swap for ${name}`}
+          aria-label={swap === undefined ? `Choose a swap for ${name}` : `Change swap for ${name}`}
           aria-disabled={swaps.busy}
           onClick={() => swaps.setOpen(open ? null : slot)}
         >
@@ -163,7 +197,7 @@ export default function EquipmentNote({
             Your pick takes {name}’s place in every program, in workouts with nothing logged yet. {name} comes back if
             you add what it needs to your <Link href="/settings/equipment">equipment</Link>.
           </p>
-          <div className={styles.choices}>
+          <div className={styles.choices} ref={choices}>
             {shown.map((suggestion) => (
               <button
                 key={suggestion}
@@ -183,11 +217,24 @@ export default function EquipmentNote({
               </button>
             ))}
             {!showAll && suggestions.length > FIRST_SUGGESTIONS && (
-              <button type="button" className={styles.more} onClick={() => setShowAll(true)}>
+              <button
+                type="button"
+                className={styles.more}
+                onClick={() => {
+                  shownAll.current = true;
+                  setShowAll(true);
+                }}
+              >
                 Show all {suggestions.length}
               </button>
             )}
           </div>
+          {swap !== undefined && lost.length > 0 && (
+            <p>
+              Going back also takes {listText(lost)} off {name}’s substitutions, since {lost.length > 1 ? 'each' : 'it'}{' '}
+              would take its place.
+            </p>
+          )}
           {swap !== undefined && (
             <button
               type="button"

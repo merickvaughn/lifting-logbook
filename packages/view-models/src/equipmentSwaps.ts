@@ -51,6 +51,8 @@ export interface LiftEquipmentMark {
   suggestions: string[];
   /** The name to save its `substitutions` under: its row's, else its own. Saving under the real name retires a URL-encoded row (#1017). */
   metadataLift: string;
+  /** The name its row is stored under, to read it back before saving over it; its own with no row. */
+  storedUnder: string;
   /** Its `substitutions` as stored. */
   substitutions: string[];
   /** Its `substitutions` less the ones a swap could use, which brings the lift back. */
@@ -76,6 +78,7 @@ export function equipmentMarker(inputs: StandingSwapInputs): (lift: string) => L
         .filter(({ id }) => swap === undefined || id !== liftIdFor(swap))
         .map(({ name }) => name),
       metadataLift: row ? (legacyEncodedLiftName(row.lift) ?? row.lift) : lift,
+      storedUnder: row?.lift ?? lift,
       substitutions,
       withoutSwaps: substitutions.filter((s) => !swaps.includes(s)),
     };

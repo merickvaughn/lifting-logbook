@@ -5,8 +5,12 @@ import { equipmentMarker, type LiftEquipmentMark } from '@lifting-logbook/view-m
 import { fetchAllLiftMetadata, fetchCustomLifts, fetchEquipment } from '@/lib/api';
 import { withTimeout } from '@/lib/with-timeout';
 
-/** How long a page waits for the lifter's equipment before showing its lifts unmarked. */
-export const EQUIPMENT_TIMEOUT_MS = 1500;
+/**
+ * How long a page waits for the lifter's equipment before showing its lifts unmarked: the focus
+ * plan's budget, since the lists are read one after another. At 1.5 s a busy server dropped the
+ * marks in the usability test (#2288).
+ */
+export const EQUIPMENT_TIMEOUT_MS = 3000;
 
 export type EquipmentMarker = (lift: string) => LiftEquipmentMark | undefined;
 

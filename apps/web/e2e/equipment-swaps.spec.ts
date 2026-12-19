@@ -39,7 +39,7 @@ test('a swap chosen on the workout page shows there, on the program page and in 
   await page.getByRole('button', { name: 'Reverse Lunge', exact: true }).click();
   await expect(page.getByText('Saved: Reverse Lunge takes deadlift’s place.')).toBeVisible();
   await expect(page.getByText(/^In place of deadlift, which needs/i)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Change the swap for deadlift' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Change swap for deadlift' })).toBeFocused();
   await axe(page);
 
   await page.goto('/macrocycle/1/program');
@@ -51,7 +51,7 @@ test('a swap chosen on the workout page shows there, on the program page and in 
   await expect(page.getByText('In place of deadlift.')).toBeVisible();
 
   await page.goto('/macrocycle/1/program');
-  await page.getByRole('button', { name: 'Change the swap for deadlift' }).click();
+  await page.getByRole('button', { name: 'Change swap for deadlift' }).click();
   await page.getByRole('button', { name: 'Go back to deadlift' }).click();
   await expect(page.getByText('Saved: deadlift is back in your workouts.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Choose a swap for deadlift' })).toBeVisible();

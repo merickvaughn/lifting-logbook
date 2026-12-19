@@ -88,9 +88,14 @@ describeOrSkip('Standing swaps (full app, lifting_app role, #2288)', () => {
   });
 
   it("plans nothing from another lifter's equipment and swaps", async () => {
+    // Carol has saved equipment and a swap here, so this test needs nothing from the one above.
+    const carol = await start(`${PREFIX}carol`);
+    await carol.equip(['dumbbells']);
+    await carol.swap();
+    expect(await carol.lifts()).toContain(SWAP);
     const bob = await start(`${PREFIX}bob`);
     expect(await bob.lifts()).toContain('Squat');
-    // Bob's own equipment, with no swap of his own: Alice's isn't used for him.
+    // Bob's own equipment, with no swap of his own: Carol's isn't used for him.
     await bob.equip(['dumbbells']);
     expect(await bob.lifts()).toContain('Squat');
   });
