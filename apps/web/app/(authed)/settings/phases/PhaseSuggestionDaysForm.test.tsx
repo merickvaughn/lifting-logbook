@@ -21,7 +21,7 @@ const settings = (phaseSuggestionDays: number): UserSettingsResponse => ({
   phaseSuggestionDays,
 });
 
-const LABEL = 'Suggest a phase’s focus block on the Focus page this many days before it starts';
+const LABEL = 'Suggest a phase’s focus block on Focus work this many days before it starts';
 
 describe('PhaseSuggestionDaysForm (#2478)', () => {
   beforeEach(() => jest.clearAllMocks());

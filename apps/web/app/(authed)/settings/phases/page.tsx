@@ -42,7 +42,7 @@ export default async function PhasesPage() {
       <PhaseStretchesEditor setting="diet" initialStretches={stretches.filter((s) => s.setting === 'diet')} />
       <PhaseStretchesEditor setting="training" initialStretches={stretches.filter((s) => s.setting === 'training')} />
       {settings === null ?
-        <p role="alert">Couldn’t load when the Focus page suggests a phase’s focus block. Reload the page to try again.</p>
+        <p role="alert">Couldn’t load when Focus work suggests a phase’s focus block. Reload the page to try again.</p>
       : <PhaseSuggestionDaysForm initialDays={settings.phaseSuggestionDays} />}
     </>
   );

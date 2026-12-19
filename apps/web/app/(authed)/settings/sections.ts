@@ -47,7 +47,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     href: '/settings/phases',
     label: 'Phases',
     description:
-      'Record when you were cutting, bulking or training for strength, and change it. Also how early the Focus page suggests a phase’s focus block.',
+      'Record when you were cutting, bulking or training for strength, and change it. Also how early Focus work suggests a phase’s focus block.',
   },
   {
     href: '/settings/weight-rounding',

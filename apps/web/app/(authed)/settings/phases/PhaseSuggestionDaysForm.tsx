@@ -48,12 +48,12 @@ export default function PhaseSuggestionDaysForm({ initialDays }: { initialDays: 
     <section className={styles.section}>
       <h2>Focus block suggestions</h2>
       <p>
-        The Focus page suggests a focus block for a training phase from this many days before it
-        starts, and while it runs. Saving a phase above offers the block at once, whatever this says.
+        Focus work suggests a focus block for a training phase from this many days before it starts,
+        and while it runs. Saving a phase above offers the block at once, whatever this says.
       </p>
       <div className={styles.leadTime}>
         <label htmlFor="phase-suggestion-days">
-          Suggest a phase’s focus block on the Focus page this many days before it starts
+          Suggest a phase’s focus block on Focus work this many days before it starts
         </label>
         <input
           id="phase-suggestion-days"
