@@ -23,6 +23,7 @@ import type {
 import {
   FOCUS_BLOCK_STALE_CODE,
   IDEMPOTENCY_KEY_HEADER,
+  STRENGTH_QUALITIES,
   emptyFocusDayState,
 } from '@lifting-logbook/types/values';
 import { PrismaLiftRecordRepository } from '../adapters/prisma/lift-record.repository';
@@ -42,7 +43,9 @@ const USER_DATES = 'db-e2e-focus-dates';
 // The idempotency key tests' users (#2404).
 const USER_KEYS = 'db-e2e-focus-keys';
 const USER_KEYS_OTHER = 'db-e2e-focus-keys-other';
-const USERS = [USER_OWNER, USER_OTHER, USER_SUCCESSOR, USER_RACE, USER_DATES, USER_KEYS, USER_KEYS_OTHER];
+// The strength quality tests' user (#2306).
+const USER_QUALITY = 'db-e2e-focus-quality';
+const USERS = [USER_QUALITY, USER_OWNER, USER_OTHER, USER_SUCCESSOR, USER_RACE, USER_DATES, USER_KEYS, USER_KEYS_OTHER];
 const PROGRAM = '5-3-1';
 const TODAY = '2026-10-25';
 
@@ -114,6 +117,42 @@ describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   let blockId = '';
+
+  // #2306, in the restricted role the app runs as.
+  it('stores every strength quality as an area and a next area', async () => {
+    const quality = as(USER_QUALITY);
+    for (const area of STRENGTH_QUALITIES) {
+      const res = await quality('POST', `/focus/blocks?today=${TODAY}`, blockBody({ area, nextArea: area, pool: defaultFocusPool(area) }));
+      expect([area, res.statusCode]).toEqual([area, 201]);
+    }
+    const rows = await prisma.focusBlock.findMany({ where: { userId: USER_QUALITY } });
+    expect(rows.map((row) => row.area).sort()).toEqual([...STRENGTH_QUALITIES].sort());
+    expect(rows.every((row) => row.nextArea === row.area)).toBe(true);
+  });
+
+  it('refuses an unknown quality in the database itself, as the restricted role', async () => {
+    const client = new Client({ connectionString: APP_ROLE_URL });
+    await client.connect();
+    try {
+      const role = await client.query<{ rolsuper: boolean; rolbypassrls: boolean }>(
+        'SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user',
+      );
+      expect(role.rows[0]).toEqual({ rolsuper: false, rolbypassrls: false });
+      for (const [column, constraint] of [
+        ['area', 'focus_block_area_check'],
+        ['nextArea', 'focus_block_next_area_check'],
+      ]) {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.current_user_id', $1, true)", [USER_QUALITY]);
+        await expect(
+          client.query(`UPDATE "focus_block" SET "${column}" = 'Speed' WHERE "userId" = $1`, [USER_QUALITY]),
+        ).rejects.toMatchObject({ constraint });
+        await client.query('ROLLBACK');
+      }
+    } finally {
+      await client.end();
+    }
+  });
 
   it('POST /focus/blocks stores the block, with its pool and timer as JSON', async () => {
     const res = await owner('POST', `/focus/blocks?today=${TODAY}`, blockBody());

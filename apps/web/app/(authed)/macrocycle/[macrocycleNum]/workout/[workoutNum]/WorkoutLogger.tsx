@@ -445,6 +445,7 @@ export default function WorkoutLogger({
       <LiftView
         lift={shownLift}
         name={liftName(lift.lift)}
+        {...(lift.replaces !== undefined && { standsInFor: liftName(lift.replaces) })}
         {...(edits && { edits })}
         ownMaxNote={mods.ownMaxNote(lift, liftName(lift.lift))}
         onToggleModification={(id) => mods.toggle(lift, id)}

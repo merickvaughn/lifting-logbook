@@ -21,7 +21,7 @@ import {
 } from 'class-validator';
 import {
   FOCUS_ALIGNS,
-  FOCUS_AREAS,
+  FOCUS_TARGETS,
   FOCUS_DELOADS,
   FOCUS_INCLUDES,
   FOCUS_LIMITS,
@@ -34,7 +34,7 @@ import {
 import type {
   CreateFocusBlockRequest,
   FocusAlign,
-  FocusArea,
+  FocusTarget,
   FocusDeload,
   FocusInclude,
   FocusOnEnd,
@@ -111,7 +111,7 @@ export class FocusPoolEntryDto implements FocusPoolEntry {
 
 /** The fields a focus block's create and update share. */
 class FocusBlockFieldsDto {
-  @IsIn(FOCUS_AREAS) area!: FocusArea;
+  @IsIn(FOCUS_TARGETS) area!: FocusTarget;
   @IsIn(FOCUS_PERIODS) period!: FocusPeriod;
   @IsIn(FOCUS_ALIGNS) align!: FocusAlign;
   @IsString() @Matches(ISO_DATE_PATTERN, { message: 'start must be an ISO date (YYYY-MM-DD)' }) start!: string;
@@ -129,8 +129,8 @@ class FocusBlockFieldsDto {
 
   // Explicit null: no next area.
   @ValidateIf((o: FocusBlockFieldsDto) => o.nextArea !== null)
-  @IsIn(FOCUS_AREAS)
-  nextArea!: FocusArea | null;
+  @IsIn(FOCUS_TARGETS)
+  nextArea!: FocusTarget | null;
 
   @IsArray()
   @ArrayMaxSize(FOCUS_LIMITS.MAX_POOL)
@@ -164,7 +164,7 @@ export class CreateFocusBlockDto extends FocusBlockFieldsDto implements CreateFo
  * rejected for the fields where null means nothing (only `nextArea` takes null).
  */
 export class UpdateFocusBlockDto implements UpdateFocusBlockRequest {
-  @ValidateIf((o: UpdateFocusBlockDto) => o.area !== undefined) @IsIn(FOCUS_AREAS) area?: FocusArea;
+  @ValidateIf((o: UpdateFocusBlockDto) => o.area !== undefined) @IsIn(FOCUS_TARGETS) area?: FocusTarget;
   @ValidateIf((o: UpdateFocusBlockDto) => o.period !== undefined) @IsIn(FOCUS_PERIODS) period?: FocusPeriod;
   @ValidateIf((o: UpdateFocusBlockDto) => o.align !== undefined) @IsIn(FOCUS_ALIGNS) align?: FocusAlign;
 
@@ -193,8 +193,8 @@ export class UpdateFocusBlockDto implements UpdateFocusBlockRequest {
   @ValidateIf((o: UpdateFocusBlockDto) => o.onEnd !== undefined) @IsIn(FOCUS_ON_ENDS) onEnd?: FocusOnEnd;
 
   @ValidateIf((o: UpdateFocusBlockDto) => o.nextArea !== undefined && o.nextArea !== null)
-  @IsIn(FOCUS_AREAS)
-  nextArea?: FocusArea | null;
+  @IsIn(FOCUS_TARGETS)
+  nextArea?: FocusTarget | null;
 
   @ValidateIf((o: UpdateFocusBlockDto) => o.pool !== undefined)
   @IsArray()

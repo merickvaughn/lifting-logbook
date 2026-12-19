@@ -1182,6 +1182,35 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261213210000_focus_areas_thigh_forearm
 ```
 
+#### The strength quality focus blocks migration (#2477)
+
+`20261216060000_focus_strength_qualities` adds the eight strength qualities to the values
+`focus_block` allows as a block's area and as its next area. It changes no column or row. The old API
+revision never writes them, so it keeps working while the new one starts. It locks `focus_block`
+briefly, waiting up to 40 seconds, and runs in one transaction, so a failure changes nothing: mark it
+rolled back as above, naming this migration, and re-run the failed deploy jobs.
+
+**Reverse it in this order, not the one above.** API and web revisions from before #2477 fail on a
+block that already uses a quality: the workout's focus plan returns a 500 and the block's card doesn't
+open. So once a lifter has one, prefer a fix in a new release to going back. To go back anyway:
+
+1. Count the blocks that use a quality, and delete or edit them deliberately.
+2. Run `down.sql` as the migrator (see [Connecting as the migrator](#connecting-as-the-migrator)) and
+   mark the migration rolled back. It refuses while a block still uses a quality. From here the running
+   revision can't save a new one, so none appears before step 3.
+3. Deploy API and web revisions from before #2477.
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
+  -c "BEGIN" \
+  -c "ALTER TABLE focus_block NO FORCE ROW LEVEL SECURITY" \
+  -c "SELECT count(*) FROM focus_block WHERE area IN ('Maximal strength', 'Power', 'Isometric strength', 'Eccentric strength', 'Strength endurance', 'Grip', 'Unilateral and stability', 'Rotational') OR \"nextArea\" IN ('Maximal strength', 'Power', 'Isometric strength', 'Eccentric strength', 'Strength endurance', 'Grip', 'Unilateral and stability', 'Rotational')" \
+  -c "ROLLBACK"
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261216060000_focus_strength_qualities/down.sql
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261216060000_focus_strength_qualities
+```
+
 #### The physique settings and age migration (#2275)
 
 `20261214120000_physique_settings_age` adds three nullable columns to `user_settings`: `age`,
@@ -1218,6 +1247,26 @@ mark the migration rolled back. Every block's deload choice is lost, so each pla
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
   -f apps/api/prisma/migrations/20261214130000_focus_block_deload/down.sql
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261214130000_focus_block_deload
+```
+
+#### The equipment migration (#2287)
+
+`20261216050000_user_settings_equipment` adds one nullable column to `user_settings`, `equipment`,
+with a CHECK that it holds a JSON array. Null means no saved list, which counts as having
+everything. The old API revision never reads or writes it, so it keeps working while the new one
+starts. It locks `user_settings` briefly, waiting up to 40 seconds, and runs in one transaction, so
+a failure changes nothing: mark it rolled back as above, naming this migration, and re-run the
+failed deploy jobs.
+
+To reverse it after it succeeded, deploy API and web revisions from before #2287 first, since the
+current ones read the new column, then run its `down.sql` as the migrator (see
+[Connecting as the migrator](#connecting-as-the-migrator)) and mark the migration rolled back.
+`down.sql` drops every lifter's saved list; back them up first if they matter.
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261216050000_user_settings_equipment/down.sql
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261216050000_user_settings_equipment
 ```
 
 #### Connecting as the migrator

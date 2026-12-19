@@ -179,6 +179,12 @@
 
 .panel {
   grid-column: 1 / -1;
+  scroll-margin-bottom: var(--space-5);
+}
+
+.size {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-sm);
 }
 
 .panelList {

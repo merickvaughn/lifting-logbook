@@ -508,6 +508,60 @@ counting the other muscles, gives Glutes High-pull Snatch, which also trains ham
 curated list for each area gives the most control, but has to be kept up by hand as the catalog
 grows.
 
+## Amendment 12 — a focus block can target a strength quality (#2477)
+
+A focus block targets one thing: a muscle area, or one of the eight strength qualities
+([proposal](../proposals/2026-12-13-strength-quality-focus.md)). `area` and `nextArea` keep their
+names and hold either, as a `FocusTarget`; migration `20261216060000_focus_strength_qualities` adds
+the qualities to both CHECKs.
+
+**The default pool.** Lifts tagged with the quality, those it is the main quality of first, then
+catalog order, one per movement pattern while there are enough. Compounds and timed lifts count,
+unlike in an area's pool (Amendment 11), since they are most of what trains a quality. Starting reps
+follow the quality: 3–5 for Maximal strength and Power, 5–8 for Eccentric strength, 15–20 for
+Strength endurance, one for a hold or a carry, and 10–12 otherwise. A `manual` lift, a
+push-up and an inverted row start with no weight. Each lift sits out a workout that already plans it, through the pool's own `rule` include,
+so the lifter sees the rule and can change it.
+
+**Whose set it is.** A lift record doesn't say which block it was for, and a quality's lifts are often
+ones the program plans. So in a quality's block, a set of a lift the program planned in that workout
+is the program's: `recordLastSessions` and `summarizeBlock` leave it out. Otherwise a program day's
+260 lb Deadlift became the block's next weight, and counted toward its totals. The workout page
+already lists such a lift once, as the program's, so no focus set is lost. The lift's include setting
+isn't asked, since changing it later would change whose past sets they were. The planned lifts are
+the program day's as it is now, with the lift changes made to that workout, read once per macrocycle.
+An area block still counts every set of its lifts.
+
+One case stays wrong: a program lift logged and then removed or swapped in that workout is no longer
+planned, so its sets count for the block. Nothing on the record tells it from a lift swapped out
+first and then done as focus work, which is the likelier order.
+
+**Rotation.** Every lift in a default quality pool can sit a workout out, so Rotate now steps through
+the whole pool and takes the next lift when the one whose turn it is sits out. Stepping through only
+the day's eligible lifts gave Deadlift 7 of 12 workouts and Overhead Press 1 on a program that plans
+both. When the week's workouts and the pool line up (three lifts, three days), a lift's turn would
+always fall on the same day, and never come if that day plans it, so the order moves on by one each
+time they do. This holds for area blocks too, where it changes only a pool with a `rule` lift.
+
+**Selection and progression.** A quality's block rotates one lift per workout, and progresses by hand
+when a default lift is `manual`, else by double progression. These belong to the target, so moving a
+block to or from a quality (an edit, a queued follow-on, an auto-roll successor) replaces both, and
+an edit to them isn't carried into a successor across that line (Amendment 4). Between two areas
+nothing changes.
+
+**Overlap.** A quality isn't a muscle. A planned lift overlaps the block's lifts that share a primary
+muscle with it, and the overlap choice changes only those lifts.
+
+**Alternatives considered.**
+
+| # | Alternative | Why not |
+|---|---|---|
+| 1 | A second column for the quality | Two nullable columns need a rule that exactly one is set, and every reader needs both |
+| 2 | The first three tagged lifts in catalog order, as the proposal said | Maximal strength starts with two squats, and Isometric strength with a carry |
+| 3 | A list picked by hand for each quality | The equipment filter ([#2289](https://github.com/merickvaughn/lifting-logbook/issues/2289)) needs a ranked list to draw from |
+| 4 | A quality's muscles as the union of its pool's, with area overlap unchanged | One squat on the plan would cut sets from a Power block's presses |
+| 5 | Leaving planned lifts out with a new rule in the planner | The pool's `rule` include already does it, in view of the lifter |
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.

@@ -63,14 +63,17 @@ test('onboarding: choose program → enter lifts → confirm → lands on macroc
   await page.getByRole('button', { name: 'Enter training maxes' }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
 
-  // Step 2: Choose Program — switch to Intermediate tab, select RPT
+  // Step 2: Your Equipment — optional, so skip it (#2287)
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+
+  // Step 3: Choose Program — switch to Intermediate tab, select RPT
   await page.getByRole('tab', { name: 'Intermediate' }).click();
   await page.getByRole('button', { name: /Reverse Pyramid Training/i }).click();
 
   // Detail view — confirm program selection (seeds RPT lifts into the next step)
   await page.getByRole('button', { name: 'Choose This Program' }).click();
 
-  // Step 3: Enter Lifts — RPT's 9 lifts are pre-seeded; enter a TM for each
+  // Step 4: Enter Lifts — RPT's 9 lifts are pre-seeded; enter a TM for each
   const rptLifts = [
     'Bench Press', 'Barbell Row', 'Overhead Press',
     'Squat', 'Romanian Deadlift', 'Calf Raises',
@@ -81,7 +84,7 @@ test('onboarding: choose program → enter lifts → confirm → lands on macroc
   }
   await page.getByRole('button', { name: 'Next', exact: true }).click();
 
-  // Step 4: Confirm Maxes — submit to create the first macrocycle
+  // Step 5: Confirm Maxes — submit to create the first macrocycle
   await page.getByRole('button', { name: 'Start My Program' }).click();
 
   // Should land on the macrocycle dashboard

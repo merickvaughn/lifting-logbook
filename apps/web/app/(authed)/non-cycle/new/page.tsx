@@ -3,6 +3,10 @@ import { getActiveProgram } from '@/lib/active-program';
 import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { getPreferredUnit } from '@/lib/preferences';
 import NonCycleWorkout from '../NonCycleWorkout';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export const metadata: Metadata = { title: pageTitle('New non-cycle workout') };
 
 /** Starts a non-cycle workout (#1184). Its first set creates it. */
 export default async function NewNonCycleWorkoutPage() {

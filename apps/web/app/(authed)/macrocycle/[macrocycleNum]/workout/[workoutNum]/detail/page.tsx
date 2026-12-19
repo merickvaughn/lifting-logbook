@@ -4,6 +4,7 @@ import { getActiveProgram } from '@/lib/active-program';
 import { fetchPhaseStretches } from '@/lib/api';
 import { phaseTag } from '@/lib/phases';
 import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
+import { loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { isTimeable } from '@/lib/workoutStatus';
 import { plannedLiftName } from '@/lib/liftNames';
@@ -11,6 +12,7 @@ import { timerGrouping } from '@/lib/timerPlan';
 import { liftDisplayName, slotName } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import PhaseTag from '@/components/PhaseTag';
+import { EquipmentSwapsProvider } from '@/components/equipment/EquipmentSwaps';
 import CollapsibleLiftList from './CollapsibleLiftList';
 import DuplicateLiftAdvisory from './DuplicateLiftAdvisory';
 import FocusWorkout from './FocusWorkout';
@@ -18,6 +20,12 @@ import StartTimedWorkout from './StartTimedWorkout';
 import RescheduleForm from './RescheduleForm';
 import SkipForm from './SkipForm';
 import styles from './detail.module.css';
+import type { Metadata } from 'next';
+import { pageTitle, titleNumber } from '@/lib/page-title';
+
+export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string }> }): Promise<Metadata> {
+  return { title: pageTitle(`Workout ${titleNumber((await params).workoutNum)}`) };
+}
 
 export default async function WorkoutDetailPage({
   params,
@@ -39,6 +47,9 @@ export default async function WorkoutDetailPage({
     console.error('[WorkoutDetailPage] phase stretches fetch failed, showing no phase tag', err);
     return null;
   });
+
+  // Marks the lifts the lifter's equipment can't do (#2288); beside the plan's reads too.
+  const markerLoad = loadEquipmentMarker('WorkoutDetailPage');
 
   const program = await getActiveProgram();
   // One loader for this page and the timer route, so the plan the dock counts
@@ -75,11 +86,15 @@ export default async function WorkoutDetailPage({
     timerAvailable ?
       loadFocusPlan(program, workoutNum, 'WorkoutDetailPage')
     : Promise.resolve({ plan: null, failed: false });
-  const [focus, timerLifts, stretches] = await Promise.all([
+  const [focus, timerLifts, stretches, marker] = await Promise.all([
     focusLoad,
     timerAvailable ? plan.timerLifts(focusLoad.then((f) => f.plan)) : Promise.resolve([]),
     stretchesLoad,
+    markerLoad,
   ]);
+  // One per `workout.lifts` entry, read by its index, as `buildLiftDetails` maps those one to one
+  // and takes its `progressions` the same way.
+  const equipment = slotEquipment(workout.lifts, marker, timerAvailable);
   // Without an active focus block the page keeps its plain layout.
   const focusPlan = focus.plan;
   const tag = stretches ? phaseTag(stretches, sessionDate) : null;
@@ -119,6 +134,9 @@ export default async function WorkoutDetailPage({
             {dayNumber !== undefined && `, Day ${dayNumber}`}
           </span>
           <PhaseTag tag={tag} />
+          {status === 'skipped' && workout.skipReason && (
+            <p className={styles.skipReason}>Reason for skipping: {workout.skipReason}</p>
+          )}
         </div>
         <span className={`${styles.badge} ${styles[`badge_${status}`]}`}>
           {statusLabel}
@@ -140,6 +158,7 @@ export default async function WorkoutDetailPage({
         />
       )}
 
+      <EquipmentSwapsProvider>
       {focusPlan ?
         <FocusWorkout
           program={program}
@@ -150,6 +169,7 @@ export default async function WorkoutDetailPage({
           unit={unit}
           liftDetails={liftDetails}
           customLifts={customLifts}
+          equipment={equipment}
           plan={focusPlan}
         />
       : <>
@@ -184,10 +204,12 @@ export default async function WorkoutDetailPage({
               workoutNum={workoutNum}
               unit={unit}
               program={program}
+              equipment={equipment}
             />
           </section>
         </>
       }
+      </EquipmentSwapsProvider>
 
       <section className={styles.actions}>
         {timerAvailable && <StartTimedWorkout macrocycleNum={macrocycleNum} workoutNum={workoutNum} />}
@@ -204,22 +226,6 @@ export default async function WorkoutDetailPage({
           >
             Start Logging (untimed)
           </Link>
-        )}
-        <RescheduleForm
-          program={program}
-          macrocycleNum={macrocycleNum}
-          macrocycleId={macrocycleId}
-          workoutNum={workoutNum}
-          currentDate={sessionDate}
-        />
-        {status !== 'completed' && (
-          <SkipForm
-            program={program}
-            macrocycleNum={macrocycleNum}
-            macrocycleId={macrocycleId}
-            workoutNum={workoutNum}
-            skipped={workout.skipped}
-          />
         )}
       </section>
     </>
@@ -241,6 +247,26 @@ export default async function WorkoutDetailPage({
           {body}
         </WorkoutTimerProvider>
       : body}
+      {/* Outside the timer's provider: a skip unmounts it, and these would lose their message and
+          keyboard focus (#2472). */}
+      <section className={`${styles.actions} ${styles.planActions}`}>
+        <RescheduleForm
+          program={program}
+          macrocycleNum={macrocycleNum}
+          macrocycleId={macrocycleId}
+          workoutNum={workoutNum}
+          currentDate={sessionDate}
+        />
+        {status !== 'completed' && (
+          <SkipForm
+            program={program}
+            macrocycleNum={macrocycleNum}
+            macrocycleId={macrocycleId}
+            workoutNum={workoutNum}
+            skipped={workout.skipped}
+          />
+        )}
+      </section>
     </div>
   );
 }

@@ -11,6 +11,7 @@ jest.mock('@/lib/api', () => ({
   fetchProgramSpec: jest.fn(),
   fetchTrainingMaxes: jest.fn(),
   fetchCustomLifts: jest.fn(),
+  fetchEquipment: jest.fn().mockResolvedValue({ equipment: null }),
   fetchFocusPlan: jest.fn(),
   fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // A lift with no spec row reads the progression settings (#1249); none of the lifter's own.
@@ -36,7 +37,10 @@ jest.mock('next/navigation', () => ({
   notFound: jest.fn(() => {
     throw new Error('NOT_FOUND');
   }),
+  useRouter: () => ({ refresh: jest.fn() }),
 }));
+
+jest.mock('@/lib/client-api', () => ({ patchLiftMetadata: jest.fn() }));
 
 // The provider is what carries the timed plan to the docked mini-timer, so it is
 // the one child whose props this test cares about. Echo them; render children so
@@ -260,6 +264,32 @@ describe('WorkoutDetailPage — accessory classification', () => {
       expect.any(Error),
     );
     errSpy.mockRestore();
+  });
+});
+
+describe('WorkoutDetailPage — skip reason (#2492)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    seedWorkout(['Squat']);
+    mockedCustomLifts.mockResolvedValue([]);
+    mockedFocusPlan.mockResolvedValue(focusPlan({ groups: [] }));
+  });
+
+  const skippedWith = async (extra: { skipReason?: string }) => {
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), skipped: true, ...extra });
+    document.body.innerHTML = await renderPage();
+  };
+
+  it('shows why the workout was skipped', async () => {
+    await skippedWith({ skipReason: 'Travel' });
+    expect(screen.getByText('⊘ Skipped')).toBeInTheDocument();
+    expect(screen.getByText('Reason for skipping: Travel')).toBeInTheDocument();
+  });
+
+  it('shows nothing extra when no reason was given', async () => {
+    await skippedWith({});
+    expect(screen.getByText('⊘ Skipped')).toBeInTheDocument();
+    expect(screen.queryByText(/Reason for skipping/)).toBeNull();
   });
 });
 

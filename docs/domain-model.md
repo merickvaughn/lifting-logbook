@@ -198,12 +198,39 @@ Raise). An adjustable bench counts as a flat bench, and a dual cable as a single
 owning `owned` can do a lift. `owned` undefined, a lifter who hasn't saved a list, owns
 everything, and a custom lift or complex has no setups, so it is always doable.
 `suggestSwaps(lift, owned)` lists the doable catalog lifts sharing a primary muscle with it,
-those sharing movement-pattern tags first. Both are recomputed per call; nothing reads them yet.
-Storing a lifter's equipment and using it in programs, focus pools, the lift picker and the
-planning agent are later parts of
-[#2285](https://github.com/merickvaughn/lifting-logbook/issues/2285)
+those sharing movement-pattern tags first. Both are recomputed per call. Using a lifter's
+equipment in focus pools, the lift picker and the planning agent are later parts of [#2285](https://github.com/merickvaughn/lifting-logbook/issues/2285)
 ([proposal](proposals/2026-12-13-available-equipment.md)). `equipment` is separate from the
 `barbell` flag, which only says whether a planned weight includes the bar.
+
+The lifter saves what they have in Settings → Equipment or the optional onboarding step
+([#2287](https://github.com/merickvaughn/lifting-logbook/issues/2287)). It is one nullable JSON
+column, `user_settings.equipment`, read and replaced whole by `GET` and `PUT /equipment`. **Null is
+no saved list, so the lifter has everything; `[]` is a saved list with nothing ticked,** so only
+lifts with an empty setup are doable. Callers pass a null list to core as undefined.
+`readStoredEquipment` drops an id that has left the checklist. Download My Data writes a saved list
+to `equipment.csv`, every checklist item with `Have` Yes or No, and leaves the file out when none is
+saved. `/import` reads it as the `equipment` kind: each row sets its item and an item the file
+doesn't name keeps its state, which is ticked when no list was saved. Undo puts back the earlier
+list, or none, unless it changed since. Clear data keeps it.
+
+**Standing swaps** ([#2288](https://github.com/merickvaughn/lifting-logbook/issues/2288),
+[ADR-059](adr/ADR-059-standing-equipment-swaps.md)). While a lifter can't do a planned lift, the
+first of its `substitutions` they can do takes its slot in every workout with nothing logged, in
+every program. It is worked out on each read as a `replace` lift override, and stored as one when
+the workout's first set is logged or its lifts are changed, so a logged workout keeps its plan. A
+slot the lifter swapped by hand in that workout is left alone. A workout lift's `standingSwap` says
+whether one took its slot (`applied`) or would (`open`).
+
+### Strength qualities: what kind of strength a built-in lift trains
+
+Each `CatalogLift` also carries `qualities`: the strength qualities it trains from
+`STRENGTH_QUALITIES` (`packages/types/src/strength-qualities.ts`), the one it is mainly for first.
+The list may be empty (Cable Curl). The [glossary](glossary.md#strength-quality) defines the eight.
+A quality is a tag beside the muscles, not a muscle: weekly set counts, overlap checks and import
+don't read it, and a custom lift has none. A focus block that targets a quality starts with lifts
+tagged with it ([§3](#focus-blocks-sit-beside-the-ladder-not-on-it),
+[proposal](proposals/2026-12-13-strength-quality-focus.md)).
 
 ### Modifications change how a lift is performed
 
@@ -825,7 +852,7 @@ the program editor offers only `first` on a new plan.
 ### Focus blocks sit beside the ladder, not on it
 
 A **focus block** ([#1053](https://github.com/merickvaughn/lifting-logbook/issues/1053)) is
-accessory work for one muscle area over a calendar month or quarter. It is not a level of the
+accessory work for one muscle area or strength quality over a calendar month or quarter. It is not a level of the
 ladder: it runs on dates, not on `macrocycleNum`/`workoutNum`, so it carries on unchanged
 when the program switches or a new macrocycle starts. It is always "focus block" in docs and
 code; the bare word "block" is a mesocycle.
@@ -838,9 +865,13 @@ code; the bare word "block" is a mesocycle.
 | **A workout's focus work** | `planFocusDay` over the active blocks and the workout's planned lifts | **Derived** per request; the user's per-workout choices are one `focus_day_state` row, keyed like the override side-tables |
 | **Daily focus guide** | `FocusBudget {sets, minutes}` | Two nullable `user_settings` columns |
 
-A focus block names its areas through `FOCUS_AREA_MUSCLES`, which maps each of the eight areas
-onto `MUSCLE_GROUPS`; whether a planned lift overlaps one is decided by the muscle resolver
-(§2), so a user's muscle overrides apply.
+A focus block's `area` is a `FocusTarget`: one of the `FOCUS_AREAS` or one of the
+`STRENGTH_QUALITIES` ([#2477](https://github.com/merickvaughn/lifting-logbook/issues/2477)). An area maps onto `MUSCLE_GROUPS` through
+`FOCUS_AREA_MUSCLES`, and a planned lift overlaps it by training one of those muscles. A quality has
+no muscles of its own, so its block is judged lift by lift: a planned lift overlaps the block's lifts
+that share a primary muscle with it, and Reduce, Skip or Swap changes only those. Both go through the
+muscle resolver (§2), so a user's muscle overrides apply. A quality also brings its own default
+lifts, selection and progression ([ADR-039](adr/ADR-039-focus-block-persistence.md), Amendment 12).
 
 A focus block's `progression` is one of `double`, `manual`, `percent_wave` and `rpe`, from the
 same `PROGRESSION_TYPES` vocabulary as a lift ([#1213](https://github.com/merickvaughn/lifting-logbook/issues/1213)).
@@ -1341,6 +1372,7 @@ classDiagram
         +MuscleTargets muscles
         +string[] aliases
         +CatalogProgression progression
+        +StrengthQuality[] qualities
     }
     class MuscleTargets {
         +MuscleGroup[] primary

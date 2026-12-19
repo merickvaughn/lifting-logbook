@@ -1,7 +1,8 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
+import { focusMain } from '@/lib/focus-main';
 import { arrivedByLink, navigationCount } from '@/lib/last-navigation';
 
 /**
@@ -15,18 +16,33 @@ import { arrivedByLink, navigationCount } from '@/lib/last-navigation';
  * scrolls to its target), an address change that keeps the path, such as `?block=` on the
  * focus page, and a page rewriting its own address with `history.replaceState` (the
  * non-cycle workout), which starts no router navigation.
+ *
+ * It also moves keyboard focus to the new page's `<main>` when the old page took the focused link
+ * away with it (#2513). Focus that is still somewhere, on a header link or on a field the new page
+ * focused itself, stays there. A link with a hash is left to the page it opens (the Glossary).
  */
 export default function ScrollToTopOnNavigate() {
   const pathname = usePathname();
   const previous = useRef(pathname);
   const handled = useRef(navigationCount());
+  const focusDue = useRef(false);
   useLayoutEffect(() => {
     if (previous.current === pathname) return;
     previous.current = pathname;
     const count = navigationCount();
     if (count === handled.current) return;
     handled.current = count;
-    if (arrivedByLink() && !window.location.hash) window.scrollTo(0, 0);
+    if (window.location.hash) return;
+    if (arrivedByLink()) window.scrollTo(0, 0);
+    focusDue.current = true;
+  }, [pathname]);
+  // After every layout effect, so a page that focuses something itself already has. Making <main>
+  // focusable any earlier also lets Next.js's own focus call on the new page, which otherwise does
+  // nothing, take focus back from it.
+  useEffect(() => {
+    if (!focusDue.current) return;
+    focusDue.current = false;
+    if (document.activeElement === document.body) focusMain();
   }, [pathname]);
   return null;
 }

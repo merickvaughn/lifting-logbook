@@ -75,6 +75,20 @@ above. How lifts are classified is in [domain-model.md §2](domain-model.md#2-th
 
 ---
 
+## Equipment
+
+**Equipment** — what a lifter has to train with, such as a rack, a cable or dumbbells, ticked from a
+fixed checklist in Settings → Equipment or in onboarding. With no saved list the lifter has
+everything; a saved empty list means they have none of it. Some items cover others: an adjustable
+bench is also a flat bench, and a dual cable is also a single stack.
+
+In code it is `EquipmentItem` (`packages/types/src/equipment.ts`), stored in
+`user_settings.equipment`. A lift is **doable** when the lifter has everything for at least one of its
+**setups** (developer terms; see
+[domain-model.md](domain-model.md#equipment-the-setups-a-built-in-lift-can-be-done-with)).
+
+---
+
 ## Complex
 
 **Complex** — a run of lifts done back to back with one bar and one weight, such as a Bear. Its
@@ -123,6 +137,30 @@ app computes nothing from it. The program-structure code names `phaseStyle`, `Pr
 
 ---
 
+## Strength quality
+
+**Strength quality** — one kind of strength a lift can train. A lift can train several, or none in
+particular. There are eight:
+
+| # | Quality | Meaning | Source |
+|---|---|---|---|
+| 1 | Maximal strength | The most force you can produce, shown as a 1–5 rep max | [Suchomel, Nimphius & Stone 2016](https://doi.org/10.1007/s40279-016-0486-0) |
+| 2 | Power | Force × speed: heavy loads moved fast, or light loads and bodyweight moved very fast | [Cormie, McGuigan & Newton 2011](https://doi.org/10.2165/11537690-000000000-00000) |
+| 3 | Isometric strength | Force against a load that doesn't move | [Oranchuk et al. 2019](https://doi.org/10.1111/sms.13375) |
+| 4 | Eccentric strength | Force while the muscle lengthens under load (the lowering) | [Douglas et al. 2017](https://doi.org/10.1007/s40279-016-0628-4) |
+| 5 | Strength endurance | Repeating submaximal efforts: high reps or long sets | [Campos et al. 2002](https://doi.org/10.1007/s00421-002-0681-6) |
+| 6 | Grip | Hand and forearm strength in holding and hanging | [Leong et al. 2015](https://doi.org/10.1016/S0140-6736(14)62000-6) (grip as a health marker, not a training study) |
+| 7 | Unilateral and stability | Single-limb strength, and resisting unwanted movement | [Speirs et al. 2016](https://doi.org/10.1519/JSC.0000000000001096) (single-leg training only) |
+| 8 | Rotational | Producing rotation fast, and resisting it | [Szymanski et al. 2007](https://doi.org/10.1519/R-18415.1) (medicine-ball training) |
+
+A quality is not a muscle group, and not a training phase: a phase says what a stretch of dates is
+for, a quality says what a lift trains. In code it is `StrengthQuality`
+(`packages/types/src/strength-qualities.ts`), carried by every built-in lift
+([domain-model.md](domain-model.md#strength-qualities-what-kind-of-strength-a-built-in-lift-trains)).
+The in-app glossary has the same entry.
+
+---
+
 ## Rep max
 
 **Rep max (RM)** — the heaviest weight you can manage for a given number of reps of a lift, so a
@@ -144,7 +182,7 @@ has the same entry.
 | **Cycle** | (1) One block of a program, e.g. 5/3/1's 4 weeks [3]. (2) A whole program run, e.g. a Juggernaut or Smolov cycle. (3) The verb: cycle through exercises. | **Mesocycle** for (1), **macrocycle** for (2). The bare word is avoided in identifiers and labels. Program catalog copy quotes it in its author's sense. |
 | **Wave** | (1) A block repeated across weeks (Juggernaut's 10s/8s/5s/3s waves; the 5/3/1 three-week wave). (2) "Wave loading": sets climb, drop back and climb again within one session. | **Mesocycle** for (1). (2) is not modeled. |
 | **Block** | A mesocycle. "Block periodization" sequences short blocks that each train one quality [2]. | The UI says **mesocycle**. A **focus block** is a different thing (below), and is never shortened to "block". |
-| **Focus block** | Extra accessory work for one muscle area (Shoulders, Biceps, Triceps, Back, Chest, Calves, Glutes, Core, Quads, Hamstrings, Forearms) over a calendar month or quarter, layered onto every workout on a timeline separate from the program ([#1053](https://github.com/merickvaughn/lifting-logbook/issues/1053)). In a program's deload week, each focus block does what its deload choice says: **No change**, **Reduce** (half the sets per lift, rounded up) or **Skip** (no focus work that day) ([#2234](https://github.com/merickvaughn/lifting-logbook/issues/2234)). | Always the full term, in UI copy, docs, identifiers (`FocusBlock`, `focus_block`) and API routes (`/focus/blocks`). How it is stored: [domain-model §3](domain-model.md#focus-blocks-sit-beside-the-ladder-not-on-it), [ADR-039](adr/ADR-039-focus-block-persistence.md). |
+| **Focus block** | Extra accessory work for one muscle area (Shoulders, Biceps, Triceps, Back, Chest, Calves, Glutes, Core, Quads, Hamstrings, Forearms) or one [strength quality](#strength-quality) over a calendar month or quarter, layered onto every workout on a timeline separate from the program ([#1053](https://github.com/merickvaughn/lifting-logbook/issues/1053)). In a program's deload week, each focus block does what its deload choice says: **No change**, **Reduce** (half the sets per lift, rounded up) or **Skip** (no focus work that day) ([#2234](https://github.com/merickvaughn/lifting-logbook/issues/2234)). | Always the full term, in UI copy, docs, identifiers (`FocusBlock`, `focus_block`) and API routes (`/focus/blocks`). How it is stored: [domain-model §3](domain-model.md#focus-blocks-sit-beside-the-ladder-not-on-it), [ADR-039](adr/ADR-039-focus-block-persistence.md). |
 | **Phase** | A goal-defined stretch (hypertrophy, strength, peaking): one mesocycle or several. Bompa also uses phase for the preparatory/competitive/transition parts of a macrocycle [1]. A diet's cut, bulk or recomp is also called a phase. | Always qualified on screen: **training phase** for the first meaning and **diet phase** for the diet's ([above](#diet-phase-and-training-phase)). A program's own spans are not called phases on screen: the plan page heads a repeating program's list "Weeks", and the calendar's card is "Selected program span". |
 | **Session** | A workout. | **Workout**, except the timer's "session queue". |
 | **Program run** | One time through a program. | **Macrocycle** (shown as an alias in the in-app glossary). |

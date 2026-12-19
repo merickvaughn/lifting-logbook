@@ -242,6 +242,8 @@ Each entry links back to the ADR where it is discussed and provides a brief desc
 | [Secret Manager pricing](https://cloud.google.com/secret-manager/pricing) | [ADR-058](adr/ADR-058-staging-slots.md) | Per-version cost of a slot's secrets (#2090). |
 | [Cloud SQL for PostgreSQL pricing](https://cloud.google.com/sql/docs/postgres/pricing) | [ADR-058](adr/ADR-058-staging-slots.md) | Shared-core tier prices for the `db-g1-small` move (#2090). |
 | [PostgreSQL 15 — connection settings](https://www.postgresql.org/docs/15/runtime-config-connection.html) | [ADR-058](adr/ADR-058-staging-slots.md) | `max_connections` and reserved superuser connections in the slot arithmetic (#2090). |
+| [Fowler — EagerReadDerivation](https://martinfowler.com/bliki/EagerReadDerivation.html) | [ADR-059](adr/ADR-059-standing-equipment-swaps.md) | Deriving ahead of reads, the alternative not taken (#2288). |
+| [PostgreSQL 15 — explicit locking](https://www.postgresql.org/docs/15/explicit-locking.html) | [ADR-059](adr/ADR-059-standing-equipment-swaps.md) | The lock that stores a swap once for two simultaneous first sets (#2288). |
 | [WCAG 2.2](https://www.w3.org/TR/WCAG22/#contrast-minimum) | [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | The contrast ratios the dark themes meet (#1801). |
 
 ---
