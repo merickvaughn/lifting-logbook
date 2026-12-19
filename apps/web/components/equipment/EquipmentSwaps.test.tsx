@@ -38,6 +38,12 @@ const ui = (mark: LiftEquipmentMark, props: NoteProps = {}) => (
 
 let stored: string[] = [];
 
+/** The message is read out from a live region, and shown under the lift the save changed. */
+async function expectSaved(text: string) {
+  await waitFor(() => expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(text));
+  expect(document.querySelector('[data-equipment-slot="0"]')).toHaveTextContent(text);
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   patch.mockResolvedValue({});
@@ -62,7 +68,7 @@ describe('EquipmentNote (#2288)', () => {
     expect(read).toHaveBeenCalledWith('squat');
     expect(patch).toHaveBeenCalledWith('squat', { substitutions: ['Goblet Squat', 'Front Squat'] });
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('Saved: Goblet Squat takes Squat’s place.')).toBeInTheDocument();
+    await expectSaved('Saved: Goblet Squat takes Squat’s place.');
 
     // The refreshed row keeps the keyboard's place.
     rerender(ui(SWAPPED, { stoodIn: true }));
@@ -80,7 +86,7 @@ describe('EquipmentNote (#2288)', () => {
     await user.click(screen.getByRole('button', { name: 'Change swap for Squat' }));
     await user.click(screen.getByRole('button', { name: 'Go back to Squat' }));
     expect(patch).toHaveBeenCalledWith('squat', { substitutions: ['Front Squat'] });
-    expect(await screen.findByText('Saved: Squat is back in your workouts.')).toBeInTheDocument();
+    await expectSaved('Saved: Squat is back in your workouts.');
   });
 
   it('keeps the choices open, with the keyboard where it was, when the save fails', async () => {
@@ -111,6 +117,7 @@ describe('EquipmentNote (#2288)', () => {
     const user = userEvent.setup();
     render(ui(mark));
     await user.click(screen.getByRole('button', { name: 'Change swap for Squat' }));
+    expect(screen.getByText('Now Goblet Squat takes its place.')).toBeInTheDocument();
     expect(screen.getByText('Going back also takes Split Squat off Squat’s substitutions, since it would take its place.')).toBeInTheDocument();
   });
 

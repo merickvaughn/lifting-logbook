@@ -28,6 +28,8 @@ interface Swaps {
   setOpen: (slot: string | null) => void;
   busy: boolean;
   error: string | null;
+  /** The last save's message, and the slot it changed, where the message shows. */
+  saved: { slot: string; text: string } | null;
   save: (slot: string, mark: LiftEquipmentMark, substitutions: string[], saved: string) => Promise<void>;
 }
 
@@ -52,7 +54,7 @@ export function EquipmentSwapsProvider({ children }: { children: ReactNode }) {
   const [open, setOpenSlot] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<{ slot: string; text: string } | null>(null);
   const [refreshing, startRefresh] = useTransition();
   const savedSlot = useRef<string | null>(null);
   const savedStatus = useRef<string | null>(null);
@@ -66,7 +68,7 @@ export function EquipmentSwapsProvider({ children }: { children: ReactNode }) {
     if (refreshing || savedSlot.current === null) return;
     const slot = savedSlot.current;
     savedSlot.current = null;
-    setStatus(savedStatus.current);
+    setStatus(savedStatus.current === null ? null : { slot, text: savedStatus.current });
     savedStatus.current = null;
     const active = document.activeElement;
     if (active !== null && active !== document.body && !active.closest('[hidden]')) return;
@@ -110,10 +112,12 @@ export function EquipmentSwapsProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <SwapsContext.Provider value={{ open, setOpen, busy: saving || refreshing, error, save }}>
+    <SwapsContext.Provider value={{ open, setOpen, busy: saving || refreshing, error, saved: status, save }}>
       <div ref={root}>
         {children}
-        <LiveStatus className={styles.status}>{status}</LiveStatus>
+        {/* Read out from here, a region in the page from the start; shown under the lift it changed,
+            which can be far from here on a long list. */}
+        <LiveStatus className={styles.announced}>{status?.text}</LiveStatus>
       </div>
     </SwapsContext.Provider>
   );
@@ -193,6 +197,7 @@ export default function EquipmentNote({
       )}
       {changeable && (
         <div id={panelId} hidden={!open} role="group" aria-label={`Swaps for ${name}`} className={styles.panel}>
+          {swap !== undefined && <p>Now {swap} takes its place.</p>}
           <p>
             Your pick takes {name}’s place in every program, in workouts with nothing logged yet. {name} comes back if
             you add what it needs to your <Link href="/settings/equipment">equipment</Link>.
@@ -247,6 +252,11 @@ export default function EquipmentNote({
           )}
           {swaps.error && <p role="alert">{swaps.error}</p>}
         </div>
+      )}
+      {swaps.saved?.slot === slot && (
+        <p className={styles.saved} aria-hidden="true">
+          {swaps.saved.text}
+        </p>
       )}
     </div>
   );
