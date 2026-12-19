@@ -27,6 +27,21 @@
   scroll-margin-bottom: 15rem;
 }
 
+/* The Focus page's look-ahead (#2478): label above the field, as in the phase form. */
+.leadTime {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.leadTime p {
+  margin: 0;
+}
+
+.leadTime .hint {
+  color: var(--color-text-muted);
+}
+
 /* globals.css takes links' color and underline away, so this one puts them back. */
 .blockLink a {
   color: var(--color-accent-text);

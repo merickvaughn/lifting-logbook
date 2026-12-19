@@ -51,34 +51,34 @@ export default function PhaseSuggestionDaysForm({ initialDays }: { initialDays: 
         The Focus page suggests a focus block for a training phase from this many days before it
         starts, and while it runs. Saving a phase above offers the block at once, whatever this says.
       </p>
-      <label htmlFor="phase-suggestion-days">
-        Suggest a phase’s focus block on the Focus page this many days before it starts
-      </label>
-      <input
-        id="phase-suggestion-days"
-        type="number"
-        inputMode="numeric"
-        step={1}
-        min={MIN}
-        max={MAX}
-        value={value}
-        aria-invalid={error !== null}
-        aria-describedby={error ? `${hintId} ${errorId}` : hintId}
-        onChange={(e) => {
-          setValue(e.target.value);
-          setSavedAt(null);
-        }}
-      />
-      <p id={hintId}>
-        {MIN} to {MAX} days; {MIN} waits for the phase to start. Leave it empty to use{' '}
-        {DEFAULT_PHASE_SUGGESTION_DAYS}.
-      </p>
-      <div>
+      <div className={styles.leadTime}>
+        <label htmlFor="phase-suggestion-days">
+          Suggest a phase’s focus block on the Focus page this many days before it starts
+        </label>
+        <input
+          id="phase-suggestion-days"
+          type="number"
+          inputMode="numeric"
+          step={1}
+          min={MIN}
+          max={MAX}
+          value={value}
+          aria-invalid={error !== null}
+          aria-describedby={error ? `${hintId} ${errorId}` : hintId}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setSavedAt(null);
+          }}
+        />
+        <p id={hintId} className={styles.hint}>
+          {MIN} to {MAX} days; {MIN} waits for the phase to start. Leave it empty to use{' '}
+          {DEFAULT_PHASE_SUGGESTION_DAYS}.
+        </p>
         <button type="button" className={buttons.primary} onClick={handleSave} disabled={saving}>
           {saving ? 'Saving…' : 'Save lead time'}
         </button>
         {error && (
-          <p role="alert" id={errorId}>
+          <p role="alert" id={errorId} className={styles.error}>
             {error}
           </p>
         )}
