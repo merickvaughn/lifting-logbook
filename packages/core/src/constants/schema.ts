@@ -91,6 +91,14 @@ export const SAVED_GROUP_HEADER_MAP: Record<
   Position: { key: "position", type: "number" },
   Lift: { key: "lift", type: "string" },
 };
+// Equipment header mapping (#2287): one row per checklist item, `Have` Yes or No.
+export const EQUIPMENT_HEADER_MAP: Record<
+  string,
+  { key: string; type: string }
+> = {
+  Equipment: { key: "equipment", type: "string" },
+  Have: { key: "have", type: "string" },
+};
 /** Most members a program-day group has, so most `Lift N` columns `day-groups.csv` has (#1845). */
 export const DAY_GROUP_MAX_MEMBERS = 10;
 // Program-day group header mapping (#1845): one row per group, its day's offset in the program

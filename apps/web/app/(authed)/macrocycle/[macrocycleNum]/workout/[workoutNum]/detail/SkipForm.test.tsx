@@ -20,6 +20,31 @@ const form = (skipped: boolean) => (
   <SkipForm program="5-3-1" macrocycleNum={1} workoutNum={2} skipped={skipped} />
 );
 
+describe('SkipForm: what a skip changes, and the reason it sends (#2492)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it.each([
+    [false, /Mark as Skipped/, 'The dashboard will show this workout as skipped. It won’t count as done in your progress.'],
+    [true, /Undo Skip/, 'The workout will go back to Upcoming, or to Missed if its day has passed. Any reason you gave is removed.'],
+  ])('skipped %s: says what will happen', async (skipped, button, text) => {
+    render(form(skipped));
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['  Travel ', 'Travel'],
+    ['   ', undefined],
+  ])('sends the reason %j as %j', async (typed, sent) => {
+    mockSkip.mockResolvedValue(undefined);
+    render(form(false));
+    await userEvent.click(screen.getByRole('button', { name: /Mark as Skipped/ }));
+    await userEvent.type(screen.getByLabelText(/Reason/), typed);
+    await userEvent.click(screen.getByRole('button', { name: 'Skip Workout' }));
+    expect(mockSkip).toHaveBeenCalledWith('5-3-1', 1, 2, sent, undefined);
+  });
+});
+
 describe('SkipForm: the result is said and keyboard focus is kept (#2472)', () => {
   let errorSpy: jest.SpyInstance;
 

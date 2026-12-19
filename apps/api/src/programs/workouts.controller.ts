@@ -51,7 +51,7 @@ export class WorkoutsController {
       currentMacrocycleOrFirst(repos, program),
       liftingProgramSpec.getProgramSpec(program),
     ]);
-    const [records, overrideDate, liftOverrides, scheduledWorkouts, skippedNums, programDayGroups] = await Promise.all([
+    const [records, overrideDate, liftOverrides, scheduledWorkouts, skipReasons, programDayGroups] = await Promise.all([
       // fallback-covered-by: apps/api/src/programs/workouts.controller.spec.ts
       workout
         .getWorkout(program, dashboard.macrocycleNum, workoutNum)
@@ -68,7 +68,7 @@ export class WorkoutsController {
       // statement aborts, so the request can't carry on past it. Every later query would fail,
       // or the commit would roll back a macrocycle row `macrocycleIdFor` created. A savepoint
       // could keep the fallback, but only for this read; failing matches the request's others.
-      workoutSkipOverride.getSkipsForMacrocycle(program, dashboard.macrocycleNum),
+      workoutSkipOverride.getSkipReasonsForMacrocycle(program, dashboard.macrocycleNum),
       repos.programDayGroup.list(program),
     ]);
     const scheduledWorkout = scheduledWorkouts.find((s) => s.workoutNum === workoutNum);
@@ -148,7 +148,7 @@ export class WorkoutsController {
       overrideDate: overrideDate ?? undefined,
       plannedLifts: planned,
       scheduledDate,
-      skipped: skippedNums.has(workoutNum),
+      skipped: skipReasons.has(workoutNum),
       macrocycleStartDate,
       // The day's offset, or null: no key means the program has no day for it.
       offset: workoutKey ? workoutKey.offset : null,
@@ -159,7 +159,8 @@ export class WorkoutsController {
       complexNames,
     });
     const response = await this.withLastSessions(repos.liftRecord, program, dashboard.macrocycleNum, grouped);
-    return macrocycleId ? { ...response, macrocycleId } : response;
+    const skipReason = skipReasons.get(workoutNum);
+    return { ...response, ...(macrocycleId && { macrocycleId }), ...(skipReason && { skipReason }) };
   }
 
   /**

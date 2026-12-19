@@ -165,6 +165,18 @@ const PROFILES: readonly KindProfile[] = [
     transposed: false,
     scanAllCells: false,
   },
+  {
+    // `equipment.csv` (#2287): the checklist, `Equipment` and `Have`. Another app's workout log can
+    // have an equipment column too, so a log's own columns argue against this type.
+    kind: 'equipment',
+    signatureTokens: ['equipment', 'have'],
+    distinctiveTokens: ['equipment', 'have'],
+    antiTokens: ['date', 'weight', 'set', 'reps', 'workout', 'cycle', 'program', 'lift', 'exercise'],
+    expectedCols: 2,
+    usesLiftColumn: false,
+    transposed: false,
+    scanAllCells: false,
+  },
 ];
 
 const norm = (cell: SpreadsheetCell | undefined): string =>

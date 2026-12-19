@@ -1,6 +1,7 @@
 export * from './parseComplexes';
 export * from './parseCustomLifts';
 export * from './parseDayGroups';
+export * from './parseEquipment';
 export * from './parseLiftingProgramSpec';
 export * from './parseLiftRecords';
 export * from './parseSavedGroups';

@@ -24,10 +24,12 @@ test('skip a workout from detail page — Skipped badge shown', async ({ page })
   // Expanded form appears with confirm button
   const confirmBtn = page.getByRole('button', { name: 'Skip Workout' });
   await expect(confirmBtn).toBeVisible();
+  await page.getByLabel(/Reason/).fill('Travel');
   await confirmBtn.click();
 
-  // After refresh, page shows Skipped badge
+  // After refresh, page shows Skipped badge, and the reason given (#2492)
   await expect(page.getByText('⊘ Skipped')).toBeVisible();
+  await expect(page.getByText('Reason for skipping: Travel')).toBeVisible();
   // Start Logging link hidden for skipped workouts
   await expect(page.getByRole('link', { name: 'Start Logging' })).not.toBeVisible();
   // Undo button is now shown
@@ -69,9 +71,10 @@ test('the dashboard says which week is current: the first with a workout still t
 
 test('undo skip — workout reverts to Upcoming/Missed status', async ({ page, request }) => {
   // Pre-skip workout 1
-  await request.post(`${MOCK_API}/v1/programs/5-3-1/macrocycles/1/workouts/1/skip`);
+  await request.post(`${MOCK_API}/v1/programs/5-3-1/macrocycles/1/workouts/1/skip`, { data: { reason: 'Illness' } });
 
   await page.goto('/macrocycle/1/workout/1/detail');
+  await expect(page.getByText('Reason for skipping: Illness')).toBeVisible();
 
   // Undo button visible for a skipped workout
   const undoBtn = page.getByRole('button', { name: '↩ Undo Skip' });
@@ -85,6 +88,7 @@ test('undo skip — workout reverts to Upcoming/Missed status', async ({ page, r
 
   // After refresh, ⊘ Skipped is gone; Skip button is back
   await expect(page.getByText('⊘ Skipped')).not.toBeVisible();
+  await expect(page.getByText(/Reason for skipping/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: '⊘ Mark as Skipped' })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Skip undone.' })).toBeVisible();
   await expect(page.getByRole('button', { name: '⊘ Mark as Skipped' })).toBeFocused();
