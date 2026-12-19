@@ -23,7 +23,8 @@ import { liftTitleName } from '@/lib/loadWorkoutPlan';
 
 export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string; lift: string }> }): Promise<Metadata> {
   const { workoutNum, lift } = await params;
-  return { title: pageTitle(await liftTitleName(decodeURIComponent(lift)), `Workout ${titleNumber(workoutNum)}`) };
+  const workout = `Workout ${titleNumber(workoutNum)}`;
+  return { title: pageTitle(await liftTitleName(decodeURIComponent(lift)), workout) };
 }
 
 export default async function LiftDetailPage({

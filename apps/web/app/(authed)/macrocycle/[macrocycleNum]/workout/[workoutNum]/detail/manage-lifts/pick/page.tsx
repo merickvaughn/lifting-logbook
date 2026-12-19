@@ -19,8 +19,9 @@ export async function generateMetadata({
   searchParams: Promise<{ action?: string; replacing?: string }>;
 }): Promise<Metadata> {
   const [{ workoutNum }, { action, replacing }] = await Promise.all([params, searchParams]);
+  const workout = `Workout ${titleNumber(workoutNum)}`;
   const name = action === 'replace' ? `Replace ${replacing !== undefined ? await liftTitleName(replacing) : 'lift'}` : 'Add Lift';
-  return { title: pageTitle(name, `Workout ${titleNumber(workoutNum)}`) };
+  return { title: pageTitle(name, workout) };
 }
 
 export default async function LiftPickerPage({
