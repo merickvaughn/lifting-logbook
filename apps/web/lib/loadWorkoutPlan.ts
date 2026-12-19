@@ -13,7 +13,7 @@ import {
   fetchTrainingMaxes,
   fetchWorkout,
 } from '@/lib/api';
-import type { CustomLiftName } from '@/lib/liftNames';
+import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
 import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
@@ -180,7 +180,7 @@ export async function loadComplexes(
  */
 export async function loadCustomLiftNames(
   lifts: readonly string[],
-  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage',
+  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage' | 'PageTitle',
 ): Promise<CustomLiftName[]> {
   const mayBeCustomId = (lift: string) => complexIdOf(lift) === undefined && builtInLiftFor(lift) === undefined;
   if (!lifts.some(mayBeCustomId)) return [];
@@ -189,12 +189,21 @@ export async function loadCustomLiftNames(
 }
 
 /**
+ * A lift's name for a page title (#2523), as its page's heading shows it. A catalog lift costs no
+ * request; a lift that may be a custom one's id reads the custom lifts, and shows its id if that
+ * read fails.
+ */
+export async function liftTitleName(lift: string): Promise<string> {
+  return liftListing([lift], await loadCustomLiftNames([lift], 'PageTitle'))(lift);
+}
+
+/**
  * Every custom lift's id and name, bounded the same way, or `null` when the read failed or ran
  * slow. For the lift's settings page (#2293), which must know a custom lift named like a catalog
  * one from the catalog's, and that the read failed, before it writes to the lift's other rows.
  */
 export async function readCustomLiftNames(
-  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage',
+  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage' | 'PageTitle',
 ): Promise<CustomLiftName[] | null> {
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
   const read = fetchCustomLifts().catch((err: unknown) => {

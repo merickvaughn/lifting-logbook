@@ -324,6 +324,22 @@ describe('WorkoutLogger — weight-unit display preference', () => {
     );
   });
 
+  // Typing into a clicked field added to its number, so 300 typed over 300 logged 300300 (#2466).
+  it('replaces the filled-in weight and reps with what is typed, without clearing them first', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(LOGGED);
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByLabelText('Set 1 weight in lbs'));
+    await user.keyboard('225');
+    await user.click(screen.getByLabelText('Set 1 reps'));
+    await user.keyboard('3');
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+
+    await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
+    expect(mockCreateLiftRecord.mock.calls[0]?.[1]).toMatchObject({ weight: 225, reps: 3 });
+  });
+
   it('saves body weight in the preferred unit', async () => {
     const user = userEvent.setup();
     mockRecordBodyWeight.mockResolvedValue(undefined);

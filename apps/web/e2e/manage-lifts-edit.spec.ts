@@ -83,6 +83,38 @@ test("sets, refuses and clears the lifter's how-to video link (#2293)", async ({
   expect(await (await request.get(`${MOCK_API}/v1/lifts/squat/metadata`)).json()).toMatchObject({ demoUrl: null });
 });
 
+// #2416: whichever page Save returns to says the settings were saved, once.
+for (const { from, start, landed } of [
+  { from: 'Manage Lifts', start: '/macrocycle/1/workout/1/detail/manage-lifts', landed: /\/detail\/manage-lifts$/ },
+  { from: 'the workout’s Change link', start: '/macrocycle/1/workout/1?lift=deadlift', landed: /\/workout\/1\?lift=deadlift$/ },
+]) {
+  test(`saving from ${from} says so on the page it goes back to, and not after a reload (#2416)`, async ({ page }) => {
+    await page.goto(start);
+    await page.locator('a[href*="/manage-lifts/edit/deadlift"]').click();
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+
+    const saved = page.getByRole('status').filter({ hasText: 'Saved Deadlift’s settings.' });
+    await expect(saved).toBeVisible();
+    await expect(saved).toBeFocused();
+    await expect(page).toHaveURL(landed);
+
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(saved).toHaveCount(0);
+  });
+}
+
+test('the saved message stays put when a set is logged under it (#2416)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1?lift=deadlift&saved=deadlift');
+  const saved = page.getByText('Saved Deadlift’s settings.');
+  await expect(page).toHaveURL(/\?lift=deadlift$/);
+  const refreshed = page.waitForResponse((res) => res.request().headers()['rsc'] !== undefined && res.url().includes('/workout/1'));
+  await page.getByRole('button', { name: /^Log/ }).first().click();
+  await refreshed;
+  await expect(page.getByRole('button', { name: /^Edit/ }).first()).toBeVisible();
+  await expect(saved).toBeVisible();
+});
+
 test("gives a lift's modification its own max (#1153)", async ({ page, request }) => {
   await request.post(`${MOCK_API}/v1/lifts/modifications`, { data: { lift: 'squat', name: 'Paused' } });
   await page.goto(`${EDIT}/squat`);

@@ -42,6 +42,7 @@ import {
   loadCustomLiftNames,
   loadFocusPlan,
   loadWorkoutPlan,
+  liftTitleName,
 } from '@/lib/loadWorkoutPlan';
 import { BODY_WEIGHT_UNKNOWN, UNKNOWN_COMPLEX, formatPlannedWeight, planLift } from '@lifting-logbook/view-models';
 import { focusPlan } from './focusPlanFixture';
@@ -555,6 +556,29 @@ describe('loadComplexes / a complex slot (#1495)', () => {
       );
       expect(plan?.liftDetails[0]?.complex?.name).toBe(UNKNOWN_COMPLEX);
       expect(plan?.liftDetails[0]?.plannedSets).toEqual([]);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+});
+
+describe('liftTitleName (#2523)', () => {
+  it('names a catalog lift stored by its id from the catalog, with no request', async () => {
+    await expect(liftTitleName('back-squat')).resolves.toBe('Back Squat');
+    expect(mockedCustomLifts).not.toHaveBeenCalled();
+  });
+
+  it('names a custom lift by the name the lifter gave it', async () => {
+    mockedCustomLifts.mockResolvedValue([{ id: 'custom-lift-zc', name: 'Zercher Carry', bodyweight: false }]);
+    await expect(liftTitleName('custom-lift-zc')).resolves.toBe('Zercher Carry');
+  });
+
+  it('shows a custom lift by its id when its name could not be read', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      mockedCustomLifts.mockRejectedValue(new Error('boom'));
+      await expect(liftTitleName('custom-lift-zc')).resolves.toBe('custom-lift-zc');
+      expect(errorSpy).toHaveBeenCalledWith('[PageTitle] custom lifts fetch failed, showing custom lifts by id', expect.any(Error));
     } finally {
       errorSpy.mockRestore();
     }

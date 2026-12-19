@@ -144,7 +144,7 @@ export function toTimerLiftPlans(
   });
   if (focus === null) return planned;
   return workoutOrder(
-    details.map((detail) => detail.lift),
+    details,
     focus.groups,
     focus.dayState,
   ).flatMap((entry): TimerLiftPlan[] => {
@@ -207,7 +207,7 @@ export function timerGrouping(
   if (focus === null) return { lifts, at: lifts.map((_, i) => i) };
   const at: number[] = [];
   workoutOrder(
-    workoutLifts.map((l) => l.lift),
+    workoutLifts,
     focus.groups,
     focus.dayState,
   ).forEach((entry, index) => {

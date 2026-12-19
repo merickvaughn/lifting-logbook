@@ -3,12 +3,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { formatWeight, GROUP_KIND_LABELS, groupKindOf } from '@lifting-logbook/core';
-import type { WeightUnit } from '@lifting-logbook/types';
+import type { FocusTarget, WeightUnit } from '@lifting-logbook/types';
+import { focusAreaKey } from '@/lib/focusDisplay';
 import { plannedRowIds } from '@/lib/focusWorkout';
 import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { formatPlannedWeight, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import type { TimerRowState } from '@/components/timer/WorkoutTimerProvider';
+import EquipmentNote from '@/components/equipment/EquipmentSwaps';
+import type { SlotEquipment } from '@/lib/loadEquipmentMarker';
 import { ComplexMissingMaxes, ComplexSummary } from '@/components/complex/ComplexPlanView';
 import styles from './detail.module.css';
 
@@ -53,14 +56,18 @@ export interface FocusLiftRow {
   /** The reduced or swapped note, shown under the header. */
   note: string | null;
   /** Shown as a tag when focus lifts are mixed in with planned ones. */
-  area: string | null;
+  area: FocusTarget | null;
 }
 
 export type LiftListRow = PlannedLiftRow | FocusLiftRow;
 
 /** Lets the lifter reorder rows: drag by the grip, or the ↑ ↓ buttons. */
 export interface LiftListReorder {
-  onMove: (from: number, to: number) => void;
+  /**
+   * Returns the row ids in their new order. A superset's or circuit's lifts stay together, so
+   * moving one out of its group moves them all (#2462).
+   */
+  onMove: (from: number, to: number) => readonly string[];
 }
 
 interface Props {
@@ -72,6 +79,11 @@ interface Props {
   unit: WeightUnit;
   /** The active program; with it, a complex held back by a missing max offers to set it (#1495). */
   program?: string;
+  /**
+   * What each of `liftDetails` says about equipment and swaps, by position (#2288). Needs an
+   * `EquipmentSwapsProvider` around the list when any is marked.
+   */
+  equipment?: readonly SlotEquipment[] | undefined;
   /** What to render, in order. Defaults to every planned lift in plan order. */
   rows?: LiftListRow[];
   reorder?: LiftListReorder;
@@ -258,6 +270,7 @@ export default function CollapsibleLiftList({
   workoutNum,
   unit,
   program,
+  equipment,
   rows,
   reorder,
 }: Props) {
@@ -280,10 +293,10 @@ export default function CollapsibleLiftList({
     return new Map(
       [...groups]
         .filter(([, g]) => g.lifts > 1)
-        .map(([letter, g]) => [
-          letter,
-          `${GROUP_KIND_LABELS[groupKindOf(g.lifts)]} ${letter} · ${g.rounds} round${g.rounds === 1 ? '' : 's'}`,
-        ]),
+        .map(([letter, g]) => {
+          const name = `${GROUP_KIND_LABELS[groupKindOf(g.lifts)]} ${letter}`;
+          return [letter, { name, title: `${name} · ${g.rounds} round${g.rounds === 1 ? '' : 's'}` }];
+        }),
     );
   }, [liftDetails]);
   // Keyed by row id, not lift name: the same lift can appear twice in one
@@ -335,13 +348,55 @@ export default function CollapsibleLiftList({
     });
   }
 
+  /** The superset or circuit `row` is in, by its letter. */
+  function groupOf(row: LiftListRow | undefined): string | undefined {
+    const letter = row?.kind === 'planned' ? liftDetails[row.liftIndex]?.group : undefined;
+    return letter !== undefined && groupTitles.has(letter) ? letter : undefined;
+  }
+
+  /** What moving `row` to `to` moves: its whole group when that leaves the group, else the lift. */
+  function groupMoved(row: LiftListRow, to: number): string | undefined {
+    const letter = groupOf(row);
+    return letter === groupOf(list[to]) ? undefined : letter;
+  }
+
   function moveByArrow(onMove: LiftListReorder['onMove'], row: LiftListRow, name: string, from: number, to: number) {
-    onMove(from, to);
+    const letter = groupMoved(row, to);
+    const order = onMove(from, to);
+    const ids = letter === undefined ? [row.id] : list.filter((r) => groupOf(r) === letter).map((r) => r.id);
+    const first = Math.min(...ids.map((id) => order.indexOf(id))) + 1;
+    const place = ids.length === 1 ? `position ${first}` : `positions ${first} to ${first + ids.length - 1}`;
     setMoved({
       id: row.id,
       direction: to < from ? 'up' : 'down',
-      message: `${name} moved to position ${to + 1} of ${list.length}`,
+      message: `${moverName(letter, name)} moved to ${place} of ${list.length}`,
     });
+  }
+
+  function moverName(letter: string | undefined, name: string): string {
+    return (letter !== undefined && groupTitles.get(letter)?.name) || name;
+  }
+
+  /** What the planned lift at `liftIndex` stands in for, or needs that the lifter lacks (#2288). */
+  function slotNote(liftIndex: number): ReactNode {
+    const { mark, replaces, byHand } = equipment?.[liftIndex] ?? {};
+    if (mark === undefined) {
+      return replaces === undefined ? null : <p className={styles.liftStandsIn}>In place of {liftName(replaces)}.</p>;
+    }
+    return (
+      <div className={styles.liftEquipment}>
+        <EquipmentNote
+          slot={String(liftIndex)}
+          mark={mark}
+          name={liftName(mark.lift)}
+          stoodIn={!byHand && replaces !== undefined}
+          locked={timer?.running ?? false}
+          {...(byHand && {
+            manageHref: `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`,
+          })}
+        />
+      </div>
+    );
   }
 
   return (
@@ -362,7 +417,7 @@ export default function CollapsibleLiftList({
           lift = detail.lift;
           name = slotName(detail, liftName);
           historyLink = detail.complex === undefined;
-          const groupTitle = detail.group === undefined ? undefined : groupTitles.get(detail.group);
+          const groupTitle = detail.group === undefined ? undefined : groupTitles.get(detail.group)?.title;
           label = (
             <>
               {detail.tm > 0 && (
@@ -395,7 +450,7 @@ export default function CollapsibleLiftList({
           name = liftName(row.lift);
           label =
             row.area !== null ?
-              <span className={styles.areaTag} data-area={row.area}>
+              <span className={styles.areaTag} data-area={focusAreaKey(row.area)}>
                 <NameBreak />
                 {row.area}
               </span>
@@ -430,7 +485,7 @@ export default function CollapsibleLiftList({
             data-row-id={row.id}
             {...dropProps}
           >
-            <div className={styles.liftItemRow}>
+            <div className={`${styles.liftItemRow} ${reorder ? styles.liftItemRowMovable : ''}`}>
               {reorder && (
                 <span
                   className={styles.grip}
@@ -491,7 +546,7 @@ export default function CollapsibleLiftList({
                   <button
                     type="button"
                     className={`${styles.moveBtn} focus-ring`}
-                    aria-label={`Move ${name} up`}
+                    aria-label={`Move ${moverName(groupMoved(row, position - 1), name)} up`}
                     data-move="up"
                     disabled={position === 0}
                     onClick={() => moveByArrow(reorder.onMove, row, name, position, position - 1)}
@@ -501,7 +556,7 @@ export default function CollapsibleLiftList({
                   <button
                     type="button"
                     className={`${styles.moveBtn} focus-ring`}
-                    aria-label={`Move ${name} down`}
+                    aria-label={`Move ${moverName(groupMoved(row, position + 1), name)} down`}
                     data-move="down"
                     disabled={position === list.length - 1}
                     onClick={() => moveByArrow(reorder.onMove, row, name, position, position + 1)}
@@ -513,6 +568,7 @@ export default function CollapsibleLiftList({
             </div>
 
             {row.kind === 'focus' && row.note !== null && <p className={styles.liftNote}>{row.note}</p>}
+            {row.kind === 'planned' && slotNote(row.liftIndex)}
 
             <div
               id={panelId}

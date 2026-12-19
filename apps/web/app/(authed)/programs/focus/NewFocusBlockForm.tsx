@@ -3,9 +3,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { defaultFocusPool } from '@lifting-logbook/core';
 import { shortDate } from '@lifting-logbook/view-models';
-import type { FocusArea } from '@lifting-logbook/types';
-import { FOCUS_AREAS } from '@lifting-logbook/types/values';
+import type { FocusTarget } from '@lifting-logbook/types';
 import { Select } from '@/components/form/Select';
+import { focusTargetOptions } from '@/lib/focusDisplay';
 import { AreaDot } from './FocusBlockCard';
 import styles from './focus.module.css';
 
@@ -41,7 +41,7 @@ export default function NewFocusBlockForm({
   onSave,
   onCancel,
 }: {
-  area: FocusArea;
+  area: FocusTarget;
   today: string;
   /** The named starts, the first one chosen to begin with. */
   starts: readonly [FocusStartOption, ...FocusStartOption[]];
@@ -63,8 +63,8 @@ export default function NewFocusBlockForm({
    * stored block would be listed. Null when it didn't fail. The choices stay as they were.
    */
   failure: ((triedStart: string) => string) | null;
-  onArea: (area: FocusArea) => void;
-  onSave: (area: FocusArea, start: string) => void;
+  onArea: (area: FocusTarget) => void;
+  onSave: (area: FocusTarget, start: string) => void;
   onCancel: () => void;
 }) {
   const [choice, setChoice] = useState<string>(starts[0].label);
@@ -81,6 +81,8 @@ export default function NewFocusBlockForm({
   }, [focusOnOpen]);
 
   function save() {
+    // `aria-disabled` keeps focus on Save while it runs, and leaves the press to be ignored here (#2518).
+    if (disabled) return;
     const start = starts.find((option) => option.label === choice)?.date ?? date;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < today) {
       setError('Choose a start date from today on.');
@@ -119,7 +121,13 @@ export default function NewFocusBlockForm({
       </Heading>
       <p className={styles.promptBody}>{intro}</p>
       <div className={styles.row}>
-        <Select<FocusArea> label="Area" value={area} options={FOCUS_AREAS} disabled={disabled} onChange={onArea} />
+        <Select<FocusTarget>
+          label="Area or quality"
+          value={area}
+          options={focusTargetOptions()}
+          disabled={disabled}
+          onChange={onArea}
+        />
       </div>
       <fieldset className={styles.draftStart}>
         <legend>Starts</legend>
@@ -162,7 +170,7 @@ export default function NewFocusBlockForm({
         </p>
       )}
       <div className={styles.row}>
-        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={disabled} onClick={save}>
+        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} aria-disabled={disabled || undefined} onClick={save}>
           Save focus block
         </button>
         <button type="button" className={`${styles.btn} ${styles.btnGhost} focus-ring`} disabled={holdCancel} onClick={onCancel}>

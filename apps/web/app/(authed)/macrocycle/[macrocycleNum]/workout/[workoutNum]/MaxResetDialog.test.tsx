@@ -76,6 +76,20 @@ describe('MaxResetDialog (#1580)', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  it('once every question is answered, says so and offers nothing more to press (#2400)', async () => {
+    // `onDone` does nothing here, as while the next page loads.
+    const { user, onDone } = renderDialog([SQUAT]);
+
+    await user.click(within(rowFor('Back Squat')).getByRole('button', { name: 'No, keep 200 lbs' }));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    const dialog = screen.getByRole('dialog', { name: 'Your answers are saved' });
+    expect(within(dialog).queryByRole('button')).not.toBeInTheDocument();
+    expect(dialog).toHaveAccessibleDescription('Finishing your workout…');
+    expect(within(dialog).getByRole('status')).toHaveTextContent("Back Squat's training max stays 200 lbs.");
+    expect(within(dialog).getByRole('heading', { name: 'Your answers are saved' })).toHaveFocus();
+  });
+
   it('sends every hold before any of them answers', async () => {
     const pending: (() => void)[] = [];
     mockUpdateLiftRecord.mockImplementation(

@@ -67,7 +67,7 @@ export function withFocusLifts(lifts: readonly LiftData[], plan: FocusDayPlanRes
   }
 
   return workoutOrder(
-    base.map((lift) => lift.lift),
+    base,
     plan.groups,
     plan.dayState,
   ).flatMap((entry): LiftData[] => {

@@ -6,6 +6,10 @@ import { getPreferredUnit } from '@/lib/preferences';
 import { programChoices } from '@/lib/programChoices';
 import { isCustomProgramId, userPrograms } from '@/lib/user-programs';
 import StartNextMacrocycle from './StartNextMacrocycle';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export const metadata: Metadata = { title: pageTitle('Start your next macrocycle') };
 
 export default async function MacrocyclePage() {
   const program = await getActiveProgram();

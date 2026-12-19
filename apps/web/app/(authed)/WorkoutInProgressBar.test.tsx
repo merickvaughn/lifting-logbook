@@ -112,6 +112,29 @@ describe('WorkoutInProgressBar (#1785)', () => {
     expect(await screen.findByRole('navigation', { name: 'Workout in progress' })).toBeInTheDocument();
   });
 
+  it('hands its focus to the page it led to as it hides, and takes none otherwise (#2513)', async () => {
+    writeWorkoutInProgress(record());
+    loadRun.mockResolvedValue(run());
+    const page = (shown: boolean) => (
+      <>
+        <WorkoutInProgressBar />
+        <main>{shown && <Publisher hydrated run={run()} phase={REST} />}</main>
+      </>
+    );
+    const { rerender } = render(page(false));
+    (await screen.findByRole('link')).focus();
+    rerender(page(true));
+    await waitFor(() => expect(screen.queryByRole('link')).not.toBeInTheDocument());
+    expect(screen.getByRole('main')).toHaveFocus();
+
+    screen.getByRole('main').blur();
+    rerender(page(false));
+    await screen.findByRole('link');
+    rerender(page(true));
+    await waitFor(() => expect(screen.queryByRole('link')).not.toBeInTheDocument());
+    expect(document.body).toHaveFocus();
+  });
+
   it('writes nothing before the page has read the persisted run', () => {
     writeWorkoutInProgress(record());
     render(<Publisher hydrated={false} run={null} phase={null} />);

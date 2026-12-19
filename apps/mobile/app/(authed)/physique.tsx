@@ -208,6 +208,7 @@ function Finding({ finding, rank, styles }: { finding: PhysiqueFindingView; rank
           ),
         )}
       </Text>
+      {finding.note === null ? null : <Text style={styles.muted}>{finding.note}</Text>}
       {finding.focus.length === 0 ? (
         <Text style={styles.muted}>{noFocusAreaText(finding.title)}</Text>
       ) : (

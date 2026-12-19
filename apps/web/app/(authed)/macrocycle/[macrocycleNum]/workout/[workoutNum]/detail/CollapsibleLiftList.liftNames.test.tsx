@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
+import { moveRow, plannedRowIds } from '@/lib/focusWorkout';
 import CollapsibleLiftList, { type LiftDetail, type LiftListRow } from './CollapsibleLiftList';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -49,7 +50,7 @@ function renderList(rows?: LiftListRow[]) {
         workoutNum={1}
         unit="lbs"
         {...(rows && { rows })}
-        reorder={{ onMove: jest.fn() }}
+        reorder={{ onMove: (from, to) => moveRow(plannedRowIds(LIFT_DETAILS.map((d) => d.lift)), from, to) }}
       />
     </WorkoutTimerProvider>,
   );

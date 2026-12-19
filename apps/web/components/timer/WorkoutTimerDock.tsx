@@ -26,7 +26,7 @@ interface Props {
   macrocycleNum: number;
   workoutNum: number;
   /**
-   * Where **Timer settings** goes: the workout's timer page by default. `null` leaves the
+   * Where **Timer settings** goes: the Settings tab of the workout's timer page by default. `null` leaves the
    * link out, for a page with no timer page of its own, such as a non-cycle workout (#1571).
    */
   timerHref?: string | null;
@@ -42,7 +42,7 @@ export default function WorkoutTimerDock({
   timer,
   macrocycleNum,
   workoutNum,
-  timerHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`,
+  timerHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer?tab=settings`,
 }: Props) {
   const { phase, running, paused, remaining, progress, overrun, setOrdinal } = timer;
   const [expanded, setExpanded] = useState(false);

@@ -76,7 +76,7 @@ test('begins a phase, adds a focus block and sets a goal from the form, then sta
   await page.getByRole('button', { name: 'Change focus blocks' }).click();
   await page.getByRole('button', { name: 'Add a focus block' }).click();
   const form = page.getByRole('region', { name: /^New .* focus block$/ });
-  await form.getByRole('combobox', { name: 'Area' }).selectOption('Calves');
+  await form.getByRole('combobox', { name: 'Area or quality' }).selectOption('Calves');
   await form.getByRole('button', { name: 'Save focus block' }).click();
   await expect(page.getByText(/^Saved the Calves focus block/)).toBeVisible();
   await page.getByRole('button', { name: 'Back to review' }).click();

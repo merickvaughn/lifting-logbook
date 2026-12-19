@@ -46,6 +46,8 @@ export interface PlanFocusDayInput<B extends FocusBlock = FocusBlock> {
   plannedLifts: readonly string[];
   /** Passed to {@link selectForDay} for rotation. */
   rotationIndex: number;
+  /** The workouts in this workout's program week, for rotation; 0 when it isn't in one. */
+  workoutsPerWeek: number;
   dayState?: Pick<FocusDayState, 'modes' | 'picks' | 'trims'>;
   budget: FocusBudget;
   /** The user's calendar day, as an ISO date. */
@@ -65,12 +67,12 @@ export interface PlanFocusDayInput<B extends FocusBlock = FocusBlock> {
  * that still has lifts.
  */
 export function planFocusDay<B extends FocusBlock>(input: PlanFocusDayInput<B>): FocusDayPlan<B> {
-  const { blocks, plannedLifts, rotationIndex, dayState, budget, today, resolveMuscles, deloadWeek } = input;
+  const { blocks, plannedLifts, rotationIndex, workoutsPerWeek, dayState, budget, today, resolveMuscles, deloadWeek } = input;
   const groups: FocusGroup<B>[] = blocks
     .filter((block) => blockStatus(block, today) === 'active')
     .sort((a, b) => a.priority - b.priority)
     .map((block) => {
-      const selected = selectForDay(block, plannedLifts, rotationIndex, dayState, resolveMuscles);
+      const selected = selectForDay(block, plannedLifts, rotationIndex, dayState, resolveMuscles, workoutsPerWeek);
       const selection = deloadWeek ? applyDeload(selected, block.deload) : selected;
       const trims = dayState && Object.prototype.hasOwnProperty.call(dayState.trims, block.id)
         ? dayState.trims[block.id] ?? []

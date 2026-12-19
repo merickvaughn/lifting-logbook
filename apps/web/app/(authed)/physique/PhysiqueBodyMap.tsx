@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
+  PHYSIQUE_NO_SIZE,
   physiqueFigureShapes,
   type PhysiqueFindingView,
   type PhysiqueRegionId,
@@ -16,7 +17,7 @@ import styles from './physique.module.css';
  * button beside the figures, saying its findings in words, which a keyboard reaches with Tab; the
  * figures are hidden from assistive technology and only repeat the buttons for a pointer. An area
  * with a finding is hatched as well as tinted, and the chosen one has a heavier outline. Choosing
- * an area lists its findings, each linking to the same finding in the ranked list below.
+ * an area lists its newest sizes (#2522) and its findings, each linking to the same finding in the ranked list below.
  */
 export default function PhysiqueBodyMap({
   regions,
@@ -26,6 +27,11 @@ export default function PhysiqueBodyMap({
   findings: readonly PhysiqueFindingView[];
 }) {
   const [selected, setSelected] = useState<PhysiqueRegionId | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // On a phone the panel is below all 14 buttons, so a choice could change nothing on screen (#2522).
+  useEffect(() => {
+    if (selected !== null) panel.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [selected]);
   const hatch = `physique-hatch-${useId().replace(/:/g, '')}`;
   const byId = new Map(regions.map((r) => [r.id, r] as const));
   const chosen = selected === null ? undefined : byId.get(selected);
@@ -86,7 +92,7 @@ export default function PhysiqueBodyMap({
       </div>
       <div className={styles.key}>
         <p className={styles.muted}>
-          Choose an area to see its findings. An area with a finding is hatched and says how many it has.
+          Choose an area to see its sizes and findings. An area with a finding is hatched and says how many it has.
         </p>
         <ul className={styles.keyList} aria-label="Body map areas">
           {regions.map((region) => (
@@ -110,12 +116,20 @@ export default function PhysiqueBodyMap({
           ))}
         </ul>
       </div>
-      <div className={styles.panel} aria-live="polite">
+      <div ref={panel} className={styles.panel} aria-live="polite">
         {chosen && (
           <>
             <h3 className={styles.subheading}>{chosen.label}</h3>
+            {chosen.sizes.length === 0 ?
+              <p className={styles.size}>{PHYSIQUE_NO_SIZE}</p>
+            : chosen.sizes.map((size) => (
+                <p key={size} className={styles.size}>
+                  {size}
+                </p>
+              ))
+            }
             {chosen.findingIds.length === 0 ?
-              <p className={styles.muted}>{chosen.measured ? 'No findings for this area.' : 'This area isn’t measured yet.'}</p>
+              chosen.measured && <p className={styles.muted}>No findings for this area.</p>
             : <ul className={styles.panelList}>
                 {chosen.findingIds.map((id) => {
                   const finding = findings.find((f) => f.id === id);

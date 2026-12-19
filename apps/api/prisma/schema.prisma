@@ -510,11 +510,14 @@ model UserSettings {
   // Each physique check's switch and thresholds (#2275), as core's parsePhysiqueSettings reads
   // them. Null means every default.
   physiqueSettings            Json?
+  // The checklist ids of the equipment the lifter has (#2287). Null means no saved list, which
+  // counts as having everything; an empty array means having none of it.
+  equipment                   Json?
 
   @@map("user_settings")
 }
 
-// A focus block (#1053, #1056): accessory work for one muscle area over a calendar month or
+// A focus block (#1053, #1056): accessory work for one muscle area or strength quality over a calendar month or
 // quarter, on a timeline separate from the program. Status (queued/active/ended) is derived
 // from `start`, `period` and `align` on every read and never stored (ADR-039).
 model FocusBlock {

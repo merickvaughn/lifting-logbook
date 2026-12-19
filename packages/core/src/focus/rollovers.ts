@@ -1,5 +1,6 @@
-import type { FocusArea, FocusBlock, FocusPoolEntry } from '@lifting-logbook/types';
+import type { FocusBlock, FocusPoolEntry, FocusTarget } from '@lifting-logbook/types';
 import { blockRange, blockStatus, nextStart } from './dates';
+import { focusModeFor } from './pool';
 
 /**
  * The auto-roll successors that should exist but don't yet. The caller persists them,
@@ -14,7 +15,8 @@ import { blockRange, blockStatus, nextStart } from './dates';
  *
  * The successor keeps the block's settings, targets `nextArea`, starts the day after the
  * block ends, and prompts when it ends rather than rolling again. Its pool comes from
- * `poolFor`, since a new area needs new lifts.
+ * `poolFor`, since a new area needs new lifts. A move to or from a strength quality also changes
+ * how the pool is used (`focusModeFor`).
  *
  * Under `percent_wave` progression a block is one wave, so its training maxes move by
  * `increment` into the successor (#1213): a successor lift the block also had keeps that
@@ -23,7 +25,7 @@ import { blockRange, blockStatus, nextStart } from './dates';
 export function expandRollovers(
   blocks: readonly FocusBlock[],
   today: string,
-  poolFor: (area: FocusArea) => FocusPoolEntry[],
+  poolFor: (target: FocusTarget) => FocusPoolEntry[],
   increment: number,
 ): FocusBlock[] {
   const successors: FocusBlock[] = [];
@@ -34,21 +36,24 @@ export function expandRollovers(
     // ISO dates compare correctly as strings.
     const covered = blocks.some((other) => other.series === block.series && blockRange(other).end >= start);
     if (covered) continue;
+    const pool = poolFor(block.nextArea);
+    const mode = focusModeFor(block.nextArea, pool, block);
     successors.push({
       ...block,
+      ...mode,
       id: `roll-${block.id}`,
       area: block.nextArea,
       start,
       onEnd: 'prompt',
       nextArea: null,
-      pool: successorPool(block, poolFor(block.nextArea), increment),
+      pool: mode.progression === 'percent_wave' ? carriedPool(block, pool, increment) : pool,
     });
   }
   return successors;
 }
 
-function successorPool(block: FocusBlock, pool: FocusPoolEntry[], increment: number): FocusPoolEntry[] {
-  if (block.progression !== 'percent_wave') return pool;
+/** The pool with the training max of each lift `block` also had, raised by `increment`. */
+function carriedPool(block: FocusBlock, pool: FocusPoolEntry[], increment: number): FocusPoolEntry[] {
   return pool.map((entry) => {
     const previous = block.pool.find((prior) => prior.lift === entry.lift);
     return previous ? { ...previous, trainingMax: previous.trainingMax + increment } : entry;

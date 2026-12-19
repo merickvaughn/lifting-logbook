@@ -1,5 +1,8 @@
 import { expect, test, type Locator, type Page } from './fixtures';
 
+// Mock API base: 127.0.0.1, not localhost (#741); the per-run port comes from playwright.config.ts (#746).
+const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
+
 // The phone-width layout problems of #1872, at the width they were found.
 test.use({ viewport: { width: 375, height: 812 } });
 
@@ -66,6 +69,21 @@ for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) 
     expect(Math.abs((await centre(dial)) - (await centre(name)))).toBeLessThanOrEqual(1);
   });
 }
+
+// 24px is the smallest target size (WCAG 2.2, 2.5.8).
+test('the workout and timer pages’ standalone links are at least 24px tall (#2143)', async ({ page }) => {
+  const height = async (name: string | RegExp) =>
+    (await page.getByRole('link', { name }).boundingBox())?.height;
+
+  await page.goto('/macrocycle/1/workout/1/detail');
+  await expect(page.getByRole('link', { name: 'Timer settings' })).toBeVisible();
+  expect(await height('Timer settings')).toBeGreaterThanOrEqual(24);
+  expect(await height(/Back to macrocycle/)).toBeGreaterThanOrEqual(24);
+
+  await page.goto('/macrocycle/1/workout/1/timer');
+  await expect(page.getByRole('link', { name: /Workout \d+ · Week \d+/ })).toBeVisible();
+  expect(await height(/Workout \d+ · Week \d+/)).toBeGreaterThanOrEqual(24);
+});
 
 test('the header is one row while a long page scrolls, and Menu reaches every destination (#2191)', async ({
   page,
@@ -211,6 +229,23 @@ for (const path of ['/settings/progression', '/macrocycle/1/program']) {
     expect(await pageWidth(page)).toBeLessThanOrEqual(375);
   });
 }
+
+// Focus work's two pages, with their controls open (#2235).
+test('/programs/focus fits the screen with a block open', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
+  await page.goto('/programs/focus');
+  await page.getByRole('button', { name: /^Shoulders (Monthly|Quarterly)/, expanded: false }).click();
+  await expect(page.getByRole('heading', { name: 'Lift pool' })).toBeVisible();
+  expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+});
+
+test('workout details with focus work fits the screen', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withFocus=true`);
+  await page.goto('/macrocycle/1/workout/1/detail');
+  await expect(page.getByRole('region', { name: 'Focus work' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Focus guide advice' })).toBeVisible();
+  expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+});
 
 // The workout schedule form's radios and day checkboxes were 21px tall and ran into each other (#2361).
 async function expectTappableSchedule(page: Page) {

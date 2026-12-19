@@ -3,6 +3,7 @@ import type {
   BodyFatFormula,
   DefaultProgressionSetting,
   UserSettingsResponse,
+  EquipmentItem,
   LengthUnit,
   WeightUnit,
 } from '@lifting-logbook/types';
@@ -11,6 +12,7 @@ import {
   isLiftProgressionType,
   LENGTH_UNIT_OPTIONS,
   resolveLengthUnit,
+  readStoredEquipment,
   resolveMidThighDistanceCm,
   isValidSchedule,
 } from '@lifting-logbook/types/values';
@@ -192,6 +194,24 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
       where: { userId: this.userId },
       create: { userId: this.userId, timerSettings },
       update: { timerSettings },
+    });
+  }
+
+  async getEquipment(): Promise<EquipmentItem[] | null> {
+    const row = await this.prisma.userSettings.findUnique({
+      where: { userId: this.userId },
+      select: { equipment: true },
+    });
+    return readStoredEquipment(row?.equipment);
+  }
+
+  async setEquipment(items: readonly EquipmentItem[] | null): Promise<void> {
+    // DbNull, not JsonNull: the column's CHECK refuses a JSON null.
+    const equipment = items === null ? Prisma.DbNull : [...items];
+    await this.prisma.userSettings.upsert({
+      where: { userId: this.userId },
+      create: { userId: this.userId, equipment },
+      update: { equipment },
     });
   }
 

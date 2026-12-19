@@ -63,7 +63,7 @@ test('oklch() converts to the color Chromium paints', () => {
 test('every focus area color is checked in every theme', () => {
   for (const [theme, tokens] of Object.entries(parseThemes(css))) {
     const areas = Object.keys(tokens).filter((name) => name.startsWith(AREA_PREFIX));
-    assert.equal(areas.length, 11, theme);
+    assert.equal(areas.length, 12, theme);
     for (const area of areas) {
       // The page's own color, so the pair is 1:1 whatever else passes.
       const line = `--color-${area}: ${tokens[area]}`;
