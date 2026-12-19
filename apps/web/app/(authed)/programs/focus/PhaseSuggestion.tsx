@@ -10,14 +10,18 @@ import styles from './focus.module.css';
 export default function PhaseSuggestion({
   suggestion: { stretch, block },
   today,
-  disabled,
+  held,
   onAdd,
   onDismiss,
 }: {
   suggestion: PhaseFocusSuggestion;
   today: string;
-  /** While another create is unanswered or the blocks are out of date, so one click can't add two. */
-  disabled: boolean;
+  /**
+   * While another create is unanswered or the blocks are out of date, so one click can't add two.
+   * The button is `aria-disabled`, not `disabled`, so keyboard focus stays on it (#2518); the
+   * parent ignores a press while held.
+   */
+  held: boolean;
   onAdd: () => void;
   onDismiss: () => void;
 }) {
@@ -35,7 +39,7 @@ export default function PhaseSuggestion({
         <button
           type="button"
           className={`${styles.btn} ${styles.btnPrimary} focus-ring`}
-          disabled={disabled}
+          aria-disabled={held || undefined}
           onClick={onAdd}
         >
           Add {block.area} focus block

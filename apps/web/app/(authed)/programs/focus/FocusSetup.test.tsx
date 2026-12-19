@@ -1313,6 +1313,30 @@ describe('FocusSetup — the block a training phase suggests (#2478)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('holds the suggestion while another block is being added, and keeps keyboard focus on it (#2527)', async () => {
+    const user = userEvent.setup();
+    mocks.phases.mockResolvedValue([power()]);
+    renderPage();
+    const add = within(await card()).getByRole('button', { name: 'Add Power focus block' });
+    const real = mocks.create.getMockImplementation()!;
+    let go: () => void = () => {};
+    const held = new Promise<void>((resolve) => (go = resolve));
+    mocks.create.mockImplementationOnce(async (...args) => {
+      await held;
+      return real(...args);
+    });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area or quality for a new focus block' }), 'Quads');
+    await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    add.focus();
+    await user.keyboard('{Enter}');
+    expect(add).toHaveFocus();
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    go();
+    await waitFor(() => expect(add).not.toHaveAttribute('aria-disabled'));
+  });
+
   it('leaves focus where the lifter went while the block was being added', async () => {
     const user = userEvent.setup();
     mocks.phases.mockResolvedValue([power()]);

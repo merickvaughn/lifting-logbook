@@ -584,7 +584,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   }
 
   function addSuggested({ block }: PhaseFocusSuggestion) {
-    if (!today) return;
+    if (!today || createHeld) return;
     // Focus was on the card's own button, which goes with it. Moved now, not when the answer
     // comes, since the lifter may be somewhere else by then.
     activeHeading.current?.focus();
@@ -789,7 +789,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           key={suggestion.stretch.id}
           suggestion={suggestion}
           today={today}
-          disabled={createHeld}
+          held={createHeld}
           onAdd={() => addSuggested(suggestion)}
           onDismiss={() => void dismissSuggestion(suggestion)}
         />
