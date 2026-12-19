@@ -19,6 +19,12 @@ import {
   signedTime,
 } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
+import {
+  SkipAndStartIcon,
+  SkipStayPausedIcon,
+  skipAndStartName,
+  skipStayPausedName,
+} from '@/components/timer/SkipIcons';
 import TimerDial from '@/components/timer/TimerDial';
 import type { TimerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
@@ -178,6 +184,8 @@ export default function WorkoutTimerView({
     [settings, timer.updateSettings, effectiveLifts, openLift],
   );
 
+  const primaryLabel = timer.finished ? 'Start again' : primaryActionLabel(running, phase, overrun);
+
   function handlePrimary() {
     if (!running) playStartChime(settings);
     timer.next();
@@ -302,13 +310,25 @@ export default function WorkoutTimerView({
           >
             {paused ? 'Resume' : 'Pause'}
           </button>
+          {/* While paused, skipping can keep the pause too (#2397). */}
+          {paused && phase && (
+            <button
+              type="button"
+              className={`${styles.btnSecondary} focus-ring`}
+              onClick={timer.skipStayPaused}
+              aria-label={skipStayPausedName(phase.kind === 'rest')}
+            >
+              <SkipStayPausedIcon /> Stay paused
+            </button>
+          )}
           <button
             type="button"
             className={`${styles.btnPrimary} focus-ring`}
             onClick={handlePrimary}
             disabled={!timer.hydrated || queue.length === 0}
+            aria-label={paused ? skipAndStartName(primaryLabel) : undefined}
           >
-            {timer.finished ? 'Start again' : primaryActionLabel(running, phase, overrun)}
+            {paused && <><SkipAndStartIcon />{' '}</>}{primaryLabel}
           </button>
         </div>
 
