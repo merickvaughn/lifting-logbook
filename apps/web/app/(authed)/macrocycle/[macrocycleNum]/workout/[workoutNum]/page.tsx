@@ -49,10 +49,10 @@ import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
 import WorkoutLogger from './WorkoutLogger';
 import type { ComplexSlot, LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
 import type { Metadata } from 'next';
-import { pageTitle } from '@/lib/page-title';
+import { pageTitle, titleNumber } from '@/lib/page-title';
 
 export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string }> }): Promise<Metadata> {
-  return { title: pageTitle(`Log Workout ${Number((await params).workoutNum)}`) };
+  return { title: pageTitle(`Log Workout ${titleNumber((await params).workoutNum)}`) };
 }
 
 /**

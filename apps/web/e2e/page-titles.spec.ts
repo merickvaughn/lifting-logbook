@@ -49,6 +49,12 @@ test.describe('every page has a title of its own (#2523)', () => {
     });
   }
 
+  test('a workout number its page answers "not found" for keeps the not-found title', async ({ page }) => {
+    await page.goto('/macrocycle/1/workout/abc/detail');
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    await expect(page).toHaveTitle('Page not found — Lifting Logbook');
+  });
+
   test('a lift picker replacing a lift names the lift it replaces', async ({ page }) => {
     await page.goto(`${W}/detail/manage-lifts/pick?action=replace&replacing=squat`);
     await expect(page).toHaveTitle('Replace squat — Workout 1 — Lifting Logbook');

@@ -12,10 +12,10 @@ import { phaseTag } from '@/lib/phases';
 import { getPreferredUnit } from '@/lib/preferences';
 import NonCycleWorkout from '../NonCycleWorkout';
 import type { Metadata } from 'next';
-import { pageTitle } from '@/lib/page-title';
+import { pageTitle, titleNumber } from '@/lib/page-title';
 
 export async function generateMetadata({ params }: { params: Promise<{ workoutNum: string }> }): Promise<Metadata> {
-  return { title: pageTitle(`Non-cycle workout ${Number((await params).workoutNum)}`) };
+  return { title: pageTitle(`Non-cycle workout ${titleNumber((await params).workoutNum)}`) };
 }
 
 /** One non-cycle workout (#1184): add sets, edit them, or delete it. */

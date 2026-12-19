@@ -17,13 +17,13 @@ import { FROM_WORKOUT, liftVideoLinkPath, workoutAtLiftPath } from '@/lib/liftVi
 import { readCustomLiftNames } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import type { Metadata } from 'next';
-import { pageTitle } from '@/lib/page-title';
+import { pageTitle, titleNumber } from '@/lib/page-title';
 import { liftTitleName } from '@/lib/loadWorkoutPlan';
 
 export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string; lift: string }> }): Promise<Metadata> {
   const { workoutNum, lift } = await params;
   return {
-    title: pageTitle(`Edit Lift: ${await liftTitleName(decodeURIComponent(lift))}`, `Workout ${Number(workoutNum)}`),
+    title: pageTitle(`Edit Lift: ${await liftTitleName(decodeURIComponent(lift))}`, `Workout ${titleNumber(workoutNum)}`),
   };
 }
 

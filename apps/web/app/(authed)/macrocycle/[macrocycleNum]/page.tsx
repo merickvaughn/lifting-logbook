@@ -40,10 +40,10 @@ import { FINISHED_PARAM, finishedWorkoutNum } from '@/lib/finishedFlag';
 import EndMacrocycle from './EndMacrocycle';
 import MacrocycleDashboardGrid from './MacrocycleDashboardGrid';
 import type { Metadata } from 'next';
-import { pageTitle } from '@/lib/page-title';
+import { pageTitle, titleNumber } from '@/lib/page-title';
 
 export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string }> }): Promise<Metadata> {
-  return { title: pageTitle(`Macrocycle ${Number((await params).macrocycleNum)}`) };
+  return { title: pageTitle(`Macrocycle ${titleNumber((await params).macrocycleNum)}`) };
 }
 
 export default async function MacrocycleDashboardPage({
