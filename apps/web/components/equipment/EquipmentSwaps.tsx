@@ -73,7 +73,8 @@ export function EquipmentSwapsProvider({ children }: { children: ReactNode }) {
     const active = document.activeElement;
     if (active !== null && active !== document.body && !active.closest('[hidden]')) return;
     const notes = root.current?.querySelectorAll<HTMLElement>('[data-equipment-slot]') ?? [];
-    [...notes].find((note) => note.dataset.equipmentSlot === slot)?.querySelector('button')?.focus();
+    // Without scrolling: the button is in the row just used, and a jump moved a tap at phone size.
+    [...notes].find((note) => note.dataset.equipmentSlot === slot)?.querySelector('button')?.focus({ preventScroll: true });
   }, [refreshing, saves]);
 
   const setOpen = (slot: string | null) => {
