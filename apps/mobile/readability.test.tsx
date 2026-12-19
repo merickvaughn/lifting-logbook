@@ -55,6 +55,33 @@ describe.each([
   });
 });
 
+// #2543: the sign-in fields' 1 px edge was #ddd on #f8f9fa (1.3:1), so a field was hard to see.
+// Its edge is what identifies it, so it needs 3:1 against the field and the screen (SC 1.4.11).
+describe.each([
+  ['light', 'navy'],
+  ['dark', 'navy-dark'],
+] as const)('a sign-in field on the %s theme', (scheme, themeName) => {
+  it.each(['Email', 'Code'] as const)('gives the %s field an edge at 3:1', async (field) => {
+    jest.mocked(useColorScheme).mockReturnValue(scheme);
+    clerk.isSignedIn = false;
+    render(
+      <ThemeProvider>
+        <SignInScreen />
+      </ThemeProvider>,
+    );
+    if (field === 'Code') {
+      fireEvent.changeText(screen.getByLabelText('Email'), 'lifter@example.com');
+      fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
+      await screen.findByLabelText('Code');
+    }
+    const style = StyleSheet.flatten(screen.getByLabelText(field).props.style);
+
+    expect(style.borderWidth).toBeGreaterThanOrEqual(1);
+    expect(contrast(style.borderColor, style.backgroundColor)).toBeGreaterThanOrEqual(3);
+    expect(contrast(style.borderColor, themes[themeName].colorBg)).toBeGreaterThanOrEqual(3);
+  });
+});
+
 // #2201: a long address wrapped at whatever character fit ("…+clerk" / "_test@example.com").
 // It starts its own line, where it fits whole on a phone.
 describe('the email address starts its own line', () => {
