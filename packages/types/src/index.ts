@@ -12,3 +12,4 @@ export type * from './errors';
 export type * from './phases';
 export type * from './equipment';
 export type * from './physique';
+export type * from './strength-qualities';

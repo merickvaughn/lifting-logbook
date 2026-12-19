@@ -34,6 +34,8 @@ export const IMPORT_THRESHOLDS: Readonly<
   // The same cutoffs. day-groups.csv of supersets scores 1, and one as wide as a ten-lift circuit
   // (21 columns, shape 0) still scores 0.8 (#1845).
   'day-groups': { autoAccept: 0.75, high: 0.88, medium: 0.65 },
+  // The same cutoffs. equipment.csv scores 1, and no other fixture reaches 0.2 for it (#2287).
+  'equipment': { autoAccept: 0.75, high: 0.88, medium: 0.65 },
 };
 
 /** Maps a confidence score to its display bucket using the type's own cutoffs. */

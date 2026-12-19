@@ -316,7 +316,7 @@ function createInitialState() {
     missingMaxes: [],
     missingMaxDismissals: new Set(),
     strengthGoals: [],
-    skippedWorkouts: new Set(),
+    skippedWorkouts: new Map(), // workoutNum → the reason given, else null
     // Dates workouts were rescheduled to, by workoutNum.
     dateOverrides: {},
     // The current macrocycle's weeks once a re-date has dated a custom program's workouts (#2239).
@@ -451,6 +451,8 @@ function createInitialState() {
     physiqueAgeSetOn: null,
     physiqueSettings: null,
     timerSettings: null,
+    // The lifter's equipment (#2287), null while no list is saved.
+    equipment: null,
   };
 }
 
@@ -1224,7 +1226,8 @@ function isFocusDayState(body) {
 
 // A canned stand-in for the API's planFocusDay: the day's trims are applied and
 // the totals, guide check and trim suggestion recomputed, as core does for one
-// focus block. Selection modes and picks are echoed but not re-planned.
+// focus block. Pick mode plans the day's picks and Fixed mode the first lift, as core's
+// selection does (packages/core/src/focus/select.ts); the other modes plan the whole pool.
 function buildFocusPlan(workoutNum, today, dayState) {
   const base = {
     program: '5-3-1',
@@ -1249,7 +1252,15 @@ function buildFocusPlan(workoutNum, today, dayState) {
     entry,
     prescription: { progression: 'double', sets: entry.sets, repsLow: entry.repsLow, repsHigh: entry.repsHigh, weight: entry.weight, lastReps: null, progressed: false },
   }));
-  const items = all.filter((item) => !trims.includes(item.lift));
+  const mode = dayState.modes[FOCUS_BLOCK.id] ?? FOCUS_BLOCK.selection;
+  const picks = dayState.picks[FOCUS_BLOCK.id] ?? [];
+  const chosen =
+    mode === 'pick' ? all.filter((item) => picks.includes(item.lift))
+    : mode === 'fixed' ? all.slice(0, 1)
+    : all;
+  const skipped =
+    mode === 'fixed' ? all.slice(1).map((item) => ({ lift: item.lift, reason: 'fixed', detail: all[0].lift })) : [];
+  const items = chosen.filter((item) => !trims.includes(item.lift));
   const cost = (sets) => sets * (FOCUS_TIMER.prep + FOCUS_TIMER.set) + Math.max(0, sets - 1) * FOCUS_TIMER.rest + FOCUS_TIMER.rest;
   const sets = items.reduce((n, item) => n + item.sets, 0);
   const seconds = items.reduce((n, item) => n + cost(item.sets), 0);
@@ -1260,12 +1271,12 @@ function buildFocusPlan(workoutNum, today, dayState) {
     groups: [
       {
         block: { ...FOCUS_BLOCK, status: 'active' },
-        mode: dayState.modes[FOCUS_BLOCK.id] ?? FOCUS_BLOCK.selection,
+        mode,
         items,
-        skipped: [],
-        suggestions: [],
+        skipped,
+        suggestions: mode === 'pick' ? FOCUS_BLOCK.pool : [],
         overlap: null,
-        trimmed: all.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
+        trimmed: chosen.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
         // The mock has no deload weeks.
         deload: null,
       },
@@ -1507,6 +1518,11 @@ const server = createServer(async (req, res) => {
       // The API refuses a version on create and starts every block at 1.
       if (body.version !== undefined) {
         json(res, { statusCode: 400, message: ['property version should not exist'], error: 'Bad Request' }, 400);
+        return;
+      }
+      // One block per series and start, as the API's unique index on them keeps.
+      if (state.focusBlocks.some((b) => b.series === body.series && b.start === body.start)) {
+        json(res, { statusCode: 409, message: `Focus block series '${body.series}' already has a focus block starting ${body.start}`, error: 'Conflict', code: 'focus-block-exists' }, 409);
         return;
       }
       // An omitted deload choice is 'none', as the API's DEFAULT_FOCUS_DELOAD.
@@ -2484,6 +2500,25 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
+  // GET/PUT /equipment (#2287)
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/equipment') {
+    json(res, { equipment: state.equipment });
+    return;
+  }
+  if (method === 'PUT' && url.pathname === '/equipment') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    if (body.equipment !== null && !Array.isArray(body.equipment)) {
+      json(res, { statusCode: 400, message: 'equipment must be a list or null' }, 400);
+      return;
+    }
+    state.equipment = body.equipment;
+    json(res, { equipment: state.equipment });
+    return;
+  }
+
+  // -------------------------------------------------------------------------
   // GET /users/me/settings
   // -------------------------------------------------------------------------
   if (method === 'GET' && url.pathname === '/users/me/settings') {
@@ -2948,7 +2983,7 @@ const server = createServer(async (req, res) => {
           }
           week.completed = week.workouts.every((wo) => wo.skipped);
         }
-        dashboard.skippedWorkoutNums = [...state.skippedWorkouts];
+        dashboard.skippedWorkoutNums = [...state.skippedWorkouts.keys()];
         dashboard.dateOverrides = { ...state.dateOverrides };
         // As the API: a workout with a set kept for it is logged, on its first set's day (#2464).
         dashboard.completedWorkoutNums = [...new Set(state.keptSets.map((s) => s.workoutNum))].sort((a, b) => a - b);
@@ -3080,6 +3115,7 @@ const server = createServer(async (req, res) => {
         ...(overrideDate !== undefined && { overrideDate }),
         lifts,
         skipped: state.skippedWorkouts.has(workoutNum),
+        ...(state.skippedWorkouts.get(workoutNum) && { skipReason: state.skippedWorkouts.get(workoutNum) }),
       });
       return;
     }
@@ -3087,7 +3123,8 @@ const server = createServer(async (req, res) => {
     // POST /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/skip
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'skip') {
       const workoutNum = Number(rest[3]);
-      state.skippedWorkouts.add(workoutNum);
+      const { reason } = await readBody(req);
+      state.skippedWorkouts.set(workoutNum, reason ?? null);
       noContent(res);
       return;
     }

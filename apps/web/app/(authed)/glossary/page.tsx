@@ -40,6 +40,15 @@ export default function GlossaryPage() {
                 </dt>
                 <dd className={styles.definition}>
                   <p>{t.definition}</p>
+                  {'kinds' in t && (
+                    <ul className={styles.kinds}>
+                      {t.kinds.map((kind) => (
+                        <li key={kind.name}>
+                          <strong>{kind.name}:</strong> {kind.meaning}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {'otherMeanings' in t && (
                     <>
                       <p className={styles.otherHeading}>Elsewhere:</p>

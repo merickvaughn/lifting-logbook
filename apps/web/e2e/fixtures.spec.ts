@@ -1,13 +1,13 @@
-import { expect, recordLostAssets, test } from './fixtures';
+import { expect, recordLostRequests, test } from './fixtures';
 
-// recordLostAssets feeds the "The page lost ..." error in fixtures.ts (#2422). Each test serves
+// recordLostRequests feeds the "The page lost ..." error in fixtures.ts (#2422, #2473). Each test serves
 // its own small page at a made-up path, so nothing here depends on the app's real files.
 const PAGE = '/__lost-assets';
 const STYLESHEET = '/__lost-assets.css';
 const html = (body: string) => ({ contentType: 'text/html', body });
 
 test('records a stylesheet that fails to load, and an app script that answers 404', async ({ page, context, baseURL }) => {
-  const lost = recordLostAssets(context, baseURL!);
+  const lost = recordLostRequests(context, baseURL!);
   await page.route(`**${PAGE}`, (route) =>
     route.fulfill(html(`<link rel="stylesheet" href="${STYLESHEET}"><script src="/__missing.js"></script><h1>Loaded</h1>`)),
   );
@@ -25,7 +25,7 @@ test('records a stylesheet that fails to load, and an app script that answers 40
 });
 
 test("ignores files a test aborts, files navigation cancels, and other sites' files", async ({ page, context, baseURL }) => {
-  const lost = recordLostAssets(context, baseURL!);
+  const lost = recordLostRequests(context, baseURL!);
   const failed: string[] = [];
   context.on('requestfailed', (request) => failed.push(`${new URL(request.url()).pathname} ${request.failure()?.errorText}`));
   await page.route(`**${PAGE}`, (route) =>
@@ -54,4 +54,38 @@ test("ignores files a test aborts, files navigation cancels, and other sites' fi
     '/__pending.js net::ERR_ABORTED',
   ]);
   expect(lost).toEqual([]);
+});
+
+test('records a mock API request that gets no answer, and not one a test aborts, the page cancels or the API refuses', async ({ page, context, baseURL }) => {
+  const API = 'http://mock-api.test';
+  const lost = recordLostRequests(context, baseURL!, API);
+  const failed: string[] = [];
+  context.on('requestfailed', (request) => failed.push(`${new URL(request.url()).pathname} ${request.failure()?.errorText}`));
+  const cors = { 'Access-Control-Allow-Origin': '*' };
+  await page.route(`**${PAGE}`, (route) => route.fulfill(html('<h1>Loaded</h1>')));
+  await page.route(`${API}/lost?today=2026-12-16`, (route) => route.abort('connectionreset'));
+  await page.route(`${API}/aborted`, (route) => route.abort());
+  await page.route(`${API}/refused`, (route) => route.fulfill({ status: 409, headers: cors }));
+  await page.route(`${API}/pending`, () => {});
+
+  await page.goto(PAGE);
+  const refused = await page.evaluate(async (api) => {
+    await fetch(`${api}/lost?today=2026-12-16`, { method: 'POST' }).catch(() => {});
+    await fetch(`${api}/aborted`).catch(() => {});
+    const leaving = new AbortController();
+    const pending = fetch(`${api}/pending`, { signal: leaving.signal }).catch(() => {});
+    leaving.abort();
+    await pending;
+    const refused = await fetch(`${api}/refused`);
+    await refused.text(); // An unread answer can end as a cancelled request.
+    return refused.status;
+  }, API);
+
+  expect(refused).toBe(409);
+  await expect.poll(() => failed).toEqual([
+    '/lost net::ERR_CONNECTION_RESET',
+    '/aborted net::ERR_FAILED',
+    '/pending net::ERR_ABORTED',
+  ]);
+  expect(lost).toEqual([`POST ${API}/lost?today=2026-12-16: net::ERR_CONNECTION_RESET`]);
 });

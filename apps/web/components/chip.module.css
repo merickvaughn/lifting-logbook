@@ -19,7 +19,7 @@
 }
 
 .chipList .textInput:focus-visible {
-  outline: none;
+  outline: none; /* focus shown by: the box around it, .chipList:focus-within */
 }
 
 .chip {
@@ -54,7 +54,6 @@
 
 .textInput {
   border: none;
-  outline: none;
   background: transparent;
   font-size: 0.9375rem;
   flex: 1;

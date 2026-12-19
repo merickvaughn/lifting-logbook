@@ -106,6 +106,8 @@ export const {
   // settings, saved from Settings > Physique (#2276).
   fetchPhysiqueSettings,
   updatePhysiqueSettings,
+  // Settings > Equipment and onboarding (#2287).
+  putEquipment,
   upsertLiftOverride,
   patchLiftMetadata,
   deleteLiftOverride,

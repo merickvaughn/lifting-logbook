@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { PHYSIQUE_REGIONS, physiqueView } from '@lifting-logbook/view-models/physique';
+import { PHYSIQUE_NO_SIZE, PHYSIQUE_REGIONS, physiqueView } from '@lifting-logbook/view-models/physique';
 import PhysiqueBodyMap from './PhysiqueBodyMap';
 import { physiqueFixture } from './physiqueFixture';
 
@@ -48,13 +48,27 @@ describe('PhysiqueBodyMap (#2276)', () => {
     expect(screen.queryByRole('heading', { name: 'Upper arm, left' })).not.toBeInTheDocument();
   });
 
-  it('says an area has no findings, or isn’t measured yet, when chosen', async () => {
+  it('lists the chosen area’s size and date above its findings, its own side’s and never the mean (#2522)', async () => {
+    const user = userEvent.setup();
+    renderMap();
+    await user.click(screen.getByRole('button', { name: /^Forearm, left: 1 finding/ }));
+    const size = screen.getByText('Forearm: 27.0 cm on 2026-12-01');
+    const finding = screen.getByRole('link', { name: 'Forearm, left: Left and right' });
+    expect(size.compareDocumentPosition(finding) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The panel is the live region, so a screen reader hears the size too.
+    expect(size.closest('[aria-live="polite"]')).not.toBeNull();
+  });
+
+  it('gives the size of an area without findings, and says when an area has none (#2522)', async () => {
     const user = userEvent.setup();
     renderMap();
     await user.click(screen.getByRole('button', { name: 'Forearm, right: no findings' }));
+    expect(screen.getByText('Forearm: 30.5 cm on 2026-12-01')).toBeInTheDocument();
     expect(screen.getByText('No findings for this area.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Chest: not measured yet' }));
-    expect(screen.getByText('This area isn’t measured yet.')).toBeInTheDocument();
+    expect(screen.getByText(PHYSIQUE_NO_SIZE)).toBeInTheDocument();
+    // Never measured, so "no findings" would read as "it's fine".
+    expect(screen.queryByText('No findings for this area.')).not.toBeInTheDocument();
   });
 
   it('hatches an area with a finding as well as tinting it, and outlines the chosen one, so not by color alone', async () => {
