@@ -14,9 +14,12 @@ const lifts = LIFT_CATALOG.map((l) => [l.id, { spellings: [...liftSpellings(l.id
 
 test('lift-equipment.json is core’s catalog: every lift’s spellings and setups, and what implies what', () => {
   if (process.env.UPDATE_LIFT_EQUIPMENT === '1') {
+    // A rewrite checks nothing, so it must never stand in for the check in CI.
+    if (process.env.CI) throw new Error('UPDATE_LIFT_EQUIPMENT is for rewriting the file locally, not in CI');
     // One lift a line, so a catalog change reads as a small diff.
     const rows = lifts.map(([id, entry]) => `    ${JSON.stringify(id)}: ${JSON.stringify(entry)}`);
     writeFileSync(FILE, `{\n  "implies": ${JSON.stringify(EQUIPMENT_IMPLIES)},\n  "lifts": {\n${rows.join(',\n')}\n  }\n}\n`);
+    return;
   }
   expect(JSON.parse(readFileSync(FILE, 'utf8'))).toEqual({ implies: EQUIPMENT_IMPLIES, lifts: Object.fromEntries(lifts) });
 });

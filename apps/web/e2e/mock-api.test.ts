@@ -882,17 +882,18 @@ describe('mock-api physique (#2276)', () => {
 
 // The mock plans standing swaps (#2288) by its own copy of core's rule, so Playwright would keep
 // passing against a mock that swaps differently from the API. This holds the copy to core's
-// standingSwapResolver, on the same equipment and substitutions.
+// standingSwapResolver, on the same equipment and substitutions. Each lift has one row, so which
+// row a lift reads from, where core prefers its own name, isn't compared; no spec stores two.
 describe('standing swaps follow core (#2288)', () => {
   // Catalog lifts that need a barbell, dumbbells or nothing, and a name that isn't a lift, so the
   // order they are tried in shows.
   const SUBSTITUTIONS = ['Barbell Row', 'Not A Lift', 'Goblet Squat', 'Dumbbell Lunge', 'Push-up'];
 
-  it.each<[string, EquipmentItem[]]>([
-    ['dumbbells', ['dumbbells']],
-    ['a list saved empty', []],
-    ['a barbell', ['barbell', 'rack']],
-  ])('with %s saved', async (_name, owned) => {
+  it.each<[string, EquipmentItem[], boolean]>([
+    ['dumbbells', ['dumbbells'], true],
+    ['a list saved empty', [], true],
+    ['a barbell', ['barbell', 'rack'], false],
+  ])('with %s saved', async (_name, owned, swaps) => {
     await fetch(`${BASE}/__reset`);
     const workout = async () => (await (await fetch(`${API}/programs/5-3-1/workouts/1`)).json()) as { lifts: { lift: string }[] };
     const lifts = (await workout()).lifts.map((l) => l.lift);
@@ -906,7 +907,8 @@ describe('standing swaps follow core (#2288)', () => {
     const swapFor = standingSwapResolver({ owned, metadata, customLifts: [] });
     const expected = lifts.map((lift) => swapFor(lift) ?? lift);
     expect((await workout()).lifts.map((l) => l.lift)).toEqual(expected);
-    // So the comparison can fail: with dumbbells, a lift is swapped.
-    if (owned.length === 1) expect(expected).not.toEqual(lifts);
+    // So the comparison can fail: some cases swap a lift, and a barbell swaps none.
+    if (swaps) expect(expected).not.toEqual(lifts);
+    else expect(expected).toEqual(lifts);
   });
 });

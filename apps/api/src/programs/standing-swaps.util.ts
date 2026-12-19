@@ -109,12 +109,13 @@ export function plannedOverridesForMacrocycle(
  * Stores a workout's standing swaps as its own overrides, before its first set is logged or the
  * lifter changes its lifts (#2288). Does nothing with no equipment saved, which one row tells and
  * most lifters have, or for a past macrocycle or a workout that already has a set; those are checked
- * before anything else is read, since a set is logged at a time. Takes the override lock (a no-op where the caller holds it), held until
- * the request's transaction ends, and checks for sets again under it, so two first sets store each
- * swap once.
+ * before anything else is read, since a set is logged at a time. Takes the override lock (a no-op
+ * where the caller holds it), held until the request's transaction ends, and checks for sets again
+ * under it, so two first sets store each swap once.
  *
- * `logging` is the lift occurrence of the set about to be logged. A swap of that one isn't stored:
- * the set came from a page loaded before the swap, and storing it would move the set to another lift.
+ * `logging` is the lift occurrence of a plain set about to be logged; a complex round's set passes
+ * none. A swap of that occurrence isn't stored: the set came from a page loaded before the swap, and
+ * storing it would move the set to another lift.
  */
 export async function storeStandingSwaps(
   repos: RepositoryBundle,

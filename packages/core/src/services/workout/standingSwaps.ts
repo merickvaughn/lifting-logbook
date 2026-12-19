@@ -38,13 +38,15 @@ export interface UndoableLift {
 
 /**
  * The stored row a lift's `substitutions` are read from (#2288): the one under its own name, else
- * one under another spelling of it. A row stored under a lift's old URL-encoded name counts as its
- * row when it has no other (#1017).
+ * one under another spelling of it, the first by name when there are several, since the rows come
+ * in no set order. A row stored under a lift's old URL-encoded name counts as its row when it has no
+ * other (#1017).
  */
 export function substitutionsRowLookup<T extends LiftSubstitutions>(metadata: readonly T[]): (lift: string) => T | undefined {
+  const rows = [...metadata].sort((a, b) => (a.lift < b.lift ? -1 : a.lift > b.lift ? 1 : 0));
   return lookupByLift([
-    ...metadata.map((row) => [row.lift, row] as const),
-    ...metadata.flatMap((row) => {
+    ...rows.map((row) => [row.lift, row] as const),
+    ...rows.flatMap((row) => {
       const name = legacyEncodedLiftName(row.lift);
       return name === undefined ? [] : [[name, row] as const];
     }),

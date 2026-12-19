@@ -1,5 +1,11 @@
 import type { EquipmentItem } from "@lifting-logbook/types";
-import { applyLiftOverrides, standingSwapOverrides, standingSwapResolver, type LiftOverride } from "../../../../src";
+import {
+  applyLiftOverrides,
+  standingSwapOverrides,
+  standingSwapResolver,
+  substitutionsRowLookup,
+  type LiftOverride,
+} from "../../../../src";
 
 const OWNED: EquipmentItem[] = ["barbell", "rack", "adjustable-bench", "cable-single"];
 
@@ -43,6 +49,23 @@ describe("standingSwapResolver (#2288)", () => {
   it("never swaps a custom lift named as a catalog lift", () => {
     const customLifts = [{ id: "u1", name: "Dumbbell Row" }];
     expect(resolver({ "Dumbbell Row": ["Barbell Row"] }, { customLifts })("Dumbbell Row")).toBeUndefined();
+  });
+});
+
+describe("substitutionsRowLookup (#2288)", () => {
+  it("picks the same row for a lift whatever order its spellings' rows come in", () => {
+    const rows = [
+      { lift: "back-squat", substitutions: ["Goblet Squat"] },
+      { lift: "Back Squat", substitutions: ["Step-Up"] },
+    ];
+    const picked = substitutionsRowLookup(rows)("Squat");
+    expect(picked).toBeDefined();
+    expect(substitutionsRowLookup([...rows].reverse())("Squat")).toBe(picked);
+  });
+
+  it("prefers the row under the lift's own name", () => {
+    const own = { lift: "Squat", substitutions: [] };
+    expect(substitutionsRowLookup([{ lift: "Back Squat", substitutions: ["Step-Up"] }, own])("Squat")).toBe(own);
   });
 });
 
