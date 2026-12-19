@@ -12,7 +12,7 @@ import own from './Phases.module.css';
 
 /**
  * Offers the focus block a training phase suggests, once the phase is saved (#2478). Only Start
- * creates it. "Not now" stores nothing: the Focus page makes the offer again nearer the time, and
+ * creates it. "Not now" stores nothing: the Focus page makes the offer again nearer the time (how near is set below), and
  * that one can be turned down for good.
  */
 export default function PhaseFocusOffer({

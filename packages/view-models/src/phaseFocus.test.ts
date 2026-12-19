@@ -24,8 +24,8 @@ function block(area: FocusBlock['area'], start: string, period: FocusBlock['peri
 }
 
 /** The phases suggested, by id. */
-const suggested = (stretches: PhaseStretchResponse[], blocks: FocusBlock[] = []) =>
-  phaseFocusSuggestions(stretches, blocks, TODAY).map((s) => s.stretch.id);
+const suggested = (stretches: PhaseStretchResponse[], blocks: FocusBlock[] = [], days?: number | null) =>
+  phaseFocusSuggestions(stretches, blocks, TODAY, days).map((s) => s.stretch.id);
 
 describe('phaseFocusBlock (#2478)', () => {
   it.each([
@@ -141,10 +141,29 @@ describe('leftoverFocusBlocks (#2478)', () => {
 });
 
 describe('phaseFocusSuggestions (#2478)', () => {
-  it('suggests for a phase that covers today or starts within 14 days', () => {
+  it('suggests for a phase that covers today or starts within 14 days, by default', () => {
     expect(suggested([stretch(POWER, '2026-12-01')])).toEqual(['power-2026-12-01']);
     expect(suggested([stretch(POWER, '2026-12-30')])).toEqual(['power-2026-12-30']);
     expect(suggested([stretch(POWER, '2026-12-31')])).toEqual([]);
+  });
+
+  it('reads no look-ahead, or null, as the default 14 days', () => {
+    expect(suggested([stretch(POWER, '2026-12-30')], [], null)).toEqual(['power-2026-12-30']);
+    expect(suggested([stretch(POWER, '2026-12-31')], [], null)).toEqual([]);
+    expect(suggested([stretch(POWER, '2026-12-31')], [], undefined)).toEqual([]);
+  });
+
+  it('uses the lifter’s look-ahead: 0 waits for the start, a larger one suggests sooner', () => {
+    const today = stretch(POWER, TODAY);
+    const tomorrow = stretch(POWER, '2026-12-17');
+    expect(suggested([today], [], 0)).toEqual(['power-2026-12-16']);
+    expect(suggested([stretch(POWER, '2026-12-01')], [], 0)).toEqual(['power-2026-12-01']);
+    expect(suggested([tomorrow], [], 0)).toEqual([]);
+    expect(suggested([tomorrow], [], 1)).toEqual(['power-2026-12-17']);
+    expect(suggested([stretch(POWER, '2027-01-13')], [], 28)).toEqual(['power-2027-01-13']);
+    expect(suggested([stretch(POWER, '2027-01-14')], [], 28)).toEqual([]);
+    expect(suggested([stretch(POWER, '2027-02-14')], [], 60)).toEqual(['power-2027-02-14']);
+    expect(suggested([stretch(POWER, '2027-02-15')], [], 60)).toEqual([]);
   });
 
   it('stays away once turned down, and once the block is there', () => {

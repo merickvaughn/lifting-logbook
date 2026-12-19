@@ -442,6 +442,8 @@ function createInitialState() {
     bodyFatFormula: null,
     // The mid-thigh distance in cm (#2272), null to use the default for the length unit.
     midThighDistanceCm: null,
+    // Days before a phase starts that the Focus page suggests its block (#2478), null for the default.
+    phaseSuggestionDays: null,
     // The physique explorer (#2276). With `physique` false the lifter has no measurements, so
     // GET /physique has no findings and every check lists what it is missing;
     // /__reset?withPhysique=true serves the measurements of PHYSIQUE_FIXTURE instead.
@@ -2587,6 +2589,7 @@ const server = createServer(async (req, res) => {
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
+      phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
     });
     return;
   }
@@ -2603,6 +2606,7 @@ const server = createServer(async (req, res) => {
     if ('lengthUnit' in body) state.lengthUnit = body.lengthUnit;
     if ('bodyFatFormula' in body) state.bodyFatFormula = body.bodyFatFormula;
     if ('midThighDistanceCm' in body) state.midThighDistanceCm = body.midThighDistanceCm;
+    if ('phaseSuggestionDays' in body) state.phaseSuggestionDays = body.phaseSuggestionDays;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
       const d = body.defaultProgression;
@@ -2622,6 +2626,7 @@ const server = createServer(async (req, res) => {
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
+      phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
     });
     return;
   }

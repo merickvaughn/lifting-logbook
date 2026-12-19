@@ -257,6 +257,7 @@ async function seedUser(
       activeProgram: program,
       bodyFatFormula: 'female',
       midThighDistanceCm: 18,
+      phaseSuggestionDays: 30,
       // The age and Physique settings are the lifter's data too (#2275).
       age: 38,
       ageSetOn: DAY,
@@ -506,6 +507,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
       activeProgram: ACTIVE_PROGRAM,
       bodyFatFormula: 'female',
       midThighDistanceCm: 18,
+      phaseSuggestionDays: 30,
       age: 38,
       ageSetOn: '2026-01-05T00:00:00.000Z',
       equipment: ['barbell', 'rack'],

@@ -16773,6 +16773,10 @@
             "type": "number",
             "nullable": true
           },
+          "phaseSuggestionDays": {
+            "type": "number",
+            "nullable": true
+          },
           "defaultProgression": {
             "allOf": [
               {
@@ -16946,6 +16950,9 @@
           },
           "midThighDistanceCm": {
             "type": "number"
+          },
+          "phaseSuggestionDays": {
+            "type": "number"
           }
         },
         "required": [
@@ -16956,7 +16963,8 @@
           "lengthUnit",
           "defaultProgression",
           "bodyFatFormula",
-          "midThighDistanceCm"
+          "midThighDistanceCm",
+          "phaseSuggestionDays"
         ]
       },
       "UserWorkoutSchedule": {

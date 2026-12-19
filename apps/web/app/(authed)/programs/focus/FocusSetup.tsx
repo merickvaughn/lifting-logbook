@@ -134,6 +134,8 @@ interface Props {
   /** Every workout of the current macrocycle; empty without one. */
   workouts: FocusWeekWorkout[];
   unit: WeightUnit;
+  /** Days before a phase starts that it is suggested a block (#2478), from Settings → Phases; the default when absent. */
+  phaseSuggestionDays?: number;
   /** The focus block named by `?block=`, opened once the blocks load (#1078). */
   requestedBlock?: string;
   /** The area named by `?area=`: a new block for it, filled in and not saved (#2276). */
@@ -148,7 +150,7 @@ interface Props {
  * week's plans, so it ends up showing what the API stored — including what the API does
  * on its own, like creating an auto-roll successor or declining one when it is removed.
  */
-export default function FocusSetup({ program, macrocycleNum, programLifts, workouts, unit, requestedBlock, prefillArea }: Props) {
+export default function FocusSetup({ program, macrocycleNum, programLifts, workouts, unit, phaseSuggestionDays, requestedBlock, prefillArea }: Props) {
   const [today, setToday] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<StoredFocusBlock[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -689,7 +691,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const active = activeBlocks(blocks, today);
   const queued = upNext(blocks, today);
   const prompts = renewalPrompts(blocks, today, dismissed).filter((block) => !answered.has(block.id));
-  const suggestions = phaseFocusSuggestions(stretches, blocks, today);
+  const suggestions = phaseFocusSuggestions(stretches, blocks, today, phaseSuggestionDays);
   const addArea = newArea ?? suggestedArea(blocks, today);
   const nextStart = nextMacrocycleStart(workouts, today);
 

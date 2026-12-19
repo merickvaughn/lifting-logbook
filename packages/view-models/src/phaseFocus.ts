@@ -10,10 +10,14 @@ import type {
   StrengthQuality,
   TrainingPhase,
 } from '@lifting-logbook/types';
+import { DEFAULT_PHASE_SUGGESTION_DAYS } from '@lifting-logbook/types/values';
 import { prefilledFocusBlock } from './focusSetup';
 
-/** The Focus page suggests a block for a phase that starts within this many days. */
-export const PHASE_SUGGESTION_DAYS = 14;
+/**
+ * The Focus page suggests a block for a phase that starts within this many days, unless the lifter
+ * chose another look-ahead in Settings → Phases.
+ */
+export const PHASE_SUGGESTION_DAYS = DEFAULT_PHASE_SUGGESTION_DAYS;
 
 /** A phase with at least this many days left to train gets a quarter's block, not a month's. */
 const QUARTER_FROM_DAYS = 70;
@@ -110,15 +114,18 @@ export function phaseFocusBlock(
 
 /**
  * The suggestions the Focus page shows, soonest phase first: one for each training phase that
- * covers today or starts within {@link PHASE_SUGGESTION_DAYS} and has a block to offer
- * ({@link phaseFocusBlock}).
+ * covers today or starts within `days` and has a block to offer ({@link phaseFocusBlock}). `days` is
+ * the lifter's look-ahead from Settings → Phases, {@link PHASE_SUGGESTION_DAYS} when they set none;
+ * 0 suggests a phase only once it has started.
  */
 export function phaseFocusSuggestions(
   stretches: readonly PhaseStretchResponse[],
   blocks: readonly FocusBlock[],
   today: string,
+  days: number | null | undefined = null,
 ): PhaseFocusSuggestion[] {
-  const latestStart = toIsoDate(new Date(parseIsoDate(today).getTime() + PHASE_SUGGESTION_DAYS * MS_PER_DAY));
+  const lookAhead = days ?? PHASE_SUGGESTION_DAYS;
+  const latestStart = toIsoDate(new Date(parseIsoDate(today).getTime() + lookAhead * MS_PER_DAY));
   return stretches
     .filter((stretch) => stretch.startDate <= latestStart)
     .sort((a, b) => (a.startDate < b.startDate ? -1 : 1))

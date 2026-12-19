@@ -140,7 +140,11 @@ function plan(workoutNum: number, overrides: Partial<FocusDayPlanResponse> = {})
   };
 }
 
-function renderPage(requestedBlock?: string, prefill?: { area: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] }) {
+function renderPage(
+  requestedBlock?: string,
+  prefill?: { area: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] },
+  phaseSuggestionDays?: number,
+) {
   return render(
     <FocusSetup
       program="5-3-1"
@@ -148,6 +152,7 @@ function renderPage(requestedBlock?: string, prefill?: { area: 'Quads' | 'Calves
       programLifts={['Squat', 'Overhead Press']}
       workouts={prefill?.workouts ?? WORKOUTS}
       unit="lbs"
+      phaseSuggestionDays={phaseSuggestionDays}
       requestedBlock={requestedBlock}
       prefillArea={prefill?.area}
     />,
@@ -1275,6 +1280,26 @@ describe('FocusSetup — the block a training phase suggests (#2478)', () => {
     expect(await screen.findByText('Added the Power focus block, Nov 2 – Feb 1.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^Active focus blocks/ })).toHaveFocus();
     expect(mocks.updatePhase).not.toHaveBeenCalled();
+  });
+
+  it('suggests a phase only within the look-ahead the lifter set (Settings → Phases)', async () => {
+    // TODAY is Oct 26: a phase starting Nov 15 is 20 days out, past the default 14.
+    mocks.phases.mockResolvedValue([power({ startDate: '2026-11-15' })]);
+    const { unmount } = renderPage();
+    await waitFor(() => expect(mocks.phases).toHaveBeenCalled());
+    await screen.findByRole('heading', { name: /^Active focus blocks/ });
+    noCard();
+    unmount();
+
+    renderPage(undefined, undefined, 21);
+    expect(await card()).toHaveTextContent('Your Power (plyometric) phase starts Sun, Nov 15');
+  });
+
+  it('waits for the start when the lifter set no look-ahead', async () => {
+    mocks.phases.mockResolvedValue([power()]);
+    renderPage(undefined, undefined, 0);
+    await screen.findByRole('heading', { name: /^Active focus blocks/ });
+    noCard();
   });
 
   it('says a running phase started', async () => {

@@ -570,7 +570,9 @@ decides whether there is a block to offer and which one; two screens show it, an
 anything until the lifter confirms:
 
 - **Settings → Phases**, as a mapped phase is saved, however far off it starts.
-- **The Focus page**, while the phase covers today or starts within 14 days.
+- **The Focus page**, while the phase covers today or starts within the lifter's look-ahead:
+  14 days unless they set another, 0 to 60, in Settings → Phases (`user_settings.phaseSuggestionDays`,
+  null for the default).
 
 **The block.** It has `custom` alignment and starts with the phase. It runs a quarter when the phase
 has ten weeks or more to run, or no end date, and a month otherwise. When the phase began so long ago
