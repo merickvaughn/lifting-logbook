@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { rangeLabel } from '@lifting-logbook/core';
-import type { EquipmentItem, FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
+import type { EquipmentResponse, FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
 import { focusBlocksBetween, prefilledFocusBlock, suggestedArea } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
 import NewFocusBlockForm, { type FocusStartOption } from '@/app/(authed)/programs/focus/NewFocusBlockForm';
@@ -54,7 +54,7 @@ export interface UnconfirmedBlock {
  */
 export default function FocusStep({
   read,
-  owned,
+  equipment,
   today,
   startDate,
   lastDay,
@@ -64,8 +64,8 @@ export default function FocusStep({
   onBack,
 }: {
   read: Loaded<FocusBlockResponse[]>;
-  /** The lifter's equipment, which a new block's lifts are picked from (#2289); undefined with no saved list. */
-  owned: readonly EquipmentItem[] | undefined;
+  /** The lifter's equipment, which a new block's lifts are picked from (#2289). */
+  equipment: Loaded<EquipmentResponse>;
   today: string;
   /** The macrocycle's start date, or '' while the date field is empty. */
   startDate: string;
@@ -84,6 +84,19 @@ export default function FocusStep({
   const [notSaved, setNotSaved] = useState(false);
   const [status, setStatus] = useState('');
   useRereadOnReturn(read, saving || checking || unconfirmed !== null);
+  // A lifter who changes their equipment in another tab gets new blocks picked from the new list.
+  useRereadOnReturn(equipment, false);
+  // Undefined with no saved list, which counts as owning everything.
+  const owned = equipment.data?.equipment ?? undefined;
+  // A new block's lifts come from the equipment, so the step waits for both reads.
+  const blocksAndEquipment = {
+    data: equipment.data && read.data,
+    failed: read.failed || equipment.failed,
+    retry: () => {
+      if (read.failed) read.retry();
+      if (equipment.failed) equipment.retry();
+    },
+  };
 
   // The button just pressed goes away or is disabled, so focus moves on once its target is there.
   const addButton = useRef<HTMLButtonElement>(null);
@@ -168,7 +181,7 @@ export default function FocusStep({
         <p className={styles.text}>Choose a start date for the macrocycle first.</p>
       ) : (
         <div className={styles.text}>
-          <WhenLoaded read={read} what="Your focus blocks">
+          <WhenLoaded read={blocksAndEquipment} what="Your focus blocks">
             {(blocks) => (
               <div className={styles.stack}>
                 <p className={styles.current} ref={listHeading} tabIndex={-1}>

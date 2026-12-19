@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { Logger } from '@nestjs/common';
 import {
   blockRange,
   blockStatus,
@@ -18,6 +19,8 @@ import {
 import type { FocusBlock, FocusBlockResponse, FocusTarget, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT, isStrengthQuality } from '@lifting-logbook/types/values';
 import { RepositoryBundle } from '../ports/factory';
+
+const logger = new Logger('FocusBlocks');
 import { FocusBlockConflictError, FocusBlockNotFoundError, FocusBlockStaleError, InvalidRequestError } from '../ports/errors';
 import { FocusBlockPatch, IFocusRepository } from '../ports/IFocusRepository';
 import { MAX_WORKOUT_NUM } from '../programs/lift-record.limits';
@@ -53,7 +56,8 @@ export function toFocusBlockResponse(block: StoredFocusBlock, today: string): Fo
  * successor is created outside any workout, so there is no program increment to use
  * (ADR-039, Amendment 2). Settings are read only when such a successor is due, which is
  * once per block, not on every read. The lifter's equipment is read only when any successor is
- * due, for the pool of one on a new target.
+ * due, for the pool of one on a new target; when that read fails, the successor picks from every
+ * lift, since the equipment only narrows its pool.
  */
 export async function loadFocusBlocks(
   repos: Pick<RepositoryBundle, 'focus' | 'userSettings'>,
@@ -61,11 +65,18 @@ export async function loadFocusBlocks(
 ): Promise<StoredFocusBlock[]> {
   const { focus } = repos;
   const blocks = await focus.listBlocks();
+  // Which successors are due, and with what progression. The pool never decides either (a
+  // successor's progression is its block's, or its target's default), so the unfiltered pool here
+  // gives the same answer as the filtered one below.
   const due = expandRollovers(blocks, today, defaultFocusPool, 0);
   if (due.length === 0) return blocks;
   // A successor on a new target starts from the lifts the lifter's equipment can do (#2289).
   const [equipment, settings] = await Promise.all([
-    repos.userSettings.getEquipment(),
+    // fallback-covered-by: apps/api/src/focus/focus.util.spec.ts
+    repos.userSettings.getEquipment().catch((err: unknown) => {
+      logger.warn(`Equipment read failed; a focus successor picks from every lift: ${String(err)}`);
+      return null;
+    }),
     due.some((successor) => successor.progression === 'percent_wave') ? repos.userSettings.getSettings() : undefined,
   ]);
   const poolFor = (target: FocusTarget) => defaultFocusPool(target, equipment ?? undefined);

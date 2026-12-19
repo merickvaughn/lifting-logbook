@@ -7,7 +7,7 @@ import {
   fetchProgramSpec,
 } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
-import { loadOwnedEquipment } from '@/lib/loadEquipmentMarker';
+import { loadOwnedEquipment } from '@/lib/loadOwnedEquipment';
 import { getPreferredUnit } from '@/lib/preferences';
 import { buildWorkoutDays, workoutDateResolver, type FocusWeekWorkout } from '@lifting-logbook/view-models';
 import FocusSetup from './FocusSetup';

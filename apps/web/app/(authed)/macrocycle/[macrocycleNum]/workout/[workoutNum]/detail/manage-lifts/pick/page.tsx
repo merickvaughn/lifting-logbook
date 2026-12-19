@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { fetchLiftCatalog, fetchWorkout } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
-import { loadOwnedEquipment } from '@/lib/loadEquipmentMarker';
+import { loadOwnedEquipment } from '@/lib/loadOwnedEquipment';
 import { liftListing } from '@/lib/liftNames';
 import { loadCustomLiftNames } from '@/lib/loadWorkoutPlan';
 import { MACROCYCLE_ID_PARAM, movedWorkoutPath, withMacrocycleId } from '@/lib/macrocycleUrl';

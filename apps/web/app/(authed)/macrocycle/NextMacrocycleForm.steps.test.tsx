@@ -581,6 +581,29 @@ describe('the focus blocks step (#2318)', () => {
     expect(mocks.addBlock).not.toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY), TODAY);
   });
 
+  it('reads the equipment again when the lifter comes back, and picks a new block’s lifts from it', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await changeStartDate(user, LATER);
+    await openStep(user, 'focus blocks');
+    await screen.findByRole('button', { name: 'Add a focus block' });
+    expect(mocks.equipment).toHaveBeenCalledTimes(1);
+
+    const owned = ['barbell', 'rack', 'pull-up-bar'] as const;
+    mocks.equipment.mockResolvedValue({ equipment: [...owned] });
+    fireEvent.focus(window);
+    await waitFor(() => expect(mocks.equipment).toHaveBeenCalledTimes(2));
+
+    mocks.addBlock.mockResolvedValue(block('new', 'Chest', LATER, '2027-01-20'));
+    await user.click(screen.getByRole('button', { name: 'Add a focus block' }));
+    const form = screen.getByRole('region', { name: /^New .* focus block$/ });
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Area or quality' }), 'Chest');
+    await waitFor(() => expect(form).toHaveTextContent('Picked from the lifts your equipment allows.'));
+    await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
+    await screen.findByText('Saved the Chest focus block, starting Mon, Dec 21.');
+    expect(mocks.addBlock).toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY, owned), TODAY);
+  });
+
   it('waits for the equipment, and offers Try again when it can’t be read', async () => {
     mocks.equipment.mockRejectedValueOnce(new Error('down'));
     const user = userEvent.setup();

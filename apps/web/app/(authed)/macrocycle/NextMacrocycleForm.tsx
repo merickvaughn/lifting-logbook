@@ -258,16 +258,6 @@ export default function NextMacrocycleForm({
     reread: focusBlocks.reread,
     rereads: focusBlocks.rereads,
   };
-  // The focus step adds blocks, whose lifts come from the equipment, so it waits for that read too.
-  const focusStepRead = {
-    ...focusRead,
-    data: equipment.data && focusRead.data,
-    failed: focusRead.failed || equipment.failed,
-    retry: () => {
-      focusRead.retry();
-      if (equipment.failed) equipment.retry();
-    },
-  };
   const startingMaxes: StartingMax[] | null =
     preview?.maxes.map((m) => ({ lift: m.lift, name: m.name, weight: chosen(m) })) ?? null;
 
@@ -567,8 +557,8 @@ export default function NextMacrocycleForm({
   if (step === 'focus' && today !== null) {
     return (
       <FocusStep
-        read={focusStepRead}
-        owned={equipment.data?.equipment ?? undefined}
+        read={focusRead}
+        equipment={equipment}
         today={today}
         startDate={startDay}
         lastDay={lastDay}

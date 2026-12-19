@@ -1,4 +1,5 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
 import userEvent from '@testing-library/user-event';
 import type { BarbellComplexResponse, LiftRecordResponse } from '@lifting-logbook/types';
 import WorkoutLogger from './WorkoutLogger';
@@ -496,6 +497,28 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
     const buttons = await within(picker).findAllByRole('button', { name: /^(Arnold Press|Back Squat)$/ });
     expect(buttons.map((button) => button.textContent)).toEqual(['Arnold Press', 'Back Squat']);
     expect(mockLogClientError).toHaveBeenCalledWith('fetchEquipment', expect.any(Error), { program: '5-3-1' });
+  });
+
+  it('lists every lift after the wait when the equipment read is slow, and warns', async () => {
+    jest.useFakeTimers();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      mockFetchLiftCatalog.mockResolvedValue(['Arnold Press', 'Back Squat']);
+      jest.mocked(fetchEquipment).mockReturnValue(new Promise(() => undefined));
+      render(<WorkoutLogger {...makeProps()} />);
+
+      await user.click(screen.getByRole('button', { name: '+ Lift' }));
+      const picker = await screen.findByRole('region', { name: 'Add a lift' });
+      expect(within(picker).getByText('Loading lifts…')).toBeInTheDocument();
+      await act(() => jest.advanceTimersByTimeAsync(EQUIPMENT_TIMEOUT_MS));
+      const buttons = within(picker).getAllByRole('button', { name: /^(Arnold Press|Back Squat)$/ });
+      expect(buttons.map((button) => button.textContent)).toEqual(['Arnold Press', 'Back Squat']);
+      expect(warn).toHaveBeenCalledWith('[CatalogPicker] equipment read slow, listing every lift');
+    } finally {
+      warn.mockRestore();
+      jest.useRealTimers();
+    }
   });
 
   it('offers no Swap or Remove on focus work, which no override reaches', () => {

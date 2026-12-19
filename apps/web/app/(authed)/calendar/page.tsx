@@ -3,7 +3,7 @@ import type { BodyWeightResponse } from '@lifting-logbook/types';
 import { fetchBodyWeights, fetchMacrocycleDashboard, fetchPhaseStretches, fetchProgramSpec } from '@/lib/api';
 import { addDaysUTC, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
 import { getActiveProgram } from '@/lib/active-program';
-import { loadOwnedEquipment } from '@/lib/loadEquipmentMarker';
+import { loadOwnedEquipment } from '@/lib/loadOwnedEquipment';
 import { calendarWindow, datedProgramPhases, type DatedPhase } from '@/lib/focusCalendar';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';

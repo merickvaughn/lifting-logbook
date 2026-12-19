@@ -1,16 +1,10 @@
 import 'server-only';
 
-import type { EquipmentItem, WorkoutLiftResponse } from '@lifting-logbook/types';
+import type { WorkoutLiftResponse } from '@lifting-logbook/types';
 import { equipmentMarker, type LiftEquipmentMark } from '@lifting-logbook/view-models';
 import { fetchAllLiftMetadata, fetchCustomLifts, fetchEquipment } from '@/lib/api';
+import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
 import { withTimeout } from '@/lib/with-timeout';
-
-/**
- * How long a page waits for the lifter's equipment before showing its lifts unmarked: the focus
- * plan's budget, since the lists are read one after another. At 1.5 s a busy server dropped the
- * marks in the usability test (#2288).
- */
-export const EQUIPMENT_TIMEOUT_MS = 3000;
 
 export type EquipmentMarker = (lift: string) => LiftEquipmentMark | undefined;
 
@@ -35,25 +29,6 @@ export async function loadEquipmentMarker(caller: 'WorkoutDetailPage' | 'Macrocy
   });
   return withTimeout(marker, EQUIPMENT_TIMEOUT_MS, NO_MARKS, () =>
     console.warn(`[${caller}] equipment read slow, marking no lifts`),
-  );
-}
-
-/**
- * The lifter's equipment, for the pools of new focus blocks and the order of the Add Lift list
- * (#2289). Undefined for a lifter with no saved list, and when the read fails or runs slow: the
- * pools and the list are then as they were before equipment, which the lifter can still change.
- */
-export async function loadOwnedEquipment(
-  caller: 'FocusPage' | 'CalendarPage' | 'LiftPickerPage',
-): Promise<EquipmentItem[] | undefined> {
-  const read = async () => (await fetchEquipment()).equipment ?? undefined;
-  // fallback-covered-by: apps/web/lib/__tests__/loadEquipmentMarker.test.ts
-  const owned = read().catch((err: unknown) => {
-    console.error(`[${caller}] equipment read failed, using every lift`, err);
-    return undefined;
-  });
-  return withTimeout(owned, EQUIPMENT_TIMEOUT_MS, undefined, () =>
-    console.warn(`[${caller}] equipment read slow, using every lift`),
   );
 }
 
