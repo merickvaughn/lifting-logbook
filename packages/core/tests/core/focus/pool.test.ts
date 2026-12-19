@@ -1,5 +1,12 @@
 import { FOCUS_AREAS, FOCUS_AREA_MUSCLES, STRENGTH_QUALITIES } from '@lifting-logbook/types/values';
-import { DEFAULT_FOCUS_POOL_SIZE, LIFT_CATALOG, defaultFocusPool, defaultPoolEntry, focusSettingsFor } from '@src/core';
+import {
+  DEFAULT_FOCUS_POOL_SIZE,
+  LIFT_CATALOG,
+  defaultFocusPool,
+  defaultPoolEntry,
+  focusSettingsFor,
+  isLiftDoable,
+} from '@src/core';
 
 describe('defaultFocusPool', () => {
   it.each(FOCUS_AREAS)('gives %s a non-empty pool of catalog accessories that train it', (area) => {
@@ -104,6 +111,68 @@ it.each([
   ['Rotational', [25, 25, 25]],
 ] as const)('starts %s with no weight on a hold, a carry or a bodyweight lift', (quality, weights) => {
   expect(defaultFocusPool(quality).map((e) => e.weight)).toEqual(weights);
+});
+
+// Equipment (#2289): the owner's worked example in the Available Equipment proposal. A barbell and
+// plates, an adjustable bench, a rack with a chin-up bar and dip bars, and a single-pulley cable tower.
+const OWNER = ['barbell', 'adjustable-bench', 'rack', 'pull-up-bar', 'dip-bars', 'cable-single'] as const;
+
+describe('a pool for the equipment the lifter has', () => {
+  // Lifts the owner can't do drop out before the top 3 are taken, so the next ones move up.
+  it.each([
+    ['Shoulders', ['Face Pull', 'Lateral Raise', 'Landmine Press']],
+    ['Biceps', ['Cable Curl', 'Wide-Grip Cable Curl', 'Hammer Curl']],
+    ['Triceps', ['Rope Pushdown', 'Overhead Extension', 'Skull Crusher']],
+    ['Back', ['Lat Pulldown', 'Cable Row', 'Straight-Arm Pulldown']],
+    ['Chest', ['Cable Fly', 'Push-up']],
+    ['Calves', ['Calf Raise']],
+    ['Glutes', ['Hip Thrust', 'Cable Pull-Through', 'Reverse Lunge']],
+    ['Core', ['Cable Crunch', 'Hanging Leg Raise', 'Cable Woodchop']],
+    ['Quads', ['Reverse Lunge', 'Thruster', 'Bulgarian Split Squat']],
+    ['Hamstrings', ['Good Morning', 'Single-Leg Romanian Deadlift', 'High-pull Snatch']],
+    ['Forearms', ['Wrist Curl', 'Reverse Wrist Curl']],
+    ['Maximal strength', ['Back Squat', 'Deadlift', 'Overhead Press']],
+    ['Power', ['Power Clean', 'Clean and Press', 'Push Press']],
+    ['Isometric strength', ['Isometric Mid-Thigh Pull', 'Plank', 'Pallof Press']],
+    ['Eccentric strength', ['Nordic Hamstring Curl', 'Copenhagen Adduction']],
+    ['Strength endurance', ['Push-up', 'Inverted Row', 'Dip']],
+    ['Grip', ['Hammer Curl', 'Dead Hang', 'Barbell Hold']],
+    ['Unilateral and stability', ['Reverse Lunge', 'Single-Leg Romanian Deadlift', 'Suitcase Carry']],
+    ['Rotational', ['Cable Woodchop', 'Pallof Press', 'Landmine Rotation']],
+  ] as const)("starts %s from the lifts the owner's equipment can do", (target, lifts) => {
+    expect(defaultFocusPool(target, OWNER).map((entry) => entry.lift)).toEqual(lifts);
+  });
+
+  it.each([...FOCUS_AREAS, ...STRENGTH_QUALITIES])('picks only lifts the equipment can do for %s', (target) => {
+    for (const { lift } of defaultFocusPool(target, OWNER)) expect(isLiftDoable(lift, OWNER)).toBe(true);
+  });
+
+  it.each([...FOCUS_AREAS, ...STRENGTH_QUALITIES])('is the pool of today for %s with no saved list', (target) => {
+    expect(defaultFocusPool(target, undefined)).toEqual(defaultFocusPool(target));
+  });
+
+  it('picks only lifts that need nothing from a list saved empty, which can leave none', () => {
+    expect(defaultFocusPool('Chest', []).map((entry) => entry.lift)).toEqual(['Push-up']);
+    expect(defaultFocusPool('Biceps', [])).toEqual([]);
+    expect(defaultFocusPool('Biceps')).not.toEqual([]);
+  });
+
+  it('keeps a quality lift starting on its rule and reps', () => {
+    expect(defaultFocusPool('Strength endurance', OWNER)[0]).toMatchObject({
+      lift: 'Push-up',
+      include: 'rule',
+      ruleLift: 'Push-up',
+      repsLow: 15,
+      repsHigh: 20,
+      weight: 0,
+    });
+  });
+
+  it('gives focusSettingsFor the pool of the equipment, and the way to use it', () => {
+    expect(focusSettingsFor('Chest', undefined, OWNER).pool).toEqual(defaultFocusPool('Chest', OWNER));
+    // With nothing doable, no lift is a hold or a carry, so nothing says to progress by hand.
+    expect(focusSettingsFor('Grip', undefined, [])).toEqual({ selection: 'rotate', progression: 'double', pool: [] });
+  });
 });
 
 describe('focusSettingsFor', () => {

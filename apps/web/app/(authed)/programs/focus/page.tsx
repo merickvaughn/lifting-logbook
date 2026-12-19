@@ -7,6 +7,7 @@ import {
   fetchProgramSpec,
 } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
+import { loadOwnedEquipment } from '@/lib/loadEquipmentMarker';
 import { getPreferredUnit } from '@/lib/preferences';
 import { buildWorkoutDays, workoutDateResolver, type FocusWeekWorkout } from '@lifting-logbook/view-models';
 import FocusSetup from './FocusSetup';
@@ -29,11 +30,12 @@ export default async function FocusPage({
   const { block, area } = await searchParams;
   const prefillArea = FOCUS_AREAS.find((a): a is FocusArea => a === area);
   const program = await getActiveProgram();
-  const [dashboard, specs, customLifts, unit] = await Promise.all([
+  const [dashboard, specs, customLifts, unit, owned] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchCustomLifts(),
     getPreferredUnit(),
+    loadOwnedEquipment('FocusPage'),
   ]);
 
   // A spec row can name a custom lift by its uuid; focus pools and rules name lifts.
@@ -69,6 +71,7 @@ export default async function FocusPage({
       unit={unit}
       requestedBlock={typeof block === 'string' ? block : undefined}
       prefillArea={prefillArea}
+      owned={owned}
     />
   );
 }

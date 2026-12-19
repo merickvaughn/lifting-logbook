@@ -9,6 +9,7 @@ import NextMacrocycleForm from './NextMacrocycleForm';
 
 jest.mock('@/lib/client-api', () => ({
   fetchCustomPrograms: jest.fn(),
+  fetchEquipment: () => Promise.resolve({ equipment: null }),
   fetchFocusBlocks: () => Promise.resolve([]),
   fetchLatestBodyWeight: () => Promise.resolve(null),
   fetchPhaseStretches: () => Promise.resolve([]),

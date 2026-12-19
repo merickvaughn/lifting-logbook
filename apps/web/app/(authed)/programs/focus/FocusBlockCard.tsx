@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type {
+  EquipmentItem,
   FocusBlock,
   FocusPoolEntry,
   FocusTarget,
@@ -97,6 +98,7 @@ export default function FocusBlockCard({
   detected,
   programLifts,
   unit,
+  owned,
   onToggle,
   onMove,
   onPatch,
@@ -118,6 +120,8 @@ export default function FocusBlockCard({
   detected: readonly string[] | null;
   programLifts: readonly string[];
   unit: WeightUnit;
+  /** The lifter's equipment, which a new target's pool is picked from (#2289); undefined with no saved list. */
+  owned: readonly EquipmentItem[] | undefined;
   onToggle: () => void;
   onMove: (delta: -1 | 1) => void;
   onPatch: (patch: UpdateFocusBlockRequest) => void;
@@ -233,7 +237,7 @@ export default function FocusBlockCard({
                 value={area}
                 options={focusTargetOptions()}
                 // A new area needs new lifts, and a quality its own way of using them.
-                onChange={(next) => onPatch({ area: next, ...focusSettingsFor(next, block) })}
+                onChange={(next) => onPatch({ area: next, ...focusSettingsFor(next, block, owned) })}
               />
             </Field>
             <Field label="Period" hint={`Runs ${runLabel(range.start, range.end)}`}>

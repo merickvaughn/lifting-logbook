@@ -15,7 +15,7 @@ import {
   withoutStaleLastReps,
   type LiftingProgramSpec,
 } from '@lifting-logbook/core';
-import type { FocusBlock, FocusBlockResponse, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
+import type { FocusBlock, FocusBlockResponse, FocusTarget, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT, isStrengthQuality } from '@lifting-logbook/types/values';
 import { RepositoryBundle } from '../ports/factory';
 import { FocusBlockConflictError, FocusBlockNotFoundError, FocusBlockStaleError, InvalidRequestError } from '../ports/errors';
@@ -52,7 +52,8 @@ export function toFocusBlockResponse(block: StoredFocusBlock, today: string): Fo
  * A `percent_wave` successor's maxes go up by the user's default weight increment: the
  * successor is created outside any workout, so there is no program increment to use
  * (ADR-039, Amendment 2). Settings are read only when such a successor is due, which is
- * once per block, not on every read.
+ * once per block, not on every read. The lifter's equipment is read only when any successor is
+ * due, for the pool of one on a new target.
  */
 export async function loadFocusBlocks(
   repos: Pick<RepositoryBundle, 'focus' | 'userSettings'>,
@@ -60,13 +61,16 @@ export async function loadFocusBlocks(
 ): Promise<StoredFocusBlock[]> {
   const { focus } = repos;
   const blocks = await focus.listBlocks();
-  let successors = expandRollovers(blocks, today, defaultFocusPool, 0);
-  if (successors.length === 0) return blocks;
-  if (successors.some((successor) => successor.progression === 'percent_wave')) {
-    const settings = await repos.userSettings.getSettings();
-    const increment = settings.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
-    successors = expandRollovers(blocks, today, defaultFocusPool, increment);
-  }
+  const due = expandRollovers(blocks, today, defaultFocusPool, 0);
+  if (due.length === 0) return blocks;
+  // A successor on a new target starts from the lifts the lifter's equipment can do (#2289).
+  const [equipment, settings] = await Promise.all([
+    repos.userSettings.getEquipment(),
+    due.some((successor) => successor.progression === 'percent_wave') ? repos.userSettings.getSettings() : undefined,
+  ]);
+  const poolFor = (target: FocusTarget) => defaultFocusPool(target, equipment ?? undefined);
+  const increment = settings === undefined ? 0 : (settings.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT);
+  const successors = expandRollovers(blocks, today, poolFor, increment);
   // expandRollovers gives placeholder ids; real ones are assigned here.
   await focus.createBlocksIfAbsent(successors.map((block) => ({ ...block, id: randomUUID() })));
   return focus.listBlocks();

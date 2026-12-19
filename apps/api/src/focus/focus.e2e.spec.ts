@@ -99,6 +99,31 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  describe('an auto-roll successor and the equipment the lifter has (#2289)', () => {
+    const rollToChest = blockBody({ onEnd: 'autoroll', nextArea: 'Chest' });
+    const successorOf = async (user: ReturnType<typeof as>, id: string) => {
+      const blocks = await user.list();
+      const stored = blocks.find((block) => block.id === id);
+      return blocks.find((block) => block.series === stored?.series && block.id !== id);
+    };
+
+    it("picks the successor's lifts from the saved equipment", async () => {
+      const user = as('focus-e2e-equipment');
+      const owned = ['barbell', 'rack', 'pull-up-bar'] as const;
+      expect((await user.inject('PUT', '/equipment', { equipment: owned })).statusCode).toBe(200);
+      const block = (await user.create(rollToChest)).json() as FocusBlockResponse;
+      const successor = await successorOf(user, block.id);
+      expect(successor).toMatchObject({ area: 'Chest', status: 'queued', pool: defaultFocusPool('Chest', owned) });
+      expect(successor?.pool).not.toEqual(defaultFocusPool('Chest'));
+    });
+
+    it('picks from every lift with no saved list', async () => {
+      const user = as('focus-e2e-no-equipment');
+      const block = (await user.create(rollToChest)).json() as FocusBlockResponse;
+      expect(await successorOf(user, block.id)).toMatchObject({ area: 'Chest', pool: defaultFocusPool('Chest') });
+    });
+  });
+
   describe('strength qualities (#2306)', () => {
     const user = as('focus-e2e-qualities');
 

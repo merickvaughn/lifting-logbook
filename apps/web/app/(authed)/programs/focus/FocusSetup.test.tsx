@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { defaultFocusPool, defaultPoolEntry, focusSettingsFor } from '@lifting-logbook/core';
 import type {
+  EquipmentItem,
   FocusBlock,
   FocusBlockResponse,
   FocusDayPlanResponse,
@@ -133,7 +134,11 @@ function plan(workoutNum: number, overrides: Partial<FocusDayPlanResponse> = {})
   };
 }
 
-function renderPage(requestedBlock?: string, prefill?: { area: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] }) {
+function renderPage(
+  requestedBlock?: string,
+  prefill?: { area: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] },
+  owned?: readonly EquipmentItem[],
+) {
   return render(
     <FocusSetup
       program="5-3-1"
@@ -143,6 +148,7 @@ function renderPage(requestedBlock?: string, prefill?: { area: 'Quads' | 'Calves
       unit="lbs"
       requestedBlock={requestedBlock}
       prefillArea={prefill?.area}
+      owned={owned}
     />,
   );
 }
@@ -1223,6 +1229,64 @@ describe('FocusSetup', () => {
     expect(await screen.findByRole('button', { name: /^›?\s*Shoulders/ })).toBeInTheDocument();
     expect(await screen.findByText(/Couldn’t load your daily focus guide/)).toBeInTheDocument();
     expect(mocks.logError).toHaveBeenCalledWith('fetchFocusSettings', expect.any(Error));
+  });
+
+  // #2289: a new pool is picked from the lifts the saved equipment can do.
+  describe('the equipment the lifter has', () => {
+    const OWNED: readonly EquipmentItem[] = ['barbell', 'rack', 'pull-up-bar'];
+
+    it('picks a new block’s lifts from it, and says so', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, undefined, OWNED);
+      await user.selectOptions(await screen.findByRole('combobox', { name: 'Area or quality for a new focus block' }), 'Biceps');
+      await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(newFocusBlock('Biceps', TODAY, OWNED), TODAY));
+      expect(newFocusBlock('Biceps', TODAY, OWNED).pool).not.toEqual(newFocusBlock('Biceps', TODAY).pool);
+    });
+
+    it('fills in the draft from a physique finding from it, with a note', async () => {
+      renderPage(undefined, { area: 'Quads' }, OWNED);
+      const section = await screen.findByRole('region', { name: 'New Quads focus block' });
+      for (const entry of prefilledFocusBlock('Quads', TODAY, TODAY, OWNED).pool) {
+        expect(section).toHaveTextContent(entry.lift);
+      }
+      expect(section).toHaveTextContent('Picked from the lifts your equipment allows.');
+    });
+
+    it('leaves the note out with no saved list', async () => {
+      renderPage(undefined, { area: 'Quads' });
+      const section = await screen.findByRole('region', { name: 'New Quads focus block' });
+      expect(section).not.toHaveTextContent('Picked from the lifts your equipment allows.');
+    });
+
+    it('picks the lifts from it when a block changes area', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, undefined, OWNED);
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Area or quality' }), 'Chest');
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith('bi', { area: 'Chest', ...focusSettingsFor('Chest', undefined, OWNED), version: 1 }, TODAY),
+      );
+    });
+
+    it('picks the lifts from it when the queued successor changes area', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, undefined, OWNED);
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Shoulders/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Next area or quality' }), 'Chest');
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith('roll', { area: 'Chest', pool: defaultFocusPool('Chest', OWNED) }, TODAY),
+      );
+    });
+
+    it('queues a different area after an ending block with lifts from it', async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, undefined, OWNED);
+      const prompt = await screen.findByRole('region', { name: 'Biceps focus block ending' });
+      await user.selectOptions(within(prompt).getByRole('combobox', { name: 'Area or quality to follow Biceps' }), 'Chest');
+      await user.click(within(prompt).getByRole('button', { name: 'Queue' }));
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(followOnBlock(BICEPS, 'Chest', OWNED), TODAY));
+    });
   });
 
   it('says so when the focus blocks fail to load', async () => {

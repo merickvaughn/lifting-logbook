@@ -31,6 +31,7 @@ jest.mock('@/lib/client-api', () => ({
   fetchMissingTrainingMaxes: jest.fn(),
   upsertLiftOverride: jest.fn(),
   fetchLiftCatalog: jest.fn(),
+  fetchEquipment: () => Promise.resolve({ equipment: null }),
   fetchBarbellComplexes: jest.fn(),
 }));
 

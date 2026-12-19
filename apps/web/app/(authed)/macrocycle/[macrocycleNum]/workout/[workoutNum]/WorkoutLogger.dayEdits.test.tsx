@@ -6,6 +6,7 @@ import type { LiftData, WorkingSetData, WorkoutLoggerProps } from './types';
 import {
   createLiftRecord,
   fetchBarbellComplexes,
+  fetchEquipment,
   fetchLiftCatalog,
   fetchLiftModificationsByLift,
   fetchMissingTrainingMaxes,
@@ -37,6 +38,7 @@ jest.mock('@/lib/client-api', () => ({
   fetchMissingTrainingMaxes: jest.fn(),
   upsertLiftOverride: jest.fn(),
   fetchLiftCatalog: jest.fn(),
+  fetchEquipment: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
   fetchSavedGroups: jest.fn(),
   createBarbellComplex: jest.fn(),
@@ -110,6 +112,7 @@ beforeEach(() => {
   jest.mocked(fetchMissingTrainingMaxes).mockResolvedValue([]);
   mockUpsertLiftOverride.mockResolvedValue({ action: 'add', lift: 'x' });
   jest.mocked(fetchSavedGroups).mockResolvedValue([]);
+  jest.mocked(fetchEquipment).mockResolvedValue({ equipment: null });
   window.localStorage.clear();
 });
 
@@ -467,6 +470,32 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
 
     expect(await screen.findByText("The lift list didn't load. Try again.")).toBeInTheDocument();
     expect(mockLogClientError).toHaveBeenCalledWith('fetchLiftCatalog', expect.any(Error), { program: '5-3-1' });
+  });
+
+  // #2289: the lifts the saved equipment can do come first, and the rest say what they need.
+  it('lists the lifts the equipment can do first', async () => {
+    const user = userEvent.setup();
+    mockFetchLiftCatalog.mockResolvedValue(['Arnold Press', 'Back Squat', 'Push-up']);
+    jest.mocked(fetchEquipment).mockResolvedValue({ equipment: ['barbell', 'rack'] });
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: '+ Lift' }));
+    const picker = await screen.findByRole('region', { name: 'Add a lift' });
+    const buttons = await within(picker).findAllByRole('button', { name: /^(Arnold Press|Back Squat|Push-up)/ });
+    expect(buttons.map((button) => button.textContent)).toEqual(['Back Squat', 'Push-up', 'Arnold PressNeeds dumbbells.']);
+  });
+
+  it('lists every lift as it comes when the equipment does not load, and logs it', async () => {
+    const user = userEvent.setup();
+    mockFetchLiftCatalog.mockResolvedValue(['Arnold Press', 'Back Squat']);
+    jest.mocked(fetchEquipment).mockRejectedValue(new Error('network'));
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: '+ Lift' }));
+    const picker = await screen.findByRole('region', { name: 'Add a lift' });
+    const buttons = await within(picker).findAllByRole('button', { name: /^(Arnold Press|Back Squat)$/ });
+    expect(buttons.map((button) => button.textContent)).toEqual(['Arnold Press', 'Back Squat']);
+    expect(mockLogClientError).toHaveBeenCalledWith('fetchEquipment', expect.any(Error), { program: '5-3-1' });
   });
 
   it('offers no Swap or Remove on focus work, which no override reaches', () => {

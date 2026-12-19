@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { rangeLabel } from '@lifting-logbook/core';
-import type { FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
+import type { EquipmentItem, FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
 import { focusBlocksBetween, prefilledFocusBlock, suggestedArea } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
 import NewFocusBlockForm, { type FocusStartOption } from '@/app/(authed)/programs/focus/NewFocusBlockForm';
@@ -54,6 +54,7 @@ export interface UnconfirmedBlock {
  */
 export default function FocusStep({
   read,
+  owned,
   today,
   startDate,
   lastDay,
@@ -63,6 +64,8 @@ export default function FocusStep({
   onBack,
 }: {
   read: Loaded<FocusBlockResponse[]>;
+  /** The lifter's equipment, which a new block's lifts are picked from (#2289); undefined with no saved list. */
+  owned: readonly EquipmentItem[] | undefined;
   today: string;
   /** The macrocycle's start date, or '' while the date field is empty. */
   startDate: string;
@@ -135,7 +138,7 @@ export default function FocusStep({
     setNotSaved(false);
     setStatus('');
     try {
-      const created = await createFocusBlock(prefilledFocusBlock(chosen, start, today), today);
+      const created = await createFocusBlock(prefilledFocusBlock(chosen, start, today, owned), today);
       // A repeat of a create that was stored without an answer returns the block already listed (#2404).
       read.setData([...blocks.filter((b) => b.id !== created.id), created]);
       setStatus(savedText(chosen, start));
@@ -195,6 +198,7 @@ export default function FocusStep({
                   <NewFocusBlockForm
                     area={area}
                     today={today}
+                    owned={owned}
                     starts={starts}
                     intro="Filled in for this macrocycle and not saved yet. Check it, then press Save focus block."
                     headingLevel={headingLevel === 'h2' ? 'h3' : 'h4'}

@@ -6,6 +6,7 @@ import { ApiClientError } from '@lifting-logbook/api-client';
 import { daysLeft, defaultFocusPool, focusSettingsFor, keepsFocusMode, rangeLabel } from '@lifting-logbook/core';
 import type {
   CreateFocusBlockRequest,
+  EquipmentItem,
   FocusArea,
   FocusBlock,
   FocusBudget,
@@ -132,6 +133,8 @@ interface Props {
   requestedBlock?: string;
   /** The area named by `?area=`: a new block for it, filled in and not saved (#2276). */
   prefillArea?: FocusArea;
+  /** The lifter's equipment, which new pools are picked from (#2289); undefined with no saved list. */
+  owned?: readonly EquipmentItem[];
 }
 
 /**
@@ -142,7 +145,16 @@ interface Props {
  * week's plans, so it ends up showing what the API stored — including what the API does
  * on its own, like creating an auto-roll successor or declining one when it is removed.
  */
-export default function FocusSetup({ program, macrocycleNum, programLifts, workouts, unit, requestedBlock, prefillArea }: Props) {
+export default function FocusSetup({
+  program,
+  macrocycleNum,
+  programLifts,
+  workouts,
+  unit,
+  requestedBlock,
+  prefillArea,
+  owned,
+}: Props) {
   const [today, setToday] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<StoredFocusBlock[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -407,8 +419,8 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
             area: full.nextArea,
             // Between two areas the successor keeps its own selection and progression.
             ...(keepsFocusMode(successor.area, full.nextArea) ?
-              { pool: defaultFocusPool(full.nextArea) }
-            : focusSettingsFor(full.nextArea, after)),
+              { pool: defaultFocusPool(full.nextArea, owned) }
+            : focusSettingsFor(full.nextArea, after, owned)),
           },
         }
       : undefined;
@@ -497,7 +509,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     if (!today) return;
     setDraftSaved(null);
     setDraftFailed(false);
-    createBlock(prefilledFocusBlock(area, start, today), start <= today, {
+    createBlock(prefilledFocusBlock(area, start, today, owned), start <= today, {
       saved: () => {
         setDraftSaved(`Saved the ${area} focus block, starting ${shortDate(start)}.`);
         closeDraft();
@@ -565,7 +577,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     // The prompt goes with its buttons: move focus to the heading below it.
     activeHeading.current?.focus();
     setAnswered((current) => new Set(current).add(block.id));
-    createBlock(followOnBlock(block, area), false, {
+    createBlock(followOnBlock(block, area, owned), false, {
       saved: (created) => announce(`Queued a focus block: ${created.area}, ${rangeLabel(created)}.`),
     });
   }
@@ -678,6 +690,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           <NewFocusBlockForm
             area={draftArea}
             today={today}
+            owned={owned}
             starts={[
               { label: 'Today', date: today },
               ...(nextStart ? [{ label: 'Next macrocycle', date: nextStart }] : []),
@@ -743,6 +756,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
               detected={detectedFor(block.id)}
               programLifts={programLifts}
               unit={unit}
+              owned={owned}
               onToggle={() => setOpenId(openId === block.id ? null : block.id)}
               onMove={(delta) => moveBlock(block.id, delta)}
               onPatch={(patch) => patchBlock(block.id, patch)}
@@ -764,7 +778,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           aria-disabled={createHeld || undefined}
           onClick={() => {
             if (createHeld) return;
-            createBlock(newFocusBlock(addArea, today), true, {
+            createBlock(newFocusBlock(addArea, today, owned), true, {
               saved: (created) =>
                 announce(
                   `Added the ${created.area} focus block.` +

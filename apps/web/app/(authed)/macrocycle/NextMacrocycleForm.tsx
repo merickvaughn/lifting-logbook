@@ -18,6 +18,7 @@ import ProgramDetails from '@/components/ProgramDetails';
 import ScheduleForm from '@/app/(authed)/settings/schedule/ScheduleForm';
 import {
   fetchCustomPrograms,
+  fetchEquipment,
   fetchFocusBlocks,
   fetchLatestBodyWeight,
   fetchPhaseStretches,
@@ -117,6 +118,8 @@ export default function NextMacrocycleForm({
   const [reviewed, setReviewed] = useState(fromProgram);
   const phases = useLoaded('fetchPhaseStretches', 'all', fetchPhaseStretches);
   const focusBlocks = useLoaded('fetchFocusBlocks', today, fetchFocusBlocks);
+  // A new focus block's lifts are picked from it (#2289).
+  const equipment = useLoaded('fetchEquipment', 'owned', fetchEquipment);
   const spec = useLoaded('fetchProgramSpec', reviewed, fetchProgramSpec);
   const goals = useLoaded('fetchStrengthGoals', reviewed, fetchStrengthGoals);
   const weighIn = useLoaded<WeighIn>('fetchLatestBodyWeight', 'latest', async () => ({
@@ -254,6 +257,16 @@ export default function NextMacrocycleForm({
     setData: focusBlocks.setData,
     reread: focusBlocks.reread,
     rereads: focusBlocks.rereads,
+  };
+  // The focus step adds blocks, whose lifts come from the equipment, so it waits for that read too.
+  const focusStepRead = {
+    ...focusRead,
+    data: equipment.data && focusRead.data,
+    failed: focusRead.failed || equipment.failed,
+    retry: () => {
+      focusRead.retry();
+      if (equipment.failed) equipment.retry();
+    },
   };
   const startingMaxes: StartingMax[] | null =
     preview?.maxes.map((m) => ({ lift: m.lift, name: m.name, weight: chosen(m) })) ?? null;
@@ -554,7 +567,8 @@ export default function NextMacrocycleForm({
   if (step === 'focus' && today !== null) {
     return (
       <FocusStep
-        read={focusRead}
+        read={focusStepRead}
+        owned={equipment.data?.equipment ?? undefined}
         today={today}
         startDate={startDay}
         lastDay={lastDay}
