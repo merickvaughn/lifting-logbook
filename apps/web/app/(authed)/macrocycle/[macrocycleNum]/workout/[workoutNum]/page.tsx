@@ -34,6 +34,8 @@ import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
+import { SAVED_LIFT_PARAM, savedLiftMessage } from '@/lib/savedLiftFlag';
+import FinishedNotice from '@/components/FinishedNotice';
 import {
   groupIntervalRounds,
   liftSets,
@@ -47,6 +49,7 @@ import { getUserToday } from '@/lib/userToday';
 import { effectiveDateOf, isTimeable, sessionDateOf, statusOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
 import WorkoutLogger from './WorkoutLogger';
+import styles from './WorkoutLogger.module.css';
 import type { ComplexSlot, LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
 
 /**
@@ -89,11 +92,12 @@ export default async function WorkoutLoggingPage({
   searchParams,
 }: {
   params: Promise<{ macrocycleNum: string; workoutNum: string }>;
-  searchParams?: Promise<{ lift?: string | string[] }>;
+  searchParams?: Promise<{ lift?: string | string[]; [SAVED_LIFT_PARAM]?: string | string[] }>;
 }) {
   const { macrocycleNum: macrocycleNumParam, workoutNum: workoutNumParam } = await params;
-  // The lift to open on, coming back from its settings (#2293); one the workout lacks is ignored.
-  const openLift = (await searchParams)?.lift;
+  // The lift to open on, coming back from its settings (#2293), and the lift whose settings were just
+  // saved (#2416); one the workout lacks is ignored.
+  const { lift: openLift, [SAVED_LIFT_PARAM]: saved } = (await searchParams) ?? {};
   const macrocycleNum = Number(macrocycleNumParam);
   const workoutNum = Number(workoutNumParam);
 
@@ -409,5 +413,14 @@ export default async function WorkoutLoggingPage({
     ...(typeof openLift === 'string' && { openLift }),
   };
 
-  return <WorkoutLogger {...props} />;
+  const savedMessage = savedLiftMessage(saved, workout.lifts, customLifts);
+
+  return (
+    <>
+      <div className={styles.savedNotice}>
+        <FinishedNotice flag={SAVED_LIFT_PARAM} message={savedMessage} />
+      </div>
+      <WorkoutLogger {...props} />
+    </>
+  );
 }

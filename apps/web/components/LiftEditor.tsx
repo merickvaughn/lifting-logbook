@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import { savedLiftHref } from '@/lib/savedLiftFlag';
 import { EMPTY_PROGRESSION_DRAFT, parseProgressionDraft, progressionDraft } from '@lifting-logbook/view-models';
 import { canonicalMuscleGroup, type ResolvedMuscleTargets } from '@lifting-logbook/core';
 import type { LiftMetadataResponse, MuscleTargets } from '@lifting-logbook/types';
@@ -135,7 +136,10 @@ export default function LiftEditor({
       }
       router.refresh();
       router.push(
-        workoutHref ?? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`,
+        savedLiftHref(
+          workoutHref ?? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`,
+          initialMetadata.lift,
+        ),
       );
     } catch (err) {
       logClientError('patchLiftMetadata', err, { lift: initialMetadata.lift });
