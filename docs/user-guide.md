@@ -13,9 +13,10 @@ This guide is for lifters using the Lifting Logbook web app. It walks through ev
 7. [Strength goals](#strength-goals)
 8. [Workout schedule](#workout-schedule)
 9. [Diet and training phases](#diet-and-training-phases)
-10. [History](#history)
-11. [Programs](#programs)
-12. [Glossary](#glossary)
+10. [Equipment](#equipment)
+11. [History](#history)
+12. [Programs](#programs)
+13. [Glossary](#glossary)
 
 ---
 
@@ -35,16 +36,17 @@ The app uses Clerk for authentication. Visit `/sign-in` and follow the prompts.
 
 ### Onboarding
 
-`/onboarding` is a four-step wizard. The progress dots at the top of the page show where you are.
+`/onboarding` is a five-step wizard. The progress dots at the top of the page show where you are.
 
 | Step | What you do |
 |---|---|
-| 1. Choose Method | Pick **Estimate** (enter a recent heavy set and let the app derive your 1RM with the Brzycki formula) or **Manual** (enter your 1RM directly). |
-| 2. Enter Lifts | Enter weight (and reps, if estimating) for the three core lifts: Bench, Squat, Deadlift. **Next** stays disabled until every field has a positive number. |
-| 3. Confirm Maxes | Review the computed 1RMs. Hit **Continue to Programs** to advance. |
-| 4. Choose Program | Filter the catalog by experience level (Beginner / Intermediate / Advanced), pick a program card, and confirm. The app creates your first macrocycle and redirects you into it. |
+| 1. Choose Method | Pick how to find your maxes: from a recent set (the app estimates your 1RM with the Brzycki formula), a test week, 1RMs you already know, training maxes you already use, or a file. |
+| 2. Your Equipment | Optional. Say what you can train with, as under [Equipment](#equipment), and choose **Save and continue**, or **Skip**. |
+| 3. Choose Program | Filter the catalog by experience level (Beginner / Intermediate / Advanced) and pick a program card. |
+| 4. Enter Lifts | Enter a weight (and reps, for a set) for each of the program's lifts, or import them from a file. **Next** stays disabled until every lift has its numbers. |
+| 5. Confirm Maxes | Review the training maxes. Confirming creates your first macrocycle and opens it. |
 
-You can step back at any point before the program-selection step with the **Back** button.
+You can go back a step with the **Back** button.
 
 ---
 
@@ -102,7 +104,7 @@ Actions available from here:
   - **Edit** (`.../manage-lifts/edit/<lift>`) — change a lift's own settings: the muscles it counts toward, substitutions, whether it is foundational, how its training max progresses, and its modifications. You can also set your own how-to video link, which must start with https://; leave it blank to go back to the app's own.
 - **Start Logging** — shortcut to the logging page above. Hidden once the workout is completed or skipped.
 - **Reschedule** — set a different date for this workout. The dashboard, the plan and this page then use the new date, and this page marks it "(rescheduled)". Sets you have already logged move with it. Once you log the workout, all three show the day you logged it, even if that isn't the day you moved it to.
-- **Skip** — mark the workout skipped with a reason. Skipped workouts show the **⊘ Skipped** badge and stay in the macrocycle for the record. Hidden once the workout is completed.
+- **Skip** — mark the workout skipped, with a reason if you like. This page then shows the reason under the date. Skipped workouts show the **⊘ Skipped** badge, don't count as done in your progress, and stay in the macrocycle for the record. Hidden once the workout is completed.
 
 There is also `/macrocycle/<n>/workout/<m>/detail/<lift>` — a per-lift drilldown showing your current training max, the training max history for that lift, and every set you've ever logged for it.
 
@@ -169,6 +171,19 @@ The phases then show where you read your training:
 - **Calendar** (`/calendar`) — a Diet phase row and a Training phase row draw each stretch as a band. Tap a band to see its dates and a link back to this page.
 
 A Strength, Power or Peaking phase also suggests a focus block for the matching strength quality (Maximal strength or Power). Settings offers it as you save the phase, and the Focus work page (`/programs/focus`) offers it while the phase is running or starts within two weeks. Nothing is added unless you say so, and **Don’t suggest for this phase** on the Focus work page turns the suggestion off for good.
+
+---
+
+## Equipment
+
+**Route:** `/settings/equipment`
+
+Tell the app what you can train with. It doesn't change your programs or workouts yet.
+
+- **I have everything** — for a full gym, and what the app assumes until you save a list.
+- **Only what I tick** — tick what you have from the checklist. An adjustable bench also counts as a flat bench, and a dual cable station as a single cable stack. Saving with nothing ticked is different from having everything: only lifts that need no equipment count as ones you can do.
+
+Once you save a list, **Download My Data** includes it as `equipment.csv`, and `/import` reads that file back.
 
 ---
 

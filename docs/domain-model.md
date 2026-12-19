@@ -199,11 +199,21 @@ owning `owned` can do a lift. `owned` undefined, a lifter who hasn't saved a lis
 everything, and a custom lift or complex has no setups, so it is always doable.
 `suggestSwaps(lift, owned)` lists the doable catalog lifts sharing a primary muscle with it,
 those sharing movement-pattern tags first. Both are recomputed per call; nothing reads them yet.
-Storing a lifter's equipment and using it in programs, focus pools, the lift picker and the
-planning agent are later parts of
-[#2285](https://github.com/merickvaughn/lifting-logbook/issues/2285)
+Using a lifter's equipment in programs, focus pools, the lift picker and the planning agent are
+later parts of [#2285](https://github.com/merickvaughn/lifting-logbook/issues/2285)
 ([proposal](proposals/2026-12-13-available-equipment.md)). `equipment` is separate from the
 `barbell` flag, which only says whether a planned weight includes the bar.
+
+The lifter saves what they have in Settings → Equipment or the optional onboarding step
+([#2287](https://github.com/merickvaughn/lifting-logbook/issues/2287)). It is one nullable JSON
+column, `user_settings.equipment`, read and replaced whole by `GET` and `PUT /equipment`. **Null is
+no saved list, so the lifter has everything; `[]` is a saved list with nothing ticked,** so only
+lifts with an empty setup are doable. Callers pass a null list to core as undefined.
+`readStoredEquipment` drops an id that has left the checklist. Download My Data writes a saved list
+to `equipment.csv`, every checklist item with `Have` Yes or No, and leaves the file out when none is
+saved. `/import` reads it as the `equipment` kind: each row sets its item and an item the file
+doesn't name keeps its state, which is ticked when no list was saved. Undo puts back the earlier
+list, or none, unless it changed since. Clear data keeps it.
 
 ### Strength qualities: what kind of strength a built-in lift trains
 

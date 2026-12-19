@@ -277,6 +277,8 @@ const _userSettingsRepo: IUserSettingsRepository = {
     }),
   getTimerSettings: () => Promise.resolve(null),
   setTimerSettings: () => Promise.resolve(),
+  getEquipment: () => Promise.resolve(null),
+  setEquipment: () => Promise.resolve(),
   getPhysique: () => Promise.resolve({ age: null, ageSetOn: null, settings: null }),
   getSettingsWithPhysique: () =>
     Promise.resolve({

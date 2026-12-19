@@ -1273,6 +1273,26 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261214130000_focus_block_deload
 ```
 
+#### The equipment migration (#2287)
+
+`20261216050000_user_settings_equipment` adds one nullable column to `user_settings`, `equipment`,
+with a CHECK that it holds a JSON array. Null means no saved list, which counts as having
+everything. The old API revision never reads or writes it, so it keeps working while the new one
+starts. It locks `user_settings` briefly, waiting up to 40 seconds, and runs in one transaction, so
+a failure changes nothing: mark it rolled back as above, naming this migration, and re-run the
+failed deploy jobs.
+
+To reverse it after it succeeded, deploy API and web revisions from before #2287 first, since the
+current ones read the new column, then run its `down.sql` as the migrator (see
+[Connecting as the migrator](#connecting-as-the-migrator)) and mark the migration rolled back.
+`down.sql` drops every lifter's saved list; back them up first if they matter.
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261216050000_user_settings_equipment/down.sql
+DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261216050000_user_settings_equipment
+```
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role

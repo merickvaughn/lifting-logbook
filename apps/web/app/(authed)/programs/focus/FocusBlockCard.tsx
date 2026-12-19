@@ -90,6 +90,7 @@ export default function FocusBlockCard({
   block,
   today,
   open,
+  rank,
   first,
   last,
   sameArea,
@@ -104,6 +105,11 @@ export default function FocusBlockCard({
   block: FocusBlock;
   today: string;
   open: boolean;
+  /**
+   * Its place among the running blocks, from 1. The stored priority also counts queued and ended
+   * blocks, so showing it could skip a number (#2454).
+   */
+  rank: number;
   first: boolean;
   last: boolean;
   /** How many running blocks train this area, this one included. */
@@ -149,6 +155,7 @@ export default function FocusBlockCard({
     return () => clearTimeout(timer);
   }, [startDraft, usableDraft, draftLeaves]);
 
+  const poolHeading = useRef<HTMLHeadingElement>(null);
   const deloadSuggestion = suggestDeload(block);
   // Production deploys the web before the API, so for a few minutes an API from before #2234 can
   // send no choice. It plans as No change, so show that rather than an empty control.
@@ -187,7 +194,7 @@ export default function FocusBlockCard({
           </span>
         </button>
         <span className={styles.priority}>
-          <span>P{block.priority}</span>
+          <span>P{rank}</span>
           <button
             type="button"
             className={`${styles.prioBtn} focus-ring`}
@@ -327,7 +334,9 @@ export default function FocusBlockCard({
               />
             </Field>
 
-            <h3 className={styles.subTitle}>Lift pool</h3>
+            <h3 ref={poolHeading} tabIndex={-1} className={styles.subTitle}>
+              Lift pool
+            </h3>
             <ul className={styles.poolList}>
               {block.pool.map((entry, index) => (
                 <FocusPoolRow
@@ -337,14 +346,16 @@ export default function FocusBlockCard({
                   programLifts={programLifts}
                   unit={unit}
                   onChange={(next) => setPool(block.pool.map((other, i) => (i === index ? next : other)))}
-                  onRemove={() =>
+                  onRemove={() => {
+                    // Focus was on the lift's own button, which goes with it.
+                    poolHeading.current?.focus();
                     // A lift that swapped to the removed one keeps itself instead.
                     setPool(
                       block.pool
                         .filter((_, i) => i !== index)
                         .map((other) => (other.swapTo === entry.lift ? { ...other, swapTo: '' } : other)),
-                    )
-                  }
+                    );
+                  }}
                 />
               ))}
             </ul>

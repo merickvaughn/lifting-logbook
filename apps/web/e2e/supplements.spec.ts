@@ -609,3 +609,58 @@ test('on a phone the Edit stack selection bar takes two lines and hides no Pendi
   if (!rowBox || barTop === undefined) throw new Error('the last Pending row or the bar has no box');
   expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(barTop);
 });
+
+for (const viewport of [{ width: 1280, height: 800 }, PHONE]) {
+  test(`Edit stack: a row control tabbed to is not hidden behind the selection bar, at ${viewport.width}px (WCAG 2.4.11, #2378)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/supplements');
+    await enterEditStack(page);
+    await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+    const bar = page.getByRole('region', { name: 'Selected items' });
+    await expect(bar).toContainText('1 selected');
+
+    // The hard case: a control inside the window but under the bar, which a browser doesn't scroll
+    // to unless room is kept for the bar. Put one there, then Tab to it from the control before it.
+    const target = page.getByRole('button', { name: 'Edit Glycine' });
+    await target.evaluate((el) => {
+      const barBox = document.querySelector('[aria-label="Selected items"]')!.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      window.scrollBy(0, box.bottom - (barBox.top + box.height));
+      const all = [...document.querySelectorAll<HTMLElement>('button, input, a[href]')];
+      all[all.indexOf(el as HTMLElement) - 1].focus({ preventScroll: true });
+    });
+    const bottomOf = async () => {
+      const box = await target.boundingBox();
+      if (!box) throw new Error('the control has no box');
+      return box.y + box.height;
+    };
+    const barTop = async () => (await bar.boundingBox())?.y ?? 0;
+    expect(await bottomOf()).toBeGreaterThan(await barTop());
+
+    await page.keyboard.press('Tab');
+    await expect(target).toBeFocused();
+    await expect.poll(async () => (await bottomOf()) - (await barTop())).toBeLessThanOrEqual(0);
+  });
+
+  test(`a saved item says so in view, from the end of the list, until the next tap, at ${viewport.width}px (#2379)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/supplements');
+    const padding = () => page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingBottom);
+    expect(await padding()).toBe('auto');
+    await page.getByRole('button', { name: '+ Add a pending item' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add supplement' });
+    await dialog.getByLabel('Name').fill('Zinc citrate');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+
+    const message = page.getByTestId('supp-announcement');
+    await expect(message).toHaveText('Added Zinc citrate.');
+    await expect(message).toBeInViewport({ ratio: 1 });
+    // Visible text, not the 1px box a screen reader's text sits in.
+    expect((await message.boundingBox())?.height).toBeGreaterThan(20);
+    expect(await padding()).not.toBe('auto');
+
+    await page.getByRole('heading', { name: 'Supplemental protein' }).click();
+    await expect(message).toHaveText('');
+    expect(await padding()).toBe('auto');
+  });
+}

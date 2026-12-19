@@ -262,26 +262,67 @@ export function focusRowIds(blockId: string, lifts: readonly string[]): string[]
   return occurrenceIds(`f:${blockId}:`, lifts);
 }
 
+/** A planned lift as the day's order reads it: `group` is the superset or circuit it is planned in. */
+export interface OrderLift {
+  lift: string;
+  group?: string | undefined;
+}
+
+/** Each grouped planned lift's row id to its group (#2462). A letter only one lift has groups nothing. */
+export function plannedRowGroups(lifts: readonly OrderLift[]): Map<string, string> {
+  const ids = plannedRowIds(lifts.map(({ lift }) => lift));
+  return new Map(
+    lifts.flatMap(({ group }, i) => {
+      const id = ids[i];
+      const grouped = group !== undefined && lifts.filter((other) => other.group === group).length > 1;
+      return grouped && id !== undefined ? [[id, group] as const] : [];
+    }),
+  );
+}
+
+/**
+ * `order` cut into what is performed as one: a group's lifts together, where the first of them is,
+ * as the timer plays them (`flattenSets` in packages/core), or a lift on its own.
+ */
+function orderUnits(order: readonly string[], groupOf: ReadonlyMap<string, string>): string[][] {
+  const units: string[][] = [];
+  const byGroup = new Map<string, string[]>();
+  for (const id of order) {
+    const group = groupOf.get(id);
+    const open = group === undefined ? undefined : byGroup.get(group);
+    if (open) {
+      open.push(id);
+      continue;
+    }
+    const unit = [id];
+    units.push(unit);
+    if (group !== undefined) byGroup.set(group, unit);
+  }
+  return units;
+}
+
 /**
  * The interleaved list. With a saved order, its ids that still exist come first, in that
  * order, and anything new is appended. Without one, a focus lift follows each planned lift
- * until either runs out.
+ * until either runs out. Either way a superset's or circuit's lifts (`groupOf`) stay together,
+ * so a focus lift follows the whole group (#2462).
  */
 export function interleavedOrder(
   planned: readonly string[],
   focus: readonly string[],
   saved: readonly string[] | null,
+  groupOf: ReadonlyMap<string, string> = new Map(),
 ): string[] {
   if (saved) {
     const present = new Set([...planned, ...focus]);
     const kept = saved.filter((id, index) => present.has(id) && saved.indexOf(id) === index);
     const keptSet = new Set(kept);
-    return [...kept, ...[...planned, ...focus].filter((id) => !keptSet.has(id))];
+    return orderUnits([...kept, ...[...planned, ...focus].filter((id) => !keptSet.has(id))], groupOf).flat();
   }
   const out: string[] = [];
   let next = 0;
-  for (const id of planned) {
-    out.push(id);
+  for (const unit of orderUnits(planned, groupOf)) {
+    out.push(...unit);
     const f = focus[next];
     if (f !== undefined) {
       out.push(f);
@@ -312,16 +353,16 @@ export type WorkoutOrderEntry =
  * as a second occurrence is #1109.
  */
 export function workoutOrder(
-  plannedLifts: readonly string[],
+  plannedLifts: readonly OrderLift[],
   groups: readonly FocusPlanGroupResponse[],
   dayState: Pick<FocusDayState, 'placement' | 'order'>,
 ): WorkoutOrderEntry[] {
-  const planned: WorkoutOrderEntry[] = plannedRowIds(plannedLifts).map((id, liftIndex) => ({
+  const planned: WorkoutOrderEntry[] = plannedRowIds(plannedLifts.map(({ lift }) => lift)).map((id, liftIndex) => ({
     kind: 'planned',
     id,
     liftIndex,
   }));
-  const listed = new Set(plannedLifts);
+  const listed = new Set(plannedLifts.map(({ lift }) => lift));
   const focus: WorkoutOrderEntry[] = groups.flatMap((group) => {
     const ids = focusRowIds(
       group.block.id,
@@ -344,6 +385,7 @@ export function workoutOrder(
         planned.map((entry) => entry.id),
         focus.map((entry) => entry.id),
         dayState.order,
+        plannedRowGroups(plannedLifts),
       ).flatMap((id) => {
         const entry = byId.get(id);
         return entry ? [entry] : [];
@@ -376,9 +418,29 @@ export function prescribedSet(rx: FocusPrescriptionResponse): { weight: number; 
   }
 }
 
-/** `order` with the id at `from` moved to `to`. Out-of-range moves return it unchanged. */
-export function moveRow(order: readonly string[], from: number, to: number): string[] {
-  if (from < 0 || from >= order.length || to < 0 || to >= order.length || from === to) return [...order];
+/**
+ * `order` with the id at `from` moved to `to`. Out-of-range moves return it unchanged. A grouped
+ * lift moved to a place in its own group changes places there; moved out of it, the whole group
+ * goes, and a lift moved onto a group goes past all of it (#2462). `order` already keeps each
+ * group together, as {@link interleavedOrder} returns it.
+ */
+export function moveRow(
+  order: readonly string[],
+  from: number,
+  to: number,
+  groupOf: ReadonlyMap<string, string> = new Map(),
+): string[] {
+  const id = order[from];
+  const target = order[to];
+  if (id === undefined || target === undefined || from === to) return [...order];
+  const group = groupOf.get(id);
+  if (group === undefined || group !== groupOf.get(target)) {
+    const units = orderUnits(order, groupOf);
+    const at = units.findIndex((unit) => unit.includes(id));
+    const onto = units.findIndex((unit) => unit.includes(target));
+    units.splice(onto, 0, ...units.splice(at, 1));
+    return units.flat();
+  }
   const next = [...order];
   next.splice(to, 0, ...next.splice(from, 1));
   return next;

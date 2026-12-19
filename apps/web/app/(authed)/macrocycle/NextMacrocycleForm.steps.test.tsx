@@ -594,7 +594,7 @@ describe('the focus blocks step (#2318)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Press Check again to see whether it was.');
     expect(mocks.log).toHaveBeenCalledWith('createFocusBlock', expect.any(Error), { area: expect.any(String) });
     expect(mocks.log).toHaveBeenCalledWith('fetchFocusBlocks', expect.any(Error), { after: 'createFocusBlock' });
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute('aria-disabled', 'true');
 
     const check = screen.getByRole('button', { name: 'Check again' });
     await waitFor(() => expect(check).toHaveFocus());
@@ -602,7 +602,7 @@ describe('the focus blocks step (#2318)', () => {
     expect(await screen.findByText(/wasn’t saved\. Press Save focus block to try again\./)).toBeInTheDocument();
     expect(screen.getByRole('listitem')).toHaveTextContent(/^Quads/);
     expect(screen.getByText(/^Focus blocks between/)).toHaveFocus();
-    expect(save).toBeEnabled();
+    expect(save).not.toHaveAttribute('aria-disabled');
 
     await user.click(screen.getByRole('button', { name: 'Back without saving' }));
     expect(startButton()).toBeEnabled();

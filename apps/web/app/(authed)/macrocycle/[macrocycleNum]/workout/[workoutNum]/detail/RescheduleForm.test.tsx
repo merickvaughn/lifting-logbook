@@ -73,4 +73,62 @@ describe('RescheduleForm — mutation failure logging (#783)', () => {
     expect(mockReschedule).toHaveBeenCalledWith('5-3-1', 1, 2, '2026-07-15', undefined);
     expect(errorSpy).not.toHaveBeenCalled();
   });
+
+  it('says nothing was moved when the write fails (#2472)', async () => {
+    const user = userEvent.setup();
+    mockReschedule.mockRejectedValue(new Error('API 500'));
+
+    renderForm();
+    await openAndPickDate(user);
+    await user.click(screen.getByRole('button', { name: 'Move' }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+});
+
+describe('RescheduleForm: the result is said and keyboard focus is kept (#2472)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('names the new day and focuses Reschedule, until the form is opened again', async () => {
+    const user = userEvent.setup();
+    mockReschedule.mockResolvedValue(undefined);
+
+    renderForm();
+    const status = screen.getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+    await openAndPickDate(user);
+    await user.click(screen.getByRole('button', { name: 'Move' }));
+
+    // The same element, or a screen reader wouldn't announce it.
+    expect(status).toHaveTextContent('Workout moved to 2026-07-15.');
+    expect(status).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Reschedule/ })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: /Reschedule/ }));
+    expect(status).toBeEmptyDOMElement();
+    expect(screen.getByLabelText('New date')).toHaveValue('');
+  });
+
+  it('Tab goes from the opened form to New date, past the current date (#2492)', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole('button', { name: /Reschedule/ }));
+    const form = screen.getByRole('group', { name: 'Reschedule workout' });
+    expect(form).toHaveFocus();
+    expect(form).toHaveTextContent('Current date: 2026-07-08');
+    await user.tab();
+    expect(screen.getByLabelText('New date')).toHaveFocus();
+  });
+
+  it('focuses the form on opening and Reschedule on Cancel, and neither when the page first loads', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    expect(document.body).toHaveFocus();
+    await openAndPickDate(user);
+    expect(screen.getByRole('group', { name: 'Reschedule workout' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: /Reschedule/ })).toHaveFocus();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
 });
