@@ -73,8 +73,8 @@ describe('CollapsibleLiftList — a complex slot (#1495)', () => {
     ]);
     expect(screen.getByText('Weights come from Power Clean’s training max (135 lbs), the lowest of its lifts')).toBeInTheDocument();
     // 70% of the weakest max (135), rounded to the 5 lb increment, then the max itself.
-    expect(screen.getAllByText(/ × 95 lbs$/)).toHaveLength(2);
-    expect(screen.getByText('1 × 135 lbs')).toBeInTheDocument();
+    expect(screen.getAllByText(/^95 lbs × /)).toHaveLength(2);
+    expect(screen.getByText('135 lbs × 1')).toBeInTheDocument();
   });
 
   it('leaves the complex unplanned while a lift has no max, and offers to set that max', async () => {
@@ -82,7 +82,7 @@ describe('CollapsibleLiftList — a complex slot (#1495)', () => {
     jest.mocked(updateTrainingMaxes).mockResolvedValue(undefined as never);
     renderList([max('Power Clean', 135), max('Push Press', 155)]);
 
-    expect(screen.queryByText(/ × \d+ lbs/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\d+ lbs × /)).not.toBeInTheDocument();
     expect(screen.queryByText(/Weights come from/)).not.toBeInTheDocument();
     expect(screen.getByText('Set a training max for each of its lifts to plan this complex.')).toBeInTheDocument();
     expect(screen.queryByLabelText('Power Clean training max')).not.toBeInTheDocument();

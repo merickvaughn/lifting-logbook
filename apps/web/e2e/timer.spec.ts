@@ -228,12 +228,12 @@ test('Timer settings opens the Settings tab, from the workout page and from the 
   await page.goBack();
   await expect(page).toHaveURL(/\/timer\?tab=settings$/);
   await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('link', { name: /Week \d+ · Workout \d+/ }).click();
+  await page.getByRole('link', { name: /Workout \d+ · Week \d+/ }).click();
   await expect(page).toHaveURL(/\/detail$/);
   await page.goBack();
   await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
   await timerTab.click();
-  await page.getByRole('link', { name: /Week \d+ · Workout \d+/ }).click();
+  await page.getByRole('link', { name: /Workout \d+ · Week \d+/ }).click();
   await expect(page).toHaveURL(/\/detail$/);
   await page.goBack();
   await expect(timerTab).toHaveAttribute('aria-selected', 'true');
@@ -245,7 +245,7 @@ test('Timer settings opens the Settings tab, from the workout page and from the 
 test('the timer page links back to the workout detail page', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/timer');
 
-  await page.getByRole('link', { name: /Week \d+ · Workout \d+/ }).click();
+  await page.getByRole('link', { name: /Workout \d+ · Week \d+/ }).click();
   await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\/detail$/);
 });
 

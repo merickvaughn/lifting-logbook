@@ -137,7 +137,7 @@ describe('WorkoutTimerView', () => {
 
   it('links back to the workout detail page', async () => {
     await renderView();
-    expect(screen.getByRole('link', { name: /Week 3 · Workout 2/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Workout 2 · Week 3/ })).toHaveAttribute(
       'href',
       '/macrocycle/1/workout/2/detail',
     );
@@ -863,7 +863,7 @@ describe('WorkoutTimerView', () => {
       // Prepare, then the set, then its rest, which says what comes next.
       await user.click(screen.getByRole('button', { name: 'Skip' }));
       await user.click(screen.getByRole('button', { name: 'Skip' }));
-      expect(screen.getByText(`Up next: ${name} · Set 2 · 3 × 160 lbs`)).toBeInTheDocument();
+      expect(screen.getByText(`Up next: ${name} · Set 2 · 160 lbs × 3`)).toBeInTheDocument();
 
       expect(container).not.toHaveTextContent(stored);
     });
