@@ -26,6 +26,19 @@ export function isLiftDoable(lift: string, owned: readonly EquipmentItem[] | und
   return entry === undefined || canDo(entry, withImplied(owned));
 }
 
+/**
+ * What a lifter who owns `owned` lacks for `lift` (#2288): for each of its setups that is fewest
+ * items short, the missing ones. Empty when they can do the lift.
+ */
+export function missingEquipment(lift: string, owned: readonly EquipmentItem[]): EquipmentItem[][] {
+  const entry = builtInLiftFor(lift);
+  if (entry === undefined) return [];
+  const have = withImplied(owned);
+  const missing = entry.equipment.map((setup) => setup.filter((item) => !have.has(item)));
+  const fewest = Math.min(...missing.map((items) => items.length));
+  return fewest === 0 ? [] : missing.filter((items) => items.length === fewest);
+}
+
 function shared<T>(a: readonly T[], b: readonly T[]): number {
   return a.filter((x) => b.includes(x)).length;
 }

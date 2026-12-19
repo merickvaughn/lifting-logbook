@@ -9,6 +9,8 @@ import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { formatPlannedWeight, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import type { TimerRowState } from '@/components/timer/WorkoutTimerProvider';
+import EquipmentNote from '@/components/equipment/EquipmentSwaps';
+import type { SlotEquipment } from '@/lib/loadEquipmentMarker';
 import { ComplexMissingMaxes, ComplexSummary } from '@/components/complex/ComplexPlanView';
 import styles from './detail.module.css';
 
@@ -76,6 +78,11 @@ interface Props {
   unit: WeightUnit;
   /** The active program; with it, a complex held back by a missing max offers to set it (#1495). */
   program?: string;
+  /**
+   * What each of `liftDetails` says about equipment and swaps, by position (#2288). Needs an
+   * `EquipmentSwapsProvider` around the list when any is marked.
+   */
+  equipment?: readonly SlotEquipment[] | undefined;
   /** What to render, in order. Defaults to every planned lift in plan order. */
   rows?: LiftListRow[];
   reorder?: LiftListReorder;
@@ -262,6 +269,7 @@ export default function CollapsibleLiftList({
   workoutNum,
   unit,
   program,
+  equipment,
   rows,
   reorder,
 }: Props) {
@@ -366,6 +374,28 @@ export default function CollapsibleLiftList({
 
   function moverName(letter: string | undefined, name: string): string {
     return (letter !== undefined && groupTitles.get(letter)?.name) || name;
+  }
+
+  /** What the planned lift at `liftIndex` stands in for, or needs that the lifter lacks (#2288). */
+  function slotNote(liftIndex: number): ReactNode {
+    const { mark, replaces, byHand } = equipment?.[liftIndex] ?? {};
+    if (mark === undefined) {
+      return replaces === undefined ? null : <p className={styles.liftStandsIn}>In place of {liftName(replaces)}.</p>;
+    }
+    return (
+      <div className={styles.liftEquipment}>
+        <EquipmentNote
+          slot={String(liftIndex)}
+          mark={mark}
+          name={liftName(mark.lift)}
+          stoodIn={!byHand && replaces !== undefined}
+          locked={timer?.running ?? false}
+          {...(byHand && {
+            manageHref: `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`,
+          })}
+        />
+      </div>
+    );
   }
 
   return (
@@ -532,6 +562,7 @@ export default function CollapsibleLiftList({
             </div>
 
             {row.kind === 'focus' && row.note !== null && <p className={styles.liftNote}>{row.note}</p>}
+            {row.kind === 'planned' && slotNote(row.liftIndex)}
 
             <div
               id={panelId}

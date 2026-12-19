@@ -194,6 +194,7 @@ monorepo/
 | [ADR-056](adr/ADR-056-api-response-validation.md) | Validate API Responses in the Client Against Shared zod Schemas | Accepted |
 | [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | Color Mode Is a Set of Dark Theme Variants | Accepted |
 | [ADR-058](adr/ADR-058-staging-slots.md) | Extra Staging Slots for Pull-Request Runs | Proposed |
+| [ADR-059](adr/ADR-059-standing-equipment-swaps.md) | Standing Equipment Swaps Are Worked Out, Then Stored When a Set Is Logged | Accepted |
 
 ---
 

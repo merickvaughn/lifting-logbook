@@ -5,8 +5,10 @@ import { fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
 import { liftDisplayName } from '@lifting-logbook/view-models';
 import { getActiveProgram } from '@/lib/active-program';
 import GlossaryLink from '@/components/GlossaryLink';
+import EquipmentNote, { EquipmentSwapsProvider } from '@/components/equipment/EquipmentSwaps';
 import ProgramVolume from '@/components/ProgramVolume';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
+import { loadEquipmentMarker } from '@/lib/loadEquipmentMarker';
 import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import { deriveProgramSummary, WEEK_TYPE_LABELS } from '@/lib/programPlan';
 import styles from './program.module.css';
@@ -22,10 +24,11 @@ export default async function MacrocycleProgramPage({
   if (Number.isNaN(requestedMacrocycleNum) || requestedMacrocycleNum < 1) notFound();
   const program = await getActiveProgram();
 
-  const [dashboard, specs, volumeInputs] = await Promise.all([
+  const [dashboard, specs, volumeInputs, equipmentMark] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     loadVolumeResolvers('MacrocycleProgramPage'),
+    loadEquipmentMarker('MacrocycleProgramPage'),
   ]);
 
   if (!dashboard || dashboard.macrocycleNum !== requestedMacrocycleNum) {
@@ -87,13 +90,20 @@ export default async function MacrocycleProgramPage({
       <h2 className={styles.sectionLabel}>
         Lifts <GlossaryLink id="lift" />
       </h2>
-      <ul className={styles.exerciseList}>
-        {exercises.map((name) => (
-          <li key={name} className={styles.exerciseItem}>
-            {name}
-          </li>
-        ))}
-      </ul>
+      <EquipmentSwapsProvider>
+        <ul className={styles.exerciseList}>
+          {exercises.map(({ lift, name }) => {
+            // What it needs that the lifter lacks, and a swap for it (#2288).
+            const mark = equipmentMark(lift);
+            return (
+              <li key={lift} className={styles.exerciseItem}>
+                {name}
+                {mark && <EquipmentNote slot={lift} mark={mark} name={name} />}
+              </li>
+            );
+          })}
+        </ul>
+      </EquipmentSwapsProvider>
 
       <h2 className={styles.sectionLabel}>Sets per week</h2>
       {/* A complex's round is a set of each of its lifts (#1818, #2082); one that didn't load goes by
