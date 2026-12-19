@@ -2,7 +2,6 @@
 // Started by playwright.config.ts via webServer; Next.js is pointed at it via API_URL.
 // No npm dependencies — plain Node.js http module only.
 import { createServer } from 'node:http';
-import { undoableLiftLookup } from '@lifting-logbook/core';
 
 /** Javorek's Barbell Complex 1 and 2 (#1818): `COMPLEX_CATALOG` in packages/core, as the API lists them. */
 const JAVOREK_LIFTS = ['Upright Row', 'High-pull Snatch', 'Push Press', 'Good Morning', 'Barbell Row'];
@@ -584,18 +583,36 @@ function keptDate(workoutNum) {
 }
 
 /**
- * A workout's lifts with the lifter's standing swaps, by core's own rule, as the API plans them for
- * a workout with nothing logged (#2288).
+ * What the lifts this mock plans or offers as swaps need, by lower-case catalog name, from core's
+ * catalog (which this mock can't import). A name not here needs nothing; `squat` is not a catalog
+ * spelling, so core marks nothing for it either.
+ */
+const LIFT_EQUIPMENT = {
+  deadlift: ['barbell'],
+  'back squat': ['barbell', 'rack'],
+  'bench press': ['barbell', 'rack', 'flat-bench'],
+  'overhead press': ['barbell', 'rack'],
+  'chin-up': ['pull-up-bar'],
+  'kettlebell swing': ['kettlebells'],
+};
+
+function doable(lift) {
+  // "Squat" is a catalog spelling of Back Squat; "squat" isn't.
+  const needs = LIFT_EQUIPMENT[lift === 'Squat' ? 'back squat' : lift.toLowerCase()] ?? [];
+  return needs.every((item) => state.equipment.includes(item));
+}
+
+/**
+ * A workout's lifts with the lifter's standing swaps, as the API plans them for a workout with
+ * nothing logged (#2288): a lift the saved equipment can't do takes the first doable lift in its
+ * saved `substitutions`.
  */
 function standingSwapped(lifts) {
   if (state.equipment === null || lifts.some((l) => l.sets.length > 0)) return lifts;
-  const undoable = undoableLiftLookup({
-    owned: state.equipment,
-    metadata: Object.values(state.liftMetadata),
-    customLifts: state.customLifts,
-  });
   return lifts.map((l) => {
-    const swap = undoable(l.lift)?.swaps[0];
+    if (doable(l.lift)) return l;
+    const subs = Object.values(state.liftMetadata).find((m) => m.lift.toLowerCase() === l.lift.toLowerCase())?.substitutions ?? [];
+    const swap = subs.find((s) => s.toLowerCase() !== l.lift.toLowerCase() && doable(s));
     return swap === undefined
       ? { ...l, standingSwap: 'open' }
       : { ...l, lift: swap, replaces: l.lift, standingSwap: 'applied' };
