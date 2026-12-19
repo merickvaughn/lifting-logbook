@@ -77,6 +77,36 @@ test('the body map works from the keyboard, and each area’s findings are in th
   await expect(row).toContainText('15.2 in');
 });
 
+test('choosing an area shows its newest size and the date, with a finding or without (#2522)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.goto('/physique');
+  const areas = page.getByRole('list', { name: 'Body map areas' });
+  await areas.getByRole('button', { name: /^Calf, left: no findings/ }).click();
+  // 38.0 and 38.6 cm, in the mock's inches.
+  await expect(page.getByText(/^Calf: 15\.0 in on \d{4}-\d{2}-\d{2}$/)).toBeVisible();
+  await expect(page.getByText('No findings for this area.')).toBeVisible();
+  await areas.getByRole('button', { name: /^Upper arm, right: no findings/ }).click();
+  await expect(page.getByText(/^Upper arm: 15\.2 in on \d{4}-\d{2}-\d{2}$/)).toBeVisible();
+  await areas.getByRole('button', { name: 'Back: not measured yet' }).click();
+  await expect(page.getByText('No size recorded for this area.')).toBeVisible();
+  await axe(page);
+});
+
+test('on a phone, choosing an area brings its size into view (#2522)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/physique');
+  const areas = page.getByRole('list', { name: 'Body map areas' });
+  for (const [area, size] of [
+    [/^Neck/, /^Neck \(collar\): .* in on \d{4}-\d{2}-\d{2}$/],
+    [/^Thigh, left/, /^Thigh: .* in on \d{4}-\d{2}-\d{2}, recorded without left or right$/],
+    [/^Neck/, /^Neck \(collar\): .* in on \d{4}-\d{2}-\d{2}$/],
+  ] as const) {
+    await areas.getByRole('button', { name: area }).click();
+    await expect(page.getByText(size)).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test('the page fits a 320 px wide screen without scrolling sideways', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.setViewportSize({ width: 320, height: 720 });
@@ -183,6 +213,27 @@ test('a Physique setting changes the findings, and the settings page passes axe'
 
   await page.goto('/physique');
   await expect(findings(page).getByRole('heading', { name: /^\d+\. Calf, left/ })).toBeVisible();
+});
+
+test('a frame area measured differently from the formula says so in its setting and its finding (#2438)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withPhysique=true`);
+  await page.goto('/settings/physique');
+  const areas = page.getByRole('group', { name: 'Areas to compare' });
+  await expect(areas.getByRole('listitem').filter({ hasText: 'Forearm' })).toContainText('may come out too low');
+  await areas.getByRole('checkbox', { name: 'Forearm' }).check();
+  await areas.getByRole('checkbox', { name: 'Chest' }).check();
+  await page.getByRole('button', { name: 'Save Physique settings' }).click();
+  await expect(page.getByText('Saved your Physique settings.')).toBeVisible();
+
+  await page.goto('/physique');
+  const frameFinding = (title: string) =>
+    findings(page).getByRole('listitem').filter({ has: page.getByRole('heading', { name: new RegExp(`${title}\\s*Size against frame$`) }) });
+  await expect(frameFinding('Forearm')).toContainText('measured with the fist clenched');
+  await expect(frameFinding('Forearm')).toContainText('may come out too low');
+  await expect(frameFinding('Chest')).not.toContainText('may come out');
+  // The forearm was measured on both sides that day, the chest once (#2469).
+  await expect(frameFinding('Forearm')).toContainText('the average of left and right, on 2026-12-01');
+  await expect(frameFinding('Chest')).not.toContainText('average');
 });
 
 // The weigh-in form comes first on that tab, and on a phone it hid the form the link is for (#2277

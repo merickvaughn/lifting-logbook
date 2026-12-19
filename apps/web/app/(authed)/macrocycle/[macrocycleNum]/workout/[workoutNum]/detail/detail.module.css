@@ -46,6 +46,13 @@
   color: var(--color-text-muted);
 }
 
+/* The lifter's own words, up to 500 characters. */
+.skipReason {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
 .badge {
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-sm);
@@ -114,6 +121,11 @@
   gap: var(--space-3);
   /* No room is kept here for the docked mini-timer: while it shows, it pads the
      body by its own height, which a fixed allowance here fell short of (#1923). */
+}
+
+/* Moving or skipping the workout, under the row for doing it. */
+.planActions {
+  margin-top: var(--space-3);
 }
 
 .btnPrimary {
@@ -508,6 +520,7 @@
 
 .quiet a {
   color: var(--color-accent-text);
+  text-decoration: underline;
 }
 
 .linkBtn {
@@ -656,6 +669,30 @@
   background: var(--color-bg);
   color: var(--color-text-muted);
   cursor: pointer;
+}
+
+/* A row with move buttons has too much for one line on a phone (#2461): the lift takes the first
+   line, and History and the arrows the second. */
+@media (max-width: 640px) {
+  .liftItemRowMovable {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .liftItemRowMovable > .grip + * {
+    grid-column: 2 / -1;
+  }
+  .liftItemRowMovable > .liftHistoryBtn {
+    grid-area: 2 / 2;
+    justify-self: start;
+    margin-left: var(--space-4);
+  }
+  .liftItemRowMovable > .moveBtns {
+    grid-area: 2 / 3;
+  }
+  .liftItemRowMovable > .liftHistoryBtn,
+  .liftItemRowMovable > .moveBtns {
+    margin-bottom: var(--space-3);
+  }
 }
 
 /* Read by screen readers, not shown: a row's new position after a move, and the commas between a

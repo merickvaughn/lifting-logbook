@@ -6,6 +6,7 @@ import {
   serializeComplexes,
   serializeCustomLifts,
   serializeDayGroups,
+  serializeEquipment,
   serializeLiftRecords,
   serializeProgramSpec,
   serializeSavedGroups,
@@ -14,6 +15,7 @@ import {
   splitLiftRecordsForImport,
 } from '@lifting-logbook/core/csv';
 import type { ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
+import { readStoredEquipment } from '@lifting-logbook/types/values';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
 import { MAX_IMPORT_ROWS } from '../programs/import-file.util';
 import { withStatuses } from './lift-record-export';
@@ -49,6 +51,8 @@ export function rowCounts(rows: UserDataRows): Record<string, number> {
  * import it first and the others then resolve (#1531). `groups.csv` holds the lifter's saved
  * supersets and circuits beside the complexes (#1742). A program with day groups gets a
  * `day-groups.csv` beside its spec, which names their days; import it after the spec (#1845).
+ * `equipment.csv` is the lifter's equipment, and is left out when they have saved no list, since
+ * importing one would save it (#2287).
  */
 export function buildExportFiles(rows: UserDataRows, now: Date): Record<string, string> {
   return Object.fromEntries(planExportFiles(rows, now).map(([path, pieces]) => [path, [...pieces()].join('')]));
@@ -189,6 +193,9 @@ export function planExportFiles(rows: UserDataRows, now: Date): [path: string, p
       })),
     ),
   );
+
+  const equipment = readStoredEquipment(rows.userSettings?.equipment);
+  if (equipment !== null) text('equipment.csv', () => serializeEquipment(equipment));
 
   files.push([
     'logbook.json',

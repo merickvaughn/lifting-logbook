@@ -316,7 +316,7 @@ function createInitialState() {
     missingMaxes: [],
     missingMaxDismissals: new Set(),
     strengthGoals: [],
-    skippedWorkouts: new Set(),
+    skippedWorkouts: new Map(), // workoutNum → the reason given, else null
     // Dates workouts were rescheduled to, by workoutNum.
     dateOverrides: {},
     // The current macrocycle's weeks once a re-date has dated a custom program's workouts (#2239).
@@ -450,6 +450,8 @@ function createInitialState() {
     physiqueAge: null,
     physiqueAgeSetOn: null,
     physiqueSettings: null,
+    // The lifter's equipment (#2287), null while no list is saved.
+    equipment: null,
   };
 }
 
@@ -764,7 +766,8 @@ const physiqueTapeSource = (threshold, defaultPercent) =>
  * The measured lifter's comparisons (/__reset?withPhysique=true), dated 2026-12-01: a left upper
  * arm 6.5% under the right, a left forearm 11.5% under (so the page adds the check-with-a-
  * professional line), calves 1.6% apart (a finding only once the threshold is lowered under it),
- * thighs that grew 0.3% over the window, and the chest the frame check compares once it is chosen.
+ * thighs that grew 0.3% over the window, and the chest, forearm and neck the frame check compares
+ * once each is chosen.
  */
 const PHYSIQUE_FIXTURE = {
   leftRight: [
@@ -772,7 +775,11 @@ const PHYSIQUE_FIXTURE = {
     { kind: 'forearm', leftCm: 27.0, rightCm: 30.5 },
     { kind: 'calf', leftCm: 38.0, rightCm: 38.6 },
   ],
-  frame: { kind: 'chest', measuredCm: 105.0, referenceCm: 120.4, heightCm: 180.0, wristCm: 17.5, ankleCm: 22.5 },
+  frame: [
+    { kind: 'chest', measuredCm: 105.0, referenceCm: 120.4 },
+    { kind: 'forearm', measuredCm: 28.8, referenceCm: 34.6 },
+    { kind: 'neck', measuredCm: 37.0, referenceCm: 42.2 },
+  ],
   ratios: [
     { ratio: 'shoulders_to_waist', label: 'Shoulders to waist', numeratorKind: 'shoulders', denominatorKind: 'natural_waist', numeratorCm: 120.0, denominatorCm: 82.0 },
     { ratio: 'chest_to_waist', label: 'Chest to waist', numeratorKind: 'chest', denominatorKind: 'natural_waist', numeratorCm: 105.0, denominatorCm: 82.0 },
@@ -780,7 +787,7 @@ const PHYSIQUE_FIXTURE = {
   ],
   change: [{ kind: 'thigh', side: 'none', startCm: 58.0, endCm: 58.2 }],
   newest: {
-    neck: 40.0, shoulders: 120.0, chest: 105.0, natural_waist: 82.0, hips: 98.0, thigh: 58.2,
+    neck: 37.0, shoulders: 120.0, chest: 105.0, natural_waist: 82.0, hips: 98.0, thigh: 58.2,
   },
 };
 
@@ -840,20 +847,22 @@ function physiqueResponse(today) {
       return { findings: [], missing: [{ kind: 'areas', side: 'none', reason: 'no_area_chosen' }] };
     }
     if (!measured) return { findings: [], missing: [notRecorded('height'), notRecorded('wrist'), notRecorded('ankle')] };
-    const f = PHYSIQUE_FIXTURE.frame;
-    const sharePercent = round2((f.measuredCm / f.referenceCm) * 100);
-    const findings =
-      settings.frame.areas.chest && sharePercent < settings.frame.sharePercent ?
-        [{
-          ...f,
-          date: PHYSIQUE_DATE,
-          sharePercent,
-          thresholdSharePercent: settings.frame.sharePercent,
-          focus: physiqueOffers(f.kind, today),
-          reference: `At least ${settings.frame.sharePercent}% of the size your frame predicts`,
-          source: "Butt C., Your Maximum Muscular Bodyweight and Measurements (the author's own site, archived 11 August 2015).",
-        }]
-      : [];
+    const findings = PHYSIQUE_FIXTURE.frame.flatMap((f) => {
+      const sharePercent = round2((f.measuredCm / f.referenceCm) * 100);
+      if (!settings.frame.areas[f.kind] || sharePercent >= settings.frame.sharePercent) return [];
+      return [{
+        ...f,
+        heightCm: 180.0,
+        wristCm: 17.5,
+        ankleCm: 22.5,
+        date: PHYSIQUE_DATE,
+        sharePercent,
+        thresholdSharePercent: settings.frame.sharePercent,
+        focus: physiqueOffers(f.kind, today),
+        reference: `At least ${settings.frame.sharePercent}% of the size your frame predicts`,
+        source: "Butt C., Your Maximum Muscular Bodyweight and Measurements (the author's own site, archived 11 August 2015).",
+      }];
+    });
     return { findings, missing: [] };
   });
   const ratio = physiqueCheck(settings.ratio.enabled, () => {
@@ -910,6 +919,7 @@ function physiqueResponse(today) {
   const dated = (cm) => (cm === undefined ? null : { date: PHYSIQUE_DATE, cm });
   const areas = PHYSIQUE_TABLE_AREAS.map((kind) => {
     const sides = measured ? PHYSIQUE_FIXTURE.leftRight.find((c) => c.kind === kind) : undefined;
+    const framed = PHYSIQUE_FIXTURE.frame.find((f) => f.kind === kind);
     const newest = measured ? (sides ? (sides.leftCm + sides.rightCm) / 2 : PHYSIQUE_FIXTURE.newest[kind]) : undefined;
     return {
       kind,
@@ -917,7 +927,7 @@ function physiqueResponse(today) {
       newest: dated(newest),
       left: dated(sides?.leftCm),
       right: dated(sides?.rightCm),
-      frame: null,
+      frame: measured && settings.frame.enabled && settings.frame.areas[kind] && framed ? { date: PHYSIQUE_DATE, referenceCm: framed.referenceCm, sharePercent: round2((framed.measuredCm / framed.referenceCm) * 100) } : null,
       ratios:
         measured ?
           PHYSIQUE_FIXTURE.ratios
@@ -1215,7 +1225,8 @@ function isFocusDayState(body) {
 
 // A canned stand-in for the API's planFocusDay: the day's trims are applied and
 // the totals, guide check and trim suggestion recomputed, as core does for one
-// focus block. Selection modes and picks are echoed but not re-planned.
+// focus block. Pick mode plans the day's picks and Fixed mode the first lift, as core's
+// selection does (packages/core/src/focus/select.ts); the other modes plan the whole pool.
 function buildFocusPlan(workoutNum, today, dayState) {
   const base = {
     program: '5-3-1',
@@ -1240,7 +1251,15 @@ function buildFocusPlan(workoutNum, today, dayState) {
     entry,
     prescription: { progression: 'double', sets: entry.sets, repsLow: entry.repsLow, repsHigh: entry.repsHigh, weight: entry.weight, lastReps: null, progressed: false },
   }));
-  const items = all.filter((item) => !trims.includes(item.lift));
+  const mode = dayState.modes[FOCUS_BLOCK.id] ?? FOCUS_BLOCK.selection;
+  const picks = dayState.picks[FOCUS_BLOCK.id] ?? [];
+  const chosen =
+    mode === 'pick' ? all.filter((item) => picks.includes(item.lift))
+    : mode === 'fixed' ? all.slice(0, 1)
+    : all;
+  const skipped =
+    mode === 'fixed' ? all.slice(1).map((item) => ({ lift: item.lift, reason: 'fixed', detail: all[0].lift })) : [];
+  const items = chosen.filter((item) => !trims.includes(item.lift));
   const cost = (sets) => sets * (FOCUS_TIMER.prep + FOCUS_TIMER.set) + Math.max(0, sets - 1) * FOCUS_TIMER.rest + FOCUS_TIMER.rest;
   const sets = items.reduce((n, item) => n + item.sets, 0);
   const seconds = items.reduce((n, item) => n + cost(item.sets), 0);
@@ -1251,12 +1270,12 @@ function buildFocusPlan(workoutNum, today, dayState) {
     groups: [
       {
         block: { ...FOCUS_BLOCK, status: 'active' },
-        mode: dayState.modes[FOCUS_BLOCK.id] ?? FOCUS_BLOCK.selection,
+        mode,
         items,
-        skipped: [],
-        suggestions: [],
+        skipped,
+        suggestions: mode === 'pick' ? FOCUS_BLOCK.pool : [],
         overlap: null,
-        trimmed: all.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
+        trimmed: chosen.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
         // The mock has no deload weeks.
         deload: null,
       },
@@ -1498,6 +1517,11 @@ const server = createServer(async (req, res) => {
       // The API refuses a version on create and starts every block at 1.
       if (body.version !== undefined) {
         json(res, { statusCode: 400, message: ['property version should not exist'], error: 'Bad Request' }, 400);
+        return;
+      }
+      // One block per series and start, as the API's unique index on them keeps.
+      if (state.focusBlocks.some((b) => b.series === body.series && b.start === body.start)) {
+        json(res, { statusCode: 409, message: `Focus block series '${body.series}' already has a focus block starting ${body.start}`, error: 'Conflict', code: 'focus-block-exists' }, 409);
         return;
       }
       // An omitted deload choice is 'none', as the API's DEFAULT_FOCUS_DELOAD.
@@ -2456,6 +2480,25 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
+  // GET/PUT /equipment (#2287)
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/equipment') {
+    json(res, { equipment: state.equipment });
+    return;
+  }
+  if (method === 'PUT' && url.pathname === '/equipment') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    if (body.equipment !== null && !Array.isArray(body.equipment)) {
+      json(res, { statusCode: 400, message: 'equipment must be a list or null' }, 400);
+      return;
+    }
+    state.equipment = body.equipment;
+    json(res, { equipment: state.equipment });
+    return;
+  }
+
+  // -------------------------------------------------------------------------
   // GET /users/me/settings
   // -------------------------------------------------------------------------
   if (method === 'GET' && url.pathname === '/users/me/settings') {
@@ -2920,7 +2963,7 @@ const server = createServer(async (req, res) => {
           }
           week.completed = week.workouts.every((wo) => wo.skipped);
         }
-        dashboard.skippedWorkoutNums = [...state.skippedWorkouts];
+        dashboard.skippedWorkoutNums = [...state.skippedWorkouts.keys()];
         dashboard.dateOverrides = { ...state.dateOverrides };
         // As the API: a workout with a set kept for it is logged, on its first set's day (#2464).
         dashboard.completedWorkoutNums = [...new Set(state.keptSets.map((s) => s.workoutNum))].sort((a, b) => a - b);
@@ -3052,6 +3095,7 @@ const server = createServer(async (req, res) => {
         ...(overrideDate !== undefined && { overrideDate }),
         lifts,
         skipped: state.skippedWorkouts.has(workoutNum),
+        ...(state.skippedWorkouts.get(workoutNum) && { skipReason: state.skippedWorkouts.get(workoutNum) }),
       });
       return;
     }
@@ -3059,7 +3103,8 @@ const server = createServer(async (req, res) => {
     // POST /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/skip
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'skip') {
       const workoutNum = Number(rest[3]);
-      state.skippedWorkouts.add(workoutNum);
+      const { reason } = await readBody(req);
+      state.skippedWorkouts.set(workoutNum, reason ?? null);
       noContent(res);
       return;
     }

@@ -54,6 +54,8 @@ export default function BodyWeightTab({
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What the last save or delete did, for the live region (#1972); empty once another starts. */
+  const [done, setDone] = useState('');
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const focusable = useRef(new Map<string, HTMLElement>());
   const addWeightInput = useRef<HTMLInputElement>(null);
@@ -77,6 +79,7 @@ export default function BodyWeightTab({
 
   /** Records `raw` for `day` in the preferred unit; false when it wasn't saved. */
   async function save(day: string, raw: string): Promise<boolean> {
+    setDone('');
     const value = Number(raw);
     if (raw.trim() === '' || !Number.isFinite(value) || value <= 0) {
       setError('Enter a weight above 0.');
@@ -87,6 +90,7 @@ export default function BodyWeightTab({
     try {
       await recordBodyWeight({ date: day, weight: value, unit });
       onSaved([{ date: day, weight: value, unit }]);
+      setDone(`Saved the weigh-in of ${day}.`);
       return true;
     } catch (e) {
       logClientError('recordBodyWeight', e, { date: day });
@@ -132,12 +136,14 @@ export default function BodyWeightTab({
   async function handleDelete(day: string) {
     setBusy(true);
     setError(null);
+    setDone('');
     // The row after it in the list, else the one before, takes focus; with none left, the add form.
     const at = newestFirst.findIndex((e) => e.date === day);
     const next = newestFirst[at + 1] ?? newestFirst[at - 1];
     try {
       await deleteBodyWeight(day);
       onDeleted(day);
+      setDone(`Deleted the weigh-in of ${day}.`);
       setConfirmingDelete(null);
       if (editing?.date === day) setEditing(null);
       setFocusTarget(next ? { kind: 'edit', date: next.date } : 'add');
@@ -168,6 +174,10 @@ export default function BodyWeightTab({
           {error}
         </p>
       )}
+      {/* Always there, empty until there is something to say: a region added with its text often isn't spoken. */}
+      <p role="status" className={styles.doneLine}>
+        {done}
+      </p>
       {loadFailed && (
         <p role="status" className={styles.loadError}>
           We couldn’t load your weigh-ins just now. Refresh the page in a moment to try again.

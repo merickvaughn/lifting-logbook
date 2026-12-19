@@ -159,6 +159,20 @@ describe('ComplexCard (#1496)', () => {
     expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
   });
 
+  it('replaces the filled-in weight and reps with what is typed, without clearing them first (#2466)', async () => {
+    const user = userEvent.setup();
+    renderCard(slot());
+    await user.click(screen.getByLabelText('Weight (lbs) for Bear'));
+    await user.keyboard('145');
+    // Adding a round moves focus to its first reps field, so typing goes straight there.
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.keyboard('3');
+    await user.click(screen.getByLabelText('Bear round 1 Front Squat reps'));
+    await user.keyboard('4');
+    await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+    expect(sent()).toMatchObject([{ weight: 145, reps: 3 }, { weight: 145, reps: 4 }]);
+  });
+
   it('lists an untimed complex’s working sets, with no timing or timer link', () => {
     renderCard(slot({ workWeights: [135, 115] }));
     // Labelled as the plan and by round, so it can't read as contradicting a typed weight (#1966).

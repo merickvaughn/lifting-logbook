@@ -30,6 +30,7 @@ import { createLiftRecord, deleteLiftRecord, updateLiftRecord } from '@/lib/clie
 import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
+import { selectOnFocus } from '@/lib/selectOnFocus';
 import { AmrapBadge, AmrapExplanation } from './AmrapBadge';
 import { ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
@@ -413,6 +414,7 @@ export default function WorkingSetRow({
           min="0"
           step="any"
           value={entry.weight}
+          onFocus={selectOnFocus}
           onChange={(e) => {
             entry.changeWeight(e.target.value);
             if (badEntry?.weight) setBadEntry({ ...badEntry, weight: false });
@@ -430,6 +432,7 @@ export default function WorkingSetRow({
           min="0"
           step="1"
           value={entry.reps}
+          onFocus={selectOnFocus}
           onChange={(e) => {
             entry.changeReps(e.target.value);
             if (badEntry?.reps) setBadEntry({ ...badEntry, reps: false });

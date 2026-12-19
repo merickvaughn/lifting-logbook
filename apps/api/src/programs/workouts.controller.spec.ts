@@ -74,7 +74,7 @@ describe('WorkoutsController', () => {
       saveScheduledWorkouts: jest.fn().mockResolvedValue(undefined),
     };
     skipOverrideRepo = {
-      getSkipsForMacrocycle: jest.fn().mockResolvedValue(new Set<number>()),
+      getSkipReasonsForMacrocycle: jest.fn().mockResolvedValue(new Map<number, string | null>()),
       getSkipReasonsForMacrocycle: jest.fn().mockResolvedValue(new Map<number, string | null>()),
       skipWorkout: jest.fn().mockResolvedValue(undefined),
       unskipWorkout: jest.fn().mockResolvedValue(undefined),
@@ -828,7 +828,7 @@ describe('WorkoutsController', () => {
       dashboardRepo.getMacrocycleDashboard.mockResolvedValue(dashboard);
       specRepo.getProgramSpec.mockResolvedValue(spec);
       workoutRepo.getWorkout.mockRejectedValue(new WorkoutNotFoundError('5-3-1', 3, 1));
-      skipOverrideRepo.getSkipsForMacrocycle.mockResolvedValue(new Set<number>());
+      skipOverrideRepo.getSkipReasonsForMacrocycle.mockResolvedValue(new Map<number, string | null>());
 
       const result = await controller.getWorkout('5-3-1', '1', MOCK_USER);
 
@@ -839,7 +839,7 @@ describe('WorkoutsController', () => {
       dashboardRepo.getMacrocycleDashboard.mockResolvedValue(dashboard);
       specRepo.getProgramSpec.mockResolvedValue(spec);
       workoutRepo.getWorkout.mockRejectedValue(new WorkoutNotFoundError('5-3-1', 3, 1));
-      skipOverrideRepo.getSkipsForMacrocycle.mockResolvedValue(new Set([1]));
+      skipOverrideRepo.getSkipReasonsForMacrocycle.mockResolvedValue(new Map([[1, null]]));
 
       const result = await controller.getWorkout('5-3-1', '1', MOCK_USER);
 
@@ -850,21 +850,21 @@ describe('WorkoutsController', () => {
       dashboardRepo.getMacrocycleDashboard.mockResolvedValue(dashboard);
       specRepo.getProgramSpec.mockResolvedValue(spec);
       workoutRepo.getWorkout.mockRejectedValue(new WorkoutNotFoundError('5-3-1', 3, 1));
-      skipOverrideRepo.getSkipsForMacrocycle.mockResolvedValue(new Set<number>());
+      skipOverrideRepo.getSkipReasonsForMacrocycle.mockResolvedValue(new Map<number, string | null>());
 
       await controller.getWorkout('5-3-1', '1', MOCK_USER);
 
-      expect(skipOverrideRepo.getSkipsForMacrocycle).toHaveBeenCalledWith('5-3-1', 3);
+      expect(skipOverrideRepo.getSkipReasonsForMacrocycle).toHaveBeenCalledWith('5-3-1', 3);
     });
 
-    it('fails the workout read when getSkipsForMacrocycle fails, rather than reading no skips (#1288)', async () => {
+    it('fails the workout read when getSkipReasonsForMacrocycle fails, rather than reading no skips (#1288)', async () => {
       // A failed statement aborts the request's RLS transaction, so the read can't be caught
       // and carried past. workout-skip-read.db.e2e.spec.ts shows the request failing with the skip
       // query's own Postgres error.
       dashboardRepo.getMacrocycleDashboard.mockResolvedValue(dashboard);
       specRepo.getProgramSpec.mockResolvedValue(spec);
       workoutRepo.getWorkout.mockRejectedValue(new WorkoutNotFoundError('5-3-1', 3, 1));
-      skipOverrideRepo.getSkipsForMacrocycle.mockRejectedValue(new Error('skip store unavailable'));
+      skipOverrideRepo.getSkipReasonsForMacrocycle.mockRejectedValue(new Error('skip store unavailable'));
 
       await expect(controller.getWorkout('5-3-1', '1', MOCK_USER)).rejects.toThrow('skip store unavailable');
     });
