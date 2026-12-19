@@ -59,6 +59,12 @@
   font-size: var(--font-size-sm);
 }
 
+/* Links inherit the text color globally, so one inside a sentence is marked here (#2289). */
+.muted a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
 .alert {
   margin: 0 0 var(--space-4);
   padding: var(--space-3) var(--space-4);
