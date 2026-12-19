@@ -53,7 +53,7 @@ export default async function ManageLiftsPage({
 
       <header className={styles.header}>
         <h1 className={styles.title}>Manage Lifts</h1>
-        <p className={styles.subtitle}>Week {workout.week} — Workout {workoutNum}</p>
+        <p className={styles.subtitle}>Workout {workoutNum} · Week {workout.week}</p>
       </header>
 
       <section className={styles.liftsSection}>

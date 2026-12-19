@@ -203,7 +203,7 @@ test('sound settings persist across a reload (#1584)', async ({ page }) => {
 test('the timer page links back to the workout detail page', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/timer');
 
-  await page.getByRole('link', { name: /Week \d+ · Workout \d+/ }).click();
+  await page.getByRole('link', { name: /Workout \d+ · Week \d+/ }).click();
   await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\/detail$/);
 });
 
