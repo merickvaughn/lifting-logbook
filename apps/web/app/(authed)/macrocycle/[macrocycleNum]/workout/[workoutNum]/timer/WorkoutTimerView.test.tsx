@@ -157,6 +157,23 @@ describe('WorkoutTimerView', () => {
     expect(screen.queryByText(/^Paused ·/)).not.toBeInTheDocument();
   });
 
+  it('while paused, skips and stays paused, or skips and starts (#2397)', async () => {
+    const user = userEvent.setup();
+    await renderView();
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.queryByRole('button', { name: 'Skip, stay paused' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Pause' }));
+
+    const before = screen.getByText(/^Paused ·/).textContent;
+    await user.click(screen.getByRole('button', { name: 'Skip, stay paused' }));
+    // A new phase, still paused.
+    expect(screen.getByText(/^Paused ·/).textContent).not.toBe(before);
+
+    await user.click(screen.getByRole('button', { name: 'Skip and start' }));
+    expect(screen.queryByText(/^Paused ·/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+  });
+
   describe('rough edges (#1882)', () => {
     it('says during a rest which set is done and what to load next, without the lift just finished', async () => {
       const user = userEvent.setup();
