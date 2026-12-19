@@ -1,3 +1,4 @@
+import { STRENGTH_QUALITIES } from '@lifting-logbook/types/values';
 import { GLOSSARY, GLOSSARY_TERMS, glossaryTerm } from './glossary';
 
 // Every <GlossaryLink id> resolving to a defined term is enforced by the compiler:
@@ -41,6 +42,16 @@ describe('glossary data', () => {
     expect(definition).toContain(
       'Shoulders, Biceps, Triceps, Back, Chest, Calves, Glutes, Core, Quads, Hamstrings or Forearms',
     );
+  });
+
+  it('says what having no saved equipment list means (#2287)', () => {
+    expect(glossaryTerm('equipment').definition).toContain('you have everything, which is how the app starts');
+  });
+
+  it('defines strength quality and names all eight (#2306)', () => {
+    const { kinds } = glossaryTerm('strength-quality');
+    expect(kinds?.map((kind) => kind.name)).toEqual(STRENGTH_QUALITIES);
+    for (const kind of kinds ?? []) expect(kind.meaning).toMatch(/\.$/);
   });
 
   it('explains AMRAP in plain words: how far to go, which set it is, what a training max is (#2266)', () => {

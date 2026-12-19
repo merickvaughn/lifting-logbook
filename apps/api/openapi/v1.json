@@ -6677,6 +6677,72 @@
           }
         }
       }
+    },
+    "/v1/equipment": {
+      "get": {
+        "operationId": "EquipmentController_getEquipment",
+        "tags": [
+          "Equipment"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquipmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "EquipmentController_putEquipment",
+        "tags": [
+          "Equipment"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutEquipmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquipmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9306,6 +9372,42 @@
           "slot"
         ]
       },
+      "EquipmentItem": {
+        "type": "string",
+        "enum": [
+          "adjustable-bench",
+          "bands",
+          "barbell",
+          "battle-ropes",
+          "cable-dual",
+          "cable-single",
+          "calf-raise-machine",
+          "dip-bars",
+          "dumbbells",
+          "flat-bench",
+          "kettlebells",
+          "lat-pulldown-machine",
+          "leg-curl-machine",
+          "medicine-ball",
+          "pull-up-bar",
+          "rack"
+        ]
+      },
+      "EquipmentResponse": {
+        "type": "object",
+        "properties": {
+          "equipment": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EquipmentItem"
+            },
+            "nullable": true
+          }
+        },
+        "required": [
+          "equipment"
+        ]
+      },
       "FocusBlockResponse": {
         "type": "object",
         "properties": {
@@ -10316,6 +10418,7 @@
               "complexes",
               "custom-lifts",
               "day-groups",
+              "equipment",
               "groups",
               "lift-records",
               "program-spec",
@@ -10629,6 +10732,7 @@
               "complexes",
               "custom-lifts",
               "day-groups",
+              "equipment",
               "groups",
               "lift-records",
               "program-spec",
@@ -10876,6 +10980,7 @@
           "component-invalid",
           "date-invalid",
           "day-group-invalid",
+          "equipment-invalid",
           "file-parse-failed",
           "goal-lift-duplicate",
           "goal-type-invalid",
@@ -10971,6 +11076,7 @@
           "complexes",
           "custom-lifts",
           "day-groups",
+          "equipment",
           "groups",
           "lift-records",
           "program-spec",
@@ -11108,6 +11214,7 @@
               "complexes",
               "custom-lifts",
               "day-groups",
+              "equipment",
               "groups",
               "lift-records",
               "program-spec",
@@ -14132,6 +14239,21 @@
           "unit"
         ]
       },
+      "PutEquipmentDto": {
+        "type": "object",
+        "properties": {
+          "equipment": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EquipmentItem"
+            },
+            "nullable": true
+          }
+        },
+        "required": [
+          "equipment"
+        ]
+      },
       "PutModificationMaxDto": {
         "type": "object",
         "properties": {
@@ -16895,6 +17017,9 @@
           },
           "skipped": {
             "type": "boolean"
+          },
+          "skipReason": {
+            "type": "string"
           },
           "lifts": {
             "type": "array",

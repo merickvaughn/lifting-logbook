@@ -61,6 +61,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
       "Choose how a lift's max moves when the lift has no progression of its own.",
   },
   {
+    href: '/settings/equipment',
+    label: 'Equipment',
+    description: 'Tick what you can train with, or say you have everything.',
+  },
+  {
     href: '/settings/units',
     label: 'Units',
     description: 'Choose lbs or kg for how weights are displayed across the app.',

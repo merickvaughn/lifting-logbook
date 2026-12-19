@@ -81,6 +81,8 @@ export default function NewFocusBlockForm({
   }, [focusOnOpen]);
 
   function save() {
+    // `aria-disabled` keeps focus on Save while it runs, and leaves the press to be ignored here (#2518).
+    if (disabled) return;
     const start = starts.find((option) => option.label === choice)?.date ?? date;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < today) {
       setError('Choose a start date from today on.');
@@ -162,7 +164,7 @@ export default function NewFocusBlockForm({
         </p>
       )}
       <div className={styles.row}>
-        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} disabled={disabled} onClick={save}>
+        <button type="button" className={`${styles.btn} ${styles.btnPrimary} focus-ring`} aria-disabled={disabled || undefined} onClick={save}>
           Save focus block
         </button>
         <button type="button" className={`${styles.btn} ${styles.btnGhost} focus-ring`} disabled={holdCancel} onClick={onCancel}>

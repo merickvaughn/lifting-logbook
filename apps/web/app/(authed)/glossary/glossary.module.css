@@ -71,6 +71,12 @@
   margin: 0 0 0.35rem;
 }
 
+.kinds {
+  margin: 0 0 0.35rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
 .otherHeading {
   font-size: 0.9rem;
   color: var(--color-text-muted);

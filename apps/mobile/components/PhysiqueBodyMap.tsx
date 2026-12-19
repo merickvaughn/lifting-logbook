@@ -1,4 +1,5 @@
 import {
+  PHYSIQUE_NO_SIZE,
   physiqueFigureShapes,
   type PhysiqueFindingView,
   type PhysiqueRegionId,
@@ -15,7 +16,7 @@ const SCALE = 1.1;
 /**
  * The simplified body map (#2277): the web map's front and back figures drawn with plain views. The
  * figures are only a picture with a pointer shortcut, hidden from screen readers; every area with a
- * finding is also a labelled button below them that opens its findings, and the areas without one
+ * finding is also a labelled button below them that opens its sizes (#2522) and findings, and the areas without one
  * are named in a line, the unmeasured ones apart. An area with a finding carries its count and a heavier outline as well as a
  * tint, so the state is never color alone.
  */
@@ -91,9 +92,14 @@ export function PhysiqueBodyMap({
         {figure('back')}
       </View>
       {chosen && chosen.largest === null ? (
-        <Text accessibilityLiveRegion="polite" style={styles.text}>
-          {chosen.text}
-        </Text>
+        <View accessibilityLiveRegion="polite">
+          <Text style={styles.text}>{chosen.text}</Text>
+          {chosen.sizes.map((size) => (
+            <Text key={size} style={styles.text}>
+              {size}
+            </Text>
+          ))}
+        </View>
       ) : null}
       {withFindings.map((region) => {
         const open = region.id === selected;
@@ -109,6 +115,13 @@ export function PhysiqueBodyMap({
               <Text style={[styles.text, styles.areaText]}>{region.text}</Text>
               <Text style={styles.text}>{open ? '−' : '+'}</Text>
             </Pressable>
+            {open
+              ? (region.sizes.length === 0 ? [PHYSIQUE_NO_SIZE] : region.sizes).map((size) => (
+                  <Text key={size} style={[styles.text, styles.areaFinding]}>
+                    {size}
+                  </Text>
+                ))
+              : null}
             {open
               ? region.findingIds.map((id) => {
                   const finding = findings.find((f) => f.id === id);

@@ -1,6 +1,7 @@
 import { localToday } from '@lifting-logbook/core';
 import type { PhysiqueResponse } from '@lifting-logbook/types';
 import {
+  PHYSIQUE_NO_SIZE,
   PHYSIQUE_NOT_A_HEALTH_ASSESSMENT,
   PHYSIQUE_PROFESSIONAL_NOTE,
   physiqueView,
@@ -232,6 +233,26 @@ describe('the Physique screen (#2277)', () => {
     expect(screen.getByText('Calf, left: not measured yet')).toBeTruthy();
     const count = within(screen.getByTestId('map-front-waist', { includeHiddenElements: true }));
     expect(count.getByText('1', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('shows a chosen area’s size and date, or says none is recorded (#2522)', async () => {
+    await show();
+    const tap = (id: string) => fireEvent.press(screen.getByTestId(id, { includeHiddenElements: true }));
+    expect(screen.queryByText('Upper arm: 14.2 in on 2026-12-01')).toBeNull();
+    // With a finding: its own side's size, not the 14.7 in mean.
+    tap('map-front-upper_arm_left');
+    expect(screen.getByText('Upper arm: 14.2 in on 2026-12-01')).toBeTruthy();
+    // Measured, without a finding.
+    tap('map-back-back');
+    expect(screen.getByText('Back: no findings')).toBeTruthy();
+    expect(screen.getByText('Back width: 17.7 in on 2026-12-01')).toBeTruthy();
+    // Never measured.
+    tap('map-front-neck');
+    expect(screen.getByText('Neck: not measured yet')).toBeTruthy();
+    expect(screen.queryByText(/ in on 2026-12-01$/)).toBeNull();
+    // A finding whose area has no size of its own: here the ratio's waist, which the table has no row for.
+    tap('map-front-waist');
+    expect(screen.getByText(PHYSIQUE_NO_SIZE)).toBeTruthy();
   });
 
   it('opens focus setup on the web for an area, pre-filled, and the block an area already has', async () => {

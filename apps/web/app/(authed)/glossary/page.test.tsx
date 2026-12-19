@@ -1,5 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { GLOSSARY, GLOSSARY_TERMS } from '@lifting-logbook/view-models';
+import { STRENGTH_QUALITIES } from '@lifting-logbook/types/values';
 import GlossaryPage from './page';
 
 describe('Glossary page', () => {
@@ -31,6 +32,16 @@ describe('Glossary page', () => {
     const items = within(cycle).getAllByRole('listitem');
     expect(items.length).toBeGreaterThanOrEqual(2);
     expect(cycle).toHaveTextContent(/5\/3\/1/);
+  });
+
+  it('lists the eight strength qualities with what each means (#2306)', () => {
+    const { container } = render(<GlossaryPage />);
+    const entry = container.querySelector('#strength-quality') as HTMLElement;
+    const items = within(entry).getAllByRole('listitem').map((item) => item.textContent);
+    expect(items).toContain('Grip: Holding on to a load, or hanging from a bar.');
+    for (const quality of STRENGTH_QUALITIES) {
+      expect(items.filter((text) => text?.startsWith(`${quality}: `))).toHaveLength(1);
+    }
   });
 
   // A GlossaryLink click is a soft navigation: the URL changes via pushState,

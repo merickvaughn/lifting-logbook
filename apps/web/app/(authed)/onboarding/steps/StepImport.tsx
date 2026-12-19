@@ -25,6 +25,7 @@ const KIND_LABEL: Record<string, string> = {
   groups: 'supersets and circuits',
   'day-groups': 'a program’s day supersets and circuits',
   'custom-lifts': 'custom lifts',
+  equipment: 'equipment',
 };
 
 type Props = {

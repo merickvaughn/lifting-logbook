@@ -1,6 +1,6 @@
 # Runbook: Playwright e2e (`apps/web`) local runs
 
-**Triggers:** `npm run test:e2e -w @lifting-logbook/web` fails locally: a webServer that never starts or times out, a click stuck at `waiting for element to be visible, enabled and stable`, every test failing with `ECONNREFUSED`, a Finish workout test left on the workout page, a test that fails opening its page (`browserContext.newPage`), a step that times out though its target is in the page snapshot, a failure that says the page lost one of the app's own files, or a cold-compile timeout
+**Triggers:** `npm run test:e2e -w @lifting-logbook/web` fails locally: a webServer that never starts or times out, a click stuck at `waiting for element to be visible, enabled and stable`, every test failing with `ECONNREFUSED`, a Finish workout test left on the workout page, a test that fails opening its page (`browserContext.newPage`), a test that only times out closing its browser (`Tearing down "context"`), a step that times out though its target is in the page snapshot, a failure that says the page lost one of the app's own files, or a cold-compile timeout
 **Default severity:** N/A: local development only
 **Dashboard:** N/A
 
@@ -58,6 +58,29 @@ The second form may leave no event. Then compare the machine's committed memory 
 An allocation fails when committed memory reaches the limit (RAM plus the page file), even with several GB of physical memory shown as available. Windows can raise the limit by growing the page file, but not when `C:` is full, so check `df -h /c` too. Free disk space or close other work, then re-run the spec alone. If it fails with committed memory well under the limit and no crash event, it is a different problem: file it with the trace.
 
 Evidence, from [#2373](https://github.com/merickvaughn/lifting-logbook/issues/2373) on 2026-12-14: `supplements.spec.ts` failed the first way in a run from 17:42 to 17:47, and Windows logged a `chrome-headless-shell.exe` crash with `0xe0000008` at 17:45:11. `C:` had run out of space minutes earlier in another session's run. No low-memory event (`System` log, id 2004) was logged, so its absence rules nothing out. Capping only Chromium's memory with a Windows job object, then opening pages in a loop, gave both forms: of 14 tries with 14 to 32 MB allowed above the idle browser's use, 9 hung in `newPage` for over 15 s and 5 failed because the browser had closed, two of those with the browser process itself exiting `0xe0000008`. With no cap, or 34 MB or more, all 40 pages opened. Nothing in the Playwright config, the warmup or the webServer is involved, and a retry or a longer timeout would only hide it.
+
+## Troubleshooting — `Tearing down "context" exceeded the test timeout`
+
+**Troubleshooting — `Tearing down "context" exceeded the test timeout`.** If this is the only failure and no assertion failed, the test itself had already passed, and the disk most likely stalled while Playwright was closing the browser context. The time didn't go to the test body: Playwright gives fixture teardown [its own timeout](https://playwright.dev/docs/test-timeouts#test-timeout), the same length as the test's. So closing the context alone took over 30 s, and the test named is only the one that was finishing. Don't debug it or raise its timeout.
+
+A stall shows up at the close because of how a trace is saved. Playwright queues its trace files without waiting for them while the test runs, then waits for the whole queue when the context closes. Local runs trace every test, so any of them can be the one caught.
+
+1. Open the trace (see [Reading the trace of a failing local test](#reading-the-trace-of-a-failing-local-test)). Under **After Hooks**, `Fixture "context"` takes the full 30 s, while the test's own steps took their usual few seconds.
+2. Look for a disk stall at the time of the failure, in PowerShell. Volsnap event 25 says Windows dropped its shadow copies because their storage couldn't grow in time. NTFS events 147 and 157 name an operation that took over 30 s. Finding none proves nothing: the failure below had only the Volsnap event.
+
+   ```powershell
+   Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Volsnap'; Id=25} -MaxEvents 5 | Format-List TimeCreated, Message
+   ```
+
+   ```powershell
+   Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Ntfs/Operational'; Id=147,157} -MaxEvents 5 | Format-List TimeCreated, Message
+   ```
+3. Re-run the spec alone, once other sessions' suites have finished. If it passes, there is nothing to fix in the app or the test. Add the time of the failure to [dev-env#1702](https://github.com/brownm09/dev-env/issues/1702), which tracks what stalls the disk.
+4. If it fails the same way again with no sign of a stall, it is a different problem: file it with the trace.
+
+Turning local traces off would avoid this one message, but it would lose the trace that explains every other random failure ([#2351](https://github.com/merickvaughn/lifting-logbook/issues/2351)).
+
+Evidence, from [#2482](https://github.com/merickvaughn/lifting-logbook/issues/2482): on 2026-12-16 `smoke.spec.ts:35` failed this way as test 63 of 99, in a run that ended at 00:40:13. Windows logged Volsnap event 25 at 00:37:55, and at 00:37:49 a different session's test on the same machine also waited over 30 s for its browser to close (dev-env#1702). The trace of the failing test was overwritten, so the match rests on those times and on a reproduction. Holding only Playwright's trace writes for 45 s gave the same message 3 times out of 3, with the test body finishing normally. With a 10 s hold, or a 45 s hold and tracing off, it passed. With nothing held it passed 20 of 20, each test taking 1.2 to 2.4 s. The reproduction also printed `browserContext.close: Test ended.`, which the original failure didn't.
 
 ## Troubleshooting — a step times out though its target is in the page snapshot
 
