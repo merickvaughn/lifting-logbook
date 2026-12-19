@@ -11,6 +11,7 @@ jest.mock('@/lib/api', () => ({
   fetchProgramSpec: jest.fn(),
   fetchTrainingMaxes: jest.fn(),
   fetchCustomLifts: jest.fn(),
+  fetchEquipment: jest.fn().mockResolvedValue({ equipment: null }),
   fetchFocusPlan: jest.fn(),
   fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // A lift with no spec row reads the progression settings (#1249); none of the lifter's own.
@@ -36,7 +37,10 @@ jest.mock('next/navigation', () => ({
   notFound: jest.fn(() => {
     throw new Error('NOT_FOUND');
   }),
+  useRouter: () => ({ refresh: jest.fn() }),
 }));
+
+jest.mock('@/lib/client-api', () => ({ patchLiftMetadata: jest.fn() }));
 
 // The provider is what carries the timed plan to the docked mini-timer, so it is
 // the one child whose props this test cares about. Echo them; render children so

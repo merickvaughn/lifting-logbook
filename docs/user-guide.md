@@ -178,10 +178,18 @@ A Strength, Power or Peaking phase also suggests a focus block for the matching 
 
 **Route:** `/settings/equipment`
 
-Tell the app what you can train with. It doesn't change your programs or workouts yet.
+Tell the app what you can train with. The app then points out the lifts you can't do and suggests ones you can.
 
 - **I have everything** — for a full gym, and what the app assumes until you save a list.
 - **Only what I tick** — tick what you have from the checklist. An adjustable bench also counts as a flat bench, and a dual cable station as a single cable stack. Saving with nothing ticked is different from having everything: only lifts that need no equipment count as ones you can do.
+
+Once you save a list, your program's lifts and each workout mark a lift you can't do with what it needs, such as "Needs a leg curl machine." Choose a swap there:
+
+- **Choose a swap** — lists lifts for the same muscles that you can do. Your pick takes the lift's place in every program, in workouts with nothing logged yet. A workout says "In place of Leg Curl" under the swap.
+- **Change swap** — picks another, or goes back to the program's lift. Going back also takes off any other substitution you could do, since it would take the lift's place; the choices name them first.
+- Getting the equipment brings the lift back: tick it and save. A workout you have logged, or whose lifts you changed in Manage Lifts, stays as it is.
+
+Your pick is saved first in the lift's **Substitutions**, on its **Edit** page. If you had already listed substitutions there, the first one you can do is used without asking again.
 
 Once you save a list, **Download My Data** includes it as `equipment.csv`, and `/import` reads that file back.
 

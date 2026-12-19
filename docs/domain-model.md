@@ -198,9 +198,8 @@ Raise). An adjustable bench counts as a flat bench, and a dual cable as a single
 owning `owned` can do a lift. `owned` undefined, a lifter who hasn't saved a list, owns
 everything, and a custom lift or complex has no setups, so it is always doable.
 `suggestSwaps(lift, owned)` lists the doable catalog lifts sharing a primary muscle with it,
-those sharing movement-pattern tags first. Both are recomputed per call; nothing reads them yet.
-Using a lifter's equipment in programs, focus pools, the lift picker and the planning agent are
-later parts of [#2285](https://github.com/merickvaughn/lifting-logbook/issues/2285)
+those sharing movement-pattern tags first. Both are recomputed per call. Using a lifter's
+equipment in focus pools, the lift picker and the planning agent are later parts of [#2285](https://github.com/merickvaughn/lifting-logbook/issues/2285)
 ([proposal](proposals/2026-12-13-available-equipment.md)). `equipment` is separate from the
 `barbell` flag, which only says whether a planned weight includes the bar.
 
@@ -214,6 +213,14 @@ to `equipment.csv`, every checklist item with `Have` Yes or No, and leaves the f
 saved. `/import` reads it as the `equipment` kind: each row sets its item and an item the file
 doesn't name keeps its state, which is ticked when no list was saved. Undo puts back the earlier
 list, or none, unless it changed since. Clear data keeps it.
+
+**Standing swaps** ([#2288](https://github.com/merickvaughn/lifting-logbook/issues/2288),
+[ADR-059](adr/ADR-059-standing-equipment-swaps.md)). While a lifter can't do a planned lift, the
+first of its `substitutions` they can do takes its slot in every workout with nothing logged, in
+every program. It is worked out on each read as a `replace` lift override, and stored as one when
+the workout's first set is logged or its lifts are changed, so a logged workout keeps its plan. A
+slot the lifter swapped by hand in that workout is left alone. A workout lift's `standingSwap` says
+whether one took its slot (`applied`) or would (`open`).
 
 ### Strength qualities: what kind of strength a built-in lift trains
 

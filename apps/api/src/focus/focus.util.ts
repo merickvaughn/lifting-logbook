@@ -23,6 +23,7 @@ import { FocusBlockPatch, IFocusRepository } from '../ports/IFocusRepository';
 import { MAX_WORKOUT_NUM } from '../programs/lift-record.limits';
 import { isValidWorkoutNum } from '../programs/mappers';
 import { currentMacrocycleOrFirst, resolveWorkoutDay, workoutDayRows } from '../programs/workout-day.util';
+import { dayLiftsOf, loadStandingSwaps, plannedOverrides } from '../programs/standing-swaps.util';
 
 // Shared with supplements, so they live outside the focus module.
 export { parseIsoDateParam, parseToday } from '../iso-date-param';
@@ -412,13 +413,27 @@ export async function loadFocusWorkoutContext(
   workoutNum: number,
 ): Promise<FocusWorkoutContext> {
   const { macrocycleNum } = await currentMacrocycleOrFirst(repos, program);
-  const [spec, liftOverrides, scheduledWorkouts, settings, customLifts] = await Promise.all([
+  const customLiftsRead = repos.customLift.list();
+  // A lifter with equipment saved may have standing swaps, which only a workout with no sets takes
+  // (#2288): its records are read for such a lifter only, alongside the swaps and the other reads.
+  const owned = repos.userSettings.getEquipment();
+  const standing = owned.then(async (items) => {
+    if (items === null) return { swapFor: undefined, logged: false };
+    const [swapFor, records] = await Promise.all([
+      loadStandingSwaps(repos, { owned, customLifts: () => customLiftsRead }),
+      repos.liftRecord.getLiftRecords(program, macrocycleNum, workoutNum),
+    ]);
+    return { swapFor, logged: records.length > 0 };
+  });
+  const [spec, storedOverrides, scheduledWorkouts, settings, customLifts, { swapFor, logged }] = await Promise.all([
     repos.liftingProgramSpec.getProgramSpec(program),
     repos.workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum),
     repos.macrocycleScheduledWorkout.getScheduledWorkouts(program, macrocycleNum),
     repos.userSettings.getSettings(),
-    repos.customLift.list(),
+    customLiftsRead,
+    standing,
   ]);
+  const { overrides: liftOverrides } = plannedOverrides(dayLiftsOf(program, workoutNum, spec), storedOverrides, swapFor, logged);
   const { workoutKey, dayRows, planned } = resolveWorkoutDay(program, workoutNum, spec, scheduledWorkouts, liftOverrides);
 
   // A lift can be stored by a custom lift's uuid; focus pools and rules name lifts.

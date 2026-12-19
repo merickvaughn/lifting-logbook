@@ -7,6 +7,7 @@ import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { buildMacrocycleDashboardResponse, scheduleCoverage, toMacrocycleSummaryResponse } from './mappers';
 import { dashboardOrNull, datesAsRead, statusAsRead } from './macrocycle-history.util';
+import { loadStandingSwaps, plannedOverridesForMacrocycle } from './standing-swaps.util';
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
 
 @Controller('programs/:program')
@@ -23,6 +24,7 @@ export class MacrocycleDashboardController {
     @Param('program') program: string,
     @CurrentUser() user: AuthUser,
   ): Promise<MacrocycleDashboardResponse> {
+    const repos = await this.factory.forUser(user);
     const {
       macrocycleDashboard,
       macrocycleScheduledWorkout,
@@ -31,13 +33,13 @@ export class MacrocycleDashboardController {
       workoutDateOverride,
       workoutSkipOverride,
       workoutLiftOverride,
-    } = await this.factory.forUser(user);
+    } = repos;
 
     const [dashboard, programSpec] = await Promise.all([
       macrocycleDashboard.getMacrocycleDashboard(program),
       liftingProgramSpec.getProgramSpec(program),
     ]);
-    const [scheduledWorkouts, loggedSetCounts, overrideMap, skippedNums, liftOverrides] = await Promise.all([
+    const [scheduledWorkouts, loggedSetCounts, overrideMap, skippedNums, storedOverrides, swapFor] = await Promise.all([
       macrocycleScheduledWorkout.getScheduledWorkouts(program, dashboard.macrocycleNum),
       // Counts per workout and lift, grouped in SQL: the full records were fetched before and
       // reduced to the workout numbers (issue #982). The weekly Done counts read them (#1019).
@@ -45,8 +47,11 @@ export class MacrocycleDashboardController {
       workoutDateOverride.getOverridesForMacrocycle(program, dashboard.macrocycleNum),
       workoutSkipOverride.getSkipsForMacrocycle(program, dashboard.macrocycleNum),
       workoutLiftOverride.getOverridesForMacrocycle(program, dashboard.macrocycleNum),
+      loadStandingSwaps(repos),
     ]);
     const completedWorkoutNums = new Set(loggedSetCounts.map((c) => c.workoutNum));
+    // With the standing swaps, so a week's planned sets count the lifts its workouts show (#2288).
+    const liftOverrides = plannedOverridesForMacrocycle(program, programSpec, storedOverrides, swapFor, completedWorkoutNums);
     const currentWeekType = weekTypeForDate(program, dashboard.macrocycleDate, programSpec, {
       scheduled: scheduledWorkouts,
       overrides: overrideMap,

@@ -788,6 +788,17 @@
   padding: 0 var(--space-4) 0 calc(var(--space-4) + 32px);
 }
 
+.liftStandsIn {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-2);
+  padding: 0 var(--space-4) 0 calc(var(--space-4) + 32px);
+}
+
+.liftEquipment {
+  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 32px);
+}
+
 .liftHint {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);

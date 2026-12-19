@@ -206,6 +206,10 @@ export default function LiftEditor({
           disabled={saving}
         />
       </div>
+      <p className={styles.hint}>
+        Used when your saved equipment can&apos;t do this lift: workouts with nothing logged yet plan
+        the first one here that you can do, in every program.
+      </p>
 
       <div className={styles.checkboxField}>
         <input

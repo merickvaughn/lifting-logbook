@@ -36,6 +36,7 @@ import { RepositoryBundle } from '../ports/factory';
 import { LiftOccurrenceNotListedError, LiftOverrideLimitError, ProgramDayGroupNotFoundError } from '../ports/errors';
 import { toLiftOverrideResponse, isValidWorkoutNum } from './mappers';
 import { workoutDayRows } from './workout-day.util';
+import { storeStandingSwaps } from './standing-swaps.util';
 import { LiftOverrideDto } from './lift-override.dto';
 import { assertMacrocycleWritable, checkMacrocycleId } from './macrocycle-history.util';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
@@ -119,6 +120,9 @@ export class ManageLiftsController {
     let occurrence = dto.action === 'replace' || dto.action === 'remove' ? (dto.occurrence ?? 0) : 0;
     let replacedByOccurrence: number | undefined;
     await workoutLiftOverride.lockOverrides();
+    // The page showed the lifter's standing swaps as the workout's own, so this change is made to
+    // them: they are stored first, and it acts on what the page listed (#2288).
+    await storeStandingSwaps(repos, program, macrocycleNum, workoutNum);
     if (dto.action === 'add' || dto.action === 'replace' || dto.action === 'remove') {
       const dayLifts = workoutDayRows(program, workoutNum, spec).dayRows.map((r) => r.lift);
       const overrides = await workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum);
