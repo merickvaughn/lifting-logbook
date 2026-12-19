@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ResolvedMuscleTargets } from '@lifting-logbook/core';
 import type { LiftMetadataResponse, MuscleTargets } from '@lifting-logbook/types';
@@ -210,6 +210,62 @@ describe('LiftEditor progression (#1210)', () => {
   });
 });
 
+// #2508: Save Changes is disabled while it saves, and a browser then drops its focus to the page.
+// jsdom keeps focus on a disabled button and won't blur it, so each test drops focus to the page
+// through an element that is focused and then removed, as a browser does.
+describe('LiftEditor — keyboard focus after a failed save (#2508)', () => {
+  function saveFailingLater() {
+    let fail: (err: Error) => void = () => {};
+    mockPatch.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+    return (err: Error) => act(async () => fail(err));
+  }
+
+  async function saveByKeyboard() {
+    const user = userEvent.setup();
+    const save = screen.getByRole('button', { name: 'Save Changes' });
+    act(() => save.focus());
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled());
+    const gone = document.body.appendChild(document.createElement('input'));
+    act(() => gone.focus());
+    act(() => gone.remove());
+    expect(document.activeElement).toBe(document.body);
+  }
+
+  it('gives focus back to Save Changes', async () => {
+    const fail = saveFailingLater();
+    renderEditor();
+    await saveByKeyboard();
+    await fail(new Error('500'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to save');
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toHaveFocus();
+  });
+
+  it('leaves focus where the lifter moved it while the save ran', async () => {
+    const fail = saveFailingLater();
+    render(
+      <>
+        <a href="/back">Back to Workout</a>
+        <LiftEditor
+          program="5-3-1"
+          macrocycleNum={1}
+          workoutNum={2}
+          initialMetadata={metadata()}
+          muscles={NONE}
+          defaultMuscles={null}
+          otherLinks={[]}
+        />
+      </>,
+    );
+    await saveByKeyboard();
+    const back = screen.getByRole('link', { name: 'Back to Workout' });
+    act(() => back.focus());
+    await fail(new Error('500'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to save');
+    expect(back).toHaveFocus();
+  });
+});
+
 describe('LiftEditor muscles (#1017)', () => {
   beforeEach(() => jest.clearAllMocks());
 
@@ -247,6 +303,9 @@ describe('LiftEditor muscles (#1017)', () => {
     await user.type(screen.getByLabelText('Secondary Muscles (count ½)'), 'tri');
     // Triceps is primary, so the secondary search finds nothing to offer.
     expect(screen.queryByRole('option', { name: 'Triceps' })).not.toBeInTheDocument();
+    // "tri" still finds Hamstrings; "tric" finds nothing, and says it found no muscle, not no lift (#2506).
+    await user.type(screen.getByLabelText('Secondary Muscles (count ½)'), 'c');
+    expect(screen.getByText('No muscle matches “tric”.')).toBeInTheDocument();
     await user.clear(screen.getByLabelText('Secondary Muscles (count ½)'));
     await user.type(screen.getByLabelText('Secondary Muscles (count ½)'), 'side');
     await user.click(screen.getByRole('option', { name: 'Side Delts' }));

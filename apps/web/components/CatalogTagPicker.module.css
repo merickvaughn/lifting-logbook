@@ -36,16 +36,42 @@
 }
 
 .option {
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: none;
   padding: 0.5rem 0.75rem;
   cursor: pointer;
   font-size: 0.9375rem;
   color: var(--color-text, #111);
 }
 
-.option:hover {
+.option:hover,
+.optionActive {
   background: var(--color-surface-alt, #eef0f2);
+}
+
+/* The option the arrow keys marked, which Enter adds, also gets a bar down its left edge, as the
+   workout's lift picker does (#2196, #2506): the grey fill alone is faint and is the hover too. */
+.optionActive {
+  box-shadow: inset 4px 0 0 var(--color-accent-mark);
+}
+
+@media (forced-colors: active) {
+  .optionActive {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.noMatch {
+  margin: 0.375rem 0 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

@@ -195,6 +195,45 @@ test('Training Max History keeps each date on one line', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
+// #2507: Manage Lifts was 353 px wide at 320, with each row's Remove past the edge. A complex
+// with a long name is planned in the workout, so one row holds a name that can't share its line.
+test('Manage Lifts fits a 320 px screen with every button on it (#2507)', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 812 });
+  const created = await request.post(`${MOCK_API}/v1/lifts/complexes`, {
+    data: {
+      name: 'Morning Barbell Complex With a Rather Long Name',
+      components: [
+        { lift: 'deadlift', reps: 1 },
+        { lift: 'squat', reps: 2 },
+      ],
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  const added = await request.post(`${MOCK_API}/v1/programs/5-3-1/macrocycles/1/workouts/1/lift-overrides`, {
+    data: { action: 'add', lift: `complex:${id}` },
+  });
+  expect(added.ok()).toBe(true);
+
+  await page.goto('/macrocycle/1/workout/1/detail/manage-lifts', { timeout: 90_000 });
+  await expect(page.getByText('Morning Barbell Complex With a Rather Long Name')).toBeVisible();
+  expect(await pageWidth(page)).toBeLessThanOrEqual(320);
+
+  const buttons = page.getByRole('listitem').getByRole('link', { name: /^(Edit|Replace) / }).or(
+    page.getByRole('listitem').getByRole('button', { name: /^Remove / }),
+  );
+  const count = await buttons.count();
+  // Each planned lift has Edit, Replace and Remove; the complex has no Edit.
+  expect(count).toBeGreaterThan(3);
+  for (let i = 0; i < count; i += 1) {
+    const box = await buttons.nth(i).boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+    expect(box!.height).toBeGreaterThanOrEqual(24);
+  }
+});
+
 // Pages that scrolled sideways at this width (#1888).
 for (const path of ['/settings/progression', '/macrocycle/1/program']) {
   test(`${path} fits the screen without scrolling sideways`, async ({ page }) => {
