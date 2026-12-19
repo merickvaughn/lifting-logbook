@@ -1242,6 +1242,29 @@ describe('FocusSetup', () => {
       await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
       await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(newFocusBlock('Biceps', TODAY, OWNED), TODAY));
       expect(newFocusBlock('Biceps', TODAY, OWNED).pool).not.toEqual(newFocusBlock('Biceps', TODAY).pool);
+      expect(
+        await screen.findByText(/^Added the Biceps focus block\..* Its lifts were picked from the ones your equipment allows\.$/),
+      ).toBeInTheDocument();
+    });
+
+    it('says an empty pool is down to the equipment, and links to it', async () => {
+      expect(defaultFocusPool('Back', [])).toEqual([]);
+      const user = userEvent.setup();
+      renderPage(undefined, undefined, []);
+      await user.selectOptions(await screen.findByRole('combobox', { name: 'Area or quality for a new focus block' }), 'Back');
+      await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+      const note = await screen.findByText(/None of the lifts usually picked for Back fit/);
+      expect(note).toHaveTextContent('No lifts in the pool yet. None of the lifts usually picked for Back fit your equipment; add one below.');
+      expect(within(note).getByRole('link', { name: 'your equipment' })).toHaveAttribute('href', '/settings/equipment');
+    });
+
+    it('gives no equipment reason for an empty pool with no saved list', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.selectOptions(await screen.findByRole('combobox', { name: 'Area or quality for a new focus block' }), 'Back');
+      await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+      expect(await screen.findByText('Added the Back focus block.')).toBeInTheDocument();
+      expect(screen.queryByText(/usually picked for Back/)).not.toBeInTheDocument();
     });
 
     it('fills in the draft from a physique finding from it, with a note', async () => {

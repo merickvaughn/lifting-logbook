@@ -782,7 +782,9 @@ export default function FocusSetup({
               saved: (created) =>
                 announce(
                   `Added the ${created.area} focus block.` +
-                    (active.some((block) => block.area === created.area) ? ` ${created.area} now has more than one running.` : ''),
+                    (active.some((block) => block.area === created.area) ? ` ${created.area} now has more than one running.` : '') +
+                    // A short or empty pool is explained where it appears (#2289).
+                    (owned === undefined ? '' : ' Its lifts were picked from the ones your equipment allows.'),
                 ),
             });
           }}
