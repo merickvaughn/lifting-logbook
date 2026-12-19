@@ -78,3 +78,60 @@ test('adds a set, logs it held, drops the sets left and finishes', async ({ page
   await reset.getByRole('button', { name: 'Not now' }).click();
   await expect(page).toHaveURL(/\/macrocycle\/1$/);
 });
+
+test('the sets stay where they first appear while the browser’s own reads run (#2484)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/lifts/modifications/by-lift*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/macrocycle/1/workout/1');
+  const log = page.getByRole('button', { name: 'Log set 1' });
+  await expect(log).toBeVisible();
+  const before = await log.boundingBox();
+
+  const answered = page.waitForResponse(/\/lifts\/modifications\/by-lift/);
+  release();
+  await answered;
+  await expect(page.getByRole('button', { name: 'Add modification' })).toBeVisible();
+
+  expect(await log.boundingBox()).toEqual(before);
+});
+
+test('a modification added just before leaving the page is still on after Back (#2484)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Add modification' }).click();
+  await page.getByRole('textbox', { name: /modification/i }).fill('Slow lowering');
+  await page.keyboard.press('Enter');
+  const toggle = page.getByRole('button', { name: 'Slow lowering', exact: true });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('link', { name: /^Change the how-to link for/ }).click();
+  await expect(page).toHaveURL(/manage-lifts\/edit/);
+  await page.goBack();
+
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const posted = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
+  await page.getByRole('button', { name: 'Log set 1' }).click();
+  expect((await posted).postDataJSON().modifications).toHaveLength(1);
+});
+
+test('keyboard focus stays in the set’s row through log, edit and save (#2483)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  const edit = page.getByRole('button', { name: 'Edit set 1' });
+  await page.getByRole('button', { name: 'Log set 1' }).press('Enter');
+  await expect(edit).toBeFocused();
+  await edit.press('Enter');
+  await expect(page.getByRole('spinbutton', { name: 'Set 1 weight in lbs' })).toBeFocused();
+  await page.getByRole('button', { name: 'Save set 1' }).press('Enter');
+  await expect(edit).toBeFocused();
+
+  // A browser drops focus from a button disabled while the set saves, which jsdom doesn't.
+  await page.route('**/lift-records', (route) => route.abort());
+  const log = page.getByRole('button', { name: 'Log set 2' });
+  await log.press('Enter');
+  await expect(page.getByText(/^Failed to log set/)).toBeVisible();
+  await expect(log).toBeFocused();
+});

@@ -31,7 +31,7 @@ import { lifterDemoUrlFor } from '@/lib/lifterDemoUrl';
 import { workoutAtLiftPath } from '@/lib/liftVideoLink';
 import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
-import { loadComplexes, loadFocusPlan } from '@/lib/loadWorkoutPlan';
+import { loadComplexes, loadFocusPlan, loadLiftModifications } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
 import {
@@ -174,6 +174,11 @@ export default async function WorkoutLoggingPage({
   const liftSpecs = liftSpecsForWorkout(workout, specs);
   // What each lift plans by besides its row: its progression type and last session (#1211).
   // A complex slot is logged on its own card (#1496): it stays out of `lifts`.
+  // Read alongside, with the page, so the toggles don't push the sets down once it is open (#2484).
+  const modificationsRead = loadLiftModifications([
+    ...workout.lifts.map((l) => l.lift),
+    ...(focus.plan?.groups.flatMap((g) => g.items.map((i) => i.lift)) ?? []),
+  ]);
   const [progressions, complexList] = await Promise.all([
     loadProgressionPlans(workout, liftSpecs, maxes, 'WorkoutLoggingPage', () => customLiftsRead, () => liftMetadataRead),
     loadComplexes(workout.lifts, 'WorkoutLoggingPage'),
@@ -383,6 +388,8 @@ export default async function WorkoutLoggingPage({
   const hasBodyweightComponent = lifts.some((l) => l.isBodyweightComponent);
 
   const isReadOnly = allSetsLogged(lifts);
+  // A read-only workout shows no toggles, so it doesn't wait for them.
+  const modifications = isReadOnly ? null : await modificationsRead;
   // The Day N the + Group labels name, as the program editor numbers the days (#1744).
   const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
 
@@ -405,6 +412,7 @@ export default async function WorkoutLoggingPage({
     initialBodyWeight,
     unit,
     ownMaxes,
+    modifications,
     ...(complexes.length > 0 && { complexes }),
     ...(typeof openLift === 'string' && { openLift }),
   };

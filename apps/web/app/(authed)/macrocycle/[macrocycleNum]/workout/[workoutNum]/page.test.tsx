@@ -8,6 +8,7 @@ jest.mock('@/lib/api', () => ({
   fetchTrainingMaxes: jest.fn(),
   // No modification has a max of its own unless a test says otherwise (#1153).
   fetchModificationMaxes: jest.fn().mockResolvedValue([]),
+  fetchLiftModificationsByLift: jest.fn().mockResolvedValue({}),
   // No weigh-in on the workout's date unless a test says otherwise.
   fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // Never read: not to recover set ids (issue #978), nor for a `double` lift's last session, which
@@ -52,6 +53,7 @@ jest.mock('./WorkoutLogger', () => ({
     isReadOnly,
     macrocycleId,
     ownMaxes,
+    modifications,
     complexes,
     initialBodyWeight,
     customLifts,
@@ -68,6 +70,7 @@ jest.mock('./WorkoutLogger', () => ({
     timerAvailable?: boolean;
     macrocycleId?: string;
     ownMaxes: Record<string, number> | null;
+    modifications?: unknown;
     complexes?: unknown[];
     initialBodyWeight: number | null;
     customLifts?: unknown[];
@@ -86,6 +89,7 @@ jest.mock('./WorkoutLogger', () => ({
       data-timer-available={String(timerAvailable)}
       data-macrocycle-id={macrocycleId ?? ''}
       data-own-maxes={JSON.stringify(ownMaxes)}
+      data-modifications={JSON.stringify(modifications)}
     />
   ),
 }));
@@ -107,6 +111,7 @@ import {
   fetchLiftRecords,
   fetchFocusPlan,
   fetchModificationMaxes,
+  fetchLiftModificationsByLift,
   fetchAllLiftMetadata,
   fetchCustomLifts,
   fetchBarbellComplexes,
@@ -748,6 +753,50 @@ describe('WorkoutLoggingPage — a renumbered macrocycle (#1198)', () => {
     })) as ReactElement;
 
     expect(renderToStaticMarkup(element)).toContain('data-macrocycle-id="mc-a"');
+  });
+});
+
+describe('WorkoutLoggingPage — the lifts’ modifications come with the page (#2484)', () => {
+  const read = jest.mocked(fetchLiftModificationsByLift);
+  const open = async () =>
+    attrOf(
+      renderToStaticMarkup(
+        (await WorkoutLoggingPage({ params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }) })) as ReactElement,
+      ),
+      'data-modifications',
+    );
+
+  it('hands the logger the planned and focus lifts’ lists, from one read', async () => {
+    read.mockClear();
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
+    mockedFocusPlan.mockResolvedValueOnce(focusPlan({ groups: [planGroup({ items: [planItem('Cable Curl')] })] }));
+    read.mockResolvedValueOnce({ Squat: [], 'Cable Curl': [] });
+
+    expect(await open()).toEqual({ Squat: [], 'Cable Curl': [] });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith(['Squat', 'Cable Curl']);
+  });
+
+  it('doesn’t wait for them on a read-only workout, which shows no toggles', async () => {
+    seedWorkout([{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }]);
+    let answer: (byLift: Record<string, never[]>) => void = () => undefined;
+    read.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const warned = jest.spyOn(console, 'warn');
+
+    expect(await open()).toBeNull();
+    // The read's time limit warns when it runs out: the page opened before it did.
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
+    answer({});
+  });
+
+  it('opens without them when the read fails, leaving the logger to ask', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
+    read.mockRejectedValueOnce(new Error('boom'));
+
+    expect(await open()).toBeNull();
+    errSpy.mockRestore();
   });
 });
 
