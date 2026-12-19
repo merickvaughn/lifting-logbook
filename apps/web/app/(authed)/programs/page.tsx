@@ -4,6 +4,10 @@ import type { UserSettingsResponse } from '@lifting-logbook/types';
 import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import ProgramsTabs from './ProgramsTabs';
 import styles from './programs.module.css';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export const metadata: Metadata = { title: pageTitle('Programs') };
 
 const DEFAULT_SETTINGS: UserSettingsResponse = {
   activeProgram: null,

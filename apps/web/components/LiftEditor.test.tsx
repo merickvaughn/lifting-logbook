@@ -188,6 +188,17 @@ describe('LiftEditor progression (#1210)', () => {
     );
   });
 
+  it('stays on the editor after a failed save, with its error and no saved message (#2416)', async () => {
+    const user = userEvent.setup();
+    push.mockClear();
+    mockPatch.mockRejectedValue(new Error('500'));
+    renderEditor();
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to save');
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^Saved/)).not.toBeInTheDocument();
+  });
+
   it('reports a failed save through logClientError', async () => {
     const user = userEvent.setup();
     const err = new Error('400');
@@ -453,13 +464,13 @@ describe('LiftEditor — opened by the workout’s Change link (#2293)', () => {
     );
     expect(input()).toHaveFocus();
     await save();
-    expect(push).toHaveBeenCalledWith(HREF);
+    expect(push).toHaveBeenCalledWith(`${HREF}&saved=Cable%20Curl`);
   });
 
   it('from Manage Lifts, leaves the focus alone and saves back there', async () => {
     renderEditor();
     expect(document.body).toHaveFocus();
     await save();
-    expect(push).toHaveBeenCalledWith('/macrocycle/1/workout/2/detail/manage-lifts');
+    expect(push).toHaveBeenCalledWith('/macrocycle/1/workout/2/detail/manage-lifts?saved=Cable%20Curl');
   });
 });

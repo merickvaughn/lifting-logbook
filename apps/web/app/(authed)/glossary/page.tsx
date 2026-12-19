@@ -31,7 +31,7 @@ export default function GlossaryPage() {
           {'intro' in section && <p className={styles.intro}>{section.intro}</p>}
           <dl className={styles.terms}>
             {section.terms.map((t) => (
-              <div key={t.id} id={t.id} className={styles.entry}>
+              <div key={t.id} id={t.id} tabIndex={-1} className={styles.entry}>
                 <dt className={styles.term}>
                   {t.term}
                   {'aka' in t && (

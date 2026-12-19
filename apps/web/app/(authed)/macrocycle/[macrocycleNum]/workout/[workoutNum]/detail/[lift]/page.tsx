@@ -17,6 +17,15 @@ import { getPreferredUnit } from '@/lib/preferences';
 import { groupPartners } from '@/lib/setStructureTags';
 import LiftHistoryFilters from './LiftHistoryFilters';
 import styles from './lift.module.css';
+import type { Metadata } from 'next';
+import { pageTitle, titleNumber } from '@/lib/page-title';
+import { liftTitleName } from '@/lib/loadWorkoutPlan';
+
+export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string; lift: string }> }): Promise<Metadata> {
+  const { workoutNum, lift } = await params;
+  const workout = `Workout ${titleNumber(workoutNum)}`;
+  return { title: pageTitle(await liftTitleName(decodeURIComponent(lift)), workout) };
+}
 
 export default async function LiftDetailPage({
   params,

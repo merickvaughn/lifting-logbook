@@ -13,10 +13,13 @@ import styles from './SetRows.module.css';
  * screen reader says what they mean even while the explanation is closed.
  */
 export function AmrapBadge({
+  setName,
   expanded,
   controls,
   onToggle,
 }: {
+  /** The set it's on, named as its other buttons name it (#2413). */
+  setName: string;
   expanded: boolean;
   /** The id of the {@link AmrapExplanation} it opens. */
   controls: string;
@@ -27,7 +30,7 @@ export function AmrapBadge({
       type="button"
       className={`${styles.amrapBadge} focus-ring`}
       // Starts with the visible letters, so voice control finds it by them (WCAG 2.5.3).
-      aria-label="AMRAP, as many reps as possible"
+      aria-label={`AMRAP, as many reps as possible, ${setName}`}
       aria-expanded={expanded}
       aria-controls={controls}
       onClick={onToggle}

@@ -78,7 +78,7 @@ beforeEach(() => {
 describe('WorkoutLogger — the AMRAP badge (#2204)', () => {
   it('tells a screen reader what the letters mean', () => {
     render(<WorkoutLogger {...makeProps()} />);
-    const badge = within(setRow(2)).getByRole('button', { name: 'AMRAP, as many reps as possible' });
+    const badge = within(setRow(2)).getByRole('button', { name: 'AMRAP, as many reps as possible, set 2' });
     expect(badge).toHaveAttribute('aria-expanded', 'false');
     // Only the AMRAP set carries it.
     expect(within(setRow(1)).queryByRole('button', { name: /AMRAP/ })).not.toBeInTheDocument();

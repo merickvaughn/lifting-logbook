@@ -196,7 +196,7 @@ describe('WorkoutLogger — a planned group on one card (#1744)', () => {
     render(<WorkoutLogger {...makeProps({ lifts: planned })} />);
 
     await user.click(screen.getByRole('button', { name: 'Go to Back Squat' }));
-    await user.click(within(groupSetRow('Set 1')).getByRole('button', { name: 'Log' }));
+    await user.click(within(groupSetRow('Set 1')).getByRole('button', { name: 'Log set 1' }));
 
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalled());
     expect(mockCreateLiftRecord.mock.calls[0]?.[1]).not.toHaveProperty('setGroup');

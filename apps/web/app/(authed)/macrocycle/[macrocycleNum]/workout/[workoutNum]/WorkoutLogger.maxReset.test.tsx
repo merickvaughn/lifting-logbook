@@ -131,7 +131,7 @@ async function finish(lift: LiftData = squat()) {
   mockCreateLiftRecord.mockResolvedValueOnce(record(3));
   const row = screen.getByText('Set 3').closest('li');
   if (!row) throw new Error('no row for set 3');
-  await user.click(within(row).getByRole('button', { name: 'Log' }));
+  await user.click(within(row).getByRole('button', { name: /^Log set \d+$/ }));
   await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
   return user;
 }
@@ -183,7 +183,7 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
     mockCreateLiftRecord.mockResolvedValueOnce(record(3, 200, 5, custom));
     const setRow = screen.getByText('Set 3').closest('li');
     if (!setRow) throw new Error('no row for set 3');
-    await user.click(within(setRow).getByRole('button', { name: 'Log' }));
+    await user.click(within(setRow).getByRole('button', { name: /^Log set \d+$/ }));
     await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
@@ -414,7 +414,7 @@ async function logRound(user: ReturnType<typeof userEvent.setup>, weight: number
 async function logSquatAndFinish(user: ReturnType<typeof userEvent.setup>) {
   const row = screen.getByText('Set 3').closest('li');
   if (!row) throw new Error('no row for set 3');
-  await user.click(within(row).getByRole('button', { name: 'Log' }));
+  await user.click(within(row).getByRole('button', { name: /^Log set \d+$/ }));
   await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
 }
 
@@ -619,7 +619,7 @@ describe('WorkoutLogger — Finish workout max reset for bodyweight, swapped and
     mockCreateLiftRecord.mockResolvedValueOnce(created);
     const row = screen.getByText('Set 3').closest('li');
     if (!row) throw new Error('no row for set 3');
-    await user.click(within(row).getByRole('button', { name: 'Log' }));
+    await user.click(within(row).getByRole('button', { name: /^Log set \d+$/ }));
     await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
     return user;
   }
@@ -792,13 +792,13 @@ describe('WorkoutLogger — Finish workout max reset for bodyweight, swapped and
     // The saved record, as the API returns it, doesn't say which lift it's listed under.
     mockUpdateLiftRecord.mockResolvedValueOnce(record(1, 210));
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save set \d+$/ }));
     await waitFor(() => expect(mockUpdateLiftRecord).toHaveBeenCalledTimes(1));
 
     mockCreateLiftRecord.mockResolvedValueOnce(front(3));
     const row = screen.getByText('Set 3').closest('li');
     if (!row) throw new Error('no row for set 3');
-    await user.click(within(row).getByRole('button', { name: 'Log' }));
+    await user.click(within(row).getByRole('button', { name: /^Log set \d+$/ }));
     await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
 
     const reset = within(await screen.findByRole('dialog', { name: 'Reset training maxes?' })).getByRole('listitem', {
@@ -840,7 +840,7 @@ describe('WorkoutLogger — Finish workout reads each set against the weight it 
     mockCreateLiftRecord.mockResolvedValueOnce(created);
     const row = screen.getByText('Set 3').closest('li');
     if (!row) throw new Error('no row for set 3');
-    await user.click(within(row).getByRole('button', { name: 'Log' }));
+    await user.click(within(row).getByRole('button', { name: /^Log set \d+$/ }));
     await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
   }
 
@@ -905,10 +905,10 @@ describe('WorkoutLogger — Finish workout reads each set against the weight it 
 
     const row = (await screen.findByText('Set 4')).closest('li');
     if (!row) throw new Error('no row for set 4');
-    await user.clear(within(row).getByLabelText('Weight in lbs'));
-    await user.type(within(row).getByLabelText('Weight in lbs'), '230');
+    await user.clear(within(row).getByLabelText(/^Set \d+ weight in lbs$/));
+    await user.type(within(row).getByLabelText(/^Set \d+ weight in lbs$/), '230');
     mockCreateLiftRecord.mockResolvedValueOnce(record(4, 230, 5, { holdsMax: true }));
-    await user.click(within(row).getByRole('button', { name: 'Log' }));
+    await user.click(within(row).getByRole('button', { name: /^Log set \d+$/ }));
     await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
 
     const reset = within(await screen.findByRole('dialog', { name: 'Reset training maxes?' })).getByRole('listitem', {

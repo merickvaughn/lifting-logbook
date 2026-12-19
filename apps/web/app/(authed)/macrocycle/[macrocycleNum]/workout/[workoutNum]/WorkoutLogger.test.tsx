@@ -192,7 +192,7 @@ describe('WorkoutLogger — what a screen reader is told (#1877)', () => {
     mockCreateLiftRecord.mockResolvedValue(LOGGED);
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     expect((await screen.findByText('Logged Back Squat, set 1.')).closest('[aria-live]')).not.toBeNull();
     // The row's text a screen reader reads, the check mark hidden: "Set 1 Logged: 225 lbs × 5".
@@ -306,14 +306,14 @@ describe('WorkoutLogger — weight-unit display preference', () => {
     mockCreateLiftRecord.mockResolvedValue(LOGGED);
     render(<WorkoutLogger {...makeProps({ unit: 'kg' })} />);
 
-    const weightInput = screen.getByLabelText('Weight in lbs');
+    const weightInput = screen.getByLabelText(/^Set \d+ weight in lbs$/);
     await user.clear(weightInput);
     await user.type(weightInput, '225');
 
     // A read-only kg hint is shown, but the editable value itself stays in lbs.
     expect(screen.getByText(/≈ 102\.06 kg/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
     // The submitted weight is the lbs number the user typed — never the kg display value.
@@ -330,11 +330,11 @@ describe('WorkoutLogger — weight-unit display preference', () => {
     mockCreateLiftRecord.mockResolvedValue(LOGGED);
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByLabelText('Weight in lbs'));
+    await user.click(screen.getByLabelText('Set 1 weight in lbs'));
     await user.keyboard('225');
-    await user.click(screen.getByLabelText('Reps'));
+    await user.click(screen.getByLabelText('Set 1 reps'));
     await user.keyboard('3');
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
 
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
     expect(mockCreateLiftRecord.mock.calls[0]?.[1]).toMatchObject({ weight: 225, reps: 3 });
@@ -389,7 +389,7 @@ describe('WorkoutLogger — weight-unit display preference', () => {
     );
 
     // 200 - 176.3699237 = 23.6300763… -> rounded to 23.63, never a raw float like 23.630076300000013.
-    expect(screen.getByLabelText('Weight in lbs')).toHaveValue(23.63);
+    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(23.63);
   });
 
   // #1613: the set carries the body weight subtracted, so the end-of-macrocycle pass adds it back.
@@ -412,7 +412,7 @@ describe('WorkoutLogger — weight-unit display preference', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() =>
       expect(mockCreateLiftRecord).toHaveBeenCalledWith(
         '5-3-1',
@@ -441,7 +441,7 @@ describe('WorkoutLogger — weight-unit display preference', () => {
     mockCreateLiftRecord.mockResolvedValue({ ...LOGGED, lift: lift.lift, weight: 200 });
     render(<WorkoutLogger {...makeProps({ initialBodyWeight: 180, hasBodyweightComponent: true, lifts: [lift] })} />);
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalled());
     const request = mockCreateLiftRecord.mock.calls[0]?.[1];
     expect(request).toMatchObject({ lift: lift.lift, weight: 200 });
@@ -461,23 +461,73 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
     render(<WorkoutLogger {...makeProps({ initialBodyWeight: null, hasBodyweightComponent: true, lifts: [chinUps] })} />);
 
     expect(screen.getByLabelText('Body weight (lbs)')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Log' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Log set \d+$/ })).not.toBeInTheDocument();
   });
 
   it('skips the prompt and offers added weight when the date has one', () => {
     render(<WorkoutLogger {...makeProps({ initialBodyWeight: 178.6, hasBodyweightComponent: true, lifts: [chinUps] })} />);
 
     expect(screen.queryByLabelText('Body weight (lbs)')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Weight in lbs')).toHaveValue(66.4);
+    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(66.4);
     expect(mockRecordBodyWeight).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkoutLogger — each set’s fields and buttons say their set (#2413, #2174)', () => {
+  it('finds set 2’s fields and Log button by role and name', () => {
+    const sets = [1, 2].map((setNum) => ({ setNum, totalLoad: 225, reps: 5, amrap: false }));
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets })] })} />);
+
+    expect(screen.getByRole('spinbutton', { name: 'Set 2 weight in lbs' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Set 2 reps' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Set 2 notes (optional)' })).toBeInTheDocument();
+    // Each name holds the button's visible text, for voice control.
+    expect(screen.getByRole('button', { name: 'Log set 2' })).toHaveTextContent('Log');
+    expect(screen.getByRole('button', { name: 'Add a drop to set 2' })).toHaveTextContent('Add a drop');
+    expect(screen.getByRole('button', { name: 'Add a rest-pause to set 2' })).toHaveTextContent('Add a rest-pause');
+  });
+
+  it('tells two sets’ stages apart by role and name', async () => {
+    const user = userEvent.setup();
+    const sets = [1, 2].map((setNum) => ({ setNum, totalLoad: 225, reps: 5, amrap: false }));
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets })] })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Add a drop to set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Add a drop to set 2' }));
+
+    expect(screen.getByRole('spinbutton', { name: 'Set 1 stage 2 weight in lbs' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Set 2 stage 2 weight in lbs' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Set 2 stage 2 reps' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove stage 2 of set 2' })).toHaveTextContent('Remove stage 2');
+  });
+
+  it('says a saved edit on the status line, and nothing for a cancelled one', async () => {
+    const user = userEvent.setup();
+    // A new object each time, as the API sends: the logger knows Cancel by the stored one coming back.
+    mockUpdateLiftRecord.mockImplementation(async () => ({ ...LOGGED, weight: 230 }));
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: [{ setNum: 1, totalLoad: 225, reps: 5, amrap: false, existing: LOGGED }] })] })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel editing set 1' }));
+    expect(screen.queryByText(/^Saved/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Save set 1' }));
+    expect((await screen.findByText('Saved Back Squat, set 1.')).closest('[aria-live]')).not.toBeNull();
+
+    // Gone once the next edit starts, so saving the same set again is a new message.
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    expect(screen.queryByText(/^Saved/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save set 1' }));
+    expect(await screen.findByText('Saved Back Squat, set 1.')).toBeInTheDocument();
   });
 });
 
 describe('WorkoutLogger — a logged bodyweight set (#1628)', () => {
   // An imported set stores the total; the row shows it as added weight, so editing it says it's the total.
   it.each([
-    ['stored as total load', { ...LOGGED, lift: 'Chin-up', weight: 245 }, '+66.4 lbs × 5', 'Total weight in lbs, body weight included', 245],
-    ['stored as added load', { ...LOGGED, lift: 'Chin-up', weight: 66.4, loggedBodyWeight: 178.6 }, '+66.4 lbs × 5', 'Weight in lbs', 66.4],
+    ['stored as total load', { ...LOGGED, lift: 'Chin-up', weight: 245 }, '+66.4 lbs × 5', 'Set 1 total weight in lbs, body weight included', 245],
+    ['stored as added load', { ...LOGGED, lift: 'Chin-up', weight: 66.4, loggedBodyWeight: 178.6 }, '+66.4 lbs × 5', 'Set 1 weight in lbs', 66.4],
   ])('edits a set %s in the weight it was stored in', async (_label, existing, summary, field, value) => {
     const user = userEvent.setup();
     render(
@@ -501,9 +551,8 @@ describe('WorkoutLogger — a logged bodyweight set (#1628)', () => {
 
     expect(screen.getByText(summary)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
-    // Set 1's field comes first; set 2 is still to log.
-    expect(screen.getAllByLabelText(field)[0]).toHaveValue(value);
-    expect(screen.queryAllByText('lbs total ×')).toHaveLength(field.startsWith('Total') ? 1 : 0);
+    expect(screen.getByLabelText(field)).toHaveValue(value);
+    expect(screen.queryAllByText('lbs total ×')).toHaveLength(field.includes('total') ? 1 : 0);
   });
 });
 
@@ -517,7 +566,7 @@ describe('WorkoutLogger — mutation failure logging (#783)', () => {
     render(<WorkoutLogger {...makeProps()} />);
 
     // Default weight (100) and reps (5) are valid, so the click reaches createLiftRecord.
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     // Generic user-facing message is preserved — no UX regression.
     await waitFor(() =>
@@ -541,7 +590,7 @@ describe('WorkoutLogger — refreshes after each write, so Back shows what was s
     mockCreateLiftRecord.mockResolvedValue(LOGGED);
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
   });
@@ -552,7 +601,7 @@ describe('WorkoutLogger — refreshes after each write, so Back shows what was s
     mockCreateLiftRecord.mockRejectedValue(new Error('API 500 Internal Server Error for /lift-records'));
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     expect(await screen.findByText('Failed to log set. Try again.')).toBeInTheDocument();
     expect(mockRefresh).not.toHaveBeenCalled();
@@ -577,7 +626,7 @@ describe('WorkoutLogger — refreshes after each write, so Back shows what was s
     );
 
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save set \d+$/ }));
 
     await waitFor(() => expect(mockUpdateLiftRecord).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
@@ -601,7 +650,7 @@ describe('WorkoutLogger — refreshes after each write, so Back shows what was s
     );
 
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel editing set 1' }));
 
     expect(screen.getByRole('button', { name: 'Edit set 1' })).toBeInTheDocument();
     expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
@@ -685,7 +734,7 @@ describe('WorkoutLogger — deleting a logged set (#1996)', () => {
     expect(confirmSpy).toHaveBeenCalledWith('Delete set 1? This can’t be undone.');
     expect(deleteLiftRecord).toHaveBeenCalledWith('5-3-1', 'rec-1', undefined);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit set 1' })).not.toBeInTheDocument());
-    expect(screen.getAllByRole('button', { name: 'Log' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Log set \d+$/ })).toHaveLength(2);
     expect(mockRefresh).toHaveBeenCalledTimes(1);
     // The status line says so, replacing any earlier "Logged" message.
     expect(screen.getByText('Deleted Back Squat, set 1.').closest('[aria-live]')).not.toBeNull();
@@ -704,7 +753,7 @@ describe('WorkoutLogger — deleting a logged set (#1996)', () => {
     rerender(<WorkoutLogger {...twoSets()} />);
 
     expect(screen.queryByRole('button', { name: 'Edit set 1' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Log' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Log set \d+$/ })).toHaveLength(2);
   });
 
   it('sends nothing when the lifter cancels', async () => {
@@ -716,7 +765,7 @@ describe('WorkoutLogger — deleting a logged set (#1996)', () => {
     await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
 
     expect(deleteLiftRecord).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Save set \d+$/ })).toBeInTheDocument();
     expect(mockRefresh).not.toHaveBeenCalled();
   });
 
@@ -731,7 +780,7 @@ describe('WorkoutLogger — deleting a logged set (#1996)', () => {
     await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(reason);
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Save set \d+$/ })).toBeInTheDocument();
     expect(mockRefresh).not.toHaveBeenCalled();
     jest.mocked(console.error).mockRestore();
   });
@@ -746,8 +795,8 @@ describe('WorkoutLogger — in-progress set draft persistence (#878)', () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.clear(screen.getByLabelText('Weight in lbs'));
-    await user.type(screen.getByLabelText('Weight in lbs'), '225');
+    await user.clear(screen.getByLabelText(/^Set \d+ weight in lbs$/));
+    await user.type(screen.getByLabelText(/^Set \d+ weight in lbs$/), '225');
 
     const raw = window.localStorage.getItem(DRAFT_KEY);
     if (raw === null) throw new Error('expected a draft to be persisted');
@@ -761,13 +810,13 @@ describe('WorkoutLogger — in-progress set draft persistence (#878)', () => {
     const props = makeProps();
     const { unmount } = render(<WorkoutLogger {...props} />);
 
-    await user.clear(screen.getByLabelText('Weight in lbs'));
-    await user.type(screen.getByLabelText('Weight in lbs'), '225');
+    await user.clear(screen.getByLabelText(/^Set \d+ weight in lbs$/));
+    await user.type(screen.getByLabelText(/^Set \d+ weight in lbs$/), '225');
     await user.type(screen.getByPlaceholderText('Notes (optional)'), 'felt heavy');
     unmount();
 
     render(<WorkoutLogger {...props} />);
-    expect(screen.getByLabelText('Weight in lbs')).toHaveValue(225);
+    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(225);
     expect(screen.getByPlaceholderText('Notes (optional)')).toHaveValue('felt heavy');
   });
 
@@ -776,11 +825,11 @@ describe('WorkoutLogger — in-progress set draft persistence (#878)', () => {
     mockCreateLiftRecord.mockResolvedValue(LOGGED);
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.clear(screen.getByLabelText('Weight in lbs'));
-    await user.type(screen.getByLabelText('Weight in lbs'), '225');
+    await user.clear(screen.getByLabelText(/^Set \d+ weight in lbs$/));
+    await user.type(screen.getByLabelText(/^Set \d+ weight in lbs$/), '225');
     expect(window.localStorage.getItem(DRAFT_KEY)).not.toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
 
     expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull();
@@ -814,8 +863,8 @@ describe('WorkoutLogger — in-progress set draft persistence (#878)', () => {
 
     // Entering edit mode also must not pick up the stray draft.
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
-    expect(screen.getByLabelText('Weight in lbs')).toHaveValue(225);
-    expect(screen.getByLabelText('Reps')).toHaveValue(5);
+    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(225);
+    expect(screen.getByLabelText(/^Set \d+ reps$/)).toHaveValue(5);
     expect(screen.getByPlaceholderText('Notes (optional)')).toHaveValue('');
   });
 });
@@ -829,7 +878,7 @@ describe('WorkoutLogger — a lift planned twice in a day (#1027)', () => {
     mockCreateLiftRecord.mockResolvedValue(LOGGED);
     render(<WorkoutLogger {...makeProps({ lifts: [first, second] })} />);
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
     await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
 
@@ -844,7 +893,7 @@ describe('WorkoutLogger — a lift planned twice in a day (#1027)', () => {
     const [, secondDot] = screen.getAllByRole('button', { name: 'Go to Back Squat' });
     if (!secondDot) throw new Error('expected a navigation dot for each Back Squat occurrence');
     await user.click(secondDot);
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() =>
       expect(mockCreateLiftRecord).toHaveBeenCalledWith(
@@ -862,8 +911,8 @@ describe('WorkoutLogger — a lift planned twice in a day (#1027)', () => {
     const [, secondDot] = screen.getAllByRole('button', { name: 'Go to Back Squat' });
     if (!secondDot) throw new Error('expected a navigation dot for each Back Squat occurrence');
     await user.click(secondDot);
-    await user.clear(screen.getByLabelText('Reps'));
-    await user.type(screen.getByLabelText('Reps'), '10');
+    await user.clear(screen.getByLabelText(/^Set \d+ reps$/));
+    await user.type(screen.getByLabelText(/^Set \d+ reps$/), '10');
 
     expect(window.localStorage.getItem(buildDraftKey('5-3-1', 1, 1, 'Back Squat', 1, 1))).toContain('"reps":"10"');
     expect(window.localStorage.getItem(buildDraftKey('5-3-1', 1, 1, 'Back Squat', 1))).toBeNull();
@@ -894,7 +943,7 @@ describe('WorkoutLogger — focus lifts (#1060)', () => {
     mockCreateLiftRecord.mockResolvedValue({ ...LOGGED, lift: 'Lateral Raise', weight: 25, reps: 12 });
     render(<WorkoutLogger {...makeProps({ lifts: [raise] })} />);
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() =>
       expect(mockCreateLiftRecord).toHaveBeenCalledWith('5-3-1', {
@@ -935,7 +984,7 @@ describe('WorkoutLogger — a renumbered macrocycle (#1198)', () => {
     mockCreateLiftRecord.mockResolvedValue(LOGGED);
     render(<WorkoutLogger {...makeProps({ macrocycleId: 'mc-a' })} />);
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalled());
     expect(mockCreateLiftRecord.mock.calls[0]?.[2]).toBe('mc-a');
@@ -949,9 +998,9 @@ describe('WorkoutLogger — a renumbered macrocycle (#1198)', () => {
     window.history.pushState({}, '', '/macrocycle/1/workout/1?from=history');
     render(<WorkoutLogger {...makeProps({ macrocycleId: 'mc-a' })} />);
 
-    await user.clear(screen.getByLabelText('Weight in lbs'));
-    await user.type(screen.getByLabelText('Weight in lbs'), '225');
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.clear(screen.getByLabelText(/^Set \d+ weight in lbs$/));
+    await user.type(screen.getByLabelText(/^Set \d+ weight in lbs$/), '225');
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(mockAssign).toHaveBeenCalledWith('/macrocycle/2/workout/1?from=history'));
     window.history.pushState({}, '', '/');
@@ -967,7 +1016,7 @@ describe('WorkoutLogger — a renumbered macrocycle (#1198)', () => {
     window.history.pushState({}, '', '/macrocycle/1/workout/1?from=history');
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(mockAssign).toHaveBeenCalledWith('/macrocycle/1/workout/1?from=history'));
     window.history.pushState({}, '', '/');
@@ -1013,7 +1062,7 @@ describe('WorkoutLogger — a renumbered macrocycle (#1198)', () => {
     mockCreateLiftRecord.mockRejectedValue(new ApiClientError('An import is changing your macrocycles. Try again in a moment.', 409, 'import-in-progress'));
     render(<WorkoutLogger {...makeProps({ macrocycleId: 'mc-a' })} />);
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(screen.getByText(/An import is changing your macrocycles/)).toBeInTheDocument());
     expect(mockAssign).not.toHaveBeenCalled();
@@ -1025,7 +1074,7 @@ describe('WorkoutLogger — a renumbered macrocycle (#1198)', () => {
     mockCreateLiftRecord.mockRejectedValue(new ApiClientError(msg, 404, 'macrocycle-not-found'));
     render(<WorkoutLogger {...makeProps({ macrocycleId: 'mc-a' })} />);
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(screen.getByText(msg)).toBeInTheDocument());
     expect(screen.queryByText('Failed to log set. Try again.')).not.toBeInTheDocument();
@@ -1037,7 +1086,7 @@ describe('WorkoutLogger — a renumbered macrocycle (#1198)', () => {
     mockCreateLiftRecord.mockRejectedValue(new ApiClientError('duplicate', 409));
     render(<WorkoutLogger {...makeProps({ macrocycleId: 'mc-a' })} />);
 
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(screen.getByText('Failed to log set. Try again.')).toBeInTheDocument());
     expect(mockAssign).not.toHaveBeenCalled();
@@ -1081,14 +1130,14 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
 
     const toggle = await screen.findByRole('button', { name: 'Paused', pressed: false });
     expect(mockFetchLiftModificationsByLift).toHaveBeenCalledWith(['Back Squat']);
-    const [logSet1] = screen.getAllByRole('button', { name: 'Log' });
+    const [logSet1] = screen.getAllByRole('button', { name: /^Log set \d+$/ });
     if (!logSet1) throw new Error('expected a Log button for set 1');
     await user.click(logSet1);
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
     await user.click(toggle);
     expect(screen.getByRole('button', { name: 'Paused', pressed: true })).toBeInTheDocument();
     expect(screen.getByText('Two seconds at the bottom')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(2));
 
     expect(createdBody(0)).not.toHaveProperty('modifications');
@@ -1137,7 +1186,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     const { unmount } = render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ startOn: ['m-wide'] })] })} />);
 
     expect(await screen.findByRole('button', { name: 'Wide grip', pressed: true })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
     expect(createdBody(0)).toEqual(expect.objectContaining({ modifications: ['m-wide'] }));
     unmount();
@@ -1147,7 +1196,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     mockCreateLiftRecord.mockClear();
     render(<WorkoutLogger {...makeProps({ lifts: [makeLift()] })} />);
     expect(await screen.findByRole('button', { name: 'Wide grip', pressed: false })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
     expect(createdBody(0)).not.toHaveProperty('modifications');
   });
@@ -1160,7 +1209,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     expect(await screen.findByRole('button', { name: 'Add modification' })).toBeInTheDocument();
     expect(screen.queryAllByRole('button', { pressed: false })).toEqual([]);
     expect(screen.queryAllByRole('button', { pressed: true })).toEqual([]);
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
     expect(createdBody(0)).not.toHaveProperty('modifications');
@@ -1182,7 +1231,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     expect(screen.queryByRole('button', { name: 'Add modification' })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Back Squat modifications' })).not.toBeInTheDocument();
     expect(await screen.findByText("Modifications didn't load, so sets log without them.")).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
     expect(createdBody(0)).not.toHaveProperty('modifications');
@@ -1197,7 +1246,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
 
     expect(screen.getByText('225 lbs × 5 · Paused')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Paused', pressed: true })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() =>
       expect(createdBody(0)).toEqual(expect.objectContaining({ setNum: 2, modifications: ['m-paused'] })),
@@ -1222,7 +1271,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
       expect(field).toHaveValue(20);
       await user.clear(field);
       await user.type(field, '25');
-      const [logSet1] = screen.getAllByRole('button', { name: 'Log' });
+      const [logSet1] = screen.getAllByRole('button', { name: /^Log set \d+$/ });
       if (!logSet1) throw new Error('expected a Log button for set 1');
       await user.click(logSet1);
 
@@ -1252,7 +1301,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
         setNum: 2,
         modifications: [{ id: 'm-vest', name: 'Vest', amount: 25 }],
       });
-      await user.click(screen.getByRole('button', { name: 'Log' }));
+      await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
       expect(await screen.findByText('225 lbs × 5 · Vest 25 lb')).toBeInTheDocument();
       second.unmount();
 
@@ -1279,7 +1328,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
 
       let logged: (record: typeof LOGGED & { modifications: { id: string; name: string; amount: number }[] }) => void = () => {};
       mockCreateLiftRecord.mockReturnValue(new Promise((resolve) => { logged = resolve as typeof logged; }));
-      const [logSet1] = screen.getAllByRole('button', { name: 'Log' });
+      const [logSet1] = screen.getAllByRole('button', { name: /^Log set \d+$/ });
       if (!logSet1) throw new Error('expected a Log button for set 1');
       await user.click(logSet1);
       await retype('Vest amount (lb)', '35');
@@ -1326,7 +1375,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
       expect(screen.queryByLabelText('Vest amount (lb)')).not.toBeInTheDocument();
       await user.click(toggle);
       expect(screen.getByLabelText('Vest amount (lb)')).toHaveValue(null);
-      const [logSet1] = screen.getAllByRole('button', { name: 'Log' });
+      const [logSet1] = screen.getAllByRole('button', { name: /^Log set \d+$/ });
       if (!logSet1) throw new Error('expected a Log button for set 1');
       await user.click(logSet1);
 
@@ -1349,7 +1398,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     // The page reloads: set 1 still names Paused, but the lifter turned it off for set 2.
     render(<WorkoutLogger {...makeProps({ lifts })} />);
     expect(await screen.findByRole('button', { name: 'Paused', pressed: false })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
     expect(createdBody(0)).not.toHaveProperty('modifications');
@@ -1363,7 +1412,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     render(<WorkoutLogger {...makeProps({ lifts: [twoSets({ ...LOGGED, modifications: PAUSED_REF })] })} />);
 
     expect(screen.queryByRole('group', { name: 'Back Squat modifications' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     await waitFor(() =>
       expect(createdBody(0)).toEqual(expect.objectContaining({ setNum: 2, modifications: ['m-paused'] })),
@@ -1380,7 +1429,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     mockCreateLiftRecord.mockResolvedValue({ ...LOGGED, modifications: PAUSED_REF });
     render(<WorkoutLogger {...makeProps()} />);
     expect(await screen.findByRole('button', { name: 'Paused', pressed: true })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
 
     expect(createdBody(0)).toEqual(expect.objectContaining({ modifications: ['m-paused'] }));
@@ -1396,14 +1445,14 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     render(<WorkoutLogger {...makeProps()} />);
 
     await user.click(await screen.findByRole('button', { name: 'Paused', pressed: false }));
-    await user.clear(screen.getByLabelText('Weight in lbs'));
-    await user.type(screen.getByLabelText('Weight in lbs'), '230');
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.clear(screen.getByLabelText(/^Set \d+ weight in lbs$/));
+    await user.type(screen.getByLabelText(/^Set \d+ weight in lbs$/), '230');
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     expect(await screen.findByText(/A modification on this set was removed/)).toBeInTheDocument();
     expect(mockFetchLiftModifications).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('button', { name: 'Paused' })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Weight in lbs')).toHaveValue(230);
+    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(230);
   });
 
   it('keeps the typed set and says the log failed when the refresh after a 400 fails too', async () => {
@@ -1416,9 +1465,9 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     render(<WorkoutLogger {...makeProps()} />);
 
     await user.click(await screen.findByRole('button', { name: 'Paused', pressed: false }));
-    await user.clear(screen.getByLabelText('Weight in lbs'));
-    await user.type(screen.getByLabelText('Weight in lbs'), '230');
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.clear(screen.getByLabelText(/^Set \d+ weight in lbs$/));
+    await user.type(screen.getByLabelText(/^Set \d+ weight in lbs$/), '230');
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     expect(await screen.findByText('Failed to log set. Try again.')).toBeInTheDocument();
     expect(mockLogClientError).toHaveBeenCalledWith('fetchLiftModifications', refreshFailure, {
@@ -1427,7 +1476,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     });
     // The toggles already showing stay, and so does the typed set.
     expect(screen.getByRole('button', { name: 'Paused', pressed: true })).toBeInTheDocument();
-    expect(screen.getByLabelText('Weight in lbs')).toHaveValue(230);
+    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(230);
   });
 
   it('adds a modification inline and turns it on', async () => {
@@ -1478,7 +1527,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     await user.type(screen.getByLabelText('Modification name'), 'Wide stance');
     await user.click(screen.getByRole('button', { name: 'Save modification' }));
     // While the Add saves, a log finds Old grip removed elsewhere and refreshes the list.
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     expect(await screen.findByText(/A modification on this set was removed/)).toBeInTheDocument();
     resolveAdd({ ok: true, data: WIDE });
 
@@ -1496,7 +1545,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     render(<WorkoutLogger {...makeProps({ lifts: [twoSets()] })} />);
 
     await screen.findByRole('button', { name: 'Paused', pressed: false });
-    const [logSet1] = screen.getAllByRole('button', { name: 'Log' });
+    const [logSet1] = screen.getAllByRole('button', { name: /^Log set \d+$/ });
     if (!logSet1) throw new Error('expected a Log button for set 1');
     await user.click(logSet1);
     await user.click(screen.getByRole('button', { name: 'Paused', pressed: false }));
@@ -1514,7 +1563,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     render(<WorkoutLogger {...makeProps()} />);
 
     await user.click(await screen.findByRole('button', { name: 'Wide grip', pressed: false }));
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
 
     expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(mockFetchLiftModifications).toHaveBeenCalledTimes(1);
@@ -1546,7 +1595,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
     const editToggles = within(screen.getByRole('group', { name: 'Set 1 modifications' }));
     await user.click(editToggles.getByRole('button', { name: 'Paused', pressed: true }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save set \d+$/ }));
 
     await waitFor(() =>
       expect(mockUpdateLiftRecord).toHaveBeenCalledWith(
@@ -1572,10 +1621,10 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
     const editToggles = within(screen.getByRole('group', { name: 'Set 1 modifications' }));
     await user.click(editToggles.getByRole('button', { name: 'Wide stance', pressed: false }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save set \d+$/ }));
     expect(await screen.findByText(/A modification on this set was removed/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save set \d+$/ }));
     await waitFor(() => expect(mockUpdateLiftRecord).toHaveBeenCalledTimes(2));
     expect(mockUpdateLiftRecord.mock.calls[0]?.[2]).toEqual(expect.objectContaining({ modifications: ['m-wide'] }));
     expect(mockUpdateLiftRecord.mock.calls[1]?.[2]).not.toHaveProperty('modifications');
@@ -1596,7 +1645,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
     const editToggles = within(screen.getByRole('group', { name: 'Set 1 modifications' }));
     expect(editToggles.getByRole('button', { name: 'Close grip', pressed: true })).toBeInTheDocument();
     await user.click(editToggles.getByRole('button', { name: 'Wide grip', pressed: false }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save set \d+$/ }));
 
     expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(screen.queryByText(/A modification on this set was removed/)).not.toBeInTheDocument();
@@ -1609,7 +1658,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
 
     await screen.findByRole('button', { name: 'Add modification' });
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save set \d+$/ }));
 
     await waitFor(() => expect(mockUpdateLiftRecord).toHaveBeenCalledTimes(1));
     expect(mockUpdateLiftRecord.mock.calls[0]?.[2]).not.toHaveProperty('modifications');
@@ -1660,7 +1709,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
       });
     const WIDE = modification('m-wide', 'Wide grip', { maxMode: 'own' });
     const CLOSE = modification('m-close', 'Close grip', { maxMode: 'own' });
-    const weights = () => screen.getAllByLabelText('Weight in lbs').map((i) => (i as HTMLInputElement).value);
+    const weights = () => screen.getAllByLabelText(/^Set \d+ weight in lbs$/).map((i) => (i as HTMLInputElement).value);
     const warmUp = () => within(screen.getByRole('region', { name: 'Warm-up sets' })).getByText(/×/).textContent;
 
     it("re-plans from the modification's own max, with one own toggle on, and keeps a typed weight", async () => {
@@ -1678,7 +1727,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
       expect(screen.getByText("Planned from Wide grip's own max.")).toBeInTheDocument();
 
       // A weight the lifter typed is theirs: a re-plan leaves it.
-      const [, set2] = screen.getAllByLabelText('Weight in lbs');
+      const [, set2] = screen.getAllByLabelText(/^Set \d+ weight in lbs$/);
       if (!set2) throw new Error('expected a weight input for set 2');
       await user.clear(set2);
       await user.type(set2, '160');
@@ -1718,11 +1767,11 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
         },
       });
       render(<WorkoutLogger {...makeProps({ lifts: [doubleLift], ownMaxes: { 'm-wide': 150 } })} />);
-      const reps = () => screen.getAllByLabelText('Reps').map((i) => (i as HTMLInputElement).value);
+      const reps = () => screen.getAllByLabelText(/^Set \d+ reps$/).map((i) => (i as HTMLInputElement).value);
       expect(reps()).toEqual(['12', '11']);
 
       // Reps the lifter typed stay theirs, even when they match the old plan.
-      const [, set2] = screen.getAllByLabelText('Reps');
+      const [, set2] = screen.getAllByLabelText(/^Set \d+ reps$/);
       if (!set2) throw new Error('expected a reps input for set 2');
       await user.clear(set2);
       await user.type(set2, '11');
@@ -1739,7 +1788,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
       render(<WorkoutLogger {...makeProps({ lifts: [planned(200)], ownMaxes: { 'm-wide': 150 } })} />);
 
       await user.click(await screen.findByRole('button', { name: 'Wide grip', pressed: false }));
-      const [logSet1] = screen.getAllByRole('button', { name: 'Log' });
+      const [logSet1] = screen.getAllByRole('button', { name: /^Log set \d+$/ });
       if (!logSet1) throw new Error('expected a Log button for set 1');
       await user.click(logSet1);
 
@@ -1823,7 +1872,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
       );
 
       expect(weights()).toEqual(['150']);
-      await user.click(screen.getByRole('button', { name: 'Log' }));
+      await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
       await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
       expect(createdBody(0)).toEqual(expect.objectContaining({ weight: 150, modifications: ['m-wide'] }));
     });
@@ -1840,7 +1889,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
       );
 
       const serverWeights = within(container)
-        .getAllByLabelText('Weight in lbs')
+        .getAllByLabelText(/^Set \d+ weight in lbs$/)
         .map((i) => (i as HTMLInputElement).value);
       expect(serverWeights).toEqual(['200', '200']);
     });
@@ -1853,7 +1902,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
 
       // Notes typed while the own toggle is on save the set's draft with the own plan's weight.
       await user.click(await screen.findByRole('button', { name: 'Wide grip', pressed: false }));
-      const notes = screen.getAllByLabelText('Notes (optional)')[1];
+      const notes = screen.getAllByLabelText(/^Set \d+ notes \(optional\)$/)[1];
       if (!notes) throw new Error('expected a notes input for set 2');
       await user.type(notes, 'x');
       await user.click(screen.getByRole('button', { name: 'Wide grip', pressed: true }));
@@ -1875,7 +1924,7 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
       const first = render(<WorkoutLogger {...props} />);
 
       await screen.findByRole('button', { name: 'Wide grip', pressed: false });
-      const [, set2] = screen.getAllByLabelText('Weight in lbs');
+      const [, set2] = screen.getAllByLabelText(/^Set \d+ weight in lbs$/);
       if (!set2) throw new Error('expected a weight input for set 2');
       await user.clear(set2);
       await user.type(set2, '200');

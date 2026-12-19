@@ -209,10 +209,12 @@ export default function WorkoutLogger({
   }
 
   /** An edit saved, or cancelled with the set as it was: Cancel hands back the stored set itself. */
-  function handleEdited(key: string, record: LoggedSet) {
+  function handleEdited(lift: LiftData, key: string, record: LoggedSet, setNum: number) {
     const saved = record !== loggedSets.get(key);
     sets.edited(key, record);
-    if (saved) refreshAfterWrite();
+    if (!saved) return;
+    focus.announce(`Saved ${liftName(lift.lift)}, set ${setNum}.`);
+    refreshAfterWrite();
   }
 
   /** Adds a set after the lift's last, prefilled from it: what was logged, or else what was planned. */
@@ -395,8 +397,12 @@ export default function WorkoutLogger({
       unit,
       ...(timerHref !== undefined && { timerHref }),
       onLogged: (key, record, setNum) => handleLogged(lift, key, record, setNum),
-      onEditStart: sets.startEdit,
-      onEditSave: handleEdited,
+      onEditStart: (key) => {
+        // Cleared, so saving the same set twice is announced twice.
+        focus.announce('');
+        sets.startEdit(key);
+      },
+      onEditSave: (key, record, setNum) => handleEdited(lift, key, record, setNum),
       onDeleted: (key, setNum) => {
         sets.deleted(key);
         focus.announce(`Deleted ${liftName(lift.lift)}, set ${setNum}.`);
