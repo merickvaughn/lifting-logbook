@@ -57,17 +57,23 @@ describe('equipmentMarker (#2288)', () => {
 });
 
 describe('markIsCurrent (#2288)', () => {
-  const mark = equipmentMarker({ owned: [], metadata: [{ lift: 'Back Squat', substitutions: ['Goblet Squat'] }], customLifts: [] })('Squat');
+  /** Squat's mark with nothing owned, read from `metadata`. */
+  const squatMark = (metadata: { lift: string; substitutions: string[] }[]) => {
+    const mark = equipmentMarker({ owned: [], metadata, customLifts: [] })('Squat');
+    if (mark === undefined) throw new Error('Squat is doable with nothing owned');
+    return mark;
+  };
+  const mark = squatMark([{ lift: 'Back Squat', substitutions: ['Goblet Squat'] }]);
 
   it('holds while the lift reads the same row and list', () => {
     expect(mark).toMatchObject({ storedUnder: 'Back Squat' });
-    expect(markIsCurrent(mark!, [{ lift: 'Back Squat', substitutions: ['Goblet Squat'] }])).toBe(true);
+    expect(markIsCurrent(mark, [{ lift: 'Back Squat', substitutions: ['Goblet Squat'] }])).toBe(true);
   });
 
   it('fails when the list changed, or a row under the lift\'s own name now takes its place', () => {
-    expect(markIsCurrent(mark!, [{ lift: 'Back Squat', substitutions: ['Goblet Squat', 'Step-Up'] }])).toBe(false);
+    expect(markIsCurrent(mark, [{ lift: 'Back Squat', substitutions: ['Goblet Squat', 'Step-Up'] }])).toBe(false);
     expect(
-      markIsCurrent(mark!, [
+      markIsCurrent(mark, [
         { lift: 'Back Squat', substitutions: ['Goblet Squat'] },
         { lift: 'Squat', substitutions: [] },
       ]),
@@ -75,9 +81,9 @@ describe('markIsCurrent (#2288)', () => {
   });
 
   it('fails when a lift with no row has one now', () => {
-    const bare = equipmentMarker({ owned: [], metadata: [], customLifts: [] })('Squat');
-    expect(markIsCurrent(bare!, [])).toBe(true);
-    expect(markIsCurrent(bare!, [{ lift: 'Squat', substitutions: ['Step-Up'] }])).toBe(false);
+    const bare = squatMark([]);
+    expect(markIsCurrent(bare, [])).toBe(true);
+    expect(markIsCurrent(bare, [{ lift: 'Squat', substitutions: ['Step-Up'] }])).toBe(false);
   });
 });
 
