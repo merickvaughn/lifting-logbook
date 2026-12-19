@@ -6,6 +6,7 @@ import NonCycleWorkout from './NonCycleWorkout';
 import {
   createLiftRecord,
   createNonCycleWorkout,
+  deleteLiftRecord,
   fetchBarbellComplexes,
   fetchNonCycleReference,
   fetchSavedGroups,
@@ -23,6 +24,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/client-api', () => ({
   createLiftRecord: jest.fn(),
   createNonCycleWorkout: jest.fn(),
+  deleteLiftRecord: jest.fn(),
   deleteNonCycleWorkout: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
   fetchNonCycleReference: jest.fn(),
@@ -98,6 +100,37 @@ beforeEach(() => {
   (createLiftRecord as jest.Mock).mockImplementation(async (_program: string, request: Partial<LiftRecordResponse>) =>
     stored(request),
   );
+});
+
+describe('keyboard focus after a group’s set is deleted (#2483)', () => {
+  const bench = (setNum: number) => stored({ setNum, setGroup: 'A' });
+  const row = () => stored({ lift: 'Barbell Row', setGroup: 'A' });
+  const deleteSet = async (user: User, name: string) => {
+    jest.spyOn(window, 'confirm').mockReturnValueOnce(true);
+    (deleteLiftRecord as jest.Mock).mockResolvedValue(undefined);
+    await user.click(screen.getByRole('button', { name: `Edit ${name}` }));
+    await user.click(screen.getByRole('button', { name: `Delete ${name}` }));
+  };
+
+  it('goes to the group’s heading when the delete ends the round', async () => {
+    const user = userEvent.setup();
+    renderWorkout(saved([bench(1), row(), bench(2)]));
+
+    await deleteSet(user, 'Bench Press set 2');
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Superset A' })).toHaveFocus());
+    expect(screen.queryByLabelText('Bench Press set 2 reps')).not.toBeInTheDocument();
+  });
+
+  it('goes to + Group when the delete ends the group', async () => {
+    const user = userEvent.setup();
+    renderWorkout(saved([bench(1), row()]));
+
+    await deleteSet(user, 'Barbell Row set 1');
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ Group' })).toHaveFocus());
+    expect(screen.queryByRole('heading', { name: 'Superset A' })).not.toBeInTheDocument();
+  });
 });
 
 describe('a superset on a non-cycle workout', () => {

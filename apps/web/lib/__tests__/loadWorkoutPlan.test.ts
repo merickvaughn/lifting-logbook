@@ -10,6 +10,7 @@ jest.mock('@/lib/api', () => ({
   fetchAllLiftMetadata: jest.fn(),
   fetchLiftRecords: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
+  fetchLiftModificationsByLift: jest.fn(),
   fetchBodyWeights: jest.fn(),
 }));
 
@@ -28,6 +29,7 @@ import {
   fetchCustomLifts,
   fetchFocusPlan,
   fetchBodyWeights,
+  fetchLiftModificationsByLift,
   fetchLiftRecords,
   fetchProgramSpec,
   fetchTrainingMaxes,
@@ -38,9 +40,11 @@ import { CUSTOM_LIFTS_TIMEOUT_MS } from '@/lib/timerPlan';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import {
   FOCUS_PLAN_TIMEOUT_MS,
+  LIFT_MODIFICATIONS_TIMEOUT_MS,
   loadComplexes,
   loadCustomLiftNames,
   loadFocusPlan,
+  loadLiftModifications,
   loadWorkoutPlan,
   liftTitleName,
 } from '@/lib/loadWorkoutPlan';
@@ -485,6 +489,47 @@ describe('loadFocusPlan (#1060)', () => {
 
       await expect(loaded).resolves.toEqual({ plan: null, failed: true });
       expect(warnSpy).toHaveBeenCalledWith('[WorkoutTimerPage] focus plan fetch slow, showing planned lifts only');
+    } finally {
+      warnSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('loadLiftModifications (#2484)', () => {
+  const read = jest.mocked(fetchLiftModificationsByLift);
+  beforeEach(() => read.mockReset());
+
+  it('reads each lift once and leaves complexes out', async () => {
+    read.mockResolvedValue({ Squat: [] });
+
+    await expect(loadLiftModifications(['Squat', 'complex:c-bear', 'Squat'])).resolves.toEqual({ Squat: [] });
+    expect(read).toHaveBeenCalledWith(['Squat']);
+  });
+
+  it('makes no request for a workout of complexes only', async () => {
+    await expect(loadLiftModifications(['complex:c-bear'])).resolves.toEqual({});
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('is null, and says so, when the read fails', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    read.mockRejectedValue(new Error('boom'));
+
+    await expect(loadLiftModifications(['Squat'])).resolves.toBeNull();
+    expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('modifications fetch failed'), expect.any(Error));
+    errSpy.mockRestore();
+  });
+
+  it('is null once the read runs past its budget', async () => {
+    jest.useFakeTimers();
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    read.mockReturnValue(new Promise(() => undefined));
+    try {
+      const loaded = loadLiftModifications(['Squat']);
+      await jest.advanceTimersByTimeAsync(LIFT_MODIFICATIONS_TIMEOUT_MS);
+      await expect(loaded).resolves.toBeNull();
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('modifications fetch slow'));
     } finally {
       warnSpy.mockRestore();
       jest.useRealTimers();

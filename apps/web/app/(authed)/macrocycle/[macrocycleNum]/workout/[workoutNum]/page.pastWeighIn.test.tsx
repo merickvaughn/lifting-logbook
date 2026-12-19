@@ -11,6 +11,7 @@ jest.mock('@/lib/api', () => ({
   fetchProgramSpec: jest.fn(),
   fetchTrainingMaxes: jest.fn(),
   fetchModificationMaxes: jest.fn().mockResolvedValue([]),
+  fetchLiftModificationsByLift: jest.fn().mockResolvedValue({}),
   fetchBodyWeights: jest.fn(),
   fetchLiftRecords: jest.fn().mockResolvedValue([]),
   fetchFocusPlan: jest.fn().mockResolvedValue({ groups: [] }),

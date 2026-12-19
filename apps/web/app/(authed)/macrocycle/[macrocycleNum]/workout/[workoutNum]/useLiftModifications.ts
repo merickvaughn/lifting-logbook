@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { LiftModificationResponse } from '@lifting-logbook/types';
+import type { LiftModificationResponse, LiftModificationsByLiftResponse } from '@lifting-logbook/types';
 import {
   activeModifications,
   amountsToSend,
@@ -33,6 +33,14 @@ import {
   type DraftWorkout,
 } from './workoutDraftStorage';
 
+type ModificationLists = ReadonlyMap<string, LiftModificationResponse[] | null>;
+
+/** `byLift` with the page's list for each lift it has none for: not read yet, or its read failed. */
+function withPageLists(byLift: ModificationLists, pageLists: LiftModificationsByLiftResponse | null): ModificationLists {
+  const listed = [...byLift].filter(([lift, list]) => list !== null || !pageLists?.[lift]);
+  return new Map([...Object.entries(pageLists ?? {}), ...listed]);
+}
+
 /**
  * Each lift's modifications and the toggles on for each lift occurrence (#1152), with the plan an
  * `own` toggle gives a lift (#1153).
@@ -44,6 +52,7 @@ export function useLiftModifications({
   loggedSets,
   ownMaxes,
   bodyWeight,
+  pageLists,
 }: {
   workout: DraftWorkout;
   lifts: readonly LiftData[];
@@ -52,14 +61,22 @@ export function useLiftModifications({
   ownMaxes: Readonly<Record<string, number>> | null;
   /** The day's body weight in lbs, which a bodyweight lift's re-planned drop stages keep (#1741). */
   bodyWeight: number | null;
+  /** The lists the page loaded, by lift name; `null` when its read failed or ran slow (#2484). */
+  pageLists: LiftModificationsByLiftResponse | null;
 }) {
   const { program } = workout;
-  // Each lift's modifications by lift name, read client-side so a stale toggle can refresh
-  // without a reload (#1152). `null` means the fetch failed: the toggles hide and sets still log.
-  // A lift is absent until its fetch returns.
-  const [modificationsByLift, setModificationsByLift] = useState<
-    ReadonlyMap<string, LiftModificationResponse[] | null>
-  >(new Map());
+  // Each lift's modifications by lift name. They come with the page, so the toggles are there from
+  // the start and the sets below them don't move (#2484), and are kept here so a stale toggle can
+  // refresh without a reload (#1152). A lift the page didn't bring is absent until the read below
+  // returns, and `null` if it fails, when the toggles hide and sets still log.
+  const [modificationsByLift, setModificationsByLift] = useState<ModificationLists>(() => withPageLists(new Map(), pageLists));
+  // A page refreshed with a lift swapped in or added brings its list too. A lift already listed
+  // keeps the list it has, which may hold a modification added since.
+  const [lastPageLists, setLastPageLists] = useState(pageLists);
+  if (lastPageLists !== pageLists) {
+    setLastPageLists(pageLists);
+    setModificationsByLift((prev) => withPageLists(prev, pageLists));
+  }
   // The toggles the lifter changed, by lift occurrence. One not changed starts from a toggle saved
   // on this device since the occurrence's last log, then its last logged set, then off (`chosen`).
   const [toggled, setToggled] = useState<ReadonlyMap<string, string[]>>(new Map());
@@ -67,28 +84,38 @@ export function useLiftModifications({
   // from an amount saved on this device since the occurrence's last log (#2293), then its last
   // logged amount, then the modification's default (#2157).
   const [typedAmounts, setTypedAmounts] = useState<ReadonlyMap<string, Readonly<Record<string, string>>>>(new Map());
-  // False for the server render and the first client one, which must match it (`ownMaxFor`).
+  // False for the server render and the first client one, which must match it: what this device saved
+  // is read only once it's true (`ownMaxFor`, `starting`, `savedAmounts`).
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
-  // One read for every lift in the workout (#1242), so a failure marks them all `null`. A read-only
-  // workout shows no toggles, so it reads nothing.
+  // One read for every lift in the workout (#1242), also for those the page brought: Back can show
+  // a copy of the page from before a modification was added or edited, and a set would then log
+  // without it. A list the page brought stays if this fails. A read-only workout shows no toggles,
+  // so it reads nothing.
   const liftNames = [...new Set(lifts.map((l) => l.lift))].join('\n');
   useEffect(() => {
     const names = liftNames.split('\n').filter(Boolean);
     if (isReadOnly || names.length === 0) return;
     let cancelled = false;
-    fetchLiftModificationsByLift(names).then(
-      (byLift) => {
-        // A name missing from the response reads as a failed read, not as a lift with none.
-        if (!cancelled) setModificationsByLift((prev) => withLists(prev, names, (lift) => byLift[lift] ?? null));
-      },
-      (err: unknown) => {
-        // A string, since the beacon keeps only scalar context values.
-        logClientError('fetchLiftModificationsByLift', err, { program, lifts: names.join(', ') });
-        if (!cancelled) setModificationsByLift((prev) => withLists(prev, names, () => null));
-      },
-    );
+    const before = modificationsByLift;
+    const take = (byLift: LiftModificationsByLiftResponse) => {
+      if (cancelled) return;
+      setModificationsByLift((prev) =>
+        withLists(prev, names, (lift) => {
+          const shown = prev.get(lift) ?? null;
+          // Changed while this ran, by + Add or a newer read, which this one may predate.
+          if (prev.get(lift) !== before.get(lift)) return shown;
+          // A name missing from the response reads as a failed read, not as a lift with none.
+          return byLift[lift] ?? shown;
+        }),
+      );
+    };
+    fetchLiftModificationsByLift(names).then(take, (err: unknown) => {
+      // A string, since the beacon keeps only scalar context values.
+      logClientError('fetchLiftModificationsByLift', err, { program, lifts: names.join(', ') });
+      take({});
+    });
     return () => {
       cancelled = true;
     };
@@ -96,8 +123,9 @@ export function useLiftModifications({
 
   const draftKey = (lift: LiftData) => liftModificationsDraftKey(workout, lift);
   const savedAmounts = (lift: LiftData) =>
-    readAmountsDraft(draftKey(lift), legacyLiftModificationsDraftKey(workout, lift)) ?? {};
-  const starting = (lift: LiftData) => startingModifications(lift, readModificationsDraft(draftKey(lift)), loggedSets);
+    (mounted && readAmountsDraft(draftKey(lift), legacyLiftModificationsDraftKey(workout, lift))) || {};
+  const starting = (lift: LiftData) =>
+    startingModifications(lift, mounted ? readModificationsDraft(draftKey(lift)) : null, loggedSets);
   const active = (lift: LiftData) =>
     activeModifications(modificationsByLift.get(lift.lift), toggled.get(occurrenceKey(lift)) ?? starting(lift));
   // The amount field's text for each amount-taking modification in the lift's list.

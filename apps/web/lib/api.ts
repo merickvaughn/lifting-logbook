@@ -88,6 +88,7 @@ export const {
   fetchProgramSpec,
   fetchTrainingMaxes,
   fetchModificationMaxes,
+  fetchLiftModificationsByLift,
   fetchTrainingMaxHistory,
   fetchMacrocycles,
   fetchImportBatches,
