@@ -15,8 +15,10 @@ import WorkoutTimerView from './WorkoutTimerView';
  */
 export default async function WorkoutTimerPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ macrocycleNum: string; workoutNum: string }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const { macrocycleNum: macrocycleNumParam, workoutNum: workoutNumParam } = await params;
   const macrocycleNum = Number(macrocycleNumParam);
@@ -40,7 +42,8 @@ export default async function WorkoutTimerPage({
 
   // The plan is the current macrocycle's, so an old URL follows it (#1198).
   const moved = movedWorkoutPath(`/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`, macrocycleNum, plan.workout.macrocycleNum);
-  if (moved) redirect(moved);
+  // The view reads the address's tab, so the move keeps it (#2399).
+  if (moved) redirect((await searchParams).tab === 'settings' ? `${moved}?tab=settings` : moved);
 
   // The detail page declines to mount the timer for a finished or skipped
   // workout; this route has to agree, or it would hand out a fully working timer

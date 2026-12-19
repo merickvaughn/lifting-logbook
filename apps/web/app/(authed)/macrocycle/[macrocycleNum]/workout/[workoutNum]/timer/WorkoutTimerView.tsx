@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   END_SESSION_LABEL,
   RESET_PHASE_LABEL,
@@ -22,7 +23,8 @@ import TimerDial from '@/components/timer/TimerDial';
 import type { TimerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
 import {
-  TIMER_LOGS_NOTHING_HINT,
+  START_LOGGING_LABEL,
+  TIMER_LOGS_NOTHING_LEAD,
   WORKOUT_FINISHED_LABEL,
   playStartChime,
   useWorkoutTimer,
@@ -54,14 +56,17 @@ export default function WorkoutTimerView({
   workoutNum,
   week,
 }: Props) {
-  const [tab, setTab] = useState<Tab>('live');
+  // The Timer settings links name their tab in the address (#2399); anything else opens the timer.
+  // Read here, not in the page: Back reuses the page as it was first rendered.
+  const tab: Tab = useSearchParams().get('tab') === 'settings' ? 'settings' : 'live';
   // Each tab keeps its own scroll position, so going back to Settings returns to
   // the row being edited rather than the top (#1882).
   const tabScroll = useRef<Partial<Record<Tab, number>>>({});
   const switchTab = (next: Tab) => {
     if (next === tab) return;
     tabScroll.current[tab] = window.scrollY;
-    setTab(next);
+    // Next's `useSearchParams` follows this, so a reload or Back returns to the tab (#2399).
+    window.history.replaceState(null, '', next === 'settings' ? '?tab=settings' : window.location.pathname);
   };
   useLayoutEffect(() => {
     const saved = tabScroll.current[tab];
@@ -76,7 +81,13 @@ export default function WorkoutTimerView({
 
   const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer = useWorkoutTimer(lifts, workout);
-  usePublishWorkoutInProgress(timer, workout, `Week ${week} · Workout ${workoutNum}`);
+  // The bar returns to the countdown, whichever tab the lifter left.
+  usePublishWorkoutInProgress(
+    timer,
+    workout,
+    `Week ${week} · Workout ${workoutNum}`,
+    `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`,
+  );
   const {
     effectiveLifts,
     queue,
@@ -92,16 +103,19 @@ export default function WorkoutTimerView({
   } = timer;
 
   const summary = useMemo(() => queueSummary(queue), [queue]);
-  const detailHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`;
+  const workoutHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}`;
 
-  const firstPhase = queue[0] ?? null;
+  // Once the session is over nothing is next, so the dial and the line under it show no phase (#2146).
+  const firstPhase = timer.finished ? null : (queue[0] ?? null);
   // Derived in @lifting-logbook/core (`timer/labels`) so this and the detail-page dock cannot drift.
   const timeLabel =
     running ? signedTime(remaining, overrun) : formatDuration(firstPhase?.dur ?? 0);
 
   const subLabel =
     phase == null ?
-      timer.finished ? `${WORKOUT_FINISHED_LABEL} · ${TIMER_LOGS_NOTHING_HINT}`
+      // A running workout may still be loading, so don't offer to start one.
+      !timer.hydrated ? '\u{a0}'
+      : timer.finished ? WORKOUT_FINISHED_LABEL
       : queue.length > 0 ? 'Tap start to begin'
       : 'Nothing scheduled'
     : phaseSubLabel(phase);
@@ -172,7 +186,7 @@ export default function WorkoutTimerView({
   return (
     <div className={styles.container}>
       <div className={styles.topBar}>
-        <Link href={detailHref} className={styles.backLink}>
+        <Link href={`${workoutHref}/detail`} className={styles.backLink}>
           ‹ Week {week} · Workout {workoutNum}
         </Link>
         <div className={styles.tabs} role="tablist" aria-label="Timer views">
@@ -231,7 +245,7 @@ export default function WorkoutTimerView({
           <div className={styles.progressTrack}>
             <div
               className={styles.progressFill}
-              style={{ width: `${Math.round(sessionProgress * 100)}%` }}
+              style={{ width: `${timer.finished ? 100 : Math.round(sessionProgress * 100)}%` }}
             />
           </div>
         </div>
@@ -244,7 +258,7 @@ export default function WorkoutTimerView({
           overrun={overrun}
         >
           <span className={styles.phaseLabel}>
-            {!running ? (timer.finished ? 'Done' : 'Ready') : `${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
+            {!timer.hydrated ? 'Loading' : !running ? (timer.finished ? 'Done' : 'Ready') : `${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
           </span>
           <span
             role="timer"
@@ -258,14 +272,25 @@ export default function WorkoutTimerView({
         {/* A rest's "Up next" already names the lift to load, so the lift just finished isn't shown
             beside it; the lines stay, empty, so the controls don't move (#1882). */}
         <div className={styles.liftLine}>
+          {/* The finished screen's two lines are as tall as a lift's, so Skip doesn't move as it ends. */}
+          {timer.finished && <p className={styles.liftLineSpec}>{TIMER_LOGS_NOTHING_LEAD}</p>}
           <p className={styles.liftLineName}>
-            {phase ? (restNamesNextLift(phase) ? '' : phaseSubject(phase)) : firstPhase ? phaseSubject(firstPhase) : '—'}
+            {timer.finished ?
+              <Link href={workoutHref} className="focus-ring">
+                {START_LOGGING_LABEL}
+              </Link>
+            : phase ?
+              restNamesNextLift(phase) ? '' : phaseSubject(phase)
+            : firstPhase ? phaseSubject(firstPhase)
+            : '—'}
           </p>
           {groupPlaceLabel(phase ?? firstPhase ?? {}) && (
             <p className={styles.liftLineSpec}>{groupPlaceLabel(phase ?? firstPhase ?? {})}</p>
           )}
           {/* A round's rest is every lift's, so no one lift's training max (#1876). */}
-          <p className={styles.liftLineSpec}>{phase && (isRoundRest(phase) || restNamesNextLift(phase)) ? '' : (phase?.tm ?? firstPhase?.tm ?? '')}</p>
+          {!timer.finished && (
+            <p className={styles.liftLineSpec}>{phase && (isRoundRest(phase) || restNamesNextLift(phase)) ? '' : (phase?.tm ?? firstPhase?.tm ?? '')}</p>
+          )}
         </div>
 
         <div className={styles.controls}>
@@ -281,9 +306,9 @@ export default function WorkoutTimerView({
             type="button"
             className={`${styles.btnPrimary} focus-ring`}
             onClick={handlePrimary}
-            disabled={queue.length === 0}
+            disabled={!timer.hydrated || queue.length === 0}
           >
-            {primaryActionLabel(running, phase, overrun)}
+            {timer.finished ? 'Start again' : primaryActionLabel(running, phase, overrun)}
           </button>
         </div>
 
@@ -367,7 +392,8 @@ export default function WorkoutTimerView({
           this panel disagree with the queue/dial above about a lift a live
           run has pinned differently (issue #966).
         */}
-        {tab === 'settings' && settingsPanel}
+        {/* Not before the saved settings load, or the defaults would show first (#2399). */}
+        {tab === 'settings' && timer.hydrated && settingsPanel}
       </section>
     </div>
   );

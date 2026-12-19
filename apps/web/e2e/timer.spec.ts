@@ -200,6 +200,48 @@ test('sound settings persist across a reload (#1584)', async ({ page }) => {
   await expect(page.getByRole('status', { name: 'Rest countdown' })).toHaveText('4 s');
 });
 
+// #2399: both links say Timer settings, so both open the Settings tab.
+test('Timer settings opens the Settings tab, from the workout page and from the sheet', async ({ page }) => {
+  const settingsTab = page.getByRole('tab', { name: 'Settings' });
+  await page.goto('/macrocycle/1/workout/1/detail');
+  await page.getByRole('link', { name: 'Timer settings' }).click();
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Timer settings' })).toBeVisible();
+
+  await page.goto('/macrocycle/1/workout/1/detail');
+  await page.getByRole('button', { name: '▶ Start timed workout' }).click();
+  await page.getByRole('button', { name: 'Expand timer' }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Timer settings' }).click();
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+
+  // Switching tabs updates the address, so a reload or Back returns to the tab left.
+  const timerTab = page.getByRole('tab', { name: 'Timer' });
+  await timerTab.click();
+  await expect(page).toHaveURL(/\/timer$/);
+  await page.reload();
+  await expect(timerTab).toHaveAttribute('aria-selected', 'true');
+  await settingsTab.click();
+  await expect(page).toHaveURL(/\/timer\?tab=settings$/);
+  // Back over the in-page link, with the page still open.
+  await page.getByRole('link', { name: 'Per-lift overrides' }).click();
+  await timerTab.click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/timer\?tab=settings$/);
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('link', { name: /Week \d+ · Workout \d+/ }).click();
+  await expect(page).toHaveURL(/\/detail$/);
+  await page.goBack();
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+  await timerTab.click();
+  await page.getByRole('link', { name: /Week \d+ · Workout \d+/ }).click();
+  await expect(page).toHaveURL(/\/detail$/);
+  await page.goBack();
+  await expect(timerTab).toHaveAttribute('aria-selected', 'true');
+
+  await page.goto('/macrocycle/1/workout/1/timer');
+  await expect(page.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+});
+
 test('the timer page links back to the workout detail page', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/timer');
 

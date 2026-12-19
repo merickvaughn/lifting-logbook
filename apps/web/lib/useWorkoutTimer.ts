@@ -115,8 +115,13 @@ export const RESET_ANNOUNCEMENT = 'Countdown reset';
 export const PAUSED_ANNOUNCEMENT = 'Paused';
 export const RESUMED_ANNOUNCEMENT = 'Resumed';
 
-/** Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). */
-export const TIMER_LOGS_NOTHING_HINT = "The timer logs nothing: record your sets with Start Logging";
+/**
+ * Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). The timer page
+ * has no Start Logging button to name, so it says the lead and links the label (#2146).
+ */
+export const TIMER_LOGS_NOTHING_LEAD = 'The timer logs nothing: record your sets with';
+export const START_LOGGING_LABEL = 'Start Logging';
+export const TIMER_LOGS_NOTHING_HINT = `${TIMER_LOGS_NOTHING_LEAD} ${START_LOGGING_LABEL}`;
 
 /**
  * Drives a timed workout session.
@@ -240,6 +245,7 @@ export function useWorkoutTimer(
           runCommitsRef.current += 1;
           runRef.current = stored;
           setRun(stored);
+          if (stored) setFinished(false);
         },
       );
     };
