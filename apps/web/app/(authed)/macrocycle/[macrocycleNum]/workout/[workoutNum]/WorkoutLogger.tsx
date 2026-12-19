@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { convertWeight } from '@lifting-logbook/core';
 import {
   allSetsLogged,
@@ -351,10 +352,18 @@ export default function WorkoutLogger({
     return lift ? Math.max(positionOfLift(positions, lifts, occurrenceKey(lift)), 0) : 0;
   };
 
+  // Back to the planned sets, Reschedule and the timer, where the other workout pages put theirs (#2514).
+  const backLink = (
+    <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`} className={`${styles.backLink} focus-ring`}>
+      ‹ Workout details
+    </Link>
+  );
+
   if (viewMode === 'overview') {
     return (
       <WorkoutOverview
         workoutNum={workoutNum}
+        backLink={backLink}
         {...(dayLabel && { dayLabel })}
         lifts={lifts.map((lift) => withoutDropped(lift, shown(lift), state))}
         bodyWeight={bodyWeight}
@@ -604,6 +613,7 @@ export default function WorkoutLogger({
   // Per-lift view
   return (
     <div className={styles.container} ref={container}>
+      {backLink}
       <header className={styles.header}>
         <h1 className={styles.screenTitle}>
           Workout {workoutNum}
