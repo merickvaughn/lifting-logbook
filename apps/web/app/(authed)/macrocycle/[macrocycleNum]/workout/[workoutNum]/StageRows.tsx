@@ -10,6 +10,7 @@ import {
   type StageEntries,
   type StageEntry,
 } from '@lifting-logbook/view-models';
+import { selectOnFocus } from '@/lib/selectOnFocus';
 import styles from './SetRows.module.css';
 
 /** Where focus goes once a stage is added or removed: a stage's reps input, or a style's add button. */
@@ -110,6 +111,7 @@ export default function StageRows({
                   min="0"
                   step="any"
                   value={stage.weight}
+                  onFocus={selectOnFocus}
                   onChange={(e) => change(i, { weight: e.target.value })}
                   disabled={disabled}
                   aria-label={`${stageName(n)} weight in lbs`}
@@ -125,6 +127,7 @@ export default function StageRows({
               min="1"
               step="1"
               value={stage.reps}
+              onFocus={selectOnFocus}
               onChange={(e) => change(i, { reps: e.target.value })}
               disabled={disabled}
               aria-label={`${stageName(n)} reps`}

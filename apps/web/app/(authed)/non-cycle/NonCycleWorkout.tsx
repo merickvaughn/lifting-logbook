@@ -67,6 +67,7 @@ import NonCycleSuperset from './NonCycleSuperset';
 import { useNonCyclePairings } from './useNonCyclePairings';
 import styles from './NonCycleWorkout.module.css';
 import { finishedHref } from '@/lib/finishedFlag';
+import { selectOnFocus } from '@/lib/selectOnFocus';
 
 /** The records of a workout not started yet: one array, so memos over it hold between renders. */
 const NO_RECORDS: readonly LiftRecordResponse[] = [];
@@ -717,6 +718,7 @@ export default function NonCycleWorkout({
               min={0}
               step="any"
               value={weight}
+              onFocus={selectOnFocus}
               onChange={(e) => {
                 setWeight(e.target.value);
                 setCarriedFrom(null);
@@ -734,6 +736,7 @@ export default function NonCycleWorkout({
               min={1}
               step={1}
               value={reps}
+              onFocus={selectOnFocus}
               onChange={(e) => setReps(e.target.value)}
               required
             />

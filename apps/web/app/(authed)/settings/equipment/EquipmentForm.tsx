@@ -44,8 +44,9 @@ export default function EquipmentForm({ initial }: { initial: EquipmentItem[] | 
       <section>
         <h2>Equipment</h2>
         <p>
-          Tell the app what you can train with. It doesn’t change your programs or workouts yet: soon the app will use
-          this to point out lifts you can’t do and suggest ones you can. <GlossaryLink id="equipment" />
+          Tell the app what you can train with. Your program and workouts then mark the lifts you can’t do and suggest
+          ones you can. A lift you have saved substitutions for is swapped for the first one you can do.{' '}
+          <GlossaryLink id="equipment" />
         </p>
         <EquipmentChoice
           value={value}

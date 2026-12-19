@@ -15,6 +15,7 @@ import {
   type InvalidStageInput,
   type StageEntries,
 } from '@lifting-logbook/view-models';
+import { selectOnFocus } from '@/lib/selectOnFocus';
 import StageRows from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/StageRows';
 import { NON_CYCLE_DROP_STEP } from './nonCycleGroups';
 import styles from './NonCycleWorkout.module.css';
@@ -104,11 +105,11 @@ export default function NonCycleSetRow({
         <span>{label}</span>
         <label className={styles.field}>
           <span>Weight (lbs)</span>
-          <input type="number" min={0} step="any" value={weight} onChange={(e) => setWeight(e.target.value)} />
+          <input type="number" min={0} step="any" value={weight} onFocus={selectOnFocus} onChange={(e) => setWeight(e.target.value)} />
         </label>
         <label className={styles.field}>
           <span>Reps</span>
-          <input type="number" min={1} step={1} value={reps} onChange={(e) => setReps(e.target.value)} />
+          <input type="number" min={1} step={1} value={reps} onFocus={selectOnFocus} onChange={(e) => setReps(e.target.value)} />
         </label>
         <StageRows
           setNum={record.setNum}

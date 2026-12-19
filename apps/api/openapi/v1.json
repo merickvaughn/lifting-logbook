@@ -16986,6 +16986,13 @@
           "replacesOccurrence": {
             "type": "number"
           },
+          "standingSwap": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "open"
+            ]
+          },
           "added": {
             "type": "boolean",
             "enum": [

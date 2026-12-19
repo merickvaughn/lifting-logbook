@@ -5,6 +5,7 @@ import type { LiftModificationResponse } from '@lifting-logbook/types';
 import { createLiftModification } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
+import { selectOnFocus } from '@/lib/selectOnFocus';
 import styles from './SetRows.module.css';
 
 /**
@@ -60,6 +61,7 @@ export function ModificationToggles({
                 step="any"
                 value={amounts[m.id] ?? ''}
                 disabled={disabled}
+                onFocus={selectOnFocus}
                 onChange={(e) => onAmountChange(m.id, e.target.value)}
               />
             </label>

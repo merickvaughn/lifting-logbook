@@ -281,6 +281,14 @@ export interface WorkoutLiftResponse {
    */
   replacesOccurrence?: number;
   /**
+   * How a swap the lifter keeps for a lift their equipment can't do (#2288) applies to this slot:
+   * `applied` when it put this lift here, in place of `replaces`; `open` when the slot is the
+   * day's own plan, so one saved in the lift's `substitutions` would apply. Absent on a slot the
+   * lifter added or swapped in this workout, once the workout has a logged set, and for a lifter
+   * with no equipment saved.
+   */
+  standingSwap?: 'applied' | 'open';
+  /**
    * Present, and true, on a lift a Manage Lifts `add` put in this workout (#1578), and on a lift
    * swapped into such a lift's slot: the day's plan has no slot of its own for it. Its sets are
    * logged with `holdsMax`.

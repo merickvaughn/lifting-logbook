@@ -59,6 +59,8 @@ describe('ManageLiftsController', () => {
     specRepoB = { getProgramSpec: jest.fn().mockResolvedValue(STUB_SPEC), saveProgramSpec: jest.fn(), deleteSpecRows: jest.fn() } as jest.Mocked<ILiftingProgramSpecRepository>;
     dashboardRepoA = { getMacrocycleDashboard: jest.fn().mockResolvedValue({}), saveMacrocycleDashboard: jest.fn() } as unknown as jest.Mocked<IMacrocycleDashboardRepository>;
     dashboardRepoB = { getMacrocycleDashboard: jest.fn().mockResolvedValue({}), saveMacrocycleDashboard: jest.fn() } as unknown as jest.Mocked<IMacrocycleDashboardRepository>;
+    // No equipment saved, so no standing swaps (#2288).
+    const userSettings = { getEquipment: jest.fn().mockResolvedValue(null) };
     const customLiftRepo = { list: jest.fn().mockResolvedValue([]) };
     // STUB_SPEC plans no day, so a replace or remove acts on a lift shown for its logged sets
     // (#1777): Squat at occurrences 0 and 2.
@@ -74,8 +76,8 @@ describe('ManageLiftsController', () => {
     factory = {
       forUser: jest.fn().mockImplementation(async (user) =>
         user.id === MOCK_USER_A.id
-          ? { macrocycle: macrocycleRepoA, macrocycleDashboard: dashboardRepoA, workoutLiftOverride: liftOverrideRepoA, liftingProgramSpec: specRepoA, customLift: customLiftRepo, liftRecord: liftRecordRepoA }
-          : { macrocycle: macrocycleRepoB, macrocycleDashboard: dashboardRepoB, workoutLiftOverride: liftOverrideRepoB, liftingProgramSpec: specRepoB, customLift: customLiftRepo },
+          ? { userSettings, macrocycle: macrocycleRepoA, macrocycleDashboard: dashboardRepoA, workoutLiftOverride: liftOverrideRepoA, liftingProgramSpec: specRepoA, customLift: customLiftRepo, liftRecord: liftRecordRepoA }
+          : { userSettings, macrocycle: macrocycleRepoB, macrocycleDashboard: dashboardRepoB, workoutLiftOverride: liftOverrideRepoB, liftingProgramSpec: specRepoB, customLift: customLiftRepo },
       ),
     };
     const module: TestingModule = await Test.createTestingModule({

@@ -42,7 +42,8 @@ export interface ProgramPhase {
 export interface ProgramSummary {
   durationWeeks: number;
   frequency: number;
-  exercises: string[];
+  /** Each lift the program plans, once: as stored, and as shown. */
+  exercises: { lift: string; name: string }[];
   warmUpSets: number;
   workingSets: number;
 }
@@ -184,7 +185,10 @@ export function deriveProgramSummary(
   const week1Specs = specs.filter((s) => s.week === 1);
   const frequency = new Set(week1Specs.map((s) => s.offset)).size;
 
-  const exercises = [...new Set(specs.map((s) => s.lift))].map((lift) => liftDisplayName(lift, complexes));
+  const exercises = [...new Set(specs.map((s) => s.lift))].map((lift) => ({
+    lift,
+    name: liftDisplayName(lift, complexes),
+  }));
 
   const firstSpec = week1Specs[0];
   const warmUpSets = firstSpec?.warmUpPct?.split(',').filter(Boolean).length ?? 0;
