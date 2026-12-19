@@ -27,7 +27,7 @@ test('Programs links to focus work, and a new focus block saves', async ({ page,
   await expect(page).toHaveURL(/\/programs\/focus$/);
   await expect(page.getByText('No focus blocks are running. Add one below.')).toBeVisible();
 
-  await page.getByRole('combobox', { name: 'Area for a new focus block' }).selectOption('Triceps');
+  await page.getByRole('combobox', { name: 'Area or quality for a new focus block' }).selectOption('Triceps');
   const created = saved(page, 'POST');
   await page.getByRole('button', { name: '+ Add focus block' }).click();
   await created;
@@ -44,6 +44,22 @@ test('Programs links to focus work, and a new focus block saves', async ({ page,
 
   await page.reload();
   await expect(page.getByRole('button', { name: cardToggle })).toContainText('Quarterly');
+});
+
+test('a Power block is added from the strength qualities, and is kept after a reload (#2306)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.goto('/programs/focus');
+  const picker = page.getByRole('combobox', { name: 'Area or quality for a new focus block' });
+  await expect(picker.locator('optgroup')).toHaveCount(2);
+  await expect(picker.locator('optgroup[label="Strength qualities"] option')).toHaveCount(8);
+  await picker.selectOption('Power');
+  const created = saved(page, 'POST');
+  await page.getByRole('button', { name: '+ Add focus block' }).click();
+  expect((await created).request().postDataJSON()).toMatchObject({ area: 'Power', selection: 'rotate', progression: 'double' });
+  await expect(page.getByText('Power Clean', { exact: true }).first()).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Power (Monthly|Quarterly)/ })).toBeVisible();
 });
 
 test('the program page links to focus work', async ({ page, request }) => {
@@ -72,7 +88,7 @@ test.describe('keyboard focus after a create', () => {
       if (route.request().method() === 'POST') await held;
       await route.continue();
     });
-    await page.getByRole('combobox', { name: 'Area for a new focus block' }).selectOption('Triceps');
+    await page.getByRole('combobox', { name: 'Area or quality for a new focus block' }).selectOption('Triceps');
     await add.press('Enter');
     await expect(add).toHaveAttribute('aria-disabled', 'true');
     expect(await focused(page)).toBe('+ Add focus block');

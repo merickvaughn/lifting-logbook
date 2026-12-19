@@ -790,6 +790,10 @@
 .dot[data-area='Forearms'] {
   --area-color: var(--color-area-forearms);
 }
+.areaTag[data-area='Quality'],
+.dot[data-area='Quality'] {
+  --area-color: var(--color-area-quality);
+}
 
 .liftNote {
   font-size: var(--font-size-xs);

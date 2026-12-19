@@ -14,9 +14,11 @@ import type {
   FocusPrescriptionResponse,
   FocusProgression,
   FocusSelection,
+  FocusTarget,
   FocusTimer,
   WeightUnit,
 } from '@lifting-logbook/types';
+import { isStrengthQuality } from '@lifting-logbook/types/values';
 import { DELOAD_REDUCE_RULE, type PlannedSet } from '@lifting-logbook/view-models';
 
 export const FOCUS_SELECTION_LABEL: Record<FocusSelection, string> = {
@@ -34,12 +36,40 @@ export const FOCUS_PROGRESSION_LABEL: Record<FocusProgression, string> = {
 };
 
 /** Completes "Squat trains glutes today, so …". */
-export const FOCUS_OVERLAP_DESCRIPTION: Record<FocusOverlap, string> = {
+const FOCUS_OVERLAP_DESCRIPTION: Record<FocusOverlap, string> = {
   swap: 'swapped to complementary lifts',
   reduce: 'one set fewer per lift',
   skip: 'focus work skipped today',
   anyway: 'doing the full prescription anyway',
 };
+
+/** The same for a strength quality's block, where only the lifts that overlap change (#2306). */
+const QUALITY_OVERLAP_DESCRIPTION: Record<FocusOverlap, string> = {
+  swap: 'a lift that overlaps is swapped for its swap target',
+  reduce: 'one set fewer for a lift that overlaps',
+  skip: 'a lift that overlaps is skipped',
+  anyway: 'doing the full prescription anyway',
+};
+
+/** What planned work shares with a focus block: its area, or the muscles of a quality's lifts. */
+export function sharedWork(area: FocusTarget): string {
+  return isStrengthQuality(area) ? 'the same muscles' : area.toLowerCase();
+}
+
+/** "Squat trains", "Squat & Deadlift train". */
+function liftsTrain(names: readonly string[], adverb = ''): string {
+  return `${names.join(' & ')} ${adverb}${names.length > 1 ? 'train' : 'trains'}`;
+}
+
+/** The note under a block's heading when planned lifts overlap it, or null when none do. */
+export function groupOverlapNote(
+  { block, overlap }: Pick<FocusPlanGroupResponse, 'block' | 'overlap'>,
+  name: (lift: string) => string,
+): string | null {
+  if (!overlap) return null;
+  const response = (isStrengthQuality(block.area) ? QUALITY_OVERLAP_DESCRIPTION : FOCUS_OVERLAP_DESCRIPTION)[overlap.mode];
+  return `${liftsTrain(overlap.lifts.map(name))} ${sharedWork(block.area)} today, so ${response}.`;
+}
 
 /** How a focus lift's sets read: the collapsed summary, each set's spec, and a hint. */
 export interface FocusPrescriptionText {
@@ -58,16 +88,27 @@ export function describePrescription(rx: FocusPrescriptionResponse, unit: Weight
         : `Hit ${rx.repsHigh} on every set and the weight goes up next time.`;
       return {
         summary: `${rx.sets} × ${reps}`,
-        perSet: `${reps} reps @ ${formatWeight(rx.weight, 'lbs', unit)}`,
+        // No weight on a bodyweight lift until it goes up (#2477).
+        perSet: rx.weight > 0 ? `${reps} reps @ ${formatWeight(rx.weight, 'lbs', unit)}` : `${reps} reps`,
         hint: `${last}${next}`,
       };
     }
-    case 'manual':
+    case 'manual': {
+      // No weight yet, as on a hold or a carry a strength quality starts with (#2306).
+      if (rx.reps === 1 && rx.weight === 0) {
+        return {
+          summary: `${rx.sets} × 1 rep`,
+          perSet: '1 rep',
+          hint: 'Fixed prescription. For a hold or a carry, 1 rep is one timed effort.',
+        };
+      }
+      const load = rx.weight > 0 ? ` @ ${formatWeight(rx.weight, 'lbs', unit)}` : '';
       return {
         summary: `${rx.sets} × ${rx.reps}`,
-        perSet: `${rx.reps} reps @ ${formatWeight(rx.weight, 'lbs', unit)}`,
+        perSet: `${rx.reps} ${rx.reps === 1 ? 'rep' : 'reps'}${load}`,
         hint: 'Fixed prescription. You set the weight.',
       };
+    }
     case 'percent_wave':
       return {
         summary: `${rx.sets} × ${rx.reps} @ ${rx.percent}%`,
@@ -121,7 +162,7 @@ export function plannedSeconds(sets: readonly Pick<PlannedSet, 'type'>[]): numbe
  */
 export function skipReason(
   skip: FocusPlanGroupResponse['skipped'][number],
-  area: string,
+  area: FocusTarget,
   name: (lift: string) => string,
 ): string {
   switch (skip.reason) {
@@ -132,7 +173,8 @@ export function skipReason(
     case 'fixed':
       return `fixed mode uses ${name(skip.detail)}`;
     case 'overlap':
-      return `${name(skip.detail)} already trains ${area.toLowerCase()}`;
+      // Core joins more than one planned lift with " & ".
+      return liftsTrain(skip.detail.split(' & ').map(name), 'already ') + ` ${sharedWork(area)}`;
     case 'deload':
       return 'deload week';
     default: {
@@ -155,7 +197,10 @@ export function overlapNote(
   name: (lift: string) => string,
 ): string | null {
   if (!group.overlap) return null;
-  const why = `${group.overlap.lifts.map(name).join(' & ')} trains ${group.block.area.toLowerCase()} today`;
+  // A quality's overlap lists every planned lift that overlaps any of its lifts, so the note under
+  // one of them doesn't name them.
+  const who = isStrengthQuality(group.block.area) ? ['planned work'] : group.overlap.lifts.map(name);
+  const why = `${liftsTrain(who)} ${sharedWork(group.block.area)} today`;
   if (item.reducedFrom !== undefined) return `Reduced ${item.reducedFrom} → ${item.sets} sets: ${why}`;
   if (item.swappedFrom !== undefined) return `Swapped from ${name(item.swappedFrom)}: ${why}`;
   return null;

@@ -228,9 +228,9 @@ Each `CatalogLift` also carries `qualities`: the strength qualities it trains fr
 `STRENGTH_QUALITIES` (`packages/types/src/strength-qualities.ts`), the one it is mainly for first.
 The list may be empty (Cable Curl). The [glossary](glossary.md#strength-quality) defines the eight.
 A quality is a tag beside the muscles, not a muscle: weekly set counts, overlap checks and import
-don't read it, and a custom lift has none. Nothing reads the tags yet; focus blocks that target a
-quality are the next part of [#2306](https://github.com/merickvaughn/lifting-logbook/issues/2306)
-([proposal](proposals/2026-12-13-strength-quality-focus.md)).
+don't read it, and a custom lift has none. A focus block that targets a quality starts with lifts
+tagged with it ([§3](#focus-blocks-sit-beside-the-ladder-not-on-it),
+[proposal](proposals/2026-12-13-strength-quality-focus.md)).
 
 ### Modifications change how a lift is performed
 
@@ -852,7 +852,7 @@ the program editor offers only `first` on a new plan.
 ### Focus blocks sit beside the ladder, not on it
 
 A **focus block** ([#1053](https://github.com/merickvaughn/lifting-logbook/issues/1053)) is
-accessory work for one muscle area over a calendar month or quarter. It is not a level of the
+accessory work for one muscle area or strength quality over a calendar month or quarter. It is not a level of the
 ladder: it runs on dates, not on `macrocycleNum`/`workoutNum`, so it carries on unchanged
 when the program switches or a new macrocycle starts. It is always "focus block" in docs and
 code; the bare word "block" is a mesocycle.
@@ -865,9 +865,13 @@ code; the bare word "block" is a mesocycle.
 | **A workout's focus work** | `planFocusDay` over the active blocks and the workout's planned lifts | **Derived** per request; the user's per-workout choices are one `focus_day_state` row, keyed like the override side-tables |
 | **Daily focus guide** | `FocusBudget {sets, minutes}` | Two nullable `user_settings` columns |
 
-A focus block names its areas through `FOCUS_AREA_MUSCLES`, which maps each of the eight areas
-onto `MUSCLE_GROUPS`; whether a planned lift overlaps one is decided by the muscle resolver
-(§2), so a user's muscle overrides apply.
+A focus block's `area` is a `FocusTarget`: one of the `FOCUS_AREAS` or one of the
+`STRENGTH_QUALITIES` ([#2477](https://github.com/merickvaughn/lifting-logbook/issues/2477)). An area maps onto `MUSCLE_GROUPS` through
+`FOCUS_AREA_MUSCLES`, and a planned lift overlaps it by training one of those muscles. A quality has
+no muscles of its own, so its block is judged lift by lift: a planned lift overlaps the block's lifts
+that share a primary muscle with it, and Reduce, Skip or Swap changes only those. Both go through the
+muscle resolver (§2), so a user's muscle overrides apply. A quality also brings its own default
+lifts, selection and progression ([ADR-039](adr/ADR-039-focus-block-persistence.md), Amendment 12).
 
 A focus block's `progression` is one of `double`, `manual`, `percent_wave` and `rpe`, from the
 same `PROGRESSION_TYPES` vocabulary as a lift ([#1213](https://github.com/merickvaughn/lifting-logbook/issues/1213)).

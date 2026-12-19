@@ -178,6 +178,8 @@
 .areaQuads { --focus-hue: 47; }
 .areaHamstrings { --focus-hue: 272; }
 .areaForearms { --focus-hue: 325; }
+/* Every strength quality (#2306); its name is always beside the dot. */
+.areaQuality { background: var(--color-area-quality); }
 
 /* ----- Renewal prompt ----- */
 

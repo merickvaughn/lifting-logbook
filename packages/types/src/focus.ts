@@ -1,9 +1,11 @@
 import type { MuscleGroup } from './domain';
 import type { ProgressionType } from './progression';
+import { STRENGTH_QUALITIES } from './strength-qualities';
+import type { StrengthQuality } from './strength-qualities';
 
 /**
- * Focus work (#1053): user-configured accessory blocks that target one muscle area for a
- * calendar month or quarter (or one period from a custom start date), on a timeline
+ * Focus work (#1053): user-configured accessory blocks that target one muscle area, or one
+ * strength quality (#2306), for a calendar month or quarter (or one period from a custom start date), on a timeline
  * separate from the program, layered onto every workout. See
  * docs/proposals/2026-10-24-focus-work-accessory-blocks.md.
  */
@@ -24,6 +26,16 @@ export const FOCUS_AREAS = [
 ] as const;
 
 export type FocusArea = (typeof FOCUS_AREAS)[number];
+
+/** What a focus block can target: a muscle area or a strength quality, areas first. */
+export const FOCUS_TARGETS = [...FOCUS_AREAS, ...STRENGTH_QUALITIES] as const;
+
+export type FocusTarget = (typeof FOCUS_TARGETS)[number];
+
+/** True when a focus target is a strength quality rather than a muscle area. */
+export function isStrengthQuality(target: FocusTarget): target is StrengthQuality {
+  return (STRENGTH_QUALITIES as readonly FocusTarget[]).includes(target);
+}
 
 /**
  * The {@link MuscleGroup}s each focus area covers. A planned lift "trains the area" when
@@ -67,6 +79,8 @@ export type FocusSelection = (typeof FOCUS_SELECTIONS)[number];
 /**
  * What a block does when the day's planned lifts already train its area:
  * swap to complementary lifts, one set fewer per lift, skip, or do it anyway.
+ * A strength quality's block does it only to the lifts that share a primary muscle
+ * with a planned one.
  */
 export const FOCUS_OVERLAPS = ['swap', 'reduce', 'skip', 'anyway'] as const;
 export type FocusOverlap = (typeof FOCUS_OVERLAPS)[number];
@@ -159,7 +173,8 @@ export interface FocusBlock {
   id: string;
   /** Blocks that roll into one another share a series. */
   series: string;
-  area: FocusArea;
+  /** What the block trains: a muscle area, or a strength quality (#2306). */
+  area: FocusTarget;
   period: FocusPeriod;
   align: FocusAlign;
   /** ISO date (YYYY-MM-DD). */
@@ -173,8 +188,8 @@ export interface FocusBlock {
   priority: number;
   timer: FocusTimer;
   onEnd: FocusOnEnd;
-  /** The area an auto-roll successor targets. */
-  nextArea: FocusArea | null;
+  /** What an auto-roll successor targets. */
+  nextArea: FocusTarget | null;
   pool: FocusPoolEntry[];
 }
 
@@ -274,7 +289,7 @@ export interface FocusBlockResponse extends StoredFocusBlock {
  */
 export interface CreateFocusBlockRequest {
   series?: string;
-  area: FocusArea;
+  area: FocusTarget;
   period: FocusPeriod;
   align: FocusAlign;
   /** ISO date (YYYY-MM-DD). */
@@ -287,7 +302,7 @@ export interface CreateFocusBlockRequest {
   priority?: number;
   timer: FocusTimer;
   onEnd: FocusOnEnd;
-  nextArea: FocusArea | null;
+  nextArea: FocusTarget | null;
   pool: FocusPoolEntry[];
 }
 

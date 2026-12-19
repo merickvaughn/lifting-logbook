@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { rangeLabel } from '@lifting-logbook/core';
-import type { FocusArea, FocusBlockResponse } from '@lifting-logbook/types';
+import type { FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
 import { focusBlocksBetween, prefilledFocusBlock, suggestedArea } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
 import NewFocusBlockForm, { type FocusStartOption } from '@/app/(authed)/programs/focus/NewFocusBlockForm';
@@ -42,7 +42,7 @@ export function FocusBlockList({
 
 /** A block whose save got no answer: it may be stored, so another isn't sent until the list says. */
 export interface UnconfirmedBlock {
-  area: FocusArea;
+  area: FocusTarget;
   start: string;
   /** The blocks there were before it, so an older one like it isn't taken for it. */
   knownIds: readonly string[];
@@ -74,7 +74,7 @@ export default function FocusStep({
   headingLevel: 'h2' | 'h3';
   onBack: () => void;
 }) {
-  const [area, setArea] = useState<FocusArea | null>(null);
+  const [area, setArea] = useState<FocusTarget | null>(null);
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
   // The last save failed, and the list read since shows it wasn't stored.
@@ -101,7 +101,7 @@ export default function FocusStep({
     setNotSaved(false);
   }
 
-  const savedText = (chosen: FocusArea, start: string) =>
+  const savedText = (chosen: FocusTarget, start: string) =>
     `Saved the ${chosen} focus block, starting ${formatDay(start)}.`;
 
   /** Reads the blocks again to see whether `tried` was stored, before another can be sent. */
@@ -130,7 +130,7 @@ export default function FocusStep({
     }
   }
 
-  async function save(blocks: FocusBlockResponse[], chosen: FocusArea, start: string) {
+  async function save(blocks: FocusBlockResponse[], chosen: FocusTarget, start: string) {
     setSaving(true);
     setNotSaved(false);
     setStatus('');
@@ -158,7 +158,7 @@ export default function FocusStep({
   return (
     <StepCard title="Focus blocks" headingLevel={headingLevel} onBack={onBack} unsaved={area !== null} saving={saving || checking}>
       <p className={styles.text}>
-        A focus block adds extra work for one area, on top of your program. It is saved as soon as you
+        A focus block adds extra work for one area or strength quality, on top of your program. It is saved as soon as you
         save it here, not when you start the macrocycle.
       </p>
       {startDate === '' ? (

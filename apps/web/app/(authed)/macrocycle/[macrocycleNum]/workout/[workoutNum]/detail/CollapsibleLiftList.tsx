@@ -3,7 +3,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { formatWeight, GROUP_KIND_LABELS, groupKindOf } from '@lifting-logbook/core';
-import type { WeightUnit } from '@lifting-logbook/types';
+import type { FocusTarget, WeightUnit } from '@lifting-logbook/types';
+import { focusAreaKey } from '@/lib/focusDisplay';
 import { plannedRowIds } from '@/lib/focusWorkout';
 import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { formatPlannedWeight, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
@@ -55,7 +56,7 @@ export interface FocusLiftRow {
   /** The reduced or swapped note, shown under the header. */
   note: string | null;
   /** Shown as a tag when focus lifts are mixed in with planned ones. */
-  area: string | null;
+  area: FocusTarget | null;
 }
 
 export type LiftListRow = PlannedLiftRow | FocusLiftRow;
@@ -449,7 +450,7 @@ export default function CollapsibleLiftList({
           name = liftName(row.lift);
           label =
             row.area !== null ?
-              <span className={styles.areaTag} data-area={row.area}>
+              <span className={styles.areaTag} data-area={focusAreaKey(row.area)}>
                 <NameBreak />
                 {row.area}
               </span>

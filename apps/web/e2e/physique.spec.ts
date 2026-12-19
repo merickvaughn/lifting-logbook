@@ -130,7 +130,7 @@ test('Start a focus block fills in focus setup, and saves nothing until Save', a
   await expect(page).toHaveURL(/\/programs\/focus\?area=Forearms$/);
   const draft = page.getByRole('region', { name: 'New Forearms focus block' });
   await expect(draft).toContainText('not saved yet');
-  await expect(draft.getByRole('combobox', { name: 'Area' })).toHaveValue('Forearms');
+  await expect(draft.getByRole('combobox', { name: 'Area or quality' })).toHaveValue('Forearms');
   await expect(draft.getByRole('radio', { name: /^Today,/ })).toBeChecked();
   expect(await blocks()).toEqual([]);
 

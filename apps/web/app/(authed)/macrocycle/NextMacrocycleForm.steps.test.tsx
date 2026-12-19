@@ -545,7 +545,7 @@ describe('the focus blocks step (#2318)', () => {
     // The region Programs → Focus shows for a physique finding: FocusSetup.test.tsx finds it too.
     const form = screen.getByRole('region', { name: /^New .* focus block$/ });
     expect(within(form).getByRole('heading')).toHaveFocus();
-    await user.selectOptions(within(form).getByRole('combobox', { name: 'Area' }), 'Quads');
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Area or quality' }), 'Quads');
     expect(within(form).getByRole('radio', { name: 'With the macrocycle, Mon, Dec 21' })).toBeChecked();
     await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
 
@@ -615,7 +615,7 @@ describe('the focus blocks step (#2318)', () => {
     renderForm();
     await openStep(user, 'focus blocks');
     await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Quads');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area or quality' }), 'Quads');
     await user.click(screen.getByRole('button', { name: 'Save focus block' }));
     await screen.findByRole('button', { name: 'Check again' });
 
@@ -639,7 +639,7 @@ describe('the focus blocks step (#2318)', () => {
     renderForm();
     await openStep(user, 'focus blocks');
     await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Quads');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area or quality' }), 'Quads');
     await user.click(screen.getByRole('button', { name: 'Save focus block' }));
     expect(screen.getByRole('button', { name: 'Back without saving' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
@@ -655,7 +655,7 @@ describe('the focus blocks step (#2318)', () => {
     renderForm();
     await openStep(user, 'focus blocks');
     await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Quads');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area or quality' }), 'Quads');
     await user.click(screen.getByRole('button', { name: 'Save focus block' }));
     expect(await screen.findByText(/wasn’t saved\. Press Save focus block to try again\./)).toBeInTheDocument();
     expect(screen.queryByText(/^Saved the Quads/)).not.toBeInTheDocument();
@@ -671,7 +671,7 @@ describe('the focus blocks step (#2318)', () => {
     await changeStartDate(user, '2027-03-01');
     await openStep(user, 'focus blocks');
     await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Area' }), 'Quads');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area or quality' }), 'Quads');
     await user.click(screen.getByRole('radio', { name: /^Today/ }));
     await user.click(screen.getByRole('button', { name: 'Save focus block' }));
 

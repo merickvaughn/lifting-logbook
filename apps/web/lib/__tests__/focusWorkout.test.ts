@@ -6,6 +6,7 @@ import {
   deloadNote,
   describePrescription,
   focusRowIds,
+  groupOverlapNote,
   formatClock,
   interleavedOrder,
   moveRow,
@@ -68,6 +69,15 @@ describe('describePrescription', () => {
 
   it('shows weights in the lifter’s unit', () => {
     expect(describePrescription({ progression: 'manual', sets: 1, reps: 10, weight: 22.05, }, 'kg').perSet).toBe('10 reps @ 10 kg');
+    // A hold has no weight until the lifter sets one (#2306).
+    expect(describePrescription({ progression: 'manual', sets: 3, reps: 1, weight: 0 }, 'lbs')).toEqual({
+      summary: '3 × 1 rep',
+      perSet: '1 rep',
+      hint: 'Fixed prescription. For a hold or a carry, 1 rep is one timed effort.',
+    });
+    expect(describePrescription({ progression: 'manual', sets: 3, reps: 8, weight: 0 }, 'lbs')).toMatchObject({ summary: '3 × 8', perSet: '8 reps' });
+    const pushUps = { progression: 'double', sets: 3, repsLow: 15, repsHigh: 20, weight: 0, lastReps: null, progressed: false } as const;
+    expect(describePrescription(pushUps, 'lbs')).toMatchObject({ summary: '3 × 15–20', perSet: '15–20 reps' });
   });
 });
 
@@ -132,10 +142,10 @@ describe('skipReason and overlapNote', () => {
   it('notes a reduced or swapped lift, and nothing for one run as planned', () => {
     const item = planItem('Lateral Raise', 2);
     expect(overlapNote({ ...item, reducedFrom: 3 }, group(), asStored)).toBe(
-      'Reduced 3 → 2 sets: Overhead Press & Dips trains shoulders today',
+      'Reduced 3 → 2 sets: Overhead Press & Dips train shoulders today',
     );
     expect(overlapNote({ ...item, swappedFrom: 'Arnold Press' }, group(), asStored)).toBe(
-      'Swapped from Arnold Press: Overhead Press & Dips trains shoulders today',
+      'Swapped from Arnold Press: Overhead Press & Dips train shoulders today',
     );
     expect(overlapNote(item, group(), asStored)).toBeNull();
     expect(overlapNote({ ...item, reducedFrom: 3 }, group({ overlap: null }), asStored)).toBeNull();
@@ -149,7 +159,7 @@ describe('skipReason and overlapNote', () => {
       '<p3> already trains shoulders',
     );
     expect(overlapNote({ ...planItem('Lateral Raise', 2), swappedFrom: 'p4' }, group(), name)).toBe(
-      'Swapped from <p4>: <Overhead Press> & <Dips> trains shoulders today',
+      'Swapped from <p4>: <Overhead Press> & <Dips> train shoulders today',
     );
   });
 });
@@ -297,5 +307,38 @@ describe('prescribedSet', () => {
       weight: 0,
       reps: 12,
     });
+  });
+});
+
+describe("a strength quality's overlap wording (#2306)", () => {
+  const asStored = (lift: string) => lift;
+  const quality = (mode: 'reduce' | 'skip' | 'swap' | 'anyway') => {
+    const base = group({ overlap: { lifts: ['Back Squat'], mode } });
+    return { ...base, block: { ...base.block, area: 'Power' as const } };
+  };
+
+  it('says which lifts change, since only the ones that overlap do', () => {
+    expect(groupOverlapNote(quality('reduce'), asStored)).toBe(
+      'Back Squat trains the same muscles today, so one set fewer for a lift that overlaps.',
+    );
+    expect(groupOverlapNote(quality('skip'), asStored)).toBe(
+      'Back Squat trains the same muscles today, so a lift that overlaps is skipped.',
+    );
+    expect(groupOverlapNote({ ...quality('anyway'), overlap: { lifts: ['Back Squat', 'Deadlift'], mode: 'anyway' } }, asStored)).toBe(
+      'Back Squat & Deadlift train the same muscles today, so doing the full prescription anyway.',
+    );
+    expect(groupOverlapNote({ ...quality('skip'), overlap: null }, asStored)).toBeNull();
+  });
+
+  it('words a lift it reduced or left out', () => {
+    expect(overlapNote({ ...planItem('Jump Squat', 2), reducedFrom: 3 }, quality('reduce'), asStored)).toBe(
+      'Reduced 3 → 2 sets: planned work trains the same muscles today',
+    );
+    expect(skipReason({ lift: 'A', reason: 'overlap', detail: 'Back Squat' }, 'Power', asStored)).toBe(
+      'Back Squat already trains the same muscles',
+    );
+    expect(skipReason({ lift: 'A', reason: 'overlap', detail: 'Back Squat & Deadlift' }, 'Power', asStored)).toBe(
+      'Back Squat & Deadlift already train the same muscles',
+    );
   });
 });

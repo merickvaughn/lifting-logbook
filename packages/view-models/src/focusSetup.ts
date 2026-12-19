@@ -5,7 +5,7 @@
 import {
   blockStatus,
   daysLeft,
-  defaultFocusPool,
+  focusSettingsFor,
   nextStart,
   parseIsoDate,
 } from '@lifting-logbook/core';
@@ -18,6 +18,7 @@ import type {
   FocusOverlap,
   FocusProgression,
   FocusSelection,
+  FocusTarget,
   UpdateFocusBlockRequest,
 } from '@lifting-logbook/types';
 import {
@@ -253,22 +254,20 @@ export function suggestedArea(blocks: readonly FocusBlock[], today: string): Foc
 
 /**
  * A new focus block for `area`, as the prototype's "+ Add focus block" makes it: this
- * calendar month, every eligible lift, one set fewer when the program already trains the
- * area, double progression, and the area's default lift pool.
+ * calendar month, one set fewer when the program already trains the area, and the default pool,
+ * selection and progression core gives the area or strength quality (`focusSettingsFor`).
  */
-export function newFocusBlock(area: FocusArea, today: string): CreateFocusBlockRequest {
+export function newFocusBlock(area: FocusTarget, today: string): CreateFocusBlockRequest {
   return {
     area,
     period: 'monthly',
     align: 'calendar',
     start: `${today.slice(0, 8)}01`,
-    selection: 'rules',
     overlap: 'reduce',
-    progression: 'double',
     timer: { ...DEFAULT_FOCUS_TIMER },
     onEnd: 'prompt',
     nextArea: null,
-    pool: defaultFocusPool(area),
+    ...focusSettingsFor(area),
   };
 }
 
@@ -277,7 +276,7 @@ export function newFocusBlock(area: FocusArea, today: string): CreateFocusBlockR
  * calendar from `start`, otherwise as "+ Add focus block" makes one. Nothing saves it; the lifter
  * does, on focus setup.
  */
-export function prefilledFocusBlock(area: FocusArea, start: string, today: string): CreateFocusBlockRequest {
+export function prefilledFocusBlock(area: FocusTarget, start: string, today: string): CreateFocusBlockRequest {
   return { ...newFocusBlock(area, today), align: 'custom', start };
 }
 
@@ -297,23 +296,26 @@ export function nextMacrocycleStart(workouts: readonly FocusWeekWorkout[], today
 /**
  * The block that follows `block` in its series, from the renewal prompt: the same
  * settings from the day after it ends. Renewing the same area keeps its pool; a new area
- * starts from that area's default pool.
+ * starts from that area's default pool. A move to or from a strength quality also takes the new
+ * target's selection and progression.
  */
-export function followOnBlock(block: FocusBlock, area: FocusArea): CreateFocusBlockRequest {
+export function followOnBlock(block: FocusBlock, area: FocusTarget): CreateFocusBlockRequest {
+  const settings =
+    area === block.area ?
+      { selection: block.selection, progression: block.progression, pool: block.pool.map((entry) => ({ ...entry })) }
+    : focusSettingsFor(area, block);
   return {
     series: block.series,
     area,
     period: block.period,
     align: block.align,
     start: nextStart(block),
-    selection: block.selection,
     overlap: block.overlap,
     deload: block.deload,
-    progression: block.progression,
     timer: { ...block.timer },
     onEnd: 'prompt',
     nextArea: null,
-    pool: area === block.area ? block.pool.map((entry) => ({ ...entry })) : defaultFocusPool(area),
+    ...settings,
   };
 }
 
