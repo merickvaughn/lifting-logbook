@@ -18,7 +18,8 @@ import { groupPartners } from '@/lib/setStructureTags';
 import LiftHistoryFilters from './LiftHistoryFilters';
 import styles from './lift.module.css';
 import type { Metadata } from 'next';
-import { liftTitleName, pageTitle } from '@/lib/page-title';
+import { pageTitle } from '@/lib/page-title';
+import { liftTitleName } from '@/lib/loadWorkoutPlan';
 
 export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string; lift: string }> }): Promise<Metadata> {
   const { workoutNum, lift } = await params;

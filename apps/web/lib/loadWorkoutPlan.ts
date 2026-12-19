@@ -13,7 +13,7 @@ import {
   fetchTrainingMaxes,
   fetchWorkout,
 } from '@/lib/api';
-import type { CustomLiftName } from '@/lib/liftNames';
+import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
 import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
@@ -186,6 +186,15 @@ export async function loadCustomLiftNames(
   if (!lifts.some(mayBeCustomId)) return [];
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
   return (await readCustomLiftNames(caller)) ?? [];
+}
+
+/**
+ * A lift's name for a page title (#2523), as its page's heading shows it. A catalog lift costs no
+ * request; a lift that may be a custom one's id reads the custom lifts, and shows its id if that
+ * read fails.
+ */
+export async function liftTitleName(lift: string): Promise<string> {
+  return liftListing([lift], await loadCustomLiftNames([lift], 'PageTitle'))(lift);
 }
 
 /**

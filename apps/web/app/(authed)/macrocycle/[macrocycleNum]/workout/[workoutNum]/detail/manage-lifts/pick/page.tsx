@@ -8,7 +8,8 @@ import { MACROCYCLE_ID_PARAM, movedWorkoutPath, withMacrocycleId } from '@/lib/m
 import LiftPicker from './LiftPicker';
 import styles from './pick.module.css';
 import type { Metadata } from 'next';
-import { liftTitleName, pageTitle } from '@/lib/page-title';
+import { pageTitle } from '@/lib/page-title';
+import { liftTitleName } from '@/lib/loadWorkoutPlan';
 
 export async function generateMetadata({
   params,
