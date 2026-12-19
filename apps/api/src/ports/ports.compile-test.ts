@@ -383,7 +383,8 @@ const _savedGroupRepo: ISavedGroupRepository = {
 const _phaseStretchRepo: IPhaseStretchRepository = {
   lockSetting: () => Promise.resolve(),
   list: () => Promise.resolve([]),
-  create: (input) => Promise.resolve({ id: '', userId: '', ...input, createdAt: new Date() }),
+  create: (input) =>
+    Promise.resolve({ id: '', userId: '', ...input, focusSuggestionDismissed: false, createdAt: new Date() }),
   update: (id) => Promise.reject(new Error(id)),
   delete: () => Promise.resolve(),
 };

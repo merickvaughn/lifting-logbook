@@ -1,6 +1,6 @@
 # Proposal: Strength Qualities — Tag Lifts, Focus on a Quality, and Suggest a Focus Block from a Training Phase
 
-**Status:** `draft`
+**Status:** `shipped`
 **Date:** 2026-12-13
 **Issue:** [#2306](https://github.com/merickvaughn/lifting-logbook/issues/2306)
 
