@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
 import type {
   FocusBlockResponse,
   LiftingProgramSpecResponse,
@@ -604,15 +605,42 @@ describe('the focus blocks step (#2318)', () => {
     expect(mocks.addBlock).toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY, owned), TODAY);
   });
 
-  it('waits for the equipment, and offers Try again when it can’t be read', async () => {
-    mocks.equipment.mockRejectedValueOnce(new Error('down'));
+  it('picks from every lift, and logs it, when the equipment can’t be read', async () => {
+    mocks.equipment.mockRejectedValue(new Error('down'));
+    mocks.addBlock.mockResolvedValue(block('new', 'Chest', LATER, '2027-01-20'));
     const user = userEvent.setup();
     renderForm();
+    await changeStartDate(user, LATER);
     await openStep(user, 'focus blocks');
 
-    await user.click(await screen.findByRole('button', { name: /^Try again/ }));
-    expect(await screen.findByRole('button', { name: 'Add a focus block' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
+    expect(screen.queryByRole('button', { name: /^Try again/ })).not.toBeInTheDocument();
+    const form = screen.getByRole('region', { name: /^New .* focus block$/ });
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Area or quality' }), 'Chest');
+    expect(form).not.toHaveTextContent('Picked from the lifts your equipment allows.');
+    await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
+    await screen.findByText('Saved the Chest focus block, starting Mon, Dec 21.');
+    expect(mocks.addBlock).toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY), TODAY);
     expect(mocks.log).toHaveBeenCalledWith('fetchEquipment', expect.any(Error), expect.anything());
+  });
+
+  it('waits for a slow equipment read only so long, then lists the blocks', async () => {
+    jest.useFakeTimers();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mocks.equipment.mockReturnValue(new Promise(() => undefined));
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      renderForm();
+      await openStep(user, 'focus blocks');
+      expect(screen.queryByRole('button', { name: 'Add a focus block' })).not.toBeInTheDocument();
+
+      await act(() => jest.advanceTimersByTimeAsync(EQUIPMENT_TIMEOUT_MS));
+      expect(screen.getByRole('button', { name: 'Add a focus block' })).toBeInTheDocument();
+      expect(warn).toHaveBeenCalledWith('[FocusStep] equipment read slow, using every lift');
+    } finally {
+      warn.mockRestore();
+      jest.useRealTimers();
+    }
   });
 
   it('lists a block once when the save returns one already listed, as a repeated create does (#2404)', async () => {

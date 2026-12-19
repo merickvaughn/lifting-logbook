@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { fetchEquipment, fetchLiftCatalog } from '@/lib/client-api';
-import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
+import { withEquipmentFallback } from '@/lib/equipment-timeout';
 import { logClientError } from '@/lib/log-client-error';
-import { withTimeout } from '@/lib/with-timeout';
 import LiftPicker from './detail/manage-lifts/pick/LiftPicker';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
@@ -70,16 +69,13 @@ export function CatalogPicker({
   // comes, after at most the server pages' wait.
   // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkoutLogger.dayEdits.test.tsx
   const equipment = useOnOpenRead(
-    () => {
-      // Logged here, since the timeout below turns a failure into its fallback without a trace.
-      const read = fetchEquipment().catch((err: unknown) => {
-        logClientError('fetchEquipment', err, { program: workout.program });
-        return { equipment: null };
-      });
-      return withTimeout(read, EQUIPMENT_TIMEOUT_MS, { equipment: null }, () =>
-        console.warn('[CatalogPicker] equipment read slow, listing every lift'),
-      );
-    },
+    () =>
+      withEquipmentFallback(
+        fetchEquipment(),
+        { equipment: null },
+        (err) => logClientError('fetchEquipment', err, { program: workout.program }),
+        () => console.warn('[CatalogPicker] equipment read slow, listing every lift'),
+      ),
     'fetchEquipment',
     workout.program,
   );

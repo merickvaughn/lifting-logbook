@@ -288,16 +288,19 @@ describe('recordFocusSessions', () => {
 // Pairs with the catch on the equipment read in loadFocusBlocks (focus.util.ts, #2289): the
 // focus.e2e.spec.ts successor tests are the success path.
 describe('loadFocusBlocks and a failed equipment read (#2289)', () => {
-  it('still stores the successor, picking from every lift', async () => {
+  it('stores no successor, and the next read stores one picked from the equipment', async () => {
     const focus = new InMemoryFocusRepository();
     await focus.createBlock(october);
-    const userSettings = {
-      getEquipment: jest.fn().mockRejectedValue(new Error('database down')),
-      getSettings: jest.fn(),
-    } as unknown as RepositoryBundle['userSettings'];
+    const owned = ['dumbbells'] as const;
+    const getEquipment = jest.fn().mockRejectedValueOnce(new Error('database down')).mockResolvedValue([...owned]);
+    const userSettings = { getEquipment, getSettings: jest.fn() } as unknown as RepositoryBundle['userSettings'];
 
-    const blocks = await loadFocusBlocks({ focus, userSettings }, TODAY);
+    const first = await loadFocusBlocks({ focus, userSettings }, TODAY);
+    expect(first.map((b) => b.id)).toEqual(['october']);
 
-    expect(blocks.find((b) => b.area === 'Triceps')).toMatchObject({ start: '2026-11-01', pool: defaultFocusPool('Triceps') });
+    const second = await loadFocusBlocks({ focus, userSettings }, TODAY);
+    const successor = second.find((b) => b.area === 'Triceps');
+    expect(successor).toMatchObject({ start: '2026-11-01', pool: defaultFocusPool('Triceps', owned) });
+    expect(defaultFocusPool('Triceps', owned)).not.toEqual(defaultFocusPool('Triceps'));
   });
 });

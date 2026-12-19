@@ -7,6 +7,7 @@ import { focusBlocksBetween, prefilledFocusBlock, suggestedArea } from '@lifting
 import buttons from '@/components/button.module.css';
 import NewFocusBlockForm, { type FocusStartOption } from '@/app/(authed)/programs/focus/NewFocusBlockForm';
 import { createFocusBlock, fetchFocusBlocks } from '@/lib/client-api';
+import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
 import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
@@ -86,14 +87,26 @@ export default function FocusStep({
   useRereadOnReturn(read, saving || checking || unconfirmed !== null);
   // A lifter who changes their equipment in another tab gets new blocks picked from the new list.
   useRereadOnReturn(equipment, false);
-  // Undefined with no saved list, which counts as owning everything.
+  // Undefined with no saved list, which counts as owning everything; also while the read is out or
+  // after it failed, since the equipment only narrows a new block's lifts (#2289).
   const owned = equipment.data?.equipment ?? undefined;
-  // A new block's lifts come from the equipment, so the step waits for both reads.
+  // A new block's lifts come from the equipment, so the step waits for it, but no longer than the
+  // other screens do: then it goes on with every lift, and a list that arrives later still counts.
+  const equipmentPending = equipment.data === null && !equipment.failed;
+  const [waitedOut, setWaitedOut] = useState(false);
+  useEffect(() => {
+    if (!equipmentPending || waitedOut) return;
+    const timer = setTimeout(() => {
+      console.warn('[FocusStep] equipment read slow, using every lift');
+      setWaitedOut(true);
+    }, EQUIPMENT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [equipmentPending, waitedOut]);
   const blocksAndEquipment = {
-    data: equipment.data && read.data,
-    failed: read.failed || equipment.failed,
+    data: equipmentPending && !waitedOut ? null : read.data,
+    failed: read.failed,
     retry: () => {
-      if (read.failed) read.retry();
+      read.retry();
       if (equipment.failed) equipment.retry();
     },
   };
