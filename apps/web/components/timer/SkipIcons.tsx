@@ -2,7 +2,14 @@
 // Both draw the usual "next" mark (a triangle against a bar); staying paused adds the Pause
 // button's two bars. Decorative: each button carries its name in words.
 
-const ICON = { width: '1.1em', height: '1em', 'aria-hidden': true, focusable: false } as const;
+// Inline, on the words' line: the app's base styles make an svg a block of its own.
+const ICON = {
+  width: '1.1em',
+  height: '1em',
+  'aria-hidden': true,
+  focusable: false,
+  style: { display: 'inline-block' },
+} as const;
 
 /** Next, then run: the "next" mark alone, as on a media player. */
 export function SkipAndStartIcon() {
