@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { signedTime } from '@lifting-logbook/core';
+import { focusMain } from '@/lib/focus-main';
 import { timerStorage } from '@/lib/timerSettings';
 import {
   WORKOUT_IN_PROGRESS_KEY,
@@ -19,6 +20,31 @@ export function timeLeftLabel(record: WorkoutInProgress, now: number): string {
   if (record.endsAt === null) return 'Paused';
   const left = (record.endsAt - now) / 1000;
   return left < 0 ? `${signedTime(left, true)} over` : `${signedTime(left, false)} left`;
+}
+
+/**
+ * The bar's link. Following it hides the bar only once the workout's page has mounted, too late for
+ * `ScrollToTopOnNavigate`, so it hands its own focus to the page as it goes (#2513).
+ */
+function BarLink({ record, time }: { record: WorkoutInProgress; time: string }) {
+  const ref = useRef<HTMLAnchorElement>(null);
+  useLayoutEffect(() => {
+    const link = ref.current;
+    return () => {
+      if (document.activeElement === link) focusMain();
+    };
+  }, []);
+  return (
+    // Named outright: the spans' text runs together when read ("Workout 10:13 left").
+    <Link ref={ref} href={record.href} className={styles.link} aria-label={`Back to ${record.title}, ${time}`}>
+      <span className={styles.label}>In progress</span>
+      <span className={styles.name}>{record.title}</span>
+      <span className={styles.time}>{time}</span>
+      <span className={styles.back} aria-hidden="true">
+        →
+      </span>
+    </Link>
+  );
 }
 
 /**
@@ -75,15 +101,7 @@ export default function WorkoutInProgressBar() {
   const time = timeLeftLabel(record, now);
   return (
     <nav aria-label="Workout in progress" className={styles.bar}>
-      {/* Named outright: the spans' text runs together when read ("Workout 10:13 left"). */}
-      <Link href={record.href} className={styles.link} aria-label={`Back to ${record.title}, ${time}`}>
-        <span className={styles.label}>In progress</span>
-        <span className={styles.name}>{record.title}</span>
-        <span className={styles.time}>{time}</span>
-        <span className={styles.back} aria-hidden="true">
-          →
-        </span>
-      </Link>
+      <BarLink record={record} time={time} />
     </nav>
   );
 }

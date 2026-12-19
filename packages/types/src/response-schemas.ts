@@ -103,6 +103,7 @@ const workoutLiftResponseSchema = z.object({
   planned: z.boolean(),
   replaces: z.exactOptional(z.string()),
   replacesOccurrence: z.exactOptional(z.number()),
+  standingSwap: z.exactOptional(z.enum(['applied', 'open'])),
   added: z.exactOptional(z.literal(true)),
   occurrence: z.exactOptional(z.number()),
   group: z.exactOptional(z.string()),

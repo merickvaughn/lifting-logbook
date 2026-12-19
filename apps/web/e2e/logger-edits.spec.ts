@@ -12,6 +12,31 @@ test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset`);
 });
 
+// In the browser, not only jsdom: a click's own cursor placement must not undo the selection (#2466).
+test('typing in a clicked weight or reps field replaces its number, and a second click edits it', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Go to squat' }).click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  const weight = sets.getByLabel('Weight in lbs').first();
+  const reps = sets.getByLabel('Reps').first();
+  await expect(weight).not.toHaveValue('');
+
+  await weight.click();
+  await page.keyboard.type('225');
+  await expect(weight).toHaveValue('225');
+  // Already in the field, a click places the cursor, so one digit can still be changed.
+  await weight.click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('7');
+  await reps.click();
+  await page.keyboard.type('4');
+
+  const posted = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
+  await sets.getByRole('button', { name: 'Log' }).first().click();
+  expect((await posted).postDataJSON()).toMatchObject({ weight: 227, reps: 4 });
+});
+
 test('adds a set, logs it held, drops the sets left and finishes', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
 

@@ -38,6 +38,7 @@ import {
   workoutOrder,
 } from '@/lib/focusWorkout';
 import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
+import type { SlotEquipment } from '@/lib/loadEquipmentMarker';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import CollapsibleLiftList, { type FocusLiftRow, type LiftDetail, type LiftListRow } from './CollapsibleLiftList';
 import styles from './detail.module.css';
@@ -53,6 +54,8 @@ interface Props {
   liftDetails: LiftDetail[];
   /** The lifter's custom lifts, to show a lift stored under a custom lift's id by its name (#1780). */
   customLifts?: readonly CustomLiftName[] | undefined;
+  /** What each planned lift says about equipment and swaps, by position (#2288). */
+  equipment?: readonly SlotEquipment[] | undefined;
   plan: FocusDayPlanResponse;
 }
 
@@ -131,6 +134,7 @@ export default function FocusWorkout({
   unit,
   liftDetails,
   customLifts,
+  equipment,
   plan,
 }: Props) {
   const router = useRouter();
@@ -356,7 +360,7 @@ export default function FocusWorkout({
     );
   }
 
-  const listProps = { liftDetails, customLifts, macrocycleNum, workoutNum, unit, program };
+  const listProps = { liftDetails, customLifts, macrocycleNum, workoutNum, unit, program, equipment };
 
   /** The heading's id is `${ids}-${key}`, which the module's `aria-labelledby` names. */
   function moduleHead(

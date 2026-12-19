@@ -83,6 +83,8 @@ describe('WorkoutsController', () => {
     liftRecordRepo = { getLastSessions: jest.fn().mockResolvedValue(new Map()) };
     factory = {
       forUser: jest.fn().mockResolvedValue({
+        // No equipment saved, so no standing swaps (#2288).
+        userSettings: { getEquipment: jest.fn().mockResolvedValue(null) },
         liftRecord: liftRecordRepo,
         workout: workoutRepo,
         macrocycle: macrocycleRepo,
