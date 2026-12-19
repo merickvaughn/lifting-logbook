@@ -330,11 +330,11 @@ describe('WorkoutLogger — weight-unit display preference', () => {
     mockCreateLiftRecord.mockResolvedValue(LOGGED);
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByLabelText('Weight in lbs'));
+    await user.click(screen.getByLabelText('Set 1 weight in lbs'));
     await user.keyboard('225');
-    await user.click(screen.getByLabelText('Reps'));
+    await user.click(screen.getByLabelText('Set 1 reps'));
     await user.keyboard('3');
-    await user.click(screen.getByRole('button', { name: 'Log' }));
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
 
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
     expect(mockCreateLiftRecord.mock.calls[0]?.[1]).toMatchObject({ weight: 225, reps: 3 });
