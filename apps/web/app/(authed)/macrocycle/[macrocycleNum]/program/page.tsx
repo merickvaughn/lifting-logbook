@@ -13,6 +13,12 @@ import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import { deriveProgramSummary, WEEK_TYPE_LABELS } from '@/lib/programPlan';
 import styles from './program.module.css';
 import LiftRecordsImportForm from './LiftRecordsImportForm';
+import type { Metadata } from 'next';
+import { pageTitle, titleNumber } from '@/lib/page-title';
+
+export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string }> }): Promise<Metadata> {
+  return { title: pageTitle('Program', `Macrocycle ${titleNumber((await params).macrocycleNum)}`) };
+}
 
 export default async function MacrocycleProgramPage({
   params,

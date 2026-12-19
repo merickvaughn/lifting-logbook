@@ -28,6 +28,10 @@ import FinishedNotice from '@/components/FinishedNotice';
 import { FINISHED_PARAM, finishedWorkoutNum } from '@/lib/finishedFlag';
 import HistoryTabs from './HistoryTabs';
 import styles from './history.module.css';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export const metadata: Metadata = { title: pageTitle('Lift History') };
 
 export type EnrichedRecord = LiftRecordResponse & {
   tmAtTime: number | null;

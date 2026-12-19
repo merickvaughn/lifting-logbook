@@ -5,6 +5,12 @@ import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { timerGrouping } from '@/lib/timerPlan';
 import { isTimeable } from '@/lib/workoutStatus';
 import WorkoutTimerView from './WorkoutTimerView';
+import type { Metadata } from 'next';
+import { pageTitle, titleNumber } from '@/lib/page-title';
+
+export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string }> }): Promise<Metadata> {
+  return { title: pageTitle('Timer', `Workout ${titleNumber((await params).workoutNum)}`) };
+}
 
 /**
  * The timed-session page.

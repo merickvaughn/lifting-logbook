@@ -199,6 +199,28 @@ node scripts/check-focus-outline.mjs && node --test scripts/check-focus-outline.
 
 It doesn't see a ring hidden another way, such as by `overflow` or a color that matches the page.
 
+## Page titles (`apps/web`)
+
+A page with no title of its own shows only the root layout's "Lifting Logbook" in the tab, the
+history list and a screen reader, so pages can't be told apart
+([WCAG 2.2 SC 2.4.2](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html)). Eighteen did
+before [#2523](https://github.com/merickvaughn/lifting-logbook/issues/2523). The check fails on any
+`page.tsx` under `apps/web/app` that exports neither `metadata` nor `generateMetadata`. Write the
+title with `pageTitle` from `apps/web/lib/page-title.ts`: the page's name first, then what contains
+it, then the app ("Timer — Workout 3 — Lifting Logbook"). A page that only redirects says so on a
+line of its own instead:
+
+```ts
+// page title: redirects only
+```
+
+```bash
+node scripts/check-page-titles.mjs && node --test scripts/check-page-titles.test.mjs
+```
+
+It checks that a title is exported, not what it says; `apps/web/e2e/page-titles.spec.ts` opens every
+page and reads its title.
+
 ## Design tokens (`globals.css` ↔ `packages/design-tokens`)
 
 The tokens' source is [`packages/design-tokens/src/tokens.ts`](../../packages/design-tokens/src/tokens.ts),

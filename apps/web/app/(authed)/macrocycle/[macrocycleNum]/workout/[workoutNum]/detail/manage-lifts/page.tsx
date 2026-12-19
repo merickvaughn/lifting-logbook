@@ -8,6 +8,12 @@ import { SAVED_LIFT_PARAM, savedLiftMessage } from '@/lib/savedLiftFlag';
 import FinishedNotice from '@/components/FinishedNotice';
 import ManageLiftsActions from './ManageLiftsActions';
 import styles from './manage-lifts.module.css';
+import type { Metadata } from 'next';
+import { pageTitle, titleNumber } from '@/lib/page-title';
+
+export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string }> }): Promise<Metadata> {
+  return { title: pageTitle('Manage Lifts', `Workout ${titleNumber((await params).workoutNum)}`) };
+}
 
 export default async function ManageLiftsPage({
   params,
