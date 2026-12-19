@@ -52,9 +52,13 @@ Anything that reads a planned workout's overrides goes through `loadStandingSwap
 - Once a first set has stored a swap, deleting that set leaves it stored: that workout keeps the
   swap until it is changed in Manage Lifts.
 - A set logged from a page loaded before the swap stays with the lift it was logged for.
-- Storing costs nothing once a workout has a set: `storeStandingSwaps` checks the macrocycle and
-  the workout's sets before it reads anything else or takes the lock, so only a workout's first set
-  pays for it.
+- Logging a set costs one more read, of the saved equipment, for a lifter with none saved, and
+  three, adding the macrocycle and the workout's sets, for one with a list: `storeStandingSwaps`
+  checks them before it reads the swaps or takes the lock, so only a workout's first set pays more.
+- Only a set logged one at a time stores the swaps. An import that puts a workout's first sets in
+  the current macrocycle doesn't, so that workout plans the program's lift again (#2535).
+- The workout page reads the swaps for a workout with sets too, though it doesn't use them, since
+  they are read alongside its records rather than after them.
 - Going back to the program's lift takes off every substitution the lifter could do, not only the
   swap, since any of them would take its place. The page names them before the lifter goes back.
 - A swap is saved over the lift's whole `substitutions` list, so the page reads the list back first

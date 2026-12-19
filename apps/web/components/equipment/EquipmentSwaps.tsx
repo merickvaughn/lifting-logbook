@@ -12,9 +12,9 @@ import {
 } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { acceptedSubstitutions, type LiftEquipmentMark } from '@lifting-logbook/view-models';
+import { acceptedSubstitutions, markIsCurrent, type LiftEquipmentMark } from '@lifting-logbook/view-models';
 import LiveStatus from '@/components/LiveStatus';
-import { fetchLiftMetadata, patchLiftMetadata } from '@/lib/client-api';
+import { fetchAllLiftMetadata, patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '../button.module.css';
 import styles from './EquipmentSwaps.module.css';
@@ -34,10 +34,6 @@ interface Swaps {
 }
 
 const SwapsContext = createContext<Swaps | null>(null);
-
-function sameList(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((s, i) => s === b[i]);
-}
 
 /** "A, B and C". */
 function listText(names: readonly string[]): string {
@@ -90,10 +86,9 @@ export function EquipmentSwapsProvider({ children }: { children: ReactNode }) {
     setError(null);
     setStatus(null);
     try {
-      // The list is saved whole, so one changed since the page loaded (in another tab, or on the
-      // lift's own page before Back) would be overwritten: show it instead, and save nothing.
-      const stored = await fetchLiftMetadata(mark.storedUnder);
-      if (!sameList(stored.substitutions, mark.substitutions)) {
+      // The list is saved whole, so one changed since the page loaded would be overwritten: show
+      // it instead, and save nothing.
+      if (!markIsCurrent(mark, await fetchAllLiftMetadata())) {
         setError('This lift’s substitutions changed since the page loaded. They now show as saved; please choose again.');
         startRefresh(() => router.refresh());
         return;

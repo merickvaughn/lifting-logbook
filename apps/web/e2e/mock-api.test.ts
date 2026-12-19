@@ -13,7 +13,9 @@ import {
   PHYSIQUE_TABLE_AREAS,
   PICKER_LIFT_NAMES,
   physiqueFocusAreas,
+  standingSwapResolver,
 } from '@lifting-logbook/core';
+import type { EquipmentItem } from '@lifting-logbook/types';
 import { liftRecordResponseSchema } from '@lifting-logbook/types/response-schemas';
 
 // The Playwright mock API (e2e/mock-api.mjs) must mirror the real Fastify API's rejection of an
@@ -875,5 +877,36 @@ describe('mock-api physique (#2276)', () => {
     expect((await patch({})).status).toBe(400);
     expect((await jsonRequest('/users/me/settings/physique', 'PATCH', JSON.stringify({ age: 30 }))).status).toBe(400);
     expect(await (await fetch(`${API}/users/me/settings/physique`)).json()).toMatchObject({ age: 34 });
+  });
+});
+
+// The mock plans standing swaps (#2288) by its own copy of core's rule, so Playwright would keep
+// passing against a mock that swaps differently from the API. This holds the copy to core's
+// standingSwapResolver, on the same equipment and substitutions.
+describe('standing swaps follow core (#2288)', () => {
+  // Catalog lifts that need a barbell, dumbbells or nothing, and a name that isn't a lift, so the
+  // order they are tried in shows.
+  const SUBSTITUTIONS = ['Barbell Row', 'Not A Lift', 'Goblet Squat', 'Dumbbell Lunge', 'Push-up'];
+
+  it.each<[string, EquipmentItem[]]>([
+    ['dumbbells', ['dumbbells']],
+    ['a list saved empty', []],
+    ['a barbell', ['barbell', 'rack']],
+  ])('with %s saved', async (_name, owned) => {
+    await fetch(`${BASE}/__reset`);
+    const workout = async () => (await (await fetch(`${API}/programs/5-3-1/workouts/1`)).json()) as { lifts: { lift: string }[] };
+    const lifts = (await workout()).lifts.map((l) => l.lift);
+    for (const lift of lifts) {
+      const body = JSON.stringify({ substitutions: SUBSTITUTIONS });
+      expect((await jsonRequest(`/lifts/${encodeURIComponent(lift)}/metadata`, 'PATCH', body)).status).toBe(200);
+    }
+    expect((await jsonRequest('/equipment', 'PUT', JSON.stringify({ equipment: owned }))).status).toBe(200);
+    const metadata = (await (await fetch(`${API}/lifts/metadata`)).json()) as { lift: string; substitutions: string[] }[];
+
+    const swapFor = standingSwapResolver({ owned, metadata, customLifts: [] });
+    const expected = lifts.map((lift) => swapFor(lift) ?? lift);
+    expect((await workout()).lifts.map((l) => l.lift)).toEqual(expected);
+    // So the comparison can fail: with dumbbells, a lift is swapped.
+    if (owned.length === 1) expect(expected).not.toEqual(lifts);
   });
 });

@@ -1,7 +1,7 @@
 import { LIFT_CATALOG } from '@lifting-logbook/core';
 import type { EquipmentItem } from '@lifting-logbook/types';
 import { EQUIPMENT_ITEMS } from '@lifting-logbook/types/values';
-import { acceptedSubstitutions, equipmentMarker, missingEquipmentText } from './equipmentSwaps';
+import { acceptedSubstitutions, equipmentMarker, markIsCurrent, missingEquipmentText } from './equipmentSwaps';
 
 const OWNED: EquipmentItem[] = ['dumbbells', 'flat-bench'];
 
@@ -53,6 +53,31 @@ describe('equipmentMarker (#2288)', () => {
     expect(legacy).toMatchObject({ metadataLift: 'Dumbbell Row', substitutions: ['Cable Row'] });
     // Read back under the name it is stored by.
     expect(legacy?.storedUnder).toBe('Dumbbell%20Row');
+  });
+});
+
+describe('markIsCurrent (#2288)', () => {
+  const mark = equipmentMarker({ owned: [], metadata: [{ lift: 'Back Squat', substitutions: ['Goblet Squat'] }], customLifts: [] })('Squat');
+
+  it('holds while the lift reads the same row and list', () => {
+    expect(mark).toMatchObject({ storedUnder: 'Back Squat' });
+    expect(markIsCurrent(mark!, [{ lift: 'Back Squat', substitutions: ['Goblet Squat'] }])).toBe(true);
+  });
+
+  it('fails when the list changed, or a row under the lift\'s own name now takes its place', () => {
+    expect(markIsCurrent(mark!, [{ lift: 'Back Squat', substitutions: ['Goblet Squat', 'Step-Up'] }])).toBe(false);
+    expect(
+      markIsCurrent(mark!, [
+        { lift: 'Back Squat', substitutions: ['Goblet Squat'] },
+        { lift: 'Squat', substitutions: [] },
+      ]),
+    ).toBe(false);
+  });
+
+  it('fails when a lift with no row has one now', () => {
+    const bare = equipmentMarker({ owned: [], metadata: [], customLifts: [] })('Squat');
+    expect(markIsCurrent(bare!, [])).toBe(true);
+    expect(markIsCurrent(bare!, [{ lift: 'Squat', substitutions: ['Step-Up'] }])).toBe(false);
   });
 });
 

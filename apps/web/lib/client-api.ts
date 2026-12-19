@@ -110,8 +110,8 @@ export const {
   putEquipment,
   upsertLiftOverride,
   patchLiftMetadata,
-  // Read back just before a swap is saved over it, as a stale page could erase an edit (#2288).
-  fetchLiftMetadata,
+  // Read back just before a swap is saved over a lift's list, as a stale page could erase an edit (#2288).
+  fetchAllLiftMetadata,
   deleteLiftOverride,
   importLiftRecords,
   previewImport,

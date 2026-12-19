@@ -2,8 +2,10 @@ import {
   legacyEncodedLiftName,
   liftIdFor,
   missingEquipment,
+  substitutionsRowLookup,
   suggestSwaps,
   undoableLiftLookup,
+  type LiftSubstitutions,
   type StandingSwapInputs,
 } from '@lifting-logbook/core';
 import type { EquipmentItem } from '@lifting-logbook/types';
@@ -83,6 +85,21 @@ export function equipmentMarker(inputs: StandingSwapInputs): (lift: string) => L
       withoutSwaps: substitutions.filter((s) => !swaps.includes(s)),
     };
   };
+}
+
+/**
+ * Whether `metadata`, read just before a save, still gives the mark's lift the row and list the
+ * page showed. A save writes the whole list, so it would overwrite a change made since the page
+ * loaded: in another tab, or on the lift's own page, which may store it under another spelling.
+ */
+export function markIsCurrent(mark: LiftEquipmentMark, metadata: readonly LiftSubstitutions[]): boolean {
+  const row = substitutionsRowLookup(metadata)(mark.lift);
+  const stored = row?.substitutions ?? [];
+  return (
+    (row?.lift ?? mark.lift) === mark.storedUnder &&
+    stored.length === mark.substitutions.length &&
+    stored.every((s, i) => s === mark.substitutions[i])
+  );
 }
 
 /** The `substitutions` that make `swap` the mark's swap: first, with the lifter's others kept. */

@@ -37,24 +37,32 @@ export interface UndoableLift {
 }
 
 /**
- * Looks up a lift the lifter can't do with their equipment, and what it is swapped for (#2288).
- * Undefined for a lift they can do, which no swap applies to, and for every lift with no saved list.
- *
- * A substitution that is neither a catalog lift nor a custom one is skipped, since nothing is known
- * about it, and so is the lift itself under another spelling. A row stored under a lift's old
- * URL-encoded name counts as its row when it has no other (#1017).
+ * The stored row a lift's `substitutions` are read from (#2288): the one under its own name, else
+ * one under another spelling of it. A row stored under a lift's old URL-encoded name counts as its
+ * row when it has no other (#1017).
  */
-export function undoableLiftLookup(inputs: StandingSwapInputs): (lift: string) => UndoableLift | undefined {
-  const { owned, metadata } = inputs;
-  if (owned === undefined) return () => undefined;
-  const custom = new Set(inputs.customLifts.flatMap(({ id, name }) => [id, name]));
-  const rowFor = lookupByLift([
+export function substitutionsRowLookup<T extends LiftSubstitutions>(metadata: readonly T[]): (lift: string) => T | undefined {
+  return lookupByLift([
     ...metadata.map((row) => [row.lift, row] as const),
     ...metadata.flatMap((row) => {
       const name = legacyEncodedLiftName(row.lift);
       return name === undefined ? [] : [[name, row] as const];
     }),
   ]);
+}
+
+/**
+ * Looks up a lift the lifter can't do with their equipment, and what it is swapped for (#2288).
+ * Undefined for a lift they can do, which no swap applies to, and for every lift with no saved list.
+ *
+ * A substitution that is neither a catalog lift nor a custom one is skipped, since nothing is known
+ * about it, and so is the lift itself under another spelling. Its row is {@link substitutionsRowLookup}'s.
+ */
+export function undoableLiftLookup(inputs: StandingSwapInputs): (lift: string) => UndoableLift | undefined {
+  const { owned, metadata } = inputs;
+  if (owned === undefined) return () => undefined;
+  const custom = new Set(inputs.customLifts.flatMap(({ id, name }) => [id, name]));
+  const rowFor = substitutionsRowLookup(metadata);
   return (lift) => {
     if (custom.has(lift) || isLiftDoable(lift, owned)) return undefined;
     const row = rowFor(lift);

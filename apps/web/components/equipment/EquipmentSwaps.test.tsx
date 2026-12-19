@@ -1,24 +1,24 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftEquipmentMark } from '@lifting-logbook/view-models';
-import { fetchLiftMetadata, patchLiftMetadata } from '@/lib/client-api';
+import { fetchAllLiftMetadata, patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import EquipmentNote, { EquipmentSwapsProvider } from './EquipmentSwaps';
 
 const refresh = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-jest.mock('@/lib/client-api', () => ({ fetchLiftMetadata: jest.fn(), patchLiftMetadata: jest.fn() }));
+jest.mock('@/lib/client-api', () => ({ fetchAllLiftMetadata: jest.fn(), patchLiftMetadata: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
 const patch = patchLiftMetadata as unknown as jest.Mock;
-const read = fetchLiftMetadata as unknown as jest.Mock;
+const read = fetchAllLiftMetadata as unknown as jest.Mock;
 
 const OPEN: LiftEquipmentMark = {
   lift: 'Squat',
   needs: 'a barbell and a squat rack',
   suggestions: ['Goblet Squat', 'Reverse Lunge', 'Step-Up', 'Split Squat', 'Wall Sit', 'Air Squat'],
-  metadataLift: 'squat',
-  storedUnder: 'squat',
+  metadataLift: 'Back Squat',
+  storedUnder: 'Back Squat',
   substitutions: ['Front Squat'],
   withoutSwaps: ['Front Squat'],
 };
@@ -37,6 +37,8 @@ const ui = (mark: LiftEquipmentMark, props: NoteProps = {}) => (
 );
 
 let stored: string[] = [];
+/** Rows stored besides the lift's own, read back before a save. */
+let others: { lift: string; substitutions: string[] }[] = [];
 
 /** The message is read out from a live region, and shown under the lift the save changed. */
 async function expectSaved(text: string) {
@@ -48,8 +50,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   patch.mockResolvedValue({});
   // The stored list is what the page showed, unless a test says otherwise.
-  read.mockImplementation(async () => ({ substitutions: stored }));
+  read.mockImplementation(async () => [{ lift: 'Back Squat', substitutions: stored }, ...others]);
   stored = OPEN.substitutions;
+  others = [];
 });
 
 describe('EquipmentNote (#2288)', () => {
@@ -65,8 +68,8 @@ describe('EquipmentNote (#2288)', () => {
     expect(screen.getByRole('button', { name: 'Air Squat' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Goblet Squat' }));
-    expect(read).toHaveBeenCalledWith('squat');
-    expect(patch).toHaveBeenCalledWith('squat', { substitutions: ['Goblet Squat', 'Front Squat'] });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith('Back Squat', { substitutions: ['Goblet Squat', 'Front Squat'] });
     expect(refresh).toHaveBeenCalledTimes(1);
     await expectSaved('Saved: Goblet Squat takes Squat’s place.');
 
@@ -85,7 +88,7 @@ describe('EquipmentNote (#2288)', () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Change swap for Squat' }));
     await user.click(screen.getByRole('button', { name: 'Go back to Squat' }));
-    expect(patch).toHaveBeenCalledWith('squat', { substitutions: ['Front Squat'] });
+    expect(patch).toHaveBeenCalledWith('Back Squat', { substitutions: ['Front Squat'] });
     await expectSaved('Saved: Squat is back in your workouts.');
   });
 
@@ -98,7 +101,7 @@ describe('EquipmentNote (#2288)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save the swap. Please try again.');
     expect(screen.getByRole('button', { name: 'Goblet Squat' })).toHaveFocus();
     expect(refresh).not.toHaveBeenCalled();
-    expect(logClientError).toHaveBeenCalledWith('saveEquipmentSwap', expect.any(Error), { lift: 'squat' });
+    expect(logClientError).toHaveBeenCalledWith('saveEquipmentSwap', expect.any(Error), { lift: 'Back Squat' });
   });
 
   it('saves nothing over a list changed since the page loaded, and shows it as saved', async () => {
@@ -110,6 +113,16 @@ describe('EquipmentNote (#2288)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This lift’s substitutions changed since the page loaded.');
     expect(patch).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves nothing when the lift now reads another row, as one saved from its own page under its own name', async () => {
+    others = [{ lift: 'Squat', substitutions: ['Leg Press'] }];
+    const user = userEvent.setup();
+    render(ui(OPEN));
+    await user.click(screen.getByRole('button', { name: 'Choose a swap for Squat' }));
+    await user.click(screen.getByRole('button', { name: 'Goblet Squat' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This lift’s substitutions changed since the page loaded.');
+    expect(patch).not.toHaveBeenCalled();
   });
 
   it('says what going back takes off, besides the swap', async () => {

@@ -86,6 +86,8 @@ export default async function WorkoutDetailPage({
     stretchesLoad,
     markerLoad,
   ]);
+  // One per `workout.lifts` entry, read by its index, as `buildLiftDetails` maps those one to one
+  // and takes its `progressions` the same way.
   const equipment = slotEquipment(workout.lifts, marker, timerAvailable);
   // Without an active focus block the page keeps its plain layout.
   const focusPlan = focus.plan;

@@ -159,6 +159,27 @@ describe('Standing swaps (e2e, in-memory adapters, #2288)', () => {
     expect(squat?.sets).toHaveLength(1);
   });
 
+  it("stores the swap when the first set is a complex round's, though it names the swapped lift", async () => {
+    const lifter = await swapped('standing-complex-first');
+    await lifter.send(
+      'POST',
+      `${lifter.base}/lift-records`,
+      {
+        macrocycleNum: 1,
+        workoutNum: lifter.first,
+        lift: 'Squat',
+        complex: 'javorek-complex-1',
+        complexRound: 1,
+        setNum: 1,
+        weight: 50,
+        reps: 5,
+        date: '2026-01-05',
+      },
+      201,
+    );
+    expect((await lifter.workout(lifter.first)).lifts.find((l) => l.lift === SWAP)).toMatchObject({ replaces: 'Squat' });
+  });
+
   it('lets one workout put the lift back by hand, leaving the others swapped', async () => {
     const lifter = await swapped('standing-one-off');
     await lifter.send(

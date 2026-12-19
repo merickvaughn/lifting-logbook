@@ -11,7 +11,7 @@ import {
   standingSwapResolver,
   takesStandingSwap,
 } from '@lifting-logbook/core';
-import type { CustomLift, WorkoutLiftResponse } from '@lifting-logbook/types';
+import type { CustomLift, EquipmentItem, WorkoutLiftResponse } from '@lifting-logbook/types';
 import type { RepositoryBundle } from '../ports/factory';
 import { currentMacrocycleOrFirst, workoutDayRows } from './workout-day.util';
 
@@ -22,15 +22,18 @@ export type SwapFor = (lift: string) => string | undefined;
 
 /**
  * The lifter's standing swaps (#2288), or undefined when they have saved no equipment list, so
- * there can be none and nothing else is read. Pass `customLifts` when the caller has read them.
+ * there can be none and nothing else is read. Pass the equipment or custom lifts the caller has read.
  */
 export async function loadStandingSwaps(
   repos: SwapInputRepos,
-  customLifts?: Promise<readonly CustomLift[]>,
+  read: { owned?: Promise<EquipmentItem[] | null>; customLifts?: () => Promise<readonly CustomLift[]> } = {},
 ): Promise<SwapFor | undefined> {
-  const owned = await repos.userSettings.getEquipment();
+  const owned = await (read.owned ?? repos.userSettings.getEquipment());
   if (owned === null) return undefined;
-  const [metadata, custom] = await Promise.all([repos.liftMetadata.listMetadata(), customLifts ?? repos.customLift.list()]);
+  const [metadata, custom] = await Promise.all([
+    repos.liftMetadata.listMetadata(),
+    read.customLifts?.() ?? repos.customLift.list(),
+  ]);
   return standingSwapResolver({ owned, metadata, customLifts: custom });
 }
 
@@ -104,9 +107,9 @@ export function plannedOverridesForMacrocycle(
 
 /**
  * Stores a workout's standing swaps as its own overrides, before its first set is logged or the
- * lifter changes its lifts (#2288). Does nothing for a workout that already has a set, for a past
- * macrocycle, or with no equipment saved; those are checked before anything else is read, since a
- * set is logged at a time. Takes the override lock (a no-op where the caller holds it), held until
+ * lifter changes its lifts (#2288). Does nothing with no equipment saved, which one row tells and
+ * most lifters have, or for a past macrocycle or a workout that already has a set; those are checked
+ * before anything else is read, since a set is logged at a time. Takes the override lock (a no-op where the caller holds it), held until
  * the request's transaction ends, and checks for sets again under it, so two first sets store each
  * swap once.
  *
@@ -120,10 +123,12 @@ export async function storeStandingSwaps(
   workoutNum: number,
   logging?: LiftOccurrence,
 ): Promise<void> {
+  const owned = repos.userSettings.getEquipment();
+  if ((await owned) === null) return;
   const hasSets = async () => (await repos.liftRecord.getLiftRecords(program, macrocycleNum, workoutNum)).length > 0;
-  const current = await currentMacrocycleOrFirst(repos, program);
-  if (current.macrocycleNum !== macrocycleNum || (await hasSets())) return;
-  const swapFor = await loadStandingSwaps(repos);
+  const [current, early] = await Promise.all([currentMacrocycleOrFirst(repos, program), hasSets()]);
+  if (current.macrocycleNum !== macrocycleNum || early) return;
+  const swapFor = await loadStandingSwaps(repos, { owned });
   if (swapFor === undefined) return;
   await repos.workoutLiftOverride.lockOverrides();
   const [spec, stored, logged] = await Promise.all([

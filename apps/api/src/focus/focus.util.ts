@@ -362,11 +362,16 @@ export async function loadFocusWorkoutContext(
   const { macrocycleNum } = await currentMacrocycleOrFirst(repos, program);
   const customLiftsRead = repos.customLift.list();
   // A lifter with equipment saved may have standing swaps, which only a workout with no sets takes
-  // (#2288): its records are read for such a lifter only, alongside the other reads.
-  const standing = loadStandingSwaps(repos, customLiftsRead).then(async (swapFor) => ({
-    swapFor,
-    logged: swapFor !== undefined && (await repos.liftRecord.getLiftRecords(program, macrocycleNum, workoutNum)).length > 0,
-  }));
+  // (#2288): its records are read for such a lifter only, alongside the swaps and the other reads.
+  const owned = repos.userSettings.getEquipment();
+  const standing = owned.then(async (items) => {
+    if (items === null) return { swapFor: undefined, logged: false };
+    const [swapFor, records] = await Promise.all([
+      loadStandingSwaps(repos, { owned, customLifts: () => customLiftsRead }),
+      repos.liftRecord.getLiftRecords(program, macrocycleNum, workoutNum),
+    ]);
+    return { swapFor, logged: records.length > 0 };
+  });
   const [spec, storedOverrides, scheduledWorkouts, settings, customLifts, { swapFor, logged }] = await Promise.all([
     repos.liftingProgramSpec.getProgramSpec(program),
     repos.workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum),
