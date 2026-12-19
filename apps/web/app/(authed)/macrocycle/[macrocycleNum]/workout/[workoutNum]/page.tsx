@@ -48,6 +48,12 @@ import { effectiveDateOf, isTimeable, sessionDateOf, statusOf } from '@/lib/work
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
 import WorkoutLogger from './WorkoutLogger';
 import type { ComplexSlot, LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string }> }): Promise<Metadata> {
+  return { title: pageTitle(`Log Workout ${Number((await params).workoutNum)}`) };
+}
 
 /**
  * Hard-coded warm-up implement names for bodyweight-component exercises, by catalog id, so

@@ -2,6 +2,10 @@ import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import styles from "./home.module.css";
+import type { Metadata } from 'next';
+
+// The app's own page, so its name comes first.
+export const metadata: Metadata = { title: 'Lifting Logbook — Track your lifts' };
 
 // `DEV_AUTH_TOKEN` mirrors the middleware/layout escape hatch for mock-API
 // dev mode, hard-gated to non-production so it cannot bypass auth in deployed

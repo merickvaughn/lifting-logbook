@@ -650,6 +650,7 @@ Each guard runs in CI (`ci.yml` → `lint-and-test`); run it locally before push
 | 12 | A theme, a text, surface or accent color token, or a program purpose badge color ([details](docs/runbooks/repo-guards.md#theme-text-contrast-globalscss)) | `node scripts/check-theme-contrast.mjs && node --test scripts/check-theme-contrast.test.mjs` |
 | 13 | A `gh` or GraphQL query that reads project board items, in a script, workflow or `CLAUDE.md` snippet ([details](docs/runbooks/repo-guards.md#board-queries-that-truncate-scripts-claudemd-claude-github-docs)) | `node scripts/check-board-enumeration.mjs && node --test scripts/check-board-enumeration.test.mjs` |
 | 14 | An `outline` in `apps/web`. A rule that removes one says why on the same line: `/* focus shown by: … */` ([details](docs/runbooks/repo-guards.md#keyboard-focus-ring-appsweb)) | `node scripts/check-focus-outline.mjs && node --test scripts/check-focus-outline.test.mjs` |
+| 15 | A `page.tsx` in `apps/web`. It exports a title, `pageTitle` from `@/lib/page-title`, or says `// page title: redirects only` ([details](docs/runbooks/repo-guards.md#page-titles-appsweb)) | `node scripts/check-page-titles.mjs && node --test scripts/check-page-titles.test.mjs` |
 
 ### Coverage Requirements
 

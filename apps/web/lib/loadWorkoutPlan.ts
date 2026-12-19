@@ -180,7 +180,7 @@ export async function loadComplexes(
  */
 export async function loadCustomLiftNames(
   lifts: readonly string[],
-  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage',
+  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage' | 'PageTitle',
 ): Promise<CustomLiftName[]> {
   const mayBeCustomId = (lift: string) => complexIdOf(lift) === undefined && builtInLiftFor(lift) === undefined;
   if (!lifts.some(mayBeCustomId)) return [];
@@ -194,7 +194,7 @@ export async function loadCustomLiftNames(
  * one from the catalog's, and that the read failed, before it writes to the lift's other rows.
  */
 export async function readCustomLiftNames(
-  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage',
+  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage' | 'PageTitle',
 ): Promise<CustomLiftName[] | null> {
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
   const read = fetchCustomLifts().catch((err: unknown) => {

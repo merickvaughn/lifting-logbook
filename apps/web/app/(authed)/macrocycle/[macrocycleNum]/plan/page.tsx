@@ -14,6 +14,12 @@ import {
 } from '@/lib/programPlan';
 import { buildWorkoutDays } from '@lifting-logbook/view-models';
 import styles from './plan.module.css';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string }> }): Promise<Metadata> {
+  return { title: pageTitle('Macrocycle Plan', `Macrocycle ${Number((await params).macrocycleNum)}`) };
+}
 
 const STATUS_ICON: Record<keyof typeof PHASE_STATUS_LABELS, string> = {
   completed: '✓',

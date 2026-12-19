@@ -6,6 +6,12 @@ import { loadComplexes, loadCustomLiftNames } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath, withMacrocycleId } from '@/lib/macrocycleUrl';
 import ManageLiftsActions from './ManageLiftsActions';
 import styles from './manage-lifts.module.css';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string }> }): Promise<Metadata> {
+  return { title: pageTitle('Manage Lifts', `Workout ${Number((await params).workoutNum)}`) };
+}
 
 export default async function ManageLiftsPage({
   params,

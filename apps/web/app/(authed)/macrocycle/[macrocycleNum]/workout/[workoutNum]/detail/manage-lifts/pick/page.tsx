@@ -7,6 +7,20 @@ import { loadCustomLiftNames } from '@/lib/loadWorkoutPlan';
 import { MACROCYCLE_ID_PARAM, movedWorkoutPath, withMacrocycleId } from '@/lib/macrocycleUrl';
 import LiftPicker from './LiftPicker';
 import styles from './pick.module.css';
+import type { Metadata } from 'next';
+import { liftTitleName, pageTitle } from '@/lib/page-title';
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ macrocycleNum: string; workoutNum: string }>;
+  searchParams: Promise<{ action?: string; replacing?: string }>;
+}): Promise<Metadata> {
+  const [{ workoutNum }, { action, replacing }] = await Promise.all([params, searchParams]);
+  const name = action === 'replace' ? `Replace ${replacing !== undefined ? await liftTitleName(replacing) : 'lift'}` : 'Add Lift';
+  return { title: pageTitle(name, `Workout ${Number(workoutNum)}`) };
+}
 
 export default async function LiftPickerPage({
   params,

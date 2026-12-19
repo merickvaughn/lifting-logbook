@@ -18,6 +18,12 @@ import StartTimedWorkout from './StartTimedWorkout';
 import RescheduleForm from './RescheduleForm';
 import SkipForm from './SkipForm';
 import styles from './detail.module.css';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string }> }): Promise<Metadata> {
+  return { title: pageTitle(`Workout ${Number((await params).workoutNum)}`) };
+}
 
 export default async function WorkoutDetailPage({
   params,
