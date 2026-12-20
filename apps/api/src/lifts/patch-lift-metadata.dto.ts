@@ -80,6 +80,15 @@ export class PatchLiftMetadataDto implements PatchLiftMetadataRequest {
   @MaxLength(100, { each: true })
   substitutions?: string[];
 
+  // What `substitutions` replaces, as the page showed it (#2536): the save is refused when the
+  // stored list differs. Only with `substitutions`, which the controller checks.
+  @unlessAbsent
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  expectedSubstitutions?: string[];
+
   @unlessAbsent
   @IsBoolean()
   foundational?: boolean;

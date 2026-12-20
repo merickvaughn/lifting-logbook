@@ -6871,6 +6871,7 @@
           "lift-occurrence-not-listed",
           "lift-override-exists",
           "lift-override-limit",
+          "lift-substitutions-changed",
           "macrocycle-busy",
           "macrocycle-id-required",
           "macrocycle-moved",
@@ -13183,6 +13184,12 @@
             }
           },
           "substitutions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedSubstitutions": {
             "type": "array",
             "items": {
               "type": "string"

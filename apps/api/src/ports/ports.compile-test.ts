@@ -207,6 +207,7 @@ const _liftAliasRepo: ILiftAliasRepository = {
 const _liftMetadataRepo: ILiftMetadataRepository = {
   getMetadata: () => Promise.resolve(null),
   listMetadata: () => Promise.resolve([]),
+  lockSubstitutions: () => Promise.resolve(),
   upsertMetadata: (_lift, _patch) =>
     Promise.resolve({
       lift: '',
