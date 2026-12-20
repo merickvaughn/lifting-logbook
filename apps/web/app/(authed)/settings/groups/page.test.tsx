@@ -77,6 +77,16 @@ describe('GroupsPage (#1495, #1742)', () => {
     expect(html).toContain('&quot;name&quot;:&quot;Arms&quot;');
   });
 
+  it('passes a deleted custom lift marked as deleted, so a group naming it shows its name (#1293)', async () => {
+    mockedFetchCustomLifts.mockResolvedValue([
+      { id: 'custom-1', name: 'Hang Clean', classification: 'compound' },
+      { id: 'custom-2', name: 'Zercher Hold', classification: 'accessory', archivedAt: '2026-12-01T00:00:00.000Z' },
+    ]);
+    const html = renderToStaticMarkup((await GroupsPage()) as ReactElement);
+    expect(mockedFetchCustomLifts).toHaveBeenCalledWith({ includeArchived: true });
+    expect(html).toContain('{&quot;id&quot;:&quot;custom-2&quot;,&quot;name&quot;:&quot;Zercher Hold&quot;,&quot;archived&quot;:true}');
+  });
+
   it('still renders, offering catalog lifts only, when custom lifts can’t be read', async () => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     mockedFetchCustomLifts.mockRejectedValue(new Error('API down'));

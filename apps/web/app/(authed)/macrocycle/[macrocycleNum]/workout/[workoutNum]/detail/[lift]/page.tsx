@@ -55,7 +55,8 @@ export default async function LiftDetailPage({
     fetchTrainingMaxHistory(program),
     fetchLiftRecords(program),
     getPreferredUnit(),
-    fetchCustomLifts().catch((err: unknown): Awaited<ReturnType<typeof fetchCustomLifts>> => {
+    // Deleted ones too, so a deleted lift's sets keep its name (#1293).
+    fetchCustomLifts({ includeArchived: true }).catch((err: unknown): Awaited<ReturnType<typeof fetchCustomLifts>> => {
       console.error('[LiftDetailPage] custom lifts fetch failed, showing the lift as stored', err);
       return [];
     }),
@@ -70,13 +71,14 @@ export default async function LiftDetailPage({
 
   // Unknown lift: no TM, no history, no sets — the URL is invalid or stale. A catalog or
   // custom lift is known even before its first set: a focus lift links here too (#1060).
-  // If the custom-lift read failed, such a custom lift 404s as before.
+  // If the custom-lift read failed, such a custom lift 404s as before. A deleted one with no
+  // history 404s too, as it did before deleting kept the lift (#1293).
   if (
     !currentMax &&
     tmHistory.length === 0 &&
     setHistory.length === 0 &&
     !builtInLiftFor(lift) &&
-    lookupLift(lift, customLifts).custom === undefined
+    lookupLift(lift, customLifts.filter((l) => !l.archivedAt)).custom === undefined
   ) {
     notFound();
   }

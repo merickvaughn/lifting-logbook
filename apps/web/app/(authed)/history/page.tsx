@@ -97,8 +97,9 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       return [];
     }),
     // Import stores a custom lift's sets under its id (#1290), so without these they show the id (#1503).
+    // Deleted ones too: their sets still store their id (#1293).
     // fallback-covered-by: apps/web/app/(authed)/history/page.imported.test.tsx
-    fetchCustomLifts().catch((): CustomLiftResponse[] => {
+    fetchCustomLifts({ includeArchived: true }).catch((): CustomLiftResponse[] => {
       loadFailed = true;
       return [];
     }),

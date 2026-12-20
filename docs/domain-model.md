@@ -324,8 +324,11 @@ neither is part of the natural key or id.
   ignoring case, and 2 to 8 components in order (`COMPLEX_LIMITS`), each a lift and its reps per round. A catalog lift
   is stored by name and a custom lift by its id, where its training max lives
   ([#1291](https://github.com/merickvaughn/lifting-logbook/issues/1291)), so a rename doesn't
-  break it. The API answers each component with a `name` to show, `Deleted lift` once its custom
-  lift is gone. A complex can't take a lift's name, and a custom lift can't take a complex's name
+  break it. The API answers each component with a `name` to show: a deleted custom lift keeps its
+  name in the complex, saved group and program day group routes
+  ([#1293](https://github.com/merickvaughn/lifting-logbook/issues/1293)), and Settings marks it
+  `(deleted)`. `Deleted lift` is left for an id no lift has, and the import previews still show it
+  for a deleted lift ([#2568](https://github.com/merickvaughn/lifting-logbook/issues/2568)). A complex can't take a lift's name, and a custom lift can't take a complex's name
   or start with `complex:`. Both checks ignore case
   ([#1506](https://github.com/merickvaughn/lifting-logbook/issues/1506)). Creating or renaming a
   complex to another of the account's complexes' names in any case answers 409
@@ -485,7 +488,8 @@ lifts. So the export also writes `custom-lifts.csv`, one row per lift (`Custom L
 the files that name its lifts, which the Download My Data page says. A lift whose name the account
 already has as a custom lift (ignoring case), that the file names twice, or that the custom-lift API
 refuses (a built-in alias, `complex:…`, or one of the account's complexes' names) is a skip in the
-preview, saying why, and the account's own lift is kept as it is; one the account has exactly as the
+preview, saying why, and so is one named like a custom lift the lifter deleted, which stays deleted
+([#1293](https://github.com/merickvaughn/lifting-logbook/issues/1293)), and the account's own lift is kept as it is; one the account has exactly as the
 file defines it is skipped silently. Custom lifts are account-wide, so the program the import is made
 in only files its batch, whose undo deletes the lifts it created. It keeps one changed since, and one
 the account's other data now names by id (a set, a max, a complex's component, or anything else
@@ -1367,6 +1371,7 @@ classDiagram
         <<persisted>>
         +uuid id
         +string name
+        +datetime archivedAt
     }
     class CatalogLift {
         <<registry>>

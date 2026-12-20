@@ -87,6 +87,10 @@ export interface NamedLift {
    * pre-resolved to a lift created mid-import), so a lookup by name alone would miss it.
    */
   id?: string;
+  /** Set on a deleted custom lift (#1137), as the API sends it. */
+  archivedAt?: unknown;
+  /** A deleted custom lift, as the web marks it (#1293). */
+  archived?: boolean;
 }
 
 /**
@@ -102,6 +106,10 @@ export interface NamedLift {
  *     ("Calf Raises"), a newer catalog name ("Cable Row") — prefers a custom lift with
  *     that exact name or id. The guard allows those names, users created them (the import
  *     wizard does, from raw CSV text), and the attributes they recorded are theirs.
+ *   - A **deleted** custom lift (#1137) still matches by its id, and by a name of its own,
+ *     so its sets and planned rows keep its name and settings (#1293). A name it shares with
+ *     a catalog lift goes back to the catalog lift, as a delete did before deleted lifts
+ *     were kept.
  *
  * Callers read attributes as `custom?.x ?? builtIn?.x`.
  */
@@ -111,6 +119,8 @@ export function lookupLift<T extends NamedLift>(
 ): { builtIn: CatalogLift | undefined; custom: T | undefined } {
   const builtIn = builtInLiftFor(name);
   if (builtIn && isCanonicalAlias(name)) return { builtIn, custom: undefined };
-  const custom = customLifts.find((lift) => lift.name === name || lift.id === name);
+  const custom = customLifts.find(
+    (lift) => lift.id === name || (lift.name === name && (builtIn === undefined || (!lift.archivedAt && !lift.archived))),
+  );
   return { builtIn, custom };
 }

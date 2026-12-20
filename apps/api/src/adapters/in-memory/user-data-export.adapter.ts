@@ -104,8 +104,9 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       trainingMaxes: this.trainingMax.allByProgram(),
       strengthGoals: this.strengthGoal.allByProgram(),
       customPrograms: this.liftingProgramSpec?.customPrograms() ?? [],
-      // In the columns the table stores, as the Prisma adapter reads them (#1531).
-      customLifts: (await this.customLift.list()).map((lift) => ({
+      // In the columns the table stores, as the Prisma adapter reads them (#1531), deleted
+      // (archived) lifts too, as Prisma's findMany reads them: the export names their sets (#1293).
+      customLifts: (await this.customLift.list({ includeArchived: true })).map((lift) => ({
         id: lift.id,
         name: lift.name,
         classification: lift.classification,
@@ -113,6 +114,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
         jointActions: lift.movementProfile.jointActions,
         complexity: lift.movementProfile.complexity,
         isBodyweightComponent: lift.isBodyweightComponent ?? false,
+        archivedAt: lift.archivedAt ?? null,
         createdAt: lift.createdAt,
       })),
       // The account's own only: the built-in complexes (#1818) come with the app, not the export.

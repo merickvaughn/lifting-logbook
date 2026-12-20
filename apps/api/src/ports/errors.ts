@@ -133,8 +133,13 @@ export class IdempotencyKeyInUseError extends Error {
 export class CustomLiftConflictError extends Error {
   readonly code = 'custom-lift-exists';
 
-  constructor(public readonly liftName: string) {
-    super(`A custom lift named '${liftName}' already exists`);
+  /** `archived`: the name is a deleted lift's, which creating a lift of that name brings back (#1293). */
+  constructor(public readonly liftName: string, options: { archived?: boolean } = {}) {
+    super(
+      options.archived
+        ? `A custom lift you deleted is named '${liftName}'. Add a lift with that name to bring it back`
+        : `A custom lift named '${liftName}' already exists`,
+    );
     this.name = 'CustomLiftConflictError';
   }
 }

@@ -20,8 +20,14 @@ export interface UpdateCustomLiftPatch {
  * per call — mirroring the other per-user repositories.
  */
 export interface ICustomLiftRepository {
-  list(): Promise<CustomLift[]>;
+  /**
+   * The live lifts. An archived lift is left out, so pickers never offer it, unless
+   * `includeArchived` asks for it: naming a lift by its id must still work after a delete (#1293).
+   */
+  list(options?: { includeArchived?: boolean }): Promise<CustomLift[]>;
+  /** An archived lift of the same name is restored, with this input applied, rather than refused (#1137). */
   create(input: CreateCustomLiftInput): Promise<CustomLift>;
   update(id: string, patch: UpdateCustomLiftPatch): Promise<CustomLift>;
+  /** Archives the lift: the row stays, with `archivedAt` set. */
   delete(id: string): Promise<void>;
 }

@@ -3,6 +3,7 @@ import ComplexesEditor from './ComplexesEditor';
 import SavedGroupsEditor from './SavedGroupsEditor';
 import type { Metadata } from 'next';
 import { sectionTitle } from '../sections';
+import { toCustomLiftName } from '@/lib/liftNames';
 
 /** A list that couldn't be read, or `null` in its place so its section says so. */
 function orNull<T>(list: Promise<T>, what: string): Promise<T | null> {
@@ -34,14 +35,15 @@ export default async function GroupsPage() {
     orNull(fetchBarbellComplexes(), 'complexes'),
     orNull(fetchSavedGroups(), 'saved groups'),
     // Custom lifts only widen the lift choices, so the page still renders with the catalog's
-    // when they can't be read.
+    // when they can't be read. Deleted ones too, which name a member stored by id but are never
+    // offered (#1293).
     // fallback-covered-by: apps/web/app/(authed)/settings/groups/page.test.tsx
-    fetchCustomLifts().catch((err: unknown) => {
+    fetchCustomLifts({ includeArchived: true }).catch((err: unknown) => {
       console.error('[GroupsPage] custom lifts fetch failed, offering catalog lifts only', err);
       return [];
     }),
   ]);
-  const lifts = customLifts.map(({ id, name }) => ({ id, name }));
+  const lifts = customLifts.map(toCustomLiftName);
   return (
     <>
       {complexes === null ?

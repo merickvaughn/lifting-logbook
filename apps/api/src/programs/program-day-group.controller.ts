@@ -70,7 +70,9 @@ export class ProgramDayGroupController {
   @Get()
   async list(@Param('program') program: string, @CurrentUser() user: AuthUser): Promise<ProgramDayGroupResponse[]> {
     const { programDayGroup, customLift } = await this.factory.forUser(user);
-    const [groups, customLifts] = await Promise.all([programDayGroup.list(program), customLift.list()]);
+    // Deleted lifts too, to name a member deleted since (#1293). They match by id, and by a
+    // name no catalog lift has, so checks never read this list.
+    const [groups, customLifts] = await Promise.all([programDayGroup.list(program), customLift.list({ includeArchived: true })]);
     return groups.map((g) => toProgramDayGroupResponse(g, customLifts));
   }
 
@@ -88,11 +90,13 @@ export class ProgramDayGroupController {
     @CurrentUser() user: AuthUser,
   ): Promise<ProgramDayGroupResponse> {
     const repos = await this.factory.forUser(user);
-    const [spec, customLifts, groups] = await Promise.all([
+    const [spec, allCustomLifts, groups] = await Promise.all([
       repos.liftingProgramSpec.getProgramSpec(program),
-      repos.customLift.list(),
+      repos.customLift.list({ includeArchived: true }),
       repos.programDayGroup.list(program),
     ]);
+    // Checks resolve against live lifts; the reply names a member deleted since too (#1293).
+    const customLifts = allCustomLifts.filter((lift) => !lift.archivedAt);
     if (spec.length === 0) throw new ProgramNotFoundError(program);
     if (!spec.some((row) => row.offset === dto.offset)) {
       throw new BadRequestException(`Program '${program}' has no day at offset ${dto.offset}`);
@@ -101,7 +105,7 @@ export class ProgramDayGroupController {
     const overlap = dayGroupOverlap(groups, dto.offset, lifts, customLifts);
     if (overlap) throw new ProgramDayGroupOverlapError(storedLiftName(overlap.lift, customLifts));
     const created = await repos.programDayGroup.create({ program, offset: dto.offset, lifts });
-    return toProgramDayGroupResponse(created, customLifts);
+    return toProgramDayGroupResponse(created, allCustomLifts);
   }
 
   @Delete(':id')

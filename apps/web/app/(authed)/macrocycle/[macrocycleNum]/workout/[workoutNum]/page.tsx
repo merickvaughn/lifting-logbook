@@ -53,6 +53,7 @@ import styles from './WorkoutLogger.module.css';
 import type { ComplexSlot, LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
 import type { Metadata } from 'next';
 import { pageTitle, titleNumber } from '@/lib/page-title';
+import { toCustomLiftName } from '@/lib/liftNames';
 
 export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string }> }): Promise<Metadata> {
   return { title: pageTitle(`Log Workout ${titleNumber((await params).workoutNum)}`) };
@@ -115,7 +116,8 @@ export default async function WorkoutLoggingPage({
 
   // One read of the lifter's own lifts, shared by bodyweight detection and the progression
   // plans (#1319). A failed read leaves bodyweight to the built-ins.
-  const customLiftsRead = fetchCustomLifts();
+  // Deleted lifts too, so a planned or logged one keeps its name; the pickers leave them out (#1293).
+  const customLiftsRead = fetchCustomLifts({ includeArchived: true });
 
   // One read of the lifter's lift settings, shared by the progression plans and the how-to links
   // (#2293). Each handles its failure: the plans go by row and catalog, the links by the catalog.
@@ -415,7 +417,7 @@ export default async function WorkoutLoggingPage({
     date: sessionDateOf(workout),
     lifts,
     // Names only: the Finish dialog shows a lift stored under a custom lift's id by name (#1758).
-    ...(customLifts.length > 0 && { customLifts: customLifts.map(({ id, name }) => ({ id, name })) }),
+    ...(customLifts.length > 0 && { customLifts: customLifts.map(toCustomLiftName) }),
     hasBodyweightComponent,
     isReadOnly,
     timerAvailable,

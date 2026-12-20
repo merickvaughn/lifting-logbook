@@ -185,6 +185,25 @@ describe('Download My Data HTTP (e2e, in-memory adapters)', () => {
     expect(files['logbook.json']).not.toContain('"userId"');
   });
 
+  it('keeps a deleted custom lift, as the Prisma export does, so its sets keep a name (#1293)', async () => {
+    const user = 'export-deleted-custom-lift';
+    const created = await inject({
+      method: 'POST',
+      url: '/lifts/custom',
+      headers: { ...auth(user), 'content-type': 'application/json' },
+      payload: JSON.stringify({ name: 'Zercher Squat', classification: 'compound' }),
+    });
+    const { id } = created.json() as { id: string };
+    expect((await inject({ method: 'DELETE', url: `/lifts/custom/${id}`, headers: auth(user) })).statusCode).toBe(204);
+
+    const files = unzip((await exportFor(user)).rawPayload);
+    const logbook = JSON.parse(files['logbook.json']!);
+
+    expect(logbook.tables.customLifts).toEqual([expect.objectContaining({ id, name: 'Zercher Squat', archivedAt: expect.any(String) })]);
+    // The importable file leaves it out, so importing the export doesn't bring it back.
+    expect(files['custom-lifts.csv'] ?? '').not.toContain('Zercher Squat');
+  });
+
   it('includes complexes in logbook.json, a custom component by its id (#1506)', async () => {
     const user = 'export-complex';
     const lift = await inject({
