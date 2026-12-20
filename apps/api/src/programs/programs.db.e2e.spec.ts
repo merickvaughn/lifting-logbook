@@ -594,7 +594,7 @@ describeOrSkip('Postgres backend', () => {
         // accounted for as a skip on second pass.
         expect(secondBody.skippedTotal).toBeGreaterThanOrEqual(firstBody.written);
         // The server sends the first skipped rows with their total (#928).
-        expect(secondBody.skipped).toHaveLength(IMPORT_LIST_LIMIT);
+        expect(secondBody.skipped).toHaveLength(Math.min(secondBody.skippedTotal, IMPORT_LIST_LIMIT));
       });
 
       it('rejects a file with validation errors and writes nothing', async () => {

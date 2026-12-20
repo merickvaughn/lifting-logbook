@@ -438,7 +438,7 @@ async function readError(res: Response, path: string): Promise<ApiClientError> {
  * message asks the importer to try again, so it's shown rather than a bare HTTP status.
  */
 function importFailure(status: number, body: ImportFailureBody): ImportErrorList {
-  if (body.errors) return errorListOf({ ...body, errors: body.errors });
+  if (body.errors) return importErrorListOf({ ...body, errors: body.errors });
   const shown = body.code === 'macrocycle-busy' || body.code === 'overwrite-backup-failed';
   const message = shown && typeof body.message === 'string' ? body.message : `Unexpected error (HTTP ${status})`;
   return { errors: [{ row: 0, code: 'unexpected-error', message }], errorTotal: 1, errorCodes: ['unexpected-error'] };
@@ -447,11 +447,12 @@ function importFailure(status: number, body: ImportFailureBody): ImportErrorList
 type ImportFailureBody = Partial<ImportErrorList> & { code?: ApiErrorCode; message?: unknown };
 
 /**
- * A refused file's errors as the server sent them. A server from before #928 sent every error with
- * no total or codes, so those are counted from the list (only after an API rollback: the API
- * deploys before the web).
+ * An import's errors as the server sent them, with their total and codes. A server from before
+ * #928 sent every error with no total or codes, so those are counted from the list. That happens
+ * only after an API rollback (the API deploys before the web), so this and the other #928
+ * fallbacks in this file can go once no such API can be deployed again.
  */
-function errorListOf(body: Partial<ImportErrorList> & { errors: ImportError[] }): ImportErrorList {
+export function importErrorListOf(body: Partial<ImportErrorList> & { errors: ImportError[] }): ImportErrorList {
   return {
     errors: body.errors,
     errorTotal: body.errorTotal ?? body.errors.length,
@@ -905,7 +906,9 @@ export function createApiClient(config: ApiClientConfig) {
       if (!res.ok) {
         throw new Error(`Import preview failed (HTTP ${res.status})`);
       }
-      return (await res.json()) as ImportPreviewResponse;
+      const body = (await res.json()) as Omit<ImportPreviewResponse, 'errorTotal' | 'errorCodes'> &
+        Partial<ImportPreviewResponse>;
+      return { ...body, ...importErrorListOf(body) };
     },
     /**
      * Smart Import — commit a CSV to the chosen destination. The server re-parses the
@@ -929,7 +932,14 @@ export function createApiClient(config: ApiClientConfig) {
         cache: 'no-store',
       });
       if (res.ok) {
-        return { ok: true, data: (await res.json()) as ImportCommitResponse };
+        const data = (await res.json()) as ImportCommitResponse;
+        // A server from before #928 sent every skipped row and no total.
+        return {
+          ok: true,
+          data: data.skippedDetail
+            ? { ...data, skippedDetailTotal: data.skippedDetailTotal ?? data.skippedDetail.length }
+            : data,
+        };
       }
       const body = (await res.clone().json().catch(() => ({}))) as ImportFailureBody;
       // A request the server refused with a code, such as a breakdown that no longer matches the
@@ -1006,7 +1016,7 @@ export function createApiClient(config: ApiClientConfig) {
         return { ok: true, data: (await res.json()) as ImportDryRunResponse };
       }
       const body = (await res.clone().json().catch(() => ({}))) as Partial<ImportErrorList>;
-      if (body.errors) return { ok: false, ...errorListOf({ ...body, errors: body.errors }) };
+      if (body.errors) return { ok: false, ...importErrorListOf({ ...body, errors: body.errors }) };
       throw await readError(res, path);
     },
 

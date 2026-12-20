@@ -1208,6 +1208,33 @@ describe('createApiClient', () => {
       expect(result).toMatchObject({ destination: 'training-maxes' });
     });
 
+    it('previewImport passes the error total and codes through (#928)', async () => {
+      const body = {
+        destination: 'custom-lifts',
+        preview: null,
+        errors: [{ row: 1, code: 'classification-invalid', message: 'bad' }],
+        errorTotal: 30,
+        errorCodes: ['classification-invalid', 'lift-empty'],
+      };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
+      await expect(makeClient().previewImport('5-3-1', file)).resolves.toEqual(body);
+    });
+
+    // A server from before #928 sent every error with no total or codes.
+    it('previewImport counts the errors and codes when the server sends neither', async () => {
+      const errors = [
+        { row: 1, code: 'lift-empty', message: 'a' },
+        { row: 2, code: 'lift-empty', message: 'b' },
+      ];
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ preview: null, errors }), { status: 200 }));
+      await expect(makeClient().previewImport('5-3-1', file)).resolves.toEqual({
+        preview: null,
+        errors,
+        errorTotal: 2,
+        errorCodes: ['lift-empty'],
+      });
+    });
+
     it('previewImport appends the destination override when supplied', async () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify({ errors: [] }), { status: 200 }));
       const client = makeClient();
@@ -1254,6 +1281,20 @@ describe('createApiClient', () => {
       expect(result).toEqual({
         ok: true,
         data: { destination: 'training-maxes', created: 2, updated: 1, skipped: 0 },
+      });
+    });
+
+    it('commitImport passes the skipped-row total through, and counts it for an older server (#928)', async () => {
+      const skippedDetail = [{ row: 1, naturalKey: 'k', label: 'Bench' }];
+      const data = { destination: 'lift-records', created: 0, updated: 0, skipped: 25, skippedDetail, skippedDetailTotal: 25 };
+      mockFetch.mockResolvedValueOnce(new Response(JSON.stringify(data), { status: 200 }));
+      await expect(makeClient().commitImport('5-3-1', file, 'lift-records')).resolves.toEqual({ ok: true, data });
+
+      const { skippedDetailTotal: _total, ...older } = data;
+      mockFetch.mockResolvedValueOnce(new Response(JSON.stringify(older), { status: 200 }));
+      await expect(makeClient().commitImport('5-3-1', file, 'lift-records')).resolves.toEqual({
+        ok: true,
+        data: { ...older, skippedDetailTotal: 1 },
       });
     });
 

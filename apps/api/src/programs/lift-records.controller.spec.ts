@@ -472,7 +472,7 @@ describe('LiftRecordsController', () => {
       expect(result.skippedTotal).toBe(IMPORT_LIST_LIMIT + 5);
     });
 
-    // #928: a file whose lift column isn't named "Lift" has an error on every row.
+    // #928: a file whose lifts are all unrecognized has an error on every row.
     it('rejects with the first errors, how many there were and their codes', async () => {
       const rows = Array.from({ length: IMPORT_LIST_LIMIT + 3 }, (_, i) => `5-3-1,1,1,2026-01-01,Zorblax Press,${i + 1},180,5,`);
       const csv = [IMPORT_CSV_HEADER, ...rows, '5-3-1,1,1,2026-01-01,Bench P.,1,heavy,5,'].join('\n');

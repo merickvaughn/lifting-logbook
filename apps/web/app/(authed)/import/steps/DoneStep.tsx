@@ -95,7 +95,7 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
           <summary>Skipped rows</summary>
           <CappedList
             items={commitResult.skippedDetail}
-            // The total comes with the list; only a server from before #928 sent the list alone.
+            // The API client fills the total in whenever there is a list; the type can't say so.
             total={commitResult.skippedDetailTotal ?? commitResult.skippedDetail.length}
             kind="skip"
             listClassName={styles.skippedDetailList}

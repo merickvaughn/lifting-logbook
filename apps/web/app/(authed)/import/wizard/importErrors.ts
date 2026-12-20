@@ -1,5 +1,5 @@
 import type { ImportError, ImportErrorCode, ImportErrorList, ImportOverwriteCounts } from '@lifting-logbook/types';
-import { ApiClientError } from '@lifting-logbook/api-client';
+import { ApiClientError, importErrorListOf } from '@lifting-logbook/api-client';
 
 // The code a dry run or commit returns when its Assign breakdown no longer fits the file's rows (#1254).
 const BREAKDOWN_MISMATCH = 'breakdown-mismatch';
@@ -62,17 +62,15 @@ export function rowErrorsFrom(e: unknown): ImportErrorList | null {
       typeof (r as ImportError).message === 'string',
   );
   if (rows.length === 0) return null;
-  // A server from before #928 sent every error with no total or codes (only after an API rollback).
-  return {
+  // A server from before #928 sends no total or codes; importErrorListOf counts them from the rows.
+  return importErrorListOf({
     errors: rows,
-    errorTotal: typeof total === 'number' ? total : rows.length,
-    errorCodes: Array.isArray(codes)
-      ? codes.filter((c): c is ImportErrorCode => typeof c === 'string')
-      : [...new Set(rows.map((r) => r.code))],
-  };
+    ...(typeof total === 'number' && { errorTotal: total }),
+    ...(Array.isArray(codes) && { errorCodes: codes.filter((c): c is ImportErrorCode => typeof c === 'string') }),
+  });
 }
 
-/** The error list of a refused commit or dry run, without its `ok`. */
-export function errorListOf({ errors, errorTotal, errorCodes }: ImportErrorList): ImportErrorList {
+/** A refused commit or dry run's error list, without its `ok`, to keep in the wizard's state. */
+export function withoutOk({ errors, errorTotal, errorCodes }: ImportErrorList): ImportErrorList {
   return { errors, errorTotal, errorCodes };
 }

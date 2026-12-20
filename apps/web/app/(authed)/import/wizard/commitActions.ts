@@ -6,7 +6,7 @@ import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import type { AssignActions } from './assignActions';
 import { reviewRequest } from './commitRequest';
-import { changedCounts, errorListOf, regroupFor } from './importErrors';
+import { changedCounts, regroupFor, withoutOk } from './importErrors';
 import type { WizardContext } from './types';
 
 /** The Preview and Done steps' handlers: the dry run, the commit and its undo. */
@@ -59,7 +59,7 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
         type: 'set',
         patch: {
           plannedCommit: result.ok ? { file: request.file, opts: commitOpts, counts: result.data } : null,
-          ...(result.ok ? {} : { commitErrors: errorListOf(result) }),
+          ...(result.ok ? {} : { commitErrors: withoutOk(result) }),
         },
       });
       dispatch({ type: 'stepSet', step: ImportStep.PREVIEW });
@@ -93,7 +93,7 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
       if (result.ok) {
         dispatch({ type: 'committed', result: result.data });
       } else {
-        dispatch({ type: 'set', patch: { commitErrors: errorListOf(result) } });
+        dispatch({ type: 'set', patch: { commitErrors: withoutOk(result) } });
         if (result.errorCodes.includes('unrecognized-lift')) {
           await refreshCustomLiftsAfterRejection();
         }
