@@ -74,7 +74,8 @@ describe('FocusPoolRow rule substitute', () => {
   it('explains the fallback for a substitute the block can also plan on its own', () => {
     renderRule({ ...ruleEntry, ruleInstead: 'Face Pull' });
     expect(screen.getByRole('combobox', { name: /^Instead, do/ })).toHaveAccessibleDescription(
-      'On a day Face Pull is already in the focus work, Upright Row is skipped instead.',
+      'On a day Face Pull is already in the focus work, Upright Row is skipped instead. ' +
+        'To do Face Pull only in its place, set Face Pull’s Include to “Only to stand in for another lift”.',
     );
   });
 

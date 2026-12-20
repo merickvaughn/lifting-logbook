@@ -117,6 +117,8 @@ export default function FocusPoolRow({
             {plannedOnItsOwn && (
               <span id={insteadHintId} className={styles.miniHint}>
                 On a day {substitute.lift} is already in the focus work, {lift} is skipped instead.
+                To do {substitute.lift} only in its place, set {substitute.lift}’s Include to “
+                {INCLUDE_LABELS.swap}”.
               </span>
             )}
           </div>

@@ -348,7 +348,7 @@ export default function FocusWorkout({
         )}
         {group.skipped.map((skip, index) => (
           <p key={`s:${index}`} className={styles.skipRow}>
-            <s>{liftName(skip.lift)}</s> skipped: {skipReason(skip, block.area, liftName)}
+            <s>{liftName(skip.lift)}</s> skipped: {skipReason(skip, block.area, liftName, group)}
           </p>
         ))}
         {group.trimmed.map((lift, index) => (
