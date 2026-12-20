@@ -793,6 +793,25 @@ describe('WorkoutLogger — deleting a logged set (#1996)', () => {
     expect(screen.getByRole('spinbutton', { name: 'Set 1 reps' })).toHaveValue(5);
   });
 
+  it('drops a deleted drop set’s stages when the plan has none (#2502)', async () => {
+    const user = userEvent.setup();
+    confirmSpy.mockReturnValue(true);
+    jest.mocked(deleteLiftRecord).mockResolvedValue(undefined);
+    const logged = { id: 'rec-1', weight: 225, reps: 5, notes: '', setStyle: 'drop' as const, stages: [{ weight: 185, reps: 6 }] };
+    render(
+      <WorkoutLogger
+        {...makeProps({ lifts: [makeLift({ workingSets: [{ setNum: 1, totalLoad: 225, reps: 5, amrap: false, existing: logged }] })] })}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    expect(screen.getByLabelText(/^Set 1 stage 2 weight in lbs$/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
+    await screen.findByRole('button', { name: 'Log set 1' });
+
+    expect(screen.queryByLabelText(/^Set 1 stage 2 weight in lbs$/)).not.toBeInTheDocument();
+  });
+
   it('sends nothing when the lifter cancels', async () => {
     const user = userEvent.setup();
     confirmSpy.mockReturnValue(false);
