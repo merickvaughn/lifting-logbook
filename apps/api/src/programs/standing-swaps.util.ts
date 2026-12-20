@@ -120,11 +120,12 @@ function shownSwap(set: LoggingSet, dayLifts: readonly string[], stored: readonl
   const slot = set.replaces;
   if (slot === undefined || liftIdFor(slot.lift) === liftIdFor(set.lift)) return undefined;
   const planned = applyLiftOverrides(dayLifts, stored).planned.find(
-    (p) => p.lift === slot.lift && (p.occurrence ?? 0) === slot.occurrence,
+    (p) => liftIdFor(p.lift) === liftIdFor(slot.lift) && (p.occurrence ?? 0) === slot.occurrence,
   );
   if (planned === undefined || !takesStandingSwap(stored, planned)) return undefined;
+  // Under the name the day stores the lift by, which overrides match on.
   return {
-    lift: slot.lift,
+    lift: planned.lift,
     action: 'replace',
     replacedBy: set.lift,
     ...(slot.occurrence > 0 && { occurrence: slot.occurrence }),

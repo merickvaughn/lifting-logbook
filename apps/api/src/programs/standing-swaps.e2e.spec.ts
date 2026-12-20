@@ -159,10 +159,11 @@ describe('Standing swaps (e2e, in-memory adapters, #2288)', () => {
     expect(squat?.sets).toHaveLength(1);
   });
 
-  it.each<[string, (lifter: Lifter) => Promise<unknown>]>([
-    ['the swap is taken off the lift', (l) => l.substitute('Squat', [])],
-    ['the lifter clears their equipment list', (l) => l.equip(null)],
-  ])('keeps a set in the slot its page showed it swapped into, though %s since (#2533)', async (name, stop) => {
+  it.each<[string, (lifter: Lifter) => Promise<unknown>, string]>([
+    ['the swap is taken off the lift', (l) => l.substitute('Squat', []), 'Squat'],
+    ['the lifter clears their equipment list', (l) => l.equip(null), 'Squat'],
+    ['the swap is taken off, the slot sent by its catalog id', (l) => l.substitute('Squat', []), 'back-squat'],
+  ])('keeps a set in the slot its page showed it swapped into, though %s since (#2533)', async (name, stop, slot) => {
     const lifter = await swapped(`standing-shown-${name}`);
     const shown = (await lifter.workout(lifter.first)).lifts.find((l) => l.lift === SWAP);
     expect(shown).toMatchObject({ replaces: 'Squat', standingSwap: 'applied' });
@@ -175,7 +176,7 @@ describe('Standing swaps (e2e, in-memory adapters, #2288)', () => {
         workoutNum: lifter.first,
         lift: SWAP,
         ...(shown?.occurrence && { occurrence: shown.occurrence }),
-        replaces: 'Squat',
+        replaces: slot,
         setNum: 1,
         weight: 50,
         reps: 5,
