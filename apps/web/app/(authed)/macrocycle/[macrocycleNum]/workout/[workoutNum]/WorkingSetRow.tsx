@@ -43,6 +43,7 @@ import { useSetEntry } from './useSetEntry';
 export default function WorkingSetRow({
   lift,
   occurrence,
+  slot,
   set,
   bodyWeight,
   isBodyweightComponent,
@@ -110,6 +111,11 @@ export default function WorkingSetRow({
   increment: number;
   /** Which occurrence of `lift` in the workout (`LiftData.occurrence`); absent means 0. */
   occurrence: number | undefined;
+  /**
+   * The planned slot the page shows the lift swapped into (`LiftData.replaces`), absent for a lift
+   * in its own slot: a set logs it, so the workout's first set keeps the swap the page showed (#2533).
+   */
+  slot?: { replaces: string; replacesOccurrence?: number } | undefined;
   set: WorkingSetData;
   /**
    * A set added past the plan, one of a lift added for the day (#1579), or one of a focus lift
@@ -283,6 +289,7 @@ export default function WorkingSetRow({
         date,
         lift,
         ...withOccurrence(occurrence),
+        ...slot,
         setNum: set.setNum,
         weight: parsed.weight,
         reps: parsed.reps,

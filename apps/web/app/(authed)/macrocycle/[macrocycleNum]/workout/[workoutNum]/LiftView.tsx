@@ -114,6 +114,14 @@ export function WorkingSetItem({
     <WorkingSetRow
       lift={lift.lift}
       occurrence={lift.occurrence}
+      slot={
+        lift.replaces === undefined
+          ? undefined
+          : {
+              replaces: lift.replaces,
+              ...(lift.replacesOccurrence !== undefined && { replacesOccurrence: lift.replacesOccurrence }),
+            }
+      }
       set={ws}
       held={edits?.isHeld(ws.setNum) ?? false}
       onDrop={() => edits?.onDrop(ws.setNum)}

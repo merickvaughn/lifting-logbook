@@ -213,9 +213,21 @@ export class LiftRecordsController {
     };
     // A workout keeps the standing swaps it was planned with from its first set on (#2288). A
     // complex round's set is a component's, stored under its catalog name, not a planned slot's, so
-    // it can't have come from a page showing that slot's lift: every swap is stored.
+    // it can't have come from a page showing that slot's lift: every swap is stored. A plain set
+    // names the slot its page showed it swapped into, if any, whose swap it keeps (#2533).
     if (!nonCycle) {
-      const logging = record.complex === undefined ? { lift: record.lift, occurrence: record.occurrence ?? 0 } : undefined;
+      const logging =
+        record.complex === undefined
+          ? [
+              {
+                lift: record.lift,
+                occurrence: record.occurrence ?? 0,
+                ...(body.replaces !== undefined && {
+                  replaces: { lift: body.replaces, occurrence: body.replacesOccurrence ?? 0 },
+                }),
+              },
+            ]
+          : [];
       await storeStandingSwaps(repos, program, record.macrocycleNum, record.workoutNum, logging);
     }
     const written = await liftRecord.appendLiftRecords(program, [record]);

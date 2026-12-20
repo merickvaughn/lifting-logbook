@@ -3,6 +3,7 @@ import {
   LiftOccurrence,
   LiftOverride,
   PlannedLift,
+  applyLiftOverrides,
   liftIdFor,
   liftOccurrenceKey,
   programWorkoutKeys,
@@ -105,44 +106,78 @@ export function plannedOverridesForMacrocycle(
   return all;
 }
 
+/** A plain set about to be written, and the planned slot its page showed it swapped into, if any. */
+export interface LoggingSet extends LiftOccurrence {
+  replaces?: LiftOccurrence;
+}
+
 /**
- * Stores a workout's standing swaps as its own overrides, before its first set is logged or the
+ * The standing swap a stale page showed in the slot a set is logged in (#2533): the set's lift in
+ * `set.replaces`'s slot, when that slot is still the day's own plan. Undefined when the page showed
+ * no swap, or the slot was changed by hand since.
+ */
+function shownSwap(set: LoggingSet, dayLifts: readonly string[], stored: readonly LiftOverride[]): LiftOverride | undefined {
+  const slot = set.replaces;
+  if (slot === undefined || liftIdFor(slot.lift) === liftIdFor(set.lift)) return undefined;
+  const planned = applyLiftOverrides(dayLifts, stored).planned.find(
+    (p) => p.lift === slot.lift && (p.occurrence ?? 0) === slot.occurrence,
+  );
+  if (planned === undefined || !takesStandingSwap(stored, planned)) return undefined;
+  return {
+    lift: slot.lift,
+    action: 'replace',
+    replacedBy: set.lift,
+    ...(slot.occurrence > 0 && { occurrence: slot.occurrence }),
+    replacedByOccurrence: set.occurrence,
+  };
+}
+
+const sameSlot = (a: LiftOverride, b: LiftOverride) => a.lift === b.lift && (a.occurrence ?? 0) === (b.occurrence ?? 0);
+
+/**
+ * Stores a workout's standing swaps as its own overrides, before its first sets are written or the
  * lifter changes its lifts (#2288). Does nothing with no equipment saved, which one row tells and
  * most lifters have, or for a past macrocycle or a workout that already has a set; those are checked
  * before anything else is read, since a set is logged at a time. Takes the override lock (a no-op
  * where the caller holds it), held until the request's transaction ends, and checks for sets again
  * under it, so two first sets store each swap once.
  *
- * `logging` is the lift occurrence of a plain set about to be logged; a complex round's set passes
- * none. A swap of that occurrence isn't stored: the set came from a page loaded before the swap, and
- * storing it would move the set to another lift.
+ * `writing` are the plain sets about to be written: the one set a page logs, or a workout's rows of
+ * an import (#2535); a complex round's set is none of them. A swap of a slot one of them is in isn't
+ * stored: the set came from a page loaded before the swap, or from history, and storing the swap
+ * would move it to another lift. When a page showed a set's lift swapped into a slot
+ * (`replaces`), that swap is stored in the slot, though it is no longer planned (#2533): the set
+ * stays in the slot it was logged in rather than showing as unplanned.
  */
 export async function storeStandingSwaps(
   repos: RepositoryBundle,
   program: string,
   macrocycleNum: number,
   workoutNum: number,
-  logging?: LiftOccurrence,
+  writing: readonly LoggingSet[] = [],
 ): Promise<void> {
+  // With no equipment saved nothing is planned in a swap's place, but a page loaded before the list
+  // was cleared may still have shown one.
+  const showsSwap = writing.some((set) => set.replaces !== undefined);
   const owned = repos.userSettings.getEquipment();
-  if ((await owned) === null) return;
+  if ((await owned) === null && !showsSwap) return;
   const hasSets = async () => (await repos.liftRecord.getLiftRecords(program, macrocycleNum, workoutNum)).length > 0;
   const [current, early] = await Promise.all([currentMacrocycleOrFirst(repos, program), hasSets()]);
   if (current.macrocycleNum !== macrocycleNum || early) return;
   const swapFor = await loadStandingSwaps(repos, { owned });
-  if (swapFor === undefined) return;
+  if (swapFor === undefined && !showsSwap) return;
   await repos.workoutLiftOverride.lockOverrides();
   const [spec, stored, logged] = await Promise.all([
     repos.liftingProgramSpec.getProgramSpec(program),
     repos.workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum),
     hasSets(),
   ]);
-  const { swaps } = plannedOverrides(dayLiftsOf(program, workoutNum, spec), stored, swapFor, logged);
-  for (const swap of swaps) {
-    const isLogged =
-      logging !== undefined &&
-      liftIdFor(logging.lift) === liftIdFor(swap.lift) &&
-      logging.occurrence === (swap.occurrence ?? 0);
-    if (!isLogged) await repos.workoutLiftOverride.upsertOverride(program, macrocycleNum, workoutNum, swap);
-  }
+  if (logged) return;
+  const dayLifts = dayLiftsOf(program, workoutNum, spec);
+  const shown = writing.flatMap((set) => shownSwap(set, dayLifts, stored) ?? []);
+  const inSlot = (swap: LiftOverride) =>
+    writing.some((set) => liftIdFor(set.lift) === liftIdFor(swap.lift) && set.occurrence === (swap.occurrence ?? 0));
+  const { swaps } = plannedOverrides(dayLifts, stored, swapFor, false);
+  const toStore = [...swaps.filter((swap) => !inSlot(swap) && !shown.some((s) => sameSlot(s, swap))), ...shown];
+  for (const swap of toStore) await repos.workoutLiftOverride.upsertOverride(program, macrocycleNum, workoutNum, swap);
 }

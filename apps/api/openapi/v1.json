@@ -8457,6 +8457,12 @@
           "program": {
             "type": "string"
           },
+          "replaces": {
+            "type": "string"
+          },
+          "replacesOccurrence": {
+            "type": "number"
+          },
           "holdsMax": {
             "type": "boolean"
           },

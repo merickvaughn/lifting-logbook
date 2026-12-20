@@ -449,6 +449,14 @@ export interface CreateLiftRecordRequest {
   lift: LiftName;
   /** The workout lift's {@link WorkoutLiftResponse.occurrence}; omit for its first occurrence. */
   occurrence?: number;
+  /**
+   * The workout lift's {@link WorkoutLiftResponse.replaces}: the planned slot the page showed this
+   * lift in, when it showed it swapped in (#2533). The first set of a workout keeps the standing
+   * swap the page showed in that slot, though it was taken away since. Omit for a lift in its own slot.
+   */
+  replaces?: LiftName;
+  /** The workout lift's {@link WorkoutLiftResponse.replacesOccurrence}; only with `replaces`. */
+  replacesOccurrence?: number;
   setNum: number;
   weight: number;
   reps: number;

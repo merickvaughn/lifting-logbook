@@ -57,6 +57,7 @@ import {
   nextNonCycleWorkoutNum,
 } from './non-cycle.util';
 import { renumberProgram } from './macrocycle-renumbering';
+import { storeStandingSwaps, type LoggingSet } from './standing-swaps.util';
 import { withBuiltInComplexes } from '../lifts/barbell-complex.util';
 
 export interface ImportHandler<T> {
@@ -88,8 +89,26 @@ export function liftsOf(rows: readonly Pick<LiftRecord, 'lift'>[]): string[] {
  * (`placeFileRows`), and the program renumbers by date. `toCreate` and `legacyNums` carry the
  * numbers as stored after that, for the batch's pre-image.
  */
+/**
+ * Stores the standing swaps of each workout whose first sets the rows are (#2535), as the first set
+ * a page logs does: a file's rows can join the current macrocycle (`placeFileRows`). A slot an
+ * imported set is in keeps its lift. A complex round's row is in no slot.
+ */
+async function storeImportedWorkoutsSwaps(repos: RepositoryBundle, program: string, rows: readonly LiftRecord[]): Promise<void> {
+  const byWorkout = new Map<string, { macrocycleNum: number; workoutNum: number; sets: LoggingSet[] }>();
+  for (const r of rows) {
+    const key = `${r.macrocycleNum}:${r.workoutNum}`;
+    const workout = byWorkout.get(key) ?? { macrocycleNum: r.macrocycleNum, workoutNum: r.workoutNum, sets: [] };
+    if (r.complex === undefined) workout.sets.push({ lift: r.lift, occurrence: r.occurrence ?? 0 });
+    byWorkout.set(key, workout);
+  }
+  for (const { macrocycleNum, workoutNum, sets } of byWorkout.values()) {
+    await storeStandingSwaps(repos, program, macrocycleNum, workoutNum, sets);
+  }
+}
+
 export async function writeFileNumberRows(
-  repos: Pick<RepositoryBundle, 'liftRecord' | 'macrocycle' | 'macrocycleDashboard' | 'importBatch'>,
+  repos: RepositoryBundle,
   program: string,
   records: LiftRecord[],
 ): Promise<{
@@ -121,6 +140,7 @@ export async function writeFileNumberRows(
   }
   const { nums, legacyNums } = await placeFileRows(repos, program, creating, pairedNums);
   const placedRows = creating.map((r, i) => ({ ...r, macrocycleNum: nums[i] ?? r.macrocycleNum }));
+  await storeImportedWorkoutsSwaps(repos, program, placedRows);
   const created =
     (await repos.liftRecord.appendLiftRecords(program, placedRows)) +
     (nonCycle.length > 0 ? await repos.liftRecord.appendLiftRecords(NON_CYCLE_PROGRAM, nonCycle) : 0);
