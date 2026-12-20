@@ -305,7 +305,7 @@ describe('LiftEditor muscles (#1017)', () => {
     expect(screen.queryByRole('option', { name: 'Triceps' })).not.toBeInTheDocument();
     // "tri" still finds Hamstrings; "tric" finds nothing, and says it found no muscle, not no lift (#2506).
     await user.type(screen.getByLabelText('Secondary Muscles (count ½)'), 'c');
-    expect(screen.getByText('No muscle matches “tric”.')).toBeInTheDocument();
+    expect(await screen.findByText('No muscle matches “tric”.')).toBeInTheDocument();
     await user.clear(screen.getByLabelText('Secondary Muscles (count ½)'));
     await user.type(screen.getByLabelText('Secondary Muscles (count ½)'), 'side');
     await user.click(screen.getByRole('option', { name: 'Side Delts' }));

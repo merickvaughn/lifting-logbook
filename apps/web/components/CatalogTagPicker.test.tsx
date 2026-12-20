@@ -47,7 +47,9 @@ describe('CatalogTagPicker', () => {
     const user = userEvent.setup();
     render(<Harness />);
     await user.type(screen.getByLabelText('Tags'), 'Leg Press');
-    const line = screen.getByText('No lift in the catalog matches “Leg Press”.');
+    // Not while the lifter is still typing, so a screen reader reads it once, not once per key.
+    expect(screen.queryByText(/No lift in the catalog matches/)).not.toBeInTheDocument();
+    const line = await screen.findByText('No lift in the catalog matches “Leg Press”.');
     expect(line).toHaveAttribute('aria-live', 'polite');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
 
@@ -59,7 +61,7 @@ describe('CatalogTagPicker', () => {
     const user = userEvent.setup();
     render(<Harness initial={['Quads']} options={['Quads', 'Glutes']} />);
     await user.type(screen.getByLabelText('Tags'), 'qua');
-    expect(screen.getByText('Everything matching “qua” is already added.')).toBeInTheDocument();
+    expect(await screen.findByText('Everything matching “qua” is already added.')).toBeInTheDocument();
   });
 
   // #2506: the down arrow used to add the first match at once, so only the first could be chosen.

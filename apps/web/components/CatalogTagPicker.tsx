@@ -21,6 +21,8 @@ interface Props {
 }
 
 const CATALOG_NAMES = LIFT_CATALOG.map((l) => l.name);
+// How long typing must pause before the no-match line fills in (#2506).
+const MESSAGE_DELAY_MS = 500;
 
 export default function CatalogTagPicker({
   id,
@@ -49,6 +51,17 @@ export default function CatalogTagPicker({
     typed === '' || open ? ''
     : matching.length > 0 ? `Everything matching “${typed}” is already added.`
     : `${noMatchText} “${typed}”.`;
+  // The line fills in once typing pauses, so a screen reader reads it once, not once per key; it
+  // clears at once when the search is emptied or matches again.
+  const [shown, setShown] = useState('');
+  useEffect(() => {
+    if (message === '') {
+      setShown('');
+      return;
+    }
+    const timer = setTimeout(() => setShown(message), MESSAGE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [message]);
 
   useEffect(() => {
     function handleMouseDown(e: MouseEvent) {
@@ -135,8 +148,8 @@ export default function CatalogTagPicker({
         />
       </div>
       {/* Stays mounted, so the message is read out when it fills in. */}
-      <p className={message ? styles.noMatch : styles.srOnly} aria-live="polite">
-        {message}
+      <p className={shown ? styles.noMatch : styles.srOnly} aria-live="polite">
+        {shown}
       </p>
       {open && (
         <ul id={listboxId} className={styles.dropdown} role="listbox">
