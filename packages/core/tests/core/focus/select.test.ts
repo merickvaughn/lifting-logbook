@@ -102,11 +102,22 @@ describe('selectForDay', () => {
       const b = block({ pool: [rule(), entry('Front Squat', { include: 'always' })] });
       expect(lifts(on(b).items)).toEqual(['Front Squat']);
       expect(on(b).items[0]?.insteadOf).toBeUndefined();
-      expect(on(b).skipped).toEqual([{ lift: 'Back Squat', reason: 'rule', detail: 'Fixture Squat' }]);
+      expect(on(b).skipped).toEqual([{ lift: 'Back Squat', reason: 'rule', detail: 'Fixture Squat', standIn: 'Front Squat' }]);
       // Two lifts naming one substitute: it appears once.
       const twice = block({ pool: [rule(), entry('Hip Thrust', { include: 'rule', ruleLift: 'Fixture Squat', ruleInstead: 'Front Squat' }), entry('Front Squat', { include: 'swap' })] });
       expect(on(twice).items.map((item) => [item.lift, item.insteadOf])).toEqual([['Front Squat', 'Back Squat']]);
-      expect(on(twice).skipped).toEqual([{ lift: 'Hip Thrust', reason: 'rule', detail: 'Fixture Squat' }]);
+      expect(on(twice).skipped).toEqual([{ lift: 'Hip Thrust', reason: 'rule', detail: 'Fixture Squat', standIn: 'Front Squat' }]);
+    });
+
+    it('leaves the turn to the next flex lift when the substitute is an Always lift', () => {
+      const pool = [rule(), entry('Front Squat', { include: 'always' }), entry('Curl')];
+      for (const selection of ['rotate', 'fixed'] as const) {
+        const result = on(block({ selection, pool }));
+        expect(lifts(result.items)).toEqual(['Front Squat', 'Curl']);
+        expect(result.skipped).toEqual([{ lift: 'Back Squat', reason: 'rule', detail: 'Fixture Squat', standIn: 'Front Squat' }]);
+      }
+      // Pick mode offers no suggestion that would do nothing.
+      expect(lifts(on(block({ selection: 'pick', pool })).suggestions)).toEqual(['Curl']);
     });
 
     it('in pick mode suggests the substitute, and a pick of either name selects it', () => {
@@ -126,7 +137,26 @@ describe('selectForDay', () => {
       ]);
       const result = selectForDay(b, ['Fixture Squat'], 0, undefined, resolve);
       expect(result.items).toEqual([]);
-      expect(result.skipped).toEqual([{ lift: 'Front Squat', reason: 'overlap', detail: 'Fixture Squat' }]);
+      // The rule lift is still accounted for, so it doesn't vanish from the day.
+      expect(result.skipped).toEqual([
+        { lift: 'Back Squat', reason: 'rule', detail: 'Fixture Squat' },
+        { lift: 'Front Squat', reason: 'overlap', detail: 'Fixture Squat' },
+      ]);
+    });
+
+    it('keeps "instead of" on a substitute the overlap stage swaps', () => {
+      const b = block({
+        area: 'Quads',
+        overlap: 'swap',
+        pool: [rule(), entry('Front Squat', { include: 'swap', swapTo: 'Leg Curl' }), entry('Leg Curl', { include: 'swap' })],
+      });
+      const resolve = buildMuscleTargetResolver([
+        { lift: 'Fixture Squat', muscleGroups: ['Quads'] },
+        { lift: 'Front Squat', muscleGroups: ['Quads'] },
+      ]);
+      expect(selectForDay(b, ['Fixture Squat'], 0, undefined, resolve).items).toMatchObject([
+        { lift: 'Leg Curl', swappedFrom: 'Front Squat', insteadOf: 'Back Squat' },
+      ]);
     });
   });
 

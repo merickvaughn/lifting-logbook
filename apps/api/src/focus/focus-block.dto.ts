@@ -70,18 +70,22 @@ class HasUniquePoolLiftsConstraint implements ValidatorConstraintInterface {
   }
 }
 
-// A non-empty `ruleInstead` is the lift done instead of this one, so it must be another lift in
-// the same pool (#2539). Malformed entries are left to the other checks.
+// A non-empty `ruleInstead` on a rule lift is the lift done instead of it, so it must be another
+// lift in the same pool (#2539). Core reads it only for a rule lift, so one left on another lift
+// doesn't block a save the lifter can't see the reason for. Malformed entries are left to the
+// other checks.
 @ValidatorConstraint({ name: 'HasPoolRuleSubstitutes', async: false })
 class HasPoolRuleSubstitutesConstraint implements ValidatorConstraintInterface {
   private offender(value: unknown): string | undefined {
     if (!Array.isArray(value)) return undefined;
     const entries = value.filter(
-      (entry): entry is { lift?: unknown; ruleInstead?: unknown } => typeof entry === 'object' && entry !== null,
+      (entry): entry is { lift?: unknown; include?: unknown; ruleInstead?: unknown } =>
+        typeof entry === 'object' && entry !== null,
     );
     const lifts = new Set(entries.map((entry) => entry.lift).filter((lift): lift is string => typeof lift === 'string'));
     const bad = entries.find(
       (entry) =>
+        entry.include === 'rule' &&
         typeof entry.ruleInstead === 'string' &&
         entry.ruleInstead !== '' &&
         (entry.ruleInstead === entry.lift || !lifts.has(entry.ruleInstead)),

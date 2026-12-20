@@ -104,6 +104,8 @@ export default function FocusPoolRow({
               value={entry.ruleInstead ?? ''}
               options={[
                 ['', 'Nothing: skip it'] as const,
+                // A substitute no longer in the pool stays visible, so the lifter can see it and change it.
+                ...(entry.ruleInstead && !substitute ? [entry.ruleInstead] : []),
                 ...block.pool.filter((other) => other.lift !== lift).map((other) => other.lift),
               ]}
               describedBy={plannedOnItsOwn ? insteadHintId : undefined}

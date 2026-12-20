@@ -365,8 +365,16 @@ export interface FocusPlanGroupResponse {
   /** The selection mode used today: the day's override, or the block's own. */
   mode: FocusSelection;
   items: FocusPlanItemResponse[];
-  /** `deload`: a deload week's Skip; its `detail` is empty. */
-  skipped: { lift: string; reason: 'rule' | 'rotation' | 'fixed' | 'overlap' | 'deload'; detail: string }[];
+  /**
+   * `deload`: a deload week's Skip; its `detail` is empty. `standIn`, on a `rule` skip: the lift
+   * that would have stood in, when it is already on today's list (#2539).
+   */
+  skipped: {
+    lift: string;
+    reason: 'rule' | 'rotation' | 'fixed' | 'overlap' | 'deload';
+    detail: string;
+    standIn?: string;
+  }[];
   /** The block's deload choice when the workout is in a deload week; null in any other week. */
   deload: FocusDeload | null;
   /** In `pick` mode, the lifts offered to choose from. Empty otherwise. */

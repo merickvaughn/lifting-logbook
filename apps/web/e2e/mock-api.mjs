@@ -1119,7 +1119,7 @@ function planFromFocusBlocks(program, workoutNum, today) {
         own.add(c.entry.lift);
         if (!keep) {
           const original = b.pool.find((other) => other.lift === c.insteadOf);
-          ruleSkipped.push({ lift: c.insteadOf, reason: 'rule', detail: original?.ruleLift ?? '' });
+          ruleSkipped.push({ lift: c.insteadOf, reason: 'rule', detail: original?.ruleLift ?? '', standIn: c.entry.lift });
         }
         return keep;
       });
@@ -1351,7 +1351,9 @@ function buildFocusPlan(workoutNum, today, dayState) {
     entry,
     prescription: { progression: 'double', sets: entry.sets, repsLow: entry.repsLow, repsHigh: entry.repsHigh, weight: entry.weight, lastReps: null, progressed: false },
   });
-  // A rule lift whose lift is planned does its substitute, as core's selection does (#2539).
+  // A rule lift whose lift is planned does its substitute, as core's selection does (#2539). Only
+  // the fixture's case: a swap-only substitute, so none of core's fallbacks apply. Blocks saved
+  // through /focus/* plan in planFromFocusBlocks, which has them.
   const all = block.pool
     .filter((entry) => entry.include !== 'swap')
     .map((entry) => {

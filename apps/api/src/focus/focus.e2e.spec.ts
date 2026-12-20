@@ -357,6 +357,10 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
 
       // An empty substitute means skip, and is accepted.
       expect((await user.inject('PATCH', url, { pool: [rule(''), ...others] })).statusCode).toBe(200);
+      // Core reads a substitute only on a rule lift, so a stale one left on another lift doesn't
+      // block the save.
+      const stale = entry('Hammer Curl', { ruleLift: 'Bench Press', ruleInstead: 'Preacher Curl' });
+      expect((await user.inject('PATCH', url, { pool: [stale, ...others] })).statusCode).toBe(200);
     });
 
     it('rejects a null on an update field that takes no null', async () => {

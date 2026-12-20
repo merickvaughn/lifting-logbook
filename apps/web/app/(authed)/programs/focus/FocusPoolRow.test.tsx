@@ -85,6 +85,14 @@ describe('FocusPoolRow rule substitute', () => {
     expect(screen.queryByText(/is already in the focus work/)).not.toBeInTheDocument();
   });
 
+  it('shows a substitute no longer in the pool, so the lifter can change it', async () => {
+    const onChange = renderRule({ ...ruleEntry, ruleInstead: 'Gone Raise' });
+    const picker = screen.getByRole('combobox', { name: /^Instead, do/ });
+    expect(picker).toHaveValue('Gone Raise');
+    await userEvent.selectOptions(picker, 'Nothing: skip it');
+    expect(onChange).toHaveBeenCalledWith(ruleEntry);
+  });
+
   it('removes the key when skipping is chosen, rather than saving an empty one', async () => {
     const onChange = renderRule({ ...ruleEntry, ruleInstead: 'Face Pull' });
     await userEvent.selectOptions(

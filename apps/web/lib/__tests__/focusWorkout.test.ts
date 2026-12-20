@@ -164,14 +164,11 @@ describe('skipReason and overlapNote', () => {
   });
 
   it('says why a rule lift has no stand-in when its substitute is already on the list (#2539)', () => {
-    const block = focusBlock({
-      pool: [poolEntry('Back Squat', { include: 'rule', ruleLift: 'Overhead Press', ruleInstead: 'Lateral Raise' }), poolEntry('Lateral Raise')],
-    });
     const skip = { lift: 'Back Squat', reason: 'rule' as const, detail: 'Overhead Press' };
-    expect(skipReason(skip, 'Shoulders', asStored, group({ block, items: [planItem('Lateral Raise')] }))).toBe(
+    expect(skipReason({ ...skip, standIn: 'Lateral Raise' }, 'Shoulders', asStored)).toBe(
       'your rule: Overhead Press is planned, and Lateral Raise is already in today’s focus work',
     );
-    expect(skipReason(skip, 'Shoulders', asStored, group({ block, items: [] }))).toBe('your rule: Overhead Press is planned');
+    expect(skipReason(skip, 'Shoulders', asStored)).toBe('your rule: Overhead Press is planned');
   });
 
   it('names every lift it words through `name` (#1780)', () => {

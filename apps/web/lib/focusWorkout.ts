@@ -158,21 +158,18 @@ export function plannedSeconds(sets: readonly Pick<PlannedSet, 'type'>[]): numbe
 
 /**
  * Why a pool lift is not on today's list, completing "<lift> skipped: …". `name` is what to show
- * a stored lift as (#1780). With the block's `group`, a rule lift whose substitute didn't stand in
- * because it is already on today's list says so (#2539).
+ * a stored lift as (#1780). A rule lift whose substitute didn't stand in because it is already on
+ * today's list says so (#2539).
  */
 export function skipReason(
   skip: FocusPlanGroupResponse['skipped'][number],
   area: FocusTarget,
   name: (lift: string) => string,
-  group?: Pick<FocusPlanGroupResponse, 'block' | 'items'>,
 ): string {
   switch (skip.reason) {
     case 'rule': {
       const why = `your rule: ${name(skip.detail)} is planned`;
-      const substitute = group?.block.pool.find((entry) => entry.lift === skip.lift)?.ruleInstead;
-      const alreadyIn = substitute !== undefined && group?.items.some((item) => item.lift === substitute);
-      return alreadyIn ? `${why}, and ${name(substitute)} is already in today’s focus work` : why;
+      return skip.standIn === undefined ? why : `${why}, and ${name(skip.standIn)} is already in today’s focus work`;
     }
     case 'rotation':
       return 'rotation, up on another day';

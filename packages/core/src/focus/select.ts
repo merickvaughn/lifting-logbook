@@ -28,6 +28,8 @@ export interface FocusSkippedLift {
    * `deload`: empty.
    */
   detail: string;
+  /** `rule`: the lift that would have stood in, when it is already on today's list (#2539). */
+  standIn?: string;
 }
 
 /** A focus lift selected for today. */
@@ -145,6 +147,12 @@ export function selectForDay(
     if (entry.include === 'off' || entry.include === 'swap') continue;
     if (ruleExcludes(entry, plannedLifts)) {
       const target = entry.ruleInstead ? block.pool.find((other) => other.lift === entry.ruleInstead) : undefined;
+      if (target?.include === 'always') {
+        // Every mode chooses an `always` lift, so it is on today's list already. Skipping here,
+        // rather than after the mode chooses, leaves the turn to the next flex lift.
+        skipped.push({ lift: entry.lift, reason: 'rule', detail: entry.ruleLift, standIn: target.lift });
+        continue;
+      }
       if (target && target !== entry && target.include !== 'off' && !ruleExcludes(target, plannedLifts)) {
         // The original keeps its place in the mode's choice; the substitute takes it afterwards.
         substitutes.set(entry, target);
@@ -185,12 +193,14 @@ export function selectForDay(
     }
     case 'pick': {
       const picks = own(dayState?.picks, block.id) ?? [];
-      chosen = eligible.filter(
-        (entry) =>
+      chosen = eligible.filter((entry) => {
+        const substitute = substitutes.get(entry);
+        return (
           entry.include === 'always' ||
           picks.includes(entry.lift) ||
-          (substitutes.has(entry) && picks.includes(substitutes.get(entry)?.lift ?? '')),
-      );
+          (substitute !== undefined && picks.includes(substitute.lift))
+        );
+      });
       suggestions = [...new Set(flex.map((entry) => substitutes.get(entry) ?? entry))];
       break;
     }
@@ -211,7 +221,7 @@ export function selectForDay(
       items.push({ entry, lift: entry.lift, sets: entry.sets });
     } else if (taken.has(target.lift)) {
       // The substitute is already on today's list: fall back to skipping.
-      skipped.push({ lift: entry.lift, reason: 'rule', detail: entry.ruleLift });
+      skipped.push({ lift: entry.lift, reason: 'rule', detail: entry.ruleLift, standIn: target.lift });
     } else {
       taken.add(target.lift);
       items.push({ entry: target, lift: target.lift, sets: target.sets, insteadOf: entry.lift });
@@ -231,7 +241,12 @@ export function selectForDay(
     if (block.overlap === 'skip') {
       items = items.filter((item) => {
         const who = overlapsToday(item.lift);
-        if (who.length > 0) skipped.push({ lift: item.lift, reason: 'overlap', detail: who.join(' & ') });
+        if (who.length > 0) {
+          // A substitute's rule lift sat out by its rule; say so, so it doesn't vanish from the day.
+          const original = item.insteadOf === undefined ? undefined : block.pool.find((entry) => entry.lift === item.insteadOf);
+          if (original) skipped.push({ lift: original.lift, reason: 'rule', detail: original.ruleLift });
+          skipped.push({ lift: item.lift, reason: 'overlap', detail: who.join(' & ') });
+        }
         return who.length === 0;
       });
     } else if (block.overlap === 'reduce') {
@@ -247,8 +262,15 @@ export function selectForDay(
           if (overlapsToday(item.lift).length === 0) return item;
           const target = block.pool.find((entry) => entry.lift === item.entry.swapTo);
           const usable = target && target.include !== 'off' && !ruleExcludes(target, plannedLifts);
+          // A swapped substitute still stands in for its rule lift, so the note keeps both.
           return usable
-            ? { entry: target, lift: target.lift, sets: target.sets, swappedFrom: item.lift }
+            ? {
+                entry: target,
+                lift: target.lift,
+                sets: target.sets,
+                swappedFrom: item.lift,
+                ...(item.insteadOf === undefined ? {} : { insteadOf: item.insteadOf }),
+              }
             : item;
         })
         .filter((item) => {
