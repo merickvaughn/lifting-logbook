@@ -103,4 +103,28 @@ describe('Review table rows (#916)', () => {
     expect(renders.get('set-2')).toBeGreaterThan(before.get('set-2') ?? 0);
     expect(renders.get('set-4')).toBe(before.get('set-4'));
   });
+
+  // The row's select handler keeps one identity, so it must read the rows shown at the click,
+  // not those of its first render: a range over hidden rows would tick rows out of sight (#2309).
+  it('shift-selects over the rows shown when clicked, after the filter changed', async () => {
+    const user = userEvent.setup();
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await user.upload(screen.getByLabelText('CSV file'), CSV);
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await waitFor(() => expect(screen.getByText('Lift History')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    await user.click(screen.getByRole('button', { name: 'Ambiguous' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Row 1: Drag Curls' }));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'Select Row 5: Drag Curls' }));
+    await user.keyboard('{/Shift}');
+    await user.click(screen.getByRole('button', { name: 'All' }));
+
+    for (const row of [1, 3, 5]) expect(screen.getByRole('checkbox', { name: `Select Row ${row}: Drag Curls` })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select Squat, set 2' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select Squat, set 4' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select Row 7: Drag Curls' })).not.toBeChecked();
+  });
 });
