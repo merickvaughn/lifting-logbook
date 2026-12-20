@@ -391,7 +391,7 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     it('stores a pool lift’s style and rejects one core cannot plan (#2540)', async () => {
       const made = (await user.create(blockBody({ series: 'style' }))).json() as FocusBlockResponse;
       const url = `/focus/blocks/${made.id}?today=${TODAY}`;
-      const unknownStyle: Record<string, unknown> = { ...entry('Hammer Curl'), style: 'wave_531' };
+      const unknownStyle: Record<string, unknown> = { ...entry('Hammer Curl'), style: 'five_by_five' };
       const bad = await user.inject('PATCH', url, { pool: [unknownStyle] });
       expect(bad.statusCode).toBe(400);
       expect(JSON.stringify(bad.json())).toContain('style');
@@ -401,6 +401,44 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect(saved.statusCode).toBe(200);
       const read = (await user.list()).find((block) => block.id === made.id);
       expect(read?.pool[0]).toMatchObject({ style: 'ten_by_ten', sets: 10, repsLow: 10, repsHigh: 10 });
+    });
+
+    it('starts a 5/3/1 wave lift’s wave on the day it is put on the wave, and keeps it (#2570)', async () => {
+      const made = (await user.create(blockBody({ series: 'wave' }))).json() as FocusBlockResponse;
+      const patch = (today: string, style: string, waveStart?: string) =>
+        user.inject('PATCH', `/focus/blocks/${made.id}?today=${today}`, {
+          pool: [{ ...entry('Hammer Curl', { trainingMax: 60 }), style, ...(waveStart ? { waveStart } : {}) }],
+        });
+      const stored = async () => (await user.list()).find((block) => block.id === made.id)?.pool[0];
+
+      // A start the client sends is replaced: the wave starts on the day of the save.
+      expect((await patch(TODAY, 'wave_531', '2020-01-06')).statusCode).toBe(200);
+      expect(await stored()).toMatchObject({ style: 'wave_531', waveStart: TODAY, sets: 3, repsLow: 5, repsHigh: 5 });
+
+      // A later save keeps it, so the wave runs on.
+      expect((await patch('2026-12-31', 'wave_531', '2026-12-31')).statusCode).toBe(200);
+      expect((await stored())?.waveStart).toBe(TODAY);
+
+      // Off the wave it has none; back on, it starts again.
+      expect((await patch('2026-12-31', 'ten_by_ten', TODAY)).statusCode).toBe(200);
+      expect((await stored())?.waveStart).toBeUndefined();
+      expect((await patch('2026-12-31', 'wave_531')).statusCode).toBe(200);
+      expect((await stored())?.waveStart).toBe('2026-12-31');
+    });
+
+    it('keeps the wave of a block queued to follow another, and starts a later block’s on its start (#2570)', async () => {
+      const pool = [{ ...entry('Hammer Curl', { trainingMax: 60 }), style: 'wave_531' }];
+      const first = (await user.create(blockBody({ series: 'waves', pool }))).json() as FocusBlockResponse;
+      expect(first.pool[0]?.waveStart).toBe(TODAY);
+
+      // Queued from the calendar with the block's pool: the wave runs on, not from the day queued.
+      const next = await user.create(blockBody({ series: 'waves', start: '2027-01-01', pool }));
+      expect(next.statusCode).toBe(201);
+      expect((next.json() as FocusBlockResponse).pool[0]?.waveStart).toBe(TODAY);
+
+      // A new block that starts later starts its wave when it does.
+      const later = await user.create(blockBody({ series: 'later', start: '2027-01-01', pool }));
+      expect((later.json() as FocusBlockResponse).pool[0]?.waveStart).toBe('2027-01-01');
     });
 
     it('rejects a null on an update field that takes no null', async () => {
@@ -897,6 +935,16 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
         lastReps: null,
         progressed: false,
       });
+    });
+
+    it("plans a 5/3/1 wave lift's week of the wave for the plan's day (#2570)", async () => {
+      // Put on the wave on TODAY, so two weeks later is week 3: 5, 3 and 1 up to 95%.
+      await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, {
+        pool: [entry('Standing Calf Raise', { style: 'wave_531', trainingMax: 200 })],
+      });
+      const prescription = (await user.plan(1, '2026-11-08')).groups[0]?.items[0]?.prescription;
+      expect(prescription).toMatchObject({ style: 'wave_531', waveWeek: 3, reps: [5, 3, 1], amrapSet: 3, trainingMax: 200 });
+      expect((await user.plan(1, TODAY)).groups[0]?.items[0]?.prescription).toMatchObject({ waveWeek: 1, reps: [5, 5, 5] });
     });
 
     it('rotates by workout number, so a large pool cycles across weeks', async () => {

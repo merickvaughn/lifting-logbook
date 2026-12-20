@@ -27,6 +27,7 @@ import {
   prescribe,
   summarizeBlock,
   withStyleShape,
+  withWaveStarts,
   type FocusGroup,
 } from '@lifting-logbook/core';
 import type {
@@ -72,6 +73,7 @@ import {
   recordFocusSessions,
   saveBlockEdit,
   toFocusBlockResponse,
+  waveDay,
 } from './focus.util';
 
 /** Focus blocks, their summaries, and the daily focus guide (#1056). */
@@ -103,9 +105,12 @@ export class FocusController {
     const id = randomUUID();
     // Below every block that still matters: ended blocks keep their last priority, which
     // nothing reads again, so they must not push new priorities up forever.
-    const priority =
-      dto.priority ??
-      notEnded(await focus.listBlocks(), today).reduce((max, b) => Math.max(max, b.priority), 0) + 1;
+    const blocks = await focus.listBlocks();
+    const priority = dto.priority ?? notEnded(blocks, today).reduce((max, b) => Math.max(max, b.priority), 0) + 1;
+    // A block queued to follow another in its series keeps the wave of each lift on one there.
+    const followed = blocks
+      .filter((b) => dto.series !== undefined && b.series === dto.series && b.start < dto.start)
+      .reduce<FocusBlock | undefined>((latest, b) => (latest && latest.start > b.start ? latest : b), undefined);
     const created = await focus.createBlock({
       id,
       series: dto.series ?? id,
@@ -121,7 +126,11 @@ export class FocusController {
       timer: { ...dto.timer },
       onEnd: dto.onEnd,
       nextArea: dto.nextArea,
-      pool: dto.pool.map((entry) => withStyleShape({ ...entry })),
+      pool: withWaveStarts(
+        followed?.pool ?? [],
+        dto.pool.map((entry) => withStyleShape({ ...entry })),
+        waveDay(dto.start, today),
+      ),
     });
     return toFocusBlockResponse(created, today);
   }
@@ -310,7 +319,7 @@ export class FocusWorkoutController {
     const context = await loadFocusWorkoutContext(repos, program, workoutNum);
     const workout = { program, macrocycleNum: context.macrocycleNum, workoutNum };
     const [blocks, budget, savedState, metadata] = await Promise.all([
-      loadFocusBlocks(repos, today).then((loaded) => recordFocusSessions(repos, loaded, today, workout)),
+      loadFocusBlocks(repos, today).then((loaded) => recordFocusSessions(repos, loaded, today, workout, context.waveRaise)),
       repos.focus.getBudget(),
       repos.focus.getDayState(program, context.macrocycleNum, workoutNum),
       // All of the user's rows, as buildMuscleTargetResolver requires: it maps legacy
@@ -340,7 +349,7 @@ export class FocusWorkoutController {
       plannedLifts: context.plannedLifts,
       budget,
       dayState,
-      groups: plan.groups.map((group) => toGroupResponse(group, today, context.increment)),
+      groups: plan.groups.map((group) => toGroupResponse(group, today, context.increment, context.waveRaise)),
       sets: plan.sets,
       seconds: plan.seconds,
       over: plan.over,
@@ -366,7 +375,12 @@ function notEnded(blocks: readonly FocusBlock[], today: string): FocusBlock[] {
   return blocks.filter((block) => blockStatus(block, today) !== 'ended');
 }
 
-function toGroupResponse(group: FocusGroup<StoredFocusBlock>, today: string, increment: number): FocusPlanGroupResponse {
+function toGroupResponse(
+  group: FocusGroup<StoredFocusBlock>,
+  today: string,
+  increment: number,
+  waveRaise: number,
+): FocusPlanGroupResponse {
   const { block, selection, trimmed, deload } = group;
   return {
     block: toFocusBlockResponse(block, today),
@@ -379,7 +393,7 @@ function toGroupResponse(group: FocusGroup<StoredFocusBlock>, today: string, inc
       ...(item.insteadOf !== undefined ? { insteadOf: item.insteadOf } : {}),
       ...(item.deloadFrom !== undefined ? { deloadFrom: item.deloadFrom } : {}),
       entry: item.entry,
-      prescription: prescribe(block, item.entry, item.sets, increment),
+      prescription: prescribe(block, item.entry, item.sets, increment, today, waveRaise),
     })),
     skipped: selection.skipped,
     suggestions: selection.suggestions,

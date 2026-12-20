@@ -118,8 +118,22 @@ describe('FocusPoolRow style', () => {
       'Block’s progression: Double progression',
       'Reverse pyramid (RPT, Leangains)',
       '10×10 (German Volume Training)',
+      '5/3/1 wave (Wendler)',
     ]);
     expect(picker()).toHaveValue('');
+  });
+
+  // #2570: the wave stores three sets of five; the API sets its start when it saves.
+  it('offers the 5/3/1 wave, with three sets of five', async () => {
+    const onChange = renderStyle(defaultPoolEntry('Lateral Raise'));
+    await userEvent.selectOptions(picker(), '5/3/1 wave (Wendler)');
+    expect(onChange).toHaveBeenCalledWith({
+      ...defaultPoolEntry('Lateral Raise'),
+      style: 'wave_531',
+      sets: 3,
+      repsLow: 5,
+      repsHigh: 5,
+    });
   });
 
   it("sets the style's sets and reps when one is chosen", async () => {

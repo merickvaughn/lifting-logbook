@@ -153,7 +153,7 @@ export function toTimerLiftPlans(
       return plan ? [plan] : [];
     }
     const { item, group } = entry;
-    const text = describePrescription(item.prescription, unit);
+    const text = describePrescription(item.prescription, unit, group.deload !== null);
     const { timer } = group.block;
     return [
       {

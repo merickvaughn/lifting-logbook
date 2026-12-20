@@ -81,7 +81,7 @@ function focusRows(
     group.items.map((item) => item.lift),
   );
   return group.items.map((item, index) => {
-    const rx = describePrescription(item.prescription, unit);
+    const rx = describePrescription(item.prescription, unit, group.deload !== null);
     const id = ids[index] ?? '';
     const timerIndex = timerIndexById.get(id);
     return {

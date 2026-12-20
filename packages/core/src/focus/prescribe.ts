@@ -27,6 +27,8 @@ export type FocusPrescription =
       lastReps: readonly number[] | null;
       /** The last session met the style's rule, so the weights are up by the increment. */
       progressed: boolean;
+      /** For the 5/3/1 wave, the week of the wave planned (#2570). */
+      waveWeek?: number;
     };
 
 /**
@@ -43,16 +45,20 @@ export type FocusPrescription =
  * over (`expandRollovers`).
  *
  * A lift with a `style` runs that program's style whatever its block's progression (#2540):
- * `styleSets` works its sets out from its training max and its last session.
+ * `styleSets` works its sets out from its training max and its last session, and for the 5/3/1
+ * wave from the week of the wave `day` falls in, less `waveRaise` while the raise its 5/3/1 week
+ * earned waits for the next wave (#2570).
  */
 export function prescribe(
   block: Pick<FocusBlock, 'progression'>,
   entry: FocusPoolEntry,
   sets: number,
   increment: number,
+  day: string,
+  waveRaise: number,
 ): FocusPrescription {
   if (isStyled(entry)) {
-    const planned = styleSets(entry, sets, increment);
+    const planned = styleSets(entry, sets, increment, day, waveRaise);
     return {
       progression: 'style',
       style: entry.style,
@@ -63,6 +69,7 @@ export function prescribe(
       trainingMax: entry.trainingMax,
       lastReps: entry.lastReps ?? null,
       progressed: planned.progressed,
+      ...(planned.waveWeek !== undefined ? { waveWeek: planned.waveWeek } : {}),
     };
   }
   const progression = block.progression;

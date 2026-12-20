@@ -48,8 +48,15 @@ describe('focus JSON read guards', () => {
     expect(parseFocusPool([{ ...lift, style: 'reverse_pyramid' }])).toEqual([
       { ...lift, style: 'reverse_pyramid', sets: 3, repsLow: 6, repsHigh: 6 },
     ]);
-    expect(parseFocusPool([{ ...lift, style: 'wave_531' }])).toEqual([lift]);
+    expect(parseFocusPool([{ ...lift, style: 'five_by_five' }])).toEqual([lift]);
     expect(parseFocusPool([lift])).toEqual([lift]);
+  });
+
+  it("keeps a 5/3/1 wave lift's start, and drops one that isn't a date (#2570)", () => {
+    const lift = poolEntry();
+    const wave = { ...lift, style: 'wave_531', sets: 3, repsLow: 5, repsHigh: 5 };
+    expect(parseFocusPool([{ ...wave, waveStart: '2026-10-05' }])).toEqual([{ ...wave, waveStart: '2026-10-05' }]);
+    expect(parseFocusPool([{ ...wave, waveStart: 'soon' }])).toEqual([wave]);
   });
 
   it('reads a non-object as the empty state, a fresh one each time', () => {

@@ -1,0 +1,173 @@
+import {
+  FOCUS_STYLE_SPECS,
+  PRESET_BASE_SPECS,
+  prescribe,
+  recordLastSessions,
+  waveWeek,
+  withStyleShape,
+  withWaveStarts,
+  type LiftRecord,
+} from '@src/core';
+import { block, entry } from './focusFixtures';
+
+const record = (iso: string, weight: number, reps: number, setNum: number): LiftRecord => ({
+  program: 'p',
+  macrocycleNum: 1,
+  workoutNum: 1,
+  date: new Date(`${iso}T00:00:00.000Z`),
+  lift: 'Lateral Raise',
+  setNum,
+  weight,
+  reps,
+  notes: '',
+});
+const session = (iso: string, sets: Array<[number, number]>) => sets.map(([weight, reps], i) => record(iso, weight, reps, i + 1));
+
+// A Monday, so each wave week runs Monday to Sunday.
+const WAVE_START = '2026-10-05';
+const wave = (overrides = {}) => entry('Lateral Raise', { style: 'wave_531', trainingMax: 100, sets: 3, waveStart: WAVE_START, ...overrides });
+
+describe('the 5/3/1 wave copies its program rows (#2570)', () => {
+  it("copies each week from the 5/3/1 program's main lift, in order", () => {
+    const rows = (PRESET_BASE_SPECS['531-bbb'] ?? []).filter((row) => row.order === 1 && row.lift === 'Overhead Press');
+    expect(rows).toHaveLength(4);
+    const { weeks, rule } = FOCUS_STYLE_SPECS.wave_531;
+    expect(rule).toBe('wave');
+    expect(weeks).toHaveLength(4);
+    rows.forEach((program, i) => {
+      const week = weeks?.[i];
+      expect(week?.row).toMatchObject({
+        sets: program.sets,
+        reps: program.reps,
+        wtDecrementPct: program.wtDecrementPct,
+        ascending: program.ascending,
+        amrap: program.amrap,
+      });
+      expect(week?.row.setReps ?? null).toEqual(program.setReps ?? null);
+      expect(week?.share).toBe(program.loadPct);
+    });
+  });
+
+  it('stores a wave lift with three sets of five', () => {
+    expect(withStyleShape(wave({ sets: 5, repsLow: 10, repsHigh: 12 }))).toMatchObject({ sets: 3, repsLow: 5, repsHigh: 5 });
+  });
+});
+
+describe('waveWeek', () => {
+  it('counts whole weeks from the start, four to a wave', () => {
+    expect(waveWeek(WAVE_START, '2026-10-05')).toBe(1);
+    expect(waveWeek(WAVE_START, '2026-10-11')).toBe(1);
+    expect(waveWeek(WAVE_START, '2026-10-12')).toBe(2);
+    expect(waveWeek(WAVE_START, '2026-10-26')).toBe(4);
+    expect(waveWeek(WAVE_START, '2026-11-02')).toBe(1);
+  });
+
+  it('plans week 1 for a day before the start', () => {
+    expect(waveWeek(WAVE_START, '2026-09-30')).toBe(1);
+  });
+});
+
+describe('prescribe for the 5/3/1 wave (#2570)', () => {
+  const plan = (day: string, overrides = {}, raise = 2.5) => prescribe(block(), wave(overrides), 3, 2.5, day, raise);
+
+  it("plans week 1: three sets of five up to 85% of the max, the last all-out", () => {
+    expect(plan('2026-10-07')).toMatchObject({ reps: [5, 5, 5], weights: [65, 75, 85], amrapSet: 3, waveWeek: 1, trainingMax: 100 });
+  });
+
+  it('plans week 2: three sets of three up to 90%', () => {
+    expect(plan('2026-10-14')).toMatchObject({ reps: [3, 3, 3], weights: [70, 80, 90], amrapSet: 3, waveWeek: 2 });
+  });
+
+  it('plans week 3: 5, 3 and 1 up to 95%', () => {
+    expect(plan('2026-10-21')).toMatchObject({ reps: [5, 3, 1], weights: [75, 85, 95], amrapSet: 3, waveWeek: 3 });
+  });
+
+  it('plans week 4, the deload: three sets of five at 40, 50 and 60%, none all-out', () => {
+    expect(plan('2026-10-28')).toMatchObject({ reps: [5, 5, 5], weights: [40, 50, 60], amrapSet: null, waveWeek: 4 });
+  });
+
+  it('starts the next wave after the deload', () => {
+    expect(plan('2026-11-04')).toMatchObject({ waveWeek: 1, weights: [65, 75, 85] });
+  });
+
+  it('plans week 1 with no wave start', () => {
+    expect(plan('2026-10-21', { waveStart: undefined })).toMatchObject({ waveWeek: 1 });
+  });
+
+  // The max was raised to 105 when the 5/3/1 week's session on 2026-10-21 was recorded.
+  const raised = { trainingMax: 105, lastDate: '2026-10-21', lastReps: [5, 3, 1] };
+
+  it("plans the rest of the wave from the max before its 5/3/1 week's raise", () => {
+    expect(plan('2026-10-23', raised, 5)).toMatchObject({ waveWeek: 3, weights: [75, 85, 95], trainingMax: 105 });
+    expect(plan('2026-10-28', raised, 5)).toMatchObject({ waveWeek: 4, weights: [40, 50, 60] });
+  });
+
+  it('plans the next wave from the raised max', () => {
+    expect(plan('2026-11-02', raised, 5)).toMatchObject({ waveWeek: 1, weights: [70, 80, 90] });
+  });
+
+  it("doesn't raise the weights for the last session's reps", () => {
+    expect(plan('2026-10-14', { lastReps: [5, 5, 12] })).toMatchObject({ weights: [70, 80, 90], progressed: false });
+  });
+});
+
+describe('recordLastSessions for the 5/3/1 wave (#2570)', () => {
+  const TODAY = '2026-11-20';
+  const record = (pool: ReturnType<typeof wave>, records: LiftRecord[]) =>
+    recordLastSessions(block({ pool: [pool] }), records, TODAY, undefined, undefined, 5)?.[0];
+
+  it('raises the max by the increment once a wave has a session in its 5/3/1 week', () => {
+    const recorded = record(wave(), [...session('2026-10-07', [[65, 5], [75, 5], [85, 8]]), ...session('2026-10-21', [[75, 5], [85, 3], [95, 3]])]);
+    expect(recorded).toMatchObject({ trainingMax: 105, lastReps: [5, 3, 3], lastDate: '2026-10-21' });
+  });
+
+  it("doesn't take the max from the session's weights", () => {
+    const recorded = record(wave(), session('2026-10-14', [[150, 3], [160, 3], [170, 5]]));
+    expect(recorded).toMatchObject({ trainingMax: 100, lastDate: '2026-10-14' });
+  });
+
+  it('holds the max through a wave whose 5/3/1 week has no session', () => {
+    const records = [...session('2026-10-07', [[65, 5]]), ...session('2026-10-14', [[70, 3]]), ...session('2026-10-28', [[40, 5]])];
+    expect(record(wave(), records)).toMatchObject({ trainingMax: 100, lastDate: '2026-10-28' });
+  });
+
+  it('counts a wave once, though its 5/3/1 week has two sessions', () => {
+    const records = [...session('2026-10-20', [[95, 1]]), ...session('2026-10-22', [[95, 2]])];
+    expect(record(wave(), records)).toMatchObject({ trainingMax: 105, lastDate: '2026-10-22' });
+  });
+
+  it("doesn't count again the wave already recorded at the entry's last session", () => {
+    const recorded = record(wave({ lastDate: '2026-10-20', lastReps: [5, 3, 1] }), session('2026-10-22', [[95, 2]]));
+    expect(recorded).toMatchObject({ trainingMax: 100, lastDate: '2026-10-22' });
+  });
+
+  it("counts a successor's copy from the start of its wave, when the copy has no session yet", () => {
+    const successor = block({ period: 'monthly', start: '2026-11-01', pool: [wave()] });
+    const records = [...session('2026-10-21', [[95, 1]]), ...session('2026-11-09', [[70, 3]])];
+    const [lift] = recordLastSessions(successor, records, TODAY, undefined, undefined, 5) ?? [];
+    expect(lift).toMatchObject({ trainingMax: 105, lastDate: '2026-11-09' });
+  });
+
+  it('raises once for each wave since the last session it recorded', () => {
+    const records = [...session('2026-10-21', [[95, 1]]), ...session('2026-11-18', [[100, 1]])];
+    expect(record(wave(), records)).toMatchObject({ trainingMax: 110, lastDate: '2026-11-18' });
+  });
+});
+
+describe('withWaveStarts (#2570)', () => {
+  const TODAY = '2026-11-02';
+
+  it('starts a lift put on the wave today, whatever start was sent', () => {
+    expect(withWaveStarts([], [wave({ waveStart: '2020-01-06' })], TODAY)[0]?.waveStart).toBe(TODAY);
+    expect(withWaveStarts([entry('Lateral Raise')], [wave({ waveStart: undefined })], TODAY)[0]?.waveStart).toBe(TODAY);
+  });
+
+  it('keeps the start of a lift already on the wave', () => {
+    expect(withWaveStarts([wave()], [wave({ waveStart: TODAY })], TODAY)[0]?.waveStart).toBe(WAVE_START);
+  });
+
+  it('drops the start from a lift off the wave', () => {
+    const [next] = withWaveStarts([wave()], [entry('Lateral Raise', { style: 'ten_by_ten', waveStart: WAVE_START })], TODAY);
+    expect(next).not.toHaveProperty('waveStart');
+  });
+});

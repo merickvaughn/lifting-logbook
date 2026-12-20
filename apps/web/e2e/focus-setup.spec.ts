@@ -239,6 +239,22 @@ test.describe('the lift pool', () => {
     const focus = page.getByRole('region', { name: 'Focus work' });
     await expect(focus.getByRole('button', { name: /^Lateral Raise.*3 × 6, top set all-out/ })).toBeVisible();
   });
+
+  // #2570: put on the wave today, the lift starts at week 1.
+  test('the 5/3/1 wave saves, and the workout plans its week', async ({ page }) => {
+    const style = page.getByRole('combobox', { name: 'Style (Lateral Raise)' });
+    const chosen = await patchFrom(page, () => style.selectOption('5/3/1 wave (Wendler)'));
+    expect(chosen.pool?.[0]).toMatchObject({ style: 'wave_531', sets: 3, repsLow: 5, repsHigh: 5 });
+    await expect(page.getByText(/4 weeks of 3 sets, heaviest last/)).toBeVisible();
+
+    await page.reload();
+    await openShoulders(page);
+    await expect(style).toHaveValue('wave_531');
+
+    await page.goto('/macrocycle/1/workout/1/detail');
+    const focus = page.getByRole('region', { name: 'Focus work' });
+    await expect(focus.getByRole('button', { name: /^Lateral Raise.*Week 1 of 4: 3 × 5, last set all-out/ })).toBeVisible();
+  });
 });
 
 // What a deload week does to a block's focus work (#2234).

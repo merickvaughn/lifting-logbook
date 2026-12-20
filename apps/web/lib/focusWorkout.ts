@@ -5,7 +5,7 @@
  * order, `fwPlannedSec`), so the component stays about rendering and each rule is tested
  * on its own. See docs/proposals/2026-10-24-focus-work-accessory-blocks.md.
  */
-import { formatWeight, STANDARD_DURATIONS } from '@lifting-logbook/core';
+import { FOCUS_STYLE_SPECS, formatWeight, STANDARD_DURATIONS, WAVE_RAISE_WEEK } from '@lifting-logbook/core';
 import type {
   FocusDayState,
   FocusOverlap,
@@ -90,15 +90,18 @@ export function setSpec(text: FocusPrescriptionText, setNum: number): string {
  * A lift running a program's style (#2540): its sets' weights, which differ in a reverse pyramid,
  * the all-out set, and whether the last session raised the weights.
  */
-function describeStyle(rx: FocusStylePrescriptionResponse, unit: WeightUnit): FocusPrescriptionText {
+function describeStyle(rx: FocusStylePrescriptionResponse, unit: WeightUnit, inDeloadWeek: boolean): FocusPrescriptionText {
   const reps = rx.reps[0] ?? 0;
   const setSpecs = rx.weights.map(
-    (weight, i) =>
-      `${rx.reps[i] ?? reps} reps @ ${formatWeight(weight, 'lbs', unit)}${rx.amrapSet === i + 1 ? ', all-out' : ''}`,
+    (weight, i) => {
+      const count = rx.reps[i] ?? reps;
+      return `${count} ${count === 1 ? 'rep' : 'reps'} @ ${formatWeight(weight, 'lbs', unit)}${rx.amrapSet === i + 1 ? ', all-out' : ''}`;
+    },
   );
-  // Both styles plan their all-out set first.
-  const allOut = rx.amrapSet === null ? '' : ', top set all-out';
   const last = rx.lastReps && rx.lastReps.length > 0 ? `Last time: ${rx.lastReps.join(', ')}. ` : '';
+  if (rx.waveWeek !== undefined) return describeWave(rx, rx.waveWeek, setSpecs, last, inDeloadWeek);
+  // Both single-row styles plan their all-out set first.
+  const allOut = rx.amrapSet === null ? '' : ', top set all-out';
   const target =
     rx.amrapSet === null ?
       rx.progressed ? `Every set hit ${reps}, so the weight is up.` : `Hit ${reps} on all ${rx.sets} sets and the weight goes up next time.`
@@ -112,7 +115,37 @@ function describeStyle(rx: FocusStylePrescriptionResponse, unit: WeightUnit): Fo
   };
 }
 
-export function describePrescription(rx: FocusPrescriptionResponse, unit: WeightUnit): FocusPrescriptionText {
+/**
+ * The 5/3/1 wave (#2570): which week of the wave it is, its sets (heaviest last, the last all-out
+ * unless the deload or a cut left it out), and when the max rises: once the 5/3/1 week is logged,
+ * which a program deload week's sets never count for.
+ */
+function describeWave(
+  rx: FocusStylePrescriptionResponse,
+  week: number,
+  setSpecs: string[],
+  last: string,
+  inDeloadWeek: boolean,
+): FocusPrescriptionText {
+  const weeks = FOCUS_STYLE_SPECS[rx.style].weeks?.length ?? week;
+  const waveDeload = week === weeks;
+  const shape = rx.reps.every((reps) => reps === rx.reps[0]) ? `${rx.sets} × ${rx.reps[0] ?? 0}` : rx.reps.join('/');
+  const next =
+    week === WAVE_RAISE_WEEK ?
+      inDeloadWeek ? 'A deload week’s sets don’t count, so the max stays for the next wave.'
+      : 'Logging this week raises the max for the next wave.'
+    : week < WAVE_RAISE_WEEK ? `The max goes up once week ${WAVE_RAISE_WEEK}, the 5/3/1 week, is logged.`
+    : 'The next wave starts after this week.';
+  return {
+    summary: `Week ${week} of ${weeks}${waveDeload ? ', deload' : ''}: ${shape}${rx.amrapSet === null ? '' : ', last set all-out'}`,
+    perSet: setSpecs[0] ?? shape,
+    setSpecs,
+    hint: `${FOCUS_STYLE_LABELS[rx.style]}: ${FOCUS_STYLE_SHAPES[rx.style]}. ${last}${next}`,
+  };
+}
+
+/** `inDeloadWeek`: the workout is in a program deload week, which only a wave's hint words differently. */
+export function describePrescription(rx: FocusPrescriptionResponse, unit: WeightUnit, inDeloadWeek = false): FocusPrescriptionText {
   switch (rx.progression) {
     case 'double': {
       const reps = rx.repsLow === rx.repsHigh ? String(rx.repsHigh) : `${rx.repsLow}–${rx.repsHigh}`;
@@ -156,7 +189,7 @@ export function describePrescription(rx: FocusPrescriptionResponse, unit: Weight
         hint: `Pick a weight that leaves about ${rx.repsInReserve} rep${rx.repsInReserve === 1 ? '' : 's'} in reserve.`,
       };
     case 'style':
-      return describeStyle(rx, unit);
+      return describeStyle(rx, unit, inDeloadWeek);
     default: {
       const unknown: never = rx;
       throw new Error(`Unknown focus progression: ${JSON.stringify(unknown)}`);
