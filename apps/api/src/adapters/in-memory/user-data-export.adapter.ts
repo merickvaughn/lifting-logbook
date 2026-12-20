@@ -104,8 +104,9 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       trainingMaxes: this.trainingMax.allByProgram(),
       strengthGoals: this.strengthGoal.allByProgram(),
       customPrograms: this.liftingProgramSpec?.customPrograms() ?? [],
-      // In the columns the table stores, as the Prisma adapter reads them (#1531).
-      customLifts: (await this.customLift.list()).map((lift) => ({
+      // In the columns the table stores, as the Prisma adapter reads them (#1531), deleted
+      // (archived) lifts too, as Prisma's findMany reads them: the export names their sets (#1293).
+      customLifts: (await this.customLift.list({ includeArchived: true })).map((lift) => ({
         id: lift.id,
         name: lift.name,
         classification: lift.classification,
