@@ -29,6 +29,8 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 import { Client } from 'pg';
+import type { ImportLiftRecordsResponse } from '@lifting-logbook/types';
+import { IMPORT_LIST_LIMIT } from '@lifting-logbook/types/values';
 import {
   SEED_PROGRAM,
   seedMacrocycleDashboard,
@@ -583,14 +585,16 @@ describeOrSkip('Postgres backend', () => {
         // Second import of the same file
         const second = await postCsv(IMPORT_URL, csvContent);
         expect(second.statusCode).toBe(201);
-        const secondBody = second.json() as { written: number; skipped: { row: number; naturalKey: string }[] };
+        const secondBody = second.json() as ImportLiftRecordsResponse;
 
         expect(secondBody.written).toBe(0);
         // Core invariant: nothing new is written. The exact skipped count
         // includes seed-record collisions and is implementation-dependent;
         // assert only that every row that succeeded on first pass is now
         // accounted for as a skip on second pass.
-        expect(secondBody.skipped.length).toBeGreaterThanOrEqual(firstBody.written);
+        expect(secondBody.skippedTotal).toBeGreaterThanOrEqual(firstBody.written);
+        // The server sends the first skipped rows with their total (#928).
+        expect(secondBody.skipped).toHaveLength(IMPORT_LIST_LIMIT);
       });
 
       it('rejects a file with validation errors and writes nothing', async () => {
