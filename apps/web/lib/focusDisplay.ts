@@ -1,4 +1,5 @@
-import type { FocusArea, FocusTarget } from '@lifting-logbook/types';
+import { rangeLabel } from '@lifting-logbook/core';
+import type { CreateFocusBlockRequest, FocusArea, FocusTarget } from '@lifting-logbook/types';
 import { FOCUS_AREAS, STRENGTH_QUALITIES, isStrengthQuality } from '@lifting-logbook/types/values';
 import type { SelectGroup } from '@/components/form/Select';
 
@@ -29,6 +30,11 @@ export function focusAreaColor(area: FocusTarget): string {
 /** The `data-area` value, or `area…` class suffix, a stylesheet colors a focus block by. */
 export function focusAreaKey(area: FocusTarget): FocusArea | 'Quality' {
   return isStrengthQuality(area) ? 'Quality' : area;
+}
+
+/** What a suggested focus block would be, before it is added: its dates, and the lifts it rotates (#2478). */
+export function focusBlockSummary(block: CreateFocusBlockRequest): string {
+  return `It runs for a ${block.period === 'quarterly' ? 'quarter' : 'month'}, ${rangeLabel(block)}, and adds one lift to each workout, in turn: ${block.pool.map((entry) => entry.lift).join(', ')}.`;
 }
 
 /** What a focus block can target, under two headings, leaving out `except`. */

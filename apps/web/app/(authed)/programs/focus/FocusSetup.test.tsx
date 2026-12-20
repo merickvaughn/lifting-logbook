@@ -6,6 +6,7 @@ import type {
   FocusBlock,
   FocusBlockResponse,
   FocusDayPlanResponse,
+  PhaseStretchResponse,
 } from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_TIMER,
@@ -20,9 +21,11 @@ import {
   fetchFocusBlocks,
   fetchFocusPlan,
   fetchFocusSettings,
+  fetchPhaseStretches,
   reorderFocusBlocks,
   updateFocusBlock,
   updateFocusSettings,
+  updatePhaseStretch,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followOnBlock, newFocusBlock, prefilledFocusBlock, type FocusWeekWorkout } from '@lifting-logbook/view-models';
@@ -37,6 +40,8 @@ jest.mock('@/lib/client-api', () => ({
   reorderFocusBlocks: jest.fn(),
   updateFocusBlock: jest.fn(),
   updateFocusSettings: jest.fn(),
+  fetchPhaseStretches: jest.fn(),
+  updatePhaseStretch: jest.fn(),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 jest.mock('@/lib/calendarDay', () => ({
@@ -55,6 +60,8 @@ const mocks = {
   reorder: reorderFocusBlocks as jest.MockedFunction<typeof reorderFocusBlocks>,
   update: updateFocusBlock as jest.MockedFunction<typeof updateFocusBlock>,
   saveSettings: updateFocusSettings as jest.MockedFunction<typeof updateFocusSettings>,
+  phases: fetchPhaseStretches as jest.MockedFunction<typeof fetchPhaseStretches>,
+  updatePhase: updatePhaseStretch as jest.MockedFunction<typeof updatePhaseStretch>,
   logError: logClientError as jest.MockedFunction<typeof logClientError>,
 };
 
@@ -133,7 +140,11 @@ function plan(workoutNum: number, overrides: Partial<FocusDayPlanResponse> = {})
   };
 }
 
-function renderPage(requestedBlock?: string, prefill?: { area: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] }) {
+function renderPage(
+  requestedBlock?: string,
+  prefill?: { area: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] },
+  phaseSuggestionDays?: number,
+) {
   return render(
     <FocusSetup
       program="5-3-1"
@@ -141,6 +152,7 @@ function renderPage(requestedBlock?: string, prefill?: { area: 'Quads' | 'Calves
       programLifts={['Squat', 'Overhead Press']}
       workouts={prefill?.workouts ?? WORKOUTS}
       unit="lbs"
+      phaseSuggestionDays={phaseSuggestionDays}
       requestedBlock={requestedBlock}
       prefillArea={prefill?.area}
     />,
@@ -159,6 +171,7 @@ beforeEach(() => {
   storedGuide = { sets: 9, minutes: 20 };
   mocks.list.mockImplementation(async () => stored.map((b) => ({ ...b })));
   mocks.settings.mockImplementation(async () => ({ ...storedGuide }));
+  mocks.phases.mockResolvedValue([]);
   mocks.plan.mockImplementation(async (_program, workoutNum) => plan(workoutNum));
   mocks.update.mockImplementation(async (id, body) => {
     const { version, ...patch } = body;
@@ -1233,5 +1246,172 @@ describe('FocusSetup', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('button', { name: /^›?\s*Shoulders/ })).toBeInTheDocument();
+  });
+});
+
+describe('FocusSetup — the block a training phase suggests (#2478)', () => {
+  const power = (overrides: Partial<PhaseStretchResponse> = {}) =>
+    ({
+      id: 'p1',
+      setting: 'training',
+      phase: 'power',
+      startDate: '2026-11-02',
+      endDate: null,
+      focusSuggestionDismissed: false,
+      createdAt: '2026-10-01T00:00:00.000Z',
+      ...overrides,
+    }) as PhaseStretchResponse;
+  const card = () => screen.findByRole('region', { name: 'Focus block for your Power (plyometric) phase' });
+  const noCard = () => expect(screen.queryByRole('region', { name: /^Focus block for your/ })).toBeNull();
+
+  it('adds the suggested block only when the lifter confirms, and then stops suggesting it', async () => {
+    const user = userEvent.setup();
+    mocks.phases.mockResolvedValue([power()]);
+    renderPage();
+    const section = await card();
+    expect(section).toHaveTextContent('Your Power (plyometric) phase starts Mon, Nov 2');
+    expect(section).toHaveTextContent('It runs for a quarter, Nov 2 – Feb 1, and adds one lift to each workout, in turn: Power Clean, Clean and Press, Push Press.');
+    expect(mocks.create).not.toHaveBeenCalled();
+
+    await user.click(within(section).getByRole('button', { name: 'Add Power focus block' }));
+    await waitFor(() => noCard());
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ area: 'Power', align: 'custom', start: '2026-11-02', period: 'quarterly' });
+    expect(await screen.findByText('Added the Power focus block, Nov 2 – Feb 1.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Active focus blocks/ })).toHaveFocus();
+    expect(mocks.updatePhase).not.toHaveBeenCalled();
+  });
+
+  it('suggests a phase only within the look-ahead the lifter set (Settings → Phases)', async () => {
+    // TODAY is Oct 26: a phase starting Nov 15 is 20 days out, past the default 14.
+    mocks.phases.mockResolvedValue([power({ startDate: '2026-11-15' })]);
+    const { unmount } = renderPage();
+    await waitFor(() => expect(mocks.phases).toHaveBeenCalled());
+    await screen.findByRole('heading', { name: /^Active focus blocks/ });
+    noCard();
+    unmount();
+
+    renderPage(undefined, undefined, 21);
+    expect(await card()).toHaveTextContent('Your Power (plyometric) phase starts Sun, Nov 15');
+  });
+
+  it('waits for the start when the lifter set no look-ahead', async () => {
+    mocks.phases.mockResolvedValue([power()]);
+    renderPage(undefined, undefined, 0);
+    await screen.findByRole('heading', { name: /^Active focus blocks/ });
+    noCard();
+  });
+
+  it('says a running phase started', async () => {
+    mocks.phases.mockResolvedValue([power({ startDate: TODAY })]);
+    renderPage();
+    expect(await card()).toHaveTextContent('phase started Mon, Oct 26');
+  });
+
+  it('stores a dismissal with the phase, and takes the card away', async () => {
+    const user = userEvent.setup();
+    mocks.phases.mockResolvedValue([power()]);
+    mocks.updatePhase.mockResolvedValue({ ok: true, data: power({ focusSuggestionDismissed: true }) });
+    renderPage();
+    await user.click(within(await card()).getByRole('button', { name: 'Don’t suggest for this phase' }));
+    noCard();
+    expect(mocks.updatePhase).toHaveBeenCalledWith('p1', { ifPhase: 'power', focusSuggestionDismissed: true });
+    expect(await screen.findByText('This phase’s focus block won’t be suggested again.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Active focus blocks/ })).toHaveFocus();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it('brings the card back with an error when the dismissal isn’t stored', async () => {
+    const user = userEvent.setup();
+    const down = new Error('API down');
+    mocks.phases.mockResolvedValue([power()]);
+    mocks.updatePhase.mockRejectedValue(down);
+    renderPage();
+    await user.click(within(await card()).getByRole('button', { name: 'Don’t suggest for this phase' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save that, so the suggestion is still here.');
+    expect(await card()).toBeInTheDocument();
+    expect(mocks.logError).toHaveBeenCalledWith('updatePhaseStretch', down, { stretchId: 'p1' });
+
+    // Adding the block instead takes the error away with the card it was about.
+    await user.click(within(await card()).getByRole('button', { name: 'Add Power focus block' }));
+    await waitFor(() => noCard());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('holds the suggestion while another block is being added, and keeps keyboard focus on it (#2527)', async () => {
+    const user = userEvent.setup();
+    mocks.phases.mockResolvedValue([power()]);
+    renderPage();
+    const add = within(await card()).getByRole('button', { name: 'Add Power focus block' });
+    const real = mocks.create.getMockImplementation()!;
+    let go: () => void = () => {};
+    const held = new Promise<void>((resolve) => (go = resolve));
+    mocks.create.mockImplementationOnce(async (...args) => {
+      await held;
+      return real(...args);
+    });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Area or quality for a new focus block' }), 'Quads');
+    await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    add.focus();
+    await user.keyboard('{Enter}');
+    expect(add).toHaveFocus();
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    go();
+    await waitFor(() => expect(add).not.toHaveAttribute('aria-disabled'));
+  });
+
+  it('leaves focus where the lifter went while the block was being added', async () => {
+    const user = userEvent.setup();
+    mocks.phases.mockResolvedValue([power()]);
+    renderPage();
+    const add = within(await card()).getByRole('button', { name: 'Add Power focus block' });
+    const real = mocks.create.getMockImplementation()!;
+    let go: () => void = () => {};
+    const held = new Promise<void>((resolve) => (go = resolve));
+    mocks.create.mockImplementationOnce(async (...args) => {
+      await held;
+      return real(...args);
+    });
+    await user.click(add);
+    expect(screen.getByRole('heading', { name: /^Active focus blocks/ })).toHaveFocus();
+    const elsewhere = screen.getByRole('button', { name: /^Shoulders.*Quarterly/ });
+    elsewhere.focus();
+    go();
+    expect(await screen.findByText(/^Added the Power focus block/)).toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it('shows what the phase suggests now when it was given another phase elsewhere', async () => {
+    const user = userEvent.setup();
+    mocks.phases.mockResolvedValueOnce([power()]).mockResolvedValue([power({ phase: 'strength' })]);
+    mocks.updatePhase.mockResolvedValue({ ok: false, conflictMessage: 'This stretch is now a strength phase' });
+    renderPage();
+    await user.click(within(await card()).getByRole('button', { name: 'Don’t suggest for this phase' }));
+    expect(await screen.findByRole('region', { name: 'Focus block for your Strength phase' })).toBeInTheDocument();
+    expect(screen.getByText('That phase has changed since, so nothing was turned down.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('leaves the card away when the phase was deleted elsewhere', async () => {
+    const user = userEvent.setup();
+    mocks.phases.mockResolvedValue([power()]);
+    mocks.updatePhase.mockRejectedValue(new ApiClientError('Phase stretch not found', 404));
+    renderPage();
+    await user.click(within(await card()).getByRole('button', { name: 'Don’t suggest for this phase' }));
+    await waitFor(() => expect(mocks.logError).toHaveBeenCalled());
+    noCard();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('works without suggestions when the phases can’t be read', async () => {
+    const down = new Error('API down');
+    mocks.phases.mockRejectedValue(down);
+    renderPage();
+    expect(await screen.findByRole('button', { name: /^Shoulders.*Quarterly/ })).toBeInTheDocument();
+    await waitFor(() => expect(mocks.logError).toHaveBeenCalledWith('fetchPhaseStretches', down));
+    noCard();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

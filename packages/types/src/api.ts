@@ -688,6 +688,17 @@ export function resolveMidThighDistanceCm(stored: number | null | undefined, len
   return stored ?? DEFAULT_MID_THIGH_DISTANCE_CM[lengthUnit];
 }
 
+/** How many days ahead the Focus page suggests a training phase's focus block (#2478): limits and default. */
+export const PHASE_SUGGESTION_DAYS_LIMITS = { MIN: 0, MAX: 60 } as const;
+
+/** The look-ahead when the lifter hasn't set one. */
+export const DEFAULT_PHASE_SUGGESTION_DAYS = 14;
+
+/** The look-ahead a lifter's settings read as: the one they set, else the default. */
+export function resolvePhaseSuggestionDays(stored: number | null | undefined): number {
+  return stored ?? DEFAULT_PHASE_SUGGESTION_DAYS;
+}
+
 /** One recorded value, as `GET /measurements` returns it. */
 export interface BodyMeasurementResponse {
   date: string; // "YYYY-MM-DD"
@@ -1139,6 +1150,11 @@ export interface UserSettingsResponse {
    * else what `resolveMidThighDistanceCm` gives for the length unit. Never null.
    */
   midThighDistanceCm: number;
+  /**
+   * How many days before a training phase starts the Focus page suggests its focus block (#2478):
+   * the lifter's choice, else `DEFAULT_PHASE_SUGGESTION_DAYS`. Never null.
+   */
+  phaseSuggestionDays: number;
 }
 
 export interface UpdateUserSettingsRequest {
@@ -1153,6 +1169,8 @@ export interface UpdateUserSettingsRequest {
   bodyFatFormula?: BodyFatFormula | null;
   /** In cm, within `MID_THIGH_DISTANCE_LIMITS`; `null` clears it so the default applies again. */
   midThighDistanceCm?: number | null;
+  /** Whole days, within `PHASE_SUGGESTION_DAYS_LIMITS`; `null` clears it so the default applies again. */
+  phaseSuggestionDays?: number | null;
 }
 
 /**

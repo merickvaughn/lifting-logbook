@@ -7,17 +7,21 @@ jest.mock('@/lib/api', () => ({
   fetchCustomLifts: jest.fn(),
 }));
 jest.mock('@/lib/active-program', () => ({ getActiveProgram: jest.fn().mockResolvedValue('custom-1') }));
-jest.mock('@/lib/preferences', () => ({ getPreferredUnit: jest.fn().mockResolvedValue('lbs') }));
+jest.mock('@/lib/preferences', () => ({
+  getPreferredUnit: jest.fn().mockResolvedValue('lbs'),
+  getPhaseSuggestionDays: jest.fn().mockResolvedValue(14),
+}));
 
 // Echo the lifts the page offers focus rules.
 jest.mock('./FocusSetup', () => ({
   __esModule: true,
-  default: ({ programLifts, prefillArea }: { programLifts: string[]; prefillArea?: string }) => (
-    <div data-lifts={JSON.stringify(programLifts)} data-prefill={prefillArea ?? 'none'} />
+  default: ({ programLifts, prefillArea, phaseSuggestionDays }: { programLifts: string[]; prefillArea?: string; phaseSuggestionDays?: number }) => (
+    <div data-lifts={JSON.stringify(programLifts)} data-prefill={prefillArea ?? 'none'} data-days={phaseSuggestionDays} />
   ),
 }));
 
 import { fetchCustomLifts, fetchProgramSpec } from '@/lib/api';
+import { getPhaseSuggestionDays } from '@/lib/preferences';
 import FocusPage from './page';
 
 const row = (lift: string) => ({ week: 1, offset: 0, lift, order: 1, increment: 5, sets: 3, reps: 5, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '' });
@@ -61,5 +65,15 @@ describe('FocusPage — a new block from a physique finding (#2276)', () => {
     expect(await prefill()).toBe('none');
     expect(await prefill('Ankles')).toBe('none');
     expect(await prefill(['Quads', 'Calves'])).toBe('none');
+  });
+});
+
+describe('FocusPage — the phase suggestion look-ahead (#2478)', () => {
+  it('passes the lifter’s saved days to the setup', async () => {
+    jest.mocked(fetchProgramSpec).mockResolvedValue([]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
+    jest.mocked(getPhaseSuggestionDays).mockResolvedValueOnce(45);
+    const html = renderToStaticMarkup((await FocusPage({ searchParams: Promise.resolve({}) })) as ReactElement);
+    expect(html).toContain('data-days="45"');
   });
 });

@@ -1196,8 +1196,10 @@ open. So once a lifter has one, prefer a fix in a new release to going back. To 
 
 1. Count the blocks that use a quality, and delete or edit them deliberately.
 2. Run `down.sql` as the migrator (see [Connecting as the migrator](#connecting-as-the-migrator)) and
-   mark the migration rolled back. It refuses while a block still uses a quality. From here the running
-   revision can't save a new one, so none appears before step 3.
+   delete the migration's row from `_prisma_migrations`, in one transaction as below, so a later deploy
+   applies it again. (`prisma migrate resolve --rolled-back` refuses a migration that succeeded, with
+   P3012.) It refuses while a block still uses a quality. From here the running revision can't save a
+   new one, so none appears before step 3.
 3. Deploy API and web revisions from before #2477.
 
 ```bash
@@ -1207,8 +1209,30 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
   -c "SELECT count(*) FROM focus_block WHERE area IN ('Maximal strength', 'Power', 'Isometric strength', 'Eccentric strength', 'Strength endurance', 'Grip', 'Unilateral and stability', 'Rotational') OR \"nextArea\" IN ('Maximal strength', 'Power', 'Isometric strength', 'Eccentric strength', 'Strength endurance', 'Grip', 'Unilateral and stability', 'Rotational')" \
   -c "ROLLBACK"
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261216060000_focus_strength_qualities/down.sql
-DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261216060000_focus_strength_qualities
+  -f apps/api/prisma/migrations/20261216060000_focus_strength_qualities/down.sql \
+  -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261216060000_focus_strength_qualities'"
+```
+
+#### The phase focus suggestion migration (#2478)
+
+`20261216070000_phase_focus_suggestion_dismissed` adds `phase_stretch.focusSuggestionDismissed`, a
+boolean that is false for every stored phase and rewrites no row. The old API revision never reads or
+writes it, so it keeps working while the new one starts. It locks `phase_stretch` briefly, waiting up
+to 40 seconds, and runs in one transaction, so a failure changes nothing: mark it rolled back as
+above, naming this migration, and re-run the failed deploy jobs.
+
+To reverse it after it succeeded, deploy an API revision from before #2478 first, since the current
+one reads the column, then run its `down.sql` as the migrator (see
+[Connecting as the migrator](#connecting-as-the-migrator)) and delete the migration's row from
+`_prisma_migrations`, in one transaction, so a later deploy adds the column again. `prisma migrate
+resolve --rolled-back` is only for a migration that failed: after one that succeeded it stops with
+P3012, and the next deploy would skip the migration. Only the dismissals are lost, so a suggestion
+turned down before can show again.
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261216070000_phase_focus_suggestion_dismissed/down.sql \
+  -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261216070000_phase_focus_suggestion_dismissed'"
 ```
 
 #### The physique settings and age migration (#2275)

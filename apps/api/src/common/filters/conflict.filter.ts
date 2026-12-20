@@ -18,6 +18,7 @@ import {
   LiftOccurrenceNotListedError,
   MacrocycleNumberConflictError,
   ProgramDayGroupOverlapError,
+  PhaseStretchChangedError,
   PhaseStretchOverlapError,
   ReservedLiftNameConflictError,
   SavedGroupConflictError,
@@ -30,6 +31,7 @@ type DomainConflict =
   | SavedGroupConflictError
   | ProgramDayGroupOverlapError
   | PhaseStretchOverlapError
+  | PhaseStretchChangedError
   | CustomLiftConflictError
   | ReservedLiftNameConflictError
   | FocusBlockConflictError
@@ -53,6 +55,7 @@ type DomainConflict =
   SavedGroupConflictError,
   ProgramDayGroupOverlapError,
   PhaseStretchOverlapError,
+  PhaseStretchChangedError,
   CustomLiftConflictError,
   ReservedLiftNameConflictError,
   FocusBlockConflictError,

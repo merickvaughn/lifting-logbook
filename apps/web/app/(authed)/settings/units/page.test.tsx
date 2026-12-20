@@ -41,6 +41,7 @@ describe('UnitsPage — fetch fallback', () => {
       unit: 'kg',
       lengthUnit: 'cm',
       midThighDistanceCm: 18,
+      phaseSuggestionDays: 14,
     });
 
     const element = (await UnitsPage()) as ReactElement;
