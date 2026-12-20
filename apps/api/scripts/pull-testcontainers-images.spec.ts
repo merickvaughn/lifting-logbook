@@ -71,6 +71,14 @@ describe('pullImage (#2571)', () => {
     expect(pulls(calls)).toEqual(['mirror.gcr.io/library/postgres:16-alpine@sha256:abc', POSTGRES]);
   });
 
+  it('skips the mirror for a pinned image whose tag is already on the machine, so the tag is not moved', async () => {
+    const { docker, calls } = fakeDocker({ images: ['postgres:16-alpine'] });
+
+    await expect(pullImage(POSTGRES, { docker, sleep, log })).resolves.toBe('docker-hub');
+    expect(pulls(calls)).toEqual([POSTGRES]);
+    expect(calls.some((c) => c[0] === 'tag')).toBe(false);
+  });
+
   it('tries Docker Hub again after a failed pull', async () => {
     let hubPulls = 0;
     const { docker, calls } = fakeDocker({

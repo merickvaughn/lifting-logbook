@@ -71,11 +71,15 @@ async function pullImage(image, options = {}) {
 
   if (present()) return 'local';
 
-  const mirror = mirrorName(image);
+  // Tagging a pinned image's mirror copy would move a tag already on this machine (a developer's
+  // own postgres:16-alpine) to the pinned version, so such an image goes to Docker Hub instead.
+  const tag = tagName(image);
+  const wouldMoveTag = tag !== image && tryDocker(docker, ['image', 'inspect', tag]);
+  const mirror = wouldMoveTag ? null : mirrorName(image);
   if (mirror) {
     if (
       tryDocker(docker, ['pull', '--quiet', mirror]) &&
-      tryDocker(docker, ['tag', mirror, tagName(image)]) &&
+      tryDocker(docker, ['tag', mirror, tag]) &&
       present()
     ) {
       return 'mirror';
