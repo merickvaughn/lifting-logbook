@@ -701,7 +701,9 @@ is no migration.
   - **The raise is for the next wave.** The rest of the wave plans from the max before it: the
     later days of week 3, the deload week, and a workout still being logged after another
     workout's plan recorded it (Amendment 9). `prescribe` takes the raise back while the entry's
-    `lastDate` is in the 5/3/1 week of the wave being planned.
+    `lastDate` is in the 5/3/1 week of the wave being planned. It takes back the user's default
+    increment as it is at the plan read, so changing that setting during a raising wave moves the
+    rest of that wave by the difference, and nothing after it.
   - The increment is the user's default weight increment, as for a `percent_wave` successor. It
     isn't the program's increment, because a session is recorded by whichever workout's plan is
     read first, and the raise mustn't depend on which one that is. It comes from the settings the
