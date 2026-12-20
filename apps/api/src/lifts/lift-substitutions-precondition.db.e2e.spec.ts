@@ -1,11 +1,12 @@
 // Real-Postgres E2E for a save of a lift's `substitutions` that names the list it replaces (#2536):
 // the check and the write run under the user's substitutions lock, in the request's transaction, so
-// two saves of the same shown list sent together can't both pass. Every request runs as the
-// restricted lifting_app role, so row-level security applies as in production; the owner connection
-// only cleans up.
+// no other save lands between them. Every request runs as the restricted lifting_app role, so
+// row-level security applies as in production; the owner connection holds the lock from outside
+// and cleans up.
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
+import { LIFT_SUBSTITUTIONS_LOCK_NAMESPACE } from '../adapters/prisma/lift-metadata.repository';
 import { createTestApp } from '../testing/create-test-app';
 import { deleteUserRows } from '../testing/db-cleanup';
 
@@ -43,18 +44,28 @@ describeOrSkip('Lift substitutions precondition (full app, lifting_app role, #25
       payload: JSON.stringify(body),
     });
 
-  it('lets one of two saves over the same shown list through, and refuses the other', async () => {
+  // Two requests sent together ran one after the other here, so a race between them passed with the
+  // lock removed. Instead another transaction holds the user's lock and saves a list while the
+  // checked save waits on it: the save must then compare against that list. Without the lock it
+  // reads the list as it was, passes, and answers 200.
+  it('checks the list saved while it waited on the lock, refusing it', async () => {
     const user = `${PREFIX}alice`;
     expect((await patch(user, { substitutions: ['Front Squat'] })).statusCode).toBe(200);
 
-    const answers = await Promise.all(
-      ['Goblet Squat', 'Leg Press'].map((swap) =>
-        patch(user, { substitutions: [swap, 'Front Squat'], expectedSubstitutions: ['Front Squat'] }),
-      ),
-    );
-    expect(answers.map((r) => r.statusCode).sort()).toEqual([200, 409]);
-    const winner = answers.find((r) => r.statusCode === 200)?.json() as { substitutions: string[] };
+    let checked: ReturnType<typeof patch> | undefined;
+    await owner.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT pg_advisory_xact_lock(hashtextextended(${user}, ${LIFT_SUBSTITUTIONS_LOCK_NAMESPACE}))::text`;
+      checked = patch(user, { substitutions: ['Goblet Squat', 'Front Squat'], expectedSubstitutions: ['Front Squat'] });
+      // Long enough for the save to reach the lock, or, without it, to finish.
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await tx.liftMetadata.updateMany({ where: { userId: user, lift: 'Squat' }, data: { substitutions: ['Leg Press'] } });
+    }, { timeout: 15_000 });
+
+    const res = await checked;
+    expect(res?.statusCode).toBe(409);
+    expect(res?.json()).toMatchObject({ code: 'lift-substitutions-changed' });
     const row = await owner.liftMetadata.findFirst({ where: { userId: user, lift: 'Squat' } });
-    expect(row?.substitutions).toEqual(winner.substitutions);
+    expect(row?.substitutions).toEqual(['Leg Press']);
   });
 });
