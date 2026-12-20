@@ -64,7 +64,7 @@ describe('prescribe with a style (#2540)', () => {
     const row = PRESET_BASE_SPECS.rpt?.find((r) => r.amrap);
     expect(row).toBeDefined();
     const expected = rowWorkPcts(row ?? { sets: 0, reps: 0, wtDecrementPct: 0 }).map((pct) => MROUND(100 * pct, 2.5));
-    expect(prescribe(block(), rpt, 3, 2.5)).toEqual({
+    expect(prescribe(block(), rpt, 3, 2.5, '2026-10-20', 0)).toEqual({
       progression: 'style',
       style: 'reverse_pyramid',
       sets: 3,
@@ -80,37 +80,37 @@ describe('prescribe with a style (#2540)', () => {
 
   it('runs the style whatever the block progression is', () => {
     for (const progression of ['double', 'manual', 'percent_wave', 'rpe'] as const) {
-      expect(prescribe(block({ progression }), rpt, 3, 2.5)).toMatchObject({ progression: 'style', weights: [100, 90, 80] });
+      expect(prescribe(block({ progression }), rpt, 3, 2.5, '2026-10-20', 0)).toMatchObject({ progression: 'style', weights: [100, 90, 80] });
     }
   });
 
   it('raises the weights by the increment once the top set reached 6, and not before', () => {
-    expect(prescribe(block(), { ...rpt, lastReps: [6, 5, 4] }, 3, 5)).toMatchObject({ weights: [105, 95, 85], progressed: true });
-    expect(prescribe(block(), { ...rpt, lastReps: [5, 8, 8] }, 3, 5)).toMatchObject({ weights: [100, 90, 80], progressed: false });
+    expect(prescribe(block(), { ...rpt, lastReps: [6, 5, 4] }, 3, 5, '2026-10-20', 0)).toMatchObject({ weights: [105, 95, 85], progressed: true });
+    expect(prescribe(block(), { ...rpt, lastReps: [5, 8, 8] }, 3, 5, '2026-10-20', 0)).toMatchObject({ weights: [100, 90, 80], progressed: false });
   });
 
   it('keeps the top set first when the plan trims sets', () => {
-    expect(prescribe(block(), rpt, 2, 2.5)).toMatchObject({ sets: 2, weights: [100, 90], reps: [6, 6], amrapSet: 1 });
+    expect(prescribe(block(), rpt, 2, 2.5, '2026-10-20', 0)).toMatchObject({ sets: 2, weights: [100, 90], reps: [6, 6], amrapSet: 1 });
   });
 
   it('plans 10x10 at 2/3 of the max, and raises it only when every set reached 10', () => {
     const gvt = entry('Lateral Raise', { style: 'ten_by_ten', trainingMax: 150, sets: 10 });
-    expect(prescribe(block(), gvt, 10, 5)).toMatchObject({
+    expect(prescribe(block(), gvt, 10, 5, '2026-10-20', 0)).toMatchObject({
       sets: 10,
       reps: Array(10).fill(10),
       weights: Array(10).fill(100),
       amrapSet: null,
     });
-    expect(prescribe(block(), { ...gvt, lastReps: Array(10).fill(10) }, 10, 5)).toMatchObject({
+    expect(prescribe(block(), { ...gvt, lastReps: Array(10).fill(10) }, 10, 5, '2026-10-20', 0)).toMatchObject({
       weights: Array(10).fill(105),
       progressed: true,
     });
-    expect(prescribe(block(), { ...gvt, lastReps: [...Array(9).fill(10), 9] }, 10, 5)).toMatchObject({ progressed: false });
-    expect(prescribe(block(), { ...gvt, lastReps: Array(9).fill(10) }, 10, 5)).toMatchObject({ progressed: false });
+    expect(prescribe(block(), { ...gvt, lastReps: [...Array(9).fill(10), 9] }, 10, 5, '2026-10-20', 0)).toMatchObject({ progressed: false });
+    expect(prescribe(block(), { ...gvt, lastReps: Array(9).fill(10) }, 10, 5, '2026-10-20', 0)).toMatchObject({ progressed: false });
   });
 
   it('reads an entry saved before styles existed as its block progression', () => {
-    expect(prescribe(block(), entry('Lateral Raise'), 3, 2.5)).toMatchObject({ progression: 'double', weight: 25 });
+    expect(prescribe(block(), entry('Lateral Raise'), 3, 2.5, '2026-10-20', 0)).toMatchObject({ progression: 'double', weight: 25 });
   });
 });
 
@@ -125,14 +125,14 @@ describe('recording a style lift (#2540)', () => {
       entry('Face Pull'),
     ]);
     const [lift] = pool ?? [];
-    expect(lift && prescribe(b, lift, 3, 5)).toMatchObject({ weights: [105, 95, 85], progressed: true });
+    expect(lift && prescribe(b, lift, 3, 5, '2026-10-20', 0)).toMatchObject({ weights: [105, 95, 85], progressed: true });
   });
 
   it('records a 10x10 max as the weight over 2/3, which plans the same weight back', () => {
     const gvt = entry('Lateral Raise', { style: 'ten_by_ten', trainingMax: 150 });
     const [lift] = recordLastSessions(block({ pool: [gvt] }), session('2026-10-12', Array(10).fill([95, 10])), TODAY) ?? [];
     expect(lift?.trainingMax).toBe(142.5);
-    expect(lift && prescribe(block(), lift, 10, 5)).toMatchObject({ weights: Array(10).fill(100), progressed: true });
+    expect(lift && prescribe(block(), lift, 10, 5, '2026-10-20', 0)).toMatchObject({ weights: Array(10).fill(100), progressed: true });
     expect(styleMaxFromSession('ten_by_ten', [100])).toBe(150);
   });
 

@@ -5,7 +5,7 @@ import type { LiftRecord } from '../models/LiftRecord';
 import { toIsoDate } from '../utils/dates';
 import { blockRange } from './dates';
 import { deloadSets } from './deload';
-import { FOCUS_STYLE_SPECS, styleMaxFromSession, WAVE_RAISE_WEEK, waveIndex, waveWeek } from './styles';
+import { FOCUS_STYLE_SPECS, isWaveEntry, styleMaxFromSession, WAVE_RAISE_WEEK, waveIndex, waveWeek } from './styles';
 
 /** Whether `recordLastSessions` records `entry`'s last session: every lift of a `double` block, and a lift with a `style` in any block. */
 export const recordsLastSession = (block: Pick<FocusBlock, 'progression'>, entry: FocusPoolEntry): boolean =>
@@ -69,10 +69,7 @@ export function recordLastSessions(
   const styled = new Set(recorded.filter((entry) => entry.style !== undefined).map((entry) => entry.lift));
   // ISO dates compare correctly as strings.
   const from = new Map(
-    recorded.map((entry) => {
-      const { lastDate } = entry;
-      return [entry.lift, entry.style !== undefined && lastDate !== undefined && lastDate < start ? lastDate : start];
-    }),
+    recorded.map((entry) => [entry.lift, sessionsFrom(entry, start)] as const),
   );
   const cutLifts = new Set(
     block.deload === 'reduce'
@@ -80,11 +77,7 @@ export function recordLastSessions(
       : [],
   );
   const isQuality = isStrengthQuality(block.area);
-  const waves = new Map(
-    recorded
-      .filter((entry) => entry.style !== undefined && FOCUS_STYLE_SPECS[entry.style].rule === 'wave')
-      .map((entry) => [entry.lift, entry] as const),
-  );
+  const waves = new Map(recorded.filter(isWaveEntry).map((entry) => [entry.lift, entry] as const));
   // Each wave lift's waves with a session in their 5/3/1 week since its last recorded one.
   const raises = new Map<string, Set<number>>();
   const latest = new Map<string, { day: string; sets: LiftRecord[] }>();
@@ -145,6 +138,19 @@ export function recordLastSessions(
     };
   });
   return changed ? pool : null;
+}
+
+/**
+ * The first day whose sessions count for `entry` in a block starting `start`. A style lift copied
+ * into a successor at rollover counts from its own last session, so the sessions logged since
+ * the copy aren't lost. A wave lift copied before it had one counts from the start of its wave,
+ * whose raises the copy doesn't have yet (#2570).
+ */
+export function sessionsFrom(entry: FocusPoolEntry, start: string): string {
+  const { lastDate, waveStart } = entry;
+  if (entry.style === undefined) return start;
+  if (lastDate !== undefined) return lastDate < start ? lastDate : start;
+  return isWaveEntry(entry) && waveStart !== undefined && waveStart < start ? waveStart : start;
 }
 
 /**

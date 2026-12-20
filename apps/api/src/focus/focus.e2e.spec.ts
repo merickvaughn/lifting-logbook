@@ -426,6 +426,21 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect((await stored())?.waveStart).toBe('2026-12-31');
     });
 
+    it('keeps the wave of a block queued to follow another, and starts a later block’s on its start (#2570)', async () => {
+      const pool = [{ ...entry('Hammer Curl', { trainingMax: 60 }), style: 'wave_531' }];
+      const first = (await user.create(blockBody({ series: 'waves', pool }))).json() as FocusBlockResponse;
+      expect(first.pool[0]?.waveStart).toBe(TODAY);
+
+      // Queued from the calendar with the block's pool: the wave runs on, not from the day queued.
+      const next = await user.create(blockBody({ series: 'waves', start: '2027-01-01', pool }));
+      expect(next.statusCode).toBe(201);
+      expect((next.json() as FocusBlockResponse).pool[0]?.waveStart).toBe(TODAY);
+
+      // A new block that starts later starts its wave when it does.
+      const later = await user.create(blockBody({ series: 'later', start: '2027-01-01', pool }));
+      expect((later.json() as FocusBlockResponse).pool[0]?.waveStart).toBe('2027-01-01');
+    });
+
     it('rejects a null on an update field that takes no null', async () => {
       const created = (await user.create(blockBody())).json() as FocusBlockResponse;
       const res = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { area: null });

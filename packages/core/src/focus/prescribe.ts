@@ -46,17 +46,19 @@ export type FocusPrescription =
  *
  * A lift with a `style` runs that program's style whatever its block's progression (#2540):
  * `styleSets` works its sets out from its training max and its last session, and for the 5/3/1
- * wave from the week of the wave `day` falls in (#2570).
+ * wave from the week of the wave `day` falls in, less `waveRaise` while the raise its 5/3/1 week
+ * earned waits for the next wave (#2570).
  */
 export function prescribe(
   block: Pick<FocusBlock, 'progression'>,
   entry: FocusPoolEntry,
   sets: number,
   increment: number,
-  day?: string,
+  day: string,
+  waveRaise: number,
 ): FocusPrescription {
   if (isStyled(entry)) {
-    const planned = styleSets(entry, sets, increment, day);
+    const planned = styleSets(entry, sets, increment, day, waveRaise);
     return {
       progression: 'style',
       style: entry.style,

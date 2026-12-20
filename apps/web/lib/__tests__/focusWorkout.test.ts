@@ -345,6 +345,16 @@ describe('describePrescription for the 5/3/1 wave', () => {
     expect(text.hint).toMatch(/Logging this week raises the max for the next wave\.$/);
   });
 
+  it('words week 3 of a program deload week as not raising the max', () => {
+    const text = describePrescription(wave(3, [5, 3, 1], [75, 85, 95], 3), 'lbs', true);
+    expect(text.hint).toMatch(/A deload week’s sets don’t count, so the max stays for the next wave\.$/);
+  });
+
+  it('keeps a cut week 1 out of the deload, with no set all-out', () => {
+    const text = describePrescription({ ...wave(1, [5, 5], [65, 75], null), sets: 2 }, 'lbs');
+    expect(text.summary).toBe('Week 1 of 4: 2 × 5');
+  });
+
   it('calls week 4 the deload, with no set all-out', () => {
     const text = describePrescription(wave(4, [5, 5, 5], [40, 50, 60], null), 'lbs');
     expect(text.summary).toBe('Week 4 of 4, deload: 3 × 5');

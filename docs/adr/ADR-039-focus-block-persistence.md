@@ -680,21 +680,39 @@ is no migration.
   range.
 - **The week comes from the calendar** (the owner's decision 1): whole weeks since the entry's
   `waveStart`, modulo 4, for the plan's `today`. A missed week still moves the wave on.
-  - The API sets `waveStart` to `today` when a lift is put on the wave (`withWaveStarts`) and keeps
-    it on later saves; a value a client sends is replaced.
-  - A rollover successor copies the entry, so the wave runs on across blocks.
-  - A plan with no date, or an entry with no `waveStart`, plans week 1.
+  - The API sets `waveStart` when a lift is put on the wave (`withWaveStarts`): today, or the
+    block's start if the block hasn't started. Later saves keep it, and a value a client sends is
+    replaced.
+  - A block created in a series keeps the `waveStart` of each lift on the wave in the series
+    block it follows, so queuing the next block from the calendar doesn't restart the wave.
+  - A rollover successor copies the entry with its `waveStart`. A lift put on the wave after the
+    successor was stored isn't carried, as for any pool edit made then
+    ([#2580](https://github.com/merickvaughn/lifting-logbook/issues/2580)).
+  - An entry with no `waveStart` plans week 1.
 - **The max rises once per wave** (the owner's decision 2), as the app's 5/3/1 program's
   `percent_wave` rule does. On the plan read, `recordLastSessions` raises `trainingMax` by the
   increment once for each wave with a session in its 5/3/1 week (week 3) after the entry's
   `lastDate`, and doesn't count again a wave already counted at `lastDate`.
   - The max is not worked out from the session's weights, unlike the other styles.
   - The sessions that count are the same as for the other styles: no program deload-week sets,
-    and none of the program's own sets of the lift.
-  - The increment is the user's default weight increment, as for a `percent_wave` successor,
-    since the read has no program increment.
+    and none of the program's own sets of the lift. A copy in a successor with no session yet
+    counts from its `waveStart` (`sessionsFrom`), so the raises the earlier block earned aren't
+    lost.
+  - **The raise is for the next wave.** The rest of the wave plans from the max before it: the
+    later days of week 3, the deload week, and a workout still being logged after another
+    workout's plan recorded it (Amendment 9). `prescribe` takes the raise back while the entry's
+    `lastDate` is in the 5/3/1 week of the wave being planned.
+  - The increment is the user's default weight increment, as for a `percent_wave` successor. It
+    isn't the program's increment, because a session is recorded by whichever workout's plan is
+    read first, and the raise mustn't depend on which one that is. It comes from the settings the
+    plan read already loads.
+  - A session counts in the week of its record's date, and the plan shows the week of the read's
+    `today`. A workout logged on a later day than its date can therefore show a different week
+    from the one its sets count in
+    ([#2581](https://github.com/merickvaughn/lifting-logbook/issues/2581)).
 - **The plan response's** style prescription gains `waveWeek`. The workout names the week ("Week 3
-  of 4: 5/3/1, last set all-out") and says when the max rises.
+  of 4: 5/3/1, last set all-out") and says when the max rises. In a program deload week the 5/3/1
+  week's hint says its sets don't count.
 
 **Alternatives rejected.**
 - Counting the week from logged sessions, which would run a wave in about 10 days for a lift picked

@@ -9,6 +9,7 @@ import {
   focusSettingsFor,
   nextStart,
   parseIsoDate,
+  WAVE_RAISE_WEEK,
   type FocusStyleSpec,
 } from '@lifting-logbook/core';
 import type {
@@ -144,10 +145,11 @@ function waveShape(weeks: NonNullable<FocusStyleSpec['weeks']>): string {
   const training = weeks.filter(({ row }) => row.amrap).map(week);
   const deloads = weeks.filter(({ row }) => !row.amrap).map(week);
   const sets = weeks[0]?.row.sets ?? 0;
+  const raise = weeks[WAVE_RAISE_WEEK - 1]?.row.setReps?.join('/') ?? `week ${WAVE_RAISE_WEEK}`;
   return (
     `${weeks.length} weeks of ${sets} sets, heaviest last: ${training.slice(0, -1).join(', ')}, then ${training.slice(-1).join('')} ` +
     `of the training max, the last set all-out; then a deload week of ${deloads.join(', ')}. ` +
-    "The max rises by your weight increment after each wave's 5/3/1 week"
+    `The max rises by your weight increment after each wave's ${raise} week`
   );
 }
 

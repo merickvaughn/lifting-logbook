@@ -1066,10 +1066,9 @@ function withLastSession(block, entry, today, workoutNum) {
 const MOCK_STYLE_SPECS = {
   reverse_pyramid: { sets: 3, reps: 6, decrement: 0.1, share: 1, amrap: true },
   ten_by_ten: { sets: 10, reps: 10, decrement: 0, share: 2 / 3, amrap: false },
+  // Copies core's `waveWeek` and `withWaveStarts` below; its max never rises (see `withLastSession`).
   wave_531: {
     sets: 3,
-    reps: 5,
-    share: 0.85,
     weeks: [
       { top: 0.85, reps: [5, 5, 5], amrap: true },
       { top: 0.9, reps: [3, 3, 3], amrap: true },
@@ -1086,12 +1085,12 @@ function mockWaveWeek(waveStart, day) {
   return (Math.floor(days / 7) % 4) + 1;
 }
 
-/** As core's `withWaveStarts`: a wave lift keeps the start it had on the wave, else starts `today`. */
-function withMockWaveStarts(prior, pool, today) {
+/** As core's `withWaveStarts`: a wave lift keeps the start it had on the wave, else starts `day`. */
+function withMockWaveStarts(prior, pool, day) {
   return pool.map(({ waveStart: _sent, ...entry }) => {
     if (entry.style !== 'wave_531') return entry;
     const old = prior.find((p) => p.lift === entry.lift && p.style === 'wave_531');
-    return { ...entry, waveStart: old?.waveStart ?? today };
+    return { ...entry, waveStart: old?.waveStart ?? day };
   });
 }
 
@@ -1731,7 +1730,12 @@ const server = createServer(async (req, res) => {
       }
       // An omitted deload choice is 'none', as the API's DEFAULT_FOCUS_DELOAD.
       const created = { deload: 'none', ...body, id, series: body.series ?? id, priority, version: 1 };
-      if (created.pool) created.pool = withMockWaveStarts([], created.pool, today);
+      // As the API: a block queued in a series keeps the wave of the one it follows, and a wave
+      // starts on the block's start when that is later than today.
+      const followed = state.focusBlocks
+        .filter((b) => b.series === created.series && b.start < created.start)
+        .sort((a, b) => b.start.localeCompare(a.start))[0];
+      if (created.pool) created.pool = withMockWaveStarts(followed?.pool ?? [], created.pool, created.start > today ? created.start : today);
       state.focusBlocks.push(created);
       json(res, focusResponse(created, today), 201);
       return;
@@ -1770,7 +1774,8 @@ const server = createServer(async (req, res) => {
         json(res, { statusCode: 409, message: 'Focus block changed since it was read', error: 'Conflict', code: 'focus-block-stale' }, 409);
         return;
       }
-      if (patch.pool) patch.pool = withMockWaveStarts(existing.pool, patch.pool, today);
+      const start = patch.start ?? existing.start;
+      if (patch.pool) patch.pool = withMockWaveStarts(existing.pool, patch.pool, start > today ? start : today);
       Object.assign(existing, patch, { version: focusVersion(existing) + 1 });
       json(res, focusResponse(existing, today));
       return;

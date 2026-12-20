@@ -175,7 +175,8 @@ export interface FocusPoolEntry {
   style?: FocusStyle;
   /**
    * The day (ISO date) week 1 of a `wave_531` lift's wave began (#2570). The API sets it when the
-   * lift is put on the wave and keeps it after, so the wave runs on across rollovers.
+   * lift is put on the wave (its block's start, if later) and keeps it on later saves, and on a
+   * block queued to follow one where the lift is on the wave. A rollover successor copies it.
    */
   waveStart?: string;
   /** Percent of `trainingMax` for `percent_wave` progression (0–100). */

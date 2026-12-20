@@ -32,7 +32,7 @@ describe('recordLastSessions', () => {
       entry('Face Pull', { weight: 20, lastReps: [11], lastDate: '2026-10-08' }),
     ]);
     const [lateral] = pool ?? [];
-    expect(lateral && prescribe(b, lateral, 3, 2.5)).toMatchObject({ weight: 27.5, progressed: true });
+    expect(lateral && prescribe(b, lateral, 3, 2.5, '2026-10-20', 0)).toMatchObject({ weight: 27.5, progressed: true });
   });
 
   it('records a session at the new weight below the top, so the plan holds that weight', () => {
@@ -40,7 +40,7 @@ describe('recordLastSessions', () => {
     const [lateral] =
       recordLastSessions(block({ pool: [recorded] }), session('2026-10-15', 27.5, [10, 9, 9]), TODAY) ?? [];
     expect(lateral).toMatchObject({ weight: 27.5, lastReps: [10, 9, 9], lastDate: '2026-10-15' });
-    expect(lateral && prescribe(b, lateral, 3, 2.5)).toMatchObject({ weight: 27.5, progressed: false });
+    expect(lateral && prescribe(b, lateral, 3, 2.5, '2026-10-20', 0)).toMatchObject({ weight: 27.5, progressed: false });
   });
 
   it.each(['rule', 'auto', 'always'] as const)("leaves out the program's sets from a quality's %s lift (#2477)", (include) => {
@@ -86,7 +86,7 @@ describe('recordLastSessions', () => {
     it("keeps the last full session when Reduce cut the week's sets, so the weight holds", () => {
       const lateral = recorded('reduce', 3);
       expect(lateral).toMatchObject({ weight: 25, lastReps: [12, 11, 10], lastDate: '2026-10-05' });
-      expect(lateral && prescribe(b, lateral, 3, 2.5)).toMatchObject({ weight: 25, progressed: false });
+      expect(lateral && prescribe(b, lateral, 3, 2.5, '2026-10-20', 0)).toMatchObject({ weight: 25, progressed: false });
     });
 
     it('records nothing when the only session was cut', () => {

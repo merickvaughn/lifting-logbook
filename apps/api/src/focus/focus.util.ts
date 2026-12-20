@@ -15,6 +15,7 @@ import {
   resolveDayPrescriptions,
   withoutOwnSession,
   withoutStaleLastReps,
+  sessionsFrom,
   withWaveStarts,
   type LiftingProgramSpec,
 } from '@lifting-logbook/core';
@@ -125,7 +126,7 @@ export async function saveBlockEdit(
   if (!before) throw new FocusBlockNotFoundError(id);
   if (version !== undefined && version !== before.version) throw new FocusBlockStaleError(id, version, before.version);
   const edit = patch.pool
-    ? { ...patch, pool: withWaveStarts(before.pool, withoutStaleLastReps(before.pool, patch.pool), today) }
+    ? { ...patch, pool: withWaveStarts(before.pool, withoutStaleLastReps(before.pool, patch.pool), waveDay(patch.start ?? before.start, today)) }
     : patch;
   const after: FocusBlock = { ...before, ...edit };
 
@@ -306,13 +307,11 @@ const recordsSessions = (block: Pick<StoredFocusBlock, 'progression' | 'pool'>):
  * `style`, which progresses from its last session the same way (Amendment 15).
  */
 export async function recordFocusSessions(
-  repos: Pick<
-    RepositoryBundle,
-    'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec' | 'workoutLiftOverride' | 'userSettings'
-  >,
+  repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec' | 'workoutLiftOverride'>,
   blocks: StoredFocusBlock[],
   today: string,
   workout: Pick<LiftRecord, 'program' | 'macrocycleNum' | 'workoutNum'>,
+  waveRaise: number,
 ): Promise<StoredFocusBlock[]> {
   const recording = blocks.filter((block) => recordsSessions(block) && blockStatus(block, today) === 'active');
   if (recording.length === 0) return blocks;
@@ -324,12 +323,13 @@ export async function recordFocusSessions(
   const customs = await repos.customLift.list();
   const nameById = new Map(customs.filter((lift) => poolLifts.has(lift.name)).map((lift) => [lift.id, lift.name] as const));
   // Nothing before the earliest block's start can be recorded, so it isn't read, except a style
-  // lift's sessions since its own last one, which a successor copied at rollover.
+  // lift's sessions since its own last one, or a wave lift's since its wave began, which a
+  // successor copied at rollover (`sessionsFrom`).
   const from = recording
-    .flatMap((block) => [
-      blockRange(block).start,
-      ...block.pool.flatMap((entry) => (entry.style !== undefined && entry.lastDate !== undefined ? [entry.lastDate] : [])),
-    ])
+    .flatMap((block) => {
+      const { start } = blockRange(block);
+      return [start, ...block.pool.map((entry) => sessionsFrom(entry, start))];
+    })
     .reduce((a, b) => (a < b ? a : b));
   const all = (
     await repos.liftRecord.getRecordsForLifts([...poolLifts, ...nameById.keys()], parseIsoDate(today), parseIsoDate(from))
@@ -345,12 +345,11 @@ export async function recordFocusSessions(
 
   const deloadWeek = await deloadWeekLookup(repos, recording, records);
   const plannedByProgram = await plannedByProgramLookup(repos, recording, records, customs);
-  const increment = await waveIncrement(repos, recording);
 
   // Only blocks with a session to record are written, and only those are locked, so a plan
   // read with nothing new doesn't wait on other requests.
   const due = recording.filter(
-    (block) => recordLastSessions(block, records, today, deloadWeek, plannedByProgram, increment) !== null,
+    (block) => recordLastSessions(block, records, today, deloadWeek, plannedByProgram, waveRaise) !== null,
   );
 
   // The pool written is computed from the block's current pool, so it's read again under the
@@ -361,26 +360,11 @@ export async function recordFocusSessions(
   for (const block of await repos.focus.lockBlocks(due.map((block) => block.id))) {
     const pool =
       recordsSessions(block) && blockStatus(block, today) === 'active'
-        ? recordLastSessions(block, records, today, deloadWeek, plannedByProgram, increment)
+        ? recordLastSessions(block, records, today, deloadWeek, plannedByProgram, waveRaise)
         : null;
     current.set(block.id, pool ? await repos.focus.updateBlock(block.id, { pool }) : block);
   }
   return blocks.map((block) => planned(current.get(block.id) ?? block));
-}
-
-/**
- * The increment a 5/3/1 wave lift's max rises by once per wave (#2570): the user's default, as
- * for a `percent_wave` successor, since the read has no program increment. Settings are read only
- * when a block has a wave lift.
- */
-async function waveIncrement(
-  repos: Pick<RepositoryBundle, 'userSettings'>,
-  blocks: readonly StoredFocusBlock[],
-): Promise<number> {
-  const hasWave = blocks.some((block) => block.pool.some((entry) => entry.style === 'wave_531'));
-  if (!hasWave) return 0;
-  const settings = await repos.userSettings.getSettings();
-  return settings?.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
 }
 
 /** True when one of a workout's program rows is in a deload week (#2234). */
@@ -465,6 +449,12 @@ export interface FocusWorkoutContext {
   plannedLifts: string[];
   /** The plate increment a percent-of-training-max focus weight rounds to. */
   increment: number;
+  /**
+   * What a 5/3/1 wave lift's max rises by once per wave (#2570): the user's default weight
+   * increment, as for a `percent_wave` successor. Not the program's, since a session is recorded
+   * by whichever workout's plan reads it first, and the raise mustn't depend on which.
+   */
+  waveRaise: number;
   /** The workouts in this one's program week; 0 for one past the program's end. */
   workoutsPerWeek: number;
   /** One of the day's program rows is in a deload week, so each block's deload choice applies (#2234). */
@@ -515,5 +505,9 @@ export async function loadFocusWorkoutContext(
   const increment = dayRows[0]?.increment ?? settings.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
   const deloadWeek = isDeloadDay(dayRows);
   const workoutsPerWeek = programWorkoutKeys(program, spec).filter(({ week }) => week === workoutKey?.week).length;
-  return { macrocycleNum, plannedLifts, increment, workoutsPerWeek, deloadWeek };
+  const waveRaise = settings.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
+  return { macrocycleNum, plannedLifts, increment, waveRaise, workoutsPerWeek, deloadWeek };
 }
+
+/** The day a lift put on the wave now starts it (#2570): today, or the block's start if later. */
+export const waveDay = (start: string, today: string): string => (start > today ? start : today);

@@ -68,7 +68,7 @@ describe('waveWeek', () => {
 });
 
 describe('prescribe for the 5/3/1 wave (#2570)', () => {
-  const plan = (day?: string, overrides = {}) => prescribe(block(), wave(overrides), 3, 2.5, day);
+  const plan = (day: string, overrides = {}, raise = 2.5) => prescribe(block(), wave(overrides), 3, 2.5, day, raise);
 
   it("plans week 1: three sets of five up to 85% of the max, the last all-out", () => {
     expect(plan('2026-10-07')).toMatchObject({ reps: [5, 5, 5], weights: [65, 75, 85], amrapSet: 3, waveWeek: 1, trainingMax: 100 });
@@ -90,9 +90,20 @@ describe('prescribe for the 5/3/1 wave (#2570)', () => {
     expect(plan('2026-11-04')).toMatchObject({ waveWeek: 1, weights: [65, 75, 85] });
   });
 
-  it('plans week 1 with no day or no wave start', () => {
-    expect(plan(undefined)).toMatchObject({ waveWeek: 1 });
+  it('plans week 1 with no wave start', () => {
     expect(plan('2026-10-21', { waveStart: undefined })).toMatchObject({ waveWeek: 1 });
+  });
+
+  // The max was raised to 105 when the 5/3/1 week's session on 2026-10-21 was recorded.
+  const raised = { trainingMax: 105, lastDate: '2026-10-21', lastReps: [5, 3, 1] };
+
+  it("plans the rest of the wave from the max before its 5/3/1 week's raise", () => {
+    expect(plan('2026-10-23', raised, 5)).toMatchObject({ waveWeek: 3, weights: [75, 85, 95], trainingMax: 105 });
+    expect(plan('2026-10-28', raised, 5)).toMatchObject({ waveWeek: 4, weights: [40, 50, 60] });
+  });
+
+  it('plans the next wave from the raised max', () => {
+    expect(plan('2026-11-02', raised, 5)).toMatchObject({ waveWeek: 1, weights: [70, 80, 90] });
   });
 
   it("doesn't raise the weights for the last session's reps", () => {
@@ -128,6 +139,13 @@ describe('recordLastSessions for the 5/3/1 wave (#2570)', () => {
   it("doesn't count again the wave already recorded at the entry's last session", () => {
     const recorded = record(wave({ lastDate: '2026-10-20', lastReps: [5, 3, 1] }), session('2026-10-22', [[95, 2]]));
     expect(recorded).toMatchObject({ trainingMax: 100, lastDate: '2026-10-22' });
+  });
+
+  it("counts a successor's copy from the start of its wave, when the copy has no session yet", () => {
+    const successor = block({ period: 'monthly', start: '2026-11-01', pool: [wave()] });
+    const records = [...session('2026-10-21', [[95, 1]]), ...session('2026-11-09', [[70, 3]])];
+    const [lift] = recordLastSessions(successor, records, TODAY, undefined, undefined, 5) ?? [];
+    expect(lift).toMatchObject({ trainingMax: 105, lastDate: '2026-11-09' });
   });
 
   it('raises once for each wave since the last session it recorded', () => {

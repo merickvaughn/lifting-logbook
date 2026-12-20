@@ -84,19 +84,39 @@ export function withStyleShape(entry: FocusPoolEntry): FocusPoolEntry {
   return { ...entry, sets: row.sets, repsLow: row.reps, repsHigh: row.reps };
 }
 
+/** Whether a pool entry runs a wave style, whose week comes from the calendar (#2570). */
+export function isWaveEntry(entry: FocusPoolEntry | undefined): entry is StyledPoolEntry {
+  return entry?.style !== undefined && FOCUS_STYLE_SPECS[entry.style].rule === 'wave';
+}
+
 /**
  * `next` with each wave lift's `waveStart` set (#2570): kept from `prior` when the same lift was
- * already on a wave there, else `today`, since the lift starts its wave now. Any other lift has
- * none. What a client sent is ignored, so the wave can't be moved by editing the pool.
+ * already on a wave there, else `day`, the day the lift starts its wave: today, or the block's
+ * start when it hasn't started. `prior` is the block's own pool on an edit, and on a create the
+ * pool of the series block it follows, so a block queued to follow another keeps the wave going.
+ * Any other lift has none. What a client sent is ignored, so the wave can't be moved by editing
+ * the pool.
  */
-export function withWaveStarts(prior: readonly FocusPoolEntry[], next: FocusPoolEntry[], today: string): FocusPoolEntry[] {
-  const isWave = (entry: FocusPoolEntry | undefined) => entry?.style !== undefined && FOCUS_STYLE_SPECS[entry.style].rule === 'wave';
+export function withWaveStarts(prior: readonly FocusPoolEntry[], next: FocusPoolEntry[], day: string): FocusPoolEntry[] {
   return next.map((entry) => {
     const { waveStart: _sent, ...rest } = entry;
-    if (!isWave(entry)) return rest;
+    if (!isWaveEntry(entry)) return rest;
     const old = prior.find((candidate) => candidate.lift === entry.lift);
-    return { ...rest, waveStart: (isWave(old) ? old?.waveStart : undefined) ?? today };
+    return { ...rest, waveStart: (isWaveEntry(old) ? old.waveStart : undefined) ?? day };
   });
+}
+
+/**
+ * The training max a wave lift plans `day` from. A raise is recorded once the wave's 5/3/1 week
+ * is logged, but it is for the next wave: the rest of the wave, the deload week and a workout
+ * still being logged included, plans from the max before it, `waveRaise` less.
+ */
+function waveMax(entry: StyledPoolEntry, day: string, waveRaise: number): number {
+  const { waveStart, lastDate } = entry;
+  if (waveStart === undefined || lastDate === undefined || lastDate < waveStart) return entry.trainingMax;
+  const raisedThisWave =
+    waveWeek(waveStart, lastDate) === WAVE_RAISE_WEEK && waveIndex(waveStart, lastDate) === waveIndex(waveStart, day);
+  return raisedThisWave ? Math.max(0, entry.trainingMax - waveRaise) : entry.trainingMax;
 }
 
 /** Whether `lastReps` met the style's rule for raising the max. */
@@ -129,17 +149,19 @@ export interface StyleSets {
  * The style's first `sets` sets for `entry`. The top weight is the share of the entry's training
  * max, rounded to `increment`, plus the increment when the last session met the style's rule;
  * each set is its percent of that, rounded the same way. A plan trimmed to fewer sets keeps the
- * first ones, which for a reverse pyramid start with the top set.
+ * first ones: for a reverse pyramid they start with the top set, and for the wave, whose sets
+ * rise, they leave the heaviest out.
  *
- * A wave plans the week `day` falls in, counted from the entry's `waveStart`; with either missing
- * it plans week 1.
+ * A wave plans the week `day` falls in, counted from the entry's `waveStart` (week 1 without
+ * one), from the max before a raise its own wave earned (`waveMax`, by `waveRaise`).
  */
-export function styleSets(entry: StyledPoolEntry, sets: number, increment: number, day?: string): StyleSets {
+export function styleSets(entry: StyledPoolEntry, sets: number, increment: number, day: string, waveRaise: number): StyleSets {
   const spec = FOCUS_STYLE_SPECS[entry.style];
-  const week = spec.weeks && entry.waveStart !== undefined && day !== undefined ? waveWeek(entry.waveStart, day) : 1;
+  const week = spec.weeks && entry.waveStart !== undefined ? waveWeek(entry.waveStart, day) : 1;
   const { row, share } = spec.weeks?.[week - 1] ?? spec;
   const progressed = styleProgressed(entry.style, entry.lastReps);
-  const top = MROUND(entry.trainingMax * share, increment) + (progressed ? increment : 0);
+  const max = spec.weeks ? waveMax(entry, day, waveRaise) : entry.trainingMax;
+  const top = MROUND(max * share, increment) + (progressed ? increment : 0);
   const pcts = rowWorkPcts(row).slice(0, Math.min(sets, row.sets));
   const topSet = topSetNum(row);
   return {
