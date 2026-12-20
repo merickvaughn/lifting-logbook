@@ -258,6 +258,7 @@ describe('HistoryTabs — phase tag (#1564)', () => {
       phase: 'cut',
       startDate: '2026-05-01',
       endDate: '2026-06-05',
+      focusSuggestionDismissed: false,
       createdAt: '2026-05-01T00:00:00.000Z',
     };
     const inside: EnrichedRecord = { ...RECORD, id: 'in', date: '2026-06-01' };

@@ -18,6 +18,7 @@ import ProgramDetails from '@/components/ProgramDetails';
 import ScheduleForm from '@/app/(authed)/settings/schedule/ScheduleForm';
 import {
   fetchCustomPrograms,
+  fetchEquipment,
   fetchFocusBlocks,
   fetchLatestBodyWeight,
   fetchPhaseStretches,
@@ -117,6 +118,8 @@ export default function NextMacrocycleForm({
   const [reviewed, setReviewed] = useState(fromProgram);
   const phases = useLoaded('fetchPhaseStretches', 'all', fetchPhaseStretches);
   const focusBlocks = useLoaded('fetchFocusBlocks', today, fetchFocusBlocks);
+  // A new focus block's lifts are picked from it (#2289).
+  const equipment = useLoaded('fetchEquipment', 'owned', fetchEquipment);
   const spec = useLoaded('fetchProgramSpec', reviewed, fetchProgramSpec);
   const goals = useLoaded('fetchStrengthGoals', reviewed, fetchStrengthGoals);
   const weighIn = useLoaded<WeighIn>('fetchLatestBodyWeight', 'latest', async () => ({
@@ -555,6 +558,7 @@ export default function NextMacrocycleForm({
     return (
       <FocusStep
         read={focusRead}
+        equipment={equipment}
         today={today}
         startDate={startDay}
         lastDay={lastDay}

@@ -21,7 +21,13 @@ export class InMemoryPhaseStretchRepository implements IPhaseStretchRepository {
   async create(input: CreatePhaseStretchInput, endOpen?: { id: string; endDate: string }): Promise<PhaseStretch> {
     const open = endOpen === undefined ? undefined : this.store.get(endOpen.id);
     if (open !== undefined && endOpen !== undefined) this.store.set(open.id, { ...open, endDate: endOpen.endDate });
-    const stretch: PhaseStretch = { id: randomUUID(), userId: this.userId, ...input, createdAt: new Date() };
+    const stretch: PhaseStretch = {
+      id: randomUUID(),
+      userId: this.userId,
+      ...input,
+      focusSuggestionDismissed: false,
+      createdAt: new Date(),
+    };
     this.store.set(stretch.id, stretch);
     return { ...stretch };
   }
@@ -38,6 +44,7 @@ export class InMemoryPhaseStretchRepository implements IPhaseStretchRepository {
       ...phase,
       ...(patch.startDate !== undefined ? { startDate: patch.startDate } : {}),
       ...(patch.endDate !== undefined ? { endDate: patch.endDate } : {}),
+      ...(patch.focusSuggestionDismissed !== undefined ? { focusSuggestionDismissed: patch.focusSuggestionDismissed } : {}),
     };
     this.store.set(id, updated);
     return { ...updated };

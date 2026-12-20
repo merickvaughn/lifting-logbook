@@ -6,11 +6,13 @@ import { ApiClientError } from '@lifting-logbook/api-client';
 import { daysLeft, defaultFocusPool, focusSettingsFor, keepsFocusMode, rangeLabel } from '@lifting-logbook/core';
 import type {
   CreateFocusBlockRequest,
+  EquipmentItem,
   FocusArea,
   FocusBlock,
   FocusBudget,
   FocusDayPlanResponse,
   FocusTarget,
+  PhaseStretchResponse,
   StoredFocusBlock,
   UpdateFocusBlockRequest,
   WeightUnit,
@@ -29,9 +31,11 @@ import {
   fetchFocusBlocks,
   fetchFocusPlan,
   fetchFocusSettings,
+  fetchPhaseStretches,
   reorderFocusBlocks,
   updateFocusBlock,
   updateFocusSettings,
+  updatePhaseStretch,
 } from '@/lib/client-api';
 import {
   activeBlocks,
@@ -43,6 +47,7 @@ import {
   newFocusBlock,
   nextMacrocycleStart,
   nextMonthName,
+  phaseFocusSuggestions,
   prefilledFocusBlock,
   renewalPrompts,
   reorderedIds,
@@ -51,6 +56,7 @@ import {
   upNext,
   withPriorities,
   type FocusWeekWorkout,
+  type PhaseFocusSuggestion,
 } from '@lifting-logbook/view-models';
 import { localToday } from '@/lib/calendarDay';
 import { focusTargetOptions } from '@/lib/focusDisplay';
@@ -58,6 +64,7 @@ import { logClientError } from '@/lib/log-client-error';
 import ConfirmRemove from './ConfirmRemove';
 import FocusBlockCard, { AreaDot, focusBlockCardId } from './FocusBlockCard';
 import NewFocusBlockForm from './NewFocusBlockForm';
+import PhaseSuggestion from './PhaseSuggestion';
 import styles from './focus.module.css';
 
 /** Blocks the user answered "Let it end" for, kept per browser. */
@@ -128,10 +135,14 @@ interface Props {
   /** Every workout of the current macrocycle; empty without one. */
   workouts: FocusWeekWorkout[];
   unit: WeightUnit;
+  /** Days before a phase starts that it is suggested a block (#2478), from Settings → Phases; the default when absent. */
+  phaseSuggestionDays?: number;
   /** The focus block named by `?block=`, opened once the blocks load (#1078). */
   requestedBlock?: string;
   /** The area named by `?area=`: a new block for it, filled in and not saved (#2276). */
   prefillArea?: FocusArea;
+  /** The lifter's equipment, which new pools are picked from (#2289); undefined with no saved list. */
+  owned?: readonly EquipmentItem[];
 }
 
 /**
@@ -142,10 +153,24 @@ interface Props {
  * week's plans, so it ends up showing what the API stored — including what the API does
  * on its own, like creating an auto-roll successor or declining one when it is removed.
  */
-export default function FocusSetup({ program, macrocycleNum, programLifts, workouts, unit, requestedBlock, prefillArea }: Props) {
+export default function FocusSetup({
+  program,
+  macrocycleNum,
+  programLifts,
+  workouts,
+  unit,
+  phaseSuggestionDays,
+  requestedBlock,
+  prefillArea,
+  owned,
+}: Props) {
   const [today, setToday] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<StoredFocusBlock[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The lifter's phases, for the blocks they suggest (#2478). Empty until read, and when they can't be. */
+  const [stretches, setStretches] = useState<PhaseStretchResponse[]>([]);
+  /** The phase whose dismissal was not stored, by stretch id. */
+  const [dismissFailed, setDismissFailed] = useState<string | null>(null);
   const [budget, setBudget] = useState<FocusBudget | null>(null);
   const [guideFailed, setGuideFailed] = useState(false);
   const [saveFailed, setSaveFailed] = useState<SaveFailure | null>(null);
@@ -273,6 +298,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     if (!today) return;
     void loadBlocks(today);
     void loadGuide();
+    // The suggestions are an extra, so a failed read leaves them out and the page works as before.
+    // fallback-covered-by: apps/web/app/(authed)/programs/focus/FocusSetup.test.tsx
+    fetchPhaseStretches().then(setStretches, (error: unknown) => logClientError('fetchPhaseStretches', error));
   }, [today, loadBlocks, loadGuide]);
 
   useEffect(() => {
@@ -407,8 +435,8 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
             area: full.nextArea,
             // Between two areas the successor keeps its own selection and progression.
             ...(keepsFocusMode(successor.area, full.nextArea) ?
-              { pool: defaultFocusPool(full.nextArea) }
-            : focusSettingsFor(full.nextArea, after)),
+              { pool: defaultFocusPool(full.nextArea, owned) }
+            : focusSettingsFor(full.nextArea, after, owned)),
           },
         }
       : undefined;
@@ -497,7 +525,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     if (!today) return;
     setDraftSaved(null);
     setDraftFailed(false);
-    createBlock(prefilledFocusBlock(area, start, today), start <= today, {
+    createBlock(prefilledFocusBlock(area, start, today, owned), start <= today, {
       saved: () => {
         setDraftSaved(`Saved the ${area} focus block, starting ${shortDate(start)}.`);
         closeDraft();
@@ -565,9 +593,50 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     // The prompt goes with its buttons: move focus to the heading below it.
     activeHeading.current?.focus();
     setAnswered((current) => new Set(current).add(block.id));
-    createBlock(followOnBlock(block, area), false, {
+    createBlock(followOnBlock(block, area, owned), false, {
       saved: (created) => announce(`Queued a focus block: ${created.area}, ${rangeLabel(created)}.`),
     });
+  }
+
+  function addSuggested({ block }: PhaseFocusSuggestion) {
+    if (!today || createHeld) return;
+    // Focus was on the card's own button, which goes with it. Moved now, not when the answer
+    // comes, since the lifter may be somewhere else by then.
+    activeHeading.current?.focus();
+    createBlock(block, block.start <= today, {
+      saved: (created) => announce(`Added the ${created.area} focus block, ${rangeLabel(created)}.`),
+    });
+  }
+
+  /** Turns a phase's suggestion down for good. It goes at once, and comes back if that wasn't stored. */
+  async function dismissSuggestion({ stretch }: PhaseFocusSuggestion) {
+    const mark = (dismissed: boolean) =>
+      setStretches((current) =>
+        current.map((s) => (s.id === stretch.id ? { ...s, focusSuggestionDismissed: dismissed } : s)),
+      );
+    setDismissFailed(null);
+    setAnnouncement(null);
+    mark(true);
+    activeHeading.current?.focus();
+    try {
+      const result = await updatePhaseStretch(stretch.id, {
+        ifPhase: stretch.phase,
+        focusSuggestionDismissed: true,
+      });
+      if (!result.ok) {
+        // Given another phase elsewhere, such as another tab: show what that one suggests.
+        setStretches(await fetchPhaseStretches());
+        announce('That phase has changed since, so nothing was turned down.');
+        return;
+      }
+      announce('This phase’s focus block won’t be suggested again.');
+    } catch (error) {
+      logClientError('updatePhaseStretch', error, { stretchId: stretch.id });
+      // Deleted elsewhere, such as another tab: there is nothing left to suggest for.
+      if (error instanceof ApiClientError && error.status === 404) return;
+      mark(false);
+      setDismissFailed(stretch.id);
+    }
   }
 
   function letItEnd(id: string) {
@@ -635,6 +704,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const active = activeBlocks(blocks, today);
   const queued = upNext(blocks, today);
   const prompts = renewalPrompts(blocks, today, dismissed).filter((block) => !answered.has(block.id));
+  const suggestions = phaseFocusSuggestions(stretches, blocks, today, phaseSuggestionDays);
   const addArea = newArea ?? suggestedArea(blocks, today);
   const nextStart = nextMacrocycleStart(workouts, today);
 
@@ -678,6 +748,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           <NewFocusBlockForm
             area={draftArea}
             today={today}
+            owned={owned}
             starts={[
               { label: 'Today', date: today },
               ...(nextStart ? [{ label: 'Next macrocycle', date: nextStart }] : []),
@@ -724,6 +795,22 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         />
       ))}
 
+      {suggestions.some(({ stretch }) => stretch.id === dismissFailed) && (
+        <p className={styles.alert} role="alert">
+          Couldn’t save that, so the suggestion is still here. Try again.
+        </p>
+      )}
+      {suggestions.map((suggestion) => (
+        <PhaseSuggestion
+          key={suggestion.stretch.id}
+          suggestion={suggestion}
+          today={today}
+          held={createHeld}
+          onAdd={() => addSuggested(suggestion)}
+          onDismiss={() => void dismissSuggestion(suggestion)}
+        />
+      ))}
+
       <h2 ref={activeHeading} tabIndex={-1} className={styles.sectionTitle}>
         Active focus blocks · by priority
       </h2>
@@ -743,6 +830,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
               detected={detectedFor(block.id)}
               programLifts={programLifts}
               unit={unit}
+              owned={owned}
               onToggle={() => setOpenId(openId === block.id ? null : block.id)}
               onMove={(delta) => moveBlock(block.id, delta)}
               onPatch={(patch) => patchBlock(block.id, patch)}
@@ -764,11 +852,13 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           aria-disabled={createHeld || undefined}
           onClick={() => {
             if (createHeld) return;
-            createBlock(newFocusBlock(addArea, today), true, {
+            createBlock(newFocusBlock(addArea, today, owned), true, {
               saved: (created) =>
                 announce(
                   `Added the ${created.area} focus block.` +
-                    (active.some((block) => block.area === created.area) ? ` ${created.area} now has more than one running.` : ''),
+                    (active.some((block) => block.area === created.area) ? ` ${created.area} now has more than one running.` : '') +
+                    // A short or empty pool is explained where it appears (#2289).
+                    (owned === undefined ? '' : ' Its lifts were picked from the ones your equipment allows.'),
                 ),
             });
           }}

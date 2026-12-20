@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { rangeLabel } from '@lifting-logbook/core';
-import type { FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
+import type { EquipmentResponse, FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
 import { focusBlocksBetween, prefilledFocusBlock, suggestedArea } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
 import NewFocusBlockForm, { type FocusStartOption } from '@/app/(authed)/programs/focus/NewFocusBlockForm';
 import { createFocusBlock, fetchFocusBlocks } from '@/lib/client-api';
+import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
 import { useRereadOnReturn, type Loaded } from '@/lib/useLoaded';
@@ -54,6 +55,7 @@ export interface UnconfirmedBlock {
  */
 export default function FocusStep({
   read,
+  equipment,
   today,
   startDate,
   lastDay,
@@ -63,6 +65,8 @@ export default function FocusStep({
   onBack,
 }: {
   read: Loaded<FocusBlockResponse[]>;
+  /** The lifter's equipment, which a new block's lifts are picked from (#2289). */
+  equipment: Loaded<EquipmentResponse>;
   today: string;
   /** The macrocycle's start date, or '' while the date field is empty. */
   startDate: string;
@@ -81,6 +85,31 @@ export default function FocusStep({
   const [notSaved, setNotSaved] = useState(false);
   const [status, setStatus] = useState('');
   useRereadOnReturn(read, saving || checking || unconfirmed !== null);
+  // A lifter who changes their equipment in another tab gets new blocks picked from the new list.
+  useRereadOnReturn(equipment, false);
+  // Undefined with no saved list, which counts as owning everything; also while the read is out or
+  // after it failed, since the equipment only narrows a new block's lifts (#2289).
+  const owned = equipment.data?.equipment ?? undefined;
+  // A new block's lifts come from the equipment, so the step waits for it, but no longer than the
+  // other screens do: then it goes on with every lift, and a list that arrives later still counts.
+  const equipmentPending = equipment.data === null && !equipment.failed;
+  const [waitedOut, setWaitedOut] = useState(false);
+  useEffect(() => {
+    if (!equipmentPending || waitedOut) return;
+    const timer = setTimeout(() => {
+      console.warn('[FocusStep] equipment read slow, using every lift');
+      setWaitedOut(true);
+    }, EQUIPMENT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [equipmentPending, waitedOut]);
+  const blocksAndEquipment = {
+    data: equipmentPending && !waitedOut ? null : read.data,
+    failed: read.failed,
+    retry: () => {
+      read.retry();
+      if (equipment.failed) equipment.retry();
+    },
+  };
 
   // The button just pressed goes away or is disabled, so focus moves on once its target is there.
   const addButton = useRef<HTMLButtonElement>(null);
@@ -135,7 +164,7 @@ export default function FocusStep({
     setNotSaved(false);
     setStatus('');
     try {
-      const created = await createFocusBlock(prefilledFocusBlock(chosen, start, today), today);
+      const created = await createFocusBlock(prefilledFocusBlock(chosen, start, today, owned), today);
       // A repeat of a create that was stored without an answer returns the block already listed (#2404).
       read.setData([...blocks.filter((b) => b.id !== created.id), created]);
       setStatus(savedText(chosen, start));
@@ -165,7 +194,7 @@ export default function FocusStep({
         <p className={styles.text}>Choose a start date for the macrocycle first.</p>
       ) : (
         <div className={styles.text}>
-          <WhenLoaded read={read} what="Your focus blocks">
+          <WhenLoaded read={blocksAndEquipment} what="Your focus blocks">
             {(blocks) => (
               <div className={styles.stack}>
                 <p className={styles.current} ref={listHeading} tabIndex={-1}>
@@ -195,6 +224,7 @@ export default function FocusStep({
                   <NewFocusBlockForm
                     area={area}
                     today={today}
+                    owned={owned}
                     starts={starts}
                     intro="Filled in for this macrocycle and not saved yet. Check it, then press Save focus block."
                     headingLevel={headingLevel === 'h2' ? 'h3' : 'h4'}

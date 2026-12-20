@@ -16,6 +16,7 @@ type Row = {
   defaultProgressionRepsLow?: number | null;
   defaultProgressionRepsHigh?: number | null;
   bodyFatFormula?: string | null;
+  phaseSuggestionDays?: number | null;
 };
 
 function makePrismaMock(): { client: PrismaExecutor; store: Map<string, Row> } {
@@ -50,6 +51,7 @@ function makePrismaMock(): { client: PrismaExecutor; store: Map<string, Row> } {
                 defaultProgressionRepsLow: create.defaultProgressionRepsLow ?? null,
                 defaultProgressionRepsHigh: create.defaultProgressionRepsHigh ?? null,
                 bodyFatFormula: create.bodyFatFormula ?? null,
+                phaseSuggestionDays: create.phaseSuggestionDays ?? null,
               };
           store.set(where.userId, next);
           return next;
@@ -80,6 +82,7 @@ describe('PrismaUserSettingsRepository', () => {
       defaultProgression: null,
       bodyFatFormula: null,
       midThighDistanceCm: 15.24,
+      phaseSuggestionDays: 14,
     });
   });
 
@@ -88,6 +91,16 @@ describe('PrismaUserSettingsRepository', () => {
     expect((await repo.upsertSettings({ unit: 'kg' })).bodyFatFormula).toBe('female');
     expect((await repo.getSettings()).bodyFatFormula).toBe('female');
     expect((await repo.upsertSettings({ bodyFatFormula: null })).bodyFatFormula).toBeNull();
+  });
+
+  it('reads an unset phase suggestion look-ahead as 14 days, stores 0 and 60, keeps it, and clears it (#2478)', async () => {
+    expect((await repo.getSettings()).phaseSuggestionDays).toBe(14);
+    expect((await repo.upsertSettings({ phaseSuggestionDays: 0 })).phaseSuggestionDays).toBe(0);
+    expect((await repo.upsertSettings({ unit: 'kg' })).phaseSuggestionDays).toBe(0);
+    expect((await repo.upsertSettings({ phaseSuggestionDays: 60 })).phaseSuggestionDays).toBe(60);
+    expect((await repo.getSettings()).phaseSuggestionDays).toBe(60);
+    expect((await repo.upsertSettings({ phaseSuggestionDays: null })).phaseSuggestionDays).toBe(14);
+    expect(mock.store.get(USER_ID)?.phaseSuggestionDays).toBeNull();
   });
 
   // #1210: the lifter's default progression is written as four columns, together.
@@ -228,6 +241,7 @@ describe('PrismaUserSettingsRepository', () => {
       defaultProgression: null,
       bodyFatFormula: null,
       midThighDistanceCm: 15,
+      phaseSuggestionDays: 14,
     });
   });
 

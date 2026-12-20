@@ -18,6 +18,7 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
   defaultProgression: null,
   bodyFatFormula: null,
   midThighDistanceCm: 15.24,
+  phaseSuggestionDays: 14,
 };
 
 export default async function ProgramsPage() {

@@ -50,6 +50,14 @@
   color: var(--color-text-muted);
 }
 
+/* What a lift needs that the lifter's equipment lacks (#2289), under its name. */
+.needs {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
 .noResults {
   padding: 1rem;
   color: var(--color-text-muted);

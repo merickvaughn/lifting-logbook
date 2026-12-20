@@ -273,6 +273,27 @@ describe('followOnBlock', () => {
   });
 });
 
+// #2289: a new pool is picked from the lifts the lifter's equipment can do; a kept pool isn't touched.
+describe('a new block for the equipment the lifter has', () => {
+  const owned = ['barbell', 'rack', 'pull-up-bar'] as const;
+
+  it('starts a new block from it', () => {
+    expect(newFocusBlock('Chest', TODAY, owned).pool).toEqual(defaultFocusPool('Chest', owned));
+    expect(newFocusBlock('Chest', TODAY, owned).pool).not.toEqual(defaultFocusPool('Chest'));
+    expect(newFocusBlock('Chest', TODAY).pool).toEqual(defaultFocusPool('Chest'));
+  });
+
+  it('starts a prefilled block from it', () => {
+    expect(prefilledFocusBlock('Back', '2026-11-03', TODAY, owned).pool).toEqual(defaultFocusPool('Back', owned));
+  });
+
+  it('starts a renewal into another area from it, and keeps the pool of one into the same area', () => {
+    const shoulders = block({ id: 'b1', area: 'Shoulders' });
+    expect(followOnBlock(shoulders, 'Chest', owned).pool).toEqual(defaultFocusPool('Chest', owned));
+    expect(followOnBlock(shoulders, 'Shoulders', owned).pool).toEqual(shoulders.pool);
+  });
+});
+
 describe('suggestDeload (#2234)', () => {
   const lift = (name: string, lastReps?: number[], overrides: Partial<FocusBlock['pool'][number]> = {}) => ({
     ...defaultPoolEntry(name),

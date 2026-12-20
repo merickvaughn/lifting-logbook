@@ -54,6 +54,7 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       defaultProgression: null,
       bodyFatFormula: null,
       midThighDistanceCm: 15.24,
+      phaseSuggestionDays: 14,
     });
   });
 
@@ -77,6 +78,7 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       defaultProgression: { type: 'double', increment: null, repsLow: 8, repsHigh: 12 },
       bodyFatFormula: null,
       midThighDistanceCm: 15,
+      phaseSuggestionDays: 14,
     });
 
     const fetched = await get('/users/me/settings', token);
@@ -151,6 +153,24 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
     it('refuses a distance outside 5 to 30 cm, or not a number', async () => {
       for (const midThighDistanceCm of [4.9, 30.1, '15']) {
         expect((await patchJson('/users/me/settings', 'settings-mid-thigh-bad', { midThighDistanceCm })).statusCode).toBe(400);
+      }
+    });
+  });
+
+  describe('phaseSuggestionDays (#2478)', () => {
+    it('reads 14 while unset, returns a chosen look-ahead including 0, and clears back to 14', async () => {
+      const token = 'settings-phase-days';
+      expect((await get('/users/me/settings', token)).json().phaseSuggestionDays).toBe(14);
+      expect((await patchJson('/users/me/settings', token, { phaseSuggestionDays: 0 })).json().phaseSuggestionDays).toBe(0);
+      expect((await patchJson('/users/me/settings', token, { phaseSuggestionDays: 45 })).statusCode).toBe(200);
+      expect((await get('/users/me/settings', token)).json().phaseSuggestionDays).toBe(45);
+      await patchJson('/users/me/settings', token, { phaseSuggestionDays: null });
+      expect((await get('/users/me/settings', token)).json().phaseSuggestionDays).toBe(14);
+    });
+
+    it('refuses a look-ahead outside 0 to 60, a fraction, or not a number', async () => {
+      for (const phaseSuggestionDays of [-1, 61, 1.5, '14']) {
+        expect((await patchJson('/users/me/settings', 'settings-phase-days-bad', { phaseSuggestionDays })).statusCode).toBe(400);
       }
     });
   });

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { fetchLiftCatalog } from '@/lib/client-api';
+import { fetchEquipment, fetchLiftCatalog } from '@/lib/client-api';
+import { withEquipmentFallback } from '@/lib/equipment-timeout';
 import { logClientError } from '@/lib/log-client-error';
 import LiftPicker from './detail/manage-lifts/pick/LiftPicker';
 import rowStyles from './SetRows.module.css';
@@ -64,6 +65,20 @@ export function CatalogPicker({
   onClose: () => void;
 }) {
   const catalog = useOnOpenRead(() => fetchLiftCatalog(workout.program), 'fetchLiftCatalog', workout.program);
+  // Orders the list by what the lifter can do (#2289). A failed or slow read lists every lift as it
+  // comes, after at most the server pages' wait.
+  // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkoutLogger.dayEdits.test.tsx
+  const equipment = useOnOpenRead(
+    () =>
+      withEquipmentFallback(
+        fetchEquipment(),
+        { equipment: null },
+        (err) => logClientError('fetchEquipment', err, { program: workout.program }),
+        () => console.warn('[CatalogPicker] equipment read slow, listing every lift'),
+      ),
+    'fetchEquipment',
+    workout.program,
+  );
   const title = replacing ? `Swap ${replacingName}` : 'Add a lift';
   return (
     <section className={styles.dayPicker} aria-label={title}>
@@ -73,9 +88,9 @@ export function CatalogPicker({
           Cancel
         </button>
       </header>
-      {catalog === undefined && <p role="status">Loading lifts…</p>}
+      {catalog !== null && (catalog === undefined || equipment === undefined) && <p role="status">Loading lifts…</p>}
       {catalog === null && <p className={rowStyles.setError}>The lift list didn&apos;t load. Try again.</p>}
-      {catalog && (
+      {catalog && equipment !== undefined && (
         <LiftPicker
           program={workout.program}
           macrocycleNum={workout.macrocycleNum}
@@ -85,6 +100,7 @@ export function CatalogPicker({
           replacing={replacing}
           replacingOccurrence={replacingOccurrence}
           catalog={catalog}
+          owned={equipment?.equipment ?? undefined}
           onSaved={onChanged}
         />
       )}

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
 import type {
   FocusBlockResponse,
   LiftingProgramSpecResponse,
@@ -12,6 +13,7 @@ import {
   createFocusBlock,
   createPhaseStretch,
   deleteStrengthGoal,
+  fetchEquipment,
   fetchFocusBlocks,
   fetchLatestBodyWeight,
   fetchPhaseStretches,
@@ -37,6 +39,7 @@ jest.mock('@/lib/client-api', () => ({
   createPhaseStretch: jest.fn(),
   deleteStrengthGoal: jest.fn(),
   fetchCustomPrograms: jest.fn().mockResolvedValue([]),
+  fetchEquipment: jest.fn(),
   fetchFocusBlocks: jest.fn(),
   fetchLatestBodyWeight: jest.fn(),
   fetchPhaseStretches: jest.fn(),
@@ -67,6 +70,7 @@ const mocks = {
   beginPhase: jest.mocked(createPhaseStretch),
   blocks: jest.mocked(fetchFocusBlocks),
   addBlock: jest.mocked(createFocusBlock),
+  equipment: jest.mocked(fetchEquipment),
   spec: jest.mocked(fetchProgramSpec),
   goals: jest.mocked(fetchStrengthGoals),
   bodyWeight: jest.mocked(fetchLatestBodyWeight),
@@ -165,6 +169,7 @@ beforeEach(() => {
   mocks.preview.mockImplementation((program: string) => Promise.resolve(maxOf(program, program === 'rpt' ? 250 : 315)));
   mocks.phases.mockResolvedValue([HYPERTROPHY, STRENGTH]);
   mocks.blocks.mockResolvedValue([]);
+  mocks.equipment.mockResolvedValue({ equipment: null });
   mocks.spec.mockResolvedValue(SPEC);
   mocks.goals.mockResolvedValue([GOAL]);
   mocks.bodyWeight.mockResolvedValue(null);
@@ -554,6 +559,88 @@ describe('the focus blocks step (#2318)', () => {
     expect(screen.getByRole('button', { name: 'Add a focus block' })).toHaveFocus();
     await user.click(back());
     expect(row('Focus blocks')).toHaveTextContent(/^Quads/);
+  });
+
+  // #2289: a new block's lifts come from the lifter's equipment.
+  it('adds a block with lifts from the saved equipment, and says so', async () => {
+    const owned = ['barbell', 'rack', 'pull-up-bar'] as const;
+    mocks.equipment.mockResolvedValue({ equipment: [...owned] });
+    mocks.addBlock.mockResolvedValue(block('new', 'Chest', LATER, '2027-01-20'));
+    const user = userEvent.setup();
+    renderForm();
+    await changeStartDate(user, LATER);
+    await openStep(user, 'focus blocks');
+    await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
+
+    const form = screen.getByRole('region', { name: /^New .* focus block$/ });
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Area or quality' }), 'Chest');
+    expect(form).toHaveTextContent('Lifts: Push-up. Picked from the lifts your equipment allows.');
+    await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
+
+    await screen.findByText('Saved the Chest focus block, starting Mon, Dec 21.');
+    expect(mocks.addBlock).toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY, owned), TODAY);
+    expect(mocks.addBlock).not.toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY), TODAY);
+  });
+
+  it('reads the equipment again when the lifter comes back, and picks a new block’s lifts from it', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await changeStartDate(user, LATER);
+    await openStep(user, 'focus blocks');
+    await screen.findByRole('button', { name: 'Add a focus block' });
+    expect(mocks.equipment).toHaveBeenCalledTimes(1);
+
+    const owned = ['barbell', 'rack', 'pull-up-bar'] as const;
+    mocks.equipment.mockResolvedValue({ equipment: [...owned] });
+    fireEvent.focus(window);
+    await waitFor(() => expect(mocks.equipment).toHaveBeenCalledTimes(2));
+
+    mocks.addBlock.mockResolvedValue(block('new', 'Chest', LATER, '2027-01-20'));
+    await user.click(screen.getByRole('button', { name: 'Add a focus block' }));
+    const form = screen.getByRole('region', { name: /^New .* focus block$/ });
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Area or quality' }), 'Chest');
+    await waitFor(() => expect(form).toHaveTextContent('Picked from the lifts your equipment allows.'));
+    await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
+    await screen.findByText('Saved the Chest focus block, starting Mon, Dec 21.');
+    expect(mocks.addBlock).toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY, owned), TODAY);
+  });
+
+  it('picks from every lift, and logs it, when the equipment can’t be read', async () => {
+    mocks.equipment.mockRejectedValue(new Error('down'));
+    mocks.addBlock.mockResolvedValue(block('new', 'Chest', LATER, '2027-01-20'));
+    const user = userEvent.setup();
+    renderForm();
+    await changeStartDate(user, LATER);
+    await openStep(user, 'focus blocks');
+
+    await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
+    expect(screen.queryByRole('button', { name: /^Try again/ })).not.toBeInTheDocument();
+    const form = screen.getByRole('region', { name: /^New .* focus block$/ });
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Area or quality' }), 'Chest');
+    expect(form).not.toHaveTextContent('Picked from the lifts your equipment allows.');
+    await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
+    await screen.findByText('Saved the Chest focus block, starting Mon, Dec 21.');
+    expect(mocks.addBlock).toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY), TODAY);
+    expect(mocks.log).toHaveBeenCalledWith('fetchEquipment', expect.any(Error), expect.anything());
+  });
+
+  it('waits for a slow equipment read only so long, then lists the blocks', async () => {
+    jest.useFakeTimers();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mocks.equipment.mockReturnValue(new Promise(() => undefined));
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      renderForm();
+      await openStep(user, 'focus blocks');
+      expect(screen.queryByRole('button', { name: 'Add a focus block' })).not.toBeInTheDocument();
+
+      await act(() => jest.advanceTimersByTimeAsync(EQUIPMENT_TIMEOUT_MS));
+      expect(screen.getByRole('button', { name: 'Add a focus block' })).toBeInTheDocument();
+      expect(warn).toHaveBeenCalledWith('[FocusStep] equipment read slow, using every lift');
+    } finally {
+      warn.mockRestore();
+      jest.useRealTimers();
+    }
   });
 
   it('lists a block once when the save returns one already listed, as a repeated create does (#2404)', async () => {

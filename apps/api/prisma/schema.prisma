@@ -452,6 +452,8 @@ model PhaseStretch {
   phase     String
   startDate DateTime  @db.Date
   endDate   DateTime? @db.Date
+  // The lifter turned down the focus block this phase suggests (#2478).
+  focusSuggestionDismissed Boolean @default(false)
   createdAt DateTime  @default(now())
 
   @@index([userId, setting, startDate])
@@ -503,6 +505,9 @@ model UserSettings {
   // How far above the top of the kneecap mid-thigh is measured, in cm (#2272): 5 to 30. Null reads
   // as 15 cm, or 6 in for a lifter who measures in inches.
   midThighDistanceCm          Float?
+  // How many days before a training phase starts the Focus page suggests its focus block (#2478): 0
+  // to 60. Null reads as 14.
+  phaseSuggestionDays         Int?
   // The lifter's age in whole years, 13 to 100, and the day it was entered (#2275); both null or
   // both set. Health data, as is the next column.
   age                         Int?

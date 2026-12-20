@@ -1,5 +1,6 @@
-import type { FocusArea, FocusBlock, FocusPoolEntry, FocusTarget, StrengthQuality } from '@lifting-logbook/types';
+import type { EquipmentItem, FocusArea, FocusBlock, FocusPoolEntry, FocusTarget, StrengthQuality } from '@lifting-logbook/types';
 import { FOCUS_AREA_MUSCLES, isStrengthQuality } from '@lifting-logbook/types/values';
+import { isLiftDoable } from '../catalog/equipment';
 import { LIFT_CATALOG, type CatalogLift } from '../catalog/lifts';
 
 /** How many lifts a new focus block's pool starts with. */
@@ -25,9 +26,14 @@ export function defaultPoolEntry(lift: string): FocusPoolEntry {
 /**
  * The pool a new focus block for `target` starts with. Also the pool an auto-roll successor gets,
  * since a new target needs new lifts (`expandRollovers`' `poolFor`).
+ *
+ * Only lifts `owned` can do are picked (#2289), so a pool can hold fewer than
+ * {@link DEFAULT_FOCUS_POOL_SIZE} lifts, or none. `owned` undefined means the lifter hasn't saved a
+ * list, which counts as owning everything.
  */
-export function defaultFocusPool(target: FocusTarget): FocusPoolEntry[] {
-  return isStrengthQuality(target) ? qualityPool(target) : areaPool(target);
+export function defaultFocusPool(target: FocusTarget, owned?: readonly EquipmentItem[]): FocusPoolEntry[] {
+  const doable = (lift: CatalogLift) => isLiftDoable(lift.name, owned);
+  return isStrengthQuality(target) ? qualityPool(target, doable) : areaPool(target, doable);
 }
 
 /** True when a block going from one target to another keeps how it uses its pool. */
@@ -57,12 +63,16 @@ export function focusModeFor(
   return { selection: 'rotate', progression: byHand ? 'manual' : 'double' };
 }
 
-/** What changes with a block's target: its pool, and how the block uses it ({@link focusModeFor}). */
+/**
+ * What changes with a block's target: its pool, of the lifts `owned` can do, and how the block uses
+ * it ({@link focusModeFor}).
+ */
 export function focusSettingsFor(
   target: FocusTarget,
   current?: Pick<FocusBlock, 'area' | 'selection' | 'progression'>,
+  owned?: readonly EquipmentItem[],
 ): Pick<FocusBlock, 'selection' | 'progression' | 'pool'> {
-  const pool = defaultFocusPool(target);
+  const pool = defaultFocusPool(target, owned);
   return { ...focusModeFor(target, pool, current), pool };
 }
 
@@ -91,10 +101,10 @@ const HELD_QUALITIES: readonly StrengthQuality[] = ['Isometric strength', 'Grip'
  * Each lift sits out a workout that already plans it, through the pool's own "only when a lift
  * isn't planned" rule, which the lifter sees and can change.
  */
-function qualityPool(quality: StrengthQuality): FocusPoolEntry[] {
+function qualityPool(quality: StrengthQuality, doable: (lift: CatalogLift) => boolean): FocusPoolEntry[] {
   const isMain = (lift: CatalogLift) => lift.qualities[0] === quality;
   // The sort is stable, so lifts that tie keep catalog order.
-  const tagged = LIFT_CATALOG.filter((lift) => lift.qualities.includes(quality)).sort(
+  const tagged = LIFT_CATALOG.filter((lift) => lift.qualities.includes(quality) && doable(lift)).sort(
     (a, b) => Number(isMain(b)) - Number(isMain(a)),
   );
   const patternsOf = (lift: CatalogLift) => [...lift.movementProfile.patterns].sort().join('+');
@@ -131,14 +141,15 @@ function qualityPool(quality: StrengthQuality): FocusPoolEntry[] {
  * prescription can't describe a hang or a carry. Forearms' first catalog accessories are all
  * timed (#2273).
  */
-function areaPool(area: FocusArea): FocusPoolEntry[] {
+function areaPool(area: FocusArea, doable: (lift: CatalogLift) => boolean): FocusPoolEntry[] {
   const groups: readonly string[] = FOCUS_AREA_MUSCLES[area];
   const trainsArea = (muscle: string) => groups.includes(muscle);
   return LIFT_CATALOG.filter(
     (lift) =>
       lift.classification === 'accessory' &&
       lift.progression.type !== 'manual' &&
-      lift.muscles.primary.some(trainsArea),
+      lift.muscles.primary.some(trainsArea) &&
+      doable(lift),
   )
     .map((lift) => ({
       lift,
