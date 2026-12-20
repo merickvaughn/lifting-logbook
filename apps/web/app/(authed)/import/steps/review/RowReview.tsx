@@ -1,11 +1,11 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { ImportPreview } from '@lifting-logbook/types';
 import { writtenGoalRows, type ReviewFilter } from '@lifting-logbook/view-models/import';
 import SelectAllCheckbox from '@/components/SelectAllCheckbox';
 import SpellingCollisionNotice from '../../SpellingCollisionNotice';
 import type { ImportWizardController } from '../../wizard/useImportWizard';
 import styles from '../../import.module.css';
-import { DeltaRow } from './DeltaRow';
+import { DeltaRow, deltaRowValues, type DeltaRowProps } from './DeltaRow';
 import { LiftMapField, RememberToggle } from './LiftMapField';
 
 /**
@@ -25,6 +25,17 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
   useEffect(() => {
     dispatch({ type: 'selectionPruned', keys: JSON.parse(shownKeyList) as string[] });
   }, [dispatch, shownKeyList]);
+  // The rows' handlers keep one identity across renders, so a keystroke in one row doesn't
+  // re-render the rest; each call reads this render's wizard (#916).
+  const latest = useRef(w);
+  latest.current = w;
+  const onSelectClick = useCallback((key: string, shift: boolean) => {
+    const { dispatch: send, model: current } = latest.current;
+    send({ type: 'rowSelectToggled', key, shift, keys: current.visibleDeltas.map((v) => v.key) });
+  }, []);
+  const onCreateLift = useCallback<DeltaRowProps['onCreateLift']>((...args) => {
+    void latest.current.review.handleCreateLift(...args);
+  }, []);
   // What the header checkbox's last click did, for a screen reader (#2309).
   // `n` keys it, so a note the same as the last one is still read.
   const [selectionNote, setSelectionNote] = useState({ text: '', n: 0 });
@@ -202,7 +213,7 @@ export function RowReview({ w, previewBody }: { w: ImportWizardController; previ
                   </th>
                 </tr>
               )}
-              <DeltaRow w={w} d={d} />
+              <DeltaRow {...deltaRowValues(w, d)} dispatch={dispatch} onSelectClick={onSelectClick} onCreateLift={onCreateLift} />
             </Fragment>
           ))}
         </tbody>

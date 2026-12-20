@@ -1,35 +1,80 @@
-import type { ImportDelta } from '@lifting-logbook/types';
+import { memo } from 'react';
+import type { ImportDelta, LiftClassification } from '@lifting-logbook/types';
 import { LIFT_CLASSIFICATIONS } from '@lifting-logbook/view-models/import';
+import type { WizardDispatch } from '../../wizard/types';
 import type { ImportWizardController } from '../../wizard/useImportWizard';
 import styles from '../../import.module.css';
-import { RememberToggle } from './LiftMapField';
+import { RememberCheckbox } from './LiftMapField';
+
+/**
+ * What one row shows, read from the wizard. Every value is a primitive or an object the wizard
+ * keeps until that row changes, so a keystroke in one row leaves the others' props equal and
+ * `memo` skips them: the table has up to 5,000 rows (#916).
+ */
+export function deltaRowValues(w: ImportWizardController, d: ImportDelta) {
+  const { state, model } = w;
+  const rowIndex = d.rowIndex;
+  // rawLiftValue (untrimmed) drives the controlled input's `value`: trimming it there would eat a
+  // just-typed trailing space on every keystroke, breaking multi-word names. The trimmed value is
+  // for comparisons only (empty-check, known-name lookup).
+  const storedLiftValue = model.rowLiftText(d);
+  const liftText = model.lifts.customNames.get(storedLiftValue) ?? storedLiftValue;
+  const trimmed = liftText.trim();
+  const spelling = d.originalLift;
+  return {
+    d,
+    // The API names a lift once, so rows spelling it differently would read the same. They read
+    // as the file wrote them (#1169).
+    label: (rowIndex !== undefined && model.goalRowSpellings.get(rowIndex)) || d.label,
+    excluded: state.excludedKeys.has(d.key),
+    selected: state.selectedKeys.has(d.key),
+    liftText,
+    suggested: spelling !== undefined && trimmed !== '' && model.suggestedNames.get(spelling) === trimmed,
+    // Case-insensitive: an exact-case-only check let a case variant of a valid name create a
+    // shadowed duplicate.
+    known: model.lifts.canonical.has(trimmed.toLowerCase()),
+    // A different row creating the same submitted name.
+    nameBusy: model.busyLiftNames.has(trimmed),
+    draft: rowIndex !== undefined ? state.createDrafts.get(rowIndex) : undefined,
+    // Whether "Remember for future imports" shows, and if so whether it is ticked (#1574).
+    remember:
+      model.rememberRowKeys.has(d.key) && spelling !== undefined && model.rememberableLifts.has(spelling)
+        ? !state.forgottenLifts.has(spelling)
+        : undefined,
+  };
+}
+
+export type DeltaRowProps = ReturnType<typeof deltaRowValues> & {
+  dispatch: WizardDispatch;
+  /** Stable across renders, so it doesn't defeat `memo`. */
+  onSelectClick: (key: string, shift: boolean) => void;
+  /** Stable across renders, so it doesn't defeat `memo`. */
+  onCreateLift: (name: string, originalLift: string, rowIndex: number, classification: LiftClassification) => void;
+};
 
 /**
  * One row of Review's table. An ambiguous row takes a lift name, and offers to create it when no
  * lift matches (#911).
  */
-export function DeltaRow({ w, d }: { w: ImportWizardController; d: ImportDelta }) {
-  const { state, dispatch, model, review } = w;
-  const excluded = state.excludedKeys.has(d.key);
-  const selected = state.selectedKeys.has(d.key);
+export const DeltaRow = memo(function DeltaRow({
+  d,
+  label: rowLabel,
+  excluded,
+  selected,
+  liftText: rawLiftValue,
+  suggested: suggestedLift,
+  known,
+  nameBusy,
+  draft,
+  remember,
+  dispatch,
+  onSelectClick,
+  onCreateLift,
+}: DeltaRowProps) {
   const isAmbiguous = d.status === 'ambiguous';
-
-  // #911: derive "no known match" reactively from the current typed/selected value (liftOverrides
-  // holds it once the user has interacted; otherwise it's still the original raw text).
   const rowIndex = d.rowIndex;
-  // The API names a lift once, so rows spelling it differently would read the same. They read as
-  // the file wrote them (#1169).
-  const rowLabel = (rowIndex !== undefined && model.goalRowSpellings.get(rowIndex)) || d.label;
-  // rawLiftValue (untrimmed) drives the controlled input's `value`: trimming it there would eat a
-  // just-typed trailing space on every keystroke, breaking multi-word names. currentLiftValue
-  // (trimmed) is for comparisons only (empty-check, known-name lookup).
-  const storedLiftValue = model.rowLiftText(d);
-  const rawLiftValue = model.lifts.customNames.get(storedLiftValue) ?? storedLiftValue;
   const currentLiftValue = rawLiftValue.trim();
-  const suggestedLift =
-    d.originalLift !== undefined && currentLiftValue !== '' && model.suggestedNames.get(d.originalLift) === currentLiftValue;
   const suggestedId = `row-suggested-${d.rowIndex}`;
-  const draft = rowIndex !== undefined ? state.createDrafts.get(rowIndex) : undefined;
   const showCreateNew =
     isAmbiguous &&
     !excluded &&
@@ -40,9 +85,7 @@ export function DeltaRow({ w, d }: { w: ImportWizardController; d: ImportDelta }
     // enable an always-no-op Create button (#911 review, second and fourth passes).
     d.originalLift !== undefined &&
     currentLiftValue !== '' &&
-    // Case-insensitive: an exact-case-only check let a case variant of a valid name create a
-    // shadowed duplicate.
-    !model.lifts.canonical.has(currentLiftValue.toLowerCase());
+    !known;
 
   return (
     <tr
@@ -60,14 +103,7 @@ export function DeltaRow({ w, d }: { w: ImportWizardController; d: ImportDelta }
           className={styles.deltaCheckbox}
           checked={selected}
           readOnly
-          onClick={(e) =>
-            dispatch({
-              type: 'rowSelectToggled',
-              key: d.key,
-              shift: e.shiftKey,
-              keys: model.visibleDeltas.map((v) => v.key),
-            })
-          }
+          onClick={(e) => onSelectClick(d.key, e.shiftKey)}
           aria-label={`Select ${rowLabel}`}
         />
       </td>
@@ -83,8 +119,8 @@ export function DeltaRow({ w, d }: { w: ImportWizardController; d: ImportDelta }
               disabled={draft?.busy ?? false}
               // Controlled (not defaultValue) so a programmatic resolution (batch-resolve on
               // create, or the 409 self-heal) is always visibly reflected, and can never silently
-              // diverge from what's submitted at commit. Every keystroke here re-renders the
-              // delta table (up to 5,000 rows), tracked as #916.
+              // diverge from what's submitted at commit. A keystroke re-renders only this row,
+              // since the others' props don't change (#916).
               value={rawLiftValue}
               placeholder="Type a lift name…"
               aria-label={`Lift name for row ${d.rowIndex}`}
@@ -104,7 +140,9 @@ export function DeltaRow({ w, d }: { w: ImportWizardController; d: ImportDelta }
                 Suggested for &quot;{d.originalLift}&quot;
               </span>
             )}
-            {model.rememberRowKeys.has(d.key) && <RememberToggle w={w} spelling={d.originalLift} />}
+            {remember !== undefined && d.originalLift !== undefined && (
+              <RememberCheckbox spelling={d.originalLift} checked={remember} dispatch={dispatch} />
+            )}
             {showCreateNew && rowIndex !== undefined && (
               <div className={styles.createLiftAffordance}>
                 <span className={styles.createLiftPrompt}>
@@ -134,14 +172,14 @@ export function DeltaRow({ w, d }: { w: ImportWizardController; d: ImportDelta }
                       // This row's own in-flight create, and a different row creating the same
                       // submitted name.
                       draft?.busy ||
-                      model.busyLiftNames.has(currentLiftValue)
+                      nameBusy
                     }
                     aria-label={`Create "${currentLiftValue}" as a new lift`}
                     onClick={() => {
                       // Guarded rather than falling back to currentLiftValue, which would
                       // silently match no row at all (#911 review).
                       if (!draft?.classification || d.originalLift === undefined) return;
-                      void review.handleCreateLift(currentLiftValue, d.originalLift, rowIndex, draft.classification);
+                      onCreateLift(currentLiftValue, d.originalLift, rowIndex, draft.classification);
                     }}
                   >
                     {draft?.busy ? 'Creating…' : 'Create'}
@@ -207,4 +245,4 @@ export function DeltaRow({ w, d }: { w: ImportWizardController; d: ImportDelta }
       </td>
     </tr>
   );
-}
+});

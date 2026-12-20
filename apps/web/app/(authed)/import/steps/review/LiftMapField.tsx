@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { WizardDispatch } from '../../wizard/types';
 import type { ImportWizardController } from '../../wizard/useImportWizard';
 import styles from '../../import.module.css';
 
@@ -58,12 +59,17 @@ export function LiftMapField({
 /** "Remember for future imports" for a file spelling mapped to a lift (#1574); ticked by default. */
 export function RememberToggle({ w, spelling }: { w: ImportWizardController; spelling: string | undefined }) {
   if (spelling === undefined || !w.model.rememberableLifts.has(spelling)) return null;
+  return <RememberCheckbox spelling={spelling} checked={!w.state.forgottenLifts.has(spelling)} dispatch={w.dispatch} />;
+}
+
+/** The checkbox itself, from values alone, for a memoized row (#916). */
+export function RememberCheckbox({ spelling, checked, dispatch }: { spelling: string; checked: boolean; dispatch: WizardDispatch }) {
   return (
     <label className={styles.stepHint}>
       <input
         type="checkbox"
-        checked={!w.state.forgottenLifts.has(spelling)}
-        onChange={(e) => w.dispatch({ type: 'rememberToggled', spelling, remember: e.target.checked })}
+        checked={checked}
+        onChange={(e) => dispatch({ type: 'rememberToggled', spelling, remember: e.target.checked })}
       />{' '}
       Remember &quot;{spelling}&quot; for future imports
     </label>
