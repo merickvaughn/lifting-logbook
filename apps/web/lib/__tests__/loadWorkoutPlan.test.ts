@@ -340,7 +340,7 @@ describe('loadWorkoutPlan — the plan follows the lift’s progression type (#1
     expect(loggerProgression?.lastSession).toEqual(lastSession);
     expect(curl?.plannedSets).toEqual(planLift(row, 32.5, { progression: loggerProgression }));
     // And the timer counts down the same sets.
-    expect((await plan.timerLifts(null))[0]?.sets.map((s) => s.spec)).toEqual(['8 × 32.5 lbs', '8 × 32.5 lbs', '8 × 32.5 lbs']);
+    expect((await plan.timerLifts(null))[0]?.sets.map((s) => s.spec)).toEqual(['32.5 lbs × 8', '32.5 lbs × 8', '32.5 lbs × 8']);
     // Nothing reads the macrocycle's records for it.
     expect(mockedLiftRecords).not.toHaveBeenCalled();
   });
@@ -364,9 +364,9 @@ describe('loadWorkoutPlan — the plan follows the lift’s progression type (#1
     expect(planLift(row, 103.75, { progression: loggerProgression })).toEqual(press?.plannedSets);
     // And the timer counts down the same weights.
     expect((await plan.timerLifts(null))[0]?.sets.map((s) => s.spec)).toEqual([
-      '12 × 87.5 lbs',
-      '12 × 87.5 lbs',
-      '12 × 87.5 lbs',
+      '87.5 lbs × 12',
+      '87.5 lbs × 12',
+      '87.5 lbs × 12',
     ]);
   });
 
@@ -711,8 +711,8 @@ describe('loadWorkoutPlan — a bodyweight lift shows added weight, as the logge
     // A lift without a bodyweight component keeps its plain load.
     expect(formatPlannedWeight(lastWork(squat), squat, 'lbs')).toBe('225 lbs');
     const timer = await plan.timerLifts(null);
-    expect(timer[0]?.sets.find((s) => s.type === 'work')?.spec).toBe('5 × +45 lbs');
-    expect(timer[1]?.sets.find((s) => s.type === 'work')?.spec).toBe('5 × 225 lbs');
+    expect(timer[0]?.sets.find((s) => s.type === 'work')?.spec).toBe('+45 lbs × 5');
+    expect(timer[1]?.sets.find((s) => s.type === 'work')?.spec).toBe('225 lbs × 5');
   });
 
   it('shows "BW" for a warm-up at or under body weight', async () => {
@@ -755,7 +755,7 @@ describe('loadWorkoutPlan — a bodyweight lift shows added weight, as the logge
     if (!plan) throw new Error('expected a plan');
 
     expect((await plan.timerLifts(null))[0]?.sets.find((s) => s.type === 'work')?.spec).toBe(
-      `5 × ${BODY_WEIGHT_UNKNOWN}`,
+      `${BODY_WEIGHT_UNKNOWN} × 5`,
     );
   });
 

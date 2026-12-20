@@ -19,6 +19,12 @@ import {
   signedTime,
 } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
+import {
+  SkipAndStartIcon,
+  SkipStayPausedIcon,
+  skipAndStartName,
+  skipStayPausedName,
+} from '@/components/timer/SkipIcons';
 import TimerDial from '@/components/timer/TimerDial';
 import type { TimerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
@@ -85,7 +91,7 @@ export default function WorkoutTimerView({
   usePublishWorkoutInProgress(
     timer,
     workout,
-    `Week ${week} · Workout ${workoutNum}`,
+    `Workout ${workoutNum} · Week ${week}`,
     `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`,
   );
   const {
@@ -178,6 +184,8 @@ export default function WorkoutTimerView({
     [settings, timer.updateSettings, effectiveLifts, openLift],
   );
 
+  const primaryLabel = timer.finished ? 'Start again' : primaryActionLabel(running, phase, overrun);
+
   function handlePrimary() {
     if (!running) playStartChime(settings);
     timer.next();
@@ -187,7 +195,7 @@ export default function WorkoutTimerView({
     <div className={styles.container}>
       <div className={styles.topBar}>
         <Link href={`${workoutHref}/detail`} className={styles.backLink}>
-          ‹ Week {week} · Workout {workoutNum}
+          ‹ Workout {workoutNum} · Week {week}
         </Link>
         <div className={styles.tabs} role="tablist" aria-label="Timer views">
           <button
@@ -232,7 +240,7 @@ export default function WorkoutTimerView({
       >
         <div className={styles.sessionHead}>
           <h1 className={styles.sessionName}>
-            Week {week} · Workout {workoutNum}
+            Workout {workoutNum} · Week {week}
           </h1>
           <p className={styles.sessionMeta}>
             {running ?
@@ -250,24 +258,26 @@ export default function WorkoutTimerView({
           </div>
         </div>
 
-        <TimerDial
-          size={260}
-          stroke={10}
-          progress={running ? progress : 0}
-          kind={phase?.kind ?? null}
-          overrun={overrun}
-        >
-          <span className={styles.phaseLabel}>
-            {!timer.hydrated ? 'Loading' : !running ? (timer.finished ? 'Done' : 'Ready') : `${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
-          </span>
-          <span
-            role="timer"
-            className={`${styles.dialTime} ${counting ? styles.dialTimeCounting : ''}`}
+        <div className={styles.dialRow}>
+          <TimerDial
+            size={260}
+            stroke={10}
+            progress={running ? progress : 0}
+            kind={phase?.kind ?? null}
+            overrun={overrun}
           >
-            {timeLabel}
-          </span>
-          <span className={styles.dialSub}>{subLabel}</span>
-        </TimerDial>
+            <span className={styles.phaseLabel}>
+              {!timer.hydrated ? 'Loading' : !running ? (timer.finished ? 'Done' : 'Ready') : `${paused ? 'Paused · ' : ''}${phase?.label ?? ''}`}
+            </span>
+            <span
+              role="timer"
+              className={`${styles.dialTime} ${counting ? styles.dialTimeCounting : ''}`}
+            >
+              {timeLabel}
+            </span>
+            <span className={styles.dialSub}>{subLabel}</span>
+          </TimerDial>
+        </div>
 
         {/* A rest's "Up next" already names the lift to load, so the lift just finished isn't shown
             beside it; the lines stay, empty, so the controls don't move (#1882). */}
@@ -302,13 +312,25 @@ export default function WorkoutTimerView({
           >
             {paused ? 'Resume' : 'Pause'}
           </button>
+          {/* While paused, skipping can keep the pause too (#2397). */}
+          {paused && phase && (
+            <button
+              type="button"
+              className={`${styles.btnSecondary} focus-ring`}
+              onClick={timer.skipStayPaused}
+              aria-label={skipStayPausedName(phase.kind === 'rest')}
+            >
+              <SkipStayPausedIcon /> Stay paused
+            </button>
+          )}
           <button
             type="button"
             className={`${styles.btnPrimary} focus-ring`}
             onClick={handlePrimary}
             disabled={!timer.hydrated || queue.length === 0}
+            aria-label={paused ? skipAndStartName(primaryLabel) : undefined}
           >
-            {timer.finished ? 'Start again' : primaryActionLabel(running, phase, overrun)}
+            {paused && <><SkipAndStartIcon />{' '}</>}{primaryLabel}
           </button>
         </div>
 

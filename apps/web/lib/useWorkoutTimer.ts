@@ -77,9 +77,11 @@ export interface WorkoutTimerControls {
   startAt: (index: number) => void;
   /** Starts at the first phase of the given set. */
   startAtSet: (setIndex: number) => void;
-  /** Advances to the next phase, ending the session past the last one. */
+  /** Advances to the next phase and runs it, ending the session past the last one. */
   next: () => void;
-  /** Steps back one phase. No-op at the start. */
+  /** Advances to the next phase, keeping a pause (#2397). */
+  skipStayPaused: () => void;
+  /** Steps back one phase, keeping a pause (#2397). No-op at the start. */
   previous: () => void;
   togglePause: () => void;
   /** Adds or removes seconds from the current rest phase. */
@@ -433,7 +435,10 @@ export function useWorkoutTimer(
     dispatch({ type: 'reanchor' });
   }, [anchored, run, dispatch]);
 
-  const next = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
+  // The main button moves on and runs, as it always has; while paused, a second button keeps the
+  // pause (#2397).
+  const next = useCallback(() => dispatch({ type: 'next', paused: false }), [dispatch]);
+  const skipStayPaused = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
   const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
   // The phase stays the same, so say the pause or resume: otherwise a lifter pressing Pause hears
   // nothing until they go back to the heading (#2310).
@@ -535,7 +540,10 @@ export function useWorkoutTimer(
   // update would make the page unusable with a screen reader.
   useEffect(() => {
     if (!phase) return;
-    setAnnouncement(`${phase.label}, ${phaseSubject(phase)}`);
+    // Skip and Previous keep a pause, so say it, or the lifter waits for a countdown that isn't
+    // running (#2397).
+    const paused = runRef.current?.pausedAt != null;
+    setAnnouncement(`${paused ? `${PAUSED_ANNOUNCEMENT}: ` : ''}${phase.label}, ${phaseSubject(phase)}`);
   }, [phase]);
 
   // ---------------------------------------------------------------------------
@@ -569,6 +577,7 @@ export function useWorkoutTimer(
     startAt,
     startAtSet,
     next,
+    skipStayPaused,
     previous,
     togglePause,
     nudge,

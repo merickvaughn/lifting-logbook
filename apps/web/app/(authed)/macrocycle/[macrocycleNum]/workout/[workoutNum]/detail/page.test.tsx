@@ -196,7 +196,7 @@ describe('WorkoutDetailPage — accessory classification', () => {
 
     document.body.innerHTML = await renderPage();
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Week 1, Day 2 · Workout 1');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Workout 1 · Week 1, Day 2');
     expect(screen.getByText('Week 1, Day 2', { exact: false, selector: 'span' })).toBeInTheDocument();
   });
 
@@ -236,9 +236,37 @@ describe('WorkoutDetailPage — accessory classification', () => {
     // #1838: one page title for a heading outline.
     document.body.innerHTML = html;
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Week 1 · Workout 1');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Workout 1 · Week 1');
     // The provider is the timer's mount point; its absence is the assertion.
     expect(html).not.toContain('data-lifts');
+  });
+
+  it('says how many of the planned sets were logged when some weren’t (#2486)', async () => {
+    const logged = (count: number) => ({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      date: '2020-01-01',
+      skipped: false,
+      lifts: ['Squat', 'Cable Curls'].map((lift, i) => ({
+        lift,
+        sets: Array.from({ length: i === 0 ? count : 0 }, (_, n) => ({ setNum: n + 1, weight: 225, reps: 5, notes: '' })),
+        planned: false,
+      })),
+    });
+    const shown = async () => {
+      document.body.innerHTML = await renderPage();
+      return screen.getByText('Sets Logged').nextSibling?.textContent;
+    };
+    mockedCustomLifts.mockResolvedValue([]);
+
+    // Two lifts of three working sets; the warm-ups aren't logged, so they don't count.
+    mockedWorkout.mockResolvedValue(logged(1));
+    expect(await shown()).toBe('1 of 6');
+    // Every planned set, and one added on the day.
+    mockedWorkout.mockResolvedValue(logged(7));
+    expect(await shown()).toBe('7');
   });
 
   // The classification matrix (custom lifts, slow fetch, deferred await) lives
