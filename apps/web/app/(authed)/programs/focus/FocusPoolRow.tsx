@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { builtInLiftFor } from '@lifting-logbook/core';
 import type {
   FocusBlock,
@@ -47,6 +48,11 @@ export default function FocusPoolRow({
   const set = <K extends keyof FocusPoolEntry>(key: K, value: FocusPoolEntry[K]) =>
     onChange({ ...entry, [key]: value });
   const weight = (value: number) => `${value} ${unit}`;
+  const insteadHintId = useId();
+  // A substitute the block can also plan on its own is skipped instead on a day it is already
+  // in the focus work, so the lift isn't done twice (#2539).
+  const substitute = block.pool.find((other) => other.lift === entry.ruleInstead);
+  const plannedOnItsOwn = substitute !== undefined && substitute.include !== 'swap' && substitute.include !== 'off';
 
   return (
     <li className={styles.poolRow}>
@@ -76,7 +82,8 @@ export default function FocusPoolRow({
           <div className={styles.mini}>
             <span aria-hidden="true">Skip when planned</span>
             <Select
-              label={`Skip ${lift} when this lift is planned`}
+              // Starts with the visible label, so a voice user can say it (WCAG 2.5.3).
+              label={`Skip when planned (${lift} sits out on days this lift is planned)`}
               value={entry.ruleLift}
               options={[
                 ['', 'Choose lift…'] as const,
@@ -97,16 +104,9 @@ export default function FocusPoolRow({
               value={entry.ruleInstead ?? ''}
               options={[
                 ['', 'Nothing: skip it'] as const,
-                // A lift the block can plan on its own is done instead only when it isn't planned
-                // that day already; the selection falls back to skipping otherwise.
-                ...block.pool
-                  .filter((other) => other.lift !== lift)
-                  .map((other) =>
-                    other.include === 'swap' || other.include === 'off' ?
-                      other.lift
-                    : ([other.lift, `${other.lift} (if not already planned)`] as const),
-                  ),
+                ...block.pool.filter((other) => other.lift !== lift).map((other) => other.lift),
               ]}
+              describedBy={plannedOnItsOwn ? insteadHintId : undefined}
               onChange={(value) => {
                 // Skip leaves the key out: an API from before #2539 rejects a field it doesn't know.
                 const next = { ...entry };
@@ -114,6 +114,11 @@ export default function FocusPoolRow({
                 onChange(value ? { ...next, ruleInstead: value } : next);
               }}
             />
+            {plannedOnItsOwn && (
+              <span id={insteadHintId} className={styles.miniHint}>
+                On a day {substitute.lift} is already in the focus work, {lift} is skipped instead.
+              </span>
+            )}
           </div>
         )}
         {block.overlap === 'swap' && entry.include !== 'swap' && (

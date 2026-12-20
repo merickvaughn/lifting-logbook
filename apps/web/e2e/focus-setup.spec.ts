@@ -204,7 +204,7 @@ test.describe('the lift pool', () => {
     await patchFrom(page, () => page.getByRole('combobox', { name: 'Include Lateral Raise' }).selectOption('rule'));
     // Workout 1 of the mock plans squat.
     await patchFrom(page, () =>
-      page.getByRole('combobox', { name: 'Skip Lateral Raise when this lift is planned' }).selectOption('squat'),
+      page.getByRole('combobox', { name: 'Skip when planned (Lateral Raise sits out on days this lift is planned)' }).selectOption('squat'),
     );
     const instead = page.getByRole('combobox', { name: 'Instead, do (in place of Lateral Raise when squat is planned)' });
     const body = await patchFrom(page, () => instead.selectOption('Face Pull'));

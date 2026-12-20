@@ -59,15 +59,29 @@ describe('FocusPoolRow rule substitute', () => {
     const onChange = renderRule(ruleEntry);
     // The name starts with the visible label, "Instead, do" (WCAG 2.5.3 Label in Name).
     const picker = screen.getByRole('combobox', { name: 'Instead, do (in place of Upright Row when Squat is planned)' });
-    // Face Pull can be planned on its own, which would make it fall back to skipping that day;
-    // Arnold Press is a swap target only, so it is always done.
+    expect(screen.getByRole('combobox', { name: /^Skip when planned \(Upright Row sits out/ })).toHaveValue('Squat');
     expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Nothing: skip it',
-      'Face Pull (if not already planned)',
+      'Face Pull',
       'Arnold Press',
     ]);
     await userEvent.selectOptions(picker, 'Face Pull');
     expect(onChange).toHaveBeenCalledWith({ ...ruleEntry, ruleInstead: 'Face Pull' });
+  });
+
+  // Face Pull can be planned on its own, so on a day it already is, the rule falls back to
+  // skipping; Arnold Press stands in only, so it is always done and needs no hint.
+  it('explains the fallback for a substitute the block can also plan on its own', () => {
+    renderRule({ ...ruleEntry, ruleInstead: 'Face Pull' });
+    expect(screen.getByRole('combobox', { name: /^Instead, do/ })).toHaveAccessibleDescription(
+      'On a day Face Pull is already in the focus work, Upright Row is skipped instead.',
+    );
+  });
+
+  it('gives no hint for a substitute that only stands in', () => {
+    renderRule({ ...ruleEntry, ruleInstead: 'Arnold Press' });
+    expect(screen.getByRole('combobox', { name: /^Instead, do/ })).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/is already in the focus work/)).not.toBeInTheDocument();
   });
 
   it('removes the key when skipping is chosen, rather than saving an empty one', async () => {
