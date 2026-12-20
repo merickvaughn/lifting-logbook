@@ -2370,8 +2370,8 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     render(<WorkoutLogger {...makeProps({ lifts: [squat(1)] })} />);
 
     expect(screen.queryByRole('button', { name: 'Finish workout' })).not.toBeInTheDocument();
-    expect(screen.getByText('Last lift · 1 of 3 sets logged')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription('Last lift · 1 of 3 sets logged');
+    expect(screen.getByText('Last lift · Workout: 1 of 3 sets logged')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription('Last lift · Workout: 1 of 3 sets logged');
     await user.click(screen.getByRole('button', { name: 'End workout' }));
 
     expect(confirmSpy).toHaveBeenCalledWith(

@@ -135,3 +135,40 @@ test('keyboard focus stays in the set’s row through log, edit and save (#2483)
   await expect(page.getByText(/^Failed to log set/)).toBeVisible();
   await expect(log).toBeFocused();
 });
+
+test('saving an edit marks the set without moving the ones below it (#2485)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Log set 1' }).click();
+  const edit = page.getByRole('button', { name: 'Edit set 1' });
+  await expect(edit).toBeVisible();
+  const next = page.getByRole('button', { name: 'Log set 2' });
+  // From the top of the list, so a scroll doesn't count as a move.
+  const list = page.getByRole('listitem').filter({ has: edit });
+  const gap = async () => ((await next.boundingBox())?.y ?? 0) - ((await list.boundingBox())?.y ?? 0);
+  const before = await gap();
+
+  await edit.click();
+  await page.getByRole('button', { name: 'Save set 1' }).click();
+
+  const mark = list.getByText('Saved', { exact: true });
+  await expect(mark).toBeVisible();
+  expect(await gap()).toBe(before);
+});
+
+for (const [what, reset, names] of [
+  ['each lift', '', ['squat', 'Deadlift']],
+  ['a superset', '?withRowGroup=true', ['Superset A']],
+] as const) {
+  test(`on a phone, the bottom bar names ${what} once its heading has scrolled away (#2504)`, async ({ page, request }) => {
+    await request.get(`${MOCK_API}/__reset${reset}`);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/macrocycle/1/workout/1');
+    for (const [i, name] of names.entries()) {
+      if (i > 0) await page.getByRole('button', { name: `Next: ${name}` }).click();
+      await page.getByRole('button', { name: /^Log / }).first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await expect(page.getByRole('heading', { name, exact: true })).not.toBeInViewport();
+      await expect(page.locator('main footer').getByText(name, { exact: true })).toBeInViewport();
+    }
+  });
+}

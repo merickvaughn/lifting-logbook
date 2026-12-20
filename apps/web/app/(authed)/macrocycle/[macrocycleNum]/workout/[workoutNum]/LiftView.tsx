@@ -48,6 +48,8 @@ export interface SetContext {
   isReadOnly: boolean;
   loggedSets: ReadonlyMap<string, LoggedSet>;
   editingSet: string | null;
+  /** The set whose edit was just saved (#2485), until the lifter does something else. */
+  savedSet: string | null;
   program: string;
   macrocycleNum: number;
   macrocycleId: string | undefined;
@@ -123,6 +125,7 @@ export function WorkingSetItem({
       isReadOnly={context.isReadOnly}
       loggedRecord={context.loggedSets.get(key)}
       isEditing={context.editingSet === key}
+      isSaved={context.savedSet === key}
       program={context.program}
       macrocycleNum={context.macrocycleNum}
       macrocycleId={context.macrocycleId}
