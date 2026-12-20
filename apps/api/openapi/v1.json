@@ -1764,6 +1764,16 @@
         "tags": [
           "CustomLift"
         ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "includeArchived",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -8761,6 +8771,9 @@
             ]
           },
           "createdAt": {
+            "type": "string"
+          },
+          "archivedAt": {
             "type": "string"
           }
         },

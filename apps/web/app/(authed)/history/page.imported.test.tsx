@@ -97,6 +97,17 @@ describe('HistoryPage with sets stored by lift id', () => {
     expect(html).not.toContain(ZERCHER);
   });
 
+  it('names a deleted custom lift, asking for deleted lifts too (#1293)', async () => {
+    (fetchCustomLifts as jest.Mock).mockResolvedValue([
+      { id: ZERCHER, name: 'Zercher Squat', archivedAt: '2026-12-01T00:00:00.000Z' },
+    ]);
+
+    const html = renderToStaticMarkup((await HistoryPage({ searchParams: Promise.resolve({}) })) as ReactElement);
+
+    expect(fetchCustomLifts).toHaveBeenCalledWith({ includeArchived: true });
+    expect(liftColumn(html)).toEqual(['Barbell Row', 'Zercher Squat']);
+  });
+
   it('shows the load notice and still lists the sets when custom lifts can’t be fetched', async () => {
     (fetchCustomLifts as jest.Mock).mockRejectedValue(new Error('API unavailable'));
 

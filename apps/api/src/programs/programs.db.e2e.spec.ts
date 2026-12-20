@@ -1154,12 +1154,13 @@ describeOrSkip('Postgres backend', () => {
         expect(res.statusCode).toBe(404);
       });
 
-      it('DELETE /lifts/custom/:id removes the owner\'s row', async () => {
+      it('DELETE /lifts/custom/:id archives the owner\'s row (#1137)', async () => {
         const res = await injectRaw()({ method: 'DELETE', url: `/lifts/custom/${liftId}`, headers: AS_OWNER });
         expect(res.statusCode).toBe(204);
 
+        // The row stays, so the lift's sets keep its name (#1293).
         const row = await prisma.customLift.findFirst({ where: { id: liftId } });
-        expect(row).toBeNull();
+        expect(row?.archivedAt).toBeInstanceOf(Date);
       });
 
       it('DELETE unknown id returns 404', async () => {

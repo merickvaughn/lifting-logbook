@@ -7,7 +7,7 @@ import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/load
 import { loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { isTimeable } from '@/lib/workoutStatus';
-import { plannedLiftName } from '@/lib/liftNames';
+import { plannedLiftName, toCustomLiftName } from '@/lib/liftNames';
 import { timerGrouping } from '@/lib/timerPlan';
 import { liftDisplayName, slotName } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
@@ -67,7 +67,7 @@ export default async function WorkoutDetailPage({
   const { workout, dayNumber, unit, status, sessionDate, liftDetails } = plan;
   // A program row can store a custom lift's id or a catalog id (#1780). Only the id and name
   // cross to the client components, which show a stored `lift` through `plannedLiftName`.
-  const customLifts = plan.customLifts.map(({ id, name }) => ({ id, name }));
+  const customLifts = plan.customLifts.map(toCustomLiftName);
   const liftName = plannedLiftName(liftDetails, customLifts);
   // The plan is the current macrocycle's, so an old URL follows it (#1198).
   const moved = movedWorkoutPath(`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`, macrocycleNum, workout.macrocycleNum);

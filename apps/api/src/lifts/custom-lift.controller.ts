@@ -10,6 +10,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { builtInNameFor, isComplexName, isReservedLiftName } from './custom-lift-name';
 import { CustomLift, CustomLiftResponse } from '@lifting-logbook/types';
@@ -39,6 +40,7 @@ function toCustomLiftResponse(lift: CustomLift): CustomLiftResponse {
     isBodyweightComponent: lift.isBodyweightComponent ?? false,
     isCustom: true,
     createdAt: lift.createdAt.toISOString(),
+    ...(lift.archivedAt ? { archivedAt: lift.archivedAt.toISOString() } : {}),
   };
 }
 
@@ -48,10 +50,17 @@ export class CustomLiftController {
     @Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory,
   ) {}
 
+  /**
+   * The live lifts, for the pickers. `?includeArchived=true` adds the deleted ones, for pages that
+   * only name the lifts sets store by id, such as History (#1293).
+   */
   @Get('custom')
-  async list(@CurrentUser() user: AuthUser): Promise<CustomLiftResponse[]> {
+  async list(
+    @CurrentUser() user: AuthUser,
+    @Query('includeArchived') includeArchived?: string,
+  ): Promise<CustomLiftResponse[]> {
     const { customLift } = await this.factory.forUser(user);
-    const lifts = await customLift.list();
+    const lifts = await customLift.list({ includeArchived: includeArchived === 'true' });
     return lifts.map(toCustomLiftResponse);
   }
 

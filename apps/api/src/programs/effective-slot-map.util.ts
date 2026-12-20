@@ -51,7 +51,8 @@ export async function effectiveSlotMapFor(
  * request, on top of effectiveSlotMapFor's, for the reason its doc comment accepts.
  */
 export async function liftNamesFor(repos: RepositoryBundle): Promise<Map<string, string>> {
-  return liftNamesOf(await repos.customLift.list());
+  // Deleted (archived) lifts too: their sets still store their id, and need their name (#1293).
+  return liftNamesOf(await repos.customLift.list({ includeArchived: true }));
 }
 
 /** `liftNamesFor` from custom lifts the caller has already read. */

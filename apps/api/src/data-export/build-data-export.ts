@@ -178,7 +178,8 @@ export function planExportFiles(rows: UserDataRows, now: Date): [path: string, p
     writeDayGroups(`${folder}/day-groups.csv`, program);
   }
 
-  text('custom-lifts.csv', () => serializeCustomLifts(rows.customLifts));
+  // Live lifts only: importing the file must not bring back a lift the lifter deleted (#1293).
+  text('custom-lifts.csv', () => serializeCustomLifts(rows.customLifts.filter((lift) => !lift.archivedAt)));
   text('complexes.csv', () =>
     serializeComplexes(complexes.map((c) => ({ ...c, components: c.components.map(named) }))),
   );

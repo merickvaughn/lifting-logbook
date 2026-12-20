@@ -67,6 +67,11 @@ describe('Program-day groups HTTP (e2e, in-memory adapters, #1743)', () => {
       { lift: 'Bench Press', name: 'Bench Press', occurrence: 1 },
       { lift: lift.id, name: 'Zercher Lunge' },
     ]);
+
+    // A deleted lift is kept (#1137), so the member keeps its name (#1293).
+    expect((await user('DELETE', `/lifts/custom/${lift.id}`)).statusCode).toBe(204);
+    const listed = (await user('GET', `/programs/${PROGRAM}/day-groups`)).json() as { lifts: unknown[] }[];
+    expect(listed[0]?.lifts).toContainEqual({ lift: lift.id, name: 'Zercher Lunge' });
   });
 
   it.each([

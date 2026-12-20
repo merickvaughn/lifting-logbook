@@ -27,6 +27,8 @@ export interface UserDataRows {
     jointActions: string[];
     complexity: string;
     isBodyweightComponent: boolean;
+    /** Set on a deleted lift (#1137): kept so the export names its sets, left out of `custom-lifts.csv`. */
+    archivedAt: Date | null;
   })[];
   /**
    * Barbell complex definitions (#1495, #1506): each a name and its components, where a custom

@@ -1405,8 +1405,9 @@ export function createApiClient(config: ApiClientConfig) {
         cache: 'no-store',
       });
     },
-    fetchCustomLifts(): Promise<CustomLiftResponse[]> {
-      return request('/lifts/custom', { cache: 'no-store' });
+    /** The live custom lifts; `includeArchived` adds the deleted ones, to name the sets they left (#1293). */
+    fetchCustomLifts(options: { includeArchived?: boolean } = {}): Promise<CustomLiftResponse[]> {
+      return request(`/lifts/custom${options.includeArchived ? '?includeArchived=true' : ''}`, { cache: 'no-store' });
     },
     // Returns a discriminated result rather than bare null on 409 (#917) —
     // the server's message already distinguishes "a custom lift by this name

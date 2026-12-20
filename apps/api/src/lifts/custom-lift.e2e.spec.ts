@@ -225,6 +225,34 @@ describe('Custom Lifts HTTP (e2e, in-memory adapters)', () => {
     expect((list.json() as CustomLiftResponse[]).some((l) => l.id === id)).toBe(false);
   });
 
+  it('lists a deleted lift only when asked to include archived ones (#1293)', async () => {
+    const id = ((await create({ name: 'Hack Squat', classification: 'accessory' })).json() as CustomLiftResponse).id;
+    await inject('DELETE', `/lifts/custom/${id}`);
+    const live = (await inject('GET', '/lifts/custom')).json() as CustomLiftResponse[];
+    expect(live.some((l) => l.id === id)).toBe(false);
+    const all = (await inject('GET', '/lifts/custom?includeArchived=true')).json() as CustomLiftResponse[];
+    expect(all.find((l) => l.id === id)).toEqual(expect.objectContaining({ name: 'Hack Squat', archivedAt: expect.any(String) }));
+  });
+
+  it('refuses a rename to a deleted lift\'s name, saying the lift was deleted (#1293)', async () => {
+    const gone = ((await create({ name: 'Hack Squat', classification: 'accessory' })).json() as CustomLiftResponse).id;
+    await inject('DELETE', `/lifts/custom/${gone}`);
+    const id = ((await create({ name: 'Belt Squat', classification: 'accessory' })).json() as CustomLiftResponse).id;
+    const res = await inject('PATCH', `/lifts/custom/${id}`, { body: { name: 'Hack Squat' } });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toMatch(/you deleted/);
+  });
+
+  it('archives on delete, and creating the name again restores the lift (#1137)', async () => {
+    const id = ((await create({ name: 'Hack Squat', classification: 'accessory' })).json() as CustomLiftResponse).id;
+    await inject('DELETE', `/lifts/custom/${id}`);
+    const all = (await inject('GET', '/lifts/custom?includeArchived=true')).json() as CustomLiftResponse[];
+    expect(all.find((l) => l.id === id)).toEqual(expect.objectContaining({ name: 'Hack Squat', archivedAt: expect.any(String) }));
+    const again = await create({ name: 'Hack Squat', classification: 'compound' });
+    expect(again.statusCode).toBe(201);
+    expect(again.json()).toEqual(expect.objectContaining({ id, classification: 'compound' }));
+  });
+
   it('returns 404 when DELETEing an unknown id', async () => {
     const res = await inject('DELETE', '/lifts/custom/does-not-exist');
     expect(res.statusCode).toBe(404);

@@ -13,23 +13,28 @@ export class InMemoryCustomLiftRepository implements ICustomLiftRepository {
 
   constructor(private readonly userId: string) {}
 
-  async list(): Promise<CustomLift[]> {
-    return Array.from(this.store.values()).sort((a, b) => a.name.localeCompare(b.name));
+  async list(options?: { includeArchived?: boolean }): Promise<CustomLift[]> {
+    return Array.from(this.store.values())
+      .filter((l) => options?.includeArchived || !l.archivedAt)
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   async create(input: CreateCustomLiftInput): Promise<CustomLift> {
-    if (this.nameTaken(input.name)) {
+    // A name an archived lift holds is that lift coming back, with its id (#1137); any other
+    // holder of the name is a live lift, which conflicts.
+    const archived = this.archivedNamed(input.name);
+    if (!archived && this.nameTaken(input.name)) {
       throw new CustomLiftConflictError(input.name);
     }
     const lift: CustomLift = {
-      id: randomUUID(),
+      id: archived?.id ?? randomUUID(),
       userId: this.userId,
       name: input.name,
       classification: input.classification,
       movementProfile: input.movementProfile ?? { patterns: [], jointActions: [], complexity: 'simple' },
       isBodyweightComponent: input.isBodyweightComponent ?? false,
       isCustom: true,
-      createdAt: new Date(),
+      createdAt: archived?.createdAt ?? new Date(),
     };
     this.store.set(lift.id, lift);
     return lift;
@@ -37,11 +42,12 @@ export class InMemoryCustomLiftRepository implements ICustomLiftRepository {
 
   async update(id: string, patch: UpdateCustomLiftPatch): Promise<CustomLift> {
     const existing = this.store.get(id);
-    if (!existing) {
+    if (!existing || existing.archivedAt) {
       throw new CustomLiftNotFoundError(id);
     }
     if (patch.name !== undefined && this.nameTaken(patch.name, id)) {
-      throw new CustomLiftConflictError(patch.name);
+      // A deleted lift keeps its name (#1137), so say so rather than report a lift no list shows (#1293).
+      throw new CustomLiftConflictError(patch.name, { archived: this.archivedNamed(patch.name) !== undefined });
     }
     const updated: CustomLift = {
       ...existing,
@@ -57,10 +63,15 @@ export class InMemoryCustomLiftRepository implements ICustomLiftRepository {
   }
 
   async delete(id: string): Promise<void> {
-    if (!this.store.has(id)) {
+    const existing = this.store.get(id);
+    if (!existing || existing.archivedAt) {
       throw new CustomLiftNotFoundError(id);
     }
-    this.store.delete(id);
+    this.store.set(id, { ...existing, archivedAt: new Date() });
+  }
+
+  private archivedNamed(name: string): CustomLift | undefined {
+    return Array.from(this.store.values()).find((l) => l.name === name && l.archivedAt);
   }
 
   private nameTaken(name: string, exceptId?: string): boolean {

@@ -175,6 +175,22 @@ describe('LiftDetailPage — a lift stored under an id (#1807)', () => {
     expect(html).toContain('history-filters:2026-01-12');
   });
 
+  it('heads a deleted custom lift with its name, and asks for deleted lifts to find it (#1293)', async () => {
+    mockedCustomLifts.mockResolvedValue([{ id: 'custom-lift-zc', name: 'Zercher Carry', archivedAt: '2026-12-01T00:00:00.000Z' }]);
+    mockedRecords.mockResolvedValue([record('custom-lift-zc', '2026-01-12')]);
+
+    const html = await renderLift('custom-lift-zc');
+
+    expect(mockedCustomLifts).toHaveBeenCalledWith({ includeArchived: true });
+    expect(html).toContain('>Zercher Carry</h1>');
+  });
+
+  it('is not found for a deleted custom lift with no history (#1293)', async () => {
+    mockedCustomLifts.mockResolvedValue([{ id: 'custom-lift-zc', name: 'Zercher Carry', archivedAt: '2026-12-01T00:00:00.000Z' }]);
+
+    await expect(renderLift('custom-lift-zc')).rejects.toThrow('NOT_FOUND');
+  });
+
   it('heads a catalog id with the catalog name', async () => {
     mockedRecords.mockResolvedValue([record('barbell-row', '2026-01-12')]);
 

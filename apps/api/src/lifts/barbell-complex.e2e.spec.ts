@@ -381,12 +381,15 @@ describe('Barbell complexes HTTP (e2e, in-memory adapters, #1495)', () => {
     expect(renamed[0]?.components[0]).toEqual({ lift: custom.id, reps: 3, name: 'Hang Power Clean' });
 
     expect((await user('DELETE', `/lifts/custom/${custom.id}`)).statusCode).toBe(204);
-    // The editor sends every component back; the one whose lift is gone is kept as stored.
+    // A deleted lift is kept (#1137), so the component keeps its name (#1293).
+    const listed = (await user('GET', '/lifts/complexes')).json() as BarbellComplexResponse[];
+    expect(listed.find((c) => c.id === created.id)?.components[0]).toEqual({ lift: custom.id, reps: 3, name: 'Hang Power Clean' });
+    // The editor sends every component back; the one whose lift was deleted is kept as stored.
     const resent = created.components.map(({ lift, reps }) => ({ lift, reps: reps + 1 }));
     const saved = await user('PATCH', `/lifts/complexes/${created.id}`, { name: 'Old clean', components: resent });
     expect(saved.statusCode).toBe(200);
     expect((saved.json() as BarbellComplexResponse).components).toEqual([
-      { lift: custom.id, reps: 4, name: 'Deleted lift' },
+      { lift: custom.id, reps: 4, name: 'Hang Power Clean' },
       { lift: 'Front Squat', reps: 4, name: 'Front Squat' },
     ]);
     // A lift that is new to the complex is still checked.
