@@ -9,6 +9,7 @@ import EndMacrocycle from './EndMacrocycle';
 
 jest.mock('@/lib/client-api', () => ({
   fetchCustomPrograms: () => Promise.resolve([]),
+  fetchEquipment: () => Promise.resolve({ equipment: null }),
   fetchFocusBlocks: () => Promise.resolve([]),
   fetchLatestBodyWeight: () => Promise.resolve(null),
   fetchPhaseStretches: () => Promise.resolve([]),

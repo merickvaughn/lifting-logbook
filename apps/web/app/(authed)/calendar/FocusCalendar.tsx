@@ -12,6 +12,7 @@ import {
 } from '@lifting-logbook/core';
 import type {
   BodyWeightResponse,
+  EquipmentItem,
   FocusBlockResponse,
   FocusBlockStatus,
   FocusBlockSummaryResponse,
@@ -76,6 +77,8 @@ interface Props {
    * the failure, never both, so one prop can't disagree with itself. Left out, it means none.)
    */
   phaseStretches?: readonly PhaseStretchResponse[] | null;
+  /** The lifter's equipment, which a renewal's new pool is picked from (#2289); undefined with no saved list. */
+  owned?: readonly EquipmentItem[];
 }
 
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
@@ -96,6 +99,7 @@ export default function FocusCalendar({
   bodyWeights = NO_BODY_WEIGHTS,
   bodyWeightsFailed = false,
   phaseStretches = NO_PHASE_STRETCHES,
+  owned,
 }: Props) {
   // Set after mount: the server doesn't know the user's calendar day (ADR-039 §5), and
   // rendering it on the server would mismatch on hydration.
@@ -342,6 +346,7 @@ export default function FocusCalendar({
           blocks={blocks}
           today={today}
           unit={unit}
+          owned={owned}
           onChanged={async (apply, gone) => {
             // Shown at once, so the result doesn't depend on the refetch succeeding.
             setBlocks((current) => current && apply(current));
@@ -556,6 +561,7 @@ interface BlockDetailProps {
   blocks: FocusBlockResponse[];
   today: string;
   unit: WeightUnit;
+  owned: readonly EquipmentItem[] | undefined;
   /**
    * Called after a change is saved with how it changes the list, which is applied before the
    * refetch; `gone` is the selected focus block when the change removed it.
@@ -566,7 +572,7 @@ interface BlockDetailProps {
   ) => Promise<void>;
 }
 
-function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps) {
+function BlockDetail({ block, blocks, today, unit, owned, onChanged }: BlockDetailProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -609,7 +615,7 @@ function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps
       {block.status === 'ended' && <BlockSummary blockId={block.id} unit={unit} />}
 
       {block.status === 'active' && (
-        <ActiveDetail block={block} blocks={blocks} today={today} onChanged={onChanged} />
+        <ActiveDetail block={block} blocks={blocks} today={today} owned={owned} onChanged={onChanged} />
       )}
 
       {block.status === 'queued' && (
@@ -642,8 +648,9 @@ function ActiveDetail({
   block,
   blocks,
   today,
+  owned,
   onChanged,
-}: Pick<BlockDetailProps, 'block' | 'blocks' | 'today' | 'onChanged'>) {
+}: Pick<BlockDetailProps, 'block' | 'blocks' | 'today' | 'owned' | 'onChanged'>) {
   const { week, weeks } = blockWeek(block, today);
   // Core's expandRollovers skips an auto-roll with no next area, so that one prompts too.
   const rolls = block.onEnd === 'autoroll' && block.nextArea !== null;
@@ -679,7 +686,7 @@ function ActiveDetail({
           {rolls ? `Auto-roll to ${block.nextArea}` : 'Prompt me'}
         </dd>
       </dl>
-      {showRenew && <RenewPrompt block={block} today={today} onChanged={onChanged} />}
+      {showRenew && <RenewPrompt block={block} today={today} owned={owned} onChanged={onChanged} />}
       <Link className={styles.button} href={`/programs/focus?block=${encodeURIComponent(block.id)}`}>
         Edit in Programs
       </Link>
@@ -687,7 +694,7 @@ function ActiveDetail({
   );
 }
 
-function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block' | 'today' | 'onChanged'>) {
+function RenewPrompt({ block, today, owned, onChanged }: Pick<BlockDetailProps, 'block' | 'today' | 'owned' | 'onChanged'>) {
   const others = focusTargetOptions(block.area);
   const [pick, setPick] = useState<FocusTarget>(
     block.nextArea && block.nextArea !== block.area ?
@@ -723,7 +730,7 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
           nextArea: block.nextArea,
           ...(area === block.area ?
             { selection: block.selection, progression: block.progression, pool: block.pool }
-          : focusSettingsFor(area, block)),
+          : focusSettingsFor(area, block, owned)),
         },
         today,
       );

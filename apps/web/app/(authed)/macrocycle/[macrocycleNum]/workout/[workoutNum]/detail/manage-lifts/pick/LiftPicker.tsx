@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import type { EquipmentItem } from '@lifting-logbook/types';
+import { missingEquipmentText } from '@lifting-logbook/view-models';
 import { upsertLiftOverride } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
@@ -20,6 +22,11 @@ interface PickerProps {
   /** Which occurrence of `replacing` is swapped, where the day lists it twice (#1637). */
   replacingOccurrence?: number | undefined;
   catalog: string[];
+  /**
+   * The lifter's equipment (#2289): lifts it can do are listed first, and the rest say what they
+   * need. Undefined with no saved list, which lists every lift as it comes.
+   */
+  owned?: readonly EquipmentItem[] | undefined;
 }
 
 /**
@@ -29,14 +36,17 @@ interface PickerProps {
 type Props = PickerProps & ({ backHref: string } | { onSaved: () => void });
 
 export default function LiftPicker(props: Props) {
-  const { program, macrocycleNum, macrocycleId, workoutNum, action, replacing, replacingOccurrence, catalog } = props;
+  const { program, macrocycleNum, macrocycleId, workoutNum, action, replacing, replacingOccurrence, catalog, owned } = props;
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Any spelling matches, so an alias finds its lift (#2117).
-  const filtered = catalog.filter((lift) => liftMatchesQuery(lift, query));
+  const matched = catalog.filter((lift) => liftMatchesQuery(lift, query));
+  // What each lift needs that the lifter lacks, '' when they can do it; doable lifts go first.
+  const needs = (lift: string) => (owned === undefined ? '' : missingEquipmentText(lift, owned));
+  const filtered = [...matched.filter((lift) => needs(lift) === ''), ...matched.filter((lift) => needs(lift) !== '')];
 
   async function handleSelect(lift: string) {
     setPending(lift);
@@ -97,19 +107,23 @@ export default function LiftPicker(props: Props) {
         {filtered.length === 0 && (
           <li className={styles.noResults}>No lifts match "{query}"</li>
         )}
-        {filtered.map((lift) => (
-          <li key={lift} className={styles.liftItem}>
-            <button
-              type="button"
-              className={styles.liftButton}
-              disabled={pending !== null}
-              onClick={() => void handleSelect(lift)}
-            >
-              {lift}
-              {pending === lift && <span className={styles.spinner}> …</span>}
-            </button>
-          </li>
-        ))}
+        {filtered.map((lift) => {
+          const missing = needs(lift);
+          return (
+            <li key={lift} className={styles.liftItem}>
+              <button
+                type="button"
+                className={styles.liftButton}
+                disabled={pending !== null}
+                onClick={() => void handleSelect(lift)}
+              >
+                {lift}
+                {pending === lift && <span className={styles.spinner}> …</span>}
+                {missing !== '' && <span className={styles.needs}>Needs {missing}.</span>}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

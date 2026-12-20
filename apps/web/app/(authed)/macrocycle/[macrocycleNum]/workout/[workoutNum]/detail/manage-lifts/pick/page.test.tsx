@@ -5,6 +5,7 @@ jest.mock('@/lib/api', () => ({
   fetchWorkout: jest.fn(),
   fetchLiftCatalog: jest.fn(),
   fetchCustomLifts: jest.fn(),
+  fetchEquipment: jest.fn().mockResolvedValue({ equipment: null }),
 }));
 
 jest.mock('@/lib/active-program', () => ({
@@ -26,18 +27,21 @@ jest.mock('./LiftPicker', () => ({
     macrocycleId,
     macrocycleNum,
     replacing,
+    owned,
   }: {
     macrocycleId?: string;
     macrocycleNum: number;
     replacing?: string;
+    owned?: string[];
   }) => (
     <div>
-      lift-picker:{macrocycleNum}:{macrocycleId ?? 'none'}:replacing={replacing ?? 'none'}
+      lift-picker:{macrocycleNum}:{macrocycleId ?? 'none'}:replacing={replacing ?? 'none'}:owned=
+      {owned === undefined ? 'none' : owned.join('+')}
     </div>
   ),
 }));
 
-import { fetchCustomLifts, fetchLiftCatalog, fetchWorkout } from '@/lib/api';
+import { fetchCustomLifts, fetchEquipment, fetchLiftCatalog, fetchWorkout } from '@/lib/api';
 import LiftPickerPage from './page';
 
 const mockedWorkout = fetchWorkout as unknown as jest.Mock;
@@ -74,6 +78,28 @@ describe('LiftPickerPage and the macrocycle id (#1198)', () => {
     await expect(renderPicker('7', { action: 'replace', replacing: 'Dips' })).rejects.toThrow(
       'REDIRECT:/macrocycle/1/workout/1/detail/manage-lifts/pick?action=replace&replacing=Dips&macrocycleId=mc-a',
     );
+  });
+});
+
+describe('LiftPickerPage and the equipment the lifter has (#2289)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedCatalog.mockResolvedValue([]);
+  });
+
+  it('hands the picker the saved list, and none for no saved list', async () => {
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: ['barbell', 'rack'] });
+    expect(await renderPicker('1', { action: 'add', macrocycleId: 'mc-a' })).toContain('owned=barbell+rack');
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: null });
+    expect(await renderPicker('1', { action: 'add', macrocycleId: 'mc-a' })).toContain('owned=none');
+  });
+
+  it('hands the picker none, and logs it, when the read fails', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.mocked(fetchEquipment).mockRejectedValueOnce(new Error('API down'));
+    expect(await renderPicker('1', { action: 'add', macrocycleId: 'mc-a' })).toContain('owned=none');
+    expect(errSpy).toHaveBeenCalledWith('[LiftPickerPage] equipment read failed, using every lift', expect.any(Error));
+    errSpy.mockRestore();
   });
 });
 

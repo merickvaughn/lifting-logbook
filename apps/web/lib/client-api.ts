@@ -108,6 +108,9 @@ export const {
   updatePhysiqueSettings,
   // Settings > Equipment and onboarding (#2287).
   putEquipment,
+  // The next-macrocycle form picks a new focus block's lifts from it, and the logger orders its
+  // Add a lift list by it (#2289).
+  fetchEquipment,
   upsertLiftOverride,
   patchLiftMetadata,
   // Read back just before a swap is saved over a lift's list, as a stale page could erase an edit (#2288).

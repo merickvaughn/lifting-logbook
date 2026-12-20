@@ -6,7 +6,8 @@ import { InMemoryLiftRecordRepository } from '../adapters/in-memory/lift-record.
 import { InMemoryLiftingProgramSpecRepository } from '../adapters/in-memory/lifting-program-spec.adapter';
 import { InMemoryWorkoutLiftOverrideRepository } from '../adapters/in-memory/workout-lift-override.adapter';
 import { FocusBlockConflictError, FocusBlockNotFoundError } from '../ports/errors';
-import { recordFocusSessions, saveBlockEdit } from './focus.util';
+import type { RepositoryBundle } from '../ports/factory';
+import { loadFocusBlocks, recordFocusSessions, saveBlockEdit } from './focus.util';
 
 const TODAY = '2026-10-25';
 
@@ -281,5 +282,25 @@ describe('recordFocusSessions', () => {
     const [block] = await recordFocusSessions(repos, read, TODAY, NEXT);
     expect((await focus.getBlock('curls'))?.pool).toEqual([cable, hammer]);
     expect(block?.progression).toBe('manual');
+  });
+});
+
+// Pairs with the catch on the equipment read in loadFocusBlocks (focus.util.ts, #2289): the
+// focus.e2e.spec.ts successor tests are the success path.
+describe('loadFocusBlocks and a failed equipment read (#2289)', () => {
+  it('stores no successor, and the next read stores one picked from the equipment', async () => {
+    const focus = new InMemoryFocusRepository();
+    await focus.createBlock(october);
+    const owned = ['dumbbells'] as const;
+    const getEquipment = jest.fn().mockRejectedValueOnce(new Error('database down')).mockResolvedValue([...owned]);
+    const userSettings = { getEquipment, getSettings: jest.fn() } as unknown as RepositoryBundle['userSettings'];
+
+    const first = await loadFocusBlocks({ focus, userSettings }, TODAY);
+    expect(first.map((b) => b.id)).toEqual(['october']);
+
+    const second = await loadFocusBlocks({ focus, userSettings }, TODAY);
+    const successor = second.find((b) => b.area === 'Triceps');
+    expect(successor).toMatchObject({ start: '2026-11-01', pool: defaultFocusPool('Triceps', owned) });
+    expect(defaultFocusPool('Triceps', owned)).not.toEqual(defaultFocusPool('Triceps'));
   });
 });

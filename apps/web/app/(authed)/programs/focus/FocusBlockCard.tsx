@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type {
+  EquipmentItem,
   FocusBlock,
   FocusPoolEntry,
   FocusTarget,
@@ -23,11 +24,13 @@ import {
   LIFT_CATALOG,
   blockRange,
   blockStatus,
+  defaultFocusPool,
   defaultPoolEntry,
   focusSettingsFor,
   formatDuration,
   rangeLabel,
 } from '@lifting-logbook/core';
+import Link from 'next/link';
 import { Field } from '@/components/form/Field';
 import { Seg } from '@/components/form/Seg';
 import { Select } from '@/components/form/Select';
@@ -97,6 +100,7 @@ export default function FocusBlockCard({
   detected,
   programLifts,
   unit,
+  owned,
   onToggle,
   onMove,
   onPatch,
@@ -118,6 +122,8 @@ export default function FocusBlockCard({
   detected: readonly string[] | null;
   programLifts: readonly string[];
   unit: WeightUnit;
+  /** The lifter's equipment, which a new target's pool is picked from (#2289); undefined with no saved list. */
+  owned: readonly EquipmentItem[] | undefined;
   onToggle: () => void;
   onMove: (delta: -1 | 1) => void;
   onPatch: (patch: UpdateFocusBlockRequest) => void;
@@ -233,7 +239,7 @@ export default function FocusBlockCard({
                 value={area}
                 options={focusTargetOptions()}
                 // A new area needs new lifts, and a quality its own way of using them.
-                onChange={(next) => onPatch({ area: next, ...focusSettingsFor(next, block) })}
+                onChange={(next) => onPatch({ area: next, ...focusSettingsFor(next, block, owned) })}
               />
             </Field>
             <Field label="Period" hint={`Runs ${runLabel(range.start, range.end)}`}>
@@ -359,7 +365,19 @@ export default function FocusBlockCard({
                 />
               ))}
             </ul>
-            {block.pool.length === 0 && <p className={styles.muted}>No lifts in the pool yet.</p>}
+            {block.pool.length === 0 && (
+              <p className={styles.muted}>
+                No lifts in the pool yet.
+                {/* Says why when the equipment is the reason, which a new pool can't show (#2289). */}
+                {owned !== undefined && defaultFocusPool(area, owned).length === 0 && defaultFocusPool(area).length > 0 && (
+                  <>
+                    {' '}
+                    None of the lifts usually picked for {area} fit{' '}
+                    <Link href="/settings/equipment">your equipment</Link>; add one below.
+                  </>
+                )}
+              </p>
+            )}
             {block.pool.length < MAX_POOL && (
               <div className={`${styles.row} ${styles.addRow}`}>
                 <Select

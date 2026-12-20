@@ -5,6 +5,7 @@ jest.mock('@/lib/api', () => ({
   fetchMacrocycleDashboard: jest.fn().mockResolvedValue(null),
   fetchProgramSpec: jest.fn(),
   fetchCustomLifts: jest.fn(),
+  fetchEquipment: jest.fn().mockResolvedValue({ equipment: null }),
 }));
 jest.mock('@/lib/active-program', () => ({ getActiveProgram: jest.fn().mockResolvedValue('custom-1') }));
 jest.mock('@/lib/preferences', () => ({
@@ -15,12 +16,17 @@ jest.mock('@/lib/preferences', () => ({
 // Echo the lifts the page offers focus rules.
 jest.mock('./FocusSetup', () => ({
   __esModule: true,
-  default: ({ programLifts, prefillArea, phaseSuggestionDays }: { programLifts: string[]; prefillArea?: string; phaseSuggestionDays?: number }) => (
-    <div data-lifts={JSON.stringify(programLifts)} data-prefill={prefillArea ?? 'none'} data-days={phaseSuggestionDays} />
+  default: ({ programLifts, prefillArea, phaseSuggestionDays, owned }: { programLifts: string[]; prefillArea?: string; phaseSuggestionDays?: number; owned?: string[] }) => (
+    <div
+      data-lifts={JSON.stringify(programLifts)}
+      data-prefill={prefillArea ?? 'none'}
+      data-days={phaseSuggestionDays}
+      data-owned={owned === undefined ? 'none' : owned.join(' ')}
+    />
   ),
 }));
 
-import { fetchCustomLifts, fetchProgramSpec } from '@/lib/api';
+import { fetchCustomLifts, fetchEquipment, fetchProgramSpec } from '@/lib/api';
 import { getPhaseSuggestionDays } from '@/lib/preferences';
 import FocusPage from './page';
 
@@ -65,6 +71,30 @@ describe('FocusPage — a new block from a physique finding (#2276)', () => {
     expect(await prefill()).toBe('none');
     expect(await prefill('Ankles')).toBe('none');
     expect(await prefill(['Quads', 'Calves'])).toBe('none');
+  });
+});
+
+describe('FocusPage — the equipment new pools are picked from (#2289)', () => {
+  beforeEach(() => {
+    jest.mocked(fetchProgramSpec).mockResolvedValue([]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
+  });
+  const owned = async () =>
+    renderToStaticMarkup((await FocusPage({ searchParams: Promise.resolve({}) })) as ReactElement).match(/data-owned="([^"]*)"/)?.[1];
+
+  it('passes on the saved list, and none for no saved list', async () => {
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: ['barbell', 'rack'] });
+    expect(await owned()).toBe('barbell rack');
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: null });
+    expect(await owned()).toBe('none');
+  });
+
+  it('passes on none, and logs it, when the read fails', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.mocked(fetchEquipment).mockRejectedValueOnce(new Error('API down'));
+    expect(await owned()).toBe('none');
+    expect(error).toHaveBeenCalledWith('[FocusPage] equipment read failed, using every lift', expect.any(Error));
+    error.mockRestore();
   });
 });
 

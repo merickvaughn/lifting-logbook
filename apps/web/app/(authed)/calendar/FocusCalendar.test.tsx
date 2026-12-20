@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { defaultFocusPool } from '@lifting-logbook/core';
 import type { PhaseStretchResponse } from '@lifting-logbook/types';
 import FocusCalendar from './FocusCalendar';
 import {
@@ -292,6 +293,20 @@ describe('FocusCalendar', () => {
     const [body] = mockCreate.mock.calls[0] ?? [];
     expect(body?.area).toBe('Triceps');
     expect(body?.pool.length).toBeGreaterThan(0);
+  });
+
+  // #2289: the new area's lifts come from the saved equipment.
+  it('queues a different area with lifts the saved equipment can do', async () => {
+    const owned = ['barbell', 'rack', 'pull-up-bar'] as const;
+    const user = userEvent.setup();
+    mockCreate.mockResolvedValue(makeBlock());
+    render(<FocusCalendar phases={PHASES} unit="lbs" owned={owned} />);
+    await user.click(await screen.findByRole('button', { name: 'Biceps focus block, October 2026, active' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Next focus area or quality' }), 'Chest');
+    await user.click(screen.getByRole('button', { name: 'Queue' }));
+    const [body] = mockCreate.mock.calls[0] ?? [];
+    expect(body?.pool).toEqual(defaultFocusPool('Chest', owned));
+    expect(body?.pool).not.toEqual(defaultFocusPool('Chest'));
   });
 
   it('hides the renew prompt when the user lets the focus block end', async () => {
