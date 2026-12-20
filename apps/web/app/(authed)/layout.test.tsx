@@ -1,4 +1,6 @@
 import React from 'react';
+import { render, screen } from '@testing-library/react';
+import { SkipLink, SkipTarget } from '@/components/SkipLink';
 import AuthedLayout from './layout';
 import AppNav from './AppNav';
 import WorkoutInProgressBar from './WorkoutInProgressBar';
@@ -20,6 +22,13 @@ const mockedAuth = auth as unknown as jest.Mock;
 const mockedRedirect = redirect as unknown as jest.Mock;
 
 const SENTINEL = 'protected-children-sentinel' as unknown as React.ReactNode;
+
+/** The page content, still passed through verbatim, inside the skip link's target (#2573). */
+function expectSkipTargetAround(node: React.ReactNode) {
+  const wrapper = node as React.ReactElement<{ children: React.ReactNode }>;
+  expect(wrapper.type).toBe(SkipTarget);
+  expect(wrapper.props.children).toBe(SENTINEL);
+}
 
 describe('(authed) layout — defense-in-depth auth guard', () => {
   const originalDevToken = process.env.DEV_AUTH_TOKEN;
@@ -64,7 +73,7 @@ describe('(authed) layout — defense-in-depth auth guard', () => {
     expect((kids[0] as React.ReactElement).type).toBe(AppNav);
     // The workout-in-progress bar sits right under the nav on every page (#1785).
     expect((kids[1] as React.ReactElement).type).toBe(WorkoutInProgressBar);
-    expect(kids[kids.length - 1]).toBe(SENTINEL);
+    expectSkipTargetAround(kids[kids.length - 1]);
   });
 
   it('bypasses Clerk in non-production when DEV_AUTH_TOKEN is set', async () => {
@@ -77,7 +86,25 @@ describe('(authed) layout — defense-in-depth auth guard', () => {
     expect(element.type).toBe(React.Fragment);
     const kids = (element.props as { children: React.ReactNode[] }).children;
     expect((kids[0] as React.ReactElement).type).toBe(AppNav);
-    expect(kids[kids.length - 1]).toBe(SENTINEL);
+    expectSkipTargetAround(kids[kids.length - 1]);
+  });
+
+  it('puts the page content, after the nav, in the skip link’s href target (#2573)', async () => {
+    mockedAuth.mockResolvedValue({ userId: 'user_123' });
+    const element = (await AuthedLayout({ children: <p>Page content</p> })) as React.ReactElement;
+    const kids = (element.props as { children: React.ReactNode[] }).children;
+    render(
+      <>
+        <SkipLink />
+        {kids[kids.length - 1]}
+      </>,
+    );
+
+    const href = screen.getByRole('link', { name: 'Skip to main content' }).getAttribute('href') ?? '';
+    const target = document.getElementById(href.replace(/^#/, ''));
+    expect(target).not.toBeNull();
+    expect(target).toHaveAttribute('tabindex', '-1');
+    expect(target).toContainElement(screen.getByText('Page content'));
   });
 
   it('ignores DEV_AUTH_TOKEN in production and still calls auth()', async () => {
