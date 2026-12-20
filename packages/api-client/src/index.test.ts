@@ -1012,15 +1012,25 @@ describe('createApiClient', () => {
     const file = new File(['a,b\n1,2'], 'records.csv', { type: 'text/csv' });
 
     it('returns ok:true with data on 201', async () => {
-      mockFetch.mockResolvedValue(
-        new Response(JSON.stringify({ imported: 2 }), { status: 201 }),
-      );
+      const data = { written: 2, skipped: [{ row: 1, naturalKey: 'k', label: 'Bench' }], skippedTotal: 30 };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(data), { status: 201 }));
       const client = makeClient();
       const result = await client.importLiftRecords('5-3-1', file);
-      expect(result).toEqual({ ok: true, data: { imported: 2 } });
+      expect(result).toEqual({ ok: true, data });
       // FormData body must not carry a manual Content-Type (boundary is auto-set).
       const [, init] = lastCall();
       expect((init.headers as Record<string, string>)['Content-Type']).toBeUndefined();
+    });
+
+    // A server from before #928 sent every skipped row and no total.
+    it('counts the skipped rows when the server sends no total', async () => {
+      const skipped = [
+        { row: 1, naturalKey: 'k1', label: 'Bench' },
+        { row: 2, naturalKey: 'k2', label: 'Bench' },
+      ];
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ written: 0, skipped }), { status: 201 }));
+      const result = await makeClient().importLiftRecords('5-3-1', file);
+      expect(result).toEqual({ ok: true, data: { written: 0, skipped, skippedTotal: 2 } });
     });
 
     it('returns ok:false with the server-reported row errors, their total and codes (#928)', async () => {

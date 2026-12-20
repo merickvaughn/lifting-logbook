@@ -875,7 +875,10 @@ export function createApiClient(config: ApiClientConfig) {
         cache: 'no-store',
       });
       if (res.status === 201) {
-        return { ok: true, data: (await res.json()) as ImportLiftRecordsResponse };
+        const data = (await res.json()) as Omit<ImportLiftRecordsResponse, 'skippedTotal'> &
+          Partial<Pick<ImportLiftRecordsResponse, 'skippedTotal'>>;
+        // A server from before #928 sent every skipped row and no total.
+        return { ok: true, data: { ...data, skippedTotal: data.skippedTotal ?? data.skipped.length } };
       }
       const body = (await res.json()) as ImportFailureBody;
       return { ok: false, ...importFailure(res.status, body) };
