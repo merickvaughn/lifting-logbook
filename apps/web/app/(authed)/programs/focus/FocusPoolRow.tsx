@@ -88,6 +88,25 @@ export default function FocusPoolRow({
             />
           </div>
         )}
+        {entry.include === 'rule' && (
+          <div className={styles.mini}>
+            <span aria-hidden="true">When planned</span>
+            <Select
+              label={`When ${entry.ruleLift || 'that lift'} is planned, ${lift}`}
+              value={entry.ruleInstead ?? ''}
+              options={[
+                ['', 'Skip'] as const,
+                ...block.pool.filter((other) => other.lift !== lift).map((other) => other.lift),
+              ]}
+              onChange={(value) => {
+                // Skip leaves the key out: an API from before #2539 rejects a field it doesn't know.
+                const next = { ...entry };
+                delete next.ruleInstead;
+                onChange(value ? { ...next, ruleInstead: value } : next);
+              }}
+            />
+          </div>
+        )}
         {block.overlap === 'swap' && entry.include !== 'swap' && (
           <div className={styles.mini}>
             <span aria-hidden="true">On overlap, swap to</span>

@@ -10003,6 +10003,9 @@
           "swappedFrom": {
             "type": "string"
           },
+          "insteadOf": {
+            "type": "string"
+          },
           "deloadFrom": {
             "type": "number"
           },
@@ -10037,6 +10040,9 @@
             ]
           },
           "ruleLift": {
+            "type": "string"
+          },
+          "ruleInstead": {
             "type": "string"
           },
           "swapTo": {
@@ -10107,6 +10113,9 @@
             "type": "string"
           },
           "swapTo": {
+            "type": "string"
+          },
+          "ruleInstead": {
             "type": "string"
           },
           "sets": {

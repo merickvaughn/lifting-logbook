@@ -136,6 +136,11 @@ export interface FocusPoolEntry {
   include: FocusInclude;
   /** For `include: 'rule'`: skip this lift on days this lift is planned. */
   ruleLift: string;
+  /**
+   * For `include: 'rule'`: the pool lift to do instead on days `ruleLift` is planned. Empty or
+   * absent skips this lift, as before.
+   */
+  ruleInstead?: string;
   /** On overlap with `overlap: 'swap'`: the pool lift to do instead. Empty keeps this lift. */
   swapTo: string;
   sets: number;
@@ -347,6 +352,8 @@ export interface FocusPlanItemResponse {
   reducedFrom?: number;
   /** The pool lift an overlap Swap replaced. */
   swappedFrom?: string;
+  /** The pool lift a rule's substitute (`ruleInstead`) replaced. */
+  insteadOf?: string;
   /** Set count before a deload week's Reduce halved it. */
   deloadFrom?: number;
   entry: FocusPoolEntry;

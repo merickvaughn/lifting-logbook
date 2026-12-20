@@ -335,6 +335,30 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect((await user.create(blockBody({ series: 'dup-distinct', pool: distinct }))).statusCode).toBe(201);
     });
 
+    it('rejects a rule substitute that is not another lift in the pool, and stores a valid one (#2539)', async () => {
+      const rule = (ruleInstead: string) =>
+        entry('Hammer Curl', { include: 'rule', ruleLift: 'Bench Press', ruleInstead });
+      const others = [entry('Incline DB Curl')];
+
+      for (const bad of ['Preacher Curl', 'Hammer Curl']) {
+        const created = await user.create(blockBody({ series: `sub-bad-${bad}`, pool: [rule(bad), ...others] }));
+        expect(created.statusCode).toBe(400);
+        expect(JSON.stringify(created.json())).toContain('ruleInstead');
+      }
+
+      const made = (await user.create(blockBody({ series: 'sub-ok' }))).json() as FocusBlockResponse;
+      const url = `/focus/blocks/${made.id}?today=${TODAY}`;
+      expect((await user.inject('PATCH', url, { pool: [rule('Preacher Curl'), ...others] })).statusCode).toBe(400);
+
+      const updated = await user.inject('PATCH', url, { pool: [rule('Incline DB Curl'), ...others] });
+      expect(updated.statusCode).toBe(200);
+      const read = (await user.list()).find((block) => block.id === made.id);
+      expect(read?.pool[0]?.ruleInstead).toBe('Incline DB Curl');
+
+      // An empty substitute means skip, and is accepted.
+      expect((await user.inject('PATCH', url, { pool: [rule(''), ...others] })).statusCode).toBe(200);
+    });
+
     it('rejects a null on an update field that takes no null', async () => {
       const created = (await user.create(blockBody())).json() as FocusBlockResponse;
       const res = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { area: null });
@@ -766,6 +790,20 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       const [group] = (await user.plan()).groups;
       expect(group?.overlap).toEqual({ lifts: [lift], mode: 'reduce' });
       await user.inject('PATCH', `/lifts/${encodeURIComponent(legacy)}/metadata`, { muscleGroups: [] });
+    });
+
+    it('plans a rule lift\'s substitute in its place and reports what it replaced (#2539)', async () => {
+      const before = (await user.list()).find((block) => block.id === calvesId)?.pool ?? [];
+      const patched = await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, {
+        pool: [
+          entry('Standing Calf Raise', { include: 'rule', ruleLift: plannedLifts[0] ?? '', ruleInstead: 'Seated Calf Raise' }),
+          entry('Seated Calf Raise', { include: 'swap' }),
+        ],
+      });
+      expect(patched.statusCode).toBe(200);
+      const [group] = (await user.plan()).groups;
+      expect(group?.items.map((item) => [item.lift, item.insteadOf])).toEqual([['Seated Calf Raise', 'Standing Calf Raise']]);
+      await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, { pool: before });
     });
 
     it('rounds a percent-of-training-max weight to the program increment', async () => {

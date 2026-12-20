@@ -26,6 +26,7 @@ import {
   describePrescription,
   focusRowIds,
   groupOverlapNote,
+  insteadNote,
   interleavedOrder,
   moveRow,
   overlapNote,
@@ -95,7 +96,9 @@ function focusRows(
       // `workoutOrder` leaves out a focus lift already on the day's list under the same
       // name, so it has no place in the timer's queue and isn't logged separately.
       note:
-        [overlapNote(item, group, liftName), deloadNote(item)].filter((n) => n !== null).join('. ') ||
+        [insteadNote(item, group, liftName), overlapNote(item, group, liftName), deloadNote(item)]
+          .filter((n) => n !== null)
+          .join('. ') ||
         (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
       area: null,
     };

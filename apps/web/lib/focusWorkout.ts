@@ -207,6 +207,20 @@ export function overlapNote(
 }
 
 /**
+ * The note under a focus lift that stands in for a rule lift (#2539): "Instead of Lateral Raise:
+ * Overhead Press is planned", or null for a lift that replaced nothing. Needs no overlap.
+ */
+export function insteadNote(
+  item: Pick<FocusPlanItemResponse, 'insteadOf'>,
+  group: Pick<FocusPlanGroupResponse, 'block'>,
+  name: (lift: string) => string,
+): string | null {
+  if (item.insteadOf === undefined) return null;
+  const ruleLift = group.block.pool.find((entry) => entry.lift === item.insteadOf)?.ruleLift;
+  return `Instead of ${name(item.insteadOf)}: ${ruleLift ? `${name(ruleLift)} is planned` : 'your rule'}`;
+}
+
+/**
  * The note under a block's heading in a deload week (#2234): what the block's deload choice did
  * to its focus work, or null in any other week and when the choice is No change. Also null when
  * the field is missing, as from an API revision before #2234 while a deploy rolls out.

@@ -349,11 +349,16 @@ export default function FocusBlockCard({
                   onRemove={() => {
                     // Focus was on the lift's own button, which goes with it.
                     poolHeading.current?.focus();
-                    // A lift that swapped to the removed one keeps itself instead.
+                    // A lift that swapped to the removed one keeps itself instead, and a rule lift
+                    // that did the removed one instead goes back to skipping.
                     setPool(
                       block.pool
                         .filter((_, i) => i !== index)
-                        .map((other) => (other.swapTo === entry.lift ? { ...other, swapTo: '' } : other)),
+                        .map((other) => {
+                          const { ruleInstead, ...rest } = other;
+                          const kept = ruleInstead === entry.lift ? rest : other;
+                          return kept.swapTo === entry.lift ? { ...kept, swapTo: '' } : kept;
+                        }),
                     );
                   }}
                 />

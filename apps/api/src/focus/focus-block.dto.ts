@@ -16,6 +16,7 @@ import {
   Validate,
   ValidateIf,
   ValidateNested,
+  ValidationArguments,
   ValidatorConstraint,
   ValidatorConstraintInterface,
 } from 'class-validator';
@@ -69,6 +70,32 @@ class HasUniquePoolLiftsConstraint implements ValidatorConstraintInterface {
   }
 }
 
+// A non-empty `ruleInstead` is the lift done instead of this one, so it must be another lift in
+// the same pool (#2539). Malformed entries are left to the other checks.
+@ValidatorConstraint({ name: 'HasPoolRuleSubstitutes', async: false })
+class HasPoolRuleSubstitutesConstraint implements ValidatorConstraintInterface {
+  private offender(value: unknown): string | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const entries = value.filter(
+      (entry): entry is { lift?: unknown; ruleInstead?: unknown } => typeof entry === 'object' && entry !== null,
+    );
+    const lifts = new Set(entries.map((entry) => entry.lift).filter((lift): lift is string => typeof lift === 'string'));
+    const bad = entries.find(
+      (entry) =>
+        typeof entry.ruleInstead === 'string' &&
+        entry.ruleInstead !== '' &&
+        (entry.ruleInstead === entry.lift || !lifts.has(entry.ruleInstead)),
+    );
+    return bad ? String(bad.lift) : undefined;
+  }
+  validate(value: unknown): boolean {
+    return this.offender(value) === undefined;
+  }
+  defaultMessage(args?: ValidationArguments): string {
+    return `ruleInstead on "${this.offender(args?.value) ?? ''}" must name another lift in the pool`;
+  }
+}
+
 export class FocusTimerDto implements FocusTimer {
   @IsInt() @Min(0) @Max(FOCUS_LIMITS.MAX_TIMER_SEC) prep!: number;
   @IsInt() @Min(0) @Max(FOCUS_LIMITS.MAX_TIMER_SEC) set!: number;
@@ -83,6 +110,10 @@ export class FocusPoolEntryDto implements FocusPoolEntry {
   // Empty means "none", as in the prototype.
   @IsString() @MaxLength(FOCUS_LIMITS.MAX_LIFT_NAME) ruleLift!: string;
   @IsString() @MaxLength(FOCUS_LIMITS.MAX_LIFT_NAME) swapTo!: string;
+
+  // For include 'rule': the pool lift done instead on days ruleLift is planned. Omitted or empty
+  // means skip. Checked against the pool by HasPoolRuleSubstitutes.
+  @IsOptional() @IsString() @MaxLength(FOCUS_LIMITS.MAX_LIFT_NAME) ruleInstead?: string;
 
   @IsInt() @Min(1) @Max(FOCUS_LIMITS.MAX_SETS) sets!: number;
   @IsInt() @Min(1) @Max(FOCUS_LIMITS.MAX_REPS) repsLow!: number;
@@ -137,6 +168,7 @@ class FocusBlockFieldsDto {
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Validate(HasUniquePoolLiftsConstraint)
+  @Validate(HasPoolRuleSubstitutesConstraint)
   @Type(() => FocusPoolEntryDto)
   pool!: FocusPoolEntryDto[];
 }
@@ -202,6 +234,7 @@ export class UpdateFocusBlockDto implements UpdateFocusBlockRequest {
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Validate(HasUniquePoolLiftsConstraint)
+  @Validate(HasPoolRuleSubstitutesConstraint)
   @Type(() => FocusPoolEntryDto)
   pool?: FocusPoolEntryDto[];
 
