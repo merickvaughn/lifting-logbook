@@ -2,6 +2,8 @@ import type { LiftModificationResponse, LiftingProgramSpecResponse } from '@lift
 import { liftSets, planLift } from '../workoutPlan';
 import {
   activeModifications,
+  amountsNotLogged,
+  amountsToSend,
   editChoices,
   editedModifications,
   ownMaxFor,
@@ -9,6 +11,7 @@ import {
   ownModification,
   replanLift,
   sameIds,
+  startingAmount,
   startingModifications,
   toggleModification,
   withLists,
@@ -224,5 +227,50 @@ describe('editing a logged set\'s toggles', () => {
       sent: ['b'],
     });
     expect(editedModifications(null, ['a', 'archived'], [], record).changed).toBe(false);
+  });
+});
+
+describe('load amounts (#2157)', () => {
+  const vest = { ...mod('vest'), takesAmount: true, defaultAmount: 20 } as LiftModificationResponse;
+  const noDefault = { ...vest, defaultAmount: null } as LiftModificationResponse;
+  const logged = (amount: number | undefined): LoggedSet =>
+    ({ id: 'r', weight: 200, reps: 5, modifications: [{ id: 'vest', name: 'Vest', amount }] }) as LoggedSet;
+
+  it('starts from the last logged set with the modification, then the default, then blank', () => {
+    const sets = new Map([
+      [setKey(squat, 1), logged(10)],
+      [setKey(squat, 2), logged(25)],
+    ]);
+    expect(startingAmount(squat, vest, sets)).toBe('25');
+    expect(startingAmount(squat, vest, new Map([[setKey(squat, 1), logged(0)]]))).toBe('0');
+    expect(startingAmount(squat, vest, new Map([[setKey(squat, 1), logged(undefined)]]))).toBe('20');
+    expect(startingAmount(squat, vest, new Map())).toBe('20');
+    expect(startingAmount(squat, noDefault, new Map())).toBe('');
+  });
+
+  it('sends the typed amount of each active modification that takes one', () => {
+    expect(amountsToSend([vest], ['vest'], { vest: '30' })).toEqual({ vest: 30 });
+    expect(amountsToSend([vest], ['vest'], { vest: '0' })).toEqual({ vest: 0 });
+  });
+
+  it('keeps the typed amounts a logged set does not hold (#2293)', () => {
+    const modifications = [
+      { id: 'same', name: 'Vest', amount: 25 },
+      { id: 'changed', name: 'Belt', amount: 10 },
+      { id: 'blank', name: 'Chains' },
+      { id: 'blanked', name: 'Bands', amount: 5 },
+    ];
+    const typed = { same: '25.0', changed: '12.5', blank: ' ', blanked: '', off: '40' };
+    expect(amountsNotLogged(typed, { modifications })).toEqual({ changed: '12.5', blanked: '', off: '40' });
+    expect(amountsNotLogged({ off: '40' }, {})).toEqual({ off: '40' });
+  });
+
+  it('sends none for a blank, invalid, negative, inactive or non-amount entry', () => {
+    expect(amountsToSend([vest], ['vest'], { vest: '  ' })).toEqual({});
+    expect(amountsToSend([vest], ['vest'], { vest: 'abc' })).toEqual({});
+    expect(amountsToSend([vest], ['vest'], { vest: '-5' })).toEqual({});
+    expect(amountsToSend([vest], [], { vest: '30' })).toEqual({});
+    expect(amountsToSend([mod('plain')], ['plain'], { plain: '30' })).toEqual({});
+    expect(amountsToSend(null, ['vest'], { vest: '30' })).toEqual({});
   });
 });

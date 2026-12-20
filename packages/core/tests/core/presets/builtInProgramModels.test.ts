@@ -5,8 +5,9 @@ import {
   liftKey,
   MROUND,
   PRESET_BASE_SPECS,
-  PROG_SPEC_WORK_PCTS,
   programWorkoutKeys,
+  rowWorkPcts,
+  setRepsTarget,
   specRowsForWorkoutDay,
   TrainingMax,
   updateMaxes,
@@ -66,10 +67,11 @@ describe("built-in program models (#1825)", () => {
 
   it("plans each of these models in the programs named", () => {
     expect(Object.fromEntries([...used].sort(([a], [b]) => a.localeCompare(b)))).toEqual({
+      complex: ["javorek-complexes"],
       "deload week": ["531-bbb"],
       holdsMax: ["531-bbb"],
       "lift twice in a day": ["531-bbb"],
-      loadPct: ["leangains", "rpt", "gvt-10x10", "531-bbb"],
+      loadPct: ["leangains", "rpt", "gvt-10x10", "531-bbb", "javorek-complexes"],
       percent_wave: ["531-bbb"],
       superset: ["gvt-10x10"],
     });
@@ -82,7 +84,6 @@ describe("built-in program models (#1825)", () => {
     ["drop set", "#1823: no faithful credited drop-set program found"],
     ["rest-pause set", "#1823: no faithful credited rest-pause program found"],
     ["test week", "#1823: the 7th Week Protocol has no primary source"],
-    ["complex", "#1818: a built-in program can't plan a complex"],
   ])("plans no %s yet (%s)", (model) => {
     expect(used.get(model)).toBeUndefined();
   });
@@ -98,13 +99,13 @@ const START = Date.UTC(2026, 0, 5); // a Monday
 
 /**
  * Every set of every workout of a built-in program, logged at its planned weight. `reps` gives a
- * set's reps (by default the row's target), and `keep` which rows are logged (by default all).
+ * set's reps (by default the set's own target, #1819), and `keep` which rows are logged (by default all).
  */
 function completeProgram(
   program: string,
   maxes: readonly TrainingMax[],
   {
-    reps = (row) => row.reps,
+    reps = setRepsTarget,
     keep = () => true,
   }: {
     reps?: (row: LiftingProgramSpec, setNum: number) => number;
@@ -122,7 +123,7 @@ function completeProgram(
       seen.set(key, occurrence + 1);
       if (!keep(row)) return [];
       const top = (maxOf.get(key) ?? 0) * (row.loadPct ?? 1);
-      return PROG_SPEC_WORK_PCTS(row.sets, row.wtDecrementPct).map((pct: number, i: number): LiftRecord => ({
+      return rowWorkPcts(row).map((pct: number, i: number): LiftRecord => ({
         program,
         macrocycleNum: 1,
         workoutNum: index + 1,
@@ -233,10 +234,10 @@ describe("updateMaxes over a whole built-in program (#1825)", () => {
       expect(weights(noDeloads.maxes)).toMatchObject({ "Overhead Press": 115, Deadlift: 330, "Bench Press": 215, Squat: 280 });
     });
 
-    it("plans the main sets at 85/75/65% and the 5×10 at 50% in week 1", () => {
+    it("plans the main sets climbing at 65/75/85% and the 5×10 at 50% in week 1", () => {
       // Workout 3 is week 1's bench day.
       const bench = completeProgram("531-bbb", start).filter((r) => r.workoutNum === 3 && r.lift === "Bench Press");
-      expect(bench.filter((r) => !r.occurrence).map((r) => r.weight)).toEqual([170, 150, 130]);
+      expect(bench.filter((r) => !r.occurrence).map((r) => r.weight)).toEqual([130, 150, 170]);
       expect(bench.filter((r) => r.occurrence === 1).map((r) => r.weight)).toEqual([100, 100, 100, 100, 100]);
     });
   });

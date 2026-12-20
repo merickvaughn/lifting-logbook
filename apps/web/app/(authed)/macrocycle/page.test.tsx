@@ -11,6 +11,10 @@ jest.mock('@/lib/active-program', () => ({
   getUserSettings: jest.fn(),
 }));
 
+jest.mock('@/lib/preferences', () => ({
+  getPreferredUnit: jest.fn().mockResolvedValue('kg'),
+}));
+
 jest.mock('next/navigation', () => ({
   redirect: jest.fn((url: string) => {
     throw new Error(`REDIRECT:${url}`);
@@ -36,6 +40,7 @@ const mockActiveProgram = getActiveProgram as unknown as jest.Mock;
 const mockSettings = getUserSettings as unknown as jest.Mock;
 
 const CUSTOM_ID = '0b6f2c1e-6a3d-4b1e-9f1a-2c3d4e5f6a7b';
+const SCHEDULE = { type: 'fixed', days: [0, 2, 4] };
 const MAXES = [
   { lift: 'Squat', weight: 300, unit: 'lbs', dateUpdated: '2026-11-01' },
   { lift: 'Bench Press', weight: 200, unit: 'lbs', dateUpdated: '2026-11-01' },
@@ -45,7 +50,8 @@ describe('MacrocyclePage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockActiveProgram.mockResolvedValue('rpt');
-    mockSettings.mockResolvedValue({ activeProgram: 'rpt' });
+    mockSettings.mockResolvedValue({ activeProgram: 'rpt', workoutSchedule: SCHEDULE });
+    mockCustomPrograms.mockResolvedValue([]);
   });
 
   it('forwards to the current macrocycle', async () => {
@@ -71,11 +77,18 @@ describe('MacrocyclePage', () => {
     const element = (await MacrocyclePage()) as ReactElement;
 
     expect(element.type).toBe(StartNextMacrocycle);
+    const rptName = PROGRAMS.find((p) => p.id === 'rpt')?.name;
     expect(element.props).toEqual({
       program: 'rpt',
-      programName: PROGRAMS.find((p) => p.id === 'rpt')?.name,
+      programName: rptName,
       maxCount: 2,
+      // The shared form's choices start with the active program, and it shows the saved schedule
+      // in the lifter's unit (#2317).
+      programs: expect.arrayContaining([{ id: 'rpt', name: rptName }]),
+      schedule: SCHEDULE,
+      unit: 'kg',
     });
+    expect((element.props as { programs: { id: string }[] }).programs[0]?.id).toBe('rpt');
     expect(mockMaxes).toHaveBeenCalledWith('rpt');
   });
 
@@ -90,7 +103,7 @@ describe('MacrocyclePage', () => {
     expect(element.props).toEqual(expect.objectContaining({ program: CUSTOM_ID, programName: 'LG_Modified' }));
   });
 
-  it('names a custom program by its id when the custom programs cannot be read', async () => {
+  it('names an active custom program "Custom program" when the custom programs cannot be read', async () => {
     mockActiveProgram.mockResolvedValue(CUSTOM_ID);
     mockDashboard.mockResolvedValue(null);
     mockMaxes.mockResolvedValue(MAXES);
@@ -99,7 +112,7 @@ describe('MacrocyclePage', () => {
 
     const element = (await MacrocyclePage()) as ReactElement;
 
-    expect(element.props).toEqual(expect.objectContaining({ programName: CUSTOM_ID }));
+    expect(element.props).toEqual(expect.objectContaining({ programName: 'Custom program' }));
     expect(errSpy).toHaveBeenCalled();
     errSpy.mockRestore();
   });

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
 import type { CreateLiftRecordRequest } from '@lifting-logbook/types';
@@ -109,6 +109,40 @@ describe('ComplexCard (#1496)', () => {
     expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
   });
 
+  it('says how many planned rounds are done once one is saved (#2023)', () => {
+    const round = (n: number) => ({ id: `r${n}-d`, setNum: n, weight: 300, reps: 1, lift: 'Deadlift', complexRound: n });
+    renderCard(slot({ workWeights: [300, 300], logged: [round(1)] }));
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs. 1 of 2 rounds done')).toBeInTheDocument();
+    cleanup();
+    renderCard(slot({ workWeights: [300, 300], logged: [round(1), round(2), round(3)] }));
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs. 3 rounds done')).toBeInTheDocument();
+  });
+
+  it('says a staged round isn’t saved yet (#2023)', async () => {
+    const user = userEvent.setup();
+    renderCard(slot());
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    expect(screen.getByRole('group', { name: 'Round 1, not saved yet' })).toBeInTheDocument();
+    // Focus moves into the staged round, so it isn't left under the sticky footer.
+    expect(screen.getByLabelText('Bear round 1 Deadlift reps')).toHaveFocus();
+  });
+
+  it('moves into a round added again after a discard (#2023)', async () => {
+    const user = userEvent.setup();
+    renderCard(slot());
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.click(screen.getByRole('button', { name: 'Discard Bear round 1' }));
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    expect(screen.getByLabelText('Bear round 1 Deadlift reps')).toHaveFocus();
+  });
+
+  it('counts staged rounds as not saved yet on the plan line (#2023)', async () => {
+    const user = userEvent.setup();
+    renderCard(slot({ workWeights: [300, 300] }));
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    expect(screen.getByText('Planned: 2 rounds at 300 lbs. 1 round not saved yet')).toBeInTheDocument();
+  });
+
   it('acknowledges a typed weight off the plan, and drops it when back on the plan (#1966)', async () => {
     const user = userEvent.setup();
     renderCard(slot({ workWeights: [300, 300] }));
@@ -123,6 +157,20 @@ describe('ComplexCard (#1496)', () => {
     await user.clear(weight);
     await user.type(weight, '-5');
     expect(screen.getByText('Planned: 2 rounds at 300 lbs')).toBeInTheDocument();
+  });
+
+  it('replaces the filled-in weight and reps with what is typed, without clearing them first (#2466)', async () => {
+    const user = userEvent.setup();
+    renderCard(slot());
+    await user.click(screen.getByLabelText('Weight (lbs) for Bear'));
+    await user.keyboard('145');
+    // Adding a round moves focus to its first reps field, so typing goes straight there.
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.keyboard('3');
+    await user.click(screen.getByLabelText('Bear round 1 Front Squat reps'));
+    await user.keyboard('4');
+    await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+    expect(sent()).toMatchObject([{ weight: 145, reps: 3 }, { weight: 145, reps: 4 }]);
   });
 
   it('lists an untimed complex’s working sets, with no timing or timer link', () => {
@@ -268,6 +316,8 @@ describe('ComplexCard (#1496)', () => {
     await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
     await waitFor(() => expect(mockedCreate).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(onWritten).toHaveBeenCalledTimes(1));
+    // Its deadlift is saved and its front squat isn't (#2023).
+    expect(screen.getByRole('group', { name: 'Round 1, partly saved' })).toBeInTheDocument();
   });
 
   it('numbers a new round after the logged ones, and starts the weight from them', async () => {
@@ -391,4 +441,137 @@ describe('ComplexCard (#1496)', () => {
     renderCard(slot({ complex: { ...BEAR, found: false } }));
     expect(screen.queryByRole('button', { name: 'Add a round of Bear' })).not.toBeInTheDocument();
   });
+});
+
+describe('a round staged but not saved is kept on this device (#2180)', () => {
+  const KEY = 'workout-draft:id:m-2:3:complex:0';
+  const LEGACY_KEY = 'workout-draft:p1:2:3:complex:0';
+
+  function kept(s = slot(), saving = false) {
+    return (
+      <ComplexCard
+        slot={s}
+        program="p1"
+        macrocycleNum={2}
+        macrocycleId="m-2"
+        workoutNum={3}
+        date="2026-11-27"
+        unit="lbs"
+        draftKey={KEY}
+        legacyDraftKey={LEGACY_KEY}
+        saving={saving}
+      />
+    );
+  }
+  const renderKept = (s = slot()) => render(kept(s));
+  const BEAR_DRAFT = '{"of":["Bear","Deadlift","front-squat"],"weight":"95","rounds":[{"round":1,"reps":["1","4"]}]}';
+  const squatReps = (round: number) => screen.queryByRole('spinbutton', { name: `Bear round ${round} Front Squat reps` });
+
+  beforeEach(() => window.localStorage.clear());
+
+  it('shows the round, its reps and the weight again, and keeps nothing once it is discarded', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderKept();
+    await user.clear(screen.getByLabelText('Weight (lbs) for Bear'));
+    await user.type(screen.getByLabelText('Weight (lbs) for Bear'), '95');
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.clear(squatReps(1) as HTMLElement);
+    await user.type(squatReps(1) as HTMLElement, '4');
+    unmount();
+
+    const again = renderKept();
+    expect(squatReps(1)).toHaveValue(4);
+    expect(screen.getByLabelText('Weight (lbs) for Bear')).toHaveValue(95);
+    expect(screen.getByText('Round 1, not saved yet')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Discard Bear round 1' }));
+    again.unmount();
+
+    renderKept();
+    expect(squatReps(1)).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('keeps nothing once the round is saved', async () => {
+    const user = userEvent.setup();
+    mockedCreate.mockImplementation((_, body) => Promise.resolve({ ...body, id: `r-${body.setNum}` } as never));
+    renderKept();
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    expect(window.localStorage.getItem(KEY)).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+    await waitFor(() => expect(window.localStorage.getItem(KEY)).toBeNull());
+  });
+
+  it('does not stage again what was logged meanwhile, and sends only the rest of a part-saved round', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderKept();
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    await user.click(screen.getByRole('button', { name: 'Add a round of Bear' }));
+    unmount();
+
+    const set = (setNum: number, lift: string, complexRound: number) => ({ id: `r-${setNum}`, setNum, weight: 155, reps: 3, lift, complexRound });
+    const logged = [set(1, 'Deadlift', 1), set(2, 'front-squat', 1), set(3, 'Deadlift', 2)];
+    renderKept(slot({ logged }));
+    expect(squatReps(1)).not.toBeInTheDocument();
+    expect(screen.getByText('Round 2, partly saved')).toBeInTheDocument();
+    // What was saved, not what was typed: the rest of the round goes at the saved set's weight.
+    expect(screen.getByLabelText('Weight (lbs) for Bear')).toHaveValue(155);
+    expect(screen.getByRole('spinbutton', { name: 'Bear round 2 Deadlift reps' })).toHaveValue(3);
+
+    mockedCreate.mockImplementation((_, body) => Promise.resolve({ ...body, id: 'r-4' } as never));
+    await user.click(screen.getByRole('button', { name: 'Save Bear rounds' }));
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalledTimes(1));
+    expect(sent()[0]).toMatchObject({ lift: 'front-squat', setNum: 4, complexRound: 2, weight: 155 });
+  });
+
+  it('keeps the round when the complexes could not be read, and shows it once they can', () => {
+    window.localStorage.setItem(KEY, BEAR_DRAFT);
+    const { unmount } = renderKept(slot({ complex: { ...BEAR, found: false, components: [] } }));
+    expect(window.localStorage.getItem(KEY)).toBe(BEAR_DRAFT);
+    unmount();
+
+    renderKept();
+    expect(squatReps(1)).toHaveValue(4);
+  });
+
+  it('shows a round kept before the page had the macrocycle’s id', () => {
+    window.localStorage.setItem(LEGACY_KEY, BEAR_DRAFT);
+    renderKept();
+    expect(squatReps(1)).toHaveValue(4);
+    expect(window.localStorage.getItem(LEGACY_KEY)).toBeNull();
+  });
+
+  it('does not show another complex’s round, with as many lifts, in the same place', () => {
+    window.localStorage.setItem(KEY, BEAR_DRAFT);
+    const other = { ...BEAR, name: 'Cub', components: [{ lift: 'Bench Press', reps: 1, name: 'Bench Press' }, { lift: 'Row', reps: 2, name: 'Row' }] };
+    renderKept(slot({ complex: other }));
+    expect(screen.queryByText(/not saved yet/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Weight (lbs) for Cub')).toHaveValue(135);
+  });
+
+  it('waits for a save still running before it shows what is left to save', () => {
+    window.localStorage.setItem(KEY, BEAR_DRAFT);
+    const { rerender } = render(kept(slot(), true));
+    expect(squatReps(1)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a round of Bear' })).toBeDisabled();
+
+    const saved = (setNum: number, lift: string) => ({ id: `r-${setNum}`, setNum, weight: 95, reps: 1, lift, complexRound: 1 });
+    rerender(kept(slot({ logged: [saved(1, 'Deadlift'), saved(2, 'front-squat')] }), false));
+    expect(squatReps(1)).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Bear logged rounds' })).toBeInTheDocument();
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it.each([
+    'not json',
+    '{"of":["Bear","Deadlift","front-squat"],"weight":"95"}',
+    '{"of":["Bear","Deadlift","front-squat"],"weight":"95","rounds":[{"round":1,"reps":["1"]}]}',
+  ])(
+    'ignores a draft that does not fit the complex: %s',
+    (stored) => {
+      window.localStorage.setItem(KEY, stored);
+      renderKept();
+      expect(squatReps(1)).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Weight (lbs) for Bear')).toHaveValue(135);
+    },
+  );
 });

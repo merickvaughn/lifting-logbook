@@ -22,6 +22,9 @@ const settings = (defaultProgression: UserSettingsResponse['defaultProgression']
   unit: null,
   lengthUnit: 'in',
   defaultProgression,
+  bodyFatFormula: null,
+  midThighDistanceCm: 15.24,
+  phaseSuggestionDays: 14,
 });
 
 describe('DefaultProgressionForm (#1210)', () => {

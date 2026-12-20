@@ -1,48 +1,66 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type {
+  EquipmentItem,
+  FocusBlock,
+  FocusPoolEntry,
+  FocusTarget,
+  UpdateFocusBlockRequest,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
+  DEFAULT_FOCUS_DELOAD,
   FOCUS_AREA_MUSCLES,
   FOCUS_AREAS,
+  FOCUS_DELOADS,
   FOCUS_LIMITS,
   FOCUS_OVERLAPS,
   FOCUS_PROGRESSION_TYPES,
   FOCUS_SELECTIONS,
-  type FocusArea,
-  type FocusBlock,
-  type FocusPoolEntry,
-  type UpdateFocusBlockRequest,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+  isStrengthQuality,
+} from '@lifting-logbook/types/values';
 import {
   LIFT_CATALOG,
   blockRange,
+  blockStatus,
   defaultFocusPool,
   defaultPoolEntry,
+  focusSettingsFor,
   formatDuration,
   rangeLabel,
 } from '@lifting-logbook/core';
+import Link from 'next/link';
 import { Field } from '@/components/form/Field';
 import { Seg } from '@/components/form/Seg';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import {
+  DELOAD_HINTS,
+  DELOAD_LABELS,
   FOCUS_PROGRESSION_LABELS,
   OVERLAP_LABELS,
   SELECTION_HINTS,
   SELECTION_LABELS,
   isUsableStart,
   runLabel,
+  suggestDeload,
 } from '@lifting-logbook/view-models';
+import { focusAreaKey, focusTargetOptions } from '@/lib/focusDisplay';
+import { sharedWork } from '@/lib/focusWorkout';
+import ConfirmRemove from './ConfirmRemove';
 import FocusPoolRow from './FocusPoolRow';
 import styles from './focus.module.css';
 
 const { MAX_POOL, MAX_TIMER_SEC } = FOCUS_LIMITS;
 
 /** The dot in an area's colour. */
-export function AreaDot({ area }: { area: FocusArea }) {
-  return <span className={`${styles.dot} ${styles[`area${area}`]}`} aria-hidden="true" />;
+export function AreaDot({ area }: { area: FocusTarget }) {
+  return <span className={`${styles.dot} ${styles[`area${focusAreaKey(area)}`]}`} aria-hidden="true" />;
 }
+
+/** How long a start date rests unchanged before it saves by itself. */
+const START_SAVE_MS = 800;
 
 /** The id of a focus block's card, which `?block=` scrolls into view (#1078). */
 export function focusBlockCardId(id: string): string {
@@ -50,13 +68,18 @@ export function focusBlockCardId(id: string): string {
 }
 
 /**
- * The "+ Add lift…" choices: catalog lifts not in the pool, those training the area first.
+ * The "+ Add lift…" choices: catalog lifts not in the pool, those training the area or quality first.
  * The value is the lift's name; the empty value is the placeholder.
  */
 function addLiftOptions(block: FocusBlock): (readonly [string, string])[] {
-  const groups: readonly string[] = FOCUS_AREA_MUSCLES[block.area];
+  const target = block.area;
+  const groups: readonly string[] = isStrengthQuality(target) ? [] : FOCUS_AREA_MUSCLES[target];
   const available = LIFT_CATALOG.filter((lift) => !block.pool.some((entry) => entry.lift === lift.name));
-  const near = available.filter((lift) => lift.muscles.primary.some((muscle) => groups.includes(muscle)));
+  const near = available.filter((lift) =>
+    isStrengthQuality(target) ?
+      lift.qualities.includes(target)
+    : lift.muscles.primary.some((muscle) => groups.includes(muscle)),
+  );
   const rest = available.filter((lift) => !near.includes(lift));
   return [
     ['', '+ Add lift…'],
@@ -70,11 +93,14 @@ export default function FocusBlockCard({
   block,
   today,
   open,
+  rank,
   first,
   last,
+  sameArea,
   detected,
   programLifts,
   unit,
+  owned,
   onToggle,
   onMove,
   onPatch,
@@ -83,12 +109,21 @@ export default function FocusBlockCard({
   block: FocusBlock;
   today: string;
   open: boolean;
+  /**
+   * Its place among the running blocks, from 1. The stored priority also counts queued and ended
+   * blocks, so showing it could skip a number (#2454).
+   */
+  rank: number;
   first: boolean;
   last: boolean;
+  /** How many running blocks train this area, this one included. */
+  sameArea: number;
   /** This week's planned lifts that train the area, or null while unknown. */
   detected: readonly string[] | null;
   programLifts: readonly string[];
   unit: WeightUnit;
+  /** The lifter's equipment, which a new target's pool is picked from (#2289); undefined with no saved list. */
+  owned: readonly EquipmentItem[] | undefined;
   onToggle: () => void;
   onMove: (delta: -1 | 1) => void;
   onPatch: (patch: UpdateFocusBlockRequest) => void;
@@ -97,7 +132,9 @@ export default function FocusBlockCard({
   const { area } = block;
   const range = blockRange(block);
   const bodyId = `focus-block-${block.id}`;
-  const areaWord = area.toLowerCase();
+  const repeatId = `${bodyId}-repeat`;
+  const quality = isStrengthQuality(area);
+  const shared = sharedWork(area);
   const unitLabel = block.period === 'quarterly' ? 'quarter' : 'month';
   // Auto-roll moves on to another area unless the user picks this one again.
   const nextArea = block.nextArea ?? FOCUS_AREAS.find((other) => other !== area) ?? area;
@@ -109,7 +146,26 @@ export default function FocusBlockCard({
     }
     setStartDraft(null);
   }
+  const usableDraft = startDraft !== null && startDraft !== block.start && isUsableStart(block, startDraft, today);
+  /** Saving this date moves the block to Up next, taking its card and this field away. */
+  const draftLeaves = usableDraft && blockStatus({ ...block, start: startDraft }, today) !== 'active';
+  const latestCommit = useRef(commitStart);
+  useEffect(() => {
+    latestCommit.current = commitStart;
+  });
+  // Saves once the date rests, so a reload without leaving the field keeps it (#2337). A date that
+  // takes the card away waits for Enter or blur, since it may be a month typed before its day.
+  useEffect(() => {
+    if (!usableDraft || draftLeaves) return;
+    const timer = setTimeout(() => latestCommit.current(), START_SAVE_MS);
+    return () => clearTimeout(timer);
+  }, [startDraft, usableDraft, draftLeaves]);
 
+  const poolHeading = useRef<HTMLHeadingElement>(null);
+  const deloadSuggestion = suggestDeload(block);
+  // Production deploys the web before the API, so for a few minutes an API from before #2234 can
+  // send no choice. It plans as No change, so show that rather than an empty control.
+  const deload = block.deload ?? DEFAULT_FOCUS_DELOAD;
   const setPool = (pool: FocusPoolEntry[]) => onPatch({ pool });
   const setTimer = (key: keyof FocusBlock['timer'], value: number) =>
     onPatch({ timer: { ...block.timer, [key]: value } });
@@ -118,8 +174,9 @@ export default function FocusBlockCard({
   if (detected) {
     overlapHint =
       (detected.length > 0 ?
-        `This week, ${detected.join(', ')} train ${areaWord}.`
-      : `No lift planned this week has ${areaWord} as a primary mover.`) + ` ${overlapHint}`;
+        `This week, ${detected.join(', ')} train ${quality ? 'muscles these lifts do' : shared}.`
+      : quality ? 'No lift planned this week shares a primary mover with these lifts on the same day.'
+      : `No lift planned this week has ${shared} as a primary mover.`) + ` ${overlapHint}`;
   }
 
   return (
@@ -130,6 +187,7 @@ export default function FocusBlockCard({
           className={`${styles.blockToggle} focus-ring`}
           aria-expanded={open}
           aria-controls={bodyId}
+          aria-describedby={sameArea > 1 ? repeatId : undefined}
           onClick={onToggle}
         >
           <span className={`${styles.toggleIcon} ${open ? styles.toggleIconOpen : ''}`} aria-hidden="true">
@@ -142,7 +200,7 @@ export default function FocusBlockCard({
           </span>
         </button>
         <span className={styles.priority}>
-          <span>P{block.priority}</span>
+          <span>P{rank}</span>
           <button
             type="button"
             className={`${styles.prioBtn} focus-ring`}
@@ -164,16 +222,24 @@ export default function FocusBlockCard({
         </span>
       </div>
 
+      {sameArea > 1 && (
+        <p id={repeatId} className={styles.repeatNote}>
+          {sameArea} {area} focus blocks are running. This one’s lifts:{' '}
+          {block.pool.length > 0 ? block.pool.map((entry) => entry.lift).join(', ') : 'none yet'}. The sets of each block
+          count, so a workout can list the same lift more than once.
+        </p>
+      )}
+
       <div id={bodyId} className={styles.blockBody} hidden={!open}>
         {open && (
           <>
-            <Field label="Area">
-              <Select<FocusArea>
-                label="Area"
+            <Field label="Area or quality">
+              <Select<FocusTarget>
+                label="Area or quality"
                 value={area}
-                options={FOCUS_AREAS}
-                // A new area needs new lifts.
-                onChange={(next) => onPatch({ area: next, pool: defaultFocusPool(next) })}
+                options={focusTargetOptions()}
+                // A new area needs new lifts, and a quality its own way of using them.
+                onChange={(next) => onPatch({ area: next, ...focusSettingsFor(next, block, owned) })}
               />
             </Field>
             <Field label="Period" hint={`Runs ${runLabel(range.start, range.end)}`}>
@@ -190,7 +256,9 @@ export default function FocusBlockCard({
             <Field
               label="Starts"
               hint={
-                block.align === 'calendar' ?
+                draftLeaves ?
+                  'Not saved yet. Press Enter or leave the date to save it; the block then moves to Up next.'
+                : block.align === 'calendar' ?
                   `Aligned to calendar ${unitLabel}s`
                 : `Runs one ${unitLabel} from this date`
               }
@@ -211,8 +279,8 @@ export default function FocusBlockCard({
                     className={`${styles.dateInput} focus-ring`}
                     aria-label="Start date"
                     // A date input reports a complete value on every keystroke of the
-                    // year ("0002-…", "0020-…"), so the value saves on blur or Enter, and
-                    // only when it is a date the block can run from.
+                    // year ("0002-…", "0020-…"), so the value saves once it rests, or
+                    // on blur or Enter, and only when it is a date the block can run from.
                     value={startDraft ?? block.start}
                     onChange={(e) => setStartDraft(e.target.value)}
                     onBlur={commitStart}
@@ -235,15 +303,35 @@ export default function FocusBlockCard({
                 onChange={(selection) => onPatch({ selection })}
               />
             </Field>
-            <Field label={`When planned work trains ${areaWord}`} hint={overlapHint} stack>
+            <Field label={`When planned work trains ${shared}`} hint={overlapHint} stack>
               <Seg
-                label={`When planned work trains ${areaWord}`}
+                label={`When planned work trains ${shared}`}
                 options={FOCUS_OVERLAPS.map((overlap) => [overlap, OVERLAP_LABELS[overlap]] as const)}
                 value={block.overlap}
                 onChange={(overlap) => onPatch({ overlap })}
               />
             </Field>
-            <Field label="Progression" stack>
+            <Field
+              label="In a deload week"
+              hint={`${DELOAD_HINTS[deload]} Suggested: ${DELOAD_LABELS[deloadSuggestion.choice]}. ${deloadSuggestion.reason}`}
+              stack
+            >
+              <Seg
+                label="In a deload week"
+                options={FOCUS_DELOADS.map((deload) => [deload, DELOAD_LABELS[deload]] as const)}
+                value={deload}
+                onChange={(deload) => onPatch({ deload })}
+              />
+            </Field>
+            <Field
+              label="Progression"
+              hint={
+                block.progression === 'manual' ?
+                  'The same sets, reps and weight until you change them. For a hold or a carry, 1 rep is one timed effort, and 0 weight means none added.'
+                : undefined
+              }
+              stack
+            >
               <Seg
                 label="Progression"
                 options={FOCUS_PROGRESSION_TYPES.map((progression) => [progression, FOCUS_PROGRESSION_LABELS[progression]] as const)}
@@ -252,7 +340,9 @@ export default function FocusBlockCard({
               />
             </Field>
 
-            <h3 className={styles.subTitle}>Lift pool</h3>
+            <h3 ref={poolHeading} tabIndex={-1} className={styles.subTitle}>
+              Lift pool
+            </h3>
             <ul className={styles.poolList}>
               {block.pool.map((entry, index) => (
                 <FocusPoolRow
@@ -262,18 +352,32 @@ export default function FocusBlockCard({
                   programLifts={programLifts}
                   unit={unit}
                   onChange={(next) => setPool(block.pool.map((other, i) => (i === index ? next : other)))}
-                  onRemove={() =>
+                  onRemove={() => {
+                    // Focus was on the lift's own button, which goes with it.
+                    poolHeading.current?.focus();
                     // A lift that swapped to the removed one keeps itself instead.
                     setPool(
                       block.pool
                         .filter((_, i) => i !== index)
                         .map((other) => (other.swapTo === entry.lift ? { ...other, swapTo: '' } : other)),
-                    )
-                  }
+                    );
+                  }}
                 />
               ))}
             </ul>
-            {block.pool.length === 0 && <p className={styles.muted}>No lifts in the pool yet.</p>}
+            {block.pool.length === 0 && (
+              <p className={styles.muted}>
+                No lifts in the pool yet.
+                {/* Says why when the equipment is the reason, which a new pool can't show (#2289). */}
+                {owned !== undefined && defaultFocusPool(area, owned).length === 0 && defaultFocusPool(area).length > 0 && (
+                  <>
+                    {' '}
+                    None of the lifts usually picked for {area} fit{' '}
+                    <Link href="/settings/equipment">your equipment</Link>; add one below.
+                  </>
+                )}
+              </p>
+            )}
             {block.pool.length < MAX_POOL && (
               <div className={`${styles.row} ${styles.addRow}`}>
                 <Select
@@ -342,19 +446,17 @@ export default function FocusBlockCard({
                   }
                 />
                 {block.onEnd === 'autoroll' && (
-                  <Select<FocusArea>
-                    label="Next area"
+                  <Select<FocusTarget>
+                    label="Next area or quality"
                     value={nextArea}
-                    options={FOCUS_AREAS.map((next) => [next, `Next: ${next}`] as const)}
+                    options={focusTargetOptions(undefined, (next) => `Next: ${next}`)}
                     onChange={(nextArea) => onPatch({ nextArea })}
                   />
                 )}
               </div>
             </Field>
 
-            <button type="button" className={`${styles.linkBtn} ${styles.danger} focus-ring`} onClick={onRemove}>
-              Remove this focus block
-            </button>
+            <ConfirmRemove label="Remove this focus block" name={`${area} (${rangeLabel(block)})`} danger onConfirm={onRemove} />
           </>
         )}
       </div>

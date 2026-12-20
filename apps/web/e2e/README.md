@@ -10,8 +10,15 @@ The other specs here run against `next dev` and the mock API (`mock-api.mjs`), u
 [`playwright.config.ts`](../playwright.config.ts): `npm run test:e2e -w @lifting-logbook/web`.
 Outside CI, its global setup ([`warmup.global-setup.ts`](warmup.global-setup.ts)) first loads
 every page once so a cold compile can't fail a test on timing. Set `E2E_SKIP_WARMUP=1` to skip
-that for a quick run of one spec. Windows notes and troubleshooting are in the root
+that for a quick run of one spec. The mock can't import a workspace package, so it reads what
+each catalog lift needs from [`lift-equipment.json`](lift-equipment.json); `lift-equipment.test.ts`
+fails when that falls behind the catalog, and `UPDATE_LIFT_EQUIPMENT=1 npx jest e2e/lift-equipment`
+in `apps/web` rewrites it (#2288). Windows notes and troubleshooting are in the root
 [`CLAUDE.md`](../../../CLAUDE.md) → apps/web Playwright E2E (local).
+
+Import `test` and `expect` from [`./fixtures`](fixtures.ts), not from `@playwright/test`. A failing
+test then also names any of the app's own scripts or stylesheets its page couldn't load
+([#2422](https://github.com/merickvaughn/lifting-logbook/issues/2422)). `fixtures.test.ts` checks it.
 
 ## How to run the staging suite locally
 

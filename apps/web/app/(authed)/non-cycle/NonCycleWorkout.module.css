@@ -63,7 +63,7 @@
   min-height: 44px;
   padding: 0 var(--space-3);
   font-size: var(--font-size-base);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-md);
   box-sizing: border-box;
   width: 100%;
@@ -71,23 +71,86 @@
 }
 
 .combo {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
+/* The list overlays the fields below it rather than pushing them down, so closing it after a
+   pick doesn't move the next field out from under the pointer (#2117). */
 .comboList {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
   list-style: none;
-  margin: 0;
+  margin: 2px 0 0;
   padding: 0;
-  max-height: 200px;
+  /* 8.5 rows of 2.5rem, so a half row shows the list scrolls and the list fits under the field
+     at 1280 by 800; capped for short screens (#2164). */
+  max-height: min(21.25rem, 60vh);
   overflow-y: auto;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
 }
 
+/* A short list or the message is stretched to cover Weight and Reps whole (#2192). The stretched
+   part lets a click through to the field under it; an option or the note's suggestion still takes
+   its own click. */
+.comboList[data-stretched],
+.comboMessage[data-stretched] {
+  pointer-events: none;
+}
+
+.comboList[data-stretched] > .comboOption,
+.comboMessage[data-stretched] .suggestion {
+  pointer-events: auto;
+}
+
+/* The no-match message sits where the list does, so it doesn't push the fields below down
+   mid-typing (#2164). */
+.comboMessage {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  margin: 2px 0 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+/* Once the field is left, the new-lift note is a line under it, not over the fields (#2199). */
+.newLift {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* The lift a near-miss name offers, as a link-style button inside the note (#2199). */
+.suggestion {
+  /* At least 24 px tall (WCAG 2.2 target size), 44 px on a phone below. */
+  display: inline-block;
+  min-height: 24px;
+  vertical-align: middle;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .comboOption {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-4);
   background: var(--color-surface);
   color: var(--color-text);
   font-size: var(--font-size-base);
@@ -99,12 +162,102 @@
   background: var(--color-surface-alt);
 }
 
+/* The option the arrow keys reach, which Enter picks, also gets a bar down its left edge: the grey
+   fill alone is a faint shade change and is the hover style too (#2196). The bar holds 3:1
+   against the list and the fill in every theme (check-theme-contrast.mjs). */
+.comboActive {
+  box-shadow: inset 4px 0 0 var(--color-accent-mark);
+}
+
+/* Forced colors drop box shadows and backgrounds, so the active option is outlined instead. */
+@media (forced-colors: active) {
+  .comboActive {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* On a phone the list and message push Weight and Reps down rather than cover them, so a tap
+   meant for Weight can't land on a lift hidden over it (#2164). After the rules it overrides,
+   which have the same specificity. */
+@media (max-width: 480px) {
+  .comboList,
+  .comboMessage {
+    position: static;
+  }
+
+  /* Taller rows for a thumb: 4.5 rows of 3rem, so the half row shows the list scrolls and the
+     Weight field below it is still on a 375 by 812 screen with the empty-field list open (#2192). */
+  .comboList {
+    max-height: 13.5rem;
+  }
+
+  /* A thumb-sized target for the near-miss suggestion (#2199). */
+  .suggestion {
+    min-height: 44px;
+  }
+
+  .comboOption {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The how-to video link under the lift field (#2292): its own width, not the form's. */
+.howTo {
+  align-self: flex-start;
+}
+
 .reference,
 .hint {
   margin: 0;
   min-height: 1.25rem;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+}
+
+.finishHint {
+  margin-top: var(--space-4);
+}
+
+.saved {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+
+/* A new save's confirmation is tinted, fading out, so a repeat save reads as new (#2329). A colour
+   change with no movement, once per save. Mixed from --color-success, since --color-success-bg is
+   all but white in the iron theme. */
+.savedNew {
+  animation: savedFlash 1.5s ease-out;
+}
+
+@keyframes savedFlash {
+  from {
+    background-color: color-mix(in srgb, var(--color-success) 35%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+/* No fade: the tint shows at once for the same time, then goes. */
+@media (prefers-reduced-motion: reduce) {
+  .savedNew {
+    animation-timing-function: steps(1, end);
+  }
 }
 
 .primary,
@@ -181,4 +334,9 @@
 
 .set > .editForm {
   flex: 1;
+}
+
+/* A long set's text wraps; its Edit button keeps its width, so the label isn't split (#2395). */
+.set > .secondary {
+  flex-shrink: 0;
 }

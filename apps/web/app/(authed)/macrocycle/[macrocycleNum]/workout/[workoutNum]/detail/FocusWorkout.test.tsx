@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { emptyFocusDayState, type FocusDayPlanResponse, type FocusDayState } from '@lifting-logbook/types';
+import type { FocusDayPlanResponse, FocusDayState } from '@lifting-logbook/types';
+import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { focusRowIds, plannedRowIds } from '@/lib/focusWorkout';
 import { focusBlock, focusPlan, planGroup, planItem, poolEntry } from '@/lib/__tests__/focusPlanFixture';
 import { toTimerLiftPlans } from '@/lib/timerPlan';
@@ -60,7 +61,7 @@ function dayState(overrides: Partial<FocusDayState> = {}): FocusDayState {
   return { ...emptyFocusDayState(), ...overrides };
 }
 
-function renderFocus(plan: FocusDayPlanResponse = focusPlan()) {
+function renderFocus(plan: FocusDayPlanResponse = focusPlan(), liftDetails = LIFT_DETAILS) {
   return render(
     <FocusWorkout
       program="5-3-1"
@@ -68,7 +69,7 @@ function renderFocus(plan: FocusDayPlanResponse = focusPlan()) {
       workoutNum={1}
       week={2}
       unit="lbs"
-      liftDetails={LIFT_DETAILS}
+      liftDetails={liftDetails}
       plan={plan}
     />,
   );
@@ -128,11 +129,20 @@ describe('FocusWorkout — summary', () => {
   });
 });
 
+describe('FocusWorkout — priority', () => {
+  it('numbers the day’s focus blocks from 1, as the focus page does (#2454)', () => {
+    const back = focusBlock({ id: 'b-back', area: 'Back', priority: 4 });
+    const groups = [planGroup({ block: focusBlock({ priority: 2 }) }), planGroup({ block: back, items: [planItem('Face Pull')] })];
+    renderFocus(focusPlan({ groups }));
+    expect(screen.getAllByText(/· priority \d/).map((line) => line.textContent?.split('· ')[1])).toEqual(['priority 1', 'priority 2']);
+  });
+});
+
 describe('FocusWorkout — placement', () => {
   it('puts focus work after the planned lifts by default', () => {
     renderFocus();
     expect(moduleOrder()).toEqual(['Workout Summary', 'Planned', 'Focus work']);
-    expect(liftsIn('Planned')).toEqual(['Squat, TM: 315 lbs', 'Bench Press, TM: 285 lbs']);
+    expect(liftsIn('Planned')).toEqual(['Squat, Training max: 315 lbs', 'Bench Press, Training max: 285 lbs']);
     expect(liftsIn('Focus work')).toEqual(['Lateral Raise', 'Face Pull']);
   });
 
@@ -203,11 +213,12 @@ describe('FocusWorkout — placement', () => {
 
     expect(moduleOrder()).toEqual(['Workout Summary', 'Today’s order', 'Focus controls for today']);
     expect(liftsIn('Today’s order')).toEqual([
-      'Squat, TM: 315 lbs',
+      'Squat, Training max: 315 lbs',
       'Lateral Raise, Shoulders',
-      'Bench Press, TM: 285 lbs',
+      'Bench Press, Training max: 285 lbs',
       'Face Pull, Shoulders',
     ]);
+    expect(screen.queryByText(/together/)).not.toBeInTheDocument();
     // The focus block's controls stay reachable without a list of their own.
     expect(screen.getByRole('combobox', { name: 'Shoulders selection today' })).toBeInTheDocument();
   });
@@ -235,6 +246,22 @@ describe('FocusWorkout — placement', () => {
     expect(screen.getByText('Lateral Raise moved to position 1 of 4')).toBeInTheDocument();
   });
 
+  it('keeps a superset together when interleaving, and moves it as one (#2462)', async () => {
+    const superset = LIFT_DETAILS.map((d) => ({ ...d, group: 'A' }));
+    renderFocus(focusPlan({ dayState: dayState({ placement: 'interleave' }) }), superset);
+    const names = () => liftsIn('Today’s order').map((text) => text.split(',')[0]);
+    expect(names()).toEqual(['Squat', 'Bench Press', 'Lateral Raise', 'Face Pull']);
+    expect(screen.getByText(/Superset A stays together, so other lifts go before or after it\./)).toBeInTheDocument();
+
+    // Inside the group a lift moves on its own; the arrow out of it names the group it takes along.
+    expect(screen.getByRole('button', { name: 'Move Squat down' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Move Superset A down' }));
+
+    expect(names()).toEqual(['Lateral Raise', 'Squat', 'Bench Press', 'Face Pull']);
+    expect(screen.getByText('Superset A moved to positions 2 to 3 of 4')).toBeInTheDocument();
+    await expectSaved(dayState({ placement: 'interleave', order: [LATERAL_ID, SQUAT_ID, BENCH_ID, FACE_ID] }));
+  });
+
   it('reorders by dragging a lift onto another by its grip', async () => {
     renderFocus(focusPlan({ dayState: dayState({ placement: 'interleave' }) }));
     const section = screen.getByRole('region', { name: 'Today’s order' });
@@ -247,9 +274,9 @@ describe('FocusWorkout — placement', () => {
 
     expect(liftsIn('Today’s order')).toEqual([
       'Face Pull, Shoulders',
-      'Squat, TM: 315 lbs',
+      'Squat, Training max: 315 lbs',
       'Lateral Raise, Shoulders',
-      'Bench Press, TM: 285 lbs',
+      'Bench Press, Training max: 285 lbs',
     ]);
     expect(DRAG.dataTransfer.setData).toHaveBeenCalledWith('text/plain', FACE_ID);
     await waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -258,11 +285,11 @@ describe('FocusWorkout — placement', () => {
   it('follows a saved order and resets it', async () => {
     const order = [BENCH_ID, FACE_ID, SQUAT_ID, LATERAL_ID];
     renderFocus(focusPlan({ dayState: dayState({ placement: 'interleave', order }) }));
-    expect(liftsIn('Today’s order')[0]).toBe('Bench Press, TM: 285 lbs');
+    expect(liftsIn('Today’s order')[0]).toBe('Bench Press, Training max: 285 lbs');
 
     await userEvent.click(screen.getByRole('button', { name: 'Reset order' }));
 
-    expect(liftsIn('Today’s order')[0]).toBe('Squat, TM: 315 lbs');
+    expect(liftsIn('Today’s order')[0]).toBe('Squat, Training max: 315 lbs');
     await expectSaved(dayState({ placement: 'interleave', order: null }));
     expect(screen.queryByRole('button', { name: 'Reset order' })).not.toBeInTheDocument();
   });
@@ -318,10 +345,10 @@ describe('FocusWorkout — the timed workout (#1060)', () => {
       for (const header of headers) await user.click(header);
 
       await user.click(screen.getByRole('button', { name: 'Start timer at Squat Set 1' }));
-      expect(screen.getByText(/Squat — Set 1 · 5 × 285 lbs/)).toBeInTheDocument();
+      expect(screen.getByText(/Squat — Get ready: Set 1 · 285 lbs × 5/)).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Start timer at Face Pull Set 2' }));
-      expect(screen.getByText(/Face Pull — Set 2 · 10–12 reps @ 25 lbs/)).toBeInTheDocument();
+      expect(screen.getByText(/Face Pull — Get ready: Set 2 · 10–12 reps @ 25 lbs/)).toBeInTheDocument();
     },
   );
 
@@ -362,7 +389,7 @@ describe('FocusWorkout — the timed workout (#1060)', () => {
 
     await user.click(screen.getByRole('button', { name: /^Squat/ }));
     await user.click(screen.getByRole('button', { name: 'Start timer at Squat Set 1' }));
-    expect(screen.getByText(/Squat — Set 1 · 5 × 285 lbs/)).toBeInTheDocument();
+    expect(screen.getByText(/Squat — Get ready: Set 1 · 285 lbs × 5/)).toBeInTheDocument();
     // Let the reorder's save and re-plan settle inside the test.
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
@@ -507,6 +534,59 @@ describe('FocusWorkout — focus block controls', () => {
       'Arnold Press skipped: your rule: Overhead Press is planned',
     );
     expect(screen.getByText('Reduced 3 → 2 sets: Bench Press trains shoulders today')).toBeInTheDocument();
+  });
+
+  it('says a deload week skipped the focus work, lift by lift (#2234)', () => {
+    renderFocus(
+      focusPlan({
+        groups: [
+          planGroup({
+            deload: 'skip',
+            items: [],
+            skipped: [
+              { lift: 'Lateral Raise', reason: 'deload', detail: '' },
+              { lift: 'Face Pull', reason: 'deload', detail: '' },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByText('Deload week, so focus work is skipped to give the week to recovery.')).toBeInTheDocument();
+    expect(screen.getByText('Lateral Raise').parentElement).toHaveTextContent('Lateral Raise skipped: deload week');
+    expect(screen.getByText('Face Pull').parentElement).toHaveTextContent('Face Pull skipped: deload week');
+  });
+
+  it('offers no lifts to pick when a deload week skips a pick-mode block (#2234)', () => {
+    renderFocus(
+      focusPlan({
+        groups: [
+          planGroup({
+            deload: 'skip',
+            mode: 'pick',
+            items: [],
+            suggestions: [poolEntry('Face Pull')],
+            skipped: [{ lift: 'Face Pull', reason: 'deload', detail: '' }],
+          }),
+        ],
+      }),
+    );
+    expect(screen.queryByText('Today:')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Face Pull' })).not.toBeInTheDocument();
+  });
+
+  it('says a deload week halved the sets, with each lift’s count before (#2234)', () => {
+    renderFocus(
+      focusPlan({
+        groups: [planGroup({ deload: 'reduce', items: [planItem('Lateral Raise', 2, { deloadFrom: 3 })] })],
+      }),
+    );
+    expect(screen.getByText('Deload week, so half the sets per lift, rounded up.')).toBeInTheDocument();
+    expect(screen.getByText('Deload week: 3 → 2 sets')).toBeInTheDocument();
+  });
+
+  it('adds no deload note under No change or outside a deload week (#2234)', () => {
+    renderFocus(focusPlan({ groups: [planGroup({ deload: 'none' })] }));
+    expect(screen.queryByText(/Deload week/)).not.toBeInTheDocument();
   });
 
   it('shows each focus lift’s prescription when expanded', async () => {

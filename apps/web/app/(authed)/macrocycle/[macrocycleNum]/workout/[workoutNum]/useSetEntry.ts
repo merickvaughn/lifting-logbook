@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { initialSetEntry, type LoggedSet, type WorkingSetData } from '@lifting-logbook/view-models';
-import { buildDraftKey, clearDraft, readDraft, writeDraft } from './workoutDraftStorage';
+import { initialSetEntry, type LoggedSet, type StageEntries, type WorkingSetData } from '@lifting-logbook/view-models';
+import { buildDraftKey, clearDraft, readDraft, readStagesDraft, writeDraft, writeStagesDraft } from './workoutDraftStorage';
 
 /** Where a set's draft is kept: the set's place in the workout. */
 interface SetDraftPlace {
@@ -32,7 +32,7 @@ export function useSetEntry({
   isReadOnly,
 }: {
   place: SetDraftPlace;
-  set: Pick<WorkingSetData, 'reps' | 'blank'>;
+  set: Pick<WorkingSetData, 'reps' | 'blank' | 'prefillReps'>;
   /** The lbs weight the set is offered at now. */
   plannedWeight: number;
   loggedRecord: LoggedSet | undefined;
@@ -86,6 +86,17 @@ export function useSetEntry({
     changeNotes(value: string) {
       setNotes(value);
       if (shouldDraft) writeDraft(draftKey, { weight, reps, notes: value, weightTyped, repsTyped });
+    },
+    /** Fills the inputs from the logged set: an edit cancelled before left what was typed in them. */
+    startFrom(record: LoggedSet) {
+      setWeight(String(record.weight));
+      setReps(String(record.reps));
+      setNotes(record.notes ?? '');
+    },
+    /** The stages typed before the page was left (#2293), or null. */
+    savedStages: () => (shouldDraft ? readStagesDraft(draftKey, legacyDraftKey) : null),
+    saveStages(stages: StageEntries) {
+      if (shouldDraft) writeStagesDraft(draftKey, stages);
     },
     /** Drops the set's draft once it's logged. */
     clearDraft() {

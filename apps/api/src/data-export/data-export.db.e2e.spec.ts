@@ -185,6 +185,11 @@ async function seedUser(
   await prisma.bodyMeasurement.createMany({
     data: [
       { userId, date: DAY, kind: 'upper_arm', side: 'right', value: 15.5, unit: 'in' },
+      // A skinfold, stored in mm (#2272).
+      { userId, date: DAY, kind: 'skinfold_triceps', side: 'none', value: 12.5, unit: 'mm' },
+      // Two methods of body fat on one date (#2071).
+      { userId, date: DAY, kind: 'body_fat', side: 'none', method: 'dexa', value: 18.5, unit: '%' },
+      { userId, date: DAY, kind: 'body_fat', side: 'none', method: 'calipers', value: 20.5, unit: '%' },
       { userId, date: new Date('2026-01-06T00:00:00.000Z'), kind: 'chest', side: 'none', value: 104, unit: 'cm' },
     ],
   });
@@ -197,8 +202,9 @@ async function seedUser(
   await prisma.workoutDateOverride.create({ data: { ...workout, newDate: DAY } });
   await prisma.workoutSkipOverride.create({ data: { ...workout, reason: mark } });
   await prisma.workoutLiftOverride.create({ data: { ...workout, lift: 'Squat', action: mark } });
+  // With the lifter's own how-to link (#2293), which Download My Data carries with the rest.
   await prisma.liftMetadata.create({
-    data: { userId, lift: 'Squat', muscleGroups: [mark], substitutions: [] },
+    data: { userId, lift: 'Squat', muscleGroups: [mark], substitutions: [], demoUrl: `https://example.com/${mark}-squat` },
   });
   const customLift = await prisma.customLift.create({
     data: {
@@ -235,9 +241,9 @@ async function seedUser(
   await prisma.programDayGroup.create({
     data: { userId, program: mark, offset: 0, lifts: [{ lift: 'Bench Press' }, { lift: customLift.id, occurrence: 1 }] },
   });
-  // A diet phase stretch, in logbook.json only (#1562).
+  // A training phase stretch with its focus block turned down (#2478), in logbook.json only (#1562).
   await prisma.phaseStretch.create({
-    data: { userId, setting: 'diet', phase: 'cut', startDate: DAY, endDate: null },
+    data: { userId, setting: 'training', phase: 'power', startDate: DAY, endDate: null, focusSuggestionDismissed: true },
   });
   await prisma.liftAlias.create({ data: { userId, name: `${mark} squat`, liftId: 'back-squat' } });
   const modification = await prisma.liftModification.create({ data: { userId, lift: 'bench-press', name: mark } });
@@ -245,12 +251,27 @@ async function seedUser(
     data: { userId, program: mark, modificationId: modification.id, weight: 185, dateUpdated: DAY },
   });
   await prisma.missingMaxDismissal.create({ data: { userId, program: mark, liftId: 'romanian-deadlift' } });
-  await prisma.userSettings.create({ data: { userId, activeProgram: program } });
+  await prisma.userSettings.create({
+    data: {
+      userId,
+      activeProgram: program,
+      bodyFatFormula: 'female',
+      midThighDistanceCm: 18,
+      phaseSuggestionDays: 30,
+      // The age and Physique settings are the lifter's data too (#2275).
+      age: 38,
+      ageSetOn: DAY,
+      // Their equipment too (#2287).
+      equipment: ['barbell', 'rack'],
+      physiqueSettings: { leftRight: { thresholdPercent: 4 }, change: { enabled: false } },
+    },
+  });
   await prisma.focusBlock.create({
     data: {
       userId,
       series: mark,
-      area: 'Biceps',
+      // A strength quality is the block's area like any other (#2306).
+      area: 'Power',
       period: 'monthly',
       align: 'calendar',
       start: DAY,
@@ -481,7 +502,17 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
   );
 
   it("holds the owner's settings, not another user's", () => {
-    expect(logbook.tables['userSettings']).toMatchObject({ activeProgram: ACTIVE_PROGRAM });
+    // The body-fat formula (#2071), the age and the Physique settings (#2275) are the lifter's data too.
+    expect(logbook.tables['userSettings']).toMatchObject({
+      activeProgram: ACTIVE_PROGRAM,
+      bodyFatFormula: 'female',
+      midThighDistanceCm: 18,
+      phaseSuggestionDays: 30,
+      age: 38,
+      ageSetOn: '2026-01-05T00:00:00.000Z',
+      equipment: ['barbell', 'rack'],
+      physiqueSettings: { leftRight: { thresholdPercent: 4 }, change: { enabled: false } },
+    });
   });
 
   it("keeps the owner's complex with its components in order (#1506)", async () => {
@@ -565,6 +596,18 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     expect(files['logbook.json']).not.toMatch(/refreshToken|owner-marker-ciphertext|owner-marker-spreadsheet-id/);
   });
 
+  it("exports the owner's lift metadata with the lifter's how-to link (#2293)", () => {
+    expect(logbook.tables['liftMetadata']).toEqual([
+      expect.objectContaining({ lift: 'Squat', muscleGroups: ['owner-marker'], demoUrl: 'https://example.com/owner-marker-squat' }),
+    ]);
+  });
+
+  it('carries a turned-down focus block suggestion with its phase (#2478)', () => {
+    expect(logbook.tables['phaseStretches']).toEqual([
+      expect.objectContaining({ setting: 'training', phase: 'power', focusSuggestionDismissed: true }),
+    ]);
+  });
+
   it('leaves the user id out of logbook.json', () => {
     expect(files['logbook.json']).not.toContain(USER_OWNER);
     expect(files['logbook.json']).not.toContain('"userId"');
@@ -584,9 +627,12 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
 
   it('exports the other body measurements in date order, without userId, and every row once across the two keys (#1865)', async () => {
     const rows = logbook.tables['bodyMeasurements'] as Record<string, unknown>[];
-    expect(rows.map((row) => [row['kind'], row['side'], row['value'], row['unit']])).toEqual([
-      ['upper_arm', 'right', 15.5, 'in'],
-      ['chest', 'none', 104, 'cm'],
+    expect(rows.map((row) => [row['kind'], row['side'], row['method'], row['value'], row['unit']])).toEqual([
+      ['body_fat', 'none', 'calipers', 20.5, '%'],
+      ['body_fat', 'none', 'dexa', 18.5, '%'],
+      ['skinfold_triceps', 'none', 'none', 12.5, 'mm'],
+      ['upper_arm', 'right', 'none', 15.5, 'in'],
+      ['chest', 'none', 'none', 104, 'cm'],
     ]);
     for (const row of rows) expect(row).not.toHaveProperty('userId');
     const stored = await prisma.bodyMeasurement.count({ where: { userId: USER_OWNER } });
@@ -609,6 +655,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     // Before the program spec, which names its complex (#1514).
     ['complexes.csv', 'complexes', () => files['complexes.csv']!, ACTIVE_PROGRAM],
     ['groups.csv', 'groups', () => files['groups.csv'] ?? '', ACTIVE_PROGRAM],
+    ['equipment.csv', 'equipment', () => files['equipment.csv'] ?? '', ACTIVE_PROGRAM],
     [
       'program-spec.csv',
       'program-spec',
@@ -709,6 +756,11 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
     const press = await prisma.customLift.findFirstOrThrow({ where: { userId: USER_IMPORT, name: 'owner-marker press' } });
     const restored = await prisma.savedGroup.findFirstOrThrow({ where: { userId: USER_IMPORT, name: 'owner-marker group' } });
     expect(restored.lifts).toEqual(['Bench Press', press.id]);
+  });
+
+  it("restores the owner's equipment list (#2287)", async () => {
+    const restored = await prisma.userSettings.findUnique({ where: { userId: USER_IMPORT } });
+    expect(restored?.equipment).toEqual(['barbell', 'rack']);
   });
 
   it('restores the relative goal and the goal in kg as they were', async () => {

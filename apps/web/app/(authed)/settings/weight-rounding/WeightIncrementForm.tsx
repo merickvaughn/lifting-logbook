@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { WEIGHT_INCREMENT_OPTIONS, DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types';
+import { WEIGHT_INCREMENT_OPTIONS, DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import buttons from '@/components/button.module.css';
 import { saveWeightIncrement } from './actions';
 

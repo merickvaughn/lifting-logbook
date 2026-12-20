@@ -131,9 +131,40 @@ describe("validateTrainingMaxImport", () => {
   it.each([
     ["Power Clean", "power-clean"],
     ["Good Morning", "good-morning"],
+    // #2058: Javorek's Barbell Complex 1.
+    ["High-pull Snatch", "high-pull-snatch"],
     // #1824: the built-in 10×10's dumbbell lifts.
     ["Dumbbell Bench Press", "dumbbell-bench-press"],
     ["Dumbbell Lunge", "dumbbell-lunge"],
+    // #2078
+    ["Thruster", "thruster"],
+    ["Battle Ropes", "battle-ropes"],
+    // #2117
+    ["Clean and Press", "clean-and-press"],
+    // #2298: the strength-quality lifts.
+    ["Cable Woodchop", "cable-woodchop"],
+    ["Pallof Press", "pallof-press"],
+    ["Landmine Rotation", "landmine-rotation"],
+    ["Landmine Press", "landmine-press"],
+    ["Medicine Ball Rotational Throw", "med-ball-rotational-throw"],
+    ["Jump Squat", "jump-squat"],
+    ["Broad Jump", "broad-jump"],
+    ["Jump Shrug", "jump-shrug"],
+    ["Plyometric Push-up", "plyometric-push-up"],
+    ["Isometric Mid-Thigh Pull", "isometric-mid-thigh-pull"],
+    ["Nordic Hamstring Curl", "nordic-hamstring-curl"],
+    ["Copenhagen Adduction", "copenhagen-adduction"],
+    ["Plank", "plank"],
+    ["Push-up", "push-up"],
+    ["Inverted Row", "inverted-row"],
+    ["Dead Hang", "dead-hang"],
+    ["Barbell Hold", "barbell-hold"],
+    ["Bulgarian Split Squat", "bulgarian-split-squat"],
+    ["Single-Leg Romanian Deadlift", "single-leg-rdl"],
+    ["Suitcase Carry", "suitcase-carry"],
+    // #2273
+    ["Wrist Curl", "wrist-curl"],
+    ["Reverse Wrist Curl", "reverse-wrist-curl"],
   ])("imports a %s max as the catalog lift %s's", (name, id) => {
     const { valid, errors } = validateTrainingMaxImport(
       [makeMax({ lift: name as TrainingMax["lift"], weight: 95 })],

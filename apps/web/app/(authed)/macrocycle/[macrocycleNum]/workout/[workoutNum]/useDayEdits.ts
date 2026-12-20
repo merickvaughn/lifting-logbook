@@ -12,7 +12,7 @@ import {
   type DayPairing,
   type WorkoutDayEdits,
 } from '@lifting-logbook/view-models';
-import { buildDayEditsKey, readDayEdits, writeDayEdits } from '@/lib/workoutDayEdits';
+import { buildDayEditsKey, buildZoneStartsKey, readDayEdits, writeDayEdits } from '@/lib/workoutDayEdits';
 import { clearDraft, type DraftWorkout } from './workoutDraftStorage';
 
 /**
@@ -59,6 +59,8 @@ export function useDayEdits({ program, macrocycleNum, macrocycleId, workoutNum }
       const kept = finishedDayEdits(dayEdits);
       if (kept) writeDayEdits(key, kept);
       else clearDraft(key);
+      // The day's capped zones are over once the workout is finished (#2066).
+      clearDraft(buildZoneStartsKey(program, macrocycleNum, workoutNum, macrocycleId));
     },
     /**
      * Saves the sets an answered reset read, so finishing again doesn't ask about them (#1608). It

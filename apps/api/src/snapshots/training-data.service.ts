@@ -5,7 +5,8 @@ import {
   programWorkoutKeys,
 } from '@lifting-logbook/core';
 import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
-import { ConflictErrorCode, MacrocycleStatus, NON_CYCLE_PROGRAM, TrainingDataCounts } from '@lifting-logbook/types';
+import type { ConflictErrorCode, MacrocycleStatus, TrainingDataCounts } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { ProgramNotFoundError, RecordNotFoundError, RequestConflictError, RequestUnavailableError } from '../ports/errors';
 import { RepositoryBundle } from '../ports/factory';
 import { StoredSnapshotSummary } from '../ports/IDataSnapshotRepository';

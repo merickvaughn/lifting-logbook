@@ -11,7 +11,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { NamedLift, maxComplexRounds } from '@lifting-logbook/core';
+import { COMPLEX_CATALOG, NamedLift, maxComplexRounds } from '@lifting-logbook/core';
 import {
   BarbellComplex,
   BarbellComplexResponse,
@@ -24,15 +24,34 @@ import { AuthUser } from '../ports/auth';
 import { BarbellComplexConflictError, BarbellComplexNotFoundError, SavedGroupConflictError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { complexComponentLift, isLiftName, isNameTaken, storedLiftName } from './barbell-complex.util';
+import {
+  ListedComplex,
+  complexComponentLift,
+  isBuiltIn,
+  isLiftName,
+  isNameTaken,
+  storedLiftName,
+  withBuiltInComplexes,
+} from './barbell-complex.util';
 import { CreateBarbellComplexDto } from './create-barbell-complex.dto';
 import { UpdateBarbellComplexDto } from './update-barbell-complex.dto';
 
-function toBarbellComplexResponse(complex: BarbellComplex, customLifts: readonly NamedLift[]): BarbellComplexResponse {
+/**
+ * When the built-in complexes were added (#1818): the `createdAt` the response reports for one,
+ * which the response format requires. A built-in in the API's own lists has none (#2095).
+ */
+const BUILT_IN_COMPLEXES_ADDED = '2026-12-10T00:00:00.000Z';
+
+function toBarbellComplexResponse(complex: ListedComplex, customLifts: readonly NamedLift[]): BarbellComplexResponse {
+  const components = complex.components.map(({ lift, reps }) => ({ lift, reps, name: storedLiftName(lift, customLifts) }));
+  if (isBuiltIn(complex)) {
+    // A built-in has no timing or max of its own.
+    return { id: complex.id, name: complex.name, components, interval: null, trainingMax: null, createdAt: BUILT_IN_COMPLEXES_ADDED, builtIn: true };
+  }
   return {
     id: complex.id,
     name: complex.name,
-    components: complex.components.map(({ lift, reps }) => ({ lift, reps, name: storedLiftName(lift, customLifts) })),
+    components,
     interval: complex.interval,
     trainingMax: complex.trainingMax,
     createdAt: complex.createdAt.toISOString(),
@@ -97,11 +116,17 @@ function checkedName(
     throw new BadRequestException(`'${trimmed}' is a lift's name; give the complex another`);
   }
   if (isNameTaken(trimmed, complexes, exceptId)) throw new BarbellComplexConflictError(trimmed);
+  // A built-in complex's name is taken too (#1818), except by the complex that already held it.
+  const keepsOwnName = complexes.some((c) => c.id === exceptId && c.name.toLowerCase() === trimmed.toLowerCase());
+  if (!keepsOwnName && isNameTaken(trimmed, COMPLEX_CATALOG)) throw new BarbellComplexConflictError(trimmed);
   if (isNameTaken(trimmed, groups)) throw new SavedGroupConflictError(trimmed);
   return trimmed;
 }
 
-/** A lifter's barbell complex definitions (#1495). A program row plans one as `complex:<id>`. */
+/**
+ * A lifter's barbell complex definitions (#1495), listed with the built-in ones (#1818), which are
+ * read-only. A program row plans one as `complex:<id>`.
+ */
 @Controller('lifts/complexes')
 export class BarbellComplexController {
   constructor(@Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory) {}
@@ -110,7 +135,7 @@ export class BarbellComplexController {
   async list(@CurrentUser() user: AuthUser): Promise<BarbellComplexResponse[]> {
     const { barbellComplex, customLift } = await this.factory.forUser(user);
     const [complexes, customLifts] = await Promise.all([barbellComplex.list(), customLift.list()]);
-    return complexes.map((c) => toBarbellComplexResponse(c, customLifts));
+    return withBuiltInComplexes(complexes).map((c) => toBarbellComplexResponse(c, customLifts));
   }
 
   @Post()

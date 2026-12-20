@@ -2,8 +2,15 @@
 
 import Link from 'next/link';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
-import { WORKOUT_FINISHED_LABEL } from '@/lib/useWorkoutTimer';
+import { TIMER_LOGS_NOTHING_HINT, WORKOUT_FINISHED_LABEL } from '@/lib/useWorkoutTimer';
 import styles from './detail.module.css';
+
+/**
+ * Asked before a restart discards the running session (#2311). The timer logs nothing, so it
+ * says logged sets stay: a usability tester couldn't tell whether they would be lost.
+ */
+export const RESTART_CONFIRM =
+  'Restart the timed workout? The session under way ends, and timing starts again from the first phase. Sets you have logged are kept.';
 
 interface Props {
   macrocycleNum: number;
@@ -20,6 +27,12 @@ export default function StartTimedWorkout({ macrocycleNum, workoutNum }: Props) 
   const timer = useTimerRowState();
   if (!timer || timer.planSummary === null) return null;
 
+  // Restarting throws away the session under way, paused or not, so it asks first (#2311).
+  function start() {
+    if (timer?.running && !window.confirm(RESTART_CONFIRM)) return;
+    timer?.startSession();
+  }
+
   return (
     <>
       {/*
@@ -31,19 +44,19 @@ export default function StartTimedWorkout({ macrocycleNum, workoutNum }: Props) 
         type="button"
         data-timer-start
         className={`${styles.btnPrimary} focus-ring`}
-        onClick={timer.startSession}
+        onClick={start}
       >
         ▶ {timer.running ? 'Restart timed workout' : 'Start timed workout'}
       </button>
       {/* The dock is gone once the last set is skipped or runs out, so the page says why (#1921). */}
       {timer.finished && (
         <p className={styles.timerHint} data-testid="timer-finished">
-          {WORKOUT_FINISHED_LABEL}.
+          {WORKOUT_FINISHED_LABEL}. {TIMER_LOGS_NOTHING_HINT}.
         </p>
       )}
       <p className={styles.timerHint}>
         <span>Timed plan: {timer.planSummary}</span>
-        <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`}>Timer settings</Link>
+        <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer?tab=settings`}>Timer settings</Link>
       </p>
     </>
   );

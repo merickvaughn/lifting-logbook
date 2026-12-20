@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent from '@/lib/__tests__/fastUserEvent';
 import type {
   AssignLift,
   AssignSession,
@@ -49,6 +49,11 @@ import {
 import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
 import { localToday } from '@/lib/calendarDay';
 import { PROGRAMS as CATALOG } from '@lifting-logbook/view-models';
+
+// The skipped-rows list's items: the wizard's progress steps are list items too (#1955).
+function skippedRows(): HTMLElement[] {
+  return screen.getAllByRole('listitem').filter((item) => !item.closest('nav'));
+}
 
 // File.text() is not implemented in jsdom; use FileReader instead.
 function readFileText(file: File): Promise<string> {
@@ -631,8 +636,9 @@ describe('ImportWizard', () => {
     });
     await navigateToReview(user, file);
 
-    // REVIEW step shows the editable TM list.
-    expect(screen.getByText('Review')).toBeInTheDocument();
+    // REVIEW step shows the editable TM list. The step names are also in the progress list (#1955),
+    // so read the current step from there.
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Review');
     expect(screen.getByLabelText('Weight for squat')).toBeInTheDocument();
     expect(screen.getByLabelText('Weight for pin press')).toBeInTheDocument();
 
@@ -2233,7 +2239,7 @@ describe('ImportWizard', () => {
     await commitLiftRecordsImport(user, file);
     await user.click(screen.getByText('Skipped rows'));
 
-    expect(screen.getAllByRole('listitem')).toHaveLength(MAX_RENDERED_IMPORT_SKIPS);
+    expect(skippedRows()).toHaveLength(MAX_RENDERED_IMPORT_SKIPS);
     expect(screen.queryByText(new RegExp(`Row ${totalSkipped}:`))).not.toBeInTheDocument();
     expect(
       screen.getByText(new RegExp(`…and ${overflowCount} more skipped row\\(s\\) not shown\\.`)),
@@ -2271,7 +2277,7 @@ describe('ImportWizard', () => {
     await commitLiftRecordsImport(user, file);
     await user.click(screen.getByText('Skipped rows'));
 
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(skippedRows()).toHaveLength(2);
     expect(screen.queryByText(/more skipped row\(s\) not shown/)).not.toBeInTheDocument();
   });
 
@@ -2369,7 +2375,7 @@ describe('ImportWizard', () => {
       if (!first || !second) throw new Error('expected a Set up button per lift');
       await user.click(first);
       expect(await screen.findByRole('status')).toHaveTextContent('Training max set up for Romanian Deadlift.');
-      expect(screen.getByRole('status')).toHaveFocus();
+      await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
       expect(mockUpdateMaxes).toHaveBeenCalledWith('prog-1', {
         maxes: [{ lift: 'romanian-deadlift', weight: 205, unit: 'lbs' }],
       });
@@ -2394,6 +2400,89 @@ describe('ImportWizard', () => {
   });
 
   // #1114: a row the commit would reject is neither a create nor committable.
+  describe('Select all shown rows on Review (#2309)', () => {
+    const preview: ImportPreviewResponse = {
+      ...AMBIGUOUS_LIFT_PREVIEW,
+      preview: {
+        creates: 2,
+        updates: 0,
+        skips: 1,
+        unresolved: 0,
+        deltas: [
+          { key: 'k1', label: 'Bench Press set 1', kind: 'create' },
+          { key: 'k2', label: 'Squat set 1', kind: 'create' },
+          { key: 'k3', label: 'Deadlift set 1', kind: 'skip' },
+        ],
+      },
+    };
+    const header = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Select all shown rows' });
+    const row = (label: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: `Select ${label}` });
+    const status = () => screen.getByTestId('review-selection-status');
+
+    async function toReview() {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(preview);
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+      return user;
+    }
+
+    it('ticks every shown row, says how many, and a second click clears them', async () => {
+      const user = await toReview();
+      expect(header().checked).toBe(false);
+      await user.click(header());
+      for (const label of ['Bench Press set 1', 'Squat set 1', 'Deadlift set 1']) expect(row(label)).toBeChecked();
+      expect(header().checked).toBe(true);
+      expect(status()).toHaveTextContent('3 selected');
+      expect(screen.getByRole('button', { name: 'Exclude selected' }).parentElement).toHaveTextContent('3 selected');
+
+      await user.click(header());
+      expect(row('Squat set 1')).not.toBeChecked();
+      expect(status()).toHaveTextContent('Selection cleared');
+    });
+
+    it('is mixed with some rows ticked, and a click then ticks them all', async () => {
+      const user = await toReview();
+      await user.click(row('Squat set 1'));
+      expect(header().indeterminate).toBe(true);
+      await user.click(header());
+      expect(header().indeterminate).toBe(false);
+      expect(row('Bench Press set 1')).toBeChecked();
+    });
+
+    it('says a repeated count again: the message is replaced, not left as it was', async () => {
+      const user = await toReview();
+      await user.click(header());
+      const first = within(status()).getByText('3 selected');
+      await user.click(row('Squat set 1'));
+      await user.click(header());
+      expect(within(status()).getByText('3 selected')).not.toBe(first);
+    });
+
+    it('ticks only the rows the filter shows', async () => {
+      const user = await toReview();
+      await user.click(screen.getByRole('button', { name: 'Skips' }));
+      await user.click(header());
+      expect(status()).toHaveTextContent('1 selected');
+      await user.click(screen.getByRole('button', { name: 'All' }));
+      expect(row('Deadlift set 1')).toBeChecked();
+      expect(row('Bench Press set 1')).not.toBeChecked();
+    });
+
+    it('unticks rows a filter hides, so Exclude selected leaves them in', async () => {
+      const user = await toReview();
+      await user.click(row('Squat set 1'));
+      await user.click(row('Deadlift set 1'));
+      await user.click(screen.getByRole('button', { name: 'Skips' }));
+      expect(row('Deadlift set 1')).toBeChecked();
+      await user.click(screen.getByRole('button', { name: 'Exclude selected' }));
+      expect(screen.getByTestId('review-excluded-note')).toHaveTextContent('1 row is left out');
+      await user.click(screen.getByRole('button', { name: 'All' }));
+      expect(row('Squat set 1')).not.toBeChecked();
+      expect(screen.getByRole('button', { name: 'Exclude Squat set 1' })).toBeInTheDocument();
+    });
+  });
+
   describe('unresolved rows (#1114)', () => {
     function tileValue(label: string) {
       return screen.getByText(label).previousSibling?.textContent;
@@ -2717,6 +2806,54 @@ describe('ImportWizard', () => {
       // #1964: no page lists custom lifts, so Done says where they appear instead of linking.
       expect(await screen.findByText(/Custom lifts have no page of their own/)).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: /See them/ })).not.toBeInTheDocument();
+    });
+
+    it('takes an equipment file to Settings, leaving out an excluded item (#2287)', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue({
+        classification: { type: 'equipment', confidence: 1, bucket: 'high', reasons: [], alternatives: [] },
+        destination: 'equipment',
+        columnMappings: ['Equipment', 'Have'].map((h) => ({
+          sourceHeader: h,
+          destinationField: h === 'Equipment' ? 'item' : 'have',
+          confidence: 1,
+          required: true,
+        })),
+        preview: {
+          creates: 2,
+          updates: 0,
+          skips: 0,
+          unresolved: 0,
+          deltas: [
+            { key: 'Dumbbells', label: 'Dumbbells', kind: 'create', after: 'Have it' },
+            { key: 'Kettlebells', label: 'Kettlebells', kind: 'create', after: 'Don’t have it' },
+          ],
+        },
+        errors: [],
+      });
+      mockCommit.mockResolvedValue({
+        ok: true,
+        data: { destination: 'equipment', created: 1, updated: 0, skipped: 1, batchId: 'batch-equipment' },
+      });
+      const file = new File(['Equipment,Have\nDumbbells,Yes\nKettlebells,No\n'], 'equipment.csv', { type: 'text/csv' });
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+      await user.upload(screen.getByLabelText('CSV file'), file);
+      await user.click(screen.getByRole('button', { name: 'Analyze' }));
+      await user.click(await screen.findByRole('button', { name: 'Next' })); // Classify → Map
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
+      await user.click(screen.getByRole('button', { name: 'Exclude Kettlebells' }));
+      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await user.click(screen.getByRole('button', { name: 'Commit import' }));
+
+      await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
+      const [, , destination, opts] = mockCommit.mock.calls[0] as [string, File, string, { excludeKeys?: string[] }];
+      expect(destination).toBe('equipment');
+      expect(opts.excludeKeys).toEqual(['Kettlebells']);
+      expect(await screen.findByRole('link', { name: 'See it in Settings → Equipment' })).toHaveAttribute(
+        'href',
+        '/settings/equipment',
+      );
     });
 
     it('excludes a saved group by its whole name (#1742)', async () => {
@@ -3262,6 +3399,8 @@ describe('ImportWizard', () => {
       await user.click(screen.getByRole('button', { name: 'Next' }));
 
       await waitFor(() => expect(screen.getByText('Import preview failed (HTTP 500)')).toBeInTheDocument());
+      // Announced, not only shown (#2226).
+      expect(screen.getByText('Import preview failed (HTTP 500)')).toHaveAttribute('role', 'alert');
       expect(screen.getByRole('heading', { name: 'Map columns' })).toBeInTheDocument();
     });
 
@@ -5180,7 +5319,7 @@ describe('ImportWizard Assign step (#1256)', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByTestId('assign-summary')).toBeInTheDocument();
     expect(screen.getByTestId('assign-notice')).toBeEmptyDOMElement();
-    expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus());
   });
 
   it('keeps keyboard focus on what an edit changed, and opens a settled stretch from its own row', async () => {
@@ -5485,6 +5624,7 @@ describe('ImportWizard Assign lift progressions (#1212)', () => {
     progressionIncrement: null,
     repsLow: null,
     repsHigh: null,
+    demoUrl: null,
   });
 
   beforeEach(() => {
@@ -5535,7 +5675,7 @@ describe('ImportWizard Assign lift progressions (#1212)', () => {
     expect(nextButton()).toBeEnabled();
     // Settled, it stays open under the lifter's focus, with the saved value confirmed.
     expect(screen.getAllByTestId('assign-settled')[1]).toHaveAttribute('aria-expanded', 'true');
-    expect(picker()).toHaveFocus();
+    await waitFor(() => expect(picker()).toHaveFocus());
     expect(picker()).toHaveValue('double');
     expect(confirm()).toHaveAttribute('aria-pressed', 'true');
   });
@@ -6439,7 +6579,7 @@ describe('ImportWizard Done: why an undo flagged rows (#1795)', () => {
 
     const status = await screen.findByText('Undo complete: 1 restored, 3 flagged.');
     expect(status).toHaveAttribute('role', 'status');
-    expect(status).toHaveFocus();
+    await waitFor(() => expect(status).toHaveFocus());
     expect(screen.getByText('Import undone')).toBeInTheDocument();
     expect(screen.queryByText('Import complete')).not.toBeInTheDocument();
     expect(screen.getByText('Left for you to check in My Program:')).toBeInTheDocument();
@@ -6934,6 +7074,67 @@ describe('ImportWizard Assign step: stored placement (#1294)', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: /Program for RPT from Jan 1, 2026/ }), 'gzcl');
     expect(screen.queryByText(/join macrocycle 3/)).not.toBeInTheDocument();
     expect(screen.getByText(/known once you preview/)).toBeInTheDocument();
+  });
+});
+
+// A program's Review rows sit under week headings, an excluded row says so, and Preview counts
+// the excluded rows (#1948).
+describe('ImportWizard program-spec Review readability (#1948)', () => {
+  const twoWeeks: ImportPreviewResponse = {
+    ...specPreview(SPEC_2024_HEADERS),
+    preview: {
+      creates: 3,
+      updates: 0,
+      skips: 0,
+      unresolved: 0,
+      deltas: [
+        { key: '1:0:squat:1', label: 'Week 1, Day 1 · Squat (#1)', kind: 'create', after: '3×5', rowIndex: 1, week: 1 },
+        { key: '1:1:squat:1', label: 'Week 1, Day 2 · Squat (#1)', kind: 'create', after: '3×5', rowIndex: 2, week: 1 },
+        { key: '2:0:squat:1', label: 'Week 2, Day 1 · Squat (#1)', kind: 'create', after: '3×5', rowIndex: 3, week: 2 },
+      ],
+    },
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFetchMissing.mockResolvedValue([]);
+    mockDryRun.mockResolvedValue({
+      ok: true,
+      data: { destination: 'program-spec', created: 2, updated: 0, skipped: 0 },
+    });
+  });
+
+  it('groups rows by week, names an excluded row, and counts it at Preview', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(twoWeeks);
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await user.upload(screen.getByLabelText('CSV file'), specCsv(SPEC_2024_HEADERS));
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await waitFor(() => expect(screen.getByText('Program')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map columns
+    await screen.findByRole('heading', { name: 'Map columns' });
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Map columns → Review
+    await screen.findByRole('heading', { name: 'Review' });
+
+    // One heading per week, above that week's rows.
+    const weekHeadings = screen.getAllByRole('heading', { level: 3, name: /^Week \d$/ });
+    expect(weekHeadings.map((h) => h.textContent)).toEqual(['Week 1', 'Week 2']);
+    const rows = screen.getAllByRole('row').map((r) => r.textContent ?? '');
+    expect(rows.findIndex((t) => t === 'Week 2')).toBeGreaterThan(rows.findIndex((t) => t.includes('Week 1, Day 2')));
+
+    // The day keeps two Week 1 rows' controls apart.
+    expect(screen.getByRole('button', { name: 'Exclude Week 1, Day 1 · Squat (#1)' })).toBeInTheDocument();
+    expect(screen.getByTestId('review-excluded-note')).toHaveTextContent('');
+    await user.click(screen.getByRole('button', { name: 'Exclude Week 1, Day 2 · Squat (#1)' }));
+    const excludedRow = screen.getByRole('button', { name: 'Re-include Week 1, Day 2 · Squat (#1)' }).closest('tr');
+    expect(excludedRow).toHaveTextContent('excluded');
+    expect(screen.getByTestId('review-excluded-note')).toHaveTextContent('1 row is left out of this import.');
+
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await screen.findByRole('heading', { name: 'Preview changes' });
+    const counts = screen.getByTestId('import-counts');
+    await waitFor(() => expect(counts).toHaveTextContent('1Excluded'));
+    expect(screen.getByTestId('import-excluded-note')).toHaveTextContent('The row you excluded is left out.');
   });
 });
 

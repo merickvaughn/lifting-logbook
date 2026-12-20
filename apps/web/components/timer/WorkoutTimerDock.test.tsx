@@ -86,6 +86,70 @@ describe('WorkoutTimerDock', () => {
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 
+  describe('skipping while paused (#2397)', () => {
+    async function pausedOnPrep() {
+      const user = userEvent.setup();
+      await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      await user.click(screen.getByRole('button', { name: 'Pause' }));
+      return user;
+    }
+
+    it('shows the stay-paused button only while paused', async () => {
+      const user = userEvent.setup();
+      await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      expect(screen.queryByRole('button', { name: 'Skip, stay paused' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Pause' }));
+      expect(screen.getByRole('button', { name: 'Skip, stay paused' })).toHaveAttribute(
+        'title',
+        'Skip, stay paused',
+      );
+    });
+
+    it('on the bar, skips and stays paused: "Paused · <phase>" and Resume', async () => {
+      const user = await pausedOnPrep();
+      await user.click(screen.getByRole('button', { name: 'Skip, stay paused' }));
+      const bar = screen.getByRole('region', { name: 'Workout timer' });
+      expect(within(bar).getByText(/Paused · Working set/)).toBeInTheDocument();
+      expect(within(bar).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+      // Said, since the countdown it lands on doesn't move.
+      expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(
+        'Paused: Working set, Bench Press',
+      );
+    });
+
+    it('on the bar, the main button skips and starts', async () => {
+      const user = await pausedOnPrep();
+      await user.click(screen.getByRole('button', { name: 'Skip and start' }));
+      const bar = screen.getByRole('region', { name: 'Workout timer' });
+      expect(within(bar).queryByText(/Paused/)).not.toBeInTheDocument();
+      expect(within(bar).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    });
+
+    it('in the sheet, skips and stays paused, or skips and starts', async () => {
+      const user = await pausedOnPrep();
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+      await user.click(within(sheet).getByRole('button', { name: 'Skip, stay paused' }));
+      expect(within(sheet).getByText(/Paused · Working set/)).toBeInTheDocument();
+      expect(within(sheet).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+
+      await user.click(within(sheet).getByRole('button', { name: 'Skip and start' }));
+      expect(within(sheet).queryByText(/Paused/)).not.toBeInTheDocument();
+      expect(within(sheet).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    });
+
+    it('Previous keeps the pause', async () => {
+      const user = await pausedOnPrep();
+      await user.click(screen.getByRole('button', { name: 'Skip, stay paused' }));
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+      await user.click(within(sheet).getByRole('button', { name: 'Previous' }));
+      expect(within(sheet).getByText(/Paused · Prepare/)).toBeInTheDocument();
+    });
+  });
+
   it('advances through phases when skipped', async () => {
     const user = userEvent.setup();
     await renderHarness();
@@ -115,6 +179,92 @@ describe('WorkoutTimerDock', () => {
     expect(region()).toHaveTextContent(/Working set, Bench Press/i);
   });
 
+  // #2310: the phase stays the same on a pause, so the pause itself is said.
+  it('announces a pause and a resume', async () => {
+    const user = userEvent.setup();
+    const { container } = await renderHarness();
+    const region = () => container.querySelector('[aria-live="polite"]');
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+
+    await user.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(region()).toHaveTextContent('Paused: Working set, Bench Press');
+
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(region()).toHaveTextContent('Resumed: Working set, Bench Press');
+  });
+
+  // #2312: a lifter moving by landmarks finds the bar, and it has one button that opens the sheet.
+  it('is a named region with one button that opens the sheet', async () => {
+    const user = userEvent.setup();
+    await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+
+    const bar = screen.getByRole('region', { name: 'Workout timer' });
+    expect(within(bar).getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual([
+      'Expand timer',
+      'End timer',
+      'Pause',
+      'Skip',
+    ]);
+    // The bar's text is read as its content, and still opens the sheet for a pointer.
+    expect(bar).toHaveTextContent(/Prepare.*Bench Press — Get ready: Set 1/);
+    await user.click(within(bar).getByText(/Bench Press — Get ready: Set 1/));
+    expect(screen.getByRole('dialog', { name: 'Workout timer' })).toBeInTheDocument();
+  });
+
+  // #2187: restarting the current countdown, for example after an interruption.
+  it('resets the current set to its full length from the sheet, kept paused and saved', async () => {
+    const T0 = 1_800_000_000_000;
+    let now = T0;
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const user = userEvent.setup();
+      await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+      // A working set is a minute by default; twenty seconds of it pass, then a pause.
+      now = T0 + 20_000;
+      await user.click(within(sheet).getByRole('button', { name: 'Pause' }));
+      expect(within(sheet).getByRole('timer')).toHaveTextContent('0:40');
+
+      now = T0 + 50_000;
+      await user.click(within(sheet).getByRole('button', { name: 'Reset countdown' }));
+
+      expect(within(sheet).getByRole('timer')).toHaveTextContent('1:00');
+      expect(within(sheet).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+      // The countdown is a silent role="timer", so the reset is said in the sheet's polite region.
+      expect(sheet.querySelector('[aria-live="polite"]')).toHaveTextContent(
+        'Countdown reset to 1:00, paused: Working set, Bench Press',
+      );
+      // The saved run is the reset one, so a reload shows the full minute too.
+      await settleTimerStorage();
+      const saved = JSON.parse(window.localStorage.getItem('ll.timer.v1') ?? '{}').run;
+      expect(saved).toMatchObject({ startedAt: T0 + 50_000, pausedAt: T0 + 50_000, pausedMs: 0, bonus: 0 });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  // #2013: stopping for the day doesn't mean finding the expand button first.
+  it('ends the session from the collapsed bar, clearing the saved run', async () => {
+    const user = userEvent.setup();
+    await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    expect(JSON.parse(window.localStorage.getItem('ll.timer.v1') ?? '{}').run).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'End timer' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
+    // The bar is gone, so focus goes to the start button rather than the top of the page.
+    expect(screen.getByRole('button', { name: 'Start timed workout' })).toHaveFocus();
+    await settleTimerStorage();
+    expect(JSON.parse(window.localStorage.getItem('ll.timer.v1') ?? '{}').run).toBeNull();
+  });
+
   // #1921: running past the last set is announced, not only the dock going away.
   it('announces that every timed set is done after the last one', async () => {
     const user = userEvent.setup();
@@ -139,7 +289,7 @@ describe('WorkoutTimerDock', () => {
       expect(document.body.style.paddingBottom).toBe('96px');
 
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
-      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
       expect(document.body.style.paddingBottom).toBe('');
     } finally {
       height.mockRestore();
@@ -206,6 +356,11 @@ describe('WorkoutTimerDock', () => {
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
     const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+    // The prep comes before the set, so it isn't called one (#2313).
+    expect(within(sheet).getByText('Before workout set 1 of 2')).toBeInTheDocument();
+    expect(within(sheet).getByText('Get ready: Set 1 · 5 × 200 lbs')).toBeInTheDocument();
+
+    await user.click(within(sheet).getByRole('button', { name: 'Skip' }));
     expect(within(sheet).getByText('Workout set 1 of 2')).toBeInTheDocument();
     expect(within(sheet).getByText('Bench Press')).toBeInTheDocument();
   });
@@ -223,6 +378,42 @@ describe('WorkoutTimerDock', () => {
 
       await user.click(within(dialog).getByRole('button', { name: /Back to workout/ }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // #2207: a screen reader moving by headings lands on the phase the sheet shows.
+    it('is headed by the phase it shows', async () => {
+      const user = userEvent.setup();
+      await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'Workout timer' });
+      expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent(/^Prepare$/i);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Skip' }));
+      expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent(/^Working set$/i);
+    });
+
+    // #2310: some screen readers don't read a live region outside an open modal.
+    it('announces a phase change in a live region inside the sheet, and not twice', async () => {
+      const user = userEvent.setup();
+      const { container } = await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const dialog = screen.getByRole('dialog', { name: 'Workout timer' });
+      const inSheet = () => dialog.querySelector('[aria-live="polite"]');
+      // Opening says nothing again: the phase was announced when it began.
+      expect(inSheet()).toHaveTextContent('');
+
+      await user.click(within(dialog).getByRole('button', { name: 'Skip' }));
+      expect(inSheet()).toHaveTextContent('Working set, Bench Press');
+      // The page's region, outside the modal, doesn't say it too.
+      expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('');
+
+      // Back on the page, the page's region speaks again.
+      await user.keyboard('{Escape}');
+      await user.click(screen.getByRole('button', { name: 'Pause' }));
+      expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('Paused: Working set, Bench Press');
     });
 
     it('closes on Escape', async () => {
@@ -251,15 +442,16 @@ describe('WorkoutTimerDock', () => {
       expect(document.activeElement).toBe(expand);
     });
 
-    it('offers the full timer page', async () => {
+    // Named as the workout page names its link to the same page (#2313), and opening its Settings tab (#2399).
+    it('offers the timer page as Timer settings', async () => {
       const user = userEvent.setup();
       await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
 
-      expect(screen.getByRole('link', { name: /Full timer/ })).toHaveAttribute(
+      expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Timer settings' })).toHaveAttribute(
         'href',
-        '/macrocycle/1/workout/1/timer',
+        '/macrocycle/1/workout/1/timer?tab=settings',
       );
     });
 
@@ -269,7 +461,7 @@ describe('WorkoutTimerDock', () => {
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
 
-      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
@@ -281,7 +473,7 @@ describe('WorkoutTimerDock', () => {
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
 
-      await user.click(screen.getByRole('button', { name: 'End timer' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
 
       expect(screen.getByRole('button', { name: 'Start timed workout' })).toHaveFocus();
     });
@@ -332,8 +524,8 @@ describe('WorkoutTimerDock', () => {
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
       // The dock's text: its phase, its countdown and the current-set line.
-      const dock = screen.getByRole('timer').closest('button');
-      expect(dock).toHaveTextContent(`${name} — Set 1`);
+      const dock = screen.getByRole('region', { name: 'Workout timer' });
+      expect(dock).toHaveTextContent(`${name} — Get ready: Set 1`);
       expect(dock).not.toHaveTextContent(stored);
 
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));

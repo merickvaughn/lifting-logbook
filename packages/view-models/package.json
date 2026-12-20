@@ -17,6 +17,10 @@
       "types": "./dist/measurements.d.ts",
       "default": "./dist/measurements.js"
     },
+    "./physique": {
+      "types": "./dist/physique.d.ts",
+      "default": "./dist/physique.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -26,6 +30,9 @@
       ],
       "measurements": [
         "dist/measurements.d.ts"
+      ],
+      "physique": [
+        "dist/physique.d.ts"
       ]
     }
   },

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -55,9 +55,9 @@ test('styles every Settings → Schedule button as a button', async ({ page }) =
 test('styles every Settings → Strength Goals button as a button', async ({ page }) => {
   await page.goto('/settings/strength-goals');
   const main = page.getByRole('main');
-  await expect(main.getByRole('button', { name: 'Record new body weight' })).toBeVisible();
+  await expect(main.getByRole('button', { name: /Record new weight/ })).toBeVisible();
   await expectStyled(page, 'Strength Goals');
-  await main.getByRole('button', { name: 'Record new body weight' }).click();
+  await main.getByRole('button', { name: /Record new weight/ }).click();
   await expect(main.getByLabel('Body weight', { exact: true })).toBeVisible();
   await expectStyled(page, 'Strength Goals, recording body weight');
 });

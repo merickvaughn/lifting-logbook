@@ -7,6 +7,8 @@ import {
   liftRecordNaturalKey,
   liftSpellings,
   withHoldsMax,
+  amountsForModifications,
+  withModificationAmounts,
   withModifications,
   withSetStructure,
 } from '@lifting-logbook/core';
@@ -19,6 +21,8 @@ import {
   LoggedSetCount,
   latestWorkoutByLift,
   setsByLift,
+  workoutSetsCollide,
+  workoutSetsCollideError,
 } from '../../ports/ILiftRecordRepository';
 import { TrainingRow } from '../../ports/ITrainingDataRepository';
 import { NumberedStore } from './renumber';
@@ -116,8 +120,12 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
       const inComplex = Boolean(r.complex) && r.complexRound != null;
       const key = JSON.stringify([r.workoutNum, r.lift, occurrence, inComplex]);
       const count = counts.get(key);
-      if (count) count.sets += 1;
-      else counts.set(key, { workoutNum: r.workoutNum, lift: r.lift, occurrence, inComplex, sets: 1 });
+      if (count) {
+        count.sets += 1;
+        if (r.date < count.firstDate) count.firstDate = r.date;
+      } else {
+        counts.set(key, { workoutNum: r.workoutNum, lift: r.lift, occurrence, inComplex, sets: 1, firstDate: r.date });
+      }
     }
     return [...counts.values()];
   }
@@ -222,13 +230,17 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
     if (!stored) return null;
     const records = this.store.get(program) ?? [];
     const idx = records.indexOf(stored);
-    const { modifications, holdsMax, setGroup, setStyle, stages, ...current } = stored;
+    const { modifications, modificationAmounts, holdsMax, setGroup, setStyle, stages, ...current } = stored;
+    const nextModifications = updates.modifications ?? modifications;
     const updated: LiftRecord = {
       ...current,
       weight: updates.weight ?? current.weight,
       reps: updates.reps ?? current.reps,
       notes: updates.notes ?? current.notes,
-      ...withModifications(updates.modifications ?? modifications),
+      ...withModifications(nextModifications),
+      ...withModificationAmounts(
+        updates.modificationAmounts ?? amountsForModifications(modificationAmounts, nextModifications),
+      ),
       ...withHoldsMax(updates.holdsMax ?? holdsMax),
       ...withSetStructure(
         updates.setGroup === undefined ? setGroup : updates.setGroup,
@@ -249,6 +261,15 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
     const after = before.filter((r) => !keySet.has(liftRecordNaturalKey(r)));
     this.store.set(program, after);
     return before.length - after.length;
+  }
+
+  async moveWorkoutSets(program: string, macrocycleNum: number, workoutNum: number, date: Date): Promise<number> {
+    const records = this.store.get(program) ?? [];
+    const inWorkout = (r: LiftRecord) => r.macrocycleNum === macrocycleNum && r.workoutNum === workoutNum;
+    const moving = records.filter(inWorkout);
+    if (workoutSetsCollide(moving)) throw workoutSetsCollideError();
+    this.store.set(program, records.map((r) => (inWorkout(r) ? { ...r, date } : r)));
+    return moving.length;
   }
 
   async getMacrocycleDateRanges(program: string, macrocycleNum?: number): Promise<Map<number, DateRange>> {

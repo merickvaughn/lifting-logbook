@@ -6,6 +6,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
@@ -20,13 +21,17 @@ import {
   ValidationArguments,
 } from 'class-validator';
 import {
+  BODY_FAT_FORMULAS,
   LENGTH_UNIT_OPTIONS,
+  MID_THIGH_DISTANCE_LIMITS,
+  PHASE_SUGGESTION_DAYS_LIMITS,
   SCHEDULE_LIMITS,
   WEIGHT_INCREMENT_OPTIONS,
   WEIGHT_UNIT_OPTIONS,
   isValidSchedule,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import type {
+  BodyFatFormula,
   LengthUnit,
   LiftProgressionType,
   UpdateUserSettingsRequest,
@@ -151,6 +156,32 @@ export class UpdateSettingsDto implements UpdateUserSettingsRequest {
   @ValidateIf((o: UpdateSettingsDto) => o.lengthUnit !== null)
   @IsIn(LENGTH_UNIT_OPTIONS)
   lengthUnit?: LengthUnit | null;
+
+  // Which formula the calculated body-fat methods use (#2071); null clears it, which leaves them
+  // unavailable; undefined leaves it unchanged. A formula choice, not a sex or gender field.
+  @IsOptional()
+  @ValidateIf((o: UpdateSettingsDto) => o.bodyFatFormula !== null)
+  @IsIn(BODY_FAT_FORMULAS)
+  bodyFatFormula?: BodyFatFormula | null;
+
+  // Where mid-thigh is measured, in cm above the kneecap (#2272); null clears it so the default
+  // (15 cm, or 6 in) applies; undefined leaves it unchanged. The column's CHECK holds the same limits.
+  @IsOptional()
+  @ValidateIf((o: UpdateSettingsDto) => o.midThighDistanceCm !== null)
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(MID_THIGH_DISTANCE_LIMITS.MIN_CM)
+  @Max(MID_THIGH_DISTANCE_LIMITS.MAX_CM)
+  midThighDistanceCm?: number | null;
+
+  // Days before a training phase starts that the Focus page suggests its focus block (#2478), a
+  // whole number; null clears it so the default (14) applies; undefined leaves it unchanged. The
+  // column's CHECK holds the same limits.
+  @IsOptional()
+  @ValidateIf((o: UpdateSettingsDto) => o.phaseSuggestionDays !== null)
+  @IsInt()
+  @Min(PHASE_SUGGESTION_DAYS_LIMITS.MIN)
+  @Max(PHASE_SUGGESTION_DAYS_LIMITS.MAX)
+  phaseSuggestionDays?: number | null;
 
   // null clears the default so each lift's catalog default applies; undefined leaves it
   // unchanged. The object check rejects a primitive the nested validation would skip.

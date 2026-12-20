@@ -5,6 +5,13 @@ export interface ITrainingMaxRepository {
   getTrainingMaxes(program: string): Promise<TrainingMax[]>;
 
   /**
+   * Every training max the user has, in every program, each with its program. The next-macrocycle
+   * preview (#2316) reads it to fill each lift from its newest max, until maxes belong to the lift
+   * alone (#2319).
+   */
+  getAllTrainingMaxes(): Promise<(TrainingMax & { program: string })[]>;
+
+  /**
    * Upserts the given training maxes for a program, keyed by lift. Lifts that
    * are not present in `maxes` are left untouched — this is an upsert, NOT a
    * full replace, so callers may safely pass a subset of a program's lifts.

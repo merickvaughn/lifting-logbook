@@ -1,14 +1,26 @@
+import type { StageEntries } from '@lifting-logbook/view-models';
 import { buildDayEditsKey, readDayEdits, writeDayEdits } from '@/lib/workoutDayEdits';
 import {
+  buildComplexDraftKey,
   buildDraftKey,
   buildModificationsDraftKey,
   clearDraft,
+  clearLiftDrafts,
   clearWorkoutDrafts,
+  readAmountsDraft,
   readDraft,
   readModificationsDraft,
+  readStagesDraft,
+  writeAmountsDraft,
   writeDraft,
   writeModificationsDraft,
+  writeStagesDraft,
 } from './workoutDraftStorage';
+
+const STAGES: StageEntries = {
+  setStyle: 'drop',
+  stages: [{ id: 1, weight: '190', reps: '6' }],
+};
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -22,6 +34,7 @@ it('clears one workout’s drafts, by id and by number, and no other workout’s
     buildDraftKey('non-cycle', 1, 7, 'Bench Press', 2, undefined, 'mc-1'),
     buildDraftKey('non-cycle', 1, 7, 'Bench Press', 2),
     buildModificationsDraftKey('non-cycle', 1, 7, 'Bench Press', undefined, 'mc-1'),
+    buildComplexDraftKey(workout, 0),
   ];
   const others = [
     buildDraftKey('non-cycle', 1, 70, 'Bench Press', 2, undefined, 'mc-1'),
@@ -36,6 +49,27 @@ it('clears one workout’s drafts, by id and by number, and no other workout’s
   for (const key of mine) expect(window.localStorage.getItem(key)).toBeNull();
   for (const key of others) expect(readDraft(key)).toEqual(draft);
   expect(window.localStorage.getItem('theme')).toBe('navy');
+});
+
+it('clears a lift’s drafts, stages, toggles and amounts, by id and by number, and no other lift’s (#2293)', () => {
+  const workout = { program: '5-3-1', macrocycleNum: 2, macrocycleId: 'mc-a', workoutNum: 3 };
+  for (const lift of ['Back Squat', 'Deadlift']) {
+    for (const id of ['mc-a', undefined]) {
+      const set = buildDraftKey('5-3-1', 2, 3, lift, 1, undefined, id);
+      const toggles = buildModificationsDraftKey('5-3-1', 2, 3, lift, undefined, id);
+      writeDraft(set, { weight: '225', reps: '5', notes: '' });
+      writeStagesDraft(set, STAGES);
+      writeModificationsDraft(toggles, ['m-vest']);
+      writeAmountsDraft(toggles, { 'm-vest': '25' });
+    }
+  }
+  expect(window.localStorage).toHaveLength(16);
+
+  clearLiftDrafts(workout, { lift: 'Back Squat', workingSets: [{ setNum: 1, totalLoad: 225, reps: 5, amrap: false }] });
+
+  const left = Object.keys(window.localStorage);
+  expect(left).toHaveLength(8);
+  expect(left.filter((key) => key.includes('Back Squat'))).toEqual([]);
 });
 
 it('builds a namespaced key from program/macrocycle/workout/lift/set', () => {
@@ -112,6 +146,17 @@ describe('drafts keyed by the macrocycle id (#1198)', () => {
     expect(readDraft(keyed)).toEqual({ weight: '225', reps: '5', notes: '' });
     // Another macrocycle's id key doesn't see the moved draft.
     expect(readDraft(buildDraftKey('5-3-1', 2, 3, 'Back Squat', 1, undefined, 'mc-b'))).toBeNull();
+  });
+
+  it('moves typed stages and amounts the same way (#2293)', () => {
+    writeStagesDraft('legacy', STAGES);
+    writeAmountsDraft('legacy', { 'm-vest': '25' });
+
+    const MOVED = { ...STAGES, stages: [expect.objectContaining({ weight: '190', reps: '6' })] };
+    expect(readStagesDraft('keyed', 'legacy')).toEqual(MOVED);
+    expect(readAmountsDraft('keyed', 'legacy')).toEqual({ 'm-vest': '25' });
+    expect([readStagesDraft('legacy'), readAmountsDraft('legacy')]).toEqual([null, null]);
+    expect([readStagesDraft('keyed'), readAmountsDraft('keyed')]).toEqual([MOVED, { 'm-vest': '25' }]);
   });
 
   it('prefers a draft already under the id key and leaves the legacy one alone', () => {

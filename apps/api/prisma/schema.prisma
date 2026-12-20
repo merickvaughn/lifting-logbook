@@ -26,6 +26,10 @@ model LiftRecord {
   // The ids of the lift_modification rows on for this set; empty means unmodified (#1151).
   // Not part of the natural key: it is still set N of this lift.
   modifications String[] @default([])
+  // What each of those modifications carried on this set, by id (#2156): `{"<id>": 20}` for a
+  // 20 lb vest. Kept beside the weight, never in it, and read by no max, estimate, PR or volume.
+  // Not part of the natural key.
+  modificationAmounts Json @default("{}")
   // The barbell complex this set was done in, and its round from 1; null for an ordinary set
   // (#1494). A complex set never moves or estimates a training max. Not part of the natural key:
   // a complex set is numbered like any other set of its lift, and an import gives one that shares
@@ -36,6 +40,9 @@ model LiftRecord {
   // added for the day, or a set whose max the lifter decided at Finish workout. It still counts
   // for PRs and volume. Not part of the natural key.
   holdsMax      Boolean  @default(false)
+  // The set was logged after its group's time cap ran out (#2066): kept, but outside the zone, so
+  // the density progression doesn't count it. Not part of the natural key.
+  overTime      Boolean  @default(false)
   // The weight the plan had for the set when it was logged, in the terms `weight` is in (the
   // added load for a bodyweight lift) (#1609). Finish workout's max reset compares with it. Null
   // for a set with no plan slot and for rows stored before it. Not part of the natural key.
@@ -202,9 +209,11 @@ model BodyMeasurement {
   side      String   @default("none")
   value     Float
   unit      String
+  // How a body_fat reading was measured (#2071); 'none' for every other kind.
+  method    String   @default("none")
   createdAt DateTime @default(now())
 
-  @@unique([userId, date, kind, side])
+  @@unique([userId, date, kind, side, method])
   @@index([userId, kind, date])
   @@map("body_measurement")
 }
@@ -299,6 +308,9 @@ model LiftMetadata {
   progressionIncrement Float?
   repsLow              Int?
   repsHigh             Int?
+  // The lifter's own how-to video link (#2293). An https URL on any host, checked by the DTO;
+  // null means the catalog's video or the search link shows.
+  demoUrl              String?
 
   @@unique([userId, lift])
   @@index([userId])
@@ -355,6 +367,10 @@ model LiftModification {
   description      String    @default("")
   // 'none' | 'lift' | 'own', with a CHECK constraint
   maxMode          String    @default("none")
+  // A set that has this on records an amount with it, such as a vest's pounds (#2156), and the
+  // amount the logger offers when no earlier set had one. The default needs takesAmount.
+  takesAmount      Boolean   @default(false)
+  defaultAmount    Float?
   // Sheet spellings that mean this lift with this modification on. Nothing writes them until
   // import does (#1154).
   alternativeNames String[]  @default([])
@@ -439,6 +455,8 @@ model PhaseStretch {
   phase     String
   startDate DateTime  @db.Date
   endDate   DateTime? @db.Date
+  // The lifter turned down the focus block this phase suggests (#2478).
+  focusSuggestionDismissed Boolean @default(false)
   createdAt DateTime  @default(now())
 
   @@index([userId, setting, startDate])
@@ -484,11 +502,30 @@ model UserSettings {
   // The rest timer's settings (#962), as normalized by core's `normalizeTimerSettings`. Null
   // until the lifter first saves them; the browser keeps its own copy as an offline cache.
   timerSettings               Json?
+  // Which formula the calculated body-fat methods use (#2071): 'male' or 'female'. Null leaves
+  // them unavailable. A formula choice, not a sex or gender field.
+  bodyFatFormula              String?
+  // How far above the top of the kneecap mid-thigh is measured, in cm (#2272): 5 to 30. Null reads
+  // as 15 cm, or 6 in for a lifter who measures in inches.
+  midThighDistanceCm          Float?
+  // How many days before a training phase starts the Focus page suggests its focus block (#2478): 0
+  // to 60. Null reads as 14.
+  phaseSuggestionDays         Int?
+  // The lifter's age in whole years, 13 to 100, and the day it was entered (#2275); both null or
+  // both set. Health data, as is the next column.
+  age                         Int?
+  ageSetOn                    DateTime? @db.Date
+  // Each physique check's switch and thresholds (#2275), as core's parsePhysiqueSettings reads
+  // them. Null means every default.
+  physiqueSettings            Json?
+  // The checklist ids of the equipment the lifter has (#2287). Null means no saved list, which
+  // counts as having everything; an empty array means having none of it.
+  equipment                   Json?
 
   @@map("user_settings")
 }
 
-// A focus block (#1053, #1056): accessory work for one muscle area over a calendar month or
+// A focus block (#1053, #1056): accessory work for one muscle area or strength quality over a calendar month or
 // quarter, on a timeline separate from the program. Status (queued/active/ended) is derived
 // from `start`, `period` and `align` on every read and never stored (ADR-039).
 model FocusBlock {
@@ -502,6 +539,8 @@ model FocusBlock {
   start       DateTime @db.Date
   selection   String
   overlap     String
+  // What a deload week does to the block's work: none, reduce or skip (#2234).
+  deload      String   @default("none")
   progression String
   // 1 is the highest priority.
   priority    Int
@@ -631,12 +670,21 @@ model CustomProgramSpec {
   // letter are a superset (two) or a circuit (three or more). Null for a row in no group. The
   // column is "specGroup", as GROUP is an SQL reserved word.
   group          String?       @map("specGroup")
+  // How the row's group is timed (#2064): `cap <n>m`, `cap <n>s` or `every <n>s x<rounds>`, as core
+  // formatGroupTiming writes it, the same on every row of the group. Null for an untimed group or
+  // a row in no group.
+  groupTiming    String?
   // The row's plan for its last working set (#1740): { style, stages, reps, dropPct?, restSeconds?,
   // rule }, a drop or rest-pause set. Null for none. The API checks a plan in full
   // (core checkLastSetPlan); the CHECK holds its style and rule.
   lastSet        Json?
   // The lift modifications this slot starts with on (#1155). Ids, like lift_record.modifications.
   modifications  String[]      @default([])
+  // True for a row whose working sets climb, lightest first, so its top set is its last (#1819).
+  // Null descends from set 1.
+  ascending      Boolean?
+  // Each working set's rep target, in the order done (#1819); [] is `reps` on every set.
+  setReps        Int[]         @default([])
   program        CustomProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
 
   // Enforces the natural key the import path keys on, so two concurrent imports of
@@ -695,6 +743,9 @@ model SupplementItem {
   // The lifter's own category and typical range (#1409); the typical range wins over reference.typicalRange.
   category    String @default("")
   typicalRange String @default("")
+  // Who makes the product, and why the lifter takes it (#2214). Empty when unset.
+  manufacturer String @default("")
+  purpose      String @default("")
   // Ingredient[] per serving, validated by the DTOs on write.
   ingredients Json
   // True when the item is a mix; its parts are in supplement_mix_part.

@@ -19,6 +19,11 @@
 .heading {
   font-size: var(--font-size-xl);
   font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+
+/* The how-to video link under the heading (#2292), keeping the heading's old gap to the page. */
+.howTo {
   margin-bottom: var(--space-6);
 }
 
@@ -58,6 +63,19 @@
   border-radius: var(--radius-sm);
   font-size: var(--font-size-xs);
   font-weight: 700;
+}
+
+/* Names a column for screen readers without changing the layout (#2229). */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
 }
 
 .table {
@@ -100,7 +118,7 @@
 
 .filterInput {
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-md);
   font-size: var(--font-size-sm);
   background: var(--color-surface);

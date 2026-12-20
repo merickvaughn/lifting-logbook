@@ -179,6 +179,48 @@ node scripts/check-css-custom-properties.mjs && node --test scripts/check-css-cu
 Both also run as CI steps (`ci.yml` → `lint-and-test`). A new token belongs in every theme block of
 [`apps/web/app/globals.css`](../../apps/web/app/globals.css), or in `:root` if it doesn't vary by theme.
 
+## Keyboard focus ring (`apps/web`)
+
+`outline: none` removes the ring that shows which control has keyboard focus
+([WCAG 2.2 SC 2.4.7](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)), and nothing
+looks broken with a mouse. Seventeen rules did that before
+[#2279](https://github.com/merickvaughn/lifting-logbook/pull/2279) gave every field one ring in
+`globals.css`. The check fails on any `outline`, `outline-style` or `outline-width` that removes
+it, on any selector, unless the same line says what shows focus instead
+([#2280](https://github.com/merickvaughn/lifting-logbook/issues/2280)):
+
+```css
+outline: none; /* focus shown by: the box around the field */
+```
+
+```bash
+node scripts/check-focus-outline.mjs && node --test scripts/check-focus-outline.test.mjs
+```
+
+It doesn't see a ring hidden another way, such as by `overflow` or a color that matches the page.
+
+## Page titles (`apps/web`)
+
+A page with no title of its own shows only the root layout's "Lifting Logbook" in the tab, the
+history list and a screen reader, so pages can't be told apart
+([WCAG 2.2 SC 2.4.2](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html)). Eighteen did
+before [#2523](https://github.com/merickvaughn/lifting-logbook/issues/2523). The check fails on any
+`page.tsx` under `apps/web/app` that exports neither `metadata` nor `generateMetadata`. Write the
+title with `pageTitle` from `apps/web/lib/page-title.ts`: the page's name first, then what contains
+it, then the app ("Timer — Workout 3 — Lifting Logbook"). A page that only redirects says so on a
+line of its own instead:
+
+```ts
+// page title: redirects only
+```
+
+```bash
+node scripts/check-page-titles.mjs && node --test scripts/check-page-titles.test.mjs
+```
+
+It checks that a title is exported, not what it says; `apps/web/e2e/page-titles.spec.ts` opens every
+page and reads its title.
+
 ## Design tokens (`globals.css` ↔ `packages/design-tokens`)
 
 The tokens' source is [`packages/design-tokens/src/tokens.ts`](../../packages/design-tokens/src/tokens.ts),
@@ -204,9 +246,25 @@ Every theme's text colors must reach 4.5:1 on the backgrounds they're drawn on
 [#1318](https://github.com/merickvaughn/lifting-logbook/issues/1318)). The check holds the list of
 text/background token pairs (`PAIRS`); a new text or surface token needs a pair there.
 
-`--color-accent` and `--color-success` are for fills and marks. Colored **text** uses
+`--color-accent` and `--color-success` are for fills behind text. Colored **text** uses
 `--color-accent-text` and `--color-success-text`, because iron's bright accent is about 2.3:1 on
-white. The check can't see which token a rule uses, and it doesn't check non-text marks.
+white. A non-text mark, one the eye needs to see a state or a control's edge, uses
+`--color-accent-mark` or `--color-success-mark`. That covers focus rings and focus borders,
+selected borders, progress fills, step dots, chart strokes, `accent-color` and the timer dial.
+The check holds the mark tokens to 3:1 on the page
+([SC 1.4.11](https://www.w3.org/TR/WCAG22/#non-text-contrast),
+[#1946](https://github.com/merickvaughn/lifting-logbook/issues/1946)), and `--color-accent-mark`
+also on `--color-surface-alt`, the fill under the + Workout Lift list's arrow-key bar
+([#2196](https://github.com/merickvaughn/lifting-logbook/issues/2196)). A selected fill keeps
+`--color-accent` behind its `--color-on-accent` text, and gains a `--color-accent-mark` edge. The
+check can't see which token a rule uses.
+
+The focus area colors (`--color-area-*`) are `oklch()` values that differ only in hue. Each must reach
+4.5:1 on `--color-bg`, `--color-surface` and `--color-surface-alt`, on a 14% tint of itself over each
+of those (the workout page's area tag), and under `--color-text-inverted` (a filled calendar bar's
+label). The tint is the strictest: it caps a light theme's lightness at about 0.45
+([#2325](https://github.com/merickvaughn/lifting-logbook/issues/2325)). The check finds these tokens
+by their prefix, so a new area needs no new pair.
 
 ```bash
 node scripts/check-theme-contrast.mjs && node --test scripts/check-theme-contrast.test.mjs
@@ -234,3 +292,59 @@ npm run openapi:check -w @lifting-logbook/api
 
 The check runs as a CI step (`ci.yml` → `lint-and-test`). It takes under a minute (43 s
 measured on Windows), since ts-node compiles the app and the type checker reads every controller.
+
+## Board queries that truncate (`scripts/`, `CLAUDE.md`, `.claude/`, `.github/`, `docs/`)
+
+```bash
+node scripts/check-board-enumeration.mjs && node --test scripts/check-board-enumeration.test.mjs
+```
+
+The project board outgrew a hardcoded page size four times (#601, #632, #852, #857), and each fix
+raised the number until the board passed it again. This guard fails on the two patterns that did
+it: `gh project item-list`, which returns at most `--limit` items (30 without it), and GraphQL
+`items(first: N)` without `after:`, which reads one page. Look up one item with
+`issue(number:){projectItems}`, page a full read with `gh api graphql --paginate` and
+`items(first: 100, after: $endCursor)`, and count with `items { totalCount }` (#950).
+
+In Markdown it reads only fenced code blocks, so prose can still name a bad pattern to warn
+against it. The board snapshots in `.claude/backups/` are data and are skipped. Its tests flag
+lines that shipped and truncated, taken from git history, and pass the fixed forms in `CLAUDE.md`.
+
+It doesn't check that the cached board IDs are live: `check-board-id-sync.mjs` checks the caches
+agree with each other, and a scheduled check against the live board is tracked separately.
+
+## Lift how-to video links (weekly)
+
+```bash
+npx turbo run build --filter=@lifting-logbook/core
+node scripts/check-lift-demo-links.mjs https://www.youtube.com/watch?v=00000000000
+node --test scripts/check-lift-demo-links.test.mjs
+```
+
+Not a PR guard. [`.github/workflows/lift-demo-links.yml`](../../.github/workflows/lift-demo-links.yml)
+runs every Monday at 08:23 UTC and by hand. It asks YouTube's oEmbed endpoint about every catalog
+`demo.url` in [`packages/core/src/catalog/lifts.ts`](../../packages/core/src/catalog/lifts.ts): a
+404 is "gone", a 401 or 403 is "private or embedding turned off: check by hand", and any other
+answer or no answer is "could not check". It is the only workflow that calls oEmbed, so a YouTube
+outage can't turn a PR red; PR CI runs only the offline format check and the script's unit test,
+which mocks every response (#2294, decision 5 of
+[the proposal](../proposals/2026-12-13-lift-how-to-video-links.md)).
+
+It reports through one open issue labelled `lift-demo-link-check`, titled "Lift how-to video links
+need attention": a run that finds a gone or check-by-hand link opens it, or rewrites its list if it
+is already open, and a run that finds no problems closes it. A lone "could not check" (a timeout, a
+429 or a 5xx) neither opens nor closes it, so one bad run doesn't make it flap: it shows only in the
+run log, or refreshes the list of an issue already open. An open issue means a catalog PR should replace or remove the
+listed lifts' `demo` entries; without one, the app links a YouTube search instead. It blocks nothing.
+
+Locally the script only prints; `--sync-issue` is what touches the issue, and the workflow passes
+it. To test the issue handling, run the workflow with a dead link (`00000000000` answers 404; some
+made-up ids answer 400, which reads as "could not check"):
+
+```bash
+gh workflow run lift-demo-links.yml --repo merickvaughn/lifting-logbook -f extra_url=https://www.youtube.com/watch?v=00000000000
+```
+
+The first run opens the issue and a second updates it. A run without `extra_url` then closes it,
+as long as every catalog link is still public.
+

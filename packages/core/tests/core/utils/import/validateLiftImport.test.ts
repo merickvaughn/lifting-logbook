@@ -1,4 +1,4 @@
-import { IMPORT_LIFT_ALIASES, LIFT_CATALOG, PRESET_BASE_SPECS, buildImportSlotMap, builtInLiftFor, parseLiftRecords, validateLiftImport, validateLiftImportSoft } from "@src/core";
+import { IMPORT_LIFT_ALIASES, LIFT_CATALOG, PRESET_BASE_SPECS, buildImportSlotMap, complexIdOf, builtInLiftFor, parseLiftRecords, validateLiftImport, validateLiftImportSoft } from "@src/core";
 import { LiftRecord } from "@src/core/models";
 
 /** Minimal slot map covering the fixture abbreviations we test against. */
@@ -58,6 +58,24 @@ describe("validateLiftImport", () => {
     );
     expect(valid.map((r) => r.setNum)).toEqual([1]);
     expect(errors.map((e) => [e.row, e.code])).toEqual([[2, "modifications-invalid"]]);
+  });
+
+  it("rejects an amount that isn't a number from 0, or names a modification the set lacks (#2156)", () => {
+    const { valid, errors } = validateLiftImport(
+      [
+        makeRecord({ modifications: ["vest"], modificationAmounts: { vest: 20 } }),
+        makeRecord({ setNum: 2, modifications: ["vest"], modificationAmounts: { vest: -1 } }),
+        makeRecord({ setNum: 3, modifications: ["vest"], modificationAmounts: { chains: 5 } }),
+        makeRecord({ setNum: 4, modifications: ["vest"], modificationAmounts: { vest: NaN } }),
+      ],
+      TEST_SLOT_MAP,
+    );
+    expect(valid.map((r) => r.setNum)).toEqual([1]);
+    expect(errors.map((e) => [e.row, e.code])).toEqual([
+      [2, "modifications-invalid"],
+      [3, "modifications-invalid"],
+      [4, "modifications-invalid"],
+    ]);
   });
 
   it("keeps a held set, and rejects a Holds Max? cell that isn't TRUE, FALSE or blank (#1578)", () => {
@@ -353,7 +371,8 @@ describe("validateLiftImport", () => {
     });
 
     it("accepts every lift a preset names, and stores a preset's own name as written (#947)", () => {
-      const lifts = new Set(Object.values(PRESET_BASE_SPECS).flat().map((spec) => spec.lift));
+      // A complex row (#1818) names a built-in complex, not a lift.
+      const lifts = new Set(Object.values(PRESET_BASE_SPECS).flat().map((spec) => spec.lift).filter((lift) => complexIdOf(lift) === undefined));
       expect(lifts.size).toBeGreaterThan(0);
       for (const lift of lifts) {
         const { errors } = validateLiftImport([makeRecord({ lift: lift as LiftRecord["lift"] })], importMap);
@@ -379,6 +398,8 @@ describe("validateLiftImport", () => {
     it.each([
       ["Power Clean", "power-clean"],
       ["Good Morning", "good-morning"],
+      // #2058: Javorek's Barbell Complex 1.
+      ["High-pull Snatch", "high-pull-snatch"],
     ])("recognizes %s as the catalog lift %s", (name, id) => {
       expect(IMPORT_LIFT_ALIASES).toContain(name);
       const { valid, errors } = validateLiftImport([makeRecord({ lift: name as LiftRecord["lift"] })], importMap);
@@ -410,6 +431,35 @@ describe("validateLiftImport", () => {
     it.each([
       ["Dumbbell Bench Press", "dumbbell-bench-press"],
       ["Dumbbell Lunge", "dumbbell-lunge"],
+      // #2078
+      ["Thruster", "thruster"],
+      ["Battle Ropes", "battle-ropes"],
+      // #2117
+      ["Clean and Press", "clean-and-press"],
+      // #2298: the strength-quality lifts.
+      ["Cable Woodchop", "cable-woodchop"],
+      ["Pallof Press", "pallof-press"],
+      ["Landmine Rotation", "landmine-rotation"],
+      ["Landmine Press", "landmine-press"],
+      ["Medicine Ball Rotational Throw", "med-ball-rotational-throw"],
+      ["Jump Squat", "jump-squat"],
+      ["Broad Jump", "broad-jump"],
+      ["Jump Shrug", "jump-shrug"],
+      ["Plyometric Push-up", "plyometric-push-up"],
+      ["Isometric Mid-Thigh Pull", "isometric-mid-thigh-pull"],
+      ["Nordic Hamstring Curl", "nordic-hamstring-curl"],
+      ["Copenhagen Adduction", "copenhagen-adduction"],
+      ["Plank", "plank"],
+      ["Push-up", "push-up"],
+      ["Inverted Row", "inverted-row"],
+      ["Dead Hang", "dead-hang"],
+      ["Barbell Hold", "barbell-hold"],
+      ["Bulgarian Split Squat", "bulgarian-split-squat"],
+      ["Single-Leg Romanian Deadlift", "single-leg-rdl"],
+      ["Suitcase Carry", "suitcase-carry"],
+      // #2273
+      ["Wrist Curl", "wrist-curl"],
+      ["Reverse Wrist Curl", "reverse-wrist-curl"],
     ])("recognizes %s as the catalog lift %s", (name, id) => {
       for (const form of [name, id]) {
         const records = [makeRecord({ lift: form as LiftRecord["lift"] })];

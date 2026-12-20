@@ -5,17 +5,29 @@ jest.mock('@/lib/api', () => ({
   fetchMacrocycleDashboard: jest.fn().mockResolvedValue(null),
   fetchProgramSpec: jest.fn(),
   fetchCustomLifts: jest.fn(),
+  fetchEquipment: jest.fn().mockResolvedValue({ equipment: null }),
 }));
 jest.mock('@/lib/active-program', () => ({ getActiveProgram: jest.fn().mockResolvedValue('custom-1') }));
-jest.mock('@/lib/preferences', () => ({ getPreferredUnit: jest.fn().mockResolvedValue('lbs') }));
+jest.mock('@/lib/preferences', () => ({
+  getPreferredUnit: jest.fn().mockResolvedValue('lbs'),
+  getPhaseSuggestionDays: jest.fn().mockResolvedValue(14),
+}));
 
 // Echo the lifts the page offers focus rules.
 jest.mock('./FocusSetup', () => ({
   __esModule: true,
-  default: ({ programLifts }: { programLifts: string[] }) => <div data-lifts={JSON.stringify(programLifts)} />,
+  default: ({ programLifts, prefillArea, phaseSuggestionDays, owned }: { programLifts: string[]; prefillArea?: string; phaseSuggestionDays?: number; owned?: string[] }) => (
+    <div
+      data-lifts={JSON.stringify(programLifts)}
+      data-prefill={prefillArea ?? 'none'}
+      data-days={phaseSuggestionDays}
+      data-owned={owned === undefined ? 'none' : owned.join(' ')}
+    />
+  ),
 }));
 
-import { fetchCustomLifts, fetchProgramSpec } from '@/lib/api';
+import { fetchCustomLifts, fetchEquipment, fetchProgramSpec } from '@/lib/api';
+import { getPhaseSuggestionDays } from '@/lib/preferences';
 import FocusPage from './page';
 
 const row = (lift: string) => ({ week: 1, offset: 0, lift, order: 1, increment: 5, sets: 3, reps: 5, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '' });
@@ -40,5 +52,58 @@ describe('FocusPage — program lifts', () => {
     if (encoded === undefined) throw new Error('data-lifts attribute not found');
 
     expect(JSON.parse(encoded.replace(/&quot;/g, '"'))).toEqual(['Squat', 'Belt Squat']);
+  });
+});
+
+describe('FocusPage — a new block from a physique finding (#2276)', () => {
+  beforeEach(() => {
+    jest.mocked(fetchProgramSpec).mockResolvedValue([]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
+  });
+  const prefill = async (area?: string | string[]) =>
+    renderToStaticMarkup((await FocusPage({ searchParams: Promise.resolve({ area }) })) as ReactElement).match(/data-prefill="([^"]*)"/)?.[1];
+
+  it('fills in the focus area `?area=` names', async () => {
+    expect(await prefill('Quads')).toBe('Quads');
+  });
+
+  it('fills in nothing for no area, an unknown one, or a repeated one', async () => {
+    expect(await prefill()).toBe('none');
+    expect(await prefill('Ankles')).toBe('none');
+    expect(await prefill(['Quads', 'Calves'])).toBe('none');
+  });
+});
+
+describe('FocusPage — the equipment new pools are picked from (#2289)', () => {
+  beforeEach(() => {
+    jest.mocked(fetchProgramSpec).mockResolvedValue([]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
+  });
+  const owned = async () =>
+    renderToStaticMarkup((await FocusPage({ searchParams: Promise.resolve({}) })) as ReactElement).match(/data-owned="([^"]*)"/)?.[1];
+
+  it('passes on the saved list, and none for no saved list', async () => {
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: ['barbell', 'rack'] });
+    expect(await owned()).toBe('barbell rack');
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: null });
+    expect(await owned()).toBe('none');
+  });
+
+  it('passes on none, and logs it, when the read fails', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.mocked(fetchEquipment).mockRejectedValueOnce(new Error('API down'));
+    expect(await owned()).toBe('none');
+    expect(error).toHaveBeenCalledWith('[FocusPage] equipment read failed, using every lift', expect.any(Error));
+    error.mockRestore();
+  });
+});
+
+describe('FocusPage — the phase suggestion look-ahead (#2478)', () => {
+  it('passes the lifter’s saved days to the setup', async () => {
+    jest.mocked(fetchProgramSpec).mockResolvedValue([]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
+    jest.mocked(getPhaseSuggestionDays).mockResolvedValueOnce(45);
+    const html = renderToStaticMarkup((await FocusPage({ searchParams: Promise.resolve({}) })) as ReactElement);
+    expect(html).toContain('data-days="45"');
   });
 });

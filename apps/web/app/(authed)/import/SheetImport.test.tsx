@@ -120,6 +120,13 @@ const PREVIEWS: Record<ImportKind, ImportPreviewResponse> = {
     preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
     errors: [],
   },
+  equipment: {
+    classification: classified('equipment', 0.9),
+    destination: 'equipment',
+    columnMappings: [],
+    preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
+    errors: [],
+  },
   'custom-lifts': {
     classification: classified('custom-lifts', 0.9),
     destination: 'custom-lifts',

@@ -1,7 +1,23 @@
 // Lightweight mock API server for Playwright E2E tests.
 // Started by playwright.config.ts via webServer; Next.js is pointed at it via API_URL.
 // No npm dependencies — plain Node.js http module only.
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+
+/** Javorek's Barbell Complex 1 and 2 (#1818): `COMPLEX_CATALOG` in packages/core, as the API lists them. */
+const JAVOREK_LIFTS = ['Upright Row', 'High-pull Snatch', 'Push Press', 'Good Morning', 'Barbell Row'];
+const BUILT_IN_COMPLEXES = [
+  ['javorek-1', 'Javorek Complex 1', 6],
+  ['javorek-2', 'Javorek Complex 2', 3],
+].map(([id, name, reps]) => ({
+  id,
+  name,
+  components: JAVOREK_LIFTS.map((lift) => ({ lift, reps })),
+  interval: null,
+  trainingMax: null,
+  createdAt: '2026-12-10T00:00:00.000Z',
+  builtIn: true,
+}));
 
 // The API version prefix; must match API_PATH_PREFIX in packages/api-client (#1658).
 const API_PATH_PREFIX = '/v1';
@@ -29,6 +45,7 @@ const MACROCYCLE_DASHBOARD = {
   // Top-level per-workout metadata the Macrocycle Dashboard reads instead of a
   // per-workout fetch (issue #740). skippedWorkoutNums is filled from state below.
   dateOverrides: {},
+  loggedDates: {},
   skippedWorkoutNums: [],
   completedWorkoutNums: [],
   // Each workout's lift overrides and logged set counts, for the weekly counts (#1019).
@@ -78,6 +95,11 @@ const BEAR_COMPLEX = {
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 const COMPLEX_SLOT = `complex:${BEAR_COMPLEX.id}`;
+
+// The workout journey's bodyweight lift (#2119, /__reset?withJourney=true): every workout plans
+// chin-ups after the program's lifts, from a total-load max of 220.
+const CHIN_UP_SPEC_ROW = { week: 1, lift: 'chin-up', order: 6, offset: 0, increment: 5, sets: 3, reps: 5, amrap: true, warmUpPct: '', wtDecrementPct: 0, activation: 'none' };
+const CHIN_UP_MAX = { lift: 'chin-up', weight: 220, unit: 'lbs', dateUpdated: '2025-01-01' };
 const COMPLEX_SPEC_ROW = { week: 1, lift: COMPLEX_SLOT, order: 5, offset: 0, increment: 5, sets: 2, reps: 1, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: 'none' };
 
 const TM_HISTORY = {
@@ -257,13 +279,26 @@ const GOOGLE_SHEET_LINKED = {
   syncFailed: false,
 };
 
+// The API's default when the lifter hasn't set one: 15 cm or 6 in, by length unit (#2272).
+function midThighDistanceFor(state) {
+  const lengthUnit = state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in');
+  return state.midThighDistanceCm ?? (lengthUnit === 'cm' ? 15 : 15.24);
+}
+
 function createInitialState() {
   return {
     // GET /programs/:p/lift-records, and a PATCH's change to one (#1995), so a reload shows it.
     liftRecords: LIFT_RECORDS.map((r) => ({ ...r })),
+    // PATCH /lifts/:lift/metadata, by lift, so GET reads a saved row back (#2293).
+    liftMetadata: {},
     // /__reset?withLegacyHistory=true (#1995): macrocycle 1 is `legacy`, not `imported`, so History
     // offers its sets for editing.
     legacyHistory: false,
+    // GET /programs/:p/lifts. /__reset?lifts=A&lifts=B serves those names instead: a spec passes
+    // core's PICKER_LIFT_NAMES, which this mock can't import, to check every catalog lift (#2117).
+    // By name, as the API serves them: these are PICKER_LIFT_NAMES' first five. Slugs here made the
+    // Lift field's options read "bench-press (Bench Press)" and fill in the slug (#2328).
+    liftCatalog: ['Squat', 'Bench Press', 'Deadlift', 'Overhead Press', 'Barbell Row'],
     noCurrentMacrocycle: false,
     // Starting the next macrocycle (#1862) moves the current one's number on.
     macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
@@ -282,7 +317,13 @@ function createInitialState() {
     missingMaxes: [],
     missingMaxDismissals: new Set(),
     strengthGoals: [],
-    skippedWorkouts: new Set(),
+    skippedWorkouts: new Map(), // workoutNum → the reason given, else null
+    // Dates workouts were rescheduled to, by workoutNum.
+    dateOverrides: {},
+    // The current macrocycle's weeks once a re-date has dated a custom program's workouts (#2239).
+    scheduledWeeks: null,
+    // 5-3-1's macrocycles, as History lists them. POST /macrocycles/next ends the current one (#2239).
+    macrocycles: structuredClone(MACROCYCLES),
     workoutSchedule: null,
     defaultWeightIncrement: null,
     unit: null,
@@ -292,6 +333,9 @@ function createInitialState() {
     customPrograms: [],
     // Each custom program's macrocycle length (#1552), which the summary list leaves out.
     customProgramLengths: new Map(),
+    // Each saved custom program's rows, which GET /programs/custom/:id returns, so a spec can
+    // reload a program the editor saved (#2067).
+    customProgramSpecs: new Map(),
     // When true, the import preview response includes columnMappings with one
     // required field unmapped, to exercise the MAP_COLUMNS override flow.
     nonStandardColumns: false,
@@ -346,12 +390,25 @@ function createInitialState() {
     // /__reset?withRowGroup=true (#1846): the program's rows plan squat and deadlift as row group
     // A, which a workout's `ungroup` override of `row-group:A` (in `ungrouped`) splits.
     rowGroup: false,
+    // /__reset?withRowGroup=true&rowGroupTiming=cap:60 or =every:30:3 (#2066): the row group is
+    // timed, a cap of so many seconds or a round every so many seconds for so many rounds.
+    // =workrest:20:10:8 (#2150) times it work/rest, and with rowGroupLone=true only squat is in it.
+    rowGroupTiming: undefined,
+    rowGroupLifts: ['squat', 'deadlift'],
     // Complex slots (`complex:<id>`) `add` overrides put on a workout, by workout number.
     addedComplexes: {},
     // /__reset?withGroups=true (#1744): the sets logged in workout 1's lifts are kept, with their
     // `setGroup`, and listed in the workout response as the API lists them, so a reload shows them.
     keepSets: false,
     keptSets: [],
+    // Every set POST /lift-records logged, by id, so a PATCH of one the mock doesn't keep answers
+    // with that set (#2262). Nothing lists them; a focus block's lifts progress from them (#2236).
+    loggedRecords: new Map(),
+    // /__reset?withJourney=true (#2119), for the workout journey: workouts also plan chin-ups from
+    // CHIN_UP_MAX, each workout is on its own day of the dashboard, the sets logged in a workout are
+    // kept (as withGroups), and every set logged in a workout is listed in History (`liftRecords`)
+    // until its delete. The journey combines it with withComplex for workout 1's Bear complex.
+    journey: false,
     // GET/POST /lifts/modifications (#1152) — the user's lift modifications, for every lift.
     liftModifications: [],
     // /programs/:p/modification-maxes (#1153) — own maxes. One list serves every program.
@@ -360,6 +417,8 @@ function createInitialState() {
     // /__reset?withFocusBlocks=true seeds the setup page's set (#1057), and
     // withFocusBlocks=<YYYY-MM-DD> seeds the calendar's set around that day (#1059).
     focusBlocks: [],
+    // /__reset?deloadWorkout=<N> (#2234): workout N plans focus blocks as a deload week does.
+    deloadWorkout: null,
     focusGuide: { sets: 9, minutes: 20 },
     // Never reused, so an id created after a delete can't collide with a remaining one.
     focusSeq: 0,
@@ -379,6 +438,24 @@ function createInitialState() {
     measurements: new Map(),
     // The length unit the lifter chose, or null to follow the weight unit, as the API does (#1865).
     lengthUnit: null,
+    // The body-fat formula setting (#2072), null while unset.
+    bodyFatFormula: null,
+    // The mid-thigh distance in cm (#2272), null to use the default for the length unit.
+    midThighDistanceCm: null,
+    // Days before a phase starts that the Focus page suggests its block (#2478), null for the default.
+    phaseSuggestionDays: null,
+    // The physique explorer (#2276). With `physique` false the lifter has no measurements, so
+    // GET /physique has no findings and every check lists what it is missing;
+    // /__reset?withPhysique=true serves the measurements of PHYSIQUE_FIXTURE instead.
+    physique: false,
+    // The lifter's age and when it was set, null until set; the Physique settings as last sent,
+    // null for every default.
+    physiqueAge: null,
+    physiqueAgeSetOn: null,
+    physiqueSettings: null,
+    timerSettings: null,
+    // The lifter's equipment (#2287), null while no list is saved.
+    equipment: null,
   };
 }
 
@@ -433,6 +510,7 @@ function focusBlock(fields) {
   return {
     selection: 'rules',
     overlap: 'reduce',
+    deload: 'none',
     progression: 'double',
     timer: { prep: 10, set: 45, rest: 60 },
     onEnd: 'prompt',
@@ -472,9 +550,81 @@ function seedFocusBlocks(today) {
   ];
 }
 
+/**
+ * The schedule's days for every workout of a saved custom program, from `today` on, as the API's
+ * re-date gives them: in the dashboard's week shape. Null for a program the mock has no rows for.
+ * Only a fixed schedule is dated.
+ */
+function scheduledWeeksFor(program, today) {
+  const specs = state.customProgramSpecs.get(program);
+  if (!specs?.length || state.workoutSchedule?.type !== 'fixed') return null;
+  const blockWeeks = Math.max(...specs.map((row) => row.week));
+  const day = new Date(`${today}T00:00:00Z`);
+  let workoutNum = 0;
+  const weeks = [];
+  for (let week = 1; week <= (state.customProgramLengths.get(program) ?? blockWeeks); week++) {
+    const inBlock = ((week - 1) % blockWeeks) + 1;
+    const offsets = new Set(specs.filter((row) => row.week === inBlock).map((row) => row.offset));
+    const workouts = [...offsets].map(() => {
+      // A schedule numbers Monday 0; getUTCDay numbers Sunday 0.
+      while (!state.workoutSchedule.days.includes((day.getUTCDay() + 6) % 7)) day.setUTCDate(day.getUTCDate() + 1);
+      const date = isoDay(day);
+      day.setUTCDate(day.getUTCDate() + 1);
+      return { workoutNum: ++workoutNum, date, skipped: false };
+    });
+    weeks.push({ week, completed: false, workouts });
+  }
+  return weeks;
+}
+
 let state = createInitialState();
 // A logged set's id. Counted, not timed: sets logged in one millisecond would share a timestamp.
 let nextLiftRecordId = 1;
+
+/** The first day a set was kept for the workout, or undefined with none. */
+function keptDate(workoutNum) {
+  return state.keptSets.filter((s) => s.workoutNum === workoutNum).map((s) => s.date).sort()[0];
+}
+
+/**
+ * Core's catalog lifts by every exact spelling, with their equipment setups, and what each item
+ * stands in for: lift-equipment.json, which lift-equipment.test.ts keeps equal to core, since this
+ * mock can't import it (CI runs the web tests before any library is built).
+ */
+const LIFT_EQUIPMENT = JSON.parse(readFileSync(new URL('./lift-equipment.json', import.meta.url), 'utf8'));
+const CATALOG_BY_SPELLING = new Map(
+  Object.entries(LIFT_EQUIPMENT.lifts).flatMap(([id, { spellings, setups }]) => spellings.map((s) => [s, { id, setups }])),
+);
+
+/** core's isLiftDoable: a name that isn't a catalog lift counts as doable. */
+function doable(lift, owned) {
+  const entry = CATALOG_BY_SPELLING.get(lift);
+  if (entry === undefined) return true;
+  const have = new Set(owned.flatMap((item) => [item, ...(LIFT_EQUIPMENT.implies[item] ?? [])]));
+  return entry.setups.some((setup) => setup.every((item) => have.has(item)));
+}
+
+/**
+ * A workout's lifts with the lifter's standing swaps, as the API plans them for a workout with
+ * nothing logged (#2288), by core's undoableLiftLookup: a catalog lift the saved equipment can't
+ * do takes the first doable catalog lift in its saved `substitutions`. Every other slot is `open`.
+ * Unlike the API, this ignores the workout's own swaps and custom lifts, which no spec here mixes in.
+ */
+function standingSwapped(lifts) {
+  const owned = state.equipment;
+  if (owned === null || lifts.some((l) => l.sets.length > 0)) return lifts;
+  const idOf = (lift) => CATALOG_BY_SPELLING.get(lift)?.id ?? lift;
+  return lifts.map((l) => {
+    if (doable(l.lift, owned)) return { ...l, standingSwap: 'open' };
+    const row = Object.values(state.liftMetadata).find((m) => idOf(m.lift) === idOf(l.lift));
+    const swap = (row?.substitutions ?? []).find(
+      (s) => idOf(s) !== idOf(l.lift) && CATALOG_BY_SPELLING.has(s) && doable(s, owned),
+    );
+    return swap === undefined
+      ? { ...l, standingSwap: 'open' }
+      : { ...l, lift: swap, replaces: l.lift, standingSwap: 'applied' };
+  });
+}
 
 /**
  * A planned lift of workout 1 with the sets kept for it under /__reset?withGroups=true (#1744), as
@@ -486,7 +636,7 @@ function keptLift(lift, workoutNum) {
   return {
     ...lift,
     planned: false,
-    sets: sets.map(({ id, setNum, weight, reps, notes, setGroup }) => ({
+    sets: sets.map(({ id, setNum, weight, reps, notes, setGroup, loggedBodyWeight }) => ({
       id,
       setNum,
       weight,
@@ -494,6 +644,8 @@ function keptLift(lift, workoutNum) {
       amrap: false,
       notes,
       ...(setGroup !== undefined && { setGroup }),
+      // A bodyweight lift's set keeps the weigh-in it was logged with, as the API returns it (#1613).
+      ...(loggedBodyWeight !== undefined && { loggedBodyWeight }),
     })),
   };
 }
@@ -505,10 +657,14 @@ function keptLift(lift, workoutNum) {
  */
 function groupedLifts(rows, workoutNum) {
   const out = new Set(state.ungrouped[workoutNum] ?? []);
-  const rowGroupLifts = ['squat', 'deadlift'];
+  const { rowGroupLifts } = state;
   const planned =
     state.rowGroup && !out.has('row-group:A')
-      ? rows.map((l) => (rowGroupLifts.includes(l.lift) ? { ...l, group: 'A' } : l))
+      ? rows.map((l) =>
+          rowGroupLifts.includes(l.lift)
+            ? { ...l, group: 'A', ...(state.rowGroupTiming && { groupTiming: state.rowGroupTiming }) }
+            : l,
+        )
       : rows;
   const groups = state.dayGroups.filter((g) => g.offset === WORKOUT.offset && !out.has(g.id));
   // As `applyDayGroups` (packages/core/src/services/workout/dayGroups.ts): a lift already in a
@@ -578,7 +734,7 @@ function focusNextStart(block) {
   return isoDay(new Date(end.getTime() + 86_400_000));
 }
 
-// One accessory per area stands in for core's defaultFocusPool, which this mock can't import.
+// One lift per area or strength quality stands in for core's defaultFocusPool, which this mock can't import.
 const FOCUS_AREA_LIFT = {
   Shoulders: 'Lateral Raise',
   Biceps: 'Hammer Curl',
@@ -588,7 +744,256 @@ const FOCUS_AREA_LIFT = {
   Calves: 'Standing Calf Raise',
   Glutes: 'Hip Thrust',
   Core: 'Cable Crunch',
+  Quads: 'Goblet Squat',
+  Hamstrings: 'Leg Curl',
+  Forearms: 'Wrist Curl',
+  'Maximal strength': 'Back Squat',
+  Power: 'Power Clean',
+  'Isometric strength': 'Plank',
+  'Eccentric strength': 'Nordic Hamstring Curl',
+  'Strength endurance': 'Goblet Squat',
+  Grip: "Farmer's Carry",
+  'Unilateral and stability': 'Reverse Lunge',
+  Rotational: 'Cable Woodchop',
 };
+
+// ---------------------------------------------------------------------------
+// The physique explorer (#2276) — GET /physique and the Physique settings. The mock can't run
+// core's analyzePhysique, so it serves fixed comparisons and applies the settings to them the way
+// the checks do: a check turned off has no findings, and a comparison is a finding only past the
+// lifter's threshold. The focus offers read the mock's own focus blocks, as the API's do.
+// ---------------------------------------------------------------------------
+
+const DEFAULT_PHYSIQUE_SETTINGS = {
+  leftRight: { enabled: true, thresholdPercent: 3 },
+  frame: {
+    enabled: true,
+    sharePercent: 90,
+    areas: { chest: false, flexed_upper_arm: false, forearm: false, neck: false, thigh: false, calf: false },
+  },
+  ratio: { enabled: true, bands: {} },
+  change: { enabled: true, thresholdPercent: 1, windowMonths: 3 },
+};
+
+/** The stored settings with defaults filling anything never set, as the API's reader does. */
+function physiqueSettingsOf(stored) {
+  const s = stored ?? {};
+  const d = DEFAULT_PHYSIQUE_SETTINGS;
+  return {
+    leftRight: { ...d.leftRight, ...s.leftRight },
+    frame: { ...d.frame, ...s.frame, areas: { ...d.frame.areas, ...s.frame?.areas } },
+    ratio: { ...d.ratio, ...s.ratio, bands: { ...s.ratio?.bands } },
+    change: { ...d.change, ...s.change },
+  };
+}
+
+// core's PHYSIQUE_FOCUS_AREAS, which this mock can't import.
+const PHYSIQUE_FOCUS = {
+  shoulders: ['Shoulders'],
+  back_width: ['Back'],
+  chest: ['Chest'],
+  upper_arm: ['Biceps', 'Triceps'],
+  flexed_upper_arm: ['Biceps', 'Triceps'],
+  forearm: ['Forearms'],
+  mid_thigh: ['Quads', 'Hamstrings'],
+  thigh: ['Quads', 'Hamstrings'],
+  calf: ['Calves'],
+  hips: ['Glutes'],
+  natural_waist: [],
+};
+
+// core's PHYSIQUE_TABLE_AREAS.
+const PHYSIQUE_TABLE_AREAS = [
+  'neck', 'shoulders', 'back_width', 'chest', 'natural_waist', 'hips',
+  'upper_arm', 'flexed_upper_arm', 'forearm', 'thigh', 'mid_thigh', 'calf',
+];
+
+// Mirrors core's tapeErrorSource: only the default carries the tape-error reasoning.
+const physiqueTapeSource = (threshold, defaultPercent) =>
+  threshold === defaultPercent
+    ? 'A tape measurement repeats to within about 1 to 2%; the default clears that.'
+    : `Your setting; the default is ${defaultPercent}%. A tape measurement repeats to within about 1 to 2%.`;
+
+/**
+ * The measured lifter's comparisons (/__reset?withPhysique=true), dated 2026-12-01: a left upper
+ * arm 6.5% under the right, a left forearm 11.5% under (so the page adds the check-with-a-
+ * professional line), calves 1.6% apart (a finding only once the threshold is lowered under it),
+ * thighs that grew 0.3% over the window, and the chest, forearm and neck the frame check compares
+ * once each is chosen.
+ */
+const PHYSIQUE_FIXTURE = {
+  leftRight: [
+    { kind: 'upper_arm', leftCm: 36.0, rightCm: 38.5 },
+    { kind: 'forearm', leftCm: 27.0, rightCm: 30.5 },
+    { kind: 'calf', leftCm: 38.0, rightCm: 38.6 },
+  ],
+  frame: [
+    { kind: 'chest', measuredCm: 105.0, referenceCm: 120.4 },
+    { kind: 'forearm', measuredCm: 28.8, referenceCm: 34.6 },
+    { kind: 'neck', measuredCm: 37.0, referenceCm: 42.2 },
+  ],
+  ratios: [
+    { ratio: 'shoulders_to_waist', label: 'Shoulders to waist', numeratorKind: 'shoulders', denominatorKind: 'natural_waist', numeratorCm: 120.0, denominatorCm: 82.0 },
+    { ratio: 'chest_to_waist', label: 'Chest to waist', numeratorKind: 'chest', denominatorKind: 'natural_waist', numeratorCm: 105.0, denominatorCm: 82.0 },
+    { ratio: 'upper_arm_to_calf', label: 'Upper arm to calf', numeratorKind: 'upper_arm', denominatorKind: 'calf', numeratorCm: 37.25, denominatorCm: 38.3 },
+  ],
+  change: [{ kind: 'thigh', side: 'none', startCm: 58.0, endCm: 58.2 }],
+  newest: {
+    neck: 37.0, shoulders: 120.0, chest: 105.0, natural_waist: 82.0, hips: 98.0, thigh: 58.2,
+  },
+};
+
+const PHYSIQUE_DATE = '2026-12-01';
+const PHYSIQUE_WINDOW_START = '2026-09-01';
+const round2 = (n) => Math.round(n * 100) / 100;
+
+/** An area's focus offers, each with its active block, else its soonest queued one. */
+function physiqueOffers(kind, today) {
+  return (PHYSIQUE_FOCUS[kind] ?? []).map((area) => {
+    const blocks = state.focusBlocks
+      .filter((b) => b.area === area)
+      .map((b) => focusResponse(b, today))
+      .filter((b) => b.status !== 'ended')
+      .sort((a, b) => (a.status === b.status ? a.rangeStart.localeCompare(b.rangeStart) : a.status === 'active' ? -1 : 1));
+    const block = blocks[0];
+    return {
+      area,
+      block: block ? { id: block.id, status: block.status, rangeStart: block.rangeStart, rangeEnd: block.rangeEnd } : null,
+    };
+  });
+}
+
+function physiqueCheck(enabled, build) {
+  if (!enabled) return { status: 'off', unavailableReason: null, findings: [], missing: [] };
+  return { status: 'on', unavailableReason: null, ...build() };
+}
+
+function physiqueResponse(today) {
+  const settings = physiqueSettingsOf(state.physiqueSettings);
+  const measured = state.physique;
+  const notRecorded = (kind, side = 'none') => ({ kind, side, reason: 'not_recorded' });
+  const leftRight = physiqueCheck(settings.leftRight.enabled, () => {
+    if (!measured) {
+      return { findings: [], missing: ['upper_arm', 'forearm', 'thigh', 'calf'].flatMap((k) => [notRecorded(k, 'left'), notRecorded(k, 'right')]) };
+    }
+    const threshold = settings.leftRight.thresholdPercent;
+    const findings = PHYSIQUE_FIXTURE.leftRight
+      .map((c) => ({ ...c, differencePercent: round2((Math.abs(c.rightCm - c.leftCm) / Math.max(c.leftCm, c.rightCm)) * 100) }))
+      .filter((c) => c.differencePercent > threshold)
+      .map((c) => ({
+        kind: c.kind,
+        date: PHYSIQUE_DATE,
+        leftCm: c.leftCm,
+        rightCm: c.rightCm,
+        smallerSide: c.leftCm < c.rightCm ? 'left' : c.rightCm < c.leftCm ? 'right' : null,
+        differencePercent: c.differencePercent,
+        thresholdPercent: threshold,
+        focus: physiqueOffers(c.kind, today),
+        reference: `Left and right within ${threshold}% of the larger side`,
+        source: physiqueTapeSource(threshold, DEFAULT_PHYSIQUE_SETTINGS.leftRight.thresholdPercent),
+      }));
+    return { findings, missing: [] };
+  });
+  const frame = physiqueCheck(settings.frame.enabled, () => {
+    if (!Object.values(settings.frame.areas).some(Boolean)) {
+      return { findings: [], missing: [{ kind: 'areas', side: 'none', reason: 'no_area_chosen' }] };
+    }
+    if (!measured) return { findings: [], missing: [notRecorded('height'), notRecorded('wrist'), notRecorded('ankle')] };
+    const findings = PHYSIQUE_FIXTURE.frame.flatMap((f) => {
+      const sharePercent = round2((f.measuredCm / f.referenceCm) * 100);
+      if (!settings.frame.areas[f.kind] || sharePercent >= settings.frame.sharePercent) return [];
+      return [{
+        ...f,
+        heightCm: 180.0,
+        wristCm: 17.5,
+        ankleCm: 22.5,
+        date: PHYSIQUE_DATE,
+        sharePercent,
+        thresholdSharePercent: settings.frame.sharePercent,
+        focus: physiqueOffers(f.kind, today),
+        reference: `At least ${settings.frame.sharePercent}% of the size your frame predicts`,
+        source: "Butt C., Your Maximum Muscular Bodyweight and Measurements (the author's own site, archived 11 August 2015).",
+      }];
+    });
+    return { findings, missing: [] };
+  });
+  const ratio = physiqueCheck(settings.ratio.enabled, () => {
+    if (!measured) {
+      return { findings: [], missing: ['shoulders', 'natural_waist', 'chest', 'upper_arm', 'calf', 'mid_thigh'].map((k) => notRecorded(k)) };
+    }
+    const findings = PHYSIQUE_FIXTURE.ratios.flatMap((r) => {
+      const band = settings.ratio.bands[r.ratio];
+      const value = round2(r.numeratorCm / r.denominatorCm);
+      if (!band) return [];
+      const outside = band.min !== undefined && value < band.min ? 'below' : band.max !== undefined && value > band.max ? 'above' : null;
+      if (outside === null) return [];
+      const lagging = outside === 'below' ? r.numeratorKind : r.denominatorKind;
+      return [{
+        ratio: r.ratio,
+        date: PHYSIQUE_DATE,
+        numeratorKind: r.numeratorKind,
+        denominatorKind: r.denominatorKind,
+        numeratorCm: r.numeratorCm,
+        denominatorCm: r.denominatorCm,
+        value,
+        band,
+        outside,
+        bandEnd: outside === 'below' ? band.min : band.max,
+        focus: physiqueOffers(lagging, today),
+        reference: `${r.label} within your band`,
+        source: 'Your own band; ratios between areas have no scientific reference',
+      }];
+    });
+    return { findings, missing: [notRecorded('mid_thigh')] };
+  });
+  const change = physiqueCheck(settings.change.enabled, () => {
+    if (!measured) return { findings: [], missing: [notRecorded('weight'), notRecorded('upper_arm'), notRecorded('thigh'), notRecorded('calf')] };
+    const threshold = settings.change.thresholdPercent;
+    const findings = PHYSIQUE_FIXTURE.change
+      .map((c) => ({ ...c, changePercent: round2(((c.endCm - c.startCm) / c.startCm) * 100) }))
+      .filter((c) => c.changePercent < threshold)
+      .map((c) => ({
+        ...c,
+        startDate: PHYSIQUE_WINDOW_START,
+        endDate: PHYSIQUE_DATE,
+        thresholdPercent: threshold,
+        windowMonths: settings.change.windowMonths,
+        fatCorrection: 'none',
+        startWeightKg: 82,
+        endWeightKg: 83,
+        bodyWeightHeldOrRose: true,
+        focus: physiqueOffers(c.kind, today),
+        reference: `Grows at least ${threshold}% over ${settings.change.windowMonths} months while body weight holds or rises`,
+        source: physiqueTapeSource(threshold, DEFAULT_PHYSIQUE_SETTINGS.change.thresholdPercent),
+      }));
+    return { findings, missing: [] };
+  });
+  const dated = (cm) => (cm === undefined ? null : { date: PHYSIQUE_DATE, cm });
+  const areas = PHYSIQUE_TABLE_AREAS.map((kind) => {
+    const sides = measured ? PHYSIQUE_FIXTURE.leftRight.find((c) => c.kind === kind) : undefined;
+    const framed = PHYSIQUE_FIXTURE.frame.find((f) => f.kind === kind);
+    const newest = measured ? (sides ? (sides.leftCm + sides.rightCm) / 2 : PHYSIQUE_FIXTURE.newest[kind]) : undefined;
+    return {
+      kind,
+      focusAreas: PHYSIQUE_FOCUS[kind] ?? [],
+      newest: dated(newest),
+      left: dated(sides?.leftCm),
+      right: dated(sides?.rightCm),
+      frame: measured && settings.frame.enabled && settings.frame.areas[kind] && framed ? { date: PHYSIQUE_DATE, referenceCm: framed.referenceCm, sharePercent: round2((framed.measuredCm / framed.referenceCm) * 100) } : null,
+      ratios:
+        measured ?
+          PHYSIQUE_FIXTURE.ratios
+            .filter((r) => r.numeratorKind === kind || r.denominatorKind === kind)
+            .map((r) => ({ ratio: r.ratio, date: PHYSIQUE_DATE, value: round2(r.numeratorCm / r.denominatorCm) }))
+        : [],
+    };
+  });
+  return { formula: state.bodyFatFormula, settings, checks: { leftRight, frame, ratio, change }, areas };
+}
+
+function physiqueSettingsResponse() {
+  return { age: state.physiqueAge, ageSetOn: state.physiqueAgeSetOn, settings: physiqueSettingsOf(state.physiqueSettings) };
+}
 
 /**
  * Mirrors core's expandRollovers as the real API runs it on every read: a started block
@@ -617,37 +1022,92 @@ function materializeFocusRollovers(today) {
 }
 
 /**
+ * `entry` with its last session, from the sets POST /lift-records logged: a mirror of core's
+ * `recordLastSessions` (packages/core/src/focus/lastSession.ts, #2236). The session is the lift's
+ * latest day in the block's range and before `today`, so today's sets don't move today's plan, and
+ * leaves out the planned workout's own sets, so a back-dated one doesn't move its own (#2439),
+ * and a deload week's when Reduce cuts the lift's sets (#2363).
+ * Simplified: lifts match by exact name, and nothing is stored on the block.
+ */
+function withLastSession(block, entry, today, workoutNum) {
+  const { start } = focusRange(block);
+  const cutWorkout = block.deload === 'reduce' && entry.sets > 1 ? state.deloadWorkout : null;
+  const sets = [...state.loggedRecords.values()].filter(
+    (r) =>
+      r.lift === entry.lift &&
+      r.workoutNum !== workoutNum &&
+      r.workoutNum !== cutWorkout &&
+      r.date >= start &&
+      r.date < today,
+  );
+  if (sets.length === 0) return entry;
+  const lastDate = sets.map((r) => r.date).sort().at(-1);
+  const session = sets.filter((r) => r.date === lastDate).sort((a, b) => a.workoutNum - b.workoutNum || a.setNum - b.setNum);
+  return { ...entry, weight: Math.min(...session.map((r) => r.weight)), lastReps: session.map((r) => r.reps), lastDate };
+}
+
+/** As core's `prescribe`: up by the program's increment once every rep of the last session hit the top. */
+function doublePrescription(entry) {
+  const last = entry.lastReps ?? [];
+  const progressed = last.length > 0 && last.every((reps) => reps >= entry.repsHigh);
+  return {
+    progression: 'double',
+    sets: entry.sets,
+    repsLow: entry.repsLow,
+    repsHigh: entry.repsHigh,
+    // Every PROGRAM_SPEC row has the same increment.
+    weight: progressed ? entry.weight + PROGRAM_SPEC[0].increment : entry.weight,
+    lastReps: entry.lastReps ?? null,
+    progressed,
+  };
+}
+
+/**
  * A workout's focus plan from the stored focus blocks (#1057). Simplified: every active
  * block's auto/always lifts, with no overlap handling or trims.
  */
+// Core's `applyDeload` for the mock's plan (#2234): Reduce halves each lift's sets, rounded up,
+// never below 1; Skip plans none and lists each as skipped.
+function applyMockDeload(items, deload) {
+  if (deload === 'reduce') {
+    return {
+      items: items.map((item) => {
+        const sets = Math.max(1, Math.ceil(item.sets / 2));
+        return sets < item.sets ?
+            { ...item, sets, deloadFrom: item.sets, prescription: { ...item.prescription, sets } }
+          : item;
+      }),
+      skipped: [],
+    };
+  }
+  if (deload === 'skip') {
+    return { items: [], skipped: items.map((item) => ({ lift: item.lift, reason: 'deload', detail: '' })) };
+  }
+  return { items, skipped: [] };
+}
+
 function planFromFocusBlocks(program, workoutNum, today) {
+  const deloadWeek = state.deloadWorkout === workoutNum;
   const groups = state.focusBlocks
     .filter((b) => focusStatus(b, today) === 'active')
     .sort((a, b) => a.priority - b.priority)
-    .map((b) => ({
-      block: focusResponse(b, today),
-      mode: b.selection,
-      items: b.pool
+    .map((b) => {
+      const planned = b.pool
         .filter((entry) => entry.include === 'auto' || entry.include === 'always')
-        .map((entry) => ({
-          lift: entry.lift,
-          sets: entry.sets,
-          entry,
-          prescription: {
-            progression: 'double',
-            sets: entry.sets,
-            repsLow: entry.repsLow,
-            repsHigh: entry.repsHigh,
-            weight: entry.weight,
-            lastReps: null,
-            progressed: false,
-          },
-        })),
-      skipped: [],
-      suggestions: [],
-      overlap: null,
-      trimmed: [],
-    }));
+        .map((stored) => withLastSession(b, stored, today, workoutNum))
+        .map((entry) => ({ lift: entry.lift, sets: entry.sets, entry, prescription: doublePrescription(entry) }));
+      const { items, skipped } = deloadWeek ? applyMockDeload(planned, b.deload) : { items: planned, skipped: [] };
+      return {
+        block: focusResponse(b, today),
+        mode: b.selection,
+        items,
+        skipped,
+        suggestions: [],
+        overlap: null,
+        trimmed: [],
+        deload: deloadWeek ? b.deload : null,
+      };
+    });
   let sets = 0;
   let seconds = 0;
   for (const group of groups) {
@@ -693,6 +1153,7 @@ function seedFocusBlock(id, area, priority, lifts) {
     start: thisQuarterStart(),
     selection: 'rules',
     overlap: 'reduce',
+    deload: 'none',
     progression: 'double',
     priority,
     timer: { prep: 10, set: 45, rest: 60 },
@@ -768,6 +1229,7 @@ const FOCUS_BLOCK = {
   start: '2026-10-01',
   selection: 'rules',
   overlap: 'reduce',
+  deload: 'none',
   progression: 'double',
   priority: 1,
   timer: FOCUS_TIMER,
@@ -815,7 +1277,8 @@ function isFocusDayState(body) {
 
 // A canned stand-in for the API's planFocusDay: the day's trims are applied and
 // the totals, guide check and trim suggestion recomputed, as core does for one
-// focus block. Selection modes and picks are echoed but not re-planned.
+// focus block. Pick mode plans the day's picks and Fixed mode the first lift, as core's
+// selection does (packages/core/src/focus/select.ts); the other modes plan the whole pool.
 function buildFocusPlan(workoutNum, today, dayState) {
   const base = {
     program: '5-3-1',
@@ -840,7 +1303,15 @@ function buildFocusPlan(workoutNum, today, dayState) {
     entry,
     prescription: { progression: 'double', sets: entry.sets, repsLow: entry.repsLow, repsHigh: entry.repsHigh, weight: entry.weight, lastReps: null, progressed: false },
   }));
-  const items = all.filter((item) => !trims.includes(item.lift));
+  const mode = dayState.modes[FOCUS_BLOCK.id] ?? FOCUS_BLOCK.selection;
+  const picks = dayState.picks[FOCUS_BLOCK.id] ?? [];
+  const chosen =
+    mode === 'pick' ? all.filter((item) => picks.includes(item.lift))
+    : mode === 'fixed' ? all.slice(0, 1)
+    : all;
+  const skipped =
+    mode === 'fixed' ? all.slice(1).map((item) => ({ lift: item.lift, reason: 'fixed', detail: all[0].lift })) : [];
+  const items = chosen.filter((item) => !trims.includes(item.lift));
   const cost = (sets) => sets * (FOCUS_TIMER.prep + FOCUS_TIMER.set) + Math.max(0, sets - 1) * FOCUS_TIMER.rest + FOCUS_TIMER.rest;
   const sets = items.reduce((n, item) => n + item.sets, 0);
   const seconds = items.reduce((n, item) => n + cost(item.sets), 0);
@@ -851,12 +1322,14 @@ function buildFocusPlan(workoutNum, today, dayState) {
     groups: [
       {
         block: { ...FOCUS_BLOCK, status: 'active' },
-        mode: dayState.modes[FOCUS_BLOCK.id] ?? FOCUS_BLOCK.selection,
+        mode,
         items,
-        skipped: [],
-        suggestions: [],
+        skipped,
+        suggestions: mode === 'pick' ? FOCUS_BLOCK.pool : [],
         overlap: null,
-        trimmed: all.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
+        trimmed: chosen.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
+        // The mock has no deload weeks.
+        deload: null,
       },
     ],
     sets,
@@ -900,6 +1373,7 @@ const server = createServer(async (req, res) => {
   // GET /__reset           — reset to defaults
   // GET /__reset?noCurrentMacrocycle=true — reset with no active macrocycle
   // GET /__reset?noTrainingMaxes=true — reset with no training maxes (a brand-new account, #1550)
+  // GET /__reset?lifts=A&lifts=B — GET /programs/:p/lifts serves these names (#2117)
   // -------------------------------------------------------------------------
   if (url.pathname === '/__reset') {
     state = createInitialState();
@@ -908,6 +1382,9 @@ const server = createServer(async (req, res) => {
     }
     if (url.searchParams.get('noTrainingMaxes') === 'true') {
       state.trainingMaxes = [];
+    }
+    if (url.searchParams.has('lifts')) {
+      state.liftCatalog = url.searchParams.getAll('lifts');
     }
     if (url.searchParams.get('withSchedule') === 'true') {
       state.workoutSchedule = { type: 'fixed', days: [0, 2, 4] }; // Mon/Wed/Fri
@@ -947,6 +1424,10 @@ const server = createServer(async (req, res) => {
       ];
     } else if (withFocusBlocks) {
       state.focusBlocks = seedFocusBlocks(withFocusBlocks);
+    }
+    const deloadWorkout = url.searchParams.get('deloadWorkout');
+    if (deloadWorkout) {
+      state.deloadWorkout = Number(deloadWorkout);
     }
     if (url.searchParams.get('withFocus') === 'true') {
       state.focus = true;
@@ -1004,11 +1485,33 @@ const server = createServer(async (req, res) => {
     if (url.searchParams.get('withGroups') === 'true') {
       state.keepSets = true;
     }
+    if (url.searchParams.get('withJourney') === 'true') {
+      state.journey = true;
+      state.keepSets = true;
+      state.trainingMaxes.push({ ...CHIN_UP_MAX });
+    }
     if (url.searchParams.get('withRowGroup') === 'true') {
       state.rowGroup = true;
     }
+    const timing = url.searchParams.get('rowGroupTiming')?.split(':');
+    if (timing?.[0] === 'cap') state.rowGroupTiming = { kind: 'cap', seconds: Number(timing[1]) };
+    if (timing?.[0] === 'every') {
+      state.rowGroupTiming = { kind: 'interval', seconds: Number(timing[1]), rounds: Number(timing[2]) };
+    }
+    if (timing?.[0] === 'workrest') {
+      state.rowGroupTiming = {
+        kind: 'workrest',
+        workSeconds: Number(timing[1]),
+        restSeconds: Number(timing[2]),
+        rounds: Number(timing[3]),
+      };
+    }
+    if (url.searchParams.get('rowGroupLone') === 'true') state.rowGroupLifts = ['squat'];
     if (url.searchParams.get('withLegacyHistory') === 'true') {
       state.legacyHistory = true;
+    }
+    if (url.searchParams.get('withPhysique') === 'true') {
+      state.physique = true;
     }
     if (url.searchParams.get('withNonCycleWorkout') === 'true') {
       state.nonCycleRecords = [1, 2, 3].map((setNum) =>
@@ -1068,7 +1571,13 @@ const server = createServer(async (req, res) => {
         json(res, { statusCode: 400, message: ['property version should not exist'], error: 'Bad Request' }, 400);
         return;
       }
-      const created = { ...body, id, series: body.series ?? id, priority, version: 1 };
+      // One block per series and start, as the API's unique index on them keeps.
+      if (state.focusBlocks.some((b) => b.series === body.series && b.start === body.start)) {
+        json(res, { statusCode: 409, message: `Focus block series '${body.series}' already has a focus block starting ${body.start}`, error: 'Conflict', code: 'focus-block-exists' }, 409);
+        return;
+      }
+      // An omitted deload choice is 'none', as the API's DEFAULT_FOCUS_DELOAD.
+      const created = { deload: 'none', ...body, id, series: body.series ?? id, priority, version: 1 };
       state.focusBlocks.push(created);
       json(res, focusResponse(created, today), 201);
       return;
@@ -1149,11 +1658,11 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
-  // GET /lifts/metadata — every lift the user has stored metadata for (#1211). The mock
-  // stores none, so every lift reads its built-in defaults (#1017).
+  // GET /lifts/metadata — every lift the user has stored metadata for (#1211). Empty after a
+  // reset, so every lift reads its built-in defaults (#1017) until a PATCH stores a row.
   // -------------------------------------------------------------------------
   if (method === 'GET' && url.pathname === '/lifts/metadata') {
-    json(res, []);
+    json(res, Object.values(state.liftMetadata));
     return;
   }
 
@@ -1172,18 +1681,41 @@ const server = createServer(async (req, res) => {
     progressionIncrement: null,
     repsLow: null,
     repsHigh: null,
+    demoUrl: null,
   });
   if (method === 'GET' && metadataMatch) {
-    json(res, emptyLiftMetadata(decodeURIComponent(metadataMatch[1])));
+    const lift = decodeURIComponent(metadataMatch[1]);
+    json(res, state.liftMetadata[lift] ?? emptyLiftMetadata(lift));
     return;
   }
 
-  // PATCH /lifts/:lift/metadata — the import's Assign step saves a progression change (#1212).
-  // Not stored: nothing in the mock reads it back.
+  // PATCH /lifts/:lift/metadata — the import's Assign step saves a progression change (#1212), and
+  // Manage Lifts saves the lift's settings with its how-to link (#2293). Stored, so GET reads it
+  // back. The link is checked as the API's PatchLiftMetadataDto does: a string, trimmed, https://
+  // only, with no character core's parseHttpUrl refuses, at most 500 characters, null to clear.
   if (method === 'PATCH' && metadataMatch) {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
-    json(res, { ...emptyLiftMetadata(decodeURIComponent(metadataMatch[1])), ...body });
+    const lift = decodeURIComponent(metadataMatch[1]);
+    const patch = { ...body };
+    if (patch.demoUrl !== undefined && patch.demoUrl !== null) {
+      const link = typeof patch.demoUrl === 'string' ? patch.demoUrl.trim() : '';
+      patch.demoUrl = link;
+      const message = [];
+      if (/^https:\/\/.*[\s"<>\\^`{|}]/i.test(link)) {
+        message.push('Your how-to video link can\'t contain a space or any of these characters: " < > \\ ^ ` { | }');
+      } else if (!/^https:\/\//i.test(link) || !URL.canParse(link)) {
+        message.push('Your how-to video link must be a web address starting with https://');
+      }
+      if (link.length > 500) message.push('Your how-to video link can be at most 500 characters');
+      if (message.length > 0) {
+        json(res, { statusCode: 400, message, error: 'Bad Request' }, 400);
+        return;
+      }
+    }
+    const saved = { ...(state.liftMetadata[lift] ?? emptyLiftMetadata(lift)), ...patch, lift };
+    state.liftMetadata[lift] = saved;
+    json(res, saved);
     return;
   }
 
@@ -1241,7 +1773,9 @@ const server = createServer(async (req, res) => {
     })),
   });
   if (method === 'GET' && url.pathname === '/lifts/complexes') {
-    json(res, state.barbellComplexes.map(complexResponse));
+    // Then the built-in complexes (#1818), as the API lists them after the lifter's own. A copy of
+    // core's COMPLEX_CATALOG, since the mock imports no workspace package; mock-api.test.ts checks it.
+    json(res, [...state.barbellComplexes, ...BUILT_IN_COMPLEXES].map(complexResponse));
     return;
   }
   if (method === 'POST' && url.pathname === '/lifts/complexes') {
@@ -1396,7 +1930,7 @@ const server = createServer(async (req, res) => {
     }
     if (open) open.endDate = dayBefore(candidate.startDate);
     state.phaseSeq += 1;
-    const created = { id: `phase-${state.phaseSeq}`, ...candidate, createdAt: '2026-01-01T00:00:00.000Z' };
+    const created = { id: `phase-${state.phaseSeq}`, ...candidate, focusSuggestionDismissed: false, createdAt: '2026-01-01T00:00:00.000Z' };
     state.phaseStretches.push(created);
     json(res, created, 201);
     return;
@@ -1416,13 +1950,20 @@ const server = createServer(async (req, res) => {
     }
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
-    const candidate = { ...existing, ...body };
+    const { ifPhase, ...changes } = body;
+    if (ifPhase !== undefined && ifPhase !== existing.phase) {
+      json(res, { statusCode: 409, message: `This stretch is now a ${existing.phase} phase` }, 409);
+      return;
+    }
+    const candidate = { ...existing, ...changes };
     const { clash } = phaseClash(candidate, id);
     if (clash) {
       json(res, { statusCode: 409, message: overlapMessage(clash) }, 409);
       return;
     }
-    Object.assign(existing, body);
+    // Another phase suggests another focus block, so the API forgets a dismissal (#2478).
+    if (body.phase !== undefined && body.phase !== existing.phase) existing.focusSuggestionDismissed = false;
+    Object.assign(existing, changes);
     json(res, existing);
     return;
   }
@@ -1459,6 +2000,8 @@ const server = createServer(async (req, res) => {
       name: body.name,
       description: body.description ?? '',
       maxMode: body.maxMode ?? 'none',
+      takesAmount: body.takesAmount ?? false,
+      defaultAmount: body.defaultAmount ?? null,
       createdAt: '2026-01-01T00:00:00.000Z',
     };
     state.liftModifications.push(created);
@@ -1619,7 +2162,7 @@ const server = createServer(async (req, res) => {
   // GET /supplements (#1376): a small stack, product names and amounts only
   // -------------------------------------------------------------------------
   const supplementItem = (id, name, over = {}) => ({
-    id, name, keyCompound: '', timing: '', shortNote: '', longNote: '', status: 'active',
+    id, name, manufacturer: '', keyCompound: '', purpose: '', timing: '', shortNote: '', longNote: '', status: 'active',
     unverified: false, links: [], category: '', typicalRange: '', ingredients: [], doses: [], ...over,
   });
   const supplementStack = () => ({
@@ -1802,6 +2345,59 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // POST /supplements/mixes (#1410) and POST /supplements/mixes/:id/parts (#2314): a new mix takes
+  // the first item's place and doses; adding to a mix folds each item in, and merges another mix's
+  // parts in. Folded items are kept in `state.supplementFolded`, so POST /supplements/mixes/:id/split
+  // puts them back in the mix's place.
+  const partOf = (i) => ({ itemId: i.id, name: i.name, ingredients: i.ingredients });
+  const fold = (items) => {
+    state.supplementFolded ??= {};
+    for (const i of items) if (!i.parts) state.supplementFolded[i.id] = i;
+  };
+  const mixSplitPath = url.pathname.match(/^\/supplements\/mixes\/([^/]+)\/split$/);
+  if (method === 'POST' && mixSplitPath) {
+    const stack = supplementStack();
+    const mix = stack.items.find((i) => i.id === decodeURIComponent(mixSplitPath[1]));
+    if (!mix?.parts) {
+      json(res, { statusCode: 400, message: 'Not a mix' }, 400);
+      return;
+    }
+    const back = mix.parts.map((p) => state.supplementFolded?.[p.itemId]).filter(Boolean);
+    state.supplementItems = stack.items.flatMap((i) => (i === mix ? back : [i]));
+    json(res, supplementStack());
+    return;
+  }
+  if (method === 'POST' && url.pathname === '/supplements/mixes') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const stack = supplementStack();
+    const parts = body.itemIds.map((id) => stack.items.find((i) => i.id === id)).filter(Boolean);
+    fold(parts);
+    const id = `supp-mix-${(state.supplementNextId = (state.supplementNextId ?? 0) + 1)}`;
+    const mix = supplementItem(id, body.name, { status: parts[0].status, doses: parts[0].doses, parts: parts.map(partOf) });
+    const at = stack.items.indexOf(parts[0]);
+    state.supplementItems = stack.items.flatMap((i, n) => (n === at ? [mix] : parts.includes(i) ? [] : [i]));
+    json(res, { ...supplementStack(), id });
+    return;
+  }
+  const mixPartsPath = url.pathname.match(/^\/supplements\/mixes\/([^/]+)\/parts$/);
+  if (method === 'POST' && mixPartsPath) {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const stack = supplementStack();
+    const mix = stack.items.find((i) => i.id === decodeURIComponent(mixPartsPath[1]));
+    if (!mix?.parts) {
+      json(res, { statusCode: 400, message: 'Not a mix' }, 400);
+      return;
+    }
+    const added = stack.items.filter((i) => i !== mix && body.itemIds.includes(i.id));
+    fold(added);
+    mix.parts = [...mix.parts, ...added.flatMap((i) => i.parts ?? [partOf(i)])];
+    state.supplementItems = stack.items.filter((i) => !added.includes(i));
+    json(res, supplementStack());
+    return;
+  }
+
   // POST /supplements/items/remove (#1414): the listed items go in one write, or a 404 removes none.
   if (method === 'POST' && url.pathname === '/supplements/items/remove') {
     const body = await readBody(req);
@@ -1848,9 +2444,41 @@ const server = createServer(async (req, res) => {
     if (rejectIfInvalidBody(res, body)) return;
     const stack = supplementStack();
     const dayTypeIds = stack.dayTypes.map((d) => d.id);
+    // An update (#2216) sets only the fields it names, logged as the API logs a PATCH: changed
+    // details as one edit, doses as a move, status as a start or move to pending. As the API does,
+    // an import with nothing in it, two updates for one item, or an unknown id refuses all.
+    const updates = body.updates ?? [];
+    if (body.rows.length === 0 && updates.length === 0) {
+      json(res, { statusCode: 400, message: 'An import needs at least one row or update' }, 400);
+      return;
+    }
+    if (new Set(updates.map((u) => u.itemId)).size !== updates.length) {
+      json(res, { statusCode: 400, message: 'An import updates each item at most once' }, 400);
+      return;
+    }
+    if (updates.some((u) => !stack.items.some((i) => i.id === u.itemId))) {
+      json(res, { statusCode: 404, message: 'No such item' }, 404);
+      return;
+    }
+    const today = url.searchParams.get('today');
+    // Key order doesn't matter, as in the API's `isSameData`.
+    const canonical = (v) =>
+      JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0))) : x));
+    const same = (a, b) => canonical(a) === canonical(b);
+    for (const { itemId, doses, status, ...fields } of updates) {
+      const item = stack.items.find((i) => i.id === itemId);
+      const changes = Object.fromEntries(Object.entries(fields).filter(([k, v]) => !same(v, item[k])));
+      if (Object.keys(changes).length > 0) supplementLog('edited', { itemId, changes }, today);
+      if (doses !== undefined && !same(doses, item.doses)) supplementLog('moved', { itemId, doses }, today);
+      if (status !== undefined && status !== item.status) supplementLog(status === 'active' ? 'started' : 'moved_to_pending', { itemId }, today);
+      Object.assign(item, fields, doses === undefined ? {} : { doses }, status === undefined ? {} : { status });
+    }
     for (const row of body.rows) {
+      // The file's own columns (#2216), as the API keeps them; `purpose` comes with the row's text fields.
+      const fromFile = Object.fromEntries(['manufacturer', 'keyCompound', 'category', 'typicalRange', 'ingredients'].filter((k) => row[k] !== undefined).map((k) => [k, row[k]]));
       const created = supplementItem(`supp-new-${(state.supplementNextId = (state.supplementNextId ?? 0) + 1)}`, row.name, {
-        timing: row.timing, shortNote: row.shortNote, longNote: row.longNote, links: row.links, status: row.status,
+        ...fromFile,
+        timing: row.timing, purpose: row.purpose ?? '', shortNote: row.shortNote, longNote: row.longNote, links: row.links, status: row.status,
         ...(row.catalogKey === undefined ? {} : { catalogKey: row.catalogKey }),
         // A workout-slot dose takes every day type, as the API does.
         doses: row.doses.map((d) => (['pre', 'intra', 'post'].includes(d.slot) && d.dayTypes.length === 0 ? { ...d, dayTypes: dayTypeIds } : d)),
@@ -1873,6 +2501,82 @@ const server = createServer(async (req, res) => {
   }
 
   // -------------------------------------------------------------------------
+  // GET /physique?today= (#2276) and GET/PATCH /users/me/settings/physique
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/physique') {
+    const today = url.searchParams.get('today');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(today ?? '')) {
+      json(res, { statusCode: 400, message: 'today is required (YYYY-MM-DD)' }, 400);
+      return;
+    }
+    json(res, physiqueResponse(today));
+    return;
+  }
+  if (method === 'GET' && url.pathname === '/users/me/settings/physique') {
+    json(res, physiqueSettingsResponse());
+    return;
+  }
+  if (method === 'PATCH' && url.pathname === '/users/me/settings/physique') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    // A body with neither would save nothing, so the API refuses it, as it does an age without a date.
+    if (body.age === undefined && body.settings === undefined) {
+      json(res, { statusCode: 400, message: 'Send age, settings or both' }, 400);
+      return;
+    }
+    const today = url.searchParams.get('today');
+    if (body.age !== undefined && body.age !== null && !/^\d{4}-\d{2}-\d{2}$/.test(today ?? '')) {
+      json(res, { statusCode: 400, message: 'today is required (YYYY-MM-DD)' }, 400);
+      return;
+    }
+    if (body.age !== undefined) {
+      state.physiqueAge = body.age;
+      state.physiqueAgeSetOn = body.age === null ? null : today;
+    }
+    if (body.settings !== undefined) state.physiqueSettings = body.settings;
+    json(res, physiqueSettingsResponse());
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // GET/PUT /users/me/settings/timer (#2375): stored as sent, where the API also normalizes
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/users/me/settings/timer') {
+    json(res, { settings: state.timerSettings });
+    return;
+  }
+  if (method === 'PUT' && url.pathname === '/users/me/settings/timer') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    if (typeof body.settings !== 'object' || body.settings === null) {
+      json(res, { statusCode: 400, message: 'settings must be an object' }, 400);
+      return;
+    }
+    state.timerSettings = body.settings;
+    json(res, { settings: state.timerSettings });
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // GET/PUT /equipment (#2287)
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && url.pathname === '/equipment') {
+    json(res, { equipment: state.equipment });
+    return;
+  }
+  if (method === 'PUT' && url.pathname === '/equipment') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    if (body.equipment !== null && !Array.isArray(body.equipment)) {
+      json(res, { statusCode: 400, message: 'equipment must be a list or null' }, 400);
+      return;
+    }
+    state.equipment = body.equipment;
+    json(res, { equipment: state.equipment });
+    return;
+  }
+
+  // -------------------------------------------------------------------------
   // GET /users/me/settings
   // -------------------------------------------------------------------------
   if (method === 'GET' && url.pathname === '/users/me/settings') {
@@ -1883,6 +2587,9 @@ const server = createServer(async (req, res) => {
       unit: state.unit,
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
+      bodyFatFormula: state.bodyFatFormula,
+      midThighDistanceCm: midThighDistanceFor(state),
+      phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
     });
     return;
   }
@@ -1897,6 +2604,9 @@ const server = createServer(async (req, res) => {
     if ('defaultWeightIncrement' in body) state.defaultWeightIncrement = body.defaultWeightIncrement;
     if ('unit' in body) state.unit = body.unit;
     if ('lengthUnit' in body) state.lengthUnit = body.lengthUnit;
+    if ('bodyFatFormula' in body) state.bodyFatFormula = body.bodyFatFormula;
+    if ('midThighDistanceCm' in body) state.midThighDistanceCm = body.midThighDistanceCm;
+    if ('phaseSuggestionDays' in body) state.phaseSuggestionDays = body.phaseSuggestionDays;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
       const d = body.defaultProgression;
@@ -1914,6 +2624,9 @@ const server = createServer(async (req, res) => {
       unit: state.unit,
       lengthUnit: state.lengthUnit ?? (state.unit === 'kg' ? 'cm' : 'in'),
       defaultProgression: state.defaultProgression,
+      bodyFatFormula: state.bodyFatFormula,
+      midThighDistanceCm: midThighDistanceFor(state),
+      phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
     });
     return;
   }
@@ -1921,8 +2634,8 @@ const server = createServer(async (req, res) => {
   // -------------------------------------------------------------------------
   // GET /users/me/recorded-programs (#1454, #1304): the programs holding sets. Both hold macrocycles
   // too, so ?macrocycles=true changes nothing here. The fixtures are 5-3-1's, and an Assign commit
-  // adds its program. The mock's custom ids aren't
-  // UUIDs, so it leaves them out, as the pickers would never read a real custom id as a template.
+  // adds its program. The seeded custom program's id isn't a UUID, so custom programs are left out:
+  // the pickers would never read a real custom id as a template.
   // -------------------------------------------------------------------------
   if (method === 'GET' && url.pathname === '/users/me/recorded-programs') {
     const programs = new Set(['5-3-1']);
@@ -1947,7 +2660,9 @@ const server = createServer(async (req, res) => {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
     const created = {
-      id: `cust-${state.customPrograms.length + 1}`,
+      // A UUID, as the API's is: the web app reads a custom program's spec fresh by that, and
+      // caches any other program's for an hour (`fetchProgramSpec`).
+      id: `00000000-0000-4000-8000-${String(state.customPrograms.length + 1).padStart(12, '0')}`,
       name: body.name ?? 'Custom Program',
       description: body.description ?? null,
       baseTemplate: body.baseTemplate ?? null,
@@ -1959,7 +2674,28 @@ const server = createServer(async (req, res) => {
     const { specs: _specs, lengthWeeks: _lengthWeeks, ...summary } = created;
     state.customPrograms.push(summary);
     state.customProgramLengths.set(created.id, created.lengthWeeks);
+    state.customProgramSpecs.set(created.id, created.specs);
     json(res, created, 201);
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // GET /programs/custom/:id — a saved custom program with its rows (#2067)
+  // -------------------------------------------------------------------------
+  if (method === 'GET' && parts[0] === 'programs' && parts[1] === 'custom' && parts.length === 3) {
+    const id = decodeURIComponent(parts[2]);
+    const summary = state.customPrograms.find((p) => p.id === id);
+    // Only a program saved through this mock has rows; a seeded summary with none is a missing
+    // fixture, so it 404s loudly rather than opening an empty editor.
+    if (!summary || !state.customProgramSpecs.has(id)) {
+      json(res, { statusCode: 404, message: 'Custom program not found' }, 404);
+      return;
+    }
+    json(res, {
+      ...summary,
+      lengthWeeks: state.customProgramLengths.get(id) ?? null,
+      specs: state.customProgramSpecs.get(id),
+    });
     return;
   }
 
@@ -1987,6 +2723,7 @@ const server = createServer(async (req, res) => {
     // edit — an edit-mode e2e asserting a rename would otherwise pass on stale data.
     const { specs: _specs, lengthWeeks: _lengthWeeks, ...summary } = updated;
     state.customProgramLengths.set(id, updated.lengthWeeks);
+    state.customProgramSpecs.set(id, updated.specs);
     if (existing) Object.assign(existing, summary);
     else state.customPrograms.push(summary);
     json(res, updated);
@@ -1996,7 +2733,7 @@ const server = createServer(async (req, res) => {
   // -------------------------------------------------------------------------
   // /body-weight — the lifter's weigh-ins (#1627). The list keeps what a spec saves, since a
   // refresh of the History page (a dev-server recompile can trigger one) replaces the Body weight
-  // tab's list with it (#1629). `latest` stays a 404, which the workout specs rely on.
+  // tab's list with it (#1629). `latest` is a 404 until a spec saves a weigh-in.
   // -------------------------------------------------------------------------
   if (parts[0] === 'body-weight') {
     if (method === 'GET' && parts.length === 1) {
@@ -2010,8 +2747,11 @@ const server = createServer(async (req, res) => {
       );
       return;
     }
+    // The weigh-in with the latest date, as the API answers it (#2119); 404 before any.
     if (method === 'GET' && parts[1] === 'latest') {
-      json(res, { statusCode: 404, message: 'Not found' }, 404);
+      const [latest] = [...state.bodyWeights.values()].sort((a, b) => b.date.localeCompare(a.date));
+      if (latest) json(res, latest);
+      else json(res, { statusCode: 404, message: 'No body weight recorded' }, 404);
       return;
     }
     // Weigh-ins found in notes (#1630): one new date, and a date with two weights.
@@ -2050,6 +2790,34 @@ const server = createServer(async (req, res) => {
   // and, as the API does, removes a limb's other form on that date.
   // -------------------------------------------------------------------------
   if (parts[0] === 'measurements') {
+    // GET /measurements/body-fat?method= — one method's body-fat history (#2071, #2072). The mock
+    // calculates only Relative Fat Mass, from each date's natural waist and the newest height.
+    if (method === 'GET' && parts.length === 2 && parts[1] === 'body-fat') {
+      const all = [...state.measurements.values()];
+      const toCm = (m) => (m.unit === 'in' ? m.value * 2.54 : m.value);
+      const readings = all
+        .filter((m) => m.kind === 'body_fat')
+        .map((m) => ({ date: m.date, method: m.method ?? 'not_recorded', percent: m.value, calculated: false }));
+      const heights = all.filter((m) => m.kind === 'height').sort((a, b) => a.date.localeCompare(b.date));
+      if (state.bodyFatFormula && heights.length > 0) {
+        for (const waist of all.filter((m) => m.kind === 'natural_waist' && m.side === 'none')) {
+          const height = heights.filter((h) => h.date <= waist.date).pop() ?? heights[0];
+          const percent = 64 - (20 * toCm(height)) / toCm(waist) + (state.bodyFatFormula === 'female' ? 12 : 0);
+          readings.push({ date: waist.date, method: 'relative_fat_mass', percent: Math.round(percent * 10) / 10, calculated: true });
+        }
+      }
+      readings.sort((a, b) => a.date.localeCompare(b.date));
+      const newestFirst = [...readings].reverse();
+      const methods = [...new Set(newestFirst.map((r) => r.method))];
+      const chosen = url.searchParams.get('method') ?? methods[0] ?? null;
+      json(res, {
+        formula: state.bodyFatFormula,
+        methods,
+        method: chosen,
+        readings: readings.filter((r) => r.method === chosen),
+      });
+      return;
+    }
     if (method === 'GET' && parts.length === 1) {
       // `kind` keeps one kind and `excludeKind` leaves one out (#1928), as the API does.
       const kind = url.searchParams.get('kind');
@@ -2068,10 +2836,27 @@ const server = createServer(async (req, res) => {
       const date = parts[1];
       for (const v of body.values) {
         const side = v.side ?? 'none';
+        // Body fat is kept per method (#2071), a value without one as not recorded.
+        const fatMethod = v.kind === 'body_fat' ? (v.method ?? 'not_recorded') : '';
         const others = side === 'none' ? ['left', 'right'] : ['none'];
-        for (const o of others) state.measurements.delete(`${date}|${v.kind}|${o}`);
-        state.measurements.set(`${date}|${v.kind}|${side}`, { date, kind: v.kind, side, value: v.value, unit: v.unit });
+        for (const o of others) state.measurements.delete(`${date}|${v.kind}|${o}|`);
+        state.measurements.set(`${date}|${v.kind}|${side}|${fatMethod}`, {
+          date,
+          kind: v.kind,
+          side,
+          value: v.value,
+          unit: v.unit,
+          ...(fatMethod && { method: fatMethod }),
+        });
       }
+      noContent(res);
+      return;
+    }
+    // DELETE /measurements/:date/:kind?side= removes one value; one already gone counts (#1999).
+    if (method === 'DELETE' && parts.length === 3) {
+      const side = url.searchParams.get('side') ?? 'none';
+      const fatMethod = parts[2] === 'body_fat' ? (url.searchParams.get('method') ?? 'not_recorded') : '';
+      state.measurements.delete(`${parts[1]}|${parts[2]}|${side}|${fatMethod}`);
       noContent(res);
       return;
     }
@@ -2111,6 +2896,17 @@ const server = createServer(async (req, res) => {
   }
 
   if (parts[0] === 'programs' && parts[1] === 'non-cycle' && parts[2] === 'lift-records') {
+    // DELETE /programs/non-cycle/lift-records/:id: one set (#1996); the last one takes its workout.
+    if (method === 'DELETE' && parts.length === 4) {
+      const id = decodeURIComponent(parts[3]);
+      if (!state.nonCycleRecords.some((r) => r.id === id)) {
+        json(res, { statusCode: 404, message: 'Lift record not found' }, 404);
+        return;
+      }
+      state.nonCycleRecords = state.nonCycleRecords.filter((r) => r.id !== id);
+      noContent(res);
+      return;
+    }
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
     if (method === 'POST' && parts.length === 3) {
@@ -2126,6 +2922,70 @@ const server = createServer(async (req, res) => {
       return;
     }
     json(res, { statusCode: 404, message: 'Not found' }, 404);
+    return;
+  }
+
+  // GET /macrocycles/next?program=&from= (#2316): the maxes the next macrocycle starts from. As in
+  // POST /programs/:p/macrocycles below, ending the current macrocycle moves only squat, so the
+  // form shows one recalculated max and three stored ones.
+  if (method === 'GET' && url.pathname === '/macrocycles/next') {
+    const program = url.searchParams.get('program') ?? state.activeProgram;
+    const from = url.searchParams.get('from') ?? state.activeProgram;
+    const ending = state.noCurrentMacrocycle ? null : { program: from, macrocycleNum: state.macrocycleNum };
+    const names = { squat: 'Squat', 'bench-press': 'Bench Press', deadlift: 'Deadlift', 'overhead-press': 'Overhead Press' };
+    const maxes = state.trainingMaxes.map((m) => ({
+      lift: m.lift,
+      name: names[m.lift] ?? m.lift,
+      stored: program === from ? m.weight : null,
+      suggested:
+        ending && m.lift === 'squat'
+          ? { weight: m.weight + 10, source: { kind: 'recalculated', program: from, macrocycleNum: ending.macrocycleNum } }
+          : { weight: m.weight, source: { kind: 'stored', program: from, date: m.dateUpdated } },
+      unit: m.unit,
+    }));
+    json(res, { program, ending, alsoEnding: null, maxes });
+    return;
+  }
+
+  // POST /macrocycles/next (#2316): ends the active program's current macrocycle and starts the
+  // next on `program`, storing the chosen maxes in place of the recalculated ones.
+  if (method === 'POST' && url.pathname === '/macrocycles/next') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const current = state.noCurrentMacrocycle ? undefined : state.macrocycleNum;
+    if (body.fromProgram !== state.activeProgram || body.expectedMacrocycleNum !== current) {
+      const conflict = { statusCode: 409, message: 'Not the current macrocycle', code: 'macrocycle-not-current' };
+      json(res, { ...conflict, macrocycleNum: current ?? null }, 409);
+      return;
+    }
+    if (current !== undefined) {
+      state.trainingMaxes = state.trainingMaxes.map((max) =>
+        max.lift === 'squat' ? { ...max, weight: max.weight + 10 } : max,
+      );
+    }
+    for (const chosen of body.trainingMaxes ?? []) {
+      const existing = state.trainingMaxes.find((m) => m.lift === chosen.lift);
+      if (existing) existing.weight = chosen.weight;
+      else state.trainingMaxes.push({ lift: chosen.lift, weight: chosen.weight, unit: 'lbs', dateUpdated: body.macrocycleDate });
+    }
+    // The macrocycle that ends has workouts left, as the mock's dashboard never lists one as logged,
+    // so it closes as `abandoned` on its last set's day, the API's `closingStatus` (#2239).
+    if (current !== undefined && state.activeProgram === '5-3-1') {
+      state.macrocycles = state.macrocycles.map((m) =>
+        m.current ? { ...m, endDate: m.startDate, status: 'abandoned', current: false } : m,
+      );
+    }
+    if (body.program === '5-3-1') {
+      const id = `mc-${state.macrocycles.length + 1}`;
+      state.macrocycles.push({ ...MACROCYCLES[1], id, startDate: body.macrocycleDate });
+    }
+    state.dateOverrides = {};
+    state.scheduledWeeks = null;
+    state.macrocycleNum = body.program === state.activeProgram ? (current ?? 0) + 1 : 1;
+    state.activeProgram = body.program;
+    state.noCurrentMacrocycle = false;
+    const dashboard = { ...MACROCYCLE_DASHBOARD, macrocycleNum: state.macrocycleNum };
+    json(res, { activeProgram: state.activeProgram, dashboard, endedStatus: current === undefined ? null : 'abandoned' }, 201);
     return;
   }
 
@@ -2153,8 +3013,8 @@ const server = createServer(async (req, res) => {
         program !== '5-3-1'
           ? []
           : state.legacyHistory
-            ? MACROCYCLES.map((m) => (m.origin === 'imported' ? { ...m, origin: 'legacy' } : m))
-            : MACROCYCLES;
+            ? state.macrocycles.map((m) => (m.origin === 'imported' ? { ...m, origin: 'legacy' } : m))
+            : state.macrocycles;
       json(res, [...assigned, ...fixtures].map((m, i) => ({ ...m, macrocycleNum: i + 1 })));
       return;
     }
@@ -2177,13 +3037,18 @@ const server = createServer(async (req, res) => {
         json(res, { statusCode: 404, message: 'No active macrocycle' }, 404);
       } else {
         const dashboard = structuredClone(MACROCYCLE_DASHBOARD);
+        if (state.scheduledWeeks) dashboard.weeks = structuredClone(state.scheduledWeeks);
         for (const week of dashboard.weeks) {
           for (const wo of week.workouts) {
             wo.skipped = state.skippedWorkouts.has(wo.workoutNum);
           }
           week.completed = week.workouts.every((wo) => wo.skipped);
         }
-        dashboard.skippedWorkoutNums = [...state.skippedWorkouts];
+        dashboard.skippedWorkoutNums = [...state.skippedWorkouts.keys()];
+        dashboard.dateOverrides = { ...state.dateOverrides };
+        // As the API: a workout with a set kept for it is logged, on its first set's day (#2464).
+        dashboard.completedWorkoutNums = [...new Set(state.keptSets.map((s) => s.workoutNum))].sort((a, b) => a - b);
+        for (const workoutNum of dashboard.completedWorkoutNums) dashboard.loggedDates[workoutNum] = keptDate(workoutNum);
         dashboard.macrocycleNum = state.macrocycleNum;
         json(res, dashboard);
       }
@@ -2202,6 +3067,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       state.macrocycleNum += 1;
+      state.dateOverrides = {};
       state.trainingMaxes = state.trainingMaxes.map((max) =>
         max.lift === 'squat' ? { ...max, weight: max.weight + 10 } : max,
       );
@@ -2231,11 +3097,14 @@ const server = createServer(async (req, res) => {
         return;
       }
       const scheduled = state.workoutSchedule !== null;
+      // A custom program saved here is re-dated, so the dashboard shows the new days (#2239); any
+      // other program gets the canned count.
+      state.scheduledWeeks = scheduledWeeksFor(decodeURIComponent(parts[1]), body.today);
       json(res, {
         macrocycleNum: 1,
         scheduled,
-        redated: scheduled ? 5 : 0,
-        firstDate: scheduled ? body.today : null,
+        redated: state.scheduledWeeks?.flatMap((w) => w.workouts).length ?? (scheduled ? 5 : 0),
+        firstDate: state.scheduledWeeks?.[0]?.workouts[0]?.date ?? (scheduled ? body.today : null),
         kept: 0,
       });
       return;
@@ -2286,20 +3155,53 @@ const server = createServer(async (req, res) => {
     // GET /programs/:p/workouts/:workoutNum
     if (method === 'GET' && rest[0] === 'workouts' && rest.length === 2) {
       const workoutNum = Number(rest[1]);
-      const planned = groupedLifts(WORKOUT.lifts.map((l) => keptLift(l, workoutNum)), workoutNum);
+      const rows = state.journey ? [...WORKOUT.lifts, { lift: 'chin-up', planned: true, sets: [] }] : WORKOUT.lifts;
+      const planned = groupedLifts(standingSwapped(rows.map((l) => keptLift(l, workoutNum))), workoutNum);
+      // Under withJourney, each workout is on its dashboard day, so a weigh-in is for one workout.
+      const day = MACROCYCLE_DASHBOARD.weeks[0].workouts.find((w) => w.workoutNum === workoutNum)?.date;
+      // As the API: a rescheduled workout carries its new day as `overrideDate`, and `date` is its
+      // logged sets' day, which the reschedule moved, or else the day it was planned for.
+      const overrideDate = state.dateOverrides[workoutNum];
+      const moved = overrideDate !== undefined && planned.some((l) => !l.planned);
+      const date = keptDate(workoutNum) ?? (moved ? overrideDate : state.journey && day ? day : WORKOUT.date);
       // A complex added to the workout is planned for it, as the API plans an `add` of its slot.
       const added = (state.addedComplexes[workoutNum] ?? []).map((lift) => ({ lift, planned: true, sets: [] }));
       const lifts = state.complexSlot
         ? [...planned, { lift: COMPLEX_SLOT, planned: true, sets: state.complexSets }, ...added]
         : [...planned, ...added];
-      json(res, { ...WORKOUT, workoutNum, lifts, skipped: state.skippedWorkouts.has(workoutNum) });
+      json(res, {
+        ...WORKOUT,
+        workoutNum,
+        date,
+        ...(overrideDate !== undefined && { overrideDate }),
+        lifts,
+        skipped: state.skippedWorkouts.has(workoutNum),
+        ...(state.skippedWorkouts.get(workoutNum) && { skipReason: state.skippedWorkouts.get(workoutNum) }),
+      });
       return;
     }
 
     // POST /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/skip
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'skip') {
       const workoutNum = Number(rest[3]);
-      state.skippedWorkouts.add(workoutNum);
+      const { reason } = await readBody(req);
+      state.skippedWorkouts.set(workoutNum, reason ?? null);
+      noContent(res);
+      return;
+    }
+
+    // PATCH /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/reschedule: the API moves
+    // the workout's logged sets with it (#1997), so History lists them on the new date, and the
+    // dashboard dates the workout by it.
+    if (method === 'PATCH' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'reschedule') {
+      const { newDate } = await readBody(req);
+      const macrocycleNum = Number(rest[1]);
+      const workoutNum = Number(rest[3]);
+      state.dateOverrides[workoutNum] = newDate;
+      for (const s of state.keptSets) if (s.workoutNum === workoutNum) s.date = newDate;
+      state.liftRecords = state.liftRecords.map((r) =>
+        r.macrocycleNum === macrocycleNum && r.workoutNum === workoutNum ? { ...r, date: newDate } : r,
+      );
       noContent(res);
       return;
     }
@@ -2314,7 +3216,18 @@ const server = createServer(async (req, res) => {
 
     // GET /programs/:p/spec
     if (method === 'GET' && rest[0] === 'spec') {
-      json(res, state.complexSlot ? [...PROGRAM_SPEC, COMPLEX_SPEC_ROW] : PROGRAM_SPEC);
+      // The same rows whatever /__reset was asked for: the web app caches a built-in program's spec
+      // for an hour (`fetchProgramSpec`), so a spec that changed between tests reached a later test
+      // stale. A row for a lift a workout doesn't plan is ignored. A custom program's is read fresh,
+      // so one saved here gets its own rows, its length on each as the API sends it (#1552).
+      const program = decodeURIComponent(parts[1]);
+      const own = state.customProgramSpecs.get(program);
+      if (own) {
+        const lengthWeeks = state.customProgramLengths.get(program);
+        json(res, lengthWeeks == null ? own : own.map((row) => ({ ...row, lengthWeeks })));
+        return;
+      }
+      json(res, [...PROGRAM_SPEC, COMPLEX_SPEC_ROW, CHIN_UP_SPEC_ROW]);
       return;
     }
 
@@ -2410,10 +3323,12 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
       // A set names its modifications as { id, name }, as the API's response does (#1152).
-      const { modifications, ...fields } = body;
+      // An amount rides on its entry as `amount` (#2157).
+      const { modifications, modificationAmounts, ...fields } = body;
       const named = (modifications ?? []).map((id) => ({
         id,
         name: state.liftModifications.find((m) => m.id === id)?.name ?? id,
+        ...(modificationAmounts?.[id] !== undefined && { amount: modificationAmounts[id] }),
       }));
       // The API always sends notes and the set's date, which a request may leave out (#1695).
       const record = {
@@ -2435,6 +3350,9 @@ const server = createServer(async (req, res) => {
         // Under withGroups (#1744), a set of a lift is kept with its group, as the workout lists it.
         state.keptSets.push(record);
       }
+      // Under withJourney (#2119), History lists it too.
+      if (state.journey) state.liftRecords.push(record);
+      state.loggedRecords.set(record.id, { ...record });
       json(res, record, 201);
       return;
     }
@@ -2460,7 +3378,28 @@ const server = createServer(async (req, res) => {
         json(res, listed);
         return;
       }
-      json(res, { id, ...body });
+      // A set the mock doesn't keep, as Finish workout's holds are: the set as logged with the
+      // change, or for an id it never saw a whole stand-in record, so the answer passes the API
+      // client's response check (#2262).
+      const logged = state.loggedRecords.get(id);
+      if (logged) {
+        Object.assign(logged, body);
+        json(res, logged);
+        return;
+      }
+      json(res, {
+        id,
+        program: decodeURIComponent(parts[1]),
+        macrocycleNum: 1,
+        workoutNum: 1,
+        date: new Date().toISOString().slice(0, 10),
+        lift: 'squat',
+        setNum: 1,
+        weight: 0,
+        reps: 0,
+        notes: '',
+        ...body,
+      });
       return;
     }
 
@@ -2539,14 +3478,16 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    // DELETE /programs/:p/lift-records/:id (#1496): only the complex sets the mock keeps.
+    // DELETE /programs/:p/lift-records/:id (#1496): a complex set the mock keeps, or a listed set,
+    // as History's Edit set deletes it (#2158).
     if (method === 'DELETE' && rest[0] === 'lift-records' && rest.length === 2) {
       const id = decodeURIComponent(rest[1]);
-      if (!state.complexSets.some((x) => x.id === id)) {
+      if (!state.complexSets.some((x) => x.id === id) && !state.liftRecords.some((r) => r.id === id)) {
         json(res, { statusCode: 404, message: 'Lift record not found' }, 404);
         return;
       }
       state.complexSets = state.complexSets.filter((x) => x.id !== id);
+      state.liftRecords = state.liftRecords.filter((r) => r.id !== id);
       noContent(res);
       return;
     }
@@ -2584,13 +3525,17 @@ const server = createServer(async (req, res) => {
     // POST /programs/:p/switch
     if (method === 'POST' && rest[0] === 'switch') {
       state.activeProgram = decodeURIComponent(parts[1]);
-      json(res, { activeProgram: state.activeProgram, macrocycleNum: 1 });
+      // The program switched to is on its own Macrocycle 1, whichever the last one was on (#2239).
+      state.macrocycleNum = 1;
+      state.dateOverrides = {};
+      state.scheduledWeeks = null;
+      json(res, { activeProgram: state.activeProgram, macrocycleNum: state.macrocycleNum });
       return;
     }
 
     // GET /programs/:p/lifts
     if (method === 'GET' && rest[0] === 'lifts' && rest.length === 1) {
-      json(res, ['squat', 'bench-press', 'deadlift', 'overhead-press', 'barbell-row']);
+      json(res, state.liftCatalog);
       return;
     }
 
@@ -2960,6 +3905,11 @@ const PORT = process.env.MOCK_API_PORT ? Number(process.env.MOCK_API_PORT) : 300
 // address: on Windows the default bind is non-deterministic (sometimes ::1-only), so a
 // client dialing 127.0.0.1 can get ECONNREFUSED. Pinning the bind and every client to
 // 127.0.0.1 keeps them in agreement on every platform. See CLAUDE.md / issue #741.
+// Never close an idle keep-alive socket (#2374). Playwright's request fixture and Next's fetches
+// pool their sockets. With Node's default 5 s timeout, a mock stalled by a loaded machine could
+// let that timer fire after a client had sent a request on the socket but before the mock read it:
+// the socket closed with the request unread, and the client got `read ECONNRESET` at random.
+server.keepAliveTimeout = 0;
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`[mock-api] Listening on http://127.0.0.1:${server.address().port}`);
 });

@@ -17,14 +17,16 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { INGREDIENT_UNITS, SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types';
+import { INGREDIENT_UNITS, SUPPLEMENT_IMPORT_MAX, SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import type {
   CreateSupplementMixBody,
+  AddToSupplementMixBody,
   IngredientUnit,
   MoveSupplementDosesBody,
   RemoveSupplementItemsBody,
   SupplementImportBody,
   SupplementImportRowBody,
+  SupplementImportUpdateBody,
   SupplementItemBody,
   SupplementNameBody,
   SupplementSettingsBody,
@@ -39,7 +41,8 @@ const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const STATUSES: SupplementStatus[] = ['active', 'pending'];
 const TEXT = SUPPLEMENT_TEXT_MAX.text;
 const NAME = SUPPLEMENT_TEXT_MAX.name;
-const LIST = 100;
+const LIST = SUPPLEMENT_IMPORT_MAX.list;
+const IMPORT_ROWS = SUPPLEMENT_IMPORT_MAX.rows;
 
 /**
  * Optional, but not nullable: `@IsOptional()` would also let an explicit `null` through, which
@@ -68,7 +71,9 @@ export class LinkDto {
 
 /** The fields an `edited` change sets, besides the name. */
 class ItemDetailsDto {
+  @Optional() @IsString() @MaxLength(NAME) manufacturer?: string;
   @Optional() @IsString() @MaxLength(NAME) keyCompound?: string;
+  @Optional() @IsString() @MaxLength(TEXT) purpose?: string;
   @Optional() @IsString() @MaxLength(NAME) timing?: string;
   @Optional() @IsString() @MaxLength(TEXT) shortNote?: string;
   @Optional() @IsString() @MaxLength(TEXT) longNote?: string;
@@ -89,12 +94,16 @@ export class CreateSupplementItemDto extends ItemDetailsDto implements Supplemen
   @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
 }
 
-export class UpdateSupplementItemDto extends ItemDetailsDto implements SupplementItemBody {
-  @Optional() @IsString() @MinLength(1) @MaxLength(NAME) name?: string;
+/** What a PATCH and an import's update both change: the details, status and doses. */
+class ItemChangeDto extends ItemDetailsDto {
   @Optional() @IsIn(STATUSES) status?: SupplementStatus;
+  @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
+}
+
+export class UpdateSupplementItemDto extends ItemChangeDto implements SupplementItemBody {
+  @Optional() @IsString() @MinLength(1) @MaxLength(NAME) name?: string;
   /** Only `false`: confirming an item against its label can't be undone. */
   @Optional() @IsIn([false]) unverified?: false;
-  @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses?: DoseDto[];
 }
 
 export class DayTypeDto {
@@ -145,6 +154,10 @@ export class CreateMixDto implements CreateSupplementMixBody {
   @IsArray() @ArrayMinSize(2) @ArrayMaxSize(LIST) @IsString({ each: true }) itemIds!: string[];
 }
 
+export class AddToMixDto implements AddToSupplementMixBody {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(LIST) @IsString({ each: true }) itemIds!: string[];
+}
+
 export class SupplementSheetDto implements SupplementSheetBody {
   /** A Google Sheets link or bare spreadsheet ID; shape is checked by `parseGoogleSheetUrl`. */
   @IsString() @MaxLength(2048) url!: string;
@@ -155,18 +168,35 @@ export class ImportRowDto implements SupplementImportRowBody {
   @Optional() @IsString() @MaxLength(NAME) catalogKey?: string;
   @IsString() @MaxLength(NAME) amount!: string;
   @IsString() @MaxLength(NAME) timing!: string;
+  @Optional() @IsString() @MaxLength(TEXT) purpose?: string;
   @IsString() @MaxLength(TEXT) shortNote!: string;
   @IsString() @MaxLength(TEXT) longNote!: string;
   @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => LinkDto) links!: LinkDto[];
   @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => DoseDto) doses!: DoseDto[];
   @IsIn(STATUSES) status!: SupplementStatus;
+  @Optional() @IsString() @MaxLength(NAME) manufacturer?: string;
+  @Optional() @IsString() @MaxLength(NAME) keyCompound?: string;
+  @Optional() @IsString() @MaxLength(NAME) category?: string;
+  @Optional() @IsString() @MaxLength(NAME) typicalRange?: string;
+  @Optional() @IsArray() @ArrayMaxSize(LIST) @ValidateNested({ each: true }) @Type(() => IngredientDto)
+  ingredients?: IngredientDto[];
+}
+
+/**
+ * An item the import updates (#2216): the fields a PATCH changes besides the name (the file
+ * matched the item by it), plus the item's id.
+ */
+export class ImportUpdateDto extends ItemChangeDto implements SupplementImportUpdateBody {
+  @IsString() @MinLength(1) @MaxLength(NAME) itemId!: string;
 }
 
 export class ImportSupplementsDto implements SupplementImportBody {
   @IsString() @MinLength(1) @MaxLength(NAME) source!: string;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => ImportRowDto) rows!: ImportRowDto[];
+  /** Empty when the import only updates; the controller refuses an import with neither. */
+  @IsArray() @ArrayMaxSize(IMPORT_ROWS) @ValidateNested({ each: true }) @Type(() => ImportRowDto) rows!: ImportRowDto[];
+  @Optional() @IsArray() @ArrayMaxSize(IMPORT_ROWS) @ValidateNested({ each: true }) @Type(() => ImportUpdateDto) updates?: ImportUpdateDto[];
   /** Sheet rows the lifter skipped; logged, never stored. */
-  @Optional() @IsInt() @Min(0) @Max(500) skipped?: number;
+  @Optional() @IsInt() @Min(0) @Max(IMPORT_ROWS) skipped?: number;
 }
 
 /** The catalog lookup request (#1458): the typed name, empty matching nothing. */

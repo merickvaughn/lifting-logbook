@@ -14,6 +14,7 @@ import {
   Post,
   Put,
   Query,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   blockRange,
@@ -27,7 +28,7 @@ import {
   summarizeBlock,
   type FocusGroup,
 } from '@lifting-logbook/core';
-import {
+import type {
   FocusBlock,
   FocusBlockResponse,
   FocusBlockSummaryResponse,
@@ -36,10 +37,14 @@ import {
   FocusPlanGroupResponse,
   FocusSettingsResponse,
   StoredFocusBlock,
-  emptyFocusDayState,
 } from '@lifting-logbook/types';
+import {
+  DEFAULT_FOCUS_DELOAD,
+  emptyFocusDayState,
+} from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
+import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 import { FocusBlockNotFoundError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { FocusBlockPatch } from '../ports/IFocusRepository';
@@ -53,7 +58,7 @@ import {
 } from './focus-block.dto';
 import { FocusDayStateDto } from './focus-day-state.dto';
 import { currentMacrocycleOrFirst } from '../programs/workout-day.util';
-import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import { checkMacrocycleId, lockForMacrocycleWrite } from '../programs/macrocycle-history.util';
 import {
   loadFocusBlocks,
@@ -61,6 +66,7 @@ import {
   parseIsoDateParam,
   parseToday,
   parseWorkoutNum,
+  plannedByProgramLookup,
   recordFocusSessions,
   saveBlockEdit,
   toFocusBlockResponse,
@@ -81,6 +87,9 @@ export class FocusController {
 
   @Post('blocks')
   @HttpCode(HttpStatus.CREATED)
+  // A create sent twice with one Idempotency-Key stores one block, and both get that block's answer
+  // (#2404, ADR-051 Amendment 3). `today` isn't in the fingerprint, so a retry after midnight matches.
+  @UseInterceptors(IdempotencyInterceptor)
   async create(
     @Body() dto: CreateFocusBlockDto,
     @Query('today') todayParam: string | undefined,
@@ -104,6 +113,7 @@ export class FocusController {
       start: dto.start,
       selection: dto.selection,
       overlap: dto.overlap,
+      deload: dto.deload ?? DEFAULT_FOCUS_DELOAD,
       progression: dto.progression,
       priority,
       timer: { ...dto.timer },
@@ -156,6 +166,7 @@ export class FocusController {
     if (dto.start !== undefined) patch.start = dto.start;
     if (dto.selection !== undefined) patch.selection = dto.selection;
     if (dto.overlap !== undefined) patch.overlap = dto.overlap;
+    if (dto.deload !== undefined) patch.deload = dto.deload;
     if (dto.progression !== undefined) patch.progression = dto.progression;
     if (dto.timer !== undefined) patch.timer = { ...dto.timer };
     if (dto.onEnd !== undefined) patch.onEnd = dto.onEnd;
@@ -189,22 +200,27 @@ export class FocusController {
   /** Sessions, sets, volume and PRs on the block's pool lifts within its date range. */
   @Get('blocks/:id/summary')
   async summary(@Param('id') id: string, @CurrentUser() user: AuthUser): Promise<FocusBlockSummaryResponse> {
-    const { focus, customLift, liftRecord } = await this.factory.forUser(user);
+    const repos = await this.factory.forUser(user);
+    const { focus, customLift, liftRecord } = repos;
     const block = await focus.getBlock(id);
     if (!block) throw new FocusBlockNotFoundError(id);
     const range = blockRange(block);
 
     // Records can store a custom lift by its uuid; summarizeBlock matches by name.
     const poolLifts = new Set(block.pool.map((entry) => entry.lift));
-    const customs = (await customLift.list()).filter((lift) => poolLifts.has(lift.name));
-    const nameById = new Map(customs.map((lift) => [lift.id, lift.name] as const));
+    const customs = await customLift.list();
+    const nameById = new Map(customs.filter((lift) => poolLifts.has(lift.name)).map((lift) => [lift.id, lift.name] as const));
     const records = await liftRecord.getRecordsForLifts(
       [...poolLifts, ...nameById.keys()],
       parseIsoDate(range.end),
     );
+    // Only a set in the range can be the block's, so earlier workouts aren't looked up.
+    const inRange = records.filter((record) => record.date >= parseIsoDate(range.start));
+    const plannedByProgram = await plannedByProgramLookup(repos, [block], inRange, customs);
     const totals = summarizeBlock(
       records.map((record) => ({ ...record, lift: nameById.get(record.lift) ?? record.lift })),
       block,
+      plannedByProgram,
     );
     return { blockId: block.id, rangeStart: range.start, rangeEnd: range.end, ...totals };
   }
@@ -287,8 +303,9 @@ export class FocusWorkoutController {
     const workoutNum = parseWorkoutNum(workoutNumParam);
     const repos = await this.factory.forUser(user);
     const context = await loadFocusWorkoutContext(repos, program, workoutNum);
+    const workout = { program, macrocycleNum: context.macrocycleNum, workoutNum };
     const [blocks, budget, savedState, metadata] = await Promise.all([
-      loadFocusBlocks(repos, today).then((loaded) => recordFocusSessions(repos, loaded, today)),
+      loadFocusBlocks(repos, today).then((loaded) => recordFocusSessions(repos, loaded, today, workout)),
       repos.focus.getBudget(),
       repos.focus.getDayState(program, context.macrocycleNum, workoutNum),
       // All of the user's rows, as buildMuscleTargetResolver requires: it maps legacy
@@ -302,10 +319,12 @@ export class FocusWorkoutController {
       // Keeps counting across weeks, so a pool larger than a week's workouts still reaches
       // every lift; an index within the week would repeat (ADR-039).
       rotationIndex: workoutNum - 1,
+      workoutsPerWeek: context.workoutsPerWeek,
       dayState,
       budget,
       today,
       resolveMuscles: buildMuscleTargetResolver(metadata),
+      deloadWeek: context.deloadWeek,
     });
 
     return {
@@ -343,7 +362,7 @@ function notEnded(blocks: readonly FocusBlock[], today: string): FocusBlock[] {
 }
 
 function toGroupResponse(group: FocusGroup<StoredFocusBlock>, today: string, increment: number): FocusPlanGroupResponse {
-  const { block, selection, trimmed } = group;
+  const { block, selection, trimmed, deload } = group;
   return {
     block: toFocusBlockResponse(block, today),
     mode: selection.mode,
@@ -352,6 +371,7 @@ function toGroupResponse(group: FocusGroup<StoredFocusBlock>, today: string, inc
       sets: item.sets,
       ...(item.reducedFrom !== undefined ? { reducedFrom: item.reducedFrom } : {}),
       ...(item.swappedFrom !== undefined ? { swappedFrom: item.swappedFrom } : {}),
+      ...(item.deloadFrom !== undefined ? { deloadFrom: item.deloadFrom } : {}),
       entry: item.entry,
       prescription: prescribe(block, item.entry, item.sets, increment),
     })),
@@ -359,5 +379,6 @@ function toGroupResponse(group: FocusGroup<StoredFocusBlock>, today: string, inc
     suggestions: selection.suggestions,
     overlap: selection.overlap,
     trimmed,
+    deload,
   };
 }

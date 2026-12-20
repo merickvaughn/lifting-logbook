@@ -27,6 +27,7 @@ import {
   applyChange,
   isSameData,
   isWorkoutSlot,
+  itemChanges,
   parseGoogleSheetUrl,
   itemFromCatalog,
   searchSupplements,
@@ -35,8 +36,7 @@ import {
   toCatalogEntry,
   validateStack,
 } from '@lifting-logbook/core';
-import {
-  SUPPLEMENT_TEXT_MAX,
+import type {
   SupplementAsOfResponse,
   SupplementAiSuggestionResponse,
   SupplementCatalogEntry,
@@ -45,11 +45,14 @@ import {
   SupplementCreatedResponse,
   SupplementDose,
   SupplementItem,
-  SupplementItemDetails,
   SupplementSheetResponse,
   SupplementSheetTab,
   SupplementStackResponse,
 } from '@lifting-logbook/types';
+import {
+  SUPPLEMENT_IMPORT_MAX,
+  SUPPLEMENT_TEXT_MAX,
+} from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { SupplementNotRemovedError } from '../ports/errors';
@@ -63,6 +66,7 @@ import { MAX_TABLE_COLUMNS, WorkbookTable, XlsxReadError, xlsxToTables } from '.
 import { SupplementSuggestionsService } from '../supplement-suggestions/supplement-suggestions.service';
 import { parseIsoDateParam, parseWriteToday } from '../iso-date-param';
 import {
+  AddToMixDto,
   CreateMixDto,
   CreateSupplementItemDto,
   ImportSupplementsDto,
@@ -77,15 +81,13 @@ import {
   UpdateSupplementItemDto,
 } from './supplements.dto';
 
-const DETAIL_KEYS = ['name', 'keyCompound', 'timing', 'shortNote', 'longNote', 'links', 'ingredients', 'category', 'typicalRange'] as const;
-
 /** `GET /changes` page size: the default, and the most one request may ask for. */
 const CHANGES_PAGE = 200;
 const CHANGES_PAGE_MAX = 1000;
 /** The largest `seq` there can be: `supplement_change.seq` is a Postgres `integer`. */
 const SEQ_MAX = 2_147_483_647;
 /** The most rows a supplement import reads from one tab; `ImportSupplementsDto` takes as many. */
-const MAX_IMPORT_ROWS = 500;
+const MAX_IMPORT_ROWS = SUPPLEMENT_IMPORT_MAX.rows;
 
 /** The link if it's a web link, else '': only http(s) targets go back to the client. */
 const webLink = (href: string) => (/^https?:\/\//i.test(href.trim()) ? href : '');
@@ -269,7 +271,9 @@ export class SupplementsController {
         ? itemFromCatalog(entry, body)
         : {
             name: body.name,
+            manufacturer: body.manufacturer ?? '',
             keyCompound: body.keyCompound ?? '',
+            purpose: body.purpose ?? '',
             timing: body.timing ?? '',
             shortNote: body.shortNote ?? '',
             longNote: body.longNote ?? '',
@@ -367,9 +371,17 @@ export class SupplementsController {
     @Query('today') today: string | undefined,
     @CurrentUser() user: AuthUser,
   ): Promise<SupplementStackResponse> {
+    if (dto.rows.length === 0 && (dto.updates ?? []).length === 0) {
+      throw new BadRequestException('An import needs at least one row or update');
+    }
+    // Each update is compared with the item as stored, so two for one item would disagree.
+    const ids = (dto.updates ?? []).map((u) => u.itemId);
+    if (new Set(ids).size !== ids.length) throw new BadRequestException('An import updates each item at most once');
     const state = await this.write(user, today, dto, (state, body) => {
       const allDayTypes = state.dayTypes.map((d) => d.id);
-      return body.rows.map((row): SupplementChangeBody => {
+      // An update changes only the fields the file has, logged as a PATCH would be (#2216).
+      const updates = (body.updates ?? []).flatMap(({ itemId, ...fields }) => itemChanges(find(state, itemId).item, fields));
+      const added = body.rows.map((row): SupplementChangeBody => {
         const entry = row.catalogKey === undefined ? undefined : supplementByKey(row.catalogKey);
         if (row.catalogKey !== undefined && !entry) throw new BadRequestException(`No catalog entry ${row.catalogKey}`);
         const needsDayType = (d: SupplementDose) => isWorkoutSlot(d.slot) && d.dayTypes.length === 0;
@@ -379,23 +391,35 @@ export class SupplementsController {
           .map((d) => (needsDayType(d) ? { ...d, dayTypes: allDayTypes } : d));
         const lost = [...new Set(dropped.map((d) => d.amount))].filter((a) => a !== '' && !doses.some((d) => d.amount === a));
         const timing = [...lost, row.timing].filter((t) => t !== '').join(' ').slice(0, SUPPLEMENT_TEXT_MAX.name);
+        // An exported CSV's own columns (#2216); a sheet has none, so the catalog's or blanks stay.
+        const fromFile = {
+          ...(row.manufacturer === undefined ? {} : { manufacturer: row.manufacturer }),
+          ...(row.keyCompound === undefined ? {} : { keyCompound: row.keyCompound }),
+          ...(row.category === undefined ? {} : { category: row.category }),
+          ...(row.typicalRange === undefined ? {} : { typicalRange: row.typicalRange }),
+          ...(row.ingredients === undefined ? {} : { ingredients: row.ingredients }),
+        };
         const typed = {
           name: row.name,
           ...(timing === '' ? {} : { timing }),
+          purpose: row.purpose ?? '',
           shortNote: row.shortNote,
           longNote: row.longNote,
           links: row.links,
+          ...fromFile,
         };
         const fields = entry
           ? itemFromCatalog(entry, typed)
-          : { keyCompound: '', category: '', typicalRange: '', ingredients: [], timing: '', ...typed };
+          : { manufacturer: '', keyCompound: '', category: '', typicalRange: '', ingredients: [], timing: '', ...typed };
         const item: SupplementItem = { id: randomUUID(), ...fields, status: row.status, unverified: false, doses };
         return { type: 'added', item, note: `Imported from ${body.source}` };
       });
+      return [...updates, ...added];
     });
     this.logger.log(
       {
         imported: dto.rows.length,
+        updated: (dto.updates ?? []).length,
         pending: dto.rows.filter((r) => r.status === 'pending').length,
         skipped: dto.skipped ?? 0,
       },
@@ -415,24 +439,7 @@ export class SupplementsController {
     @Query('today') today: string | undefined,
     @CurrentUser() user: AuthUser,
   ): Promise<SupplementStackResponse> {
-    const state = await this.write(user, today, dto, (state, body) => {
-      const { item } = find(state, id);
-      const changes: SupplementChangeBody[] = [];
-      const details: Partial<SupplementItemDetails> = {};
-      for (const key of DETAIL_KEYS) {
-        const value = body[key];
-        if (value !== undefined && !isSameData(value, item[key])) Object.assign(details, { [key]: value });
-      }
-      if (Object.keys(details).length > 0) changes.push({ type: 'edited', itemId: id, changes: details });
-      if (body.doses !== undefined && !isSameData(body.doses, item.doses)) {
-        changes.push({ type: 'moved', itemId: id, doses: body.doses });
-      }
-      if (body.status !== undefined && body.status !== item.status) {
-        changes.push({ type: body.status === 'active' ? 'started' : 'moved_to_pending', itemId: id });
-      }
-      if (body.unverified === false && item.unverified) changes.push({ type: 'confirmed', itemId: id });
-      return changes;
-    });
+    const state = await this.write(user, today, dto, (state, body) => itemChanges(find(state, id).item, body));
     return view(state);
   }
 
@@ -600,7 +607,9 @@ export class SupplementsController {
       const mix: SupplementItem = {
         id,
         name: body.name,
+        manufacturer: '',
         keyCompound: '',
+        purpose: '',
         timing: first.timing,
         shortNote: '',
         longNote: '',
@@ -616,6 +625,46 @@ export class SupplementsController {
       return [{ type: 'mix_created', mix, partIds }];
     });
     return { ...view(state), id };
+  }
+
+  /**
+   * Adds items to an existing mix (#2314). The mix keeps its name, doses and place; each item
+   * leaves the stack as a part, so splitting the mix brings it back. Another mix among the items
+   * is merged in: it is split and its parts are added, so a later split returns every part rather
+   * than a mix inside a mix.
+   */
+  @Post('mixes/:id/parts')
+  async addToMix(
+    @Param('id') id: string,
+    @Body() dto: AddToMixDto,
+    @Query('today') today: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ): Promise<SupplementStackResponse> {
+    const state = await this.write(user, today, dto, (state, body) => {
+      const mix = find(state, id).item;
+      if (mix.parts === undefined) throw new BadRequestException(`${mix.name} is not a mix`);
+      const itemIds = [...new Set(body.itemIds)].filter((itemId) => itemId !== id);
+      if (itemIds.length === 0) throw new BadRequestException('Name at least one item to add to the mix');
+      const changes: SupplementChangeBody[] = [];
+      for (const itemId of itemIds) {
+        const item = find(state, itemId).item;
+        if (item.parts === undefined) {
+          changes.push({ type: 'folded_into_mix', mixId: id, itemId });
+          continue;
+        }
+        changes.push({ type: 'mix_split', mixId: itemId });
+        // A confirmed mix's parts were checked with it, though each keeps the flag it was folded with;
+        // confirm them on the way back out, or they would make the mix they join unconfirmed again.
+        if (!item.unverified) {
+          for (const part of item.parts) {
+            if (state.folded.find((f) => f.item.id === part.itemId)?.item.unverified) changes.push({ type: 'confirmed', itemId: part.itemId });
+          }
+        }
+        for (const part of item.parts) changes.push({ type: 'folded_into_mix', mixId: id, itemId: part.itemId });
+      }
+      return changes;
+    });
+    return view(state);
   }
 
   /** Splits a mix back into its parts, in its place; the mix goes. */

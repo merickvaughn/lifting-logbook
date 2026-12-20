@@ -1,5 +1,6 @@
 import { defaultFocusPool, defaultPoolEntry } from '@lifting-logbook/core';
-import { DEFAULT_FOCUS_TIMER, type FocusBlock } from '@lifting-logbook/types';
+import type { FocusBlock } from '@lifting-logbook/types';
+import { DEFAULT_FOCUS_TIMER } from '@lifting-logbook/types/values';
 import {
   RENEW_WINDOW_DAYS,
   activeBlocks,
@@ -10,11 +11,14 @@ import {
   endsIn,
   followOnBlock,
   newFocusBlock,
+  nextMacrocycleStart,
   nextMonthName,
+  prefilledFocusBlock,
   renewalPrompts,
   reorderedIds,
   runLabel,
   shortDate,
+  suggestDeload,
   suggestedArea,
   upNext,
   withPriorities,
@@ -32,6 +36,7 @@ function block(overrides: Partial<FocusBlock> & Pick<FocusBlock, 'id'>): FocusBl
     start: '2026-10-01',
     selection: 'rules',
     overlap: 'reduce',
+    deload: 'none',
     progression: 'double',
     priority: 1,
     timer: { ...DEFAULT_FOCUS_TIMER },
@@ -212,12 +217,41 @@ describe('newFocusBlock', () => {
   });
 });
 
+describe('prefilledFocusBlock (#2276)', () => {
+  it('is a new block for the area with its default pool, custom-aligned from the start given', () => {
+    expect(prefilledFocusBlock('Quads', '2026-11-03', TODAY)).toEqual({
+      ...newFocusBlock('Quads', TODAY),
+      align: 'custom',
+      start: '2026-11-03',
+      pool: defaultFocusPool('Quads'),
+    });
+  });
+});
+
+describe('nextMacrocycleStart (#2276)', () => {
+  const w = (workoutNum: number, date: string): FocusWeekWorkout => ({ workoutNum, week: 1, date, done: false });
+
+  it('is the day after the latest scheduled workout, in any order, across a month end', () => {
+    expect(nextMacrocycleStart([w(2, '2026-10-31'), w(1, '2026-10-28')], TODAY)).toBe('2026-11-01');
+  });
+
+  it('is null with no workouts, or when that day is not after today', () => {
+    expect(nextMacrocycleStart([], TODAY)).toBeNull();
+    expect(nextMacrocycleStart([w(1, '2026-10-25')], TODAY)).toBeNull();
+    expect(nextMacrocycleStart([w(1, '2026-10-26')], TODAY)).toBe('2026-10-27');
+  });
+});
+
 describe('followOnBlock', () => {
   const shoulders = block({
     id: 'sh',
     series: 's1',
     period: 'quarterly',
     pool: [{ ...defaultPoolEntry('Face Pull'), sets: 4 }],
+  });
+
+  it('keeps the deload choice (#2234)', () => {
+    expect(followOnBlock({ ...shoulders, deload: 'skip' }, 'Core').deload).toBe('skip');
   });
 
   it('renews in the same series the day after the block ends, keeping the pool', () => {
@@ -229,6 +263,73 @@ describe('followOnBlock', () => {
 
   it("gives a different area that area's default pool", () => {
     expect(followOnBlock(shoulders, 'Core').pool).toEqual(defaultFocusPool('Core'));
+  });
+
+  it('follows with a strength quality on its own selection and progression, and renews it as it is (#2306)', () => {
+    const grip = followOnBlock(shoulders, 'Grip');
+    expect(grip).toMatchObject({ area: 'Grip', selection: 'rotate', progression: 'manual', pool: defaultFocusPool('Grip') });
+    const edited = block({ id: 'g', area: 'Grip', selection: 'fixed', progression: 'rpe' });
+    expect(followOnBlock(edited, 'Grip')).toMatchObject({ selection: 'fixed', progression: 'rpe', pool: edited.pool });
+  });
+});
+
+// #2289: a new pool is picked from the lifts the lifter's equipment can do; a kept pool isn't touched.
+describe('a new block for the equipment the lifter has', () => {
+  const owned = ['barbell', 'rack', 'pull-up-bar'] as const;
+
+  it('starts a new block from it', () => {
+    expect(newFocusBlock('Chest', TODAY, owned).pool).toEqual(defaultFocusPool('Chest', owned));
+    expect(newFocusBlock('Chest', TODAY, owned).pool).not.toEqual(defaultFocusPool('Chest'));
+    expect(newFocusBlock('Chest', TODAY).pool).toEqual(defaultFocusPool('Chest'));
+  });
+
+  it('starts a prefilled block from it', () => {
+    expect(prefilledFocusBlock('Back', '2026-11-03', TODAY, owned).pool).toEqual(defaultFocusPool('Back', owned));
+  });
+
+  it('starts a renewal into another area from it, and keeps the pool of one into the same area', () => {
+    const shoulders = block({ id: 'b1', area: 'Shoulders' });
+    expect(followOnBlock(shoulders, 'Chest', owned).pool).toEqual(defaultFocusPool('Chest', owned));
+    expect(followOnBlock(shoulders, 'Shoulders', owned).pool).toEqual(shoulders.pool);
+  });
+});
+
+describe('suggestDeload (#2234)', () => {
+  const lift = (name: string, lastReps?: number[], overrides: Partial<FocusBlock['pool'][number]> = {}) => ({
+    ...defaultPoolEntry(name),
+    repsLow: 10,
+    repsHigh: 12,
+    ...(lastReps ? { lastReps } : {}),
+    ...overrides,
+  });
+
+  it('suggests Skip, naming the lift, when a last session fell below the rep range', () => {
+    const suggestion = suggestDeload({ pool: [lift('Face Pull', [12, 12, 12]), lift('Lateral Raise', [11, 10, 8])] });
+    expect(suggestion.choice).toBe('skip');
+    expect(suggestion.reason).toBe(
+      'Last session, Lateral Raise fell short of 10 reps (11, 10, 8). A week without focus work gives it time to recover.',
+    );
+  });
+
+  it('suggests Reduce when every recorded lift reached its rep range', () => {
+    const suggestion = suggestDeload({ pool: [lift('Face Pull', [10, 10, 10]), lift('Lateral Raise')] });
+    expect(suggestion.choice).toBe('reduce');
+    expect(suggestion.reason).toMatch(/^Every recorded lift reached its rep range last session\. Coaches cut/);
+  });
+
+  it('suggests Reduce, saying so, when no session is recorded', () => {
+    const suggestion = suggestDeload({ pool: [lift('Face Pull'), lift('Lateral Raise', [])] });
+    expect(suggestion.choice).toBe('reduce');
+    expect(suggestion.reason).toMatch(/^No focus session recorded yet to judge from\./);
+  });
+
+  it('ignores a lift that is off', () => {
+    expect(suggestDeload({ pool: [lift('Face Pull', [4], { include: 'off' })] }).choice).toBe('reduce');
+  });
+
+  it('never suggests No change', () => {
+    const pools = [[], [lift('Face Pull', [12, 12])], [lift('Face Pull', [1])]];
+    expect(pools.map((pool) => suggestDeload({ pool }).choice)).not.toContain('none');
   });
 });
 

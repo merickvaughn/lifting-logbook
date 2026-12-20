@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import { emptyFocusDayState, type FocusDayPlanResponse } from '@lifting-logbook/types';
+import type { FocusDayPlanResponse } from '@lifting-logbook/types';
+import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { focusPlan } from '@/lib/__tests__/focusPlanFixture';
 
 jest.mock('@/lib/api', () => ({
@@ -10,6 +11,7 @@ jest.mock('@/lib/api', () => ({
   fetchProgramSpec: jest.fn(),
   fetchTrainingMaxes: jest.fn(),
   fetchCustomLifts: jest.fn(),
+  fetchEquipment: jest.fn().mockResolvedValue({ equipment: null }),
   fetchFocusPlan: jest.fn(),
   fetchBodyWeights: jest.fn().mockResolvedValue([]),
   // A lift with no spec row reads the progression settings (#1249); none of the lifter's own.
@@ -35,7 +37,10 @@ jest.mock('next/navigation', () => ({
   notFound: jest.fn(() => {
     throw new Error('NOT_FOUND');
   }),
+  useRouter: () => ({ refresh: jest.fn() }),
 }));
+
+jest.mock('@/lib/client-api', () => ({ patchLiftMetadata: jest.fn() }));
 
 // The provider is what carries the timed plan to the docked mini-timer, so it is
 // the one child whose props this test cares about. Echo them; render children so
@@ -87,7 +92,7 @@ jest.mock('./StartTimedWorkout', () => ({
 }));
 jest.mock('./RescheduleForm', () => ({
   __esModule: true,
-  default: () => <div>reschedule-form</div>,
+  default: ({ currentDate }: { currentDate: string }) => <div>{`reschedule-form from ${currentDate}`}</div>,
 }));
 jest.mock('./SkipForm', () => ({ __esModule: true, default: () => <div>skip-form</div> }));
 
@@ -191,7 +196,7 @@ describe('WorkoutDetailPage — accessory classification', () => {
 
     document.body.innerHTML = await renderPage();
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Week 1, Day 2 · Workout 1');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Workout 1 · Week 1, Day 2');
     expect(screen.getByText('Week 1, Day 2', { exact: false, selector: 'span' })).toBeInTheDocument();
   });
 
@@ -231,9 +236,37 @@ describe('WorkoutDetailPage — accessory classification', () => {
     // #1838: one page title for a heading outline.
     document.body.innerHTML = html;
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Week 1 · Workout 1');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Workout 1 · Week 1');
     // The provider is the timer's mount point; its absence is the assertion.
     expect(html).not.toContain('data-lifts');
+  });
+
+  it('says how many of the planned sets were logged when some weren’t (#2486)', async () => {
+    const logged = (count: number) => ({
+      program: '5-3-1',
+      macrocycleNum: 1,
+      workoutNum: 1,
+      week: 1,
+      date: '2020-01-01',
+      skipped: false,
+      lifts: ['Squat', 'Cable Curls'].map((lift, i) => ({
+        lift,
+        sets: Array.from({ length: i === 0 ? count : 0 }, (_, n) => ({ setNum: n + 1, weight: 225, reps: 5, notes: '' })),
+        planned: false,
+      })),
+    });
+    const shown = async () => {
+      document.body.innerHTML = await renderPage();
+      return screen.getByText('Sets Logged').nextSibling?.textContent;
+    };
+    mockedCustomLifts.mockResolvedValue([]);
+
+    // Two lifts of three working sets; the warm-ups aren't logged, so they don't count.
+    mockedWorkout.mockResolvedValue(logged(1));
+    expect(await shown()).toBe('1 of 6');
+    // Every planned set, and one added on the day.
+    mockedWorkout.mockResolvedValue(logged(7));
+    expect(await shown()).toBe('7');
   });
 
   // The classification matrix (custom lifts, slow fetch, deferred await) lives
@@ -259,6 +292,32 @@ describe('WorkoutDetailPage — accessory classification', () => {
       expect.any(Error),
     );
     errSpy.mockRestore();
+  });
+});
+
+describe('WorkoutDetailPage — skip reason (#2492)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    seedWorkout(['Squat']);
+    mockedCustomLifts.mockResolvedValue([]);
+    mockedFocusPlan.mockResolvedValue(focusPlan({ groups: [] }));
+  });
+
+  const skippedWith = async (extra: { skipReason?: string }) => {
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), skipped: true, ...extra });
+    document.body.innerHTML = await renderPage();
+  };
+
+  it('shows why the workout was skipped', async () => {
+    await skippedWith({ skipReason: 'Travel' });
+    expect(screen.getByText('⊘ Skipped')).toBeInTheDocument();
+    expect(screen.getByText('Reason for skipping: Travel')).toBeInTheDocument();
+  });
+
+  it('shows nothing extra when no reason was given', async () => {
+    await skippedWith({});
+    expect(screen.getByText('⊘ Skipped')).toBeInTheDocument();
+    expect(screen.queryByText(/Reason for skipping/)).toBeNull();
   });
 });
 
@@ -487,6 +546,35 @@ describe('WorkoutDetailPage — phase tag (#1564)', () => {
     mockedStretches.mockResolvedValue([cut]);
 
     expect(await renderTag()).toBeNull();
+  });
+
+  it('dates a workout logged on the day it was moved to by that day, as rescheduled (#2464)', async () => {
+    seedDated('2026-04-02', true);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), overrideDate: '2026-04-02' });
+
+    document.body.innerHTML = await renderPage();
+
+    expect(document.querySelector('time')?.textContent).toBe('2026-04-02 (rescheduled)');
+  });
+
+  it('dates a workout logged on another day than it was moved to by its sets’ day (#2464)', async () => {
+    seedDated('2026-04-03', true);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), overrideDate: '2026-04-02' });
+
+    const html = await renderPage();
+    document.body.innerHTML = html;
+
+    expect(document.querySelector('time')?.textContent).toBe('2026-04-03');
+    expect(html).toContain('reschedule-form from 2026-04-03');
+  });
+
+  it('dates a moved workout with nothing logged by its new day (#2464)', async () => {
+    seedDated('2026-03-30', false);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), overrideDate: '2026-04-02' });
+
+    document.body.innerHTML = await renderPage();
+
+    expect(document.querySelector('time')?.textContent).toBe('2026-04-02 (rescheduled)');
   });
 
   it('shows no tag, and still renders, when the phases read fails', async () => {

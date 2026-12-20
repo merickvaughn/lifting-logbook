@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
 import {
   formatWarmUpWeight,
@@ -73,6 +74,7 @@ export default function WorkoutOverview({
   unit,
   onClose,
   onGoTo,
+  backLink,
   children,
 }: {
   workoutNum: number;
@@ -86,16 +88,24 @@ export default function WorkoutOverview({
   unit: WeightUnit;
   onClose: () => void;
   onGoTo: (liftIdx: number) => void;
+  /** The way back to the workout's details page, above the title (#2514). */
+  backLink: React.ReactNode;
   children?: React.ReactNode;
 }) {
+  // The button that opened this is gone, and focus with it (#2512).
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => closeButton.current?.focus(), []);
+
   return (
     <div className={styles.container}>
+      {backLink}
       <header className={styles.header}>
         <h1 className={styles.screenTitle}>
           Workout {workoutNum}
           {dayLabel && <span className={styles.screenDay}> · {dayLabel}</span>}
         </h1>
         <button
+          ref={closeButton}
           className={styles.viewToggle}
           type="button"
           aria-label="Switch to per-lift view"

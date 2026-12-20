@@ -4,7 +4,14 @@ import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbo
 import type { NonCycleMaxReset, NonCycleResetBasis } from '@lifting-logbook/view-models';
 import NonCycleWorkout from './NonCycleWorkout';
 import { readNonCycleMaxReset } from './actions';
-import { createLiftRecord, fetchNonCycleReference, updateLiftRecord, updateTrainingMaxes } from '@/lib/client-api';
+import {
+  createLiftRecord,
+  createNonCycleWorkout,
+  deleteLiftRecord,
+  fetchNonCycleReference,
+  updateLiftRecord,
+  updateTrainingMaxes,
+} from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 
 // Finish workout on a non-cycle workout (#1719): it offers to raise the active program's max for a
@@ -21,6 +28,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/client-api', () => ({
   createLiftRecord: jest.fn(),
   createNonCycleWorkout: jest.fn(),
+  deleteLiftRecord: jest.fn(),
   deleteNonCycleWorkout: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
   fetchNonCycleReference: jest.fn(),
@@ -82,6 +90,7 @@ function renderWorkout(records: LiftRecordResponse[]) {
       catalog={['Squat']}
       complexes={[]}
       customLifts={[]}
+      demoLinks={[]}
       unit="lbs"
       workout={workout(records)}
     />,
@@ -111,7 +120,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     expect(await dialog()).toHaveTextContent('You lifted past these lifts');
     await user.click(within(row).getByRole('button', { name: 'Yes, set 320 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(mockUpdateLiftRecord.mock.calls).toEqual([
       ['non-cycle', 's1', { holdsMax: true }, 'mc-non-cycle'],
       ['non-cycle', 's2', { holdsMax: true }, 'mc-non-cycle'],
@@ -135,7 +144,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     expect(row).toHaveTextContent('Landmine Press: 100 lbs → 120 lbs.');
     await user.click(within(row).getByRole('button', { name: 'Yes, set 120 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(mockUpdateTrainingMaxes).toHaveBeenCalledWith('5-3-1', {
       maxes: [{ lift: 'custom-lift-7', weight: 120, unit: 'lbs' }],
     });
@@ -147,7 +156,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
     await user.click(within(await dialog()).getByRole('button', { name: 'No, keep 300 lbs' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(mockUpdateLiftRecord).toHaveBeenCalledWith('non-cycle', 's1', { holdsMax: true }, 'mc-non-cycle');
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
   });
@@ -178,7 +187,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
   });
@@ -188,7 +197,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -198,8 +207,9 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
-    expect(mockRefresh).toHaveBeenCalled();
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
+    // A refresh straight after the push dropped the navigation in the browser (#2127).
+    expect(mockRefresh).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
   });
@@ -236,7 +246,7 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     const row = within(await dialog()).getByRole('listitem', { name: 'Squat' });
     expect(row).toHaveTextContent('300 lbs → 320 lbs');
     await user.click(within(row).getByRole('button', { name: 'No, keep 300 lbs' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
     expect(mockUpdateLiftRecord.mock.calls.map(([, id]) => id)).toEqual(['s1', 's2']);
   });
 
@@ -293,6 +303,45 @@ describe('NonCycleWorkout Finish workout (#1719)', () => {
     expect(await screen.findByRole('button', { name: 'Finish workout' })).toBeEnabled();
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save the change.');
     expect(mockRead).not.toHaveBeenCalled();
+  });
+
+  it('waits for a set still being deleted, and offers no raise from it (#1996)', async () => {
+    let finishDelete: () => void = () => {};
+    jest.mocked(deleteLiftRecord).mockReturnValueOnce(new Promise((resolve) => (finishDelete = () => resolve())));
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = renderWorkout([set('s1', 'Squat', 1, 315, 5), set('s2', 'Squat', 2, 225, 5)]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Squat set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete Squat set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    expect(mockRead).not.toHaveBeenCalled();
+
+    finishDelete();
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/history?finished=3'));
+    expect(screen.queryByRole('dialog', { name: 'Reset training maxes?' })).not.toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
+  it('says on Finish workout, for a workout opened again, that finishing doesn’t close it (#2278)', () => {
+    renderWorkout([set('s1', 'Squat', 1, 315, 5)]);
+    expect(screen.getByRole('button', { name: 'Finish workout' })).toHaveAccessibleDescription(
+      'Finishing doesn’t close a workout: you can still add sets and finish it again. Once you answer yes or no about a set’s training max, you won’t be asked about that set again.',
+    );
+  });
+
+  it('leaves that out for a workout started on this page (#2278)', async () => {
+    jest.mocked(createNonCycleWorkout).mockResolvedValueOnce(workout([set('s1', 'Squat', 1, 225, 5)]));
+    const user = userEvent.setup();
+    render(
+      <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={[]} customLifts={[]} demoLinks={[]} unit="lbs" workout={null} />,
+    );
+    await user.type(screen.getByLabelText('Lift'), 'Squat');
+    await user.type(screen.getByLabelText('Weight (lbs)'), '225');
+    await user.type(screen.getByLabelText('Reps'), '5');
+    await user.click(screen.getByRole('button', { name: 'Save set' }));
+
+    expect(await screen.findByRole('button', { name: 'Finish workout' })).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/Finishing doesn’t close a workout/)).not.toBeInTheDocument();
   });
 
   it('says a max changes only on a yes when you finish', () => {

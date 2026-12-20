@@ -3,28 +3,33 @@
 import { useId, useMemo, useRef, useState, useTransition, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import type {
+  FocusDayPlanResponse,
+  FocusDayState,
+  FocusPlacement,
+  FocusPlanGroupResponse,
+  FocusSelection,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   FOCUS_SELECTIONS,
-  type FocusDayPlanResponse,
-  type FocusDayState,
-  type FocusPlacement,
-  type FocusPlanGroupResponse,
-  type FocusSelection,
-  type WeightUnit,
-} from '@lifting-logbook/types';
-import { rangeLabel } from '@lifting-logbook/core';
+} from '@lifting-logbook/types/values';
+import { GROUP_KIND_LABELS, groupKindOf, rangeLabel } from '@lifting-logbook/core';
 import { saveFocusDayState } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import {
-  FOCUS_OVERLAP_DESCRIPTION,
   FOCUS_PROGRESSION_LABEL,
   FOCUS_SELECTION_LABEL,
+  deloadGroupNote,
+  deloadNote,
   describePrescription,
   focusRowIds,
+  groupOverlapNote,
   interleavedOrder,
   moveRow,
   overlapNote,
+  plannedRowGroups,
   plannedRowIds,
   plannedSeconds,
   skipReason,
@@ -32,7 +37,9 @@ import {
   toMinutes,
   workoutOrder,
 } from '@/lib/focusWorkout';
+import { focusAreaKey } from '@/lib/focusDisplay';
 import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
+import type { SlotEquipment } from '@/lib/loadEquipmentMarker';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import CollapsibleLiftList, { type FocusLiftRow, type LiftDetail, type LiftListRow } from './CollapsibleLiftList';
 import styles from './detail.module.css';
@@ -48,6 +55,8 @@ interface Props {
   liftDetails: LiftDetail[];
   /** The lifter's custom lifts, to show a lift stored under a custom lift's id by its name (#1780). */
   customLifts?: readonly CustomLiftName[] | undefined;
+  /** What each planned lift says about equipment and swaps, by position (#2288). */
+  equipment?: readonly SlotEquipment[] | undefined;
   plan: FocusDayPlanResponse;
 }
 
@@ -85,7 +94,9 @@ function focusRows(
       hint: `${rx.hint} ${timerHint(block.timer)}`,
       // `workoutOrder` leaves out a focus lift already on the day's list under the same
       // name, so it has no place in the timer's queue and isn't logged separately.
-      note: overlapNote(item, group, liftName) ?? (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
+      note:
+        [overlapNote(item, group, liftName), deloadNote(item)].filter((n) => n !== null).join('. ') ||
+        (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
       area: null,
     };
   });
@@ -105,6 +116,16 @@ function focusRows(
  * built the queue from, not the local state: until the refresh lands, a row reordered
  * here still starts the timer at its own sets in the queue as it stands.
  */
+/** Why no lift goes between a group's lifts, given each grouped lift's letter (#2462). */
+function groupsStayTogether(letters: readonly string[]): string {
+  const names = [...new Set(letters)].map(
+    (letter) => `${GROUP_KIND_LABELS[groupKindOf(letters.filter((l) => l === letter).length)]} ${letter}`,
+  );
+  if (names.length === 0) return '';
+  const one = names.length === 1;
+  return ` ${names.join(' and ')} ${one ? 'stays' : 'each stay'} together, so other lifts go before or after ${one ? 'it' : 'them'}.`;
+}
+
 export default function FocusWorkout({
   program,
   macrocycleNum,
@@ -114,6 +135,7 @@ export default function FocusWorkout({
   unit,
   liftDetails,
   customLifts,
+  equipment,
   plan,
 }: Props) {
   const router = useRouter();
@@ -185,7 +207,7 @@ export default function FocusWorkout({
   const suggestionGroup = suggestion ? groups.find((g) => g.block.id === suggestion.blockId) : undefined;
   const timerIndexById = new Map(
     workoutOrder(
-      liftDetails.map((d) => d.lift),
+      liftDetails,
       groups,
       plan.dayState,
     ).map((entry, index) => [entry.id, index]),
@@ -197,6 +219,7 @@ export default function FocusWorkout({
     const timerIndex = timerIndexById.get(id);
     return { kind: 'planned', id, liftIndex, ...(timerIndex !== undefined && { timerIndex }) };
   });
+  const groupOf = plannedRowGroups(liftDetails);
   const interleave = state.placement === 'interleave';
 
   function setMode(blockId: string, mode: FocusSelection | undefined) {
@@ -266,17 +289,20 @@ export default function FocusWorkout({
     };
   }
 
-  function groupControls(group: FocusPlanGroupResponse): ReactNode {
+  /** `rank` counts today's focus blocks, as their cards on the focus page do (#2454). */
+  function groupControls(group: FocusPlanGroupResponse, rank: number): ReactNode {
     const { block } = group;
     const override = state.modes[block.id] ?? '';
     const picks = state.picks[block.id] ?? [];
+    const overlapText = groupOverlapNote(group, liftName);
+    const deloadText = deloadGroupNote(group);
     return (
       <div className={styles.fgHead}>
         <div className={styles.fgTop}>
-          <span className={styles.dot} data-area={block.area} aria-hidden="true" />
+          <span className={styles.dot} data-area={focusAreaKey(block.area)} aria-hidden="true" />
           <h3 className={styles.fgName}>{block.area}</h3>
           <span className={styles.fgMeta}>
-            {rangeLabel(block)} · priority {block.priority}
+            {rangeLabel(block)} · priority {rank}
           </span>
           <select
             className={styles.sel}
@@ -293,13 +319,10 @@ export default function FocusWorkout({
             ))}
           </select>
         </div>
-        {group.overlap && (
-          <p className={styles.fgNote}>
-            {group.overlap.lifts.map(liftName).join(' & ')} trains {block.area.toLowerCase()} today, so{' '}
-            {FOCUS_OVERLAP_DESCRIPTION[group.overlap.mode]}.
-          </p>
-        )}
-        {group.mode === 'pick' && (
+        {overlapText && <p className={styles.fgNote}>{overlapText}</p>}
+        {deloadText && <p className={styles.fgNote}>{deloadText}</p>}
+        {/* A Skip deload plans nothing, so there is nothing to pick. */}
+        {group.mode === 'pick' && group.deload !== 'skip' && (
           <div className={styles.pickRow}>
             <span className={styles.fieldHint}>Today:</span>
             {group.suggestions.map((entry, index) => {
@@ -334,7 +357,7 @@ export default function FocusWorkout({
     );
   }
 
-  const listProps = { liftDetails, customLifts, macrocycleNum, workoutNum, unit, program };
+  const listProps = { liftDetails, customLifts, macrocycleNum, workoutNum, unit, program, equipment };
 
   /** The heading's id is `${ids}-${key}`, which the module's `aria-labelledby` names. */
   function moduleHead(
@@ -394,11 +417,11 @@ export default function FocusWorkout({
           {plan.sets} sets · {toMinutes(plan.seconds)} min
         </span>,
       )}
-      {groups.map((group) => {
+      {groups.map((group, index) => {
         const rows = rowsByGroup.get(group.block.id) ?? [];
         return (
           <div key={group.block.id} className={styles.focusGroup}>
-            {groupControls(group)}
+            {groupControls(group, index + 1)}
             {rows.length > 0 && <CollapsibleLiftList {...listProps} rows={rows} />}
           </div>
         );
@@ -416,6 +439,7 @@ export default function FocusWorkout({
       plannedIds,
       focus.map((row) => row.id),
       state.order,
+      groupOf,
     );
     const rows = order.flatMap((id) => {
       const row = byId.get(id);
@@ -428,7 +452,7 @@ export default function FocusWorkout({
             'order',
             null,
             'Today’s order',
-            'Planned and focus lifts mixed; drag or use the arrows to reorder',
+            `Planned and focus lifts mixed; drag or use the arrows to reorder.${groupsStayTogether([...groupOf.values()])}`,
             state.order && (
               <button
                 type="button"
@@ -444,15 +468,21 @@ export default function FocusWorkout({
             {...listProps}
             rows={rows}
             {...(!timerRunning && {
-              reorder: { onMove: (from: number, to: number) => save({ ...state, order: moveRow(order, from, to) }, true) },
+              reorder: {
+                onMove: (from: number, to: number) => {
+                  const next = moveRow(order, from, to, groupOf);
+                  save({ ...state, order: next }, true);
+                  return next;
+                },
+              },
             })}
           />
         </section>
         <section aria-labelledby={`${ids}-controls`} className={styles.module}>
           {moduleHead('controls', null, 'Focus controls for today', null, null)}
-          {groups.map((group) => (
+          {groups.map((group, index) => (
             <div key={group.block.id} className={styles.focusGroup}>
-              {groupControls(group)}
+              {groupControls(group, index + 1)}
             </div>
           ))}
         </section>
@@ -581,7 +611,7 @@ export default function FocusWorkout({
       : [plannedModule, focusModule]}
 
       <p className={styles.quiet}>
-        Focus blocks are set up under <Link href="/programs">Programs</Link>.
+        Focus blocks are set up under <Link href="/programs/focus">Programs → Focus</Link>.
       </p>
     </div>
   );

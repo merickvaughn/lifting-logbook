@@ -20,6 +20,25 @@ describe('applyChange', () => {
     expect(state.removed).toEqual([]);
   });
 
+  it('leaves a mix unconfirmed once an unconfirmed item is folded into it, and a plain item its own flag (#2314)', () => {
+    const state = emptyStackState();
+    applyChange(state, { type: 'added', item: item('a') });
+    applyChange(state, { type: 'added', item: item('b') });
+    applyChange(state, { type: 'added', item: item('ai', { unverified: true }) });
+    applyChange(state, { type: 'added', item: item('ok') });
+    applyChange(state, { type: 'mix_created', mix: item('mix'), partIds: ['a', 'b'] });
+    applyChange(state, { type: 'folded_into_mix', mixId: 'mix', itemId: 'ok' });
+    expect(state.items.find((i) => i.id === 'mix')?.unverified).toBe(false);
+    applyChange(state, { type: 'folded_into_mix', mixId: 'mix', itemId: 'ai' });
+    expect(state.items.find((i) => i.id === 'mix')?.unverified).toBe(true);
+
+    const plain = emptyStackState();
+    applyChange(plain, { type: 'added', item: item('p') });
+    applyChange(plain, { type: 'added', item: item('ai', { unverified: true }) });
+    applyChange(plain, { type: 'folded_into_mix', mixId: 'p', itemId: 'ai' });
+    expect(plain.items[0]?.unverified).toBe(false);
+  });
+
   it('restores the item as its removal recorded it', () => {
     const state = emptyStackState();
     applyChange(state, { type: 'added', item: item('a') });

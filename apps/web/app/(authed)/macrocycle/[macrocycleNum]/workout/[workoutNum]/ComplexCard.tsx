@@ -10,8 +10,10 @@ import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { createLiftRecord, deleteLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
+import { selectOnFocus } from '@/lib/selectOnFocus';
 import GroupCard, { COMPLEX_MAXES_NOTE } from './GroupCard';
 import type { ComplexSlot, LoggedComplexSet } from './types';
+import { clearDraft, readComplexDraft, writeComplexDraft } from './workoutDraftStorage';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
@@ -35,6 +37,11 @@ function plannedRounds(weights: readonly string[]): string {
     return `Planned: ${weights.length} ${weights.length === 1 ? 'round' : 'rounds'} at ${weights[0]}`;
   }
   return `Planned: ${weights.map((w, i) => `round ${i + 1} at ${w}`).join(', ')}`;
+}
+
+/** Progress against the plan once a round is saved (#2023): "1 of 2 rounds done". */
+function roundsDone(done: number, planned: number): string {
+  return done <= planned ? `${done} of ${planned} rounds done` : `${done} rounds done`;
 }
 
 /** The logged sets by round, in order. */
@@ -71,6 +78,10 @@ export default function ComplexCard({
   onSaved,
   onWritten,
   timerLiftIndex,
+  draftKey,
+  legacyDraftKey,
+  saving = false,
+  onSaving,
 }: {
   slot: ComplexSlot;
   program: string;
@@ -95,6 +106,16 @@ export default function ComplexCard({
    */
   onWritten?: () => void;
   timerLiftIndex?: number;
+  /** Where rounds added but not saved are kept on this device (#2180). Without it, they aren't. */
+  draftKey?: string;
+  /** The number-keyed `draftKey` from before the page had the macrocycle's id (#1198). */
+  legacyDraftKey?: string | undefined;
+  /**
+   * Whether a save this complex's card started is still running, and told when one starts and ends.
+   * The overview unmounts the card but not its save, so a card shown again waits for it.
+   */
+  saving?: boolean;
+  onSaving?: (saving: boolean) => void;
 }) {
   const timer = useTimerRowState();
   const { complex, tm, workWeights, ordinal } = slot;
@@ -105,7 +126,8 @@ export default function ComplexCard({
     const start = slot.logged[0]?.weight ?? workWeights[0];
     return start === undefined ? '' : String(start);
   });
-  const [busy, setBusy] = useState(false);
+  const [ownBusy, setBusy] = useState(false);
+  const busy = ownBusy || saving;
   const [error, setError] = useState<string | null>(null);
   // What the last save, discard or removal did, for screen readers; and a request to move focus
   // off the button it took away.
@@ -128,6 +150,53 @@ export default function ComplexCard({
     roundButtons.current.get(`${focusRound.on}-${focusRound.round}`)?.focus();
   }, [focusRound]);
 
+  // Read after mounting, since the server can't know it, and after any save still running, which
+  // decides what is left. A set logged since, here or on another device, isn't staged again: its
+  // round shows as saved, or as partly saved with what was saved. A complex that couldn't be read
+  // (`found` false) has no lifts to fit the draft to, so it's left for the next visit.
+  const [draftRead, setDraftRead] = useState(false);
+  // Whether the stored draft is this card's to clear: one that doesn't fit this complex isn't.
+  const hasDraft = useRef(false);
+  const { found } = complex;
+  const draftOf = JSON.stringify([name, ...components.map((c) => c.lift)]);
+  useEffect(() => {
+    if (draftKey === undefined || draftRead || saving || !found) return;
+    const of: string[] = JSON.parse(draftOf);
+    const lifts = of.length - 1;
+    const draft = readComplexDraft(draftKey, legacyDraftKey, of);
+    hasDraft.current = draft !== null;
+    const staged = (draft?.rounds ?? [])
+      .map(({ round, reps }) => {
+        const sets = reps.map((_, j) => {
+          const setNum = complexSetKey(ordinal, round, j, lifts)?.setNum;
+          return slot.logged.find((s) => s.complexRound === round && s.setNum === setNum);
+        });
+        return { round, reps: reps.map((r, j) => String(sets[j]?.reps ?? r)), sets };
+      })
+      .filter((p) => p.sets.includes(undefined));
+    setLogged(slot.logged);
+    if (draft && staged.length > 0) {
+      setPending(staged.map(({ round, reps, sets }) => ({ round, reps, saved: sets.map((s) => s?.id) })));
+      const savedSet = staged.flatMap((p) => p.sets).find((s) => s !== undefined);
+      setWeight(savedSet ? String(savedSet.weight) : draft.weight);
+    }
+    setDraftRead(true);
+  }, [draftKey, legacyDraftKey, draftRead, saving, found, draftOf, ordinal, slot.logged]);
+  useEffect(() => {
+    if (draftKey === undefined || !draftRead) return;
+    if (pending.length > 0) {
+      hasDraft.current = true;
+      writeComplexDraft(draftKey, {
+        of: JSON.parse(draftOf),
+        weight,
+        rounds: pending.map(({ round, reps }) => ({ round, reps })),
+      });
+    } else if (hasDraft.current) {
+      hasDraft.current = false;
+      clearDraft(draftKey);
+    }
+  }, [draftKey, draftRead, draftOf, pending, weight]);
+
   const rounds = byRound(logged);
   const nextRound = Math.max(0, ...rounds.map(([round]) => round), ...pending.map((p) => p.round)) + 1;
   // Each round takes a set number per lift; a complex has room for as many as the numbers allow.
@@ -142,8 +211,20 @@ export default function ComplexCard({
     else headingRef.current?.focus();
   }, [refocus]);
 
+  // A staged round's first reps field, by round: Add moves there, above the sticky footer (#2023).
+  const firstReps = useRef(new Map<number, HTMLInputElement>());
+  // An object, so adding the same round number again (after a discard) moves there too.
+  const [addedRound, setAddedRound] = useState<{ round: number } | null>(null);
+  useEffect(() => {
+    if (addedRound === null) return;
+    const input = firstReps.current.get(addedRound.round);
+    input?.scrollIntoView?.({ block: 'center' });
+    input?.focus({ preventScroll: true });
+  }, [addedRound]);
+
   function addRound() {
     setError(null);
+    setAddedRound({ round: nextRound });
     setPending((list) => [
       ...list,
       { round: nextRound, reps: components.map((c) => String(c.reps)), saved: components.map(() => undefined) },
@@ -173,6 +254,7 @@ export default function ComplexCard({
       return;
     }
     setBusy(true);
+    onSaving?.(true);
     setError(null);
     setStatus('');
     const done: number[] = [];
@@ -216,6 +298,7 @@ export default function ComplexCard({
           setPending((list) => list.filter((x) => !done.includes(x.round)));
           setError(writeFailureMessage(err, `Failed to save round ${p.round}. Try again.`));
           setBusy(false);
+          onSaving?.(false);
           if (wrote) onWritten?.();
           return;
         }
@@ -226,6 +309,7 @@ export default function ComplexCard({
     setPending((list) => list.filter((x) => !done.includes(x.round)));
     setStatus(done.length === 1 ? `Saved round ${done[0]}.` : `Saved ${done.length} rounds.`);
     setBusy(false);
+    onSaving?.(false);
     setRefocus((n) => n + 1);
   }
 
@@ -300,6 +384,8 @@ export default function ComplexCard({
         workWeights.length > 0 && (
           <p className={styles.complexNote}>
             {plannedRounds(workWeights.map((w) => formatWeight(w, 'lbs', unit)))}
+            {rounds.length > 0 && <>. {roundsDone(rounds.length, workWeights.length)}</>}
+            {pending.length > 0 && <>. {pending.length === 1 ? '1 round' : `${pending.length} rounds`} not saved yet</>}
             {/* Acknowledges a typed weight off the plan, so the plan doesn't read as overruling it (#1966). */}
             {weight.trim() !== '' && Number(weight) >= 0 && !workWeights.includes(Number(weight)) && (
               <>. You’re using {formatWeight(Number(weight), 'lbs', unit)}</>
@@ -347,6 +433,7 @@ export default function ComplexCard({
               aria-label={`Weight (lbs) for ${name}`}
               value={weight}
               disabled={weightLocked}
+              onFocus={selectOnFocus}
               onChange={(e) => setWeight(e.target.value)}
             />
           </label>
@@ -354,7 +441,7 @@ export default function ComplexCard({
           {rounds.length > 0 && (
             <ol className={rowStyles.setList} aria-label={`${name} logged rounds`}>
               {rounds.map(([round, sets]) => (
-                <li key={round} className={rowStyles.setRowLogged}>
+                <li key={round} className={`${rowStyles.setRow} ${rowStyles.setRowLogged}`}>
                   <span className={rowStyles.setSummary}>
                     Round {round}: {sets.map((s) => `${nameOf(s.lift)} × ${s.reps}`).join(', ')} at{' '}
                     {formatWeight(sets[0]?.weight ?? 0, 'lbs', unit)}
@@ -406,11 +493,19 @@ export default function ComplexCard({
 
           {pending.map((p) => (
             <fieldset key={p.round} className={rowStyles.setForm}>
-              <legend>Round {p.round}</legend>
+              {/* A staged round is a draft until Save (#2023). */}
+              <legend>
+                Round {p.round}, {p.saved.some((id) => id !== undefined) ? 'partly saved' : 'not saved yet'}
+              </legend>
               {components.map((c, j) => (
                 <label key={j} className={styles.complexNote}>
                   {c.name}{' '}
                   <input
+                    ref={(el) => {
+                      if (j !== 0) return;
+                      if (el) firstReps.current.set(p.round, el);
+                      else firstReps.current.delete(p.round);
+                    }}
                     className={rowStyles.setInput}
                     type="number"
                     inputMode="numeric"
@@ -419,6 +514,7 @@ export default function ComplexCard({
                     aria-label={`${name} round ${p.round} ${c.name} reps`}
                     value={p.reps[j] ?? ''}
                     disabled={p.saved[j] !== undefined}
+                    onFocus={selectOnFocus}
                     onChange={(e) => setReps(p.round, j, e.target.value)}
                   />
                 </label>

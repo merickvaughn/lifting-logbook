@@ -9,6 +9,7 @@ jest.mock('@/lib/api', () => ({
   ]),
   fetchAllLiftMetadata: jest.fn(),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
+  fetchEquipment: jest.fn().mockResolvedValue({ equipment: null }),
 }));
 
 jest.mock('@/lib/active-program', () => ({
@@ -26,7 +27,10 @@ jest.mock('next/navigation', () => ({
   redirect: jest.fn(() => {
     throw new Error('REDIRECT');
   }),
+  useRouter: () => ({ refresh: jest.fn() }),
 }));
+
+jest.mock('@/lib/client-api', () => ({ patchLiftMetadata: jest.fn() }));
 
 // Not under test; it imports the client API.
 jest.mock('./LiftRecordsImportForm', () => ({
@@ -34,7 +38,8 @@ jest.mock('./LiftRecordsImportForm', () => ({
   default: () => null,
 }));
 
-import { fetchAllLiftMetadata } from '@/lib/api';
+import { fetchAllLiftMetadata, fetchEquipment, fetchProgramSpec } from '@/lib/api';
+import { loadComplexes } from '@/lib/loadWorkoutPlan';
 import MacrocycleProgramPage from './page';
 
 const mockedMetadata = fetchAllLiftMetadata as unknown as jest.Mock;
@@ -43,6 +48,42 @@ async function render() {
   const page = await MacrocycleProgramPage({ params: Promise.resolve({ macrocycleNum: '1' }) });
   return renderToStaticMarkup(page as ReactElement);
 }
+
+describe('MacrocycleProgramPage — heading levels (#2230)', () => {
+  it('puts its section headings one level below the h1', async () => {
+    mockedMetadata.mockResolvedValue([]);
+    const html = await render();
+    expect(html).toMatch(/<h2[^>]*>\s*Lifts\b/);
+    expect(html).toMatch(/<h2[^>]*>Sets per week<\/h2>/);
+    expect(html).toMatch(/<h2[^>]*>Focus work<\/h2>/);
+    expect(html).not.toMatch(/<h3/);
+  });
+});
+
+describe('MacrocycleProgramPage — equipment (#2288)', () => {
+  beforeEach(() => mockedMetadata.mockResolvedValue([]));
+
+  it('marks no lift for a lifter with no saved list', async () => {
+    const html = await render();
+    expect(html).toMatch(/<li[^>]*>Bench Press<\/li>/);
+    expect(html).not.toContain('Needs ');
+  });
+
+  it('marks a lift the saved list can’t do, a list with nothing ticked too', async () => {
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: [] });
+    expect(await render()).toContain('Needs a barbell, a squat rack and a flat bench.');
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: ['barbell', 'rack', 'flat-bench'] });
+    expect(await render()).not.toContain('Needs ');
+  });
+
+  it('names the swap that stands in for a lift, with the program still listing the lift', async () => {
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: [] });
+    mockedMetadata.mockResolvedValue([{ lift: 'Bench Press', muscleGroups: [], secondaryMuscleGroups: [], substitutions: ['Push-up'] }]);
+    const html = await render();
+    expect(html).toContain('Needs a barbell, a squat rack and a flat bench. Your workouts use Push-up instead.');
+    expect(html).toContain('Go back to Bench Press');
+  });
+});
 
 describe('MacrocycleProgramPage — weekly sets (#1018)', () => {
   it("counts the program's weekly sets per muscle", async () => {
@@ -65,5 +106,30 @@ describe('MacrocycleProgramPage — weekly sets (#1018)', () => {
       expect.any(Error),
     );
     error.mockRestore();
+  });
+
+  it("counts a round of the lifter's own complex as a set of each of its lifts (#2082)", async () => {
+    mockedMetadata.mockResolvedValue([]);
+    jest.mocked(fetchProgramSpec).mockResolvedValueOnce([
+      { week: 1, offset: 0, lift: 'complex:c-bear', order: 1, sets: 4, reps: 1, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '' },
+    ] as never);
+    jest.mocked(loadComplexes).mockResolvedValueOnce([
+      {
+        id: 'c-bear',
+        name: 'Bear',
+        components: [
+          { lift: 'Deadlift', reps: 1, name: 'Deadlift' },
+          { lift: 'Front Squat', reps: 1, name: 'Front Squat' },
+        ],
+        interval: null,
+        trainingMax: null,
+        createdAt: '2026-11-27T00:00:00.000Z',
+      },
+    ]);
+    const html = await render();
+    expect(html).not.toContain('complex:');
+    expect(html).not.toContain('No muscle assigned, so not in the totals above');
+    // Quads: 4 sets of Front Squat (primary) and half credit for 4 of Deadlift (secondary).
+    expect(html).toMatch(/<th scope="row"[^>]*>Quads<\/th><td[^>]*>6<\/td>/);
   });
 });

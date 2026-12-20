@@ -148,6 +148,35 @@ describeOrSkip('Progression storage HTTP (e2e, PrismaRepositoryFactory)', () => 
     });
   });
 
+  // The lifter's own how-to link (#2293) lives on the same row; this proves the column round trip.
+  describe("the lifter's how-to link", () => {
+    const LINK = 'https://www.instagram.com/p/squat-form/';
+
+    it('stores it, returns it on the lift and in the list, keeps it through other patches, and clears it', async () => {
+      const patched = await call('PATCH', '/lifts/Squat/metadata', { demoUrl: LINK });
+      expect(patched.statusCode).toBe(200);
+      expect((patched.json() as LiftMetadataResponse).demoUrl).toBe(LINK);
+
+      const row = await owner.liftMetadata.findUniqueOrThrow({ where: { userId_lift: { userId: USER, lift: 'Squat' } } });
+      expect(row.demoUrl).toBe(LINK);
+      expect(((await call('GET', '/lifts/Squat/metadata')).json() as LiftMetadataResponse).demoUrl).toBe(LINK);
+      expect((await call('GET', '/lifts/metadata')).json()).toEqual([
+        expect.objectContaining({ lift: 'Squat', demoUrl: LINK }),
+      ]);
+
+      await call('PATCH', '/lifts/Squat/metadata', { progression: 'linear' });
+      expect(((await call('GET', '/lifts/Squat/metadata')).json() as LiftMetadataResponse).demoUrl).toBe(LINK);
+
+      expect((await call('PATCH', '/lifts/Squat/metadata', { demoUrl: null })).statusCode).toBe(200);
+      expect(((await call('GET', '/lifts/Squat/metadata')).json() as LiftMetadataResponse).demoUrl).toBeNull();
+    });
+
+    it('refuses a javascript: link with a 400 and stores nothing', async () => {
+      expect((await call('PATCH', '/lifts/Squat/metadata', { demoUrl: 'javascript:alert(1)' })).statusCode).toBe(400);
+      expect(await owner.liftMetadata.count({ where: { userId: USER } })).toBe(0);
+    });
+  });
+
   describe("the lifter's default progression", () => {
     it('is unset for a new lifter, then sets, replaces and clears', async () => {
       expect(((await call('GET', '/users/me/settings')).json() as UserSettingsResponse).defaultProgression).toBeNull();

@@ -5,7 +5,7 @@ import {
   mapSupplementSheet,
   timingSlot,
 } from '../../../src/supplements/import';
-import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types';
+import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 
 const HEADER = ['Compound', 'Amount', 'Timing', 'Purpose', 'Notes'];
 const sheet = (rows: string[][], links: Record<string, string> = {}) => {
@@ -115,7 +115,7 @@ describe('mapSupplementSheet (Nutrition_2026 › Supplements layout)', () => {
     expect(long?.name).toHaveLength(SUPPLEMENT_TEXT_MAX.name);
     expect(long?.amount).toHaveLength(SUPPLEMENT_TEXT_MAX.name);
     expect(long?.timing).toHaveLength(SUPPLEMENT_TEXT_MAX.name);
-    expect(long?.shortNote).toHaveLength(SUPPLEMENT_TEXT_MAX.text);
+    expect(long?.purpose).toHaveLength(SUPPLEMENT_TEXT_MAX.text);
     expect(long?.longNote).toHaveLength(SUPPLEMENT_TEXT_MAX.text);
     const [row] = applyImportReview(c, ['active']);
     // The amount goes in front of the timing, still within the limit.
@@ -132,13 +132,17 @@ describe('mapSupplementSheet (Nutrition_2026 › Supplements layout)', () => {
     const creatine = rows[4];
     expect(creatine?.doses[0]?.slot).toBe('pre');
     expect(creatine?.catalogKey).toBeDefined();
-    // The catalog has uses for it, so the sheet's Purpose is not copied.
-    expect(creatine?.shortNote).toBe('');
+    // A catalog item keeps the sheet's Purpose too: it's the lifter's own words (#2214).
+    expect(creatine?.purpose).toBe('protein synthesis');
     expect(creatine?.longNote).toBe('');
   });
-  it('puts Purpose in the short note when the item has no catalog entry', () => {
+  it('puts Purpose in the purpose field, never the short note (#2214)', () => {
     expect(rows[3]?.catalogKey).toBeUndefined();
-    expect(rows[3]?.shortNote).toBe('exercise agonist');
+    expect(rows[3]).toMatchObject({ purpose: 'exercise agonist', shortNote: '' });
+  });
+  it('keeps the first row’s purpose when merging a repeat, or takes the repeat’s when the first has none', () => {
+    const c = mapSupplementSheet(sheet([['Zinc', '', 'bedtime', '', ''], ['Zinc', '', 'anytime', 'immunity', '']]));
+    expect(applyImportReview(c, ['active', 'merge'])[0]?.purpose).toBe('immunity');
   });
   it('flags a repeated name and skips blank rows', () => {
     expect(rows).toHaveLength(7);

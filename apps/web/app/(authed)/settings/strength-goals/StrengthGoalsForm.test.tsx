@@ -206,11 +206,11 @@ describe('StrengthGoalsForm — goals with no card', () => {
       { lift: 'Back Squat', goalType: 'absolute', target: 300, unit: 'lbs', updatedAt: '2026-06-01' },
       { lift: 'Deadlift', goalType: 'absolute', target: 405, unit: 'lbs', updatedAt: '2026-06-01' },
     ]);
-    await user.click(screen.getByRole('button', { name: '✕ Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Remove goal for Back Squat' }));
     await user.click(screen.getByRole('button', { name: 'Remove goal for Deadlift' }));
     await waitFor(() => expect(screen.queryByRole('list')).not.toBeInTheDocument());
     finishCard();
-    await waitFor(() => expect(screen.queryByRole('button', { name: '✕ Remove' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove goal for Back Squat' })).not.toBeInTheDocument());
     expect(screen.queryByText('Deadlift')).not.toBeInTheDocument();
   });
 
@@ -252,11 +252,80 @@ describe('StrengthGoalsForm — write failures are reported', () => {
     const failure = new Error('API 500');
     (saveBodyWeight as jest.Mock).mockRejectedValue(failure);
     renderForm();
-    await user.click(screen.getByRole('button', { name: 'Record new body weight' }));
+    await user.click(screen.getByRole('button', { name: /Record new weight/ }));
     await user.type(screen.getByLabelText('Body weight'), '180');
-    await user.click(screen.getByRole('button', { name: '✓' }));
-    expect(await screen.findByText('Save failed')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save body weight' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
     expect(logClientError).toHaveBeenCalledWith('saveBodyWeight', failure);
+  });
+
+  // #2225: the card is a real button, named by what it shows, and focus comes back to it.
+  it('opens the body-weight editor from the keyboard and returns focus on Cancel', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const card = screen.getByRole('button', { name: /Record new weight/ });
+    expect(card.tagName).toBe('BUTTON');
+    card.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByLabelText('Body weight')).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: /Record new weight/ })).toHaveFocus();
+  });
+
+  it('saves the body weight with Enter and cancels with Escape', async () => {
+    const user = userEvent.setup();
+    (saveBodyWeight as jest.Mock).mockReset().mockResolvedValue(undefined);
+    renderForm();
+    await user.click(screen.getByRole('button', { name: /Record new weight/ }));
+    await user.type(screen.getByLabelText('Body weight'), '180{Enter}');
+    expect(saveBodyWeight).toHaveBeenCalledWith(180, expect.any(String));
+    const card = await screen.findByRole('button', { name: /Record new weight/ });
+    expect(card).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByLabelText('Body weight')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Record new weight/ })).toHaveFocus();
+  });
+
+  it('puts focus back in the field after a failed save', async () => {
+    const user = userEvent.setup();
+    (saveBodyWeight as jest.Mock).mockReset().mockRejectedValue(new Error('API 500'));
+    renderForm();
+    await user.click(screen.getByRole('button', { name: /Record new weight/ }));
+    await user.type(screen.getByLabelText('Body weight'), '180');
+    await user.click(screen.getByRole('button', { name: 'Save body weight' }));
+    await screen.findByRole('alert');
+    await waitFor(() => expect(screen.getByLabelText('Body weight')).toHaveFocus());
+  });
+
+  it('opens the body-weight editor with Space', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    screen.getByRole('button', { name: /Record new weight/ }).focus();
+    await user.keyboard(' ');
+    expect(screen.getByLabelText('Body weight')).toBeInTheDocument();
+  });
+
+  it('says a goal was saved on its card until the card is changed again', async () => {
+    const user = userEvent.setup();
+    (saveStrengthGoal as jest.Mock).mockResolvedValue(undefined);
+    renderForm();
+    const ratio = screen.getByLabelText('Body weight ratio for Back Squat');
+    await user.type(ratio, '1.5');
+    await user.click(screen.getByRole('button', { name: 'Save goal for Back Squat' }));
+    expect((await screen.findByText('Goal saved.')).parentElement).toHaveAttribute('role', 'status');
+    await user.type(ratio, '5');
+    expect(screen.queryByText('Goal saved.')).not.toBeInTheDocument();
+  });
+
+  it('announces a failed goal save', async () => {
+    const user = userEvent.setup();
+    (saveStrengthGoal as jest.Mock).mockRejectedValue(new Error('API 500'));
+    renderForm();
+    await user.type(screen.getByLabelText('Body weight ratio for Back Squat'), '1.5');
+    await user.click(screen.getByRole('button', { name: /^Save goal for / }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Save failed');
   });
 
   it('reports a failed goal save', async () => {
@@ -265,7 +334,7 @@ describe('StrengthGoalsForm — write failures are reported', () => {
     (saveStrengthGoal as jest.Mock).mockRejectedValue(failure);
     renderForm();
     await user.type(screen.getByLabelText('Body weight ratio for Back Squat'), '1.5');
-    await user.click(screen.getByRole('button', { name: '✓ Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save goal for / }));
     expect(await screen.findByText('Save failed')).toBeInTheDocument();
     expect(logClientError).toHaveBeenCalledWith('saveStrengthGoal', failure, { program: '5-3-1', lift: 'Back Squat' });
   });
@@ -275,7 +344,7 @@ describe('StrengthGoalsForm — write failures are reported', () => {
     const failure = new Error('API 500');
     (removeStrengthGoal as jest.Mock).mockRejectedValue(failure);
     renderForm([{ lift: 'Back Squat', goalType: 'absolute', target: 300, unit: 'lbs', updatedAt: '2026-06-01' }]);
-    await user.click(screen.getByRole('button', { name: '✕ Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Remove goal for Back Squat' }));
     expect(await screen.findByText('Delete failed')).toBeInTheDocument();
     expect(logClientError).toHaveBeenCalledWith('removeStrengthGoal', failure, { program: '5-3-1', lift: 'Back Squat' });
   });

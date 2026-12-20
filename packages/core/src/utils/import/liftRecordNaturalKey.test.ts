@@ -3,6 +3,8 @@ import {
   liftRecordNaturalKey,
   parseLiftRecordId,
   parseLiftRecordNaturalKey,
+  withModificationAmounts,
+  amountsForModifications,
   withModifications,
 } from './liftRecordNaturalKey';
 
@@ -22,6 +24,27 @@ describe('withModifications', () => {
     expect(withModifications(['a'])).toEqual({ modifications: ['a'] });
     expect(withModifications([])).toEqual({});
     expect(withModifications(undefined)).toEqual({});
+  });
+});
+
+describe('modification amounts (#2156)', () => {
+  it('withModificationAmounts carries amounts that exist, and leaves out an empty or absent map', () => {
+    expect(withModificationAmounts({ a: 20 })).toEqual({ modificationAmounts: { a: 20 } });
+    expect(withModificationAmounts({})).toEqual({});
+    expect(withModificationAmounts(undefined)).toEqual({});
+  });
+
+  it('amountsForModifications keeps only the amounts of modifications still on the set', () => {
+    expect(amountsForModifications({ a: 20, b: 5 }, ['a'])).toEqual({ a: 20 });
+    expect(amountsForModifications({ a: 20 }, [])).toBeUndefined();
+    expect(amountsForModifications({ a: 20 }, undefined)).toBeUndefined();
+    expect(amountsForModifications(undefined, ['a'])).toBeUndefined();
+  });
+
+  it('leaves amounts out of the key and the public id', () => {
+    const amounted = { ...record(), modifications: ['a'], modificationAmounts: { a: 20 } };
+    expect(liftRecordNaturalKey(amounted)).toBe(liftRecordNaturalKey(record()));
+    expect(buildLiftRecordId('p', amounted)).toBe(buildLiftRecordId('p', record()));
   });
 });
 

@@ -23,6 +23,7 @@ interface PhaseStretchRow {
   phase: string;
   startDate: Date;
   endDate: Date | null;
+  focusSuggestionDismissed: boolean;
   createdAt: Date;
 }
 
@@ -105,6 +106,7 @@ export class PrismaPhaseStretchRepository implements IPhaseStretchRepository {
           ...(patch.phase !== undefined ? { phase: patch.phase } : {}),
           ...(patch.startDate !== undefined ? { startDate: toDbDate(patch.startDate) } : {}),
           ...(patch.endDate !== undefined ? { endDate: patch.endDate === null ? null : toDbDate(patch.endDate) } : {}),
+          ...(patch.focusSuggestionDismissed !== undefined ? { focusSuggestionDismissed: patch.focusSuggestionDismissed } : {}),
         },
       });
       return toPhaseStretch(row);
@@ -131,6 +133,7 @@ function toPhaseStretch(row: PhaseStretchRow): PhaseStretch {
     ...checked,
     startDate: fromDbDate(row.startDate),
     endDate: row.endDate === null ? null : fromDbDate(row.endDate),
+    focusSuggestionDismissed: row.focusSuggestionDismissed,
     createdAt: row.createdAt,
   };
 }

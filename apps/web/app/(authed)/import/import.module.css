@@ -36,7 +36,7 @@
   width: 100%;
   min-height: 44px;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-base);
   background: var(--color-bg);
@@ -45,8 +45,7 @@
 
 .select:focus,
 .fileInput:focus {
-  outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -300,7 +299,7 @@
   min-width: 0;
   min-height: 36px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--color-accent-mark);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
   background: var(--color-bg);
@@ -308,7 +307,6 @@
 }
 
 .maxEditMap:focus {
-  outline: none;
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -316,7 +314,7 @@
   width: 72px;
   min-height: 36px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
   text-align: center;
@@ -326,8 +324,7 @@
 }
 
 .maxEditWeight:focus {
-  outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -591,7 +588,7 @@
   width: 100%;
   min-height: 36px;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
   background: var(--color-bg);
@@ -599,8 +596,7 @@
 }
 
 .mappingSelect:focus {
-  outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -677,7 +673,7 @@
 .chipActive {
   background: var(--color-accent);
   color: var(--color-on-accent);
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
 }
 
 .bulkBar {
@@ -716,6 +712,18 @@
   border-bottom: none;
 }
 
+/* A program's week heading in Review (#1948). */
+.deltaTable .deltaWeekRow th {
+  padding-top: var(--space-4);
+}
+
+.deltaWeekHeading {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
 .deltaExcluded td {
   opacity: 0.45;
   text-decoration: line-through;
@@ -733,7 +741,7 @@
   width: 16px;
   height: 16px;
   cursor: pointer;
-  accent-color: var(--color-accent);
+  accent-color: var(--color-accent-mark);
 }
 
 .kindBadge {
@@ -764,7 +772,7 @@
   width: 100%;
   min-height: 32px;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--color-accent-mark);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
   background: var(--color-bg);
@@ -772,7 +780,6 @@
 }
 
 .ambiguousInput:focus {
-  outline: none;
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -895,4 +902,17 @@
 .undoBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Read by a screen reader, not shown (#2309). */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
 }

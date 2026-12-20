@@ -88,6 +88,7 @@ export const {
   fetchProgramSpec,
   fetchTrainingMaxes,
   fetchModificationMaxes,
+  fetchLiftModificationsByLift,
   fetchTrainingMaxHistory,
   fetchMacrocycles,
   fetchImportBatches,
@@ -102,6 +103,12 @@ export const {
   fetchLatestBodyWeight,
   fetchBodyWeights,
   fetchMeasurements,
+  fetchBodyFatHistory,
+  // The physique explorer (#2276).
+  fetchPhysique,
+  fetchPhysiqueSettings,
+  // The lifter's equipment (#2287).
+  fetchEquipment,
   fetchStrengthGoals,
   upsertStrengthGoal,
   deleteStrengthGoal,

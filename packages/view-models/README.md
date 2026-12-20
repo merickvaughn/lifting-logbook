@@ -11,9 +11,10 @@ React hooks and components stay in each app.
 
 ## Entry points
 
-Two entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
-rows 1 to 7 and 14 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
-History's Measurements tab uses. `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
+Four entries. `@lifting-logbook/view-models`, built from [`src/index.ts`](src/index.ts), re-exports
+rows 1 to 7, 14, 16 and 18 below. `@lifting-logbook/view-models/measurements` re-exports row 15, which only
+History's Measurements tab uses, and `@lifting-logbook/view-models/physique` row 17, which only the
+Physique page uses. `@lifting-logbook/view-models/import`, built from [`src/import.ts`](src/import.ts),
 re-exports the import wizard's modules, rows 8 to 13. They're kept apart because the package builds
 to CommonJS, which bundlers can't tree-shake: in the main entry, the wizard's code shipped with
 every page that imports anything from the package, including the workout pages (#991). A new
@@ -35,7 +36,10 @@ module that only one screen uses should get its own entry the same way.
 | 12 | [`assignDraft.ts`](src/assignDraft.ts), [`suggestionDraft.ts`](src/suggestionDraft.ts) | The import Assign step's draft grouping and its suggestions |
 | 13 | [`trainingMaxCommit.ts`](src/trainingMaxCommit.ts), [`liftSuggestions.ts`](src/liftSuggestions.ts), [`liftClassifications.ts`](src/liftClassifications.ts) | A training-max import's commit rows, catalog suggestions for unknown lift names, and the lift classifications a new lift can take |
 | 14 | [`nonCycleMaxReset.ts`](src/nonCycleMaxReset.ts) | Finish workout's max resets on a non-cycle workout, read against the active program ([#1719](https://github.com/merickvaughn/lifting-logbook/issues/1719)) (`nonCycleMaxResets`, `NonCycleResetBasis`, `NonCycleMaxReset`) |
-| 15 | [`measurements.ts`](src/measurements.ts) | Body measurements on History's Measurements tab ([#1866](https://github.com/merickvaughn/lifting-logbook/issues/1866)): flat widths and circumferences, inches and centimetres, the latest value per kind and side, and a kind's series for the chart (`flatToAround`, `aroundToFlat`, `convertMeasurement`, `latestMeasurements`, `measurementSeries`) |
+| 15 | [`measurements.ts`](src/measurements.ts) | Body measurements on History's Measurements tab ([#1866](https://github.com/merickvaughn/lifting-logbook/issues/1866)): flat widths and circumferences, inches and centimetres, the latest value per kind and side, and a kind's series for the chart (`flatToAround`, `aroundToFlat`, `convertMeasurement`, `latestMeasurements`, `measurementSeries`); body fat kept apart by method, with each method's name ([#2072](https://github.com/merickvaughn/lifting-logbook/issues/2072): `BODY_FAT_METHOD_LABELS`, `bodyFatMethodOf`, `recordedBodyFatMethods`) |
+| 16 | [`liftDemo.ts`](src/liftDemo.ts) | A lift's how-to video link ([#2284](https://github.com/merickvaughn/lifting-logbook/issues/2284)): the lifter's own link, else the catalog's video, else a YouTube search for its form, with the link's label and accessible name (`liftDemoLink`, `liftDemoSearchUrl`, `videoLengthWords`) |
+| 17 | [`physique.ts`](src/physique.ts) | The Physique page from `GET /physique` ([#2275](https://github.com/merickvaughn/lifting-logbook/issues/2275)), the same on web and mobile: findings ranked by size and marked when their area has an active or queued focus block, the body map's regions, the all-areas table, each check's state, the missing measurements, the notes under the findings, the web paths a finding leads to and the body-map shapes (`physiqueView`, `startFocusPath`, `physiqueFigureShapes`, `physiqueFindings`, `physiqueRegions`, `physiqueTableRows`, `physiqueMissing`) |
+| 18 | [`phaseFocus.ts`](src/phaseFocus.ts) | The focus block a training phase suggests ([#2478](https://github.com/merickvaughn/lifting-logbook/issues/2478)): the strength quality each phase works on, the block to offer, the phases the Focus page suggests one for, and the blocks a changed phase leaves planned (`phaseQuality`, `phaseFocusBlock`, `phaseFocusSuggestions`, `leftoverFocusBlocks`) |
 
 The import modules are generic over the file type, since a browser `File` isn't in this package's
 lib: the web app instantiates them with `File` and its API client's commit options.

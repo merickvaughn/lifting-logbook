@@ -8,6 +8,7 @@ module.exports = {
   },
   moduleNameMapper: {
     '^@lifting-logbook/types$': '<rootDir>/../types/src/index.ts',
+    '^@lifting-logbook/types/values$': '<rootDir>/../types/src/values.ts',
     '^@lifting-logbook/types/response-schemas$': '<rootDir>/../types/src/response-schemas.ts',
   },
 };

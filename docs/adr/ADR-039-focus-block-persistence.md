@@ -57,7 +57,7 @@ Five questions needed an answer:
    `(userId, series, start)`. Concurrent reads therefore store a successor once, and a block
    that ended while nobody opened the app still gets its successor on the next read. A
    successor's pool is `defaultFocusPool(area)`: the first catalog accessory lifts with a
-   primary muscle in the area. **Declining** a successor is deleting it: `DELETE
+   primary muscle in the area (ranked since Amendment 11). **Declining** a successor is deleting it: `DELETE
    /focus/blocks/:id` also sets to `onEnd: 'prompt'` every predecessor the deleted block was
    keeping from rolling, so the next read does not create a successor in its place. "Keeping
    from rolling" is decided by `expandRollovers` itself (owed without the block, not with it),
@@ -179,7 +179,7 @@ the day as a new `lastDate`. The block is stored only when an entry changed.
 - **Before `today`, not including it.** The details page, the logger and the timer all re-read the
   plan during a session. If today's sets counted, logging the last set at the top of the range
   would raise the weight of the sets still to do. Two workouts on one day see the same last
-  session.
+  session. Amendment 9 covers a workout dated before `today`.
 - **Once per session.** A session later than the entry's `lastDate` is recorded once. A weight the
   user edits in setup afterwards stands until the next session, rather than being reset from the
   same records on the next read. A correction to that session's sets after it was recorded isn't
@@ -394,6 +394,220 @@ the same value; a counter can't. A required version would refuse every client th
 one, including the web during a deploy. Retrying a refused save on the page by reapplying it to
 the fresh read would put the whole stale pool back, which is the overwrite this prevents.
 
+## Amendment 8 — what a deload week does to focus work (#2234)
+
+Nothing read a program week's `weekType`, so a deload week (Boring But Big's week 4) planned
+focus work in full while the main lifts dropped. A Delphi consensus of coaches accepts removing
+or reducing accessory work in a deload [11], Wendler cuts Boring But Big's 5×10 to 3×10 in his
+deload week [12], and a full week off cost strength in Coleman et al. [13]. No source supports
+full volume, but the owner wants it offered.
+
+- **The choice is stored per block.** A `deload` column (migration
+  `20261214130000_focus_block_deload`), `none`, `reduce` or `skip` under a CHECK, default `none`.
+  `none` plans exactly as before, so no existing block and no client that omits the field changes
+  behaviour. There is no account default: blocks train different areas, and one more setting
+  would decide nothing a block's own choice doesn't.
+- **A deload week is derived.** A workout is in one when one of its program rows has
+  `weekType: 'deload'`; nothing new is stored for it.
+- **Reduce halves the sets, rounded up, never below 1** (`deloadSets`: 5 → 3, 4 → 2, 3 → 2,
+  2 → 1). Reps and weight stay, so a `double` lift's progression reads the session as usual: a
+  halved deload session is recorded as the lift's last session and can earn the next weight
+  increase, though fewer sets make the top of the rep range easier to reach. (Amendment 10 changed
+  this: a session Reduce cut is no longer recorded.) Reduce applies after the
+  overlap response, so an overlap Reduce and a deload Reduce both cut, and
+  before the day's trims, so the guide totals count the halved sets.
+- **Skip plans no lifts**, offers none to pick in `pick` mode, and lists each one it would have planned as skipped with reason
+  `deload`, so the workout page can say why.
+- **The suggestion** (`suggestDeload`, `packages/view-models`) reads only what the block already
+  stores: each pool lift's last recorded session. A set below the bottom of the rep range is
+  missed reps, a sign of fatigue, so it suggests Skip; otherwise Reduce. It never suggests No
+  change. It is advice on the setup card, never applied on its own.
+- **Successors.** An auto-roll successor copies the block's choice like its other settings, and
+  while it is queued an edit to the block's choice follows into it (Amendment 4).
+
+**Alternatives considered.** One set fewer, as the overlap Reduce does, cuts only a third of a
+three-set lift and leaves a one-set lift alone. Lowering the weight would move a `double` lift's
+recorded weight and so its progression. Defaulting to Reduce would change every existing block's
+plan without the lifter choosing it. Suggesting from the block summary's PRs or volume would need
+a read of the lift records on every card render; the last session is already on the pool entry.
+
+## Amendment 9 — a workout's own sets never move its own plan (#2439)
+
+Amendment 3 kept a session in progress from moving its own plan by counting only sets dated before
+`today`. That misses a workout dated in the past: one the lifter back-dates, or starts one day and
+finishes the next. Its first set at the top of the range raised the weight of the sets still to
+do. The read also stored that one set as the whole session, and Amendment 3's "once per session"
+then ignored the rest, so the next workout went up even when the later sets fell short.
+
+- **The planned workout's own sets are left out.** `recordFocusSessions` takes the workout being
+  planned (program, macrocycle and workout number) and neither records its sets nor progresses
+  from them, whatever their date. The next workout's plan records them.
+- **A session recorded part way through is recorded again** when its day has gained sets. Another
+  workout's plan can be read while this one is being logged: the focus setup page reads the whole
+  week's plans. A corrected or deleted set still isn't picked up, and a weight edited in setup
+  still stands, because that edit drops `lastReps`.
+- **A session another workout's plan already recorded** is taken out of the workout's own plan
+  (`withoutOwnSession`), in the response only. The weight stays at the lightest of the sets logged
+  so far. The reps the lifter sees come from the top of the range again, so a workout that opened
+  on a raised weight suggests the top, not the bottom, for its last sets. Keeping the bottom would
+  need the previous session stored beside the new one, for a case that needs both a past date and
+  another workout's plan read between two sets.
+
+**Alternatives considered.** Counting only sets dated before the workout's own date needs the date
+before any set is logged, which the plan read doesn't have: the lifter picks it on the page.
+Freezing the plan in the browser when the page opens would leave the timer, a reload and a second
+device raising it, and would leave the stored half session wrong. Recording a session only once
+every planned set is logged would never record a workout the lifter ended early.
+
+## Amendment 10 — a session Reduce cut doesn't count for progression (#2363)
+
+Amendment 8 let a halved deload session stand as a `double` lift's last session. Two sets at the
+top of the range are easier than four, so a deload week could raise a weight that no full session
+had earned. The owner chose to ignore only the sessions the deload choice cut.
+
+- **A session Reduce cut isn't recorded.** `recordLastSessions` leaves out a lift's sets logged in a
+  deload week when the block's choice is `reduce` and `deloadSets` gives fewer sets than the lift
+  has. The lift's `weight`, `lastReps` and `lastDate` stay at the last full session, so the week
+  after the deload plans from that one, and so does the setup card's suggestion.
+- **Every other deload-week session counts as before:** under `none`, which plans the full sets; for
+  a one-set lift, which `reduce` leaves alone; and under `skip`, where any sets were the lifter's
+  own choice.
+- **The deload week and the choice are read as they are now,** not as they were when the sets were
+  logged, because neither is stored on a lift record. A lifter who changes a block from Reduce to
+  another choice after the deload, before logging a later session, has the halved session counted.
+  A session recorded before this amendment stays recorded until the next one replaces it.
+- **Cost.** A focus plan read with a `reduce` block also reads the program of each record in the
+  block's range, usually one program. A read with no `reduce` block is unchanged.
+
+**Alternatives considered.** Ignoring every deload-week session, whatever the choice, is a simpler
+rule, but a lifter who kept full volume under No change would lose a session they had earned.
+Counting every one, as Amendment 8 did, keeps the unearned increase. Storing on each record whether
+its session was cut would fix the past exactly, but it adds a column to every lift record for a
+case that lasts until the next session.
+
+## Amendment 11 — default lifts are ranked by how specifically they train the area (#2336)
+
+`defaultFocusPool(area)` took the first three catalog accessories with *any* primary muscle in the
+area. A lift that mostly trains another area could take the place of one that trains only this one:
+Hamstrings started with High-pull Snatch and left out Leg Curl, and Back included Upright Row.
+
+It now orders the candidates by:
+
+1. fewest primary muscles outside the area;
+2. the area's muscle listed first among the primaries;
+3. catalog order.
+
+No two areas share a default lift. The owner chose this rule on 2026-12-15. A stored block keeps its
+pool; the rule applies to new blocks, to a change of area, and to auto-roll successors not yet
+stored. A `percent_wave` successor keeps a lift's training max only when the new pool also holds that
+lift (Amendment 2), so a block rolling into its own area can lose the max of a lift the new pool
+leaves out.
+
+**Alternatives considered.** Putting every lift that lists the area first ahead of the rest, without
+counting the other muscles, gives Glutes High-pull Snatch, which also trains hamstrings and traps. A
+curated list for each area gives the most control, but has to be kept up by hand as the catalog
+grows.
+
+## Amendment 12 — a focus block can target a strength quality (#2477)
+
+A focus block targets one thing: a muscle area, or one of the eight strength qualities
+([proposal](../proposals/2026-12-13-strength-quality-focus.md)). `area` and `nextArea` keep their
+names and hold either, as a `FocusTarget`; migration `20261216060000_focus_strength_qualities` adds
+the qualities to both CHECKs.
+
+**The default pool.** Lifts tagged with the quality, those it is the main quality of first, then
+catalog order, one per movement pattern while there are enough. Compounds and timed lifts count,
+unlike in an area's pool (Amendment 11), since they are most of what trains a quality. Starting reps
+follow the quality: 3–5 for Maximal strength and Power, 5–8 for Eccentric strength, 15–20 for
+Strength endurance, one for a hold or a carry, and 10–12 otherwise. A `manual` lift, a
+push-up and an inverted row start with no weight. Each lift sits out a workout that already plans it, through the pool's own `rule` include,
+so the lifter sees the rule and can change it.
+
+**Whose set it is.** A lift record doesn't say which block it was for, and a quality's lifts are often
+ones the program plans. So in a quality's block, a set of a lift the program planned in that workout
+is the program's: `recordLastSessions` and `summarizeBlock` leave it out. Otherwise a program day's
+260 lb Deadlift became the block's next weight, and counted toward its totals. The workout page
+already lists such a lift once, as the program's, so no focus set is lost. The lift's include setting
+isn't asked, since changing it later would change whose past sets they were. The planned lifts are
+the program day's as it is now, with the lift changes made to that workout, read once per macrocycle.
+An area block still counts every set of its lifts.
+
+One case stays wrong: a program lift logged and then removed or swapped in that workout is no longer
+planned, so its sets count for the block. Nothing on the record tells it from a lift swapped out
+first and then done as focus work, which is the likelier order.
+
+**Rotation.** Every lift in a default quality pool can sit a workout out, so Rotate now steps through
+the whole pool and takes the next lift when the one whose turn it is sits out. Stepping through only
+the day's eligible lifts gave Deadlift 7 of 12 workouts and Overhead Press 1 on a program that plans
+both. When the week's workouts and the pool line up (three lifts, three days), a lift's turn would
+always fall on the same day, and never come if that day plans it, so the order moves on by one each
+time they do. This holds for area blocks too, where it changes only a pool with a `rule` lift.
+
+**Selection and progression.** A quality's block rotates one lift per workout, and progresses by hand
+when a default lift is `manual`, else by double progression. These belong to the target, so moving a
+block to or from a quality (an edit, a queued follow-on, an auto-roll successor) replaces both, and
+an edit to them isn't carried into a successor across that line (Amendment 4). Between two areas
+nothing changes.
+
+**Overlap.** A quality isn't a muscle. A planned lift overlaps the block's lifts that share a primary
+muscle with it, and the overlap choice changes only those lifts.
+
+**Alternatives considered.**
+
+| # | Alternative | Why not |
+|---|---|---|
+| 1 | A second column for the quality | Two nullable columns need a rule that exactly one is set, and every reader needs both |
+| 2 | The first three tagged lifts in catalog order, as the proposal said | Maximal strength starts with two squats, and Isometric strength with a carry |
+| 3 | A list picked by hand for each quality | The equipment filter ([#2289](https://github.com/merickvaughn/lifting-logbook/issues/2289)) needs a ranked list to draw from |
+| 4 | A quality's muscles as the union of its pool's, with area overlap unchanged | One squat on the plan would cut sets from a Power block's presses |
+| 5 | Leaving planned lifts out with a new rule in the planner | The pool's `rule` include already does it, in view of the lifter |
+
+## Amendment 13 — a training phase suggests a focus block (#2478)
+
+A Strength or Peaking phase suggests a Maximal strength block, and a Power phase a Power block.
+Hypertrophy and Maintenance suggest none. `phaseFocusBlock` (`packages/view-models/src/phaseFocus.ts`)
+decides whether there is a block to offer and which one; two screens show it, and neither creates
+anything until the lifter confirms:
+
+- **Settings → Phases**, as a mapped phase is saved, however far off it starts.
+- **The Focus page**, while the phase covers today or starts within the lifter's look-ahead:
+  14 days unless they set another, 0 to 60, in Settings → Phases (`user_settings.phaseSuggestionDays`,
+  null for the default).
+
+**The block.** It has `custom` alignment and starts with the phase. It runs a quarter when the phase
+has ten weeks or more to run, or no end date, and a month otherwise. When the phase began so long ago
+that such a block would already be over, it starts today, sized by the weeks left. There is nothing
+to offer once any block for the quality runs on a day of the phase, or on a day the offered block
+would run: a Strength phase followed by Peaking would otherwise get two Maximal strength blocks at
+once.
+
+**The dismissal** is `phase_stretch.focusSuggestionDismissed`, added by migration
+`20261216070000_phase_focus_suggestion_dismissed` and set through `PATCH /phases/:id`. It belongs to
+that phase, so changing the phase clears it, and the request names the phase it is for (`ifPhase`):
+when the phase was changed meanwhile, the API answers 409 `phase-stretch-changed` and the page shows
+what the phase suggests now. Only the Focus page stores it. "Not now" in Settings
+stores nothing, so a lifter who passes the offer by there still meets it once on the Focus page.
+
+**A block left behind.** A block and the phase that suggested it aren't linked, so changing, moving or
+deleting the phase, or adding one that ends it early, leaves the block planned. Settings then names
+each block that no longer runs on any day of a phase for its quality, and links to the first
+(`leftoverFocusBlocks`). None is removed, because only the lifter removes a block.
+
+**The extra reads.** The Focus page also reads the phases, and Settings reads the focus blocks when a
+phase that works on a quality is added, changed or deleted, or may be ended by one added. Settings
+waits three seconds for them at most. Without an answer the phase is still saved, and nothing is said
+about blocks.
+
+**Alternatives considered.**
+
+| # | Alternative | Why not |
+|---|---|---|
+| 1 | Keep the dismissal in the browser, as the renewal prompt's "Let it end" is | The suggestion would come back on the lifter's other devices |
+| 2 | A table of dismissed suggestions | There is one yes or no per phase, so a table adds a join and a delete rule for nothing |
+| 3 | A checkbox in the phase form that creates the block with the phase | The lifter confirms each block, and a ticked box is easy to miss |
+| 4 | Compute the suggestion in the API | It depends on the lifter's calendar day, which only the browser knows. The cost is one more read on each screen |
+| 5 | Remove or convert the block when its phase changes | It may hold edits or logged sessions, and nothing records which phase it came from |
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.
@@ -406,3 +620,6 @@ the fresh read would put the whole stale pool back, which is the overwrite this 
 8. PostgreSQL 16 documentation, [§55.2.2.1 Multiple Statements in a Simple Query](https://www.postgresql.org/docs/16/protocol-flow.html#PROTOCOL-FLOW-MULTI-STATEMENT) — a multi-statement query string runs as one implicit transaction.
 9. PostgreSQL 16 documentation, [§13.3.2 Row-Level Locks](https://www.postgresql.org/docs/16/explicit-locking.html#LOCKING-ROWS) and [§13.2.1 Read Committed Isolation Level](https://www.postgresql.org/docs/16/transaction-iso.html#XACT-READ-COMMITTED) — `FOR UPDATE` waits for a concurrent writer and locks the row until the transaction ends; each later statement sees rows committed before it began.
 10. M. Fowler, ["Optimistic Offline Lock"](https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html), *Patterns of Enterprise Application Architecture* — the version-check alternative.
+11. Bell et al., ["Integrating Deloading into Strength and Physique Sports Training Programmes: An International Delphi Consensus Approach"](https://pmc.ncbi.nlm.nih.gov/articles/PMC10511399/), *Sports Medicine – Open*, 2023 — coaches' consensus on reducing or removing accessory work in a deload.
+12. J. Wendler, ["Boring But Big"](https://www.jimwendler.com/blogs/jimwendler-com/101077382-boring-but-big) — the 5×10 cut to 3×10 in the deload week.
+13. Coleman et al., ["Gaining more from doing less? The effects of a one-week deload period during supervised resistance training on muscular adaptations"](https://pmc.ncbi.nlm.nih.gov/articles/PMC10809978/), *PeerJ*, 2024 — a full week off cost strength gains.

@@ -1,6 +1,6 @@
 import { ArrayMinSize, IsArray, IsInt, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import { CUSTOM_PROGRAM_LENGTH_MAX, CUSTOM_PROGRAM_LENGTH_MIN } from '@lifting-logbook/types';
+import { CUSTOM_PROGRAM_LENGTH_MAX, CUSTOM_PROGRAM_LENGTH_MIN } from '@lifting-logbook/types/values';
 import type { UpdateCustomProgramRequest } from '@lifting-logbook/types';
 import { CustomProgramSpecRowDto } from './create-custom-program.dto';
 

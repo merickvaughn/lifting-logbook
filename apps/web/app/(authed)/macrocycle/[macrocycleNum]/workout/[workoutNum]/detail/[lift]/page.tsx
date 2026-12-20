@@ -9,11 +9,23 @@ import {
 } from '@lifting-logbook/core';
 import { fetchCustomLifts, fetchTrainingMaxes, fetchTrainingMaxHistory, fetchLiftRecords } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
+import HowToLink from '@/components/HowToLink';
+import { lifterDemoUrlFor } from '@/lib/lifterDemoUrl';
 import { liftListing } from '@/lib/liftNames';
+import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { getPreferredUnit } from '@/lib/preferences';
 import { groupPartners } from '@/lib/setStructureTags';
 import LiftHistoryFilters from './LiftHistoryFilters';
 import styles from './lift.module.css';
+import type { Metadata } from 'next';
+import { pageTitle, titleNumber } from '@/lib/page-title';
+import { liftTitleName } from '@/lib/loadWorkoutPlan';
+
+export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string; workoutNum: string; lift: string }> }): Promise<Metadata> {
+  const { workoutNum, lift } = await params;
+  const workout = `Workout ${titleNumber(workoutNum)}`;
+  return { title: pageTitle(await liftTitleName(decodeURIComponent(lift)), workout) };
+}
 
 export default async function LiftDetailPage({
   params,
@@ -38,7 +50,7 @@ export default async function LiftDetailPage({
   // (#1896). The read is unbounded like its siblings, since it can decide the page is not found;
   // a failed read shows the lift as stored.
   // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/[lift]/page.test.tsx
-  const [maxes, history, allRecords, unit, customLifts] = await Promise.all([
+  const [maxes, history, allRecords, unit, customLifts, demoLinks] = await Promise.all([
     fetchTrainingMaxes(program),
     fetchTrainingMaxHistory(program),
     fetchLiftRecords(program),
@@ -47,6 +59,7 @@ export default async function LiftDetailPage({
       console.error('[LiftDetailPage] custom lifts fetch failed, showing the lift as stored', err);
       return [];
     }),
+    loadLifterDemoLinks('LiftDetailPage'),
   ]);
 
   const currentMax = currentMaxLookup(maxes)(lift);
@@ -80,6 +93,11 @@ export default async function LiftDetailPage({
       </Link>
 
       <h1 className={styles.heading}>{liftName}</h1>
+      <HowToLink
+        liftName={liftName}
+        lifterUrl={lifterDemoUrlFor(demoLinks, customLifts)(lift)}
+        className={styles.howTo}
+      />
 
       <section className={styles.section}>
         <h2 className={styles.sectionHeading}>Current Training Max</h2>
@@ -100,7 +118,7 @@ export default async function LiftDetailPage({
               <tr>
                 <th>Date</th>
                 <th>Weight</th>
-                <th></th>
+                <th><span className={styles.srOnly}>Record</span></th>
               </tr>
             </thead>
             <tbody>

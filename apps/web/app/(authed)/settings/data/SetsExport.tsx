@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type { LiftRecordExportPartsResponse, LiftRecordExportQuery, MacrocycleSummaryResponse } from '@lifting-logbook/types';
 import { downloadLiftRecordExport, fetchLiftRecordExportParts, fetchMacrocycles } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';

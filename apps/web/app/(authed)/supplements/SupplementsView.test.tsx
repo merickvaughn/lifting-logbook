@@ -65,6 +65,15 @@ describe('SupplementsView opened from a Lift History link', () => {
 describe('SupplementsView on a lift day', () => {
   beforeEach(() => render(<SupplementsView stack={STACK} />));
 
+  it('opens Export as a dialog, and takes focus back to Export when it closes (#2215)', async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }));
+    const dialog = screen.getByRole('dialog', { name: 'Export your supplements' });
+    expect(within(dialog).getByRole('button', { name: 'Download CSV' })).toBeEnabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveFocus();
+  });
+
   it('opens History as a dialog, and takes focus back to History when it closes', async () => {
     const history = screen.getByRole('button', { name: 'History' });
     await userEvent.click(history);
@@ -113,7 +122,7 @@ describe('SupplementsView on a lift day', () => {
   });
 
   it('shows dose, range, protein, key compound · timing and the lifter’s note on a row', () => {
-    expect(row(/Magnesium glycinate/)).toHaveTextContent('200 mg (100–400 mg)');
+    expect(row(/Magnesium glycinate/)).toHaveTextContent('200 mg (typical 100–400 mg)');
     expect(row(/Quest protein/)).toHaveTextContent('24 g protein');
     expect(row(/Quest protein/)).toHaveTextContent('With banana slices');
     expect(row(/Nutricost Pre-X/)).toHaveTextContent('300 mg caffeine · 4 g citrulline · 30–60 min before');
@@ -227,7 +236,7 @@ describe('SupplementsView for a new stack', () => {
   });
 
   it('shows an active item with no doses under Not scheduled', () => {
-    const fresh = { id: 'new', name: 'New powder', keyCompound: '', timing: '', shortNote: '', longNote: '', status: 'active' as const, unverified: false, links: [], category: '', typicalRange: '', ingredients: [], doses: [] };
+    const fresh = { id: 'new', name: 'New powder', manufacturer: '', keyCompound: '', purpose: '', timing: '', shortNote: '', longNote: '', status: 'active' as const, unverified: false, links: [], category: '', typicalRange: '', ingredients: [], doses: [] };
     render(<SupplementsView stack={{ ...STACK, items: [fresh] }} />);
     const unscheduled = screen.getByRole('region', { name: 'Not scheduled' });
     expect(within(unscheduled).getByRole('button', { name: /New powder/ })).toHaveTextContent('dose?No dose yet');
@@ -334,16 +343,18 @@ describe('Import from Google Sheets', () => {
 
   async function openImport() {
     render(<SupplementsView stack={STACK} />);
-    const button = screen.getByRole('button', { name: 'Import from Google Sheets' });
+    const button = screen.getByRole('button', { name: 'Import' });
     await userEvent.click(button);
-    return { button, dialog: screen.getByRole('dialog', { name: 'Import from Google Sheets' }) };
+    const dialog = screen.getByRole('dialog', { name: 'Import supplements' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'From Google Sheets' }));
+    return { button, dialog };
   }
 
   it('the page’s button opens the dialog, and closing it returns focus to the button', async () => {
     const { button, dialog } = await openImport();
     expect(within(dialog).getByRole('heading', { name: 'Paste a link' })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog', { name: 'Import from Google Sheets' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Import supplements' })).not.toBeInTheDocument();
     expect(button).toHaveFocus();
     expect(importSupplements).not.toHaveBeenCalled();
   });
@@ -359,7 +370,7 @@ describe('Import from Google Sheets', () => {
     // Potassium is in the stack already, so it starts as skipped and only Iron is imported.
     expect(within(dialog).getByLabelText('Potassium (row 2)')).toHaveValue('skip');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Import 1 item' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import from Google Sheets' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import supplements' })).not.toBeInTheDocument());
     expect(screen.getByTestId('supp-announcement')).toHaveTextContent('Imported 1 item.');
     expect(button).toHaveFocus();
   });

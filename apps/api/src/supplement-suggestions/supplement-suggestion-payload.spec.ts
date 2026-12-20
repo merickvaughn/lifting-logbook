@@ -1,4 +1,4 @@
-import { SUPPLEMENT_SUGGESTION_NAME_MAX } from '@lifting-logbook/types';
+import { SUPPLEMENT_SUGGESTION_NAME_MAX } from '@lifting-logbook/types/values';
 import { buildSupplementPayload } from './supplement-suggestion-payload';
 
 describe('supplement suggestion payload (#1381)', () => {

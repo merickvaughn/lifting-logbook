@@ -2,25 +2,32 @@ import 'server-only';
 
 import { builtInLiftFor, complexIdOf, convertWeight, isBodyweightLift, lookupLift } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types';
-import type { BarbellComplexResponse, FocusDayPlanResponse, WeightUnit, WorkoutResponse } from '@lifting-logbook/types';
+import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types/values';
+import type {
+  BarbellComplexResponse,
+  FocusDayPlanResponse,
+  LiftModificationsByLiftResponse,
+  WeightUnit,
+  WorkoutResponse,
+} from '@lifting-logbook/types';
 import {
   fetchBarbellComplexes,
   fetchCustomLifts,
   fetchFocusPlan,
   fetchBodyWeights,
+  fetchLiftModificationsByLift,
   fetchProgramSpec,
   fetchTrainingMaxes,
   fetchWorkout,
 } from '@/lib/api';
-import type { CustomLiftName } from '@/lib/liftNames';
+import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
 import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
 import { withTimeout } from '@/lib/with-timeout';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import { buildLiftDetails, liftSpecsForWorkout, programDayNumber, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
-import { effectiveDateOf, statusOf } from '@/lib/workoutStatus';
+import { sessionDateOf, statusOf } from '@/lib/workoutStatus';
 import type { WorkoutStatus } from '@/lib/workoutStatus';
 
 type CustomLifts = Promise<Awaited<ReturnType<typeof fetchCustomLifts>>>;
@@ -52,12 +59,11 @@ export interface WorkoutPlan {
   unit: WeightUnit;
   status: WorkoutStatus;
   /**
-   * The date the workout actually falls on — the reschedule override when there
-   * is one. Carried here so the page renders the same date `statusOf` judged the
-   * status against; recomputing `overrideDate ?? date` at the call site let the
-   * two drift.
+   * The day the workout falls on (`sessionDateOf`): the day its sets were logged, else the
+   * reschedule override when there is one, else its planned day. Carried here so the page
+   * doesn't recompute it.
    */
-  effectiveDate: string;
+  sessionDate: string;
   /** The day of the program (`programDayNumber`); absent for a workout with no program day (#1848). */
   dayNumber?: number;
   /**
@@ -157,6 +163,32 @@ export async function loadFocusPlan(
 }
 
 /**
+ * How long the logger waits for its lifts' modifications. Past it the page opens without them and
+ * the browser asks, so a slow read delays the toggles, not the sets.
+ */
+export const LIFT_MODIFICATIONS_TIMEOUT_MS = 1500;
+
+/**
+ * Every modification of `lifts`, by lift name, for the logger to open with (#2484). `null` when the
+ * read failed or ran slow: the logger then reads them itself.
+ */
+export async function loadLiftModifications(
+  lifts: readonly string[],
+): Promise<LiftModificationsByLiftResponse | null> {
+  const names = [...new Set(lifts)].filter((lift) => complexIdOf(lift) === undefined);
+  if (names.length === 0) return {};
+  // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
+  const read = fetchLiftModificationsByLift(names).catch((err: unknown) => {
+    console.error('[WorkoutLoggingPage] modifications fetch failed, the logger asks for them', err);
+    return null;
+  });
+  // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
+  return withTimeout<LiftModificationsByLiftResponse | null>(read, LIFT_MODIFICATIONS_TIMEOUT_MS, null, () =>
+    console.warn('[WorkoutLoggingPage] modifications fetch slow, the logger asks for them'),
+  );
+}
+
+/**
  * The lifter's complexes, read only when one of `slots` names one (#1495), so a page with none
  * costs no request. A failed read leaves each complex slot unplanned, named as unknown.
  */
@@ -181,21 +213,42 @@ export async function loadComplexes(
  */
 export async function loadCustomLiftNames(
   lifts: readonly string[],
-  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage',
+  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage' | 'PageTitle',
 ): Promise<CustomLiftName[]> {
   const mayBeCustomId = (lift: string) => complexIdOf(lift) === undefined && builtInLiftFor(lift) === undefined;
   if (!lifts.some(mayBeCustomId)) return [];
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const read = fetchCustomLifts().catch((err: unknown): Awaited<CustomLifts> => {
+  return (await readCustomLiftNames(caller)) ?? [];
+}
+
+/**
+ * A lift's name for a page title (#2523), as its page's heading shows it. A catalog lift costs no
+ * request; a lift that may be a custom one's id reads the custom lifts, and shows its id if that
+ * read fails.
+ */
+export async function liftTitleName(lift: string): Promise<string> {
+  return liftListing([lift], await loadCustomLiftNames([lift], 'PageTitle'))(lift);
+}
+
+/**
+ * Every custom lift's id and name, bounded the same way, or `null` when the read failed or ran
+ * slow. For the lift's settings page (#2293), which must know a custom lift named like a catalog
+ * one from the catalog's, and that the read failed, before it writes to the lift's other rows.
+ */
+export async function readCustomLiftNames(
+  caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage' | 'PageTitle',
+): Promise<CustomLiftName[] | null> {
+  // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
+  const read = fetchCustomLifts().catch((err: unknown) => {
     console.error(`[${caller}] custom lifts fetch failed, showing custom lifts by id`, err);
-    return [];
+    return null;
   });
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const customLifts = await withTimeout(read, CUSTOM_LIFTS_TIMEOUT_MS, [], () =>
+  const customLifts = await withTimeout<Awaited<CustomLifts> | null>(read, CUSTOM_LIFTS_TIMEOUT_MS, null, () =>
     console.warn(`[${caller}] custom lifts fetch slow, showing custom lifts by id`),
   );
   // Only the id and name, which is all naming needs and all that crosses to a client component.
-  return customLifts.map(({ id, name }) => ({ id, name }));
+  return customLifts?.map(({ id, name }) => ({ id, name })) ?? null;
 }
 
 /**
@@ -259,11 +312,12 @@ export async function loadWorkoutPlan(
 
   if (!workout) return null;
 
+  const sessionDate = sessionDateOf(workout);
   // The weigh-in for the workout's own date: "latest" is the latest date, so a past workout's
   // would never be it once a later one exists. Started here so it runs alongside the progression
   // and complex reads below, not after them.
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const dayBodyWeightPromise = fetchBodyWeights({ from: workout.date, to: workout.date })
+  const dayBodyWeightPromise = fetchBodyWeights({ from: sessionDate, to: sessionDate })
     .then((entries) => entries[0] ?? null)
     .catch((err: unknown) => {
       console.error(`[${caller}] body weight fetch failed, bodyweight lifts show no added weight`, err);
@@ -279,7 +333,7 @@ export async function loadWorkoutPlan(
     loadProgressionPlans(workout, liftSpecsForWorkout(workout, specs), maxes, caller, boundedCustomLifts),
     loadComplexes(workout.lifts, caller),
   ]);
-  const planned = buildLiftDetails(workout, specs, maxes, progressions, complexes);
+  const planned = buildLiftDetails(workout, specs, maxes, progressions, complexes, unit);
 
   // A bodyweight lift's max is total load, so both pages show its sets as added weight, as the
   // logger does (#1326). Only a reserved name always means the built-in; any other name can be
@@ -303,7 +357,7 @@ export async function loadWorkoutPlan(
     ...(dayNumber !== undefined && { dayNumber }),
     unit,
     status: statusOf(workout, today),
-    effectiveDate: effectiveDateOf(workout),
+    sessionDate,
     liftDetails,
     timerLifts: async (focus) => {
       const [customLifts, focusPlan] = await Promise.all([boundedCustomLifts(), focus]);

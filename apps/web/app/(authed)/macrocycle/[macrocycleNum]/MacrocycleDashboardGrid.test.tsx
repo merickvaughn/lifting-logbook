@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
-import type { WeekRow } from '@lifting-logbook/view-models';
+import userEvent from '@testing-library/user-event';
+import type { WeekRow, WorkoutCell } from '@lifting-logbook/view-models';
 import MacrocycleDashboardGrid, { groupWeeksIntoBlocks } from './MacrocycleDashboardGrid';
 
 const weeksOf = (n: number): WeekRow[] =>
@@ -41,6 +42,18 @@ describe('MacrocycleDashboardGrid', () => {
     );
   });
 
+  // #2198: Finish workout arrives with the workout it finished.
+  it('says the workout just finished in a status message that takes focus, and nothing otherwise', () => {
+    window.history.replaceState(null, '', '/macrocycle/2?finished=3');
+    const { unmount } = render(<MacrocycleDashboardGrid macrocycleNum={2} weeks={weeksOf(1)} unit="lbs" finishedWorkoutNum={3} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Workout 3 finished.');
+    expect(screen.getByRole('status')).toHaveFocus();
+    unmount();
+
+    render(<MacrocycleDashboardGrid macrocycleNum={2} weeks={weeksOf(1)} unit="lbs" />);
+    expect(screen.queryByText(/finished\./)).not.toBeInTheDocument();
+  });
+
   it('labels the quick-nav links so the current program and the catalog are distinct', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={2} weeks={weeksOf(1)} unit="lbs" />);
     expect(screen.getByRole('link', { name: /Current Program/ })).toHaveAttribute(
@@ -57,7 +70,7 @@ describe('MacrocycleDashboardGrid', () => {
     );
   });
 
-  it('groups weeks under block headings when mesocycles are longer than a week', () => {
+  it('groups weeks under mesocycle headings when mesocycles are longer than a week', () => {
     render(
       <MacrocycleDashboardGrid
         macrocycleNum={1}
@@ -66,16 +79,18 @@ describe('MacrocycleDashboardGrid', () => {
         mesocycleWeeks={3}
       />,
     );
-    expect(screen.getByRole('heading', { level: 2, name: 'Block 1 · Weeks 1–3' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Block 2 · Weeks 4–6' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Mesocycle 1 · Weeks 1–3' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Mesocycle 2 · Weeks 4–6' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'What does “Mesocycle” mean?' })).toHaveLength(2);
-    // Week toggles are unchanged inside the blocks.
-    expect(screen.getByRole('button', { name: /Week 4/ })).toBeInTheDocument();
+    // Each week is a heading under its mesocycle's, holding the week's toggle (#1963).
+    const week4 = screen.getByRole('heading', { level: 3, name: 'Week 4' });
+    expect(within(week4).getByRole('button', { name: 'Week 4' })).toBeInTheDocument();
   });
 
   it('keeps a flat week list for one-week blocks', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeksOf(3)} unit="lbs" />);
-    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Mesocycle/ })).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 2, name: /^Week \d/ })).toHaveLength(3);
     expect(screen.getAllByRole('button', { name: /Week \d/ })).toHaveLength(3);
   });
 
@@ -110,6 +125,43 @@ describe('MacrocycleDashboardGrid', () => {
     expect(within(table).getByRole('row', { name: /Chest/ })).toHaveTextContent(/Chest\s*6\s*3/);
     expect(screen.getByText(/workout 7 \(1 set logged\)/)).toBeInTheDocument();
     expect(screen.getByText(/custom lifts didn’t load/)).toBeInTheDocument();
+  });
+});
+
+describe('the current week (#1976)', () => {
+  const weeksWith = (...statuses: WorkoutCell['status'][]): WeekRow[] =>
+    statuses.map((status, i) => ({
+      week: i + 1,
+      workouts: [{ workoutNum: i + 1, date: '2026-01-01', status, lifts: [] }],
+    }));
+
+  it('says in words which week is current: the first with a workout still to do', () => {
+    render(
+      <MacrocycleDashboardGrid macrocycleNum={1} weeks={weeksWith('completed', 'missed', 'upcoming', 'upcoming')} unit="lbs" />,
+    );
+    expect(screen.getByRole('button', { name: 'Week 3 Current week' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByText('Current week')).toHaveLength(1);
+  });
+
+  it('calls no week current when no workout is left to do, and still opens the last', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeksWith('completed', 'missed', 'skipped')} unit="lbs" />);
+    expect(screen.queryByText('Current week')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Week 3' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('says what a missed workout does to training maxes, in an open week that has one (#1963)', async () => {
+    const user = userEvent.setup();
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeksWith('missed', 'upcoming')} unit="lbs" />);
+    expect(screen.queryByText(/doesn’t change your training maxes/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Week 1' }));
+    expect(screen.getByText(/A missed workout doesn’t change your training maxes/)).toBeInTheDocument();
+  });
+
+  it('names its row of links (#1963)', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeksWith('upcoming')} unit="lbs" />);
+    const nav = screen.getByRole('navigation', { name: 'Macrocycle pages' });
+    expect(within(nav).getByRole('link', { name: /Macrocycle Plan/ })).toBeInTheDocument();
   });
 });
 

@@ -2,11 +2,28 @@ import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { fetchLiftCatalog, fetchWorkout } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
+import { loadOwnedEquipment } from '@/lib/loadOwnedEquipment';
 import { liftListing } from '@/lib/liftNames';
 import { loadCustomLiftNames } from '@/lib/loadWorkoutPlan';
 import { MACROCYCLE_ID_PARAM, movedWorkoutPath, withMacrocycleId } from '@/lib/macrocycleUrl';
 import LiftPicker from './LiftPicker';
 import styles from './pick.module.css';
+import type { Metadata } from 'next';
+import { pageTitle, titleNumber } from '@/lib/page-title';
+import { liftTitleName } from '@/lib/loadWorkoutPlan';
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ macrocycleNum: string; workoutNum: string }>;
+  searchParams: Promise<{ action?: string; replacing?: string }>;
+}): Promise<Metadata> {
+  const [{ workoutNum }, { action, replacing }] = await Promise.all([params, searchParams]);
+  const workout = `Workout ${titleNumber(workoutNum)}`;
+  const name = action === 'replace' ? `Replace ${replacing !== undefined ? await liftTitleName(replacing) : 'lift'}` : 'Add Lift';
+  return { title: pageTitle(name, workout) };
+}
 
 export default async function LiftPickerPage({
   params,
@@ -32,10 +49,11 @@ export default async function LiftPickerPage({
   const program = await getActiveProgram();
   // The write sends the macrocycle's id (#1198). Manage Lifts links here with it, so the
   // workout is read only for a link without one, such as a bookmark.
-  const [catalog, macrocycleId, replacingName] = await Promise.all([
+  const [catalog, macrocycleId, replacingName, owned] = await Promise.all([
     fetchLiftCatalog(program),
     linkedId ?? currentMacrocycleId(program, macrocycleNum, workoutNum, validAction, replacing, replacingOccurrence),
     validAction === 'replace' && replacing !== undefined ? nameOf(replacing) : undefined,
+    loadOwnedEquipment('LiftPickerPage'),
   ]);
 
   const backHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`;
@@ -60,6 +78,7 @@ export default async function LiftPickerPage({
         replacing={replacing}
         replacingOccurrence={replacingOccurrence}
         catalog={catalog}
+        owned={owned}
         backHref={backHref}
       />
     </div>

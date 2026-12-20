@@ -84,10 +84,24 @@ describe('presets by entry point', () => {
     expect(field('Servings')).toHaveValue(1);
     expect(screen.getByRole('checkbox', { name: 'Lift day' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Rest day' })).not.toBeChecked();
-    expect(screen.getByText('Pick at least one.')).toBeInTheDocument();
     expect(field('Status')).toHaveValue('active');
     expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+  });
+
+  it('says a new item fills in only when its name is in the shared catalog (#2223)', () => {
+    add('daily');
+    expect(screen.getByText('Type a name. If it’s in the shared catalog, the rest fills in.')).toBeInTheDocument();
+  });
+
+  it('asks for a day type on a workout dose only while none is ticked (#2223)', async () => {
+    add('workout');
+    // Lift day starts ticked, so there's nothing to ask for.
+    expect(screen.queryByText('Pick at least one.')).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'Lift day' }));
+    expect(screen.getByText('Pick at least one.')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Rest day' }));
+    expect(screen.queryByText('Pick at least one.')).toBeNull();
   });
 
   it('+ Add daily item: every day morning, no day type ticked, active', () => {
@@ -291,6 +305,30 @@ describe('saving', () => {
       expect.objectContaining({ category: 'Recovery', ingredients: [{ key: 'protein', amount: 24, unit: 'g' }] }),
       '2026-11-21',
     );
+  });
+
+  it('sends manufacturer and purpose on an add, trimmed (#2214)', async () => {
+    (createSupplementItem as jest.Mock).mockResolvedValue({});
+    add('daily');
+    await user.type(field('Name'), 'Zinc');
+    await user.type(field('Manufacturer'), ' Thorne ');
+    await user.type(field(/^Purpose/), 'Immunity');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(createSupplementItem).toHaveBeenCalled());
+    expect((createSupplementItem as jest.Mock).mock.calls[0][0]).toMatchObject({ manufacturer: 'Thorne', purpose: 'Immunity' });
+  });
+
+  it('opens an edit with the item’s manufacturer and purpose, and saves a change to them', async () => {
+    (updateSupplementItem as jest.Mock).mockResolvedValue({});
+    const glycine = STACK.items.find((i) => i.id === 'glycine') as SupplementItem;
+    const { onDismiss } = setup({ kind: 'edit', item: { ...glycine, manufacturer: 'NOW', purpose: 'Sleep' } });
+    expect(field('Manufacturer')).toHaveValue('NOW');
+    expect(field(/^Purpose/)).toHaveValue('Sleep');
+    await user.clear(field(/^Purpose/));
+    await user.type(field(/^Purpose/), 'Collagen');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onDismiss).toHaveBeenCalled());
+    expect((updateSupplementItem as jest.Mock).mock.calls[0][1]).toMatchObject({ manufacturer: 'NOW', purpose: 'Collagen' });
   });
 
   it('an edit never sends a catalog key, even after a name that matches the catalog', async () => {
@@ -858,7 +896,7 @@ describe('tiers 2 and 3: product label and AI suggestion (#1381)', () => {
     add('daily');
     await user.type(field('Name'), 'zorblax');
     expect(await screen.findByRole('button', { name: 'Suggest with AI' })).toBeInTheDocument();
-    expect(status()).toHaveTextContent('Couldn’t reach the shared catalog.No matching product label.');
+    expect(status()).toHaveTextContent('Couldn’t reach the shared catalog. No matching product label.');
   });
 
   it('asks the label database about a name once, however often the lifter comes back to it', async () => {

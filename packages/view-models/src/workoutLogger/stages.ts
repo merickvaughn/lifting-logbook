@@ -1,5 +1,6 @@
 import { roundToDisplay, setStructureProblem, stageNumber, stageRestText } from '@lifting-logbook/core';
-import { SET_STRUCTURE_LIMITS, type SetStage, type SetStyle } from '@lifting-logbook/types';
+import type { SetStage, SetStyle } from '@lifting-logbook/types';
+import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
 import type { StagePlan } from '../workoutPlan';
 import { readReps, readWeight, STAGE_ENTRY_RULES } from './sets';
 import type { LoggedSet } from './types';
@@ -42,6 +43,33 @@ function stageEntry(fields: Omit<StageEntry, 'id'>): StageEntry {
 /** A stage's weight as its row takes it: a drop's, or blank for a rest-pause stage, which has the set's. */
 function entryWeight(setStyle: SetStyle, weight: number): string {
   return setStyle === 'rest_pause' ? '' : String(weight);
+}
+
+function isStageEntry(value: unknown): value is Omit<StageEntry, 'id'> {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.weight === 'string' &&
+    typeof v.reps === 'string' &&
+    (v.restSeconds === undefined || typeof v.restSeconds === 'number')
+  );
+}
+
+/**
+ * Stage rows saved on the device (#2293), read back with new ids, since the saved ones can be given
+ * out again after a reload; `null` for anything else.
+ */
+export function savedStageEntries(value: unknown): StageEntries | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { setStyle, stages } = value as Record<string, unknown>;
+  if (setStyle !== null && setStyle !== 'drop' && setStyle !== 'rest_pause') return null;
+  if (!Array.isArray(stages) || !stages.every(isStageEntry)) return null;
+  return {
+    setStyle,
+    stages: stages.map(({ weight, reps, restSeconds }) =>
+      stageEntry({ weight, reps, ...(restSeconds !== undefined && { restSeconds }) }),
+    ),
+  };
 }
 
 /**

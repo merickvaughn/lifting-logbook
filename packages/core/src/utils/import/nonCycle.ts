@@ -1,4 +1,4 @@
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 
 /**
  * Whether a file's `Program` cell names a non-cycle workout (proposal 2026-11-06, decision 23):

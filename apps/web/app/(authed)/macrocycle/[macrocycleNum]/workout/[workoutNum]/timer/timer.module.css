@@ -28,6 +28,10 @@
 }
 
 .backLink {
+  /* At least 24px tall, the smallest target size (WCAG 2.2, 2.5.8; #2143). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   text-decoration: none;
@@ -98,7 +102,7 @@
 
 .progressFill {
   height: 100%;
-  background: var(--color-accent);
+  background: var(--color-accent-mark);
   transition: width var(--transition-base);
 }
 
@@ -135,6 +139,11 @@
   color: var(--color-text-muted);
   max-width: 180px;
   text-wrap: pretty;
+}
+
+.dialRow {
+  display: flex;
+  justify-content: center;
 }
 
 .liftLine {
@@ -180,11 +189,23 @@
 
 /* --------------------------------------------------------------- controls */
 
+.liftLineName a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
 .controls {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Two buttons, or three while paused (#2397), sharing the row equally. */
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: var(--space-3);
   margin-bottom: var(--space-3);
+}
+
+/* The skip icons sit on the text's middle, beside the words they go with. */
+.controls svg {
+  vertical-align: -0.125em;
 }
 
 .btnPrimary,
@@ -382,7 +403,7 @@
 
 .presetActive {
   background: var(--color-accent);
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   color: var(--color-on-accent);
 }
 
@@ -392,30 +413,6 @@
   border-radius: var(--radius-md);
   padding: var(--space-4);
   margin-bottom: var(--space-5);
-}
-
-.settingRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--color-border);
-}
-
-.settingRow:first-child {
-  border-top: none;
-}
-
-.settingMeta {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.settingName {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold, 600);
 }
 
 .settingHint {
@@ -465,8 +462,22 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-text);
   background: var(--color-bg);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
+}
+
+.switchRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.switchState {
+  min-width: 2em;
+  text-align: right;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
 }
 
 .switch {
@@ -496,42 +507,12 @@
 }
 
 .switchOn {
-  background: var(--color-success);
+  background: var(--color-success-mark);
 }
 
 .switchOn::after {
   background: var(--color-on-success);
   transform: translateX(18px);
-}
-
-.segRow {
-  display: flex;
-  gap: 2px;
-  background: var(--color-surface-alt);
-  padding: 3px;
-  border-radius: var(--radius-md);
-  flex-shrink: 0;
-}
-
-.seg {
-  padding: var(--space-1) var(--space-3);
-  border: none;
-  background: none;
-  border-radius: var(--radius-sm);
-  font: inherit;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold, 600);
-  color: var(--color-text-muted);
-  cursor: pointer;
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.segActive {
-  background: var(--color-bg);
-  color: var(--color-text-heading);
-  box-shadow: var(--shadow-sm);
 }
 
 /* ------------------------------------------------------- per-lift overrides */
@@ -640,7 +621,9 @@
 
 .volume {
   width: 9rem;
-  accent-color: var(--color-accent);
+  /* A 24px target (WCAG 2.2 SC 2.5.8). */
+  height: 24px;
+  accent-color: var(--color-accent-mark);
 }
 
 .volumeValue {

@@ -2,15 +2,14 @@
   width: 100%;
   padding: 0.625rem 0.75rem;
   font-size: 0.9375rem;
-  border: 1px solid var(--color-border, #d1d5db);
+  border: 1px solid var(--color-border-field);
   border-radius: 8px;
   margin-bottom: 1rem;
-  outline: none;
   box-sizing: border-box;
 }
 
 .searchInput:focus {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
 }
 
 .liftList {
@@ -48,6 +47,14 @@
 }
 
 .spinner {
+  color: var(--color-text-muted);
+}
+
+/* What a lift needs that the lifter's equipment lacks (#2289), under its name. */
+.needs {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
   color: var(--color-text-muted);
 }
 

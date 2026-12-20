@@ -13,9 +13,10 @@ This guide is for lifters using the Lifting Logbook web app. It walks through ev
 7. [Strength goals](#strength-goals)
 8. [Workout schedule](#workout-schedule)
 9. [Diet and training phases](#diet-and-training-phases)
-10. [History](#history)
-11. [Programs](#programs)
-12. [Glossary](#glossary)
+10. [Equipment](#equipment)
+11. [History](#history)
+12. [Programs](#programs)
+13. [Glossary](#glossary)
 
 ---
 
@@ -35,16 +36,17 @@ The app uses Clerk for authentication. Visit `/sign-in` and follow the prompts.
 
 ### Onboarding
 
-`/onboarding` is a four-step wizard. The progress dots at the top of the page show where you are.
+`/onboarding` is a five-step wizard. The progress dots at the top of the page show where you are.
 
 | Step | What you do |
 |---|---|
-| 1. Choose Method | Pick **Estimate** (enter a recent heavy set and let the app derive your 1RM with the Brzycki formula) or **Manual** (enter your 1RM directly). |
-| 2. Enter Lifts | Enter weight (and reps, if estimating) for the three core lifts: Bench, Squat, Deadlift. **Next** stays disabled until every field has a positive number. |
-| 3. Confirm Maxes | Review the computed 1RMs. Hit **Continue to Programs** to advance. |
-| 4. Choose Program | Filter the catalog by experience level (Beginner / Intermediate / Advanced), pick a program card, and confirm. The app creates your first macrocycle and redirects you into it. |
+| 1. Choose Method | Pick how to find your maxes: from a recent set (the app estimates your 1RM with the Brzycki formula), a test week, 1RMs you already know, training maxes you already use, or a file. |
+| 2. Your Equipment | Optional. Say what you can train with, as under [Equipment](#equipment), and choose **Save and continue**, or **Skip**. |
+| 3. Choose Program | Filter the catalog by experience level (Beginner / Intermediate / Advanced) and pick a program card. |
+| 4. Enter Lifts | Enter a weight (and reps, for a set) for each of the program's lifts, or import them from a file. **Next** stays disabled until every lift has its numbers. |
+| 5. Confirm Maxes | Review the training maxes. Confirming creates your first macrocycle and opens it. |
 
-You can step back at any point before the program-selection step with the **Back** button.
+You can go back a step with the **Back** button.
 
 ---
 
@@ -54,13 +56,13 @@ You can step back at any point before the program-selection step with the **Back
 
 A **macrocycle** is one complete run through your program (12 weeks for 5/3/1). Terms like macrocycle, mesocycle and block are explained on the in-app [Glossary](#glossary) page — every heading with a small **?** next to it links straight to its entry.
 
-The dashboard is a grid: one row per training week, one cell per workout. When a program repeats in blocks longer than a week — 5/3/1's 3-week mesocycles — the weeks are grouped under **Block** headings (Block 1 · Weeks 1–3, and so on). Each cell shows the workout's date, the lifts planned for it, and a status badge:
+The dashboard is a grid: one row per training week, one cell per workout. When a program repeats in blocks longer than a week — 5/3/1's 3-week mesocycles — the weeks are grouped under **Mesocycle** headings (Mesocycle 1 · Weeks 1–3, and so on). The first week with a workout still to do is marked **Current week** and opens by itself. Each cell shows the workout's date, the lifts planned for it, and a status badge:
 
 | Badge | Meaning |
 |---|---|
 | **Upcoming** | Scheduled for today or later, not yet logged |
 | **Completed** | At least one set has been logged for this workout |
-| **Missed** | The date has passed and nothing was logged |
+| **Missed** | The date has passed and nothing was logged. It doesn't change your training maxes, and you can still open the workout and log it |
 | **⊘ Skipped** | You explicitly marked the workout skipped (see [Workout detail](#workout-detail)) |
 
 Click any cell to open that workout's detail screen.
@@ -80,7 +82,8 @@ This is the page you'll use most. For each lift in the workout it shows:
 
 - **Warm-up sets** — computed from your training max and the program spec. These are reference numbers; you don't log them.
 - **Working sets** — what you actually perform. Each row is a weight and a rep count.
-- **AMRAP** ("as many reps as possible") — the last set of certain lifts is flagged AMRAP. You enter the rep count you actually hit; AMRAP performance is what the app uses to decide whether to bump your training max later.
+- **AMRAP** ("as many reps as possible") — one working set of certain lifts is flagged AMRAP: the heaviest, or the last when they all use the same weight. You enter the rep count you actually hit; AMRAP performance is what the app uses to decide whether to bump your training max later.
+- **How to** — a link under each lift's name that opens a short video of the lift in a new tab, or a YouTube search for its form when the app has no video for it. The sets you've typed stay as they are. **Change** beside it sets your own link, such as a clip from your coach: it opens the lift's settings at the video field, and saving brings you back. The link then shows the site it opens, for example "How to (instagram.com)".
 
 If any lift in the workout is a bodyweight component (chin-ups, pull-ups, dips), a **body weight gate** asks you to confirm or enter your body weight for this workout before the form unlocks. The gate is keyed on the workout's date, not on today — so if you enter a body weight, then later open a different-dated workout (e.g., backfilling last week or logging a rescheduled session), the gate fires again for that date.
 
@@ -98,10 +101,10 @@ Actions available from here:
 
 - **Manage Lifts** (`.../detail/manage-lifts`) — edit the lifts in the workout. The list lets you add, remove, or reorder lifts. From there you can:
   - **Pick** (`.../manage-lifts/pick?action=add|replace&replacing=<lift>`) — type-ahead search the built-in catalog of ~20 barbell, dumbbell, and bodyweight movements by name. Confirm to add to the workout or replace an existing slot.
-  - **Edit** (`.../manage-lifts/edit/<lift>`) — change sets, reps, or intensity modifiers for a specific lift.
+  - **Edit** (`.../manage-lifts/edit/<lift>`) — change a lift's own settings: the muscles it counts toward, substitutions, whether it is foundational, how its training max progresses, and its modifications. You can also set your own how-to video link, which must start with https://; leave it blank to go back to the app's own.
 - **Start Logging** — shortcut to the logging page above. Hidden once the workout is completed or skipped.
-- **Reschedule** — set a different date for this workout. The new date is treated as the effective date everywhere (dashboard cell, status calculation, etc.) and the original is shown in a "(rescheduled)" annotation.
-- **Skip** — mark the workout skipped with a reason. Skipped workouts show the **⊘ Skipped** badge and stay in the macrocycle for the record. Hidden once the workout is completed.
+- **Reschedule** — set a different date for this workout. The dashboard, the plan and this page then use the new date, and this page marks it "(rescheduled)". Sets you have already logged move with it. Once you log the workout, all three show the day you logged it, even if that isn't the day you moved it to.
+- **Skip** — mark the workout skipped, with a reason if you like. This page then shows the reason under the date. Skipped workouts show the **⊘ Skipped** badge, don't count as done in your progress, and stay in the macrocycle for the record. Hidden once the workout is completed.
 
 There is also `/macrocycle/<n>/workout/<m>/detail/<lift>` — a per-lift drilldown showing your current training max, the training max history for that lift, and every set you've ever logged for it.
 
@@ -149,7 +152,7 @@ Three modes:
 - **Fixed days** — pick the days of the week you train (Mon–Sun). The app schedules workouts onto the next available training day.
 - **Rotating weeks** — define up to eight different weekly patterns that cycle. Useful if you train M/W/F one week and Tue/Thu/Sat the next, for example.
 
-A schedule only sets the dates. Your program's workouts keep their order, one per training day, so a schedule that trains more or fewer days a week than your program finishes it sooner or later. For example, 5/3/1's 24 workouts on a Mon/Wed/Fri schedule take eight calendar weeks instead of twelve. The Macrocycle Plan's estimated completion date follows your schedule. A schedule you set or change applies to the next macrocycle you start.
+A schedule only sets the dates. Your program's workouts keep their order, one per training day, so a schedule that trains more or fewer days a week than your program finishes it sooner or later. For example, 5/3/1's 24 workouts on a Mon/Wed/Fri schedule take eight calendar weeks instead of twelve. The Macrocycle Plan's estimated completion date follows your schedule. Saving a schedule also re-dates the workouts left in your current macrocycle, unless you clear that checkbox; logged, skipped and rescheduled workouts keep their dates.
 
 The form validates that you've picked at least one day before saving, and re-seeds from the server response after save so you see the canonical stored value.
 
@@ -166,6 +169,29 @@ The phases then show where you read your training:
 - **Workouts** — the [workout detail](#workout-detail) page and a non-cycle workout show a tag such as "Cut · Strength" for the workout's date: the day its sets were logged, or its scheduled date before then. Maintenance names its kind ("Diet maintenance").
 - **History** — each Lift History row carries the tag for its date.
 - **Calendar** (`/calendar`) — a Diet phase row and a Training phase row draw each stretch as a band. Tap a band to see its dates and a link back to this page.
+
+A Strength, Power or Peaking phase also suggests a focus block for the matching strength quality (Maximal strength or Power). Settings offers it as you save the phase, and the Focus work page (`/programs/focus`) offers it while the phase is running or starts within two weeks. Nothing is added unless you say so, and **Don’t suggest for this phase** on the Focus work page turns the suggestion off for good.
+
+---
+
+## Equipment
+
+**Route:** `/settings/equipment`
+
+Tell the app what you can train with. The app then points out the lifts you can't do and suggests ones you can.
+
+- **I have everything** — for a full gym, and what the app assumes until you save a list.
+- **Only what I tick** — tick what you have from the checklist. An adjustable bench also counts as a flat bench, and a dual cable station as a single cable stack. Saving with nothing ticked is different from having everything: only lifts that need no equipment count as ones you can do.
+
+Once you save a list, your program's lifts and each workout mark a lift you can't do with what it needs, such as "Needs a leg curl machine." Choose a swap there:
+
+- **Choose a swap** — lists lifts for the same muscles that you can do. Your pick takes the lift's place in every program, in workouts with nothing logged yet. A workout says "In place of Leg Curl" under the swap.
+- **Change swap** — picks another, or goes back to the program's lift. Going back also takes off any other substitution you could do, since it would take the lift's place; the choices name them first.
+- Getting the equipment brings the lift back: tick it and save. A workout you have logged, or whose lifts you changed in Manage Lifts, stays as it is.
+
+Your pick is saved first in the lift's **Substitutions**, on its **Edit** page. If you had already listed substitutions there, the first one you can do is used without asking again.
+
+Once you save a list, **Download My Data** includes it as `equipment.csv`, and `/import` reads that file back.
 
 ---
 
@@ -229,8 +255,8 @@ The app has its own glossary at `/glossary` (the **Glossary** link in the top na
 - **1RM (one-rep max)** — the heaviest weight you can manage for a single rep of a given lift. The onboarding flow can estimate it from a heavier-rep set using the [Brzycki formula](https://en.wikipedia.org/wiki/One-repetition_maximum#Brzycki).
 - **Rep max (RM)** — the heaviest weight you can manage for a given number of reps of a lift, so your 5-rep max (5RM) is the most you can lift for 5. The [rep max calculator](#rep-max-calculator) estimates these from one set.
 - **Training max (TM)** — a working number, typically 85–90 % of your 1RM, that every percentage in the program is calculated from. Lower than your true 1RM by design.
-- **AMRAP** — "as many reps as possible." The last set of certain lifts is performed to technical failure; the rep count you hit is what drives training-max adjustments.
-- **Deload** — a planned lighter week to manage fatigue. Commonly scheduled every fourth week in strength programming generally. Of the built-in programs, only **5/3/1 Boring But Big** schedules one, as week 4 of each cycle, because Wendler's template includes it. Automatic deloads, where the app adds a lighter week when you stall, remain a v1.0 non-goal (see [PRD.md](PRD.md)).
+- **AMRAP** — "as many reps as possible." Don't stop at the target on this set: keep going until you can't do another rep with good form. Reaching the target can raise your training max. It is the heaviest working set (a set after the warm-ups) of certain lifts, or the last working set when they all use the same weight.
+- **Deload** — a planned lighter week to manage fatigue. Commonly scheduled every fourth week in strength programming generally. Of the built-in programs, only **5/3/1 Boring But Big** schedules one, as week 4 of each cycle, because Wendler's template includes it. Automatic deloads, where the app adds a lighter week when you stall, remain a v1.0 non-goal (see [PRD.md](PRD.md)). Each focus block's **In a deload week** setting, under Programs → Focus work, chooses what a deload week does to its focus work: **No change**, **Reduce** (half the sets per lift, rounded up) or **Skip** (none that day). With **Double progression**, sets that Reduce cut don't count toward the next weight increase: the week after plans from your last full session. The card suggests one: Skip when a lift fell short of its rep range last session, otherwise Reduce.
 - **PR (personal record)** — your best logged result for a lift: the heaviest weight, the most reps, or the highest training max.
 - **Bodyweight component** — a lift where your body weight is part of the load (chin-ups, pull-ups, dips). Logging a workout that includes one triggers the body-weight gate.
 - **Brzycki formula** — `1RM ≈ weight × 36 / (37 − reps)`. Reasonably accurate for sets of 1–10 reps.

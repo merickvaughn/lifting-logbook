@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@/lib/__tests__/fastUserEvent';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BodyWeightNoteCandidate,
   BodyWeightResponse,
@@ -32,6 +32,8 @@ jest.mock('@/lib/client-api', () => ({
   fetchBodyWeightNoteCandidates: jest.fn(),
   recordBodyWeights: jest.fn(),
   recordMeasurements: jest.fn(),
+  // The Measurements tab reads the body-fat formula and methods (#2072); these tests are about the weigh-ins.
+  fetchBodyFatHistory: jest.fn(async () => ({ formula: null, methods: [], method: null, readings: [] })),
 }));
 jest.mock('../settings/units/actions', () => ({ saveLengthUnit: jest.fn() }));
 // The note scan as it is, counting its renders: the Body weight tab renders it beside every row, so
@@ -59,6 +61,16 @@ beforeEach(() => mockFetchWeighIns.mockReset().mockResolvedValue([]));
 async function openMeasurements(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('tab', { name: 'Measurements' }));
   await waitFor(() => expect(screen.queryByText('Loading your weigh-ins…')).not.toBeInTheDocument());
+}
+
+/**
+ * Wait until the latest read of weigh-ins is on screen. On a second opening the last list stays shown
+ * meanwhile, and leaving the tab drops the read, so the rows alone can't say it has arrived.
+ */
+async function weighInsRead() {
+  await act(async () => {
+    await mockFetchWeighIns.mock.results.at(-1)?.value;
+  });
 }
 
 const RECORD: EnrichedRecord = {
@@ -203,6 +215,16 @@ describe('HistoryTabs — grouped and staged sets (#1746)', () => {
   });
 });
 
+describe('HistoryTabs — column headers (#2229)', () => {
+  it('names the last column of Lift History and of the TM Timeline', async () => {
+    const user = userEvent.setup();
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+    expect(screen.getByRole('columnheader', { name: 'Details' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'TM Timeline' }));
+    expect(screen.getByRole('columnheader', { name: 'Record' })).toBeInTheDocument();
+  });
+});
+
 describe('HistoryTabs — supplements link (#1378)', () => {
   it('links a Lift History row, PR or not, to the stack for its date', () => {
     const pr: EnrichedRecord = { ...RECORD, id: 'rec-2', date: '2026-06-08', isPR: true };
@@ -236,6 +258,7 @@ describe('HistoryTabs — phase tag (#1564)', () => {
       phase: 'cut',
       startDate: '2026-05-01',
       endDate: '2026-06-05',
+      focusSuggestionDismissed: false,
       createdAt: '2026-05-01T00:00:00.000Z',
     };
     const inside: EnrichedRecord = { ...RECORD, id: 'in', date: '2026-06-01' };
@@ -344,7 +367,7 @@ describe('HistoryTabs — Macrocycles', () => {
       await user.click(confirm);
 
       expect(mockUndo).toHaveBeenCalledWith('rpt', 'b-new', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
-      expect(refresh).toHaveBeenCalled();
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
     });
 
     it('reports what the undo did, and moves focus to it', async () => {
@@ -361,7 +384,7 @@ describe('HistoryTabs — Macrocycles', () => {
 
       const status = await screen.findByText('Undo complete: 4 restored, 1 skipped, 1 flagged.');
       expect(status.closest('[role="status"]')).not.toBeNull();
-      expect(status).toHaveFocus();
+      await waitFor(() => expect(status).toHaveFocus());
     });
 
     it('keeps the outcome, and its focus, when the undo empties the list', async () => {
@@ -376,7 +399,8 @@ describe('HistoryTabs — Macrocycles', () => {
 
       await user.click(screen.getByRole('button', { name: 'Undo import of macrocycle 1' }));
       await user.click(screen.getByRole('button', { name: 'Undo import' }));
-      expect(await screen.findByText('Undo complete: 2 restored.')).toHaveFocus();
+      const outcome = await screen.findByText('Undo complete: 2 restored.');
+      await waitFor(() => expect(outcome).toHaveFocus());
 
       // The refresh brings back no macrocycles.
       rerender(tabs([]));
@@ -455,7 +479,8 @@ describe('HistoryTabs — Macrocycles', () => {
 
       mockUndo.mockResolvedValueOnce({ batchId: 'b-replace', restored: 5, skipped: 0, flagged: [] });
       await user.click(screen.getByRole('button', { name: 'Undo import' }));
-      expect(await screen.findByText('Undo complete: 5 restored.')).toHaveFocus();
+      const outcome = await screen.findByText('Undo complete: 5 restored.');
+      await waitFor(() => expect(outcome).toHaveFocus());
       expect(mockUndo).toHaveBeenCalledWith('rpt', 'b-replace', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
       expect(refresh).toHaveBeenCalled();
     });
@@ -494,6 +519,58 @@ describe('HistoryTabs — Body weight', () => {
       .slice(1)
       .map((row) => within(row).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent ?? ''));
   }
+
+  describe('says what a save or delete did (#1972)', () => {
+    /** The live region: in the page, empty, before there is anything to say. */
+    const done = () => screen.getAllByRole('status').map((el) => el.textContent).filter(Boolean);
+
+    it('after adding, editing and deleting, without moving focus', async () => {
+      const user = await openTab();
+      await screen.findByRole('table', { name: 'Weigh-ins, newest first' });
+      const region = screen.getAllByRole('status').find((el) => el.textContent === '');
+      expect(region).toBeDefined();
+
+      const add = screen.getByRole('form', { name: 'Add a weigh-in' });
+      await user.clear(within(add).getByLabelText('Date'));
+      await user.type(within(add).getByLabelText('Date'), '2026-11-26');
+      await user.type(within(add).getByLabelText('Weight (lbs)'), '181.5');
+      await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+      await waitFor(() => expect(done()).toEqual(['Saved the weigh-in of 2026-11-26.']));
+      expect(region).toHaveTextContent('Saved the weigh-in of 2026-11-26.');
+      expect(within(add).getByLabelText('Weight (lbs)')).toHaveFocus();
+
+      await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }));
+      const field = screen.getByRole('spinbutton', { name: 'Weight on 2026-11-25 (lbs)' });
+      await user.clear(field);
+      await user.type(field, '179{Enter}');
+      await waitFor(() => expect(done()).toEqual(['Saved the weigh-in of 2026-11-25.']));
+      expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' })).toHaveFocus();
+
+      await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-11-25' }));
+      await waitFor(() => expect(done()).toEqual(['Deleted the weigh-in of 2026-11-25.']));
+      expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-20' })).toHaveFocus();
+    });
+
+    it('says nothing but the error after a failed save or delete, and drops the last message', async () => {
+      const user = await openTab();
+      await user.type(screen.getByLabelText('Weight (lbs)'), '181');
+      await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+      await waitFor(() => expect(done()).toHaveLength(1));
+
+      mockRecord.mockRejectedValue(new Error('offline'));
+      await user.type(screen.getByLabelText('Weight (lbs)'), '182');
+      await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Saving the weigh-in failed.');
+      expect(done()).toEqual([]);
+
+      mockDelete.mockRejectedValue(new Error('offline'));
+      await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-11-25' }));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Deleting the weigh-in failed.'));
+      expect(done()).toEqual([]);
+    });
+  });
 
   describe('read when the tab opens (#1681)', () => {
     const mockFetch = fetchBodyWeights as jest.MockedFunction<typeof fetchBodyWeights>;
@@ -589,8 +666,9 @@ describe('HistoryTabs — Body weight', () => {
     await user.type(screen.getByLabelText('Weight (lbs)'), '183');
     await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
 
-    await waitFor(() => expect(rows()).toHaveLength(3));
-    expect(rows()[1]).toEqual(['2026-11-25', '183 lbs']);
+    // Three rows before the save as well as after it, so wait for the new weight (#2420).
+    await waitFor(() => expect(rows()[1]).toEqual(['2026-11-25', '183 lbs']));
+    expect(rows()).toHaveLength(3);
   });
 
   it('refuses a weight that is not above 0, without saving', async () => {
@@ -652,7 +730,7 @@ describe('HistoryTabs — Body weight', () => {
 
     expect(mockDelete).toHaveBeenCalledWith('2026-11-25');
     await waitFor(() => expect(rows().map(([date]) => date)).toEqual(['2026-11-30', '2026-11-20']));
-    expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-20' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-20' })).toHaveFocus());
   });
 
   it('keeps a weigh-in the lifter decides not to delete', async () => {
@@ -690,7 +768,7 @@ describe('HistoryTabs — Body weight', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(reason);
     expect(mockLog).toHaveBeenCalledWith('recordBodyWeight', rejected, { date: '2026-12-01' });
     expect(rows()).toHaveLength(3);
-    expect(screen.getByLabelText('Weight (lbs)')).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText('Weight (lbs)')).toHaveFocus());
     expect(screen.getByLabelText('Weight (lbs)')).toHaveValue(20000);
 
     // An expired session's text says nothing useful to the lifter.
@@ -733,13 +811,14 @@ describe('HistoryTabs — Body weight', () => {
     mockFetch.mockRejectedValueOnce(new Error('API unavailable')).mockResolvedValueOnce(WEIGH_INS);
     render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
     await user.click(screen.getByRole('tab', { name: 'Measurements' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.');
+    // The status says "Loading" until the read settles (#2420).
+    await waitFor(() => expect(screen.getByText(/^We couldn’t load your weigh-ins just now\./)).toHaveAttribute('role', 'status'));
 
     await user.click(screen.getByRole('tab', { name: 'Lift History' }));
     await user.click(screen.getByRole('tab', { name: 'Measurements' }));
 
     expect(await screen.findByRole('table', { name: 'Weigh-ins, newest first' })).toBeInTheDocument();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^We couldn’t load your weigh-ins/)).not.toBeInTheDocument();
     expect(rows()).toHaveLength(3);
   });
 
@@ -760,6 +839,7 @@ describe('HistoryTabs — Body weight', () => {
     await user.click(screen.getByRole('tab', { name: 'Lift History' }));
     await openMeasurements(user);
     await waitFor(() => expect(mockFetchWeighIns).toHaveBeenCalledTimes(2));
+    await weighInsRead();
 
     expect(rows()).toEqual([
       ['2026-12-01', '179.8 lbs'],
@@ -780,7 +860,8 @@ describe('HistoryTabs — Body weight', () => {
     mockFetchWeighIns.mockResolvedValueOnce([...WEIGH_INS, saved]);
     await user.click(screen.getByRole('tab', { name: 'Lift History' }));
     await openMeasurements(user);
-    await waitFor(() => expect(rows()).toHaveLength(4));
+    await weighInsRead();
+    expect(rows()).toHaveLength(4);
     // A later one without it (an import's Undo took it, say) is newer still, so the row goes.
     mockFetchWeighIns.mockResolvedValueOnce([WEIGH_INS[0]]);
     await user.click(screen.getByRole('tab', { name: 'Lift History' }));
@@ -795,7 +876,7 @@ describe('HistoryTabs — Body weight', () => {
     (fetchBodyWeights as jest.MockedFunction<typeof fetchBodyWeights>).mockRejectedValueOnce(err);
     render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
     await user.click(screen.getByRole('tab', { name: 'Measurements' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.');
+    await waitFor(() => expect(screen.getByText(/^We couldn’t load your weigh-ins just now\./)).toHaveAttribute('role', 'status'));
     expect(screen.queryByText('No weigh-ins yet.')).not.toBeInTheDocument();
     expect(mockLog).toHaveBeenCalledWith('fetchBodyWeights', err);
   });
@@ -911,7 +992,8 @@ describe('HistoryTabs — Body weight, weigh-ins in notes (#1630)', () => {
       { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
       { date: '2025-12-20', weight: 180, unit: 'lbs' },
     ]);
-    expect(await screen.findByText('Saved 2 weigh-ins.')).toHaveFocus();
+    const outcome = await screen.findByText('Saved 2 weigh-ins.');
+    await waitFor(() => expect(outcome).toHaveFocus());
     const list = screen.getByRole('table', { name: 'Weigh-ins, newest first' });
     expect(within(list).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual([
       '2026-11-30',

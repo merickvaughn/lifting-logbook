@@ -1,27 +1,42 @@
 import { complexIdOf } from '@lifting-logbook/core';
+import type { FocusArea } from '@lifting-logbook/types';
+import { FOCUS_AREAS } from '@lifting-logbook/types/values';
 import {
   fetchCustomLifts,
   fetchMacrocycleDashboard,
   fetchProgramSpec,
 } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
-import { getPreferredUnit } from '@/lib/preferences';
+import { loadOwnedEquipment } from '@/lib/loadOwnedEquipment';
+import { getPhaseSuggestionDays, getPreferredUnit } from '@/lib/preferences';
 import { buildWorkoutDays, workoutDateResolver, type FocusWeekWorkout } from '@lifting-logbook/view-models';
 import FocusSetup from './FocusSetup';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export const metadata: Metadata = { title: pageTitle('Focus work') };
 
 /**
  * Focus work setup (#1057). The program context — its lifts and the current macrocycle's
  * workouts — loads here; the focus blocks themselves load in the browser, because their
- * status depends on the user's calendar day.
+ * status depends on the user's calendar day. `?area=` (#2276) fills in a new block for that
+ * area, which saves only when the lifter presses Save; an unknown area is ignored.
  */
-export default async function FocusPage({ searchParams }: { searchParams: Promise<{ block?: string | string[] }> }) {
-  const { block } = await searchParams;
+export default async function FocusPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ block?: string | string[]; area?: string | string[] }>;
+}) {
+  const { block, area } = await searchParams;
+  const prefillArea = FOCUS_AREAS.find((a): a is FocusArea => a === area);
   const program = await getActiveProgram();
-  const [dashboard, specs, customLifts, unit] = await Promise.all([
+  const [dashboard, specs, customLifts, unit, phaseSuggestionDays, owned] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchCustomLifts(),
     getPreferredUnit(),
+    getPhaseSuggestionDays(),
+    loadOwnedEquipment('FocusPage'),
   ]);
 
   // A spec row can name a custom lift by its uuid; focus pools and rules name lifts.
@@ -55,7 +70,10 @@ export default async function FocusPage({ searchParams }: { searchParams: Promis
       programLifts={programLifts}
       workouts={workouts}
       unit={unit}
+      phaseSuggestionDays={phaseSuggestionDays}
       requestedBlock={typeof block === 'string' ? block : undefined}
+      prefillArea={prefillArea}
+      owned={owned}
     />
   );
 }

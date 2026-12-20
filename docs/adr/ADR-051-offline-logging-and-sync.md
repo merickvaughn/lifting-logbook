@@ -336,6 +336,18 @@ A stored body is replayed as it was saved, so a replay inside the 7 days returns
 shape the first request got, even if the route's shape has changed since. No version is stored with
 the key: lift-record responses only gain optional fields, and the window is short.
 
+## Amendment 3 (2026-12-15): creating a focus block (#2404)
+
+`POST /focus/blocks` honours the `Idempotency-Key` header under Amendment 1's contract. Web sends a
+key with every focus block it creates, from one function in `apps/web/lib/client-api.ts`, because
+the page can't always tell that a create was sent twice: Chromium sends a request again by itself,
+a `POST` included, when a reused connection closes before any response bytes arrive. `?today=` isn't
+in the fingerprint, so a retry after midnight still matches its first request.
+
+Web also drops the keys of failed creates when a focus block is deleted. One of them may have stored
+the block just deleted, and for the next 10 minutes its key would answer a new create of the same
+block with the deleted one, storing nothing.
+
 ## References
 
 - [IETF HTTPAPI — The Idempotency-Key HTTP Header Field (draft-ietf-httpapi-idempotency-key-header)](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) — the header, UUID keys, `422` for a reused key with a different payload, `409` while the first request runs, and a published expiry policy (decision 3).

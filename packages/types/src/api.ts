@@ -1,4 +1,4 @@
-import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan } from './domain';
+import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan, GroupTiming } from './domain';
 import { DefaultProgressionRequest, DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
@@ -71,6 +71,74 @@ export interface StartNewMacrocycleRequest {
    * response is a 409 `macrocycle-not-current`.
    */
   expectedMacrocycleNum?: number;
+}
+
+/** Where a suggested training max for the next macrocycle comes from (#2316). */
+export type NextMacrocycleMaxSource =
+  /** Recalculated from the sets logged in a macrocycle the start ends: `ending` or `alsoEnding`. */
+  | { kind: 'recalculated'; program: string; macrocycleNum: number }
+  /** A max stored in a program, as of `date` (YYYY-MM-DD). */
+  | { kind: 'stored'; program: string; date: string };
+
+/** One lift's training max for the next macrocycle (#2316). Weights are in `unit`. */
+export interface NextMacrocycleMax {
+  /** The lift as the target program stores it: the value to send back in `trainingMaxes`. */
+  lift: LiftName;
+  /** The lift's display name. */
+  name: string;
+  /** The target program's own stored max, or null with none. */
+  stored: number | null;
+  /** The newest max for this lift in any program, counting what the macrocycles it ends recalculate. */
+  suggested: { weight: number; source: NextMacrocycleMaxSource } | null;
+  unit: WeightUnit;
+}
+
+/**
+ * Response from GET /macrocycles/next?program=&from=: what the next macrocycle on `program` would
+ * start from when `from`'s current macrocycle (if any) ends.
+ */
+export interface NextMacrocycleResponse {
+  /** The program the preview is for. */
+  program: string;
+  /** `from`'s current macrocycle, which starting the next one ends; null with none. */
+  ending: { program: string; macrocycleNum: number } | null;
+  /**
+   * A macrocycle `program` itself still has current, when it isn't `from` (the lifter switched
+   * away from it without ending it). Starting `program` ends it too; null with none.
+   */
+  alsoEnding: { program: string; macrocycleNum: number } | null;
+  /** One entry per lift the program plans or has a max for, in plan order. */
+  maxes: NextMacrocycleMax[];
+}
+
+/** Request body for POST /macrocycles/next: ends the current macrocycle and starts the next (#2316). */
+export interface StartNextMacrocycleRequest {
+  /** The program whose current macrocycle, if any, ends: the lifter's active program. */
+  fromProgram: string;
+  /** The program to start: `fromProgram` or another. It becomes the active program. */
+  program: string;
+  /** The first workout's date (YYYY-MM-DD). */
+  macrocycleDate: string;
+  /**
+   * Maxes to store on `program`, in place of what its recalculation stores. Each change is one
+   * history entry, dated `macrocycleDate`. Two entries for one lift: the last wins.
+   */
+  trainingMaxes?: UpdateTrainingMaxesRequest['maxes'];
+  /**
+   * `fromProgram`'s current macrocycle, from the preview's `ending`; omitted when it has none. Any
+   * other state is the 409 `macrocycle-not-current`, and nothing is written.
+   */
+  expectedMacrocycleNum?: number;
+  /** The same for `program`'s own current macrocycle, from the preview's `alsoEnding`. */
+  expectedTargetMacrocycleNum?: number;
+}
+
+/** Response from POST /macrocycles/next. */
+export interface StartNextMacrocycleResponse {
+  activeProgram: string;
+  dashboard: MacrocycleDashboardResponse;
+  /** The status `fromProgram`'s macrocycle closed with, as its history lists it; null when it had none to end. */
+  endedStatus: MacrocycleStatus | null;
 }
 
 /** Request body for POST /macrocycle-plan: asks the planning agent for a macrocycle plan. */
@@ -185,6 +253,8 @@ export interface SetResponse {
   storedLift?: LiftName;
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
+  /** Present, and true, when the set was logged after its group's time cap ran out (#2066). */
+  overTime?: true;
   /** {@link CreateLiftRecordRequest.plannedWeight}, when the set was logged with one (#1609). */
   plannedWeight?: number;
   /** {@link CreateLiftRecordRequest.loggedBodyWeight}, when the set was logged with one (#1613). */
@@ -211,6 +281,14 @@ export interface WorkoutLiftResponse {
    */
   replacesOccurrence?: number;
   /**
+   * How a swap the lifter keeps for a lift their equipment can't do (#2288) applies to this slot:
+   * `applied` when it put this lift here, in place of `replaces`; `open` when the slot is the
+   * day's own plan, so one saved in the lift's `substitutions` would apply. Absent on a slot the
+   * lifter added or swapped in this workout, once the workout has a logged set, and for a lifter
+   * with no equipment saved.
+   */
+  standingSwap?: 'applied' | 'open';
+  /**
    * Present, and true, on a lift a Manage Lifts `add` put in this workout (#1578), and on a lift
    * swapped into such a lift's slot: the day's plan has no slot of its own for it. Its sets are
    * logged with `holdsMax`.
@@ -226,6 +304,12 @@ export interface WorkoutLiftResponse {
    * this workout uses, and names itself in {@link dayGroupId}.
    */
   group?: string;
+  /**
+   * How the program day times this lift's row group (#2064): a cap or a round every interval. Every
+   * member of the group carries the same timing. Absent for an untimed group, a lift in no group, a
+   * program-day group's members, and a row group this workout split.
+   */
+  groupTiming?: GroupTiming;
   /**
    * The program-day group this lift's `group` comes from (#1743): a pairing the lifter made for
    * every workout on this day of the program. Absent for a row's group and for a lift in none. An
@@ -306,6 +390,8 @@ export interface WorkoutResponse {
   date: string; // ISO 8601 date string
   overrideDate?: string; // ISO 8601 date string; present when the user has rescheduled
   skipped: boolean;
+  /** Why the lifter skipped it, in their own words (#2492). Absent when it isn't skipped or no reason was given. */
+  skipReason?: string;
   lifts: WorkoutLiftResponse[];
   /**
    * Lifts the workout lists more than once although the program doesn't plan them so, which the
@@ -337,14 +423,20 @@ export interface RescheduleRequest {
 
 /**
  * Serialized lift record as returned by the API. `occurrence` is present only above 0 (#1027),
- * `modifications` only when there are any, and `holdsMax` only when true (#1578).
+ * `modifications` only when there are any, and `holdsMax` and `overTime` only when true (#1578,
+ * #2066).
  */
-export type LiftRecordResponse = Omit<Serialized<LiftRecord>, 'modifications' | 'holdsMax'> & {
+export type LiftRecordResponse = Omit<
+  Serialized<LiftRecord>,
+  'modifications' | 'modificationAmounts' | 'holdsMax' | 'overTime'
+> & {
   id: string;
   /** The modifications on for this set, present only when there are any. */
   modifications?: LiftModificationRef[];
   /** Present, and true, when the set never moves a training max (#1578). */
   holdsMax?: true;
+  /** Present, and true, when the set was logged after its group's time cap ran out (#2066). */
+  overTime?: true;
 };
 
 /** Request body for logging a new lift record. */
@@ -366,6 +458,11 @@ export interface CreateLiftRecordRequest {
    * with at most one whose `maxMode` is `own`. Omit when there are none.
    */
   modifications?: string[];
+  /**
+   * The amount each of those modifications carried, by id (#2156). An id must be in
+   * `modifications`, belong to a modification that takes an amount, and the amount is 0 or more.
+   */
+  modificationAmounts?: Record<string, number>;
   /**
    * The name of the barbell complex the set was done in (#1496), as logged sets name it (#1494).
    * Omit for an ordinary set.
@@ -393,6 +490,11 @@ export interface CreateLiftRecordRequest {
    * added for the day. It still counts for PRs and volume. Omit, or false, for a planned set.
    */
   holdsMax?: boolean;
+  /**
+   * The set was logged after its group's time cap ran out (#2066). It is kept, but the density
+   * progression doesn't count it. Omit, or false, for a set inside the zone or in no capped group.
+   */
+  overTime?: boolean;
   /**
    * The weight the plan offered the set at when it was logged, in the terms `weight` is in: the
    * added load for a bodyweight lift (#1609). Finish workout's max reset compares the set with it.
@@ -425,6 +527,7 @@ export interface CreateNonCycleWorkoutRequest {
   reps: number;
   notes?: string;
   modifications?: string[];
+  modificationAmounts?: Record<string, number>;
   /** The complex the first set was done in (#1571), as {@link CreateLiftRecordRequest.complex}. */
   complex?: string;
   /** Which round of {@link complex}, from 1. Only with `complex`. */
@@ -465,6 +568,8 @@ export interface UpdateLiftRecordRequest {
   notes?: string;
   /** Replaces the set's list, under the rules on {@link CreateLiftRecordRequest.modifications}. */
   modifications?: string[];
+  /** Replaces the set's amounts as a whole (#2156); an empty object clears them. */
+  modificationAmounts?: Record<string, number>;
   /** Sets {@link CreateLiftRecordRequest.holdsMax}: Finish workout holds a lift's sets once its max is decided (#1580). */
   holdsMax?: boolean;
   /** Sets the set's group label (#1738); `null` takes it out of its group. */
@@ -535,7 +640,34 @@ export const LENGTH_UNIT_OPTIONS = ['in', 'cm'] as const;
 /** `none` for a kind that isn't a limb, or a limb measured once; `left` and `right` otherwise. */
 export type BodyMeasurementSide = 'none' | 'left' | 'right';
 
-export type BodyMeasurementUnit = WeightUnit | LengthUnit | '%';
+/** `mm` is for skinfolds only (#2272): entered and shown in mm whatever the length unit. */
+export type BodyMeasurementUnit = WeightUnit | LengthUnit | '%' | 'mm';
+
+/**
+ * How a body-fat reading was measured (#2069). The first three are calculated by the app, from tape
+ * measurements or the seven Jackson-Pollock skinfolds and age (#2275), and never stored;
+ * `not_recorded` is for readings saved before methods existed.
+ */
+export const BODY_FAT_METHODS = [
+  'us_navy',
+  'relative_fat_mass',
+  'jackson_pollock_7',
+  'calipers',
+  'dexa',
+  'air_displacement',
+  'underwater_weighing',
+  'bioimpedance',
+  'body_scan_3d',
+  'visual_estimate',
+  'not_recorded',
+] as const;
+
+export type BodyFatMethod = (typeof BODY_FAT_METHODS)[number];
+
+/** Which sex-specific coefficients the calculated methods use. Not a sex or gender field. */
+export const BODY_FAT_FORMULAS = ['male', 'female'] as const;
+
+export type BodyFatFormula = (typeof BODY_FAT_FORMULAS)[number];
 
 /**
  * The length unit a lifter's settings read as: the one they chose, else `cm` for a kg lifter and
@@ -545,6 +677,28 @@ export function resolveLengthUnit(stored: LengthUnit | null | undefined, weightU
   return stored ?? (weightUnit === 'kg' ? 'cm' : 'in');
 }
 
+/** Where a mid-thigh reading is taken, in cm above the top of the kneecap (#2272): limits and defaults. */
+export const MID_THIGH_DISTANCE_LIMITS = { MIN_CM: 5, MAX_CM: 30 } as const;
+
+/** 15 cm, or 6 in (15.24 cm) for a lifter who measures in inches, so the default reads as a round number. */
+export const DEFAULT_MID_THIGH_DISTANCE_CM: Readonly<Record<LengthUnit, number>> = { cm: 15, in: 15.24 };
+
+/** The mid-thigh distance a lifter's settings read as: the one they set, else the default for their length unit. */
+export function resolveMidThighDistanceCm(stored: number | null | undefined, lengthUnit: LengthUnit): number {
+  return stored ?? DEFAULT_MID_THIGH_DISTANCE_CM[lengthUnit];
+}
+
+/** How many days ahead the Focus page suggests a training phase's focus block (#2478): limits and default. */
+export const PHASE_SUGGESTION_DAYS_LIMITS = { MIN: 0, MAX: 60 } as const;
+
+/** The look-ahead when the lifter hasn't set one. */
+export const DEFAULT_PHASE_SUGGESTION_DAYS = 14;
+
+/** The look-ahead a lifter's settings read as: the one they set, else the default. */
+export function resolvePhaseSuggestionDays(stored: number | null | undefined): number {
+  return stored ?? DEFAULT_PHASE_SUGGESTION_DAYS;
+}
+
 /** One recorded value, as `GET /measurements` returns it. */
 export interface BodyMeasurementResponse {
   date: string; // "YYYY-MM-DD"
@@ -552,22 +706,52 @@ export interface BodyMeasurementResponse {
   side: BodyMeasurementSide;
   value: number;
   unit: BodyMeasurementUnit;
+  /** Body fat only (#2071): how it was measured. Absent for every other kind. */
+  method?: BodyFatMethod;
 }
 
-/** One value in `PUT /measurements/:date`. `side` defaults to `none`. */
+/**
+ * One value in `PUT /measurements/:date`. `side` defaults to `none`. `method` is for body fat only
+ * and defaults to `not_recorded`; a calculated method can't be recorded (#2071).
+ */
 export interface BodyMeasurementValue {
   kind: string;
   side?: BodyMeasurementSide;
   value: number;
   unit: BodyMeasurementUnit;
+  method?: BodyFatMethod;
 }
 
 /**
  * `PUT /measurements/:date`: records or replaces each value sent; the date's other values are left
  * as they are. Recording a limb's side replaces its `none` value, and `none` replaces its sides.
+ * A body-fat value replaces only the one of its own method.
  */
 export interface RecordBodyMeasurementsRequest {
   values: BodyMeasurementValue[];
+}
+
+/** One body-fat reading: recorded, or calculated on read from tape measurements (#2071). */
+export interface BodyFatReadingResponse {
+  date: string; // "YYYY-MM-DD"
+  method: BodyFatMethod;
+  percent: number;
+  calculated: boolean;
+}
+
+/**
+ * `GET /measurements/body-fat`: one method's body-fat history (#2071). Methods are never mixed.
+ * Calculated methods appear only once the body-fat formula is set and a complete set of their tape
+ * measurements exists.
+ */
+export interface BodyFatHistoryResponse {
+  formula: BodyFatFormula | null;
+  /** Every method with a reading, the newest reading's first. */
+  methods: BodyFatMethod[];
+  /** The method `readings` are of: the one asked for, else the newest reading's; null with none. */
+  method: BodyFatMethod | null;
+  /** That method's readings, in date order. */
+  readings: BodyFatReadingResponse[];
 }
 
 // ---------------------------------------------------------------------------
@@ -651,13 +835,18 @@ export interface MacrocycleDashboardResponse {
    * these to render every tiled workout's status without a per-workout fetch
    * (issue #740). Keys are global `workoutNum`s.
    *
-   * These three are the canonical per-workout source of truth. The per-week
+   * These are the canonical per-workout source of truth. The per-week
    * `weeks[].workouts[].date` / `.skipped` fields are a schedule-mode display
    * projection derived from the same override/skip data — prefer these top-level
    * maps in new consumers.
    */
   /** `workoutNum` → override date (ISO 8601). Absent key = no override. */
   dateOverrides: Record<number, string>;
+  /**
+   * `workoutNum` → the first day its sets were logged on (ISO 8601), which can differ from its
+   * planned day (#2464). Absent key = nothing logged. `weeks[].workouts[].date` stays the planned day.
+   */
+  loggedDates: Record<number, string>;
   /** `workoutNum`s explicitly skipped in this macrocycle. */
   skippedWorkoutNums: number[];
   /** `workoutNum`s with at least one logged lift record in this macrocycle. */
@@ -777,6 +966,11 @@ export interface LiftMetadataResponse {
   progressionIncrement: number | null;
   repsLow: number | null;
   repsHigh: number | null;
+  /**
+   * The lifter's own how-to video link (#2293): an https URL on any host, which wins over the
+   * catalog's video. Null means none, so the catalog's video or the search link shows.
+   */
+  demoUrl: string | null;
 }
 
 /**
@@ -792,6 +986,8 @@ export interface PatchLiftMetadataRequest {
   progressionIncrement?: number | null;
   repsLow?: number | null;
   repsHigh?: number | null;
+  /** An https URL of at most 500 characters, trimmed; `null` clears it. */
+  demoUrl?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -827,6 +1023,8 @@ export interface LiftingProgramSpecResponse {
    * letter are done together, in row order. Absent for a row in no group.
    */
   group?: string;
+  /** How the row's group is timed (#2064), the same on every row of the group. Absent for none. */
+  groupTiming?: GroupTiming;
   /** The row's plan for its last working set (#1740). Absent for a row with none. */
   lastSet?: LastSetPlan;
   /**
@@ -836,6 +1034,16 @@ export interface LiftingProgramSpecResponse {
   weekType?: Exclude<WeekType, 'training'>;
   /** Ids of the modifications this slot starts with on (#1155). Absent means none. */
   modifications?: string[];
+  /**
+   * True for a row whose working sets climb (#1819): the same weights, done lightest first, so the
+   * top set is the last. Absent descends from set 1.
+   */
+  ascending?: boolean;
+  /**
+   * Each working set's rep target, in the order done (#1819), one per set; it replaces `reps` set
+   * by set. Absent is `reps` on every set.
+   */
+  setReps?: number[];
   /**
    * The custom program's macrocycle length in weeks (#1552), the same on every row of its spec.
    * Absent for a built-in program and a custom program with none set.
@@ -935,6 +1143,18 @@ export interface UserSettingsResponse {
   lengthUnit: LengthUnit;
   /** Null when unset: each lift's catalog default applies (#1210). */
   defaultProgression: DefaultProgressionSetting | null;
+  /** Which formula the calculated body-fat methods use (#2071); null leaves them unavailable. */
+  bodyFatFormula: BodyFatFormula | null;
+  /**
+   * How far above the top of the kneecap mid-thigh is measured, in cm (#2272): the lifter's choice,
+   * else what `resolveMidThighDistanceCm` gives for the length unit. Never null.
+   */
+  midThighDistanceCm: number;
+  /**
+   * How many days before a training phase starts the Focus page suggests its focus block (#2478):
+   * the lifter's choice, else `DEFAULT_PHASE_SUGGESTION_DAYS`. Never null.
+   */
+  phaseSuggestionDays: number;
 }
 
 export interface UpdateUserSettingsRequest {
@@ -945,6 +1165,12 @@ export interface UpdateUserSettingsRequest {
   lengthUnit?: LengthUnit | null;
   /** Replaces the whole default; `null` clears it so the catalog applies again. */
   defaultProgression?: DefaultProgressionRequest | null;
+  /** `null` clears it, which leaves the calculated body-fat methods unavailable (#2071). */
+  bodyFatFormula?: BodyFatFormula | null;
+  /** In cm, within `MID_THIGH_DISTANCE_LIMITS`; `null` clears it so the default applies again. */
+  midThighDistanceCm?: number | null;
+  /** Whole days, within `PHASE_SUGGESTION_DAYS_LIMITS`; `null` clears it so the default applies again. */
+  phaseSuggestionDays?: number | null;
 }
 
 /**
@@ -1035,6 +1261,13 @@ export interface CustomProgramSpecRow {
    */
   group?: string | null;
   /**
+   * How the row's group is timed (#2064): a cap of 1 to 60 minutes, or a round every 1 to 600
+   * seconds for 1 to 25 rounds. Every row of a group gives the same timing, and a row in no group
+   * gives none. A response leaves it out when unset. In a request, null sets it unset; an update
+   * that leaves it out keeps the stored value while the row stays in a group.
+   */
+  groupTiming?: GroupTiming | null;
+  /**
    * The row's plan for its last working set (#1740): a drop or rest-pause set. A response leaves
    * it out when unset. In a request, null sets it unset; an update that leaves it out keeps the
    * stored value, as `group` does.
@@ -1045,6 +1278,18 @@ export interface CustomProgramSpecRow {
    * list, so a client that predates the field can't clear it; `[]` clears it.
    */
   modifications?: string[];
+  /**
+   * True for a row whose working sets climb (#1819), done lightest first so the top set is the
+   * last. A response leaves it out unless true. In a request, null or false descends; an update
+   * that leaves it out keeps the stored value, as `holdsMax` does.
+   */
+  ascending?: boolean | null;
+  /**
+   * Each working set's rep target, in the order done (#1819): one whole number of at least 1 per
+   * set, replacing `reps` set by set. A response leaves it out when unset. In a request, null sets
+   * it unset; an update that leaves it out keeps the stored value, as `group` does.
+   */
+  setReps?: number[] | null;
 }
 
 /**
@@ -1144,8 +1389,18 @@ export type ImportErrorCode =
   | 'group-invalid'
   /** A program row alone in its group on its day: a group needs two or more rows (#1739). */
   | 'group-too-small'
+  /** A program row's `Group Timing` that isn't a cap or interval in bounds (#2064). */
+  | 'group-timing-invalid'
+  /** A program row with a `Group Timing` and no `Group` (#2064). */
+  | 'group-timing-no-group'
+  /** A program row whose `Group Timing` differs from its group's other rows' (#2064). */
+  | 'group-timing-mismatch'
   /** A program row's last-set plan (`Last Set` to `Stage Rule`) that is missing a field or contradicts itself (#1740). */
   | 'last-set-invalid'
+  /** A program row's `Ascending?` that isn't TRUE, FALSE or blank (#1819). */
+  | 'ascending-invalid'
+  /** A program row's `Set Reps` that isn't one whole number of at least 1 per set (#1819). */
+  | 'set-reps-invalid'
   | 'logged-body-weight-invalid'
   | 'file-parse-failed'
   | 'row-limit-exceeded'
@@ -1166,6 +1421,8 @@ export type ImportErrorCode =
   | 'saved-group-lifts-invalid'
   /** A `day-groups.csv` row whose day offset or a member's occurrence isn't a whole number, or a member with no lift (#1845). */
   | 'day-group-invalid'
+  /** An `equipment.csv` row naming no checklist item, or one twice, or with no yes or no (#2287). */
+  | 'equipment-invalid'
   | 'lift-name-invalid'
   | 'classification-invalid'
   | 'movement-profile-invalid'
@@ -1254,7 +1511,8 @@ export interface ImportLiftRecordsResponse {
  * barbell complexes (#1514), custom lifts (#1531) and saved supersets and circuits (`groups`,
  * #1742). Those three belong to the lifter, not a program, so their imports ignore the program
  * they're made in. A program's day groups (`day-groups`, #1845) belong to the program the import is
- * made in, as its spec does.
+ * made in, as its spec does. The lifter's equipment list (`equipment`, #2287) belongs to the lifter
+ * too, and is the one kind that updates a single stored value.
  */
 export type ImportKind =
   | 'lift-records'
@@ -1264,7 +1522,8 @@ export type ImportKind =
   | 'complexes'
   | 'custom-lifts'
   | 'groups'
-  | 'day-groups';
+  | 'day-groups'
+  | 'equipment';
 
 /** Confidence bucket for a classification, derived from per-type thresholds. */
 export type ImportConfidenceBucket = 'high' | 'medium' | 'low';
@@ -1309,8 +1568,10 @@ export type ImportRowStatus = 'ok' | 'incomplete' | 'ambiguous' | 'undated';
 export interface ImportDelta {
   /** Stable identity of the affected entity (lift id, spec-row natural key, …). */
   key: string;
-  /** Display label (e.g. "Back Squat", "Week 1 · Bench Press"). */
+  /** Display label (e.g. "Back Squat", "Week 1, Day 1 · Bench Press (#1)"). */
   label: string;
+  /** The program week, on program-spec deltas only, so Review can group rows by week (#1948). */
+  week?: number;
   kind: 'create' | 'update' | 'skip';
   /** Prior stored value, present for updates and skips; absent for creates. */
   before?: string;
@@ -2192,6 +2453,10 @@ export interface LiftModificationResponse {
   name: string;
   description: string;
   maxMode: LiftModificationMaxMode;
+  /** True when a set that has it on records an amount (#2156). */
+  takesAmount: boolean;
+  /** The amount the logger offers when no earlier set had one; null for none. */
+  defaultAmount: number | null;
   createdAt: string; // ISO 8601 date string
 }
 
@@ -2208,6 +2473,8 @@ export type LiftModificationsByLiftResponse = Record<string, LiftModificationRes
 export interface LiftModificationRef {
   id: string;
   name: string;
+  /** What the set carried of it, when the modification takes an amount and the set recorded one (#2156). */
+  amount?: number;
 }
 
 /** Request body for POST /lifts/modifications. */
@@ -2217,6 +2484,10 @@ export interface CreateLiftModificationRequest {
   name: string;
   description?: string;
   maxMode?: LiftModificationMaxMode;
+  /** Whether a set records an amount with it. Default false. */
+  takesAmount?: boolean;
+  /** The amount to offer when no earlier set had one. Only with `takesAmount`. */
+  defaultAmount?: number;
 }
 
 /** Request body for PATCH /lifts/modifications/:id. All fields optional. */
@@ -2224,6 +2495,9 @@ export interface UpdateLiftModificationRequest {
   name?: string;
   description?: string;
   maxMode?: LiftModificationMaxMode;
+  takesAmount?: boolean;
+  /** `null` takes the default away. Turning `takesAmount` off clears it too. */
+  defaultAmount?: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -2258,6 +2532,11 @@ export interface BarbellComplexResponse {
    */
   trainingMax: number | null;
   createdAt: string; // ISO 8601 date string
+  /**
+   * `true` for a built-in complex (#1818), defined in code for every lifter: it can't be edited or
+   * deleted, and plans from its weakest component's max. Absent for the lifter's own.
+   */
+  builtIn?: true;
 }
 
 /**

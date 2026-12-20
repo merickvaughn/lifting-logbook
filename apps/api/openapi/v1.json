@@ -1304,6 +1304,45 @@
         }
       }
     },
+    "/v1/measurements/body-fat": {
+      "get": {
+        "operationId": "MeasurementsController_bodyFatHistory",
+        "tags": [
+          "Measurements"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BodyFatHistoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/measurements/{date}": {
       "put": {
         "operationId": "MeasurementsController_recordMeasurements",
@@ -1372,6 +1411,14 @@
           {
             "in": "query",
             "name": "side",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "method",
             "required": false,
             "schema": {
               "type": "string"
@@ -2634,6 +2681,45 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PhaseStretchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/physique": {
+      "get": {
+        "operationId": "PhysiqueController_getPhysique",
+        "tags": [
+          "Physique"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysiqueResponse"
                 }
               }
             }
@@ -5198,6 +5284,90 @@
         }
       }
     },
+    "/v1/macrocycles/next": {
+      "get": {
+        "operationId": "NextMacrocycleController_preview",
+        "tags": [
+          "NextMacrocycle"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextMacrocycleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "NextMacrocycleController_start",
+        "tags": [
+          "NextMacrocycle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartNextMacrocycleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartNextMacrocycleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/users/me/training-data/counts": {
       "get": {
         "operationId": "SnapshotsController_counts",
@@ -6233,6 +6403,63 @@
         }
       }
     },
+    "/v1/supplements/mixes/{id}/parts": {
+      "post": {
+        "operationId": "SupplementsController_addToMix",
+        "tags": [
+          "Supplements"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddToMixDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplementStackResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/supplements/mixes/{id}/split": {
       "post": {
         "operationId": "SupplementsController_splitMix",
@@ -6411,6 +6638,148 @@
           }
         }
       }
+    },
+    "/v1/users/me/settings/physique": {
+      "get": {
+        "operationId": "PhysiqueSettingsController_getPhysiqueSettings",
+        "tags": [
+          "PhysiqueSettings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysiqueSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "PhysiqueSettingsController_updatePhysiqueSettings",
+        "tags": [
+          "PhysiqueSettings"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "today",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePhysiqueSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysiqueSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/equipment": {
+      "get": {
+        "operationId": "EquipmentController_getEquipment",
+        "tags": [
+          "Equipment"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquipmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "EquipmentController_putEquipment",
+        "tags": [
+          "Equipment"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutEquipmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquipmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6467,6 +6836,20 @@
       }
     },
     "schemas": {
+      "AddToMixDto": {
+        "type": "object",
+        "properties": {
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "itemIds"
+        ]
+      },
       "ApiErrorBody": {
         "type": "object",
         "properties": {
@@ -6528,6 +6911,7 @@
           "overwrite-counts-changed",
           "overwrite-undo-backup-gone",
           "overwrite-undo-later-overwrite",
+          "phase-stretch-changed",
           "phase-stretch-not-found",
           "phase-stretch-overlap",
           "program-day-group-not-found",
@@ -6542,7 +6926,8 @@
           "supplement-not-removed",
           "supplement-stale",
           "transaction-timeout",
-          "workout-not-found"
+          "workout-not-found",
+          "workout-sets-collide"
         ]
       },
       "AssignConflict": {
@@ -7397,6 +7782,12 @@
           },
           "createdAt": {
             "type": "string"
+          },
+          "builtIn": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           }
         },
         "required": [
@@ -7406,6 +7797,105 @@
           "interval",
           "trainingMax",
           "createdAt"
+        ]
+      },
+      "BodyFatHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "formula": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              null
+            ],
+            "nullable": true
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "air_displacement",
+                "bioimpedance",
+                "body_scan_3d",
+                "calipers",
+                "dexa",
+                "jackson_pollock_7",
+                "not_recorded",
+                "relative_fat_mass",
+                "underwater_weighing",
+                "us_navy",
+                "visual_estimate"
+              ]
+            }
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "jackson_pollock_7",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate",
+              null
+            ],
+            "nullable": true
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BodyFatReadingResponse"
+            }
+          }
+        },
+        "required": [
+          "formula",
+          "methods",
+          "method",
+          "readings"
+        ]
+      },
+      "BodyFatReadingResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "jackson_pollock_7",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate"
+            ]
+          },
+          "percent": {
+            "type": "number"
+          },
+          "calculated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "method",
+          "percent",
+          "calculated"
         ]
       },
       "BodyMeasurementResponse": {
@@ -7425,6 +7915,22 @@
           },
           "unit": {
             "$ref": "#/components/schemas/BodyMeasurementUnit"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "jackson_pollock_7",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate"
+            ]
           }
         },
         "required": [
@@ -7450,7 +7956,8 @@
           "cm",
           "in",
           "kg",
-          "lbs"
+          "lbs",
+          "mm"
         ]
       },
       "BodyMeasurementValueDto": {
@@ -7467,6 +7974,22 @@
           },
           "unit": {
             "$ref": "#/components/schemas/BodyMeasurementUnit"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "air_displacement",
+              "bioimpedance",
+              "body_scan_3d",
+              "calipers",
+              "dexa",
+              "jackson_pollock_7",
+              "not_recorded",
+              "relative_fat_mass",
+              "underwater_weighing",
+              "us_navy",
+              "visual_estimate"
+            ]
           }
         },
         "required": [
@@ -7784,6 +8307,14 @@
       "CreateFocusBlockDto": {
         "type": "object",
         "properties": {
+          "deload": {
+            "type": "string",
+            "enum": [
+              "none",
+              "reduce",
+              "skip"
+            ]
+          },
           "series": {
             "type": "string"
           },
@@ -7798,9 +8329,20 @@
               "Calves",
               "Chest",
               "Core",
+              "Eccentric strength",
+              "Forearms",
               "Glutes",
+              "Grip",
+              "Hamstrings",
+              "Isometric strength",
+              "Maximal strength",
+              "Power",
+              "Quads",
+              "Rotational",
               "Shoulders",
-              "Triceps"
+              "Strength endurance",
+              "Triceps",
+              "Unilateral and stability"
             ]
           },
           "period": {
@@ -7865,9 +8407,20 @@
               "Calves",
               "Chest",
               "Core",
+              "Eccentric strength",
+              "Forearms",
               "Glutes",
+              "Grip",
+              "Hamstrings",
+              "Isometric strength",
+              "Maximal strength",
+              "Power",
+              "Quads",
+              "Rotational",
               "Shoulders",
+              "Strength endurance",
               "Triceps",
+              "Unilateral and stability",
               null
             ],
             "nullable": true
@@ -7912,6 +8465,12 @@
               "none",
               "own"
             ]
+          },
+          "takesAmount": {
+            "type": "boolean"
+          },
+          "defaultAmount": {
+            "type": "number"
           }
         },
         "required": [
@@ -7926,6 +8485,9 @@
             "type": "string"
           },
           "holdsMax": {
+            "type": "boolean"
+          },
+          "overTime": {
             "type": "boolean"
           },
           "plannedWeight": {
@@ -7965,6 +8527,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "modificationAmounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
             }
           },
           "complex": {
@@ -8045,6 +8613,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "modificationAmounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
             }
           },
           "complex": {
@@ -8158,7 +8732,13 @@
               "$ref": "#/components/schemas/DoseDto"
             }
           },
+          "manufacturer": {
+            "type": "string"
+          },
           "keyCompound": {
+            "type": "string"
+          },
+          "purpose": {
             "type": "string"
           },
           "timing": {
@@ -8342,6 +8922,77 @@
             "type": "string",
             "nullable": true
           },
+          "groupTiming": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "cap"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "interval"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds",
+                  "rounds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "workrest"
+                    ]
+                  },
+                  "workSeconds": {
+                    "type": "number"
+                  },
+                  "restSeconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "workSeconds",
+                  "restSeconds",
+                  "rounds"
+                ]
+              }
+            ],
+            "nullable": true
+          },
           "lastSet": {
             "allOf": [
               {
@@ -8355,6 +9006,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "ascending": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "nullable": true
           }
         },
         "required": [
@@ -8443,6 +9105,77 @@
             "type": "string",
             "nullable": true
           },
+          "groupTiming": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "cap"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "interval"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "seconds",
+                  "rounds"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "workrest"
+                    ]
+                  },
+                  "workSeconds": {
+                    "type": "number"
+                  },
+                  "restSeconds": {
+                    "type": "number"
+                  },
+                  "rounds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "workSeconds",
+                  "restSeconds",
+                  "rounds"
+                ]
+              }
+            ],
+            "nullable": true
+          },
           "lastSet": {
             "allOf": [
               {
@@ -8456,6 +9189,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "ascending": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "nullable": true
           }
         },
         "required": [
@@ -8685,6 +9429,42 @@
           "slot"
         ]
       },
+      "EquipmentItem": {
+        "type": "string",
+        "enum": [
+          "adjustable-bench",
+          "bands",
+          "barbell",
+          "battle-ropes",
+          "cable-dual",
+          "cable-single",
+          "calf-raise-machine",
+          "dip-bars",
+          "dumbbells",
+          "flat-bench",
+          "kettlebells",
+          "lat-pulldown-machine",
+          "leg-curl-machine",
+          "medicine-ball",
+          "pull-up-bar",
+          "rack"
+        ]
+      },
+      "EquipmentResponse": {
+        "type": "object",
+        "properties": {
+          "equipment": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EquipmentItem"
+            },
+            "nullable": true
+          }
+        },
+        "required": [
+          "equipment"
+        ]
+      },
       "FocusBlockResponse": {
         "type": "object",
         "properties": {
@@ -8714,9 +9494,20 @@
               "Calves",
               "Chest",
               "Core",
+              "Eccentric strength",
+              "Forearms",
               "Glutes",
+              "Grip",
+              "Hamstrings",
+              "Isometric strength",
+              "Maximal strength",
+              "Power",
+              "Quads",
+              "Rotational",
               "Shoulders",
-              "Triceps"
+              "Strength endurance",
+              "Triceps",
+              "Unilateral and stability"
             ]
           },
           "period": {
@@ -8754,6 +9545,14 @@
               "swap"
             ]
           },
+          "deload": {
+            "type": "string",
+            "enum": [
+              "none",
+              "reduce",
+              "skip"
+            ]
+          },
           "progression": {
             "type": "string",
             "enum": [
@@ -8784,9 +9583,20 @@
               "Calves",
               "Chest",
               "Core",
+              "Eccentric strength",
+              "Forearms",
               "Glutes",
+              "Grip",
+              "Hamstrings",
+              "Isometric strength",
+              "Maximal strength",
+              "Power",
+              "Quads",
+              "Rotational",
               "Shoulders",
+              "Strength endurance",
               "Triceps",
+              "Unilateral and stability",
               null
             ],
             "nullable": true
@@ -8811,6 +9621,7 @@
           "start",
           "selection",
           "overlap",
+          "deload",
           "progression",
           "priority",
           "timer",
@@ -9140,6 +9951,7 @@
                 "reason": {
                   "type": "string",
                   "enum": [
+                    "deload",
                     "fixed",
                     "overlap",
                     "rotation",
@@ -9156,6 +9968,16 @@
                 "detail"
               ]
             }
+          },
+          "deload": {
+            "type": "string",
+            "enum": [
+              "none",
+              "reduce",
+              "skip",
+              null
+            ],
+            "nullable": true
           },
           "suggestions": {
             "type": "array",
@@ -9200,6 +10022,7 @@
           "mode",
           "items",
           "skipped",
+          "deload",
           "suggestions",
           "overlap",
           "trimmed"
@@ -9219,6 +10042,9 @@
           },
           "swappedFrom": {
             "type": "string"
+          },
+          "deloadFrom": {
+            "type": "number"
           },
           "entry": {
             "$ref": "#/components/schemas/FocusPoolEntry"
@@ -9665,6 +10491,7 @@
               "complexes",
               "custom-lifts",
               "day-groups",
+              "equipment",
               "groups",
               "lift-records",
               "program-spec",
@@ -9704,6 +10531,76 @@
         },
         "required": [
           "tabs"
+        ]
+      },
+      "GroupTiming": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cap"
+                ]
+              },
+              "seconds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "seconds"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "interval"
+                ]
+              },
+              "seconds": {
+                "type": "number"
+              },
+              "rounds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "seconds",
+              "rounds"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "workrest"
+                ]
+              },
+              "workSeconds": {
+                "type": "number"
+              },
+              "restSeconds": {
+                "type": "number"
+              },
+              "rounds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "workSeconds",
+              "restSeconds",
+              "rounds"
+            ]
+          }
         ]
       },
       "ImportAlternative": {
@@ -9908,6 +10805,7 @@
               "complexes",
               "custom-lifts",
               "day-groups",
+              "equipment",
               "groups",
               "lift-records",
               "program-spec",
@@ -10030,6 +10928,9 @@
           "label": {
             "type": "string"
           },
+          "week": {
+            "type": "number"
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -10143,6 +11044,7 @@
       "ImportErrorCode": {
         "type": "string",
         "enum": [
+          "ascending-invalid",
           "bodyweight-invalid",
           "classification-invalid",
           "complex-interval-invalid",
@@ -10151,10 +11053,14 @@
           "component-invalid",
           "date-invalid",
           "day-group-invalid",
+          "equipment-invalid",
           "file-parse-failed",
           "goal-lift-duplicate",
           "goal-type-invalid",
           "group-invalid",
+          "group-timing-invalid",
+          "group-timing-mismatch",
+          "group-timing-no-group",
           "group-too-small",
           "holds-max-invalid",
           "increment-invalid",
@@ -10176,6 +11082,7 @@
           "saved-group-name-invalid",
           "set-group-invalid",
           "set-num-invalid",
+          "set-reps-invalid",
           "set-style-invalid",
           "sets-invalid",
           "stages-invalid",
@@ -10242,6 +11149,7 @@
           "complexes",
           "custom-lifts",
           "day-groups",
+          "equipment",
           "groups",
           "lift-records",
           "program-spec",
@@ -10379,6 +11287,7 @@
               "complexes",
               "custom-lifts",
               "day-groups",
+              "equipment",
               "groups",
               "lift-records",
               "program-spec",
@@ -10451,6 +11360,9 @@
           "timing": {
             "type": "string"
           },
+          "purpose": {
+            "type": "string"
+          },
           "shortNote": {
             "type": "string"
           },
@@ -10471,6 +11383,24 @@
           },
           "status": {
             "$ref": "#/components/schemas/SupplementStatus"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "keyCompound": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "typicalRange": {
+            "type": "string"
+          },
+          "ingredients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngredientDto"
+            }
           }
         },
         "required": [
@@ -10777,6 +11707,12 @@
               "$ref": "#/components/schemas/ImportRowDto"
             }
           },
+          "updates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportUpdateDto"
+            }
+          },
           "skipped": {
             "type": "number"
           }
@@ -10840,6 +11776,62 @@
         "required": [
           "spelling",
           "keys"
+        ]
+      },
+      "ImportUpdateDto": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SupplementStatus"
+          },
+          "doses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoseDto"
+            }
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "keyCompound": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "timing": {
+            "type": "string"
+          },
+          "shortNote": {
+            "type": "string"
+          },
+          "longNote": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "typicalRange": {
+            "type": "string"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkDto"
+            }
+          },
+          "ingredients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngredientDto"
+            }
+          }
+        },
+        "required": [
+          "itemId"
         ]
       },
       "Ingredient": {
@@ -11034,6 +12026,10 @@
           "repsHigh": {
             "type": "number",
             "nullable": true
+          },
+          "demoUrl": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -11045,7 +12041,8 @@
           "progression",
           "progressionIncrement",
           "repsLow",
-          "repsHigh"
+          "repsHigh",
+          "demoUrl"
         ]
       },
       "LiftModificationRef": {
@@ -11056,6 +12053,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "amount": {
+            "type": "number"
           }
         },
         "required": [
@@ -11086,6 +12086,13 @@
               "own"
             ]
           },
+          "takesAmount": {
+            "type": "boolean"
+          },
+          "defaultAmount": {
+            "type": "number",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string"
           }
@@ -11096,6 +12103,8 @@
           "name",
           "description",
           "maxMode",
+          "takesAmount",
+          "defaultAmount",
           "createdAt"
         ]
       },
@@ -11298,6 +12307,12 @@
             "enum": [
               true
             ]
+          },
+          "overTime": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           }
         },
         "required": [
@@ -11371,6 +12386,9 @@
           "group": {
             "type": "string"
           },
+          "groupTiming": {
+            "$ref": "#/components/schemas/GroupTiming"
+          },
           "lastSet": {
             "$ref": "#/components/schemas/LastSetPlan"
           },
@@ -11385,6 +12403,15 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "ascending": {
+            "type": "boolean"
+          },
+          "setReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
             }
           },
           "lengthWeeks": {
@@ -11479,6 +12506,12 @@
               "type": "string"
             }
           },
+          "loggedDates": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "skippedWorkoutNums": {
             "type": "array",
             "items": {
@@ -11514,6 +12547,7 @@
           "weeks",
           "currentWeekType",
           "dateOverrides",
+          "loggedDates",
           "skippedWorkoutNums",
           "completedWorkoutNums",
           "liftOverrides",
@@ -11850,6 +12884,147 @@
           "vertical"
         ]
       },
+      "NextMacrocycleMax": {
+        "type": "object",
+        "properties": {
+          "lift": {
+            "$ref": "#/components/schemas/LiftName"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stored": {
+            "type": "number",
+            "nullable": true
+          },
+          "suggested": {
+            "type": "object",
+            "properties": {
+              "weight": {
+                "type": "number"
+              },
+              "source": {
+                "$ref": "#/components/schemas/NextMacrocycleMaxSource"
+              }
+            },
+            "required": [
+              "weight",
+              "source"
+            ],
+            "nullable": true
+          },
+          "unit": {
+            "$ref": "#/components/schemas/WeightUnit"
+          }
+        },
+        "required": [
+          "lift",
+          "name",
+          "stored",
+          "suggested",
+          "unit"
+        ]
+      },
+      "NextMacrocycleMaxSource": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "recalculated"
+                ]
+              },
+              "program": {
+                "type": "string"
+              },
+              "macrocycleNum": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "program",
+              "macrocycleNum"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "stored"
+                ]
+              },
+              "program": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "program",
+              "date"
+            ]
+          }
+        ]
+      },
+      "NextMacrocycleResponse": {
+        "type": "object",
+        "properties": {
+          "program": {
+            "type": "string"
+          },
+          "ending": {
+            "type": "object",
+            "properties": {
+              "program": {
+                "type": "string"
+              },
+              "macrocycleNum": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "program",
+              "macrocycleNum"
+            ],
+            "nullable": true
+          },
+          "alsoEnding": {
+            "type": "object",
+            "properties": {
+              "program": {
+                "type": "string"
+              },
+              "macrocycleNum": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "program",
+              "macrocycleNum"
+            ],
+            "nullable": true
+          },
+          "maxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NextMacrocycleMax"
+            }
+          }
+        },
+        "required": [
+          "program",
+          "ending",
+          "alsoEnding",
+          "maxes"
+        ]
+      },
       "NonCycleReferenceResponse": {
         "type": "object",
         "properties": {
@@ -11964,6 +13139,10 @@
           "repsHigh": {
             "type": "number",
             "nullable": true
+          },
+          "demoUrl": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -11998,6 +13177,9 @@
                 "type": "string",
                 "nullable": true
               },
+              "focusSuggestionDismissed": {
+                "type": "boolean"
+              },
               "createdAt": {
                 "type": "string"
               }
@@ -12008,6 +13190,7 @@
               "id",
               "startDate",
               "endDate",
+              "focusSuggestionDismissed",
               "createdAt"
             ]
           },
@@ -12033,6 +13216,9 @@
                 "type": "string",
                 "nullable": true
               },
+              "focusSuggestionDismissed": {
+                "type": "boolean"
+              },
               "createdAt": {
                 "type": "string"
               }
@@ -12043,6 +13229,7 @@
               "id",
               "startDate",
               "endDate",
+              "focusSuggestionDismissed",
               "createdAt"
             ]
           }
@@ -12078,6 +13265,9 @@
                     "type": "string",
                     "nullable": true
                   },
+                  "focusSuggestionDismissed": {
+                    "type": "boolean"
+                  },
                   "createdAt": {
                     "type": "string"
                   }
@@ -12088,6 +13278,7 @@
                   "id",
                   "startDate",
                   "endDate",
+                  "focusSuggestionDismissed",
                   "createdAt"
                 ]
               },
@@ -12113,6 +13304,9 @@
                     "type": "string",
                     "nullable": true
                   },
+                  "focusSuggestionDismissed": {
+                    "type": "boolean"
+                  },
                   "createdAt": {
                     "type": "string"
                   }
@@ -12123,6 +13317,7 @@
                   "id",
                   "startDate",
                   "endDate",
+                  "focusSuggestionDismissed",
                   "createdAt"
                 ]
               }
@@ -12153,6 +13348,9 @@
                     "type": "string",
                     "nullable": true
                   },
+                  "focusSuggestionDismissed": {
+                    "type": "boolean"
+                  },
                   "createdAt": {
                     "type": "string"
                   }
@@ -12163,6 +13361,7 @@
                   "id",
                   "startDate",
                   "endDate",
+                  "focusSuggestionDismissed",
                   "createdAt"
                 ]
               },
@@ -12188,6 +13387,9 @@
                     "type": "string",
                     "nullable": true
                   },
+                  "focusSuggestionDismissed": {
+                    "type": "boolean"
+                  },
                   "createdAt": {
                     "type": "string"
                   }
@@ -12198,6 +13400,7 @@
                   "id",
                   "startDate",
                   "endDate",
+                  "focusSuggestionDismissed",
                   "createdAt"
                 ]
               }
@@ -12209,6 +13412,828 @@
           "date",
           "diet",
           "training"
+        ]
+      },
+      "PhysiqueAreaResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "focusAreas": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "Back",
+                "Biceps",
+                "Calves",
+                "Chest",
+                "Core",
+                "Forearms",
+                "Glutes",
+                "Hamstrings",
+                "Quads",
+                "Shoulders",
+                "Triceps"
+              ]
+            }
+          },
+          "newest": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhysiqueDatedFigure"
+              }
+            ],
+            "nullable": true
+          },
+          "left": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhysiqueDatedFigure"
+              }
+            ],
+            "nullable": true
+          },
+          "right": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhysiqueDatedFigure"
+              }
+            ],
+            "nullable": true
+          },
+          "frame": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "referenceCm": {
+                "type": "number"
+              },
+              "sharePercent": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "date",
+              "referenceCm",
+              "sharePercent"
+            ],
+            "nullable": true
+          },
+          "ratios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ratio": {
+                  "type": "string",
+                  "enum": [
+                    "chest_to_waist",
+                    "mid_thigh_to_calf",
+                    "shoulders_to_waist",
+                    "upper_arm_to_calf"
+                  ]
+                },
+                "date": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "ratio",
+                "date",
+                "value"
+              ]
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "focusAreas",
+          "newest",
+          "left",
+          "right",
+          "frame",
+          "ratios"
+        ]
+      },
+      "PhysiqueChangeFinding": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/BodyMeasurementSide"
+          },
+          "startDate": {
+            "type": "string"
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "startCm": {
+            "type": "number"
+          },
+          "endCm": {
+            "type": "number"
+          },
+          "changePercent": {
+            "type": "number"
+          },
+          "thresholdPercent": {
+            "type": "number"
+          },
+          "windowMonths": {
+            "type": "number"
+          },
+          "fatCorrection": {
+            "type": "string",
+            "enum": [
+              "extension",
+              "none",
+              "published"
+            ]
+          },
+          "startWeightKg": {
+            "type": "number"
+          },
+          "endWeightKg": {
+            "type": "number"
+          },
+          "bodyWeightHeldOrRose": {
+            "type": "boolean"
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysiqueFocusOffer"
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "side",
+          "startDate",
+          "endDate",
+          "startCm",
+          "endCm",
+          "changePercent",
+          "thresholdPercent",
+          "windowMonths",
+          "fatCorrection",
+          "startWeightKg",
+          "endWeightKg",
+          "bodyWeightHeldOrRose",
+          "focus",
+          "reference",
+          "source"
+        ]
+      },
+      "PhysiqueDatedFigure": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "cm": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "cm"
+        ]
+      },
+      "PhysiqueFocusBlockRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "queued"
+            ]
+          },
+          "rangeStart": {
+            "type": "string"
+          },
+          "rangeEnd": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "rangeStart",
+          "rangeEnd"
+        ]
+      },
+      "PhysiqueFocusOffer": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "type": "string",
+            "enum": [
+              "Back",
+              "Biceps",
+              "Calves",
+              "Chest",
+              "Core",
+              "Forearms",
+              "Glutes",
+              "Hamstrings",
+              "Quads",
+              "Shoulders",
+              "Triceps"
+            ]
+          },
+          "block": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhysiqueFocusBlockRef"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "area",
+          "block"
+        ]
+      },
+      "PhysiqueFrameFinding": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "calf",
+              "chest",
+              "flexed_upper_arm",
+              "forearm",
+              "neck",
+              "thigh"
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "measuredCm": {
+            "type": "number"
+          },
+          "referenceCm": {
+            "type": "number"
+          },
+          "sharePercent": {
+            "type": "number"
+          },
+          "thresholdSharePercent": {
+            "type": "number"
+          },
+          "heightCm": {
+            "type": "number",
+            "nullable": true
+          },
+          "wristCm": {
+            "type": "number",
+            "nullable": true
+          },
+          "ankleCm": {
+            "type": "number",
+            "nullable": true
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysiqueFocusOffer"
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "date",
+          "measuredCm",
+          "referenceCm",
+          "sharePercent",
+          "thresholdSharePercent",
+          "heightCm",
+          "wristCm",
+          "ankleCm",
+          "focus",
+          "reference",
+          "source"
+        ]
+      },
+      "PhysiqueLeftRightFinding": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "leftCm": {
+            "type": "number"
+          },
+          "rightCm": {
+            "type": "number"
+          },
+          "smallerSide": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              null
+            ],
+            "nullable": true
+          },
+          "differencePercent": {
+            "type": "number"
+          },
+          "thresholdPercent": {
+            "type": "number"
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysiqueFocusOffer"
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "date",
+          "leftCm",
+          "rightCm",
+          "smallerSide",
+          "differencePercent",
+          "thresholdPercent",
+          "focus",
+          "reference",
+          "source"
+        ]
+      },
+      "PhysiqueMissingReason": {
+        "type": "string",
+        "enum": [
+          "no_area_chosen",
+          "no_reading_at_window_start",
+          "no_reading_near_window_end",
+          "not_on_one_date",
+          "not_recorded",
+          "window_not_positive_whole_months"
+        ]
+      },
+      "PhysiqueMissingResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/BodyMeasurementSide"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/PhysiqueMissingReason"
+          }
+        },
+        "required": [
+          "kind",
+          "side",
+          "reason"
+        ]
+      },
+      "PhysiqueRatioBand": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          }
+        }
+      },
+      "PhysiqueRatioFinding": {
+        "type": "object",
+        "properties": {
+          "ratio": {
+            "type": "string",
+            "enum": [
+              "chest_to_waist",
+              "mid_thigh_to_calf",
+              "shoulders_to_waist",
+              "upper_arm_to_calf"
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "numeratorKind": {
+            "type": "string"
+          },
+          "denominatorKind": {
+            "type": "string"
+          },
+          "numeratorCm": {
+            "type": "number"
+          },
+          "denominatorCm": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          },
+          "band": {
+            "$ref": "#/components/schemas/PhysiqueRatioBand"
+          },
+          "outside": {
+            "type": "string",
+            "enum": [
+              "above",
+              "below"
+            ]
+          },
+          "bandEnd": {
+            "type": "number"
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysiqueFocusOffer"
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ratio",
+          "date",
+          "numeratorKind",
+          "denominatorKind",
+          "numeratorCm",
+          "denominatorCm",
+          "value",
+          "band",
+          "outside",
+          "bandEnd",
+          "focus",
+          "reference",
+          "source"
+        ]
+      },
+      "PhysiqueResponse": {
+        "type": "object",
+        "properties": {
+          "formula": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              null
+            ],
+            "nullable": true
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PhysiqueSettings"
+          },
+          "checks": {
+            "type": "object",
+            "properties": {
+              "leftRight": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "on",
+                      "unavailable"
+                    ]
+                  },
+                  "unavailableReason": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueLeftRightFinding"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueMissingResponse"
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "unavailableReason",
+                  "findings",
+                  "missing"
+                ]
+              },
+              "frame": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "on",
+                      "unavailable"
+                    ]
+                  },
+                  "unavailableReason": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueFrameFinding"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueMissingResponse"
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "unavailableReason",
+                  "findings",
+                  "missing"
+                ]
+              },
+              "ratio": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "on",
+                      "unavailable"
+                    ]
+                  },
+                  "unavailableReason": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueRatioFinding"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueMissingResponse"
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "unavailableReason",
+                  "findings",
+                  "missing"
+                ]
+              },
+              "change": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "on",
+                      "unavailable"
+                    ]
+                  },
+                  "unavailableReason": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueChangeFinding"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PhysiqueMissingResponse"
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "unavailableReason",
+                  "findings",
+                  "missing"
+                ]
+              }
+            },
+            "required": [
+              "leftRight",
+              "frame",
+              "ratio",
+              "change"
+            ]
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysiqueAreaResponse"
+            }
+          }
+        },
+        "required": [
+          "formula",
+          "settings",
+          "checks",
+          "areas"
+        ]
+      },
+      "PhysiqueSettings": {
+        "type": "object",
+        "properties": {
+          "leftRight": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "thresholdPercent": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "enabled",
+              "thresholdPercent"
+            ]
+          },
+          "frame": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "sharePercent": {
+                "type": "number"
+              },
+              "areas": {
+                "type": "object",
+                "properties": {
+                  "chest": {
+                    "type": "boolean"
+                  },
+                  "flexed_upper_arm": {
+                    "type": "boolean"
+                  },
+                  "forearm": {
+                    "type": "boolean"
+                  },
+                  "neck": {
+                    "type": "boolean"
+                  },
+                  "thigh": {
+                    "type": "boolean"
+                  },
+                  "calf": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "chest",
+                  "flexed_upper_arm",
+                  "forearm",
+                  "neck",
+                  "thigh",
+                  "calf"
+                ]
+              }
+            },
+            "required": [
+              "enabled",
+              "sharePercent",
+              "areas"
+            ]
+          },
+          "ratio": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "bands": {
+                "type": "object",
+                "properties": {
+                  "shoulders_to_waist": {
+                    "$ref": "#/components/schemas/PhysiqueRatioBand"
+                  },
+                  "chest_to_waist": {
+                    "$ref": "#/components/schemas/PhysiqueRatioBand"
+                  },
+                  "upper_arm_to_calf": {
+                    "$ref": "#/components/schemas/PhysiqueRatioBand"
+                  },
+                  "mid_thigh_to_calf": {
+                    "$ref": "#/components/schemas/PhysiqueRatioBand"
+                  }
+                }
+              }
+            },
+            "required": [
+              "enabled",
+              "bands"
+            ]
+          },
+          "change": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "thresholdPercent": {
+                "type": "number"
+              },
+              "windowMonths": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "enabled",
+              "thresholdPercent",
+              "windowMonths"
+            ]
+          }
+        },
+        "required": [
+          "leftRight",
+          "frame",
+          "ratio",
+          "change"
+        ]
+      },
+      "PhysiqueSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "age": {
+            "type": "number",
+            "nullable": true
+          },
+          "ageSetOn": {
+            "type": "string",
+            "nullable": true
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PhysiqueSettings"
+          }
+        },
+        "required": [
+          "age",
+          "ageSetOn",
+          "settings"
         ]
       },
       "ProgramDayGroupLiftDto": {
@@ -12309,6 +14334,21 @@
         "required": [
           "weight",
           "unit"
+        ]
+      },
+      "PutEquipmentDto": {
+        "type": "object",
+        "properties": {
+          "equipment": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EquipmentItem"
+            },
+            "nullable": true
+          }
+        },
+        "required": [
+          "equipment"
         ]
       },
       "PutModificationMaxDto": {
@@ -12601,6 +14641,12 @@
               true
             ]
           },
+          "overTime": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
           "plannedWeight": {
             "type": "number"
           },
@@ -12742,6 +14788,65 @@
             "type": "number"
           }
         }
+      },
+      "StartNextMacrocycleDto": {
+        "type": "object",
+        "properties": {
+          "fromProgram": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          },
+          "macrocycleDate": {
+            "type": "string"
+          },
+          "trainingMaxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainingMaxEntryDto"
+            }
+          },
+          "expectedMacrocycleNum": {
+            "type": "number"
+          },
+          "expectedTargetMacrocycleNum": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fromProgram",
+          "program",
+          "macrocycleDate"
+        ]
+      },
+      "StartNextMacrocycleResponse": {
+        "type": "object",
+        "properties": {
+          "activeProgram": {
+            "type": "string"
+          },
+          "dashboard": {
+            "$ref": "#/components/schemas/MacrocycleDashboardResponse"
+          },
+          "endedStatus": {
+            "type": "string",
+            "enum": [
+              "abandoned",
+              "completed",
+              "in-progress",
+              "overran",
+              "unknown",
+              null
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "activeProgram",
+          "dashboard",
+          "endedStatus"
+        ]
       },
       "SupplementAiSuggestionDto": {
         "type": "object",
@@ -13097,7 +15202,13 @@
                   "name": {
                     "type": "string"
                   },
+                  "manufacturer": {
+                    "type": "string"
+                  },
                   "keyCompound": {
+                    "type": "string"
+                  },
+                  "purpose": {
                     "type": "string"
                   },
                   "timing": {
@@ -13457,7 +15568,13 @@
           "name": {
             "type": "string"
           },
+          "manufacturer": {
+            "type": "string"
+          },
           "keyCompound": {
+            "type": "string"
+          },
+          "purpose": {
             "type": "string"
           },
           "timing": {
@@ -13515,7 +15632,9 @@
         "required": [
           "id",
           "name",
+          "manufacturer",
           "keyCompound",
+          "purpose",
           "timing",
           "shortNote",
           "longNote",
@@ -14295,9 +16414,20 @@
               "Calves",
               "Chest",
               "Core",
+              "Eccentric strength",
+              "Forearms",
               "Glutes",
+              "Grip",
+              "Hamstrings",
+              "Isometric strength",
+              "Maximal strength",
+              "Power",
+              "Quads",
+              "Rotational",
               "Shoulders",
-              "Triceps"
+              "Strength endurance",
+              "Triceps",
+              "Unilateral and stability"
             ]
           },
           "period": {
@@ -14335,6 +16465,14 @@
               "swap"
             ]
           },
+          "deload": {
+            "type": "string",
+            "enum": [
+              "none",
+              "reduce",
+              "skip"
+            ]
+          },
           "progression": {
             "type": "string",
             "enum": [
@@ -14362,9 +16500,20 @@
               "Calves",
               "Chest",
               "Core",
+              "Eccentric strength",
+              "Forearms",
               "Glutes",
+              "Grip",
+              "Hamstrings",
+              "Isometric strength",
+              "Maximal strength",
+              "Power",
+              "Quads",
+              "Rotational",
               "Shoulders",
+              "Strength endurance",
               "Triceps",
+              "Unilateral and stability",
               null
             ],
             "nullable": true
@@ -14396,6 +16545,13 @@
               "none",
               "own"
             ]
+          },
+          "takesAmount": {
+            "type": "boolean"
+          },
+          "defaultAmount": {
+            "type": "number",
+            "nullable": true
           }
         }
       },
@@ -14415,6 +16571,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "modificationAmounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
             }
           },
           "holdsMax": {
@@ -14445,6 +16607,9 @@
       "UpdatePhaseStretchDto": {
         "type": "object",
         "properties": {
+          "ifPhase": {
+            "type": "string"
+          },
           "phase": {
             "type": "string"
           },
@@ -14453,6 +16618,134 @@
           },
           "endDate": {
             "type": "string",
+            "nullable": true
+          },
+          "focusSuggestionDismissed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UpdatePhysiqueSettingsDto": {
+        "type": "object",
+        "properties": {
+          "age": {
+            "type": "number",
+            "nullable": true
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "leftRight": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "thresholdPercent": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "thresholdPercent"
+                ]
+              },
+              "frame": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "sharePercent": {
+                    "type": "number"
+                  },
+                  "areas": {
+                    "type": "object",
+                    "properties": {
+                      "chest": {
+                        "type": "boolean"
+                      },
+                      "flexed_upper_arm": {
+                        "type": "boolean"
+                      },
+                      "forearm": {
+                        "type": "boolean"
+                      },
+                      "neck": {
+                        "type": "boolean"
+                      },
+                      "thigh": {
+                        "type": "boolean"
+                      },
+                      "calf": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "chest",
+                      "flexed_upper_arm",
+                      "forearm",
+                      "neck",
+                      "thigh",
+                      "calf"
+                    ]
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "sharePercent",
+                  "areas"
+                ]
+              },
+              "ratio": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "bands": {
+                    "type": "object",
+                    "properties": {
+                      "shoulders_to_waist": {
+                        "$ref": "#/components/schemas/PhysiqueRatioBand"
+                      },
+                      "chest_to_waist": {
+                        "$ref": "#/components/schemas/PhysiqueRatioBand"
+                      },
+                      "upper_arm_to_calf": {
+                        "$ref": "#/components/schemas/PhysiqueRatioBand"
+                      },
+                      "mid_thigh_to_calf": {
+                        "$ref": "#/components/schemas/PhysiqueRatioBand"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "bands"
+                ]
+              },
+              "change": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "thresholdPercent": {
+                    "type": "number"
+                  },
+                  "windowMonths": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "thresholdPercent",
+                  "windowMonths"
+                ]
+              }
+            },
             "nullable": true
           }
         }
@@ -14507,6 +16800,23 @@
             ],
             "nullable": true
           },
+          "bodyFatFormula": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              null
+            ],
+            "nullable": true
+          },
+          "midThighDistanceCm": {
+            "type": "number",
+            "nullable": true
+          },
+          "phaseSuggestionDays": {
+            "type": "number",
+            "nullable": true
+          },
           "defaultProgression": {
             "allOf": [
               {
@@ -14523,14 +16833,14 @@
           "name": {
             "type": "string"
           },
-          "status": {
-            "$ref": "#/components/schemas/SupplementStatus"
-          },
           "unverified": {
             "type": "boolean",
             "enum": [
               false
             ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/SupplementStatus"
           },
           "doses": {
             "type": "array",
@@ -14538,7 +16848,13 @@
               "$ref": "#/components/schemas/DoseDto"
             }
           },
+          "manufacturer": {
+            "type": "string"
+          },
           "keyCompound": {
+            "type": "string"
+          },
+          "purpose": {
             "type": "string"
           },
           "timing": {
@@ -14662,6 +16978,21 @@
               }
             ],
             "nullable": true
+          },
+          "bodyFatFormula": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              null
+            ],
+            "nullable": true
+          },
+          "midThighDistanceCm": {
+            "type": "number"
+          },
+          "phaseSuggestionDays": {
+            "type": "number"
           }
         },
         "required": [
@@ -14670,7 +17001,10 @@
           "defaultWeightIncrement",
           "unit",
           "lengthUnit",
-          "defaultProgression"
+          "defaultProgression",
+          "bodyFatFormula",
+          "midThighDistanceCm",
+          "phaseSuggestionDays"
         ]
       },
       "UserWorkoutSchedule": {
@@ -14731,6 +17065,13 @@
           "replacesOccurrence": {
             "type": "number"
           },
+          "standingSwap": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "open"
+            ]
+          },
           "added": {
             "type": "boolean",
             "enum": [
@@ -14739,6 +17080,9 @@
           },
           "group": {
             "type": "string"
+          },
+          "groupTiming": {
+            "$ref": "#/components/schemas/GroupTiming"
           },
           "dayGroupId": {
             "type": "string"
@@ -14807,6 +17151,9 @@
           },
           "skipped": {
             "type": "boolean"
+          },
+          "skipReason": {
+            "type": "string"
           },
           "lifts": {
             "type": "array",

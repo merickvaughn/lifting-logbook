@@ -1,4 +1,5 @@
-import { DIET_PHASES, SettingPhase, TRAINING_PHASES } from '@lifting-logbook/types';
+import type { SettingPhase } from '@lifting-logbook/types';
+import { DIET_PHASES, TRAINING_PHASES } from '@lifting-logbook/types/values';
 import { addDaysUTC, parseIsoDate, toIsoDate } from '../utils/dates';
 
 /**

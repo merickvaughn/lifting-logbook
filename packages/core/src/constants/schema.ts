@@ -91,6 +91,14 @@ export const SAVED_GROUP_HEADER_MAP: Record<
   Position: { key: "position", type: "number" },
   Lift: { key: "lift", type: "string" },
 };
+// Equipment header mapping (#2287): one row per checklist item, `Have` Yes or No.
+export const EQUIPMENT_HEADER_MAP: Record<
+  string,
+  { key: string; type: string }
+> = {
+  Equipment: { key: "equipment", type: "string" },
+  Have: { key: "have", type: "string" },
+};
 /** Most members a program-day group has, so most `Lift N` columns `day-groups.csv` has (#1845). */
 export const DAY_GROUP_MAX_MEMBERS = 10;
 // Program-day group header mapping (#1845): one row per group, its day's offset in the program
@@ -172,9 +180,19 @@ export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   // Optional (#1739), read by the parser itself as `Load %` is: one letter in either case, stored
   // uppercase, a blank cell for a row in no group, and no column keeps what is stored.
   Group: { key: "group", type: "string" },
+  // Optional (#2064), read by the parser itself as `Group` is: `cap 15m`, `cap 90s` or
+  // `every 60s x10`, the same on every row of a group. A blank cell is an untimed group, and no
+  // column keeps what is stored.
+  "Group Timing": { key: "groupTiming", type: "string" },
   // Optional (#1539), read by the parser itself as `Load %` is: the modification ids the row starts
   // with on, joined by `;` as a set's are. A blank cell is none, and no column keeps what is stored.
   Modifications: { key: "modifications", type: "string" },
+  // Optional (#1819), read by the parser itself as `Holds Max?` is: TRUE for a row whose sets climb,
+  // FALSE or a blank cell for one that descends, and no column keeps what is stored.
+  "Ascending?": { key: "ascending", type: "boolean|string" },
+  // Optional (#1819), read by the parser itself: each working set's rep target in the order the sets
+  // are done, joined by commas (`5,3,1`). A blank cell is none, and no column keeps what is stored.
+  "Set Reps": { key: "setReps", type: "string" },
   // Optional (#1740): the row's last-set plan, read by the parser itself (`readLastSetCells`) as one
   // `lastSet`. Built from LAST_SET_HEADERS and LAST_SET_COLUMN_KEYS, so a header and its key can't
   // drift apart. Every cell blank is no plan, and no `Last Set` column keeps what is stored.

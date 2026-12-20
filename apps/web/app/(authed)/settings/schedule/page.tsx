@@ -1,6 +1,8 @@
 import { fetchUserSettings } from '@/lib/api';
 import type { UserSettingsResponse } from '@lifting-logbook/types';
 import ScheduleForm from './ScheduleForm';
+import type { Metadata } from 'next';
+import { sectionTitle } from '../sections';
 
 const DEFAULT_SETTINGS: UserSettingsResponse = {
   activeProgram: null,
@@ -9,7 +11,12 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
   unit: null,
   lengthUnit: 'in',
   defaultProgression: null,
+  bodyFatFormula: null,
+  midThighDistanceCm: 15.24,
+  phaseSuggestionDays: 14,
 };
+
+export const metadata: Metadata = { title: sectionTitle('/settings/schedule') };
 
 export default async function SchedulePage() {
   // Fall back to empty settings when the API is unreachable — matches /programs and

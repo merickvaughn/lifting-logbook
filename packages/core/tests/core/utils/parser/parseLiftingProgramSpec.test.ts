@@ -161,6 +161,49 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Holds Max? colu
   });
 });
 
+// A row whose sets climb, and its per-set rep targets (#1819).
+describe("parseLiftingProgramSpec + validateProgramSpecImport: Ascending? and Set Reps columns", () => {
+  const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];
+  const row: SpreadsheetCell[] = [1, 0, "Squat", 5, 1, 3, 1, "TRUE", "0.5", "0.1", ""];
+  const withCells = (...cells: [ascending: SpreadsheetCell, setReps: SpreadsheetCell][]): SpreadsheetCell[][] => [
+    [...header, "Ascending?", "Set Reps"],
+    ...cells.map((pair, i) => [...row.slice(0, 4), i + 1, ...row.slice(5), ...pair]),
+  ];
+
+  it("reads TRUE and FALSE in any case, a list of reps, and blanks as none", () => {
+    const rows = parseLiftingProgramSpec(withCells(["TRUE", "5,3,1"], ["false", " 5 , 5 , 5 "], ["", ""]));
+    expect(rows.map((r) => [r.ascending, r.setReps])).toEqual([
+      [true, [5, 3, 1]],
+      [false, [5, 5, 5]],
+      [null, null],
+    ]);
+    expect(validateProgramSpecImport(rows).errors).toEqual([]);
+  });
+
+  it("leaves both out for a sheet with neither column, so an import keeps the stored values", () => {
+    const [parsed] = parseLiftingProgramSpec([header, row]);
+    expect(parsed).not.toHaveProperty("ascending");
+    expect(parsed).not.toHaveProperty("setReps");
+  });
+
+  it("rejects an Ascending? that isn't TRUE or FALSE, and Set Reps that aren't one whole number per set", () => {
+    const rows = parseLiftingProgramSpec(
+      withCells(["up", ""], ["", "5,3"], ["", "5,3,x"], ["", "5,0,1"], ["", "5,3.5,1"], ["", "20,21,1"], ["TRUE", "5,3,1"]),
+    );
+    const { errors, valid } = validateProgramSpecImport(rows);
+    expect(errors.map((e) => [e.row, e.field, e.code])).toEqual([
+      [1, "ascending", "ascending-invalid"],
+      [2, "setReps", "set-reps-invalid"],
+      [3, "setReps", "set-reps-invalid"],
+      [4, "setReps", "set-reps-invalid"],
+      [5, "setReps", "set-reps-invalid"],
+      // Above the 20 the program editor's API accepts.
+      [6, "setReps", "set-reps-invalid"],
+    ]);
+    expect(valid.map((r) => r.setReps)).toEqual([[5, 3, 1]]);
+  });
+});
+
 // A superset or circuit planned in a program: rows of one day with one group letter (#1739).
 describe("parseLiftingProgramSpec + validateProgramSpecImport: a Group column", () => {
   const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];
@@ -204,6 +247,105 @@ describe("parseLiftingProgramSpec + validateProgramSpecImport: a Group column", 
       },
     ]);
     expect(valid.map((r) => r.group)).toEqual(["A", "A"]);
+  });
+});
+
+// A group timed by a cap or a round every interval (#2064), the same on each of its rows.
+describe("parseLiftingProgramSpec + validateProgramSpecImport: a Group Timing column", () => {
+  const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];
+  const row: SpreadsheetCell[] = [1, 0, "Squat", 5, 1, 3, 5, "FALSE", "0.5", "0", ""];
+  const withTiming = (...cells: [SpreadsheetCell, SpreadsheetCell][]): SpreadsheetCell[][] => [
+    [...header, "Group", "Group Timing"],
+    ...cells.map(([group, timing], i) => [...row.slice(0, 4), i + 1, ...row.slice(5), group, timing]),
+  ];
+  const codes = (table: SpreadsheetCell[][]) =>
+    validateProgramSpecImport(parseLiftingProgramSpec(table)).errors.map((e) => [e.row, e.field, e.code]);
+
+  it("reads cap 15m, cap 90s and every 60s x10, in any case and spacing, and a blank as none", () => {
+    const rows = parseLiftingProgramSpec(
+      withTiming(["A", "cap 15m"], ["A", " CAP 15M "], ["B", "cap 90s"], ["B", "cap 90s"], ["C", "every 60s x10"], ["C", "Every 60 s x 10"], ["D", ""], ["D", ""]),
+    );
+    expect(rows.map((r) => r.groupTiming)).toEqual([
+      { kind: "cap", seconds: 900 },
+      { kind: "cap", seconds: 900 },
+      { kind: "cap", seconds: 90 },
+      { kind: "cap", seconds: 90 },
+      { kind: "interval", seconds: 60, rounds: 10 },
+      { kind: "interval", seconds: 60, rounds: 10 },
+      null,
+      null,
+    ]);
+    expect(validateProgramSpecImport(rows).errors).toEqual([]);
+  });
+
+  // #2150: a work/rest timing, on one lift alone or on a group; a lone cap or interval stays refused.
+  it("reads 20s on 10s off x8 on a lone row and on a group, and still refuses a lone cap", () => {
+    const tabata = { kind: "workrest", workSeconds: 20, restSeconds: 10, rounds: 8 };
+    const rows = parseLiftingProgramSpec(withTiming(["A", "20s on 10s off x8"], ["B", "30s on 15s off x6"], ["B", "30s on 15s off x6"]));
+    expect(rows.map((r) => r.groupTiming)).toEqual([tabata, { ...tabata, workSeconds: 30, restSeconds: 15, rounds: 6 }, { ...tabata, workSeconds: 30, restSeconds: 15, rounds: 6 }]);
+    expect(validateProgramSpecImport(rows).errors).toEqual([]);
+    expect(codes(withTiming(["A", "cap 15m"]))).toEqual([[1, "group", "group-too-small"]]);
+    expect(codes(withTiming(["A", "20s on 0s off x8"]))).toEqual([[1, "groupTiming", "group-timing-invalid"]]);
+  });
+
+  it("leaves it out for a sheet with no Group Timing column, so an import keeps the stored value", () => {
+    const [parsed] = parseLiftingProgramSpec([header, row]);
+    expect(parsed).not.toHaveProperty("groupTiming");
+  });
+
+  it("refuses text that isn't a timing, and a timing out of bounds, naming the row and field", () => {
+    expect(
+      codes(withTiming(["A", "15 minutes"], ["A", "15 minutes"], ["B", "cap 30s"], ["B", "cap 30s"], ["C", "cap 61m"], ["C", "cap 61m"])),
+    ).toEqual([
+      [1, "groupTiming", "group-timing-invalid"],
+      [2, "groupTiming", "group-timing-invalid"],
+      [3, "groupTiming", "group-timing-invalid"],
+      [4, "groupTiming", "group-timing-invalid"],
+      [5, "groupTiming", "group-timing-invalid"],
+      [6, "groupTiming", "group-timing-invalid"],
+    ]);
+    // The interval and its rounds take the complex limits: 600 seconds and 25 rounds.
+    expect(codes(withTiming(["A", "every 601s x10"], ["A", "every 600s x10"], ["B", "every 60s x26"], ["B", "every 60s x25"]))).toEqual([
+      [1, "groupTiming", "group-timing-invalid"],
+      [3, "groupTiming", "group-timing-invalid"],
+    ]);
+    const [bounds] = validateProgramSpecImport(parseLiftingProgramSpec(withTiming(["A", "cap 61m"], ["A", "cap 61m"]))).errors;
+    expect(bounds?.message).toBe("A group's time cap runs from 1 to 60 minutes");
+  });
+
+  it("refuses a timing on a row with no Group", () => {
+    const { errors, valid } = validateProgramSpecImport(parseLiftingProgramSpec(withTiming(["", "cap 15m"], ["A", ""], ["A", ""])));
+    expect(errors).toEqual([
+      {
+        row: 1,
+        field: "groupTiming",
+        code: "group-timing-no-group",
+        message: "Week 1, offset 0: a row with a Group Timing needs a Group, as a timing belongs to a group.",
+      },
+    ]);
+    expect(valid).toHaveLength(2);
+  });
+
+  it("refuses a group whose rows disagree, including a row that leaves it blank", () => {
+    expect(codes(withTiming(["A", "cap 15m"], ["A", "cap 10m"], ["B", "every 60s x10"], ["B", ""]))).toEqual([
+      [2, "groupTiming", "group-timing-mismatch"],
+      [4, "groupTiming", "group-timing-mismatch"],
+    ]);
+    // cap 15m and cap 900s are one timing.
+    expect(codes(withTiming(["A", "cap 15m"], ["A", "cap 900s"]))).toEqual([]);
+  });
+
+  // With no Group column each row keeps its stored group, which only the check against the stored
+  // rows sees, so the file alone doesn't refuse a timing as having no group.
+  it("leaves a sheet with Group Timing but no Group column to the stored-rows check", () => {
+    const table: SpreadsheetCell[][] = [
+      [...header, "Group Timing"],
+      [...row, "cap 15m"],
+      [...row.slice(0, 4), 2, ...row.slice(5), "cap 15m"],
+    ];
+    const parsed = parseLiftingProgramSpec(table);
+    expect(parsed[0]).not.toHaveProperty("group");
+    expect(validateProgramSpecImport(parsed).errors).toEqual([]);
   });
 });
 

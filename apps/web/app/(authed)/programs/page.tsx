@@ -4,6 +4,10 @@ import type { UserSettingsResponse } from '@lifting-logbook/types';
 import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import ProgramsTabs from './ProgramsTabs';
 import styles from './programs.module.css';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export const metadata: Metadata = { title: pageTitle('Programs') };
 
 const DEFAULT_SETTINGS: UserSettingsResponse = {
   activeProgram: null,
@@ -12,6 +16,9 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
   unit: null,
   lengthUnit: 'in',
   defaultProgression: null,
+  bodyFatFormula: null,
+  midThighDistanceCm: 15.24,
+  phaseSuggestionDays: 14,
 };
 
 export default async function ProgramsPage() {
@@ -35,8 +42,13 @@ export default async function ProgramsPage() {
         A program sets your lifts, sets and reps. Choose a built-in one or build your own.
       </p>
       <p className={styles.focusLink}>
-        <Link href="/programs/focus">Focus work</Link>: extra accessory work for one muscle area, a
-        month or quarter at a time, on top of your program.
+        <Link href="/programs/focus">Focus work</Link>: extra accessory work for one muscle area or
+        strength quality, a month or quarter at a time, on top of your program.
+      </p>
+      {/* Complexes are kept in Settings, so name them here where they are planned (#2089). */}
+      <p className={styles.focusLink}>
+        <Link href="/settings/groups">Barbell complexes</Link>: the ones that come with the app
+        and your own, in Settings → Complexes &amp; Groups. A program can plan any of them.
       </p>
       <ProgramsTabs
         activeProgram={settings.activeProgram}

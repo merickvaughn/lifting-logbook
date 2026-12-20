@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -198,8 +198,15 @@ test('works by keyboard alone, at phone width', async ({ page }) => {
 
   await page.keyboard.press('Tab');
   await expect(dialog(page).getByLabel('Round down to')).toBeFocused();
+  // Says what it rounds and why down (#2203), read out with the field.
+  await expect(dialog(page).getByLabel('Round down to')).toHaveAccessibleDescription(
+    /^Estimates round down to the nearest 2\.5 lbs, never up/,
+  );
   await page.keyboard.press('ArrowDown');
   await expect(dialog(page).getByLabel('Round down to')).toHaveValue('5');
+  await expect(dialog(page).getByLabel('Round down to')).toHaveAccessibleDescription(
+    /^Estimates round down to the nearest 5 lbs, never up/,
+  );
 
   // Round the dialog both ways: focus never reaches the page behind it.
   const focusIsInDialog = () =>

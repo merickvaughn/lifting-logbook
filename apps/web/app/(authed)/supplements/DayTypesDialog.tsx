@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types';
+import { SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import { localToday } from '@/lib/calendarDay';
 import { updateSupplementSettings } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';

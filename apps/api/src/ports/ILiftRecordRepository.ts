@@ -1,11 +1,36 @@
 import { LiftRecord, LoggedSetGroup, NotedSet, SetSlot, liftIdFor } from '@lifting-logbook/core';
 import type { SetStage, SetStyle } from '@lifting-logbook/types';
+import { RequestConflictError } from './errors';
+
+/**
+ * The refusal {@link ILiftRecordRepository.moveWorkoutSets} throws when two of a workout's sets,
+ * logged on different dates, would become one set on the new date (#1997).
+ */
+export function workoutSetsCollideError(cause?: unknown): RequestConflictError {
+  return new RequestConflictError(
+    'This workout has the same set logged on two dates, so its sets can’t all move to one date. Delete one of them in History, then change the date.',
+    { code: 'workout-sets-collide', cause },
+  );
+}
+
+/** Whether moving `sets`, one workout's, to one date would put two of them on the same key (#1997). */
+export function workoutSetsCollide(sets: Iterable<Pick<LiftRecord, 'lift' | 'occurrence' | 'setNum'>>): boolean {
+  const seen = new Set<string>();
+  for (const { lift, occurrence, setNum } of sets) {
+    const key = [lift, occurrence ?? 0, setNum].join('\0');
+    if (seen.has(key)) return true;
+    seen.add(key);
+  }
+  return false;
+}
 
 /**
  * What a lift record's update can change. An omitted field is left as it is. `null` clears a set's
  * group, and `null` for both `setStyle` and `stages` makes it a set of one stage (#1738).
  */
 export type LiftRecordUpdates = Partial<Pick<LiftRecord, 'weight' | 'reps' | 'notes' | 'modifications' | 'holdsMax'>> & {
+  /** Replaces the set's amounts. Replacing `modifications` drops the amounts of any it removes (#2156). */
+  modificationAmounts?: Record<string, number>;
   setGroup?: string | null;
   setStyle?: SetStyle | null;
   stages?: SetStage[] | null;
@@ -71,6 +96,8 @@ export function dateRangesByMacrocycle(rows: Iterable<{ macrocycleNum: number; d
  */
 export interface LoggedSetCount extends LoggedSetGroup {
   workoutNum: number;
+  /** The earliest day one of these records was logged on. */
+  firstDate: Date;
 }
 
 export interface ILiftRecordRepository {
@@ -96,7 +123,7 @@ export interface ILiftRecordRepository {
   /**
    * The macrocycle's records counted per workout, stored lift occurrence and whether they were
    * logged in a complex, without reading a set (#1019): what the macrocycle dashboard's weekly
-   * Done counts and its `completedWorkoutNums` are built from. Like {@link getLoggedWorkoutNums},
+   * Done counts, its `completedWorkoutNums` and its `loggedDates` are built from. Like {@link getLoggedWorkoutNums},
    * a grouped query, not `getLiftRecords` (#982).
    */
   getLoggedSetCounts(program: string, macrocycleNum: number): Promise<LoggedSetCount[]>;
@@ -186,6 +213,15 @@ export interface ILiftRecordRepository {
    * Returns the number of rows deleted.
    */
   deleteLiftRecordsByNaturalKeys(program: string, naturalKeys: string[]): Promise<number>;
+
+  /**
+   * Moves every set logged in one workout to `date` (#1997), as its date changes. Returns the
+   * number of sets moved. Throws {@link workoutSetsCollideError}, moving none, when two of the
+   * workout's sets, logged on different dates, have the same lift, occurrence and set number, so
+   * they would become one set on `date`. In a request it runs in the request's transaction, so a
+   * failure after it undoes it too.
+   */
+  moveWorkoutSets(program: string, macrocycleNum: number, workoutNum: number, date: Date): Promise<number>;
 
   /**
    * Each macrocycle's first and last record date, keyed by number, for the program, or for

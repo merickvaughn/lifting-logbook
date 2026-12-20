@@ -107,6 +107,16 @@ export function allSetsLogged(lifts: readonly LiftData[], state: DayState): bool
 }
 
 /**
+ * How many of the day's planned sets are logged, counted as {@link allSetsLogged} counts them:
+ * dropped sets out, added sets in, focus work left out. What ending a workout early leaves
+ * unlogged (#2051).
+ */
+export function loggedSetCount(lifts: readonly LiftData[], state: DayState): { logged: number; planned: number } {
+  const sets = lifts.filter((l) => !l.focus).flatMap((l) => liveSets(l, state).map((ws) => setKey(l, ws.setNum)));
+  return { logged: sets.filter((key) => state.loggedSets.has(key)).length, planned: sets.length };
+}
+
+/**
  * Whether the logger shows the workout read-only. The page calls a workout read-only once every set
  * it knows of is logged, and it can't see the day's changes (#1579). A workout loggable when it
  * opened stays loggable for the visit, since a change's refresh can leave every known set logged
@@ -126,12 +136,17 @@ export function isWorkoutReadOnly(
 }
 
 /**
- * A set that moves no max on its own (#1579): any set of a lift added for the day, and a set
- * added past the plan. A planned set is never held, even if an added one once had its number.
- * Finish workout is where either can (#1580).
+ * A set that moves no max on its own (#1579): any set of a lift added for the day, any set of a
+ * focus lift, and a set added past the plan. A planned set is never held, even if an added one once
+ * had its number. Finish workout is where either can (#1580). A focus lift follows its block's own
+ * progression, so its sets never move the program's max, even when the program trains the same
+ * lift (#2232). A capped group's lift has no set count to pass (#2066): a round added in its zone
+ * is one more of the zone's sets, so it isn't held.
  */
 export function isHeld(lift: LiftData, setNum: number, dayEdits: WorkoutDayEdits): boolean {
-  return lift.added === true || addedSets(lift, dayEdits).some((a) => a.setNum === setNum);
+  if (lift.added === true || lift.focus !== undefined) return true;
+  if (lift.groupTiming?.kind === 'cap') return false;
+  return addedSets(lift, dayEdits).some((a) => a.setNum === setNum);
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   UpdateMaxesOptions,
 } from "@src/core";
 import type { LastSetPlan } from "@lifting-logbook/types";
+import { rowGroupOptOut } from "@lifting-logbook/types/values";
 
 // updateMaxes moves each max by its lift's resolved progression type (#1211; proposal
 // docs/proposals/2026-11-10-lift-progression-types.md, "Progression types" and "Lifts with no
@@ -639,5 +640,107 @@ describe("updateMaxes — a held set (#1578)", () => {
     expect(updateMaxes(spec, [max("Cable Curl", 30)], held(own), options).modificationMaxes).toEqual(
       options.modificationMaxes,
     );
+  });
+});
+
+// #1819: an ascending row's top set is its last, and a row's per-set targets give each set its own.
+describe("updateMaxes: ascending rows and per-set targets (#1819)", () => {
+  /** One session of sets at the given weights and reps, set 1 first. */
+  const climb = (lift: string, sets: ReadonlyArray<readonly [weight: number, reps: number]>): LiftRecord[] =>
+    sets.map(([weight, reps], i) => ({
+      program: "Custom",
+      macrocycleNum: 1,
+      workoutNum: 1,
+      date: new Date("2026-01-05"),
+      lift,
+      setNum: i + 1,
+      weight,
+      reps,
+      notes: "",
+    }));
+
+  it("reads an ascending amrap_gated row's last set, the top set, against its own target", () => {
+    // 5/3/1's 5/3/1+ week: 5, 3 and 1+ reps, climbing to the top set.
+    const spec = [row("Squat", { progression: "amrap_gated", reps: 1, wtDecrementPct: 0.1, ascending: true, setReps: [5, 3, 1] })];
+    const records = climb("Squat", [[150, 5], [170, 3], [190, 4]]);
+    const result = updateMaxes(spec, [max("Squat", 190)], records, BASE);
+    expect(result.maxes).toEqual([max("Squat", 192.5, "2026-01-05")]);
+  });
+
+  it("doesn't read set 1 of an ascending row: a light set 1 that hit its reps moves nothing", () => {
+    const spec = [row("Squat", { progression: "amrap_gated", reps: 5, wtDecrementPct: 0.1, ascending: true })];
+    // The top set (set 3) missed its 5.
+    const records = climb("Squat", [[150, 5], [170, 5], [190, 3]]);
+    const result = updateMaxes(spec, [max("Squat", 190)], records, BASE);
+    expect(result.maxes).toEqual([max("Squat", 190)]);
+  });
+
+  it("holds a linear row to each set's own target, so a set short of its own blocks the bump", () => {
+    const spec = [row("Bench Press", { progression: "linear", reps: 1, setReps: [5, 3, 1] })];
+    const hit = updateMaxes(spec, [max("Bench Press", 200)], session("Bench Press", 1, "2026-01-05", 200, [5, 3, 1]), BASE);
+    expect(hit.maxes).toEqual([max("Bench Press", 202.5, "2026-01-05")]);
+    const short = updateMaxes(spec, [max("Bench Press", 200)], session("Bench Press", 1, "2026-01-05", 200, [5, 2, 1]), BASE);
+    expect(short.maxes).toEqual([max("Bench Press", 200)]);
+  });
+
+  it("reads a workout logged in the earlier, descending order by its heaviest set, not its planned top set", () => {
+    // The row now ascends, but this workout was logged heaviest first; set 3 is its lightest.
+    const spec = [row("Squat", { progression: "amrap_gated", reps: 5, wtDecrementPct: 0.1, ascending: true })];
+    const hit = updateMaxes(spec, [max("Squat", 190)], climb("Squat", [[190, 6], [170, 5], [150, 5]]), BASE);
+    expect(hit.maxes).toEqual([max("Squat", 192.5, "2026-01-05")]);
+    expect(hit.flagged).toEqual([]);
+    const missed = updateMaxes(spec, [max("Squat", 190)], climb("Squat", [[190, 3], [170, 5], [150, 5]]), BASE);
+    expect(missed.maxes).toEqual([max("Squat", 190)]);
+  });
+
+  it("decides nothing until an ascending row's top set is logged, however heavy the sets before it", () => {
+    const spec = [row("Squat", { progression: "amrap_gated", reps: 5, wtDecrementPct: 0.1, ascending: true })];
+    const result = updateMaxes(spec, [max("Squat", 190)], climb("Squat", [[150, 5], [170, 5]]), BASE);
+    expect(result.maxes).toEqual([max("Squat", 190)]);
+    expect(result.flagged).toEqual([]);
+  });
+});
+
+// A work/rest row (#2150, `20s on 10s off x8`) on `linear`: its rounds are its sets, each with the
+// row's reps as its target, so the weight rises only when every round reaches it.
+describe("updateMaxes — a work/rest row on linear (#2150)", () => {
+  const tabata = row("Thruster", {
+    progression: "linear",
+    sets: 3,
+    reps: 10,
+    group: "A",
+    groupTiming: { kind: "workrest", workSeconds: 20, restSeconds: 10, rounds: 8 },
+  });
+
+  it("raises the max when every one of the eight rounds reaches the target", () => {
+    const records = session("Thruster", 1, "2026-01-05", 65, [10, 10, 10, 10, 10, 10, 10, 11]);
+    const result = updateMaxes([tabata], [max("Thruster", 65)], records, BASE);
+    expect(result.maxes).toEqual([max("Thruster", 67.5, "2026-01-05")]);
+  });
+
+  it("holds the max when one round falls short", () => {
+    const records = session("Thruster", 1, "2026-01-05", 65, [10, 10, 10, 10, 10, 10, 9, 10]);
+    const result = updateMaxes([tabata], [max("Thruster", 65)], records, BASE);
+    expect(result.maxes).toEqual([max("Thruster", 65)]);
+  });
+
+  it("holds the max when fewer rounds than the timing's are logged, though the row plans three sets", () => {
+    const records = session("Thruster", 1, "2026-01-05", 65, [10, 10, 10]);
+    const result = updateMaxes([tabata], [max("Thruster", 65)], records, BASE);
+    expect(result.maxes).toEqual([max("Thruster", 65)]);
+  });
+
+  it("aims every round at the top set's own reps when the row gives each set its reps", () => {
+    const perSet = row("Thruster", { ...tabata, setReps: [8, 6, 4] });
+    const records = session("Thruster", 1, "2026-01-05", 65, [8, 8, 8, 8, 8, 8, 8, 8]);
+    const result = updateMaxes([perSet], [max("Thruster", 65)], records, BASE);
+    expect(result.maxes).toEqual([max("Thruster", 67.5, "2026-01-05")]);
+  });
+
+  it("reads a workout that split the group by the row's own sets, as the logger planned it", () => {
+    const records = session("Thruster", 1, "2026-01-05", 65, [10, 10, 10]);
+    const liftOverrides = new Map([[1, [{ lift: rowGroupOptOut("A"), action: "ungroup" as const }]]]);
+    const result = updateMaxes([tabata], [max("Thruster", 65)], records, { ...BASE, liftOverrides });
+    expect(result.maxes).toEqual([max("Thruster", 67.5, "2026-01-05")]);
   });
 });

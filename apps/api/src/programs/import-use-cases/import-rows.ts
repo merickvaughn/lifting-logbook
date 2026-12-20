@@ -1,4 +1,5 @@
-import { IMPORT_ERROR_FIELD_LIFT, ImportError, ImportKind } from '@lifting-logbook/types';
+import type { ImportError, ImportKind } from '@lifting-logbook/types';
+import { IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types/values';
 import {
   LiftRecord,
   LiftingProgramSpec,
@@ -15,6 +16,7 @@ import {
   savedGroupImportKey,
   dayGroupImportKey,
   type DayGroupImportRow,
+  type ValidEquipmentRow,
   type SavedGroupImportRow,
   type CustomLiftImportRow,
   parseLiftRecords,
@@ -24,6 +26,7 @@ import { RepositoryBundle } from '../../ports/factory';
 import { keepSetModifications } from '../../lifts/lift-modification.util';
 import { MAX_IMPORT_ROWS } from '../import-file.util';
 import { customLiftImportKey } from '../custom-lift-import';
+import { equipmentImportKey } from '../equipment-import';
 import { IMPORT_HANDLERS } from '../import-handlers';
 import { effectiveSlotMapFor } from '../effective-slot-map.util';
 import { storedGroupErrors } from '../../custom-programs/custom-program-rows';
@@ -278,6 +281,8 @@ export async function resolveImportRows(
     } else if (destination === 'day-groups') {
       // Keyed by its day and members as written, one delta per row (#1845).
       valid = (valid as DayGroupImportRow[]).filter((r) => !excludeKeys.has(dayGroupImportKey(r)));
+    } else if (destination === 'equipment') {
+      valid = (valid as ValidEquipmentRow[]).filter((r) => !excludeKeys.has(equipmentImportKey(r.item)));
     } else if (destination === 'custom-lifts') {
       // Keyed by name, as a complex is (#1531). Excluding the first of two names differing only in
       // case imports the second in its place, as for complexes.

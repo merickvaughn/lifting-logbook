@@ -3,6 +3,7 @@ import type { BodyWeightResponse } from '@lifting-logbook/types';
 import { fetchBodyWeights, fetchMacrocycleDashboard, fetchPhaseStretches, fetchProgramSpec } from '@/lib/api';
 import { addDaysUTC, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
 import { getActiveProgram } from '@/lib/active-program';
+import { loadOwnedEquipment } from '@/lib/loadOwnedEquipment';
 import { calendarWindow, datedProgramPhases, type DatedPhase } from '@/lib/focusCalendar';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
@@ -27,7 +28,7 @@ export default async function CalendarPage() {
   // window later, so from that day's window start every weigh-in the calendar can draw is read.
   const bodyWeightsFrom = calendarWindow(toIsoDate(addDaysUTC(parseIsoDate(today), -1))).start;
   let bodyWeightsFailed = false;
-  const [dashboard, specs, unit, bodyWeights, phaseStretches] = await Promise.all([
+  const [dashboard, specs, unit, bodyWeights, phaseStretches, owned] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     getPreferredUnit(),
@@ -44,6 +45,8 @@ export default async function CalendarPage() {
       console.error('[CalendarPage] phase stretches read failed, the calendar shows no phases', err);
       return null;
     }),
+    // A renewal into a new area picks its pool from this (#2289).
+    loadOwnedEquipment('CalendarPage'),
   ]);
 
   let phases: DatedPhase[] = [];
@@ -60,6 +63,7 @@ export default async function CalendarPage() {
       bodyWeights={bodyWeights}
       bodyWeightsFailed={bodyWeightsFailed}
       phaseStretches={phaseStretches}
+      owned={owned}
     />
   );
 }

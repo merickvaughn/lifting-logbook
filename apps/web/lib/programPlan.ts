@@ -42,7 +42,8 @@ export interface ProgramPhase {
 export interface ProgramSummary {
   durationWeeks: number;
   frequency: number;
-  exercises: string[];
+  /** Each lift the program plans, once: as stored, and as shown. */
+  exercises: { lift: string; name: string }[];
   warmUpSets: number;
   workingSets: number;
 }
@@ -104,7 +105,7 @@ export function buildPhaseTemplate(meta: ProgramLengthMeta): PhaseTemplate[] {
 /** The parts of the Macrocycle Dashboard response a phase's status reads. */
 export type PhaseDashboard = Pick<
   MacrocycleDashboardResponse,
-  'weeks' | 'dateOverrides' | 'completedWorkoutNums' | 'skippedWorkoutNums'
+  'weeks' | 'dateOverrides' | 'loggedDates' | 'completedWorkoutNums' | 'skippedWorkoutNums'
 >;
 
 /**
@@ -113,9 +114,9 @@ export type PhaseDashboard = Pick<
  * grid reads them:
  * - a phase is completed once every workout in it is logged or skipped;
  * - else it is in progress once a workout in it is logged or skipped, or dated
- *   today or earlier, each dated by {@link workoutDateResolver}. Logging a workout
- *   early does not move its date, so a phase trained ahead of its dates has to
- *   count its logged workouts to read as started;
+ *   today or earlier, each dated by {@link workoutDateResolver}. A skipped workout
+ *   keeps its planned date, so a phase skipped ahead of its dates has to count it
+ *   to read as started;
  * - else it is upcoming.
  *
  * `dashboard.weeks` is empty without a schedule, which is the default for a new
@@ -161,7 +162,7 @@ export function deriveProgramPhases(
  */
 export function estimateCompletionDate(
   days: readonly Pick<WorkoutDay, 'workoutNum' | 'date'>[],
-  dashboard: Pick<MacrocycleDashboardResponse, 'macrocycleStartDate' | 'weeks' | 'dateOverrides'>,
+  dashboard: Pick<MacrocycleDashboardResponse, 'macrocycleStartDate' | 'weeks' | 'dateOverrides' | 'loggedDates'>,
 ): string {
   const dateOf = workoutDateResolver(dashboard);
   return days.reduce((last, day) => {
@@ -184,7 +185,10 @@ export function deriveProgramSummary(
   const week1Specs = specs.filter((s) => s.week === 1);
   const frequency = new Set(week1Specs.map((s) => s.offset)).size;
 
-  const exercises = [...new Set(specs.map((s) => s.lift))].map((lift) => liftDisplayName(lift, complexes));
+  const exercises = [...new Set(specs.map((s) => s.lift))].map((lift) => ({
+    lift,
+    name: liftDisplayName(lift, complexes),
+  }));
 
   const firstSpec = week1Specs[0];
   const warmUpSets = firstSpec?.warmUpPct?.split(',').filter(Boolean).length ?? 0;

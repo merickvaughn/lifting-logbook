@@ -1,4 +1,4 @@
-import { LastSetPlan, LiftName, LiftProgressionType, WeekNumber, WeekType } from '@lifting-logbook/types';
+import { GroupTiming, LastSetPlan, LiftName, LiftProgressionType, WeekNumber, WeekType } from '@lifting-logbook/types';
 import type { LastSetField } from '../constants/schema';
 
 // RptProgramSpec interface for RPT program specification objects
@@ -51,6 +51,19 @@ export interface LiftingProgramSpec {
    */
   group?: string | null;
   /**
+   * How the row's group is timed (#2064): a cap or a round every interval. Every row of a group
+   * carries the same value, and a row in no group has none. Absent or null is an untimed group.
+   * From a spec file, null is a blank `Group Timing` cell and absent is a file without the column,
+   * which an import reads as "keep the stored value" (for a row still in a group).
+   */
+  groupTiming?: GroupTiming | null;
+  /**
+   * Why a spec file's `Group Timing` cell isn't a timing (#2064), set by the parser in place of
+   * `groupTiming` so the validator can report it against the row, as `lastSetProblem` is. Never
+   * stored.
+   */
+  groupTimingProblem?: string;
+  /**
    * The row's plan for its last working set (#1740): a drop or rest-pause set, and how its
    * stages move the max. Absent or null is none. From a spec file, null is a row whose six
    * last-set cells are blank and absent is a file without a `Last Set` column, which an import
@@ -62,6 +75,20 @@ export interface LiftingProgramSpec {
    * `lastSet` so the validator can report it against the row, as `weightPct` is kept. Never stored.
    */
   lastSetProblem?: { field: LastSetField; message: string };
+  /**
+   * True for a row whose working sets climb (#1819): the same weights as a descending row, done
+   * lightest first, so its top set (the row's load) is its last. Absent, null or false descends
+   * from set 1. From a spec file, null is a blank `Ascending?` cell and absent is a file without
+   * the column, which an import reads as "keep the stored value".
+   */
+  ascending?: boolean | null;
+  /**
+   * The rep target of each working set, in the order they're done (#1819), for a row whose sets
+   * don't share one target (5/3/1's 5, 3 and 1+). One per set; it replaces `reps` set by set.
+   * Absent or null is `reps` on every set. From a spec file, null is a blank `Set Reps` cell and
+   * absent is a file without the column, which an import reads as "keep the stored value".
+   */
+  setReps?: number[] | null;
   /**
    * Ids of the lift modifications this slot starts with on (#1155). Absent means none. They
    * belong to the slot's lift, so a Manage Lifts `replace` doesn't carry them over. From a spec

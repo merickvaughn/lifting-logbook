@@ -61,7 +61,7 @@ export interface TimerSetPlan {
   type: 'warmup' | 'work' | 'activation';
   /** Display label, e.g. `Warm-up 1` or `Set 3`. */
   setLabel: string;
-  /** Human-readable prescription, e.g. `5 × 135 lbs`. Display only. */
+  /** Human-readable prescription, e.g. `135 lbs × 5`. Display only. */
   spec: string;
   /**
    * How the set goes on past its first stage (#1741), with {@link stages}. A rest-pause set's
@@ -75,7 +75,7 @@ export interface TimerSetPlan {
 
 /** One stage of a staged set after its first (#1741), as the timer needs to see it. */
 export interface TimerStagePlan {
-  /** Human-readable prescription, e.g. `3 × 185 lbs`. Display only. */
+  /** Human-readable prescription, e.g. `185 lbs × 3`. Display only. */
   spec: string;
   /**
    * The rest before a rest-pause stage, in seconds; `DEFAULT_STAGE_REST_SECONDS` when absent. A
@@ -103,7 +103,7 @@ export interface TimerLiftPlan {
    * looks it up itself, so a caller can also state it directly.
    */
   classification?: LiftClassification | undefined;
-  /** Training-max caption, e.g. `TM: 285 lbs`. Display only. Explicitly `| undefined` for exactOptionalPropertyTypes. */
+  /** Training-max caption, e.g. `Training max: 285 lbs`. Display only. Explicitly `| undefined` for exactOptionalPropertyTypes. */
   tm?: string | undefined;
   /**
    * Activation movement performed once before this lift's first timed set, e.g.
@@ -132,6 +132,12 @@ export interface TimerLiftPlan {
    */
   intervals?: boolean | undefined;
   /**
+   * Whether the lift runs on a work/rest timing (#2150): every working set is followed by its own
+   * rest, even between the lifts of a group's round, and the rests between rounds move on by
+   * themselves. Set with `intervals`; a timed complex sets `intervals` alone.
+   */
+  workRest?: boolean | undefined;
+  /**
    * The group the lift is done in (#1744): a superset or circuit, by its label. The plan's lifts
    * with the same label are timed round by round from the first of them, each member's working set
    * *k* right after the one before it with no rest, and one rest after each round: the longest
@@ -139,6 +145,12 @@ export interface TimerLiftPlan {
    * for a lift in no group; a label only one lift has groups nothing.
    */
   group?: string | undefined;
+  /**
+   * The seconds between round starts when the group is timed by interval (#2066), as its first lift
+   * carries it: each round rests for what its sets leave of the interval, then hands over to the
+   * next round. Absent for an untimed or capped group.
+   */
+  groupInterval?: number | undefined;
   sets: TimerSetPlan[];
 }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState, type ComponentProps } from 'react';
-import { LIFT_PROGRESSION_TYPES, MACROCYCLE_STATUSES } from '@lifting-logbook/types';
+import { LIFT_PROGRESSION_TYPES, MACROCYCLE_STATUSES } from '@lifting-logbook/types/values';
 import type {
   AssignContinueMax,
   AssignContinueOffer,

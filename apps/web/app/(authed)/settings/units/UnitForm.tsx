@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { LENGTH_UNIT_OPTIONS, WEIGHT_UNIT_OPTIONS, DEFAULT_WEIGHT_UNIT, resolveLengthUnit } from '@lifting-logbook/types';
+import { LENGTH_UNIT_OPTIONS, WEIGHT_UNIT_OPTIONS, DEFAULT_WEIGHT_UNIT, resolveLengthUnit } from '@lifting-logbook/types/values';
 import type { LengthUnit, WeightUnit } from '@lifting-logbook/types';
 import buttons from '@/components/button.module.css';
 import { logClientError } from '@/lib/log-client-error';
@@ -100,7 +100,8 @@ export default function UnitForm({
           {saving ? 'Saving…' : 'Save'}
         </button>
         {error && <p role="alert">{error}</p>}
-        {savedAt && <p>Saved at {savedAt}.</p>}
+        {/* Always present, so a screen reader announces the message when it appears (#1889). */}
+        <div role="status">{savedAt && <p>Saved at {savedAt}.</p>}</div>
       </div>
     </section>
   );

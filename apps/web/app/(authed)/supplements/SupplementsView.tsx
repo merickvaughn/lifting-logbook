@@ -6,8 +6,10 @@ import { localToday } from '@/lib/calendarDay';
 import { removeSupplementItems, setSupplementStatus } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { SLOT_LABEL, buildView, type RowModel, type Stack } from '@/lib/supplementsView';
+import SelectAllCheckbox from '@/components/SelectAllCheckbox';
 import { CombineDialog, MoveDialog } from './BulkDialogs';
 import { DayTypesDialog, type DaySettings } from './DayTypesDialog';
+import ExportDialog from './ExportDialog';
 import HistoryDialog from './HistoryDialog';
 import ImportDialog from './ImportDialog';
 import SupplementDetail from './SupplementDetail';
@@ -38,7 +40,7 @@ function Row({ row, onOpen, edit }: { row: RowModel; onOpen: (row: RowModel, ope
               {row.amount ? (
                 <>
                   {row.amount}
-                  {row.range && <span className={styles.muted}> ({row.range})</span>}
+                  {row.range && <span className={`${styles.muted} ${styles.range}`}> (typical {row.range})</span>}
                 </>
               ) : (
                 <em className={styles.muted}>dose?</em>
@@ -119,6 +121,8 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   const importOpener = useRef<HTMLButtonElement>(null);
   const importWasOpen = useRef(false);
   const historyOpener = useRef<HTMLButtonElement>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportOpener = useRef<HTMLButtonElement>(null);
   // The day types just saved, until the refresh brings a stack that has them: reopening Edit days
   // before then must start from what was saved, or a second Save would write the old ones back.
   const [savedDays, setSavedDays] = useState<{ against: Stack; settings: DaySettings }>();
@@ -126,7 +130,11 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   const [writeError, setWriteError] = useState<string | undefined>();
+  // What the last change did (#2379). A select-all count is for screen readers only: the bar shows it.
   const [announcement, setAnnouncement] = useState('');
+  const [countOnly, setCountOnly] = useState(false);
+  // Bumped by each select-all click, so a count the same as the last one is still read (#2309).
+  const [announceKey, setAnnounceKey] = useState(0);
   const router = useRouter();
   const opener = useRef<HTMLElement | null>(null);
   // What opened the form, to take focus back when it's saved or closed with ×.
@@ -276,12 +284,46 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   const openItem = stack.items.find((i) => i.id === openId);
   const noWorkout = !view.dayType.sessionTime && view.workout.count === 0;
   const flagged = view.flaggedCount;
+  /** A card's select-all in Edit stack mode (#2309): ticks or clears that card's rows, then says how many are ticked. */
+  const selectAll = (card: string, rows: readonly RowModel[]) => {
+    if (!editing || rows.length === 0) return null;
+    const keys = rows.map(selectionKey);
+    return (
+      <SelectAllCheckbox
+        label={`Select all in ${card}`}
+        text="Select all"
+        total={keys.length}
+        selected={keys.filter((k) => selected.has(k)).length}
+        onChange={(all) => {
+          const next = new Set(selected);
+          for (const k of keys) {
+            if (all) next.add(k);
+            else next.delete(k);
+          }
+          setSelected(next);
+          setAnnouncement(next.size === 0 ? 'Selection cleared' : `${next.size} selected`);
+          setCountOnly(true);
+          setAnnounceKey((n) => n + 1);
+        }}
+      />
+    );
+  };
 
   return (
-    <div>
+    // The next tap or click anywhere here, dialogs included, clears the last message. Not in the
+    // capture phase: that renders before a ticked checkbox's change is handled, which undoes the tick.
+    <div
+      onClick={() => {
+        setAnnouncement('');
+        setCountOnly(false);
+      }}
+    >
       <div className={styles.toolbar}>
         <button ref={historyOpener} type="button" onClick={() => setHistoryOpen(true)}>
           History
+        </button>
+        <button ref={exportOpener} type="button" onClick={() => setExportOpen(true)}>
+          Export
         </button>
         <button
           ref={modeToggle}
@@ -295,9 +337,6 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           {editing ? 'Done' : 'Edit stack'}
         </button>
       </div>
-      <p className={styles.srOnly} aria-live="polite" data-testid="supp-announcement">
-        {announcement}
-      </p>
       <p className={styles.subtitle}>
         {view.activeCount} active · {flagged} item{flagged === 1 ? ' has' : 's have'} a note worth a look · tap any item for details
       </p>
@@ -322,7 +361,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           Edit days
         </button>
         <button ref={importOpener} type="button" onClick={() => setImportOpen(true)}>
-          Import from Google Sheets
+          Import
         </button>
       </div>
 
@@ -355,7 +394,10 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
             </h2>
             {hasDayTypes && <p className={styles.muted}>{view.workout.sessionLine}</p>}
           </div>
-          <span className={styles.muted}>{plural(view.workout.count)}</span>
+          <div className={styles.cardSide}>
+            <span className={styles.muted}>{plural(view.workout.count)}</span>
+            {hasDayTypes && !noWorkout && selectAll('Workout', view.workout.slots.flatMap((s) => s.rows))}
+          </div>
         </header>
         {!hasDayTypes ? (
           <p className={styles.empty}>No day types set up yet, so workout doses aren’t shown.</p>
@@ -395,7 +437,10 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
             </h2>
             <p className={styles.muted}>By time of day, regardless of training</p>
           </div>
-          <span className={styles.muted}>{plural(view.daily.count)}</span>
+          <div className={styles.cardSide}>
+            <span className={styles.muted}>{plural(view.daily.count)}</span>
+            {selectAll('Every day', view.daily.slots.flatMap((s) => s.rows))}
+          </div>
         </header>
         <ColumnHeader />
         {view.daily.slots
@@ -424,7 +469,10 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
               </h2>
               <p className={styles.muted}>Active, but no dose applies on any day yet</p>
             </div>
-            <span className={styles.muted}>{plural(view.unscheduled.length)}</span>
+            <div className={styles.cardSide}>
+              <span className={styles.muted}>{plural(view.unscheduled.length)}</span>
+              {selectAll('Not scheduled', view.unscheduled)}
+            </div>
           </header>
           <ColumnHeader />
           <ul className={styles.list}>
@@ -437,16 +485,19 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
 
       <section className={styles.card} aria-label="Pending">
         {view.pending.length > 0 && (
-          <button
-            type="button"
-            className={styles.pendingToggle}
-            aria-expanded={pendingOpen || editing}
-            // Edit stack mode keeps Pending open, so the toggle would do nothing.
-            disabled={editing}
-            onClick={() => setPendingOpen((o) => !o)}
-          >
-            <span aria-hidden="true">{pendingOpen || editing ? '▼' : '▶'}</span> Pending · {view.pending.length}
-          </button>
+          <div className={styles.pendingHeader}>
+            <button
+              type="button"
+              className={styles.pendingToggle}
+              aria-expanded={pendingOpen || editing}
+              // Edit stack mode keeps Pending open, so the toggle would do nothing.
+              disabled={editing}
+              onClick={() => setPendingOpen((o) => !o)}
+            >
+              <span aria-hidden="true">{pendingOpen || editing ? '▼' : '▶'}</span> Pending · {view.pending.length}
+            </button>
+            {selectAll('Pending', view.pending)}
+          </div>
         )}
         {(pendingOpen || editing) && view.pending.length > 0 && (
           <>
@@ -465,66 +516,72 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
 
       <p className={styles.muted}>Not medical advice.</p>
 
-      {editing && (writeError || rowCount > 0) && (
-        <div className={styles.bulkBar} role="region" aria-label="Selected items">
-          <span>{selectedText}</span>
-          {writeError && <span role="alert">{writeError}</span>}
-          <span className={styles.bulkButtons}>
-            {rowCount > 0 && (
-              <>
-                <button
-                  type="button"
-                  disabled={writing}
-                  onClick={(e) => {
-                    bulkOpener.current = e.currentTarget;
-                    setDialog('move');
-                  }}
-                >
-                  Move to…
-                </button>
-                <button
-                  type="button"
-                  disabled={writing}
-                  onClick={(e) => {
-                    bulkOpener.current = e.currentTarget;
-                    setDialog('combine');
-                  }}
-                >
-                  Combine into mix…
-                </button>
-                <button type="button" disabled={writing} onClick={() => void markAll('active')}>
-                  Mark active
-                </button>
-                <button type="button" disabled={writing} onClick={() => void markAll('pending')}>
-                  Mark pending
-                </button>
-                {/* Remove takes the whole item, every dose, so it counts items, not rows. */}
-                <button
-                  type="button"
-                  className={styles.removeButton}
-                  disabled={writing}
-                  onClick={(e) => {
-                    // The second click of a double-click isn't a second, deliberate tap.
-                    if (e.detail > 1) return;
-                    void removeAll();
-                  }}
-                >
-                  {confirmRemove === removeKey ? `Tap again to remove ${plural(itemIds.length)}` : 'Remove'}
-                </button>
-              </>
-            )}
-            <button type="button" disabled={writing} onClick={clearSelection}>
-              Clear
-            </button>
-          </span>
-        </div>
-      )}
+      {/* Pinned to the bottom of the window, so a message shows wherever the lifter has scrolled to. */}
+      <div className={styles.pinned}>
+        <p className={announcement && !countOnly ? styles.saved : styles.srOnly} aria-live="polite" data-testid="supp-announcement">
+          <span key={announceKey}>{announcement}</span>
+        </p>
+        {editing && (writeError || rowCount > 0) && (
+          <div className={styles.bulkBar} role="region" aria-label="Selected items">
+            <span>{selectedText}</span>
+            {writeError && <span role="alert">{writeError}</span>}
+            <span className={styles.bulkButtons}>
+              {rowCount > 0 && (
+                <>
+                  <button
+                    type="button"
+                    disabled={writing}
+                    onClick={(e) => {
+                      bulkOpener.current = e.currentTarget;
+                      setDialog('move');
+                    }}
+                  >
+                    Move to…
+                  </button>
+                  <button
+                    type="button"
+                    disabled={writing}
+                    onClick={(e) => {
+                      bulkOpener.current = e.currentTarget;
+                      setDialog('combine');
+                    }}
+                  >
+                    Combine into mix…
+                  </button>
+                  <button type="button" disabled={writing} onClick={() => void markAll('active')}>
+                    Mark active
+                  </button>
+                  <button type="button" disabled={writing} onClick={() => void markAll('pending')}>
+                    Mark pending
+                  </button>
+                  {/* Remove takes the whole item, every dose, so it counts items, not rows. */}
+                  <button
+                    type="button"
+                    className={styles.removeButton}
+                    disabled={writing}
+                    onClick={(e) => {
+                      // The second click of a double-click isn't a second, deliberate tap.
+                      if (e.detail > 1) return;
+                      void removeAll();
+                    }}
+                  >
+                    {confirmRemove === removeKey ? `Tap again to remove ${plural(itemIds.length)}` : 'Remove'}
+                  </button>
+                </>
+              )}
+              <button type="button" disabled={writing} onClick={clearSelection}>
+                Clear
+              </button>
+            </span>
+          </div>
+        )}
+      </div>
 
       {dialog === 'move' && (
         <MoveDialog stack={stack} rows={selectedRows} onCancel={closeDialog} onDone={() => dialogDone(`Moved ${rowCount === 1 ? '1 row' : `${rowCount} rows`}.`)} />
       )}
       {dialog === 'combine' && (
-        <CombineDialog rows={selectedRows} onCancel={closeDialog} onDone={() => dialogDone(`Combined ${plural(itemIds.length)} into a mix.`)} />
+        <CombineDialog stack={stack} rows={selectedRows} onCancel={closeDialog} onDone={dialogDone} />
       )}
 
       {daysOpen && (
@@ -548,11 +605,26 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
 
       {importOpen && (
         <ImportDialog
-          items={stack.items}
+          stack={stack}
           onCancel={() => setImportOpen(false)}
-          onDone={(count) => {
+          onDone={(added, updated = 0) => {
             setImportOpen(false);
-            setAnnouncement(`Imported ${plural(count)}.`);
+            setAnnouncement(
+              updated === 0
+                ? `Imported ${plural(added)}.`
+                : added === 0
+                  ? `Updated ${plural(updated)}.`
+                  : `Imported ${plural(added)} and updated ${plural(updated)}.`,
+            );
+          }}
+        />
+      )}
+      {exportOpen && (
+        <ExportDialog
+          stack={stack}
+          onClose={() => {
+            setExportOpen(false);
+            exportOpener.current?.focus();
           }}
         />
       )}
@@ -583,6 +655,12 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           }}
           onEdit={() => openForm({ kind: 'edit', item: openItem }, opener.current)}
           onReplace={() => openForm({ kind: 'replace', item: openItem }, opener.current)}
+          onSplit={(message) => {
+            // The mix's row goes with it, so focus moves to the page's Edit stack button.
+            setOpenId(null);
+            setAnnouncement(message);
+            modeToggle.current?.focus();
+          }}
         />
       )}
 

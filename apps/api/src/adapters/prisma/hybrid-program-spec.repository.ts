@@ -1,6 +1,9 @@
 import {
   LiftingProgramSpec,
   classifyAndCount,
+  formatGroupTiming,
+  keptGroupTiming,
+  keptSetReps,
   programSpecNaturalKey,
   parseProgramSpecNaturalKey,
   programSpecRowKind,
@@ -19,6 +22,16 @@ import { IMPORT_BATCH_TX_OPTIONS, runInteractive } from './prisma-tx.util';
 import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * An imported row's group timing as the column stores it (#2064): core keptGroupTiming, the rule
+ * `rowsAfterImport` checks, written as core formatGroupTiming's text, or null for none.
+ */
+function storedTimingText(r: LiftingProgramSpec, stored: LiftingProgramSpec | undefined): string | null {
+  const group = r.group === undefined ? stored?.group : r.group;
+  const timing = keptGroupTiming(r.groupTiming, stored?.groupTiming, group, stored?.group);
+  return timing && formatGroupTiming(timing);
+}
 
 /** The 400 for a built-in program: its spec is immutable seed data. */
 function assertCustomProgram(program: string): void {
@@ -141,12 +154,20 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               ...(r.holdsMax !== undefined && { holdsMax: r.holdsMax === true ? true : null }),
               // And `group` for a file with no `Group` column (#1739).
               ...(r.group !== undefined && { group: r.group }),
+              // And its timing (#2064), stored as core formatGroupTiming's text, by the rule the
+              // check above used (core keptGroupTiming): with no `Group Timing` column the stored
+              // timing is kept only while the row stays in its stored group.
+              groupTiming: storedTimingText(r, existingByKey.get(programSpecNaturalKey(r))),
               // And the last-set plan for a file with no `Last Set` column (#1740), which the
               // validator has checked; null clears it.
               ...(r.lastSet !== undefined && { lastSet: lastSetJson(r.lastSet) }),
               // And the start-on `modifications` (#1155) for a file with no `Modifications` column
               // (#1539); a blank cell is [] and clears them.
               ...(r.modifications !== undefined && { modifications: r.modifications }),
+              // And `ascending` and `setReps` for a file with no `Ascending?` or `Set Reps`
+              // column (#1819). Stored as true or null, and as [] for no per-set targets.
+              ...(r.ascending !== undefined && { ascending: r.ascending === true ? true : null }),
+              ...(r.setReps !== undefined && { setReps: r.setReps ?? [] }),
               // No `progression`/`repsLow` (#1210): a spec import never carries them, and the
               // upsert leaves an omitted column alone on update, so a re-import keeps a stored
               // override, such as a backfilled `amrap_gated`. A created row gets null.
@@ -154,7 +175,13 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
             // ...except a stored `repsLow` the imported `reps` falls below, which is cleared:
             // the bottom of a range can't be above its top.
             const storedRepsLow = existingByKey.get(key)?.repsLow;
-            const update = storedRepsLow !== undefined && storedRepsLow > r.reps ? { ...data, repsLow: null } : data;
+            const lowCleared = storedRepsLow !== undefined && storedRepsLow > r.reps ? { ...data, repsLow: null } : data;
+            // ...and kept per-set targets (#1819) once the imported `sets` no longer matches them.
+            const storedSetReps = existingByKey.get(key)?.setReps;
+            const update =
+              r.setReps === undefined && storedSetReps && keptSetReps(storedSetReps, r.sets) === null
+                ? { ...lowCleared, setReps: [] }
+                : lowCleared;
             return tx.customProgramSpec.upsert({
               where: {
                 programId_week_offset_lift_order: {

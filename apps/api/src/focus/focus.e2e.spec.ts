@@ -1,16 +1,20 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { MROUND, defaultFocusPool, defaultPoolEntry } from '@lifting-logbook/core';
-import {
-  DEFAULT_FOCUS_BUDGET,
-  FOCUS_BLOCK_STALE_CODE,
+import { MROUND, defaultFocusPool, defaultPoolEntry, focusSettingsFor } from '@lifting-logbook/core';
+import type {
   FocusBlockResponse,
   FocusBlockSummaryResponse,
   FocusDayPlanResponse,
   FocusDayState,
   FocusPoolEntry,
-  emptyFocusDayState,
 } from '@lifting-logbook/types';
+import {
+  DEFAULT_FOCUS_BUDGET,
+  FOCUS_BLOCK_STALE_CODE,
+  IDEMPOTENCY_KEY_HEADER,
+  IDEMPOTENT_REPLAYED_HEADER,
+  emptyFocusDayState,
+} from '@lifting-logbook/types/values';
 import { injectPage } from '../testing/macrocycle-id';
 import { createTestApp } from '../testing/create-test-app';
 
@@ -75,6 +79,107 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       },
     };
   };
+
+  // #2273: a physique finding on the thigh or forearm maps to one of these areas.
+  describe('the thigh and forearm areas', () => {
+    const user = as('focus-e2e-new-areas');
+
+    it.each([
+      ['Quads', 'Hamstrings'],
+      ['Hamstrings', 'Forearms'],
+      ['Forearms', 'Quads'],
+    ] as const)('saves a %s block with %s as its next area', async (area, nextArea) => {
+      const pool = defaultFocusPool(area);
+      const res = await user.create(blockBody({ area, nextArea, pool }));
+      expect(res.statusCode).toBe(201);
+      const block = res.json() as FocusBlockResponse;
+      expect(block).toMatchObject({ area, nextArea, pool });
+      const stored = (await user.list()).find((candidate) => candidate.id === block.id);
+      expect(stored).toMatchObject({ area, nextArea });
+    });
+  });
+
+  describe('an auto-roll successor and the equipment the lifter has (#2289)', () => {
+    const rollToChest = blockBody({ onEnd: 'autoroll', nextArea: 'Chest' });
+    const successorOf = async (user: ReturnType<typeof as>, id: string) => {
+      const blocks = await user.list();
+      const stored = blocks.find((block) => block.id === id);
+      return blocks.find((block) => block.series === stored?.series && block.id !== id);
+    };
+
+    it("picks the successor's lifts from the saved equipment", async () => {
+      const user = as('focus-e2e-equipment');
+      const owned = ['barbell', 'rack', 'pull-up-bar'] as const;
+      expect((await user.inject('PUT', '/equipment', { equipment: owned })).statusCode).toBe(200);
+      const block = (await user.create(rollToChest)).json() as FocusBlockResponse;
+      const successor = await successorOf(user, block.id);
+      expect(successor).toMatchObject({ area: 'Chest', status: 'queued', pool: defaultFocusPool('Chest', owned) });
+      expect(successor?.pool).not.toEqual(defaultFocusPool('Chest'));
+    });
+
+    it('picks from every lift with no saved list', async () => {
+      const user = as('focus-e2e-no-equipment');
+      const block = (await user.create(rollToChest)).json() as FocusBlockResponse;
+      expect(await successorOf(user, block.id)).toMatchObject({ area: 'Chest', pool: defaultFocusPool('Chest') });
+    });
+  });
+
+  describe('strength qualities (#2306)', () => {
+    const user = as('focus-e2e-qualities');
+
+    it('saves a Grip block that rolls into Power, whose successor has its own settings', async () => {
+      const res = await user.create(
+        blockBody({ area: 'Grip', ...focusSettingsFor('Grip'), onEnd: 'autoroll', nextArea: 'Power' }),
+      );
+      expect(res.statusCode).toBe(201);
+      const stored = (await user.list()).find((block) => block.id === (res.json() as FocusBlockResponse).id);
+      expect(stored).toMatchObject({ area: 'Grip', nextArea: 'Power', ...focusSettingsFor('Grip') });
+      const successor = (await user.list()).find((block) => block.series === stored?.series && block.id !== stored?.id);
+      expect(successor).toMatchObject({ area: 'Power', status: 'queued', ...focusSettingsFor('Power') });
+    });
+
+    it('changes a block to a quality and back', async () => {
+      const block = (await user.create(blockBody())).json() as FocusBlockResponse;
+      for (const area of ['Rotational', 'Calves'] as const) {
+        const res = await user.inject('PATCH', `/focus/blocks/${block.id}?today=${TODAY}`, { area });
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toMatchObject({ area });
+      }
+    });
+  });
+
+  describe('creates with an Idempotency-Key (#2404)', () => {
+    const keyed = (user: string, key: string, body: unknown, today = TODAY) =>
+      injectPage(app, {
+        method: 'POST',
+        url: `/focus/blocks?today=${today}`,
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${user}`,
+          [IDEMPOTENCY_KEY_HEADER]: key,
+        },
+        payload: JSON.stringify(body),
+      });
+
+    it('stores one block for a create sent twice with one key, and answers both with it', async () => {
+      const user = 'focus-e2e-key-twice';
+      const first = await keyed(user, 'key-1', blockBody());
+      // The retry comes after midnight: the day isn't part of what the key stands for.
+      const second = await keyed(user, 'key-1', blockBody(), '2026-10-26');
+      expect([first.statusCode, second.statusCode]).toEqual([201, 201]);
+      expect(second.json()).toEqual(first.json());
+      expect(second.headers[IDEMPOTENT_REPLAYED_HEADER.toLowerCase()]).toBe('true');
+      expect((await as(user).list()).map((block) => block.id)).toEqual([(first.json() as FocusBlockResponse).id]);
+    });
+
+    it('stores two blocks for the same create sent with two keys', async () => {
+      const user = 'focus-e2e-key-two';
+      const first = (await keyed(user, 'key-1', blockBody())).json() as FocusBlockResponse;
+      const second = (await keyed(user, 'key-2', blockBody())).json() as FocusBlockResponse;
+      expect(second.id).not.toBe(first.id);
+      expect(await as(user).list()).toHaveLength(2);
+    });
+  });
 
   describe('focus block CRUD', () => {
     const user = as('focus-e2e-crud');
@@ -213,7 +318,10 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     });
 
     it.each([
-      ['an unknown area', { area: 'Forearms' }],
+      // Forearms was the unknown area here until #2273 made it a focus area.
+      ['an unknown area', { area: 'Thighs' }],
+      ['an unknown strength quality', { area: 'Speed' }],
+      ['an unknown next area', { nextArea: 'Speed' }],
       ['a start that is not an ISO date', { start: 'October' }],
       ['a start the month does not have', { start: '2026-02-30' }],
       ['a primitive timer', { timer: 60 }],
@@ -226,6 +334,8 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       ['an unknown block field', { status: 'active' }],
       ['a version, which the API sets', { version: 1 }],
       ['an oversized pool', { pool: Array.from({ length: 21 }, (_, i) => entry(`Lift ${i}`)) }],
+      ['an unknown deload choice', { deload: 'half' }],
+      ['a null deload choice', { deload: null }],
     ])('rejects a block with %s', async (_label, overrides) => {
       expect((await user.create(blockBody(overrides))).statusCode).toBe(400);
     });
@@ -254,6 +364,13 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       const created = (await user.create(blockBody())).json() as FocusBlockResponse;
       const res = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { area: null });
       expect(res.statusCode).toBe(400);
+    });
+
+    it.each([['an unknown', 'half'], ['a null', null]])('rejects %s deload choice on update (#2234)', async (_label, deload) => {
+      const created = (await user.create(blockBody({ series: `deload-${String(deload)}` }))).json() as FocusBlockResponse;
+      const res = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { deload });
+      expect(res.statusCode).toBe(400);
+      expect((await user.list()).find((block) => block.id === created.id)?.deload).toBe('none');
     });
 
     it.each([
@@ -445,12 +562,13 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
         return { october, stored, successor, patch };
       };
 
-      it('copies a progression, selection, overlap and timer edit into the successor', async () => {
+      it('copies a progression, selection, overlap, deload and timer edit into the successor', async () => {
         const { october, stored, successor, patch } = await setUp('focus-e2e-follow');
         await patch(october.id, {
           progression: 'percent_wave',
           selection: 'rotate',
           overlap: 'swap',
+          deload: 'skip',
           timer: { prep: 10, set: 30, rest: 90 },
         });
 
@@ -460,6 +578,7 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
           progression: 'percent_wave',
           selection: 'rotate',
           overlap: 'swap',
+          deload: 'skip',
           timer: { prep: 10, set: 30, rest: 90 },
         });
       });
@@ -481,6 +600,14 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
         const { october, stored, successor, patch } = await setUp('focus-e2e-follow-not');
         await patch(october.id, { area: 'Chest', nextArea: 'Back', onEnd: 'prompt', pool: [entry('Cable Fly')] });
         expect(await successor()).toEqual(stored);
+      });
+
+      it("doesn't give an area's successor a strength quality's selection and progression (#2306)", async () => {
+        const { october, stored, successor, patch } = await setUp('focus-e2e-follow-quality');
+        await patch(october.id, { area: 'Grip', ...focusSettingsFor('Grip') });
+        expect(await successor()).toEqual(stored);
+        await patch(october.id, { overlap: 'swap' });
+        expect(await successor()).toMatchObject({ overlap: 'swap', selection: 'rules', progression: 'double' });
       });
 
       it('leaves a successor that has already started alone', async () => {
@@ -730,6 +857,205 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // #2236: priority order across blocks.
+  describe('two active blocks over the guide', () => {
+    const user = as('focus-e2e-two-blocks');
+    let calvesId = '';
+    let bicepsId = '';
+
+    // `anyway` keeps the day's planned lifts from changing either block's sets.
+    beforeAll(async () => {
+      calvesId = ((await user.create(blockBody({ overlap: 'anyway' }))).json() as FocusBlockResponse).id;
+      const biceps = blockBody({ area: 'Biceps', overlap: 'anyway', pool: [entry('Hammer Curl'), entry('Incline DB Curl')] });
+      bicepsId = ((await user.create(biceps)).json() as FocusBlockResponse).id;
+      expect((await user.inject('PUT', '/focus/settings', { sets: 6, minutes: 60 })).statusCode).toBe(200);
+    });
+    const prioritize = async (...ids: string[]) => {
+      expect((await user.inject('PUT', `/focus/blocks/order?today=${TODAY}`, { ids })).statusCode).toBe(200);
+    };
+    const trim = async (trims: Record<string, string[]>) => {
+      const url = `/programs/${PROGRAM}/workouts/1/focus-state`;
+      expect((await user.inject('PUT', url, { ...emptyFocusDayState(), trims })).statusCode).toBe(200);
+    };
+    const areas = (plan: FocusDayPlanResponse) => plan.groups.map((group) => group.block.area);
+
+    it("plans the higher-priority block first and suggests trimming the lower one's last lift", async () => {
+      await trim({});
+      await prioritize(calvesId, bicepsId);
+      const plan = await user.plan();
+      expect(areas(plan)).toEqual(['Calves', 'Biceps']);
+      expect(plan).toMatchObject({ sets: 13, over: true });
+      expect(plan.suggestion).toMatchObject({ blockId: bicepsId, lift: 'Incline DB Curl', sets: 10 });
+    });
+
+    it('follows a change of priority', async () => {
+      await trim({});
+      await prioritize(bicepsId, calvesId);
+      const plan = await user.plan();
+      expect(areas(plan)).toEqual(['Biceps', 'Calves']);
+      expect(plan.suggestion).toMatchObject({ blockId: calvesId, lift: 'Seated Calf Raise', sets: 10 });
+    });
+
+    it('turns to the higher-priority block only once the lower one has no lifts left', async () => {
+      await prioritize(calvesId, bicepsId);
+      await trim({ [bicepsId]: ['Incline DB Curl'] });
+      expect((await user.plan()).suggestion).toMatchObject({ blockId: bicepsId, lift: 'Hammer Curl', sets: 7 });
+
+      await trim({ [bicepsId]: ['Incline DB Curl', 'Hammer Curl'] });
+      const plan = await user.plan();
+      expect(plan).toMatchObject({ sets: 7, over: true });
+      expect(plan.suggestion).toMatchObject({ blockId: calvesId, lift: 'Seated Calf Raise', sets: 4 });
+    });
+  });
+
+  // #2236: blocks and the guide belong to the lifter; a workout's focus state, to its macrocycle.
+  describe('across macrocycles and programs', () => {
+    const OTHER_PROGRAM = '531-bbb';
+    const GUIDE = { sets: 5, minutes: 30 };
+    const stateUrl = `/programs/${PROGRAM}/workouts/1/focus-state`;
+
+    /** A lifter in macrocycle 1 of PROGRAM, with a Calves block, a guide and workout 1's trim saved. */
+    async function lifter(name: string) {
+      const user = as(name);
+      const init = await user.inject('POST', `/programs/${PROGRAM}/macrocycles/initialize`, { macrocycleDate: '2026-09-07' });
+      expect(init.statusCode).toBe(201);
+      const block = (await user.create(blockBody({ overlap: 'anyway' }))).json() as FocusBlockResponse;
+      expect((await user.inject('PUT', '/focus/settings', GUIDE)).statusCode).toBe(200);
+      const state: FocusDayState = { ...emptyFocusDayState(), trims: { [block.id]: ['Seated Calf Raise'] } };
+      expect((await user.inject('PUT', stateUrl, state)).statusCode).toBe(200);
+      expect((await user.plan()).groups[0]?.trimmed).toEqual(['Seated Calf Raise']);
+      return { user, block };
+    }
+
+    it('keeps the blocks, guide and workout plan through the next macrocycle and a program switch', async () => {
+      const { user, block } = await lifter('focus-e2e-carry');
+      const planned = {
+        budget: GUIDE,
+        // The trim was for macrocycle 1's workout, so both lifts are back.
+        dayState: emptyFocusDayState(),
+        groups: [{ block: { id: block.id }, items: [{ lift: 'Standing Calf Raise' }, { lift: 'Seated Calf Raise' }] }],
+        sets: 7,
+        over: true,
+      };
+
+      const next = await user.inject('POST', '/macrocycles/next', {
+        fromProgram: PROGRAM,
+        program: PROGRAM,
+        macrocycleDate: TODAY,
+        expectedMacrocycleNum: 1,
+      });
+      expect(next.statusCode).toBe(201);
+      expect(await user.plan()).toMatchObject({ program: PROGRAM, macrocycleNum: 2, ...planned });
+
+      const switched = await user.inject('POST', `/programs/${OTHER_PROGRAM}/switch`);
+      expect(switched.statusCode).toBe(200);
+      expect(switched.json()).toEqual({ activeProgram: OTHER_PROGRAM, macrocycleNum: 1 });
+      const plan = await user.inject('GET', `/programs/${OTHER_PROGRAM}/workouts/1/focus?today=${TODAY}`);
+      expect(plan.statusCode).toBe(200);
+      expect(plan.json()).toMatchObject({ program: OTHER_PROGRAM, macrocycleNum: 1, ...planned });
+
+      expect(await user.list()).toEqual([block]);
+      expect((await user.inject('GET', '/focus/settings')).json()).toEqual(GUIDE);
+    });
+
+    it('clears the workout focus state, and only that, when the current macrocycle is deleted', async () => {
+      const { user, block } = await lifter('focus-e2e-delete-macrocycle');
+      expect((await user.inject('DELETE', `/programs/${PROGRAM}/macrocycles/current`)).statusCode).toBe(204);
+
+      // The next macrocycle takes number 1 again, so state left behind would show on its workout 1.
+      const init = await user.inject('POST', `/programs/${PROGRAM}/macrocycles/initialize`, { macrocycleDate: '2026-10-05' });
+      expect(init.statusCode).toBe(201);
+      expect((await user.inject('GET', stateUrl)).json()).toEqual(emptyFocusDayState());
+      expect(await user.plan()).toMatchObject({ macrocycleNum: 1, groups: [{ block: { id: block.id }, trimmed: [] }] });
+      expect(await user.list()).toEqual([block]);
+      expect((await user.inject('GET', '/focus/settings')).json()).toEqual(GUIDE);
+    });
+  });
+
+  // #2234: Boring But Big's week 4 is a deload week; with four workouts a week, workout 13 is
+  // its first day and workout 1 is a training week's.
+  describe('the deload choice', () => {
+    const user = as('focus-e2e-deload');
+    const BBB = '531-bbb';
+    const DELOAD_WORKOUT = 13;
+    const bbbPlan = async (workoutNum: number) => {
+      const res = await user.inject('GET', `/programs/${BBB}/workouts/${workoutNum}/focus?today=${TODAY}`);
+      expect(res.statusCode).toBe(200);
+      return res.json() as FocusDayPlanResponse;
+    };
+    // Each test sets the choice it needs, so they share only this block and run in any order.
+    let id = '';
+    let omitted: FocusBlockResponse;
+    let created: FocusBlockResponse;
+    beforeAll(async () => {
+      omitted = (await user.create(blockBody({ series: 'deload-default' }))).json() as FocusBlockResponse;
+      await user.inject('DELETE', `/focus/blocks/${omitted.id}`);
+      const res = await user.create(blockBody({ deload: 'reduce' }));
+      expect(res.statusCode).toBe(201);
+      created = res.json() as FocusBlockResponse;
+      id = created.id;
+    });
+    const setChoice = async (deload: string) => {
+      const res = await user.inject('PATCH', `/focus/blocks/${id}?today=${TODAY}`, { deload });
+      expect(res.statusCode).toBe(200);
+    };
+
+    it('defaults to none, and creates, reads and updates a choice', async () => {
+      expect(omitted.deload).toBe('none');
+      expect(created.deload).toBe('reduce');
+      await setChoice('reduce');
+      expect((await user.list()).find((block) => block.id === id)?.deload).toBe('reduce');
+
+      const updated = await user.inject('PATCH', `/focus/blocks/${id}?today=${TODAY}`, { deload: 'skip' });
+      expect(updated.statusCode).toBe(200);
+      expect(updated.json()).toMatchObject({ deload: 'skip', overlap: 'reduce' });
+      expect((await user.list()).find((block) => block.id === id)?.deload).toBe('skip');
+    });
+
+    it('plans fewer sets per lift under reduce in a deload week', async () => {
+      await setChoice('reduce');
+      const plan = await bbbPlan(DELOAD_WORKOUT);
+      const [group] = plan.groups;
+      expect(group?.deload).toBe('reduce');
+      expect(group?.items.map((item) => [item.lift, item.sets, item.deloadFrom, item.prescription.sets])).toEqual([
+        ['Standing Calf Raise', 2, 4, 2],
+        ['Seated Calf Raise', 2, 3, 2],
+      ]);
+      expect(plan.sets).toBe(4);
+    });
+
+    it('plans no focus work under skip in a deload week, listing why', async () => {
+      await setChoice('skip');
+      const plan = await bbbPlan(DELOAD_WORKOUT);
+      const [group] = plan.groups;
+      expect(group?.deload).toBe('skip');
+      expect(group?.items).toEqual([]);
+      expect(group?.skipped).toEqual([
+        { lift: 'Standing Calf Raise', reason: 'deload', detail: '' },
+        { lift: 'Seated Calf Raise', reason: 'deload', detail: '' },
+      ]);
+      expect(plan.sets).toBe(0);
+    });
+
+    it('plans as today under none in a deload week', async () => {
+      await setChoice('none');
+      const [group] = (await bbbPlan(DELOAD_WORKOUT)).groups;
+      expect(group?.deload).toBe('none');
+      expect(group?.skipped).toEqual([]);
+      expect(group?.items.map((item) => [item.lift, item.sets, item.deloadFrom])).toEqual([
+        ['Standing Calf Raise', 4, undefined],
+        ['Seated Calf Raise', 3, undefined],
+      ]);
+    });
+
+    it('leaves a training week alone whatever the choice', async () => {
+      await setChoice('skip');
+      const [group] = (await bbbPlan(1)).groups;
+      expect(group?.deload).toBeNull();
+      expect(group?.items.map((item) => item.sets)).toEqual([4, 3]);
+    });
+  });
+
   describe('focus block summary', () => {
     const user = as('focus-e2e-summary');
     // Macrocycle 1 has to exist to take sets (ADR-042).
@@ -828,10 +1154,11 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
         expect(res.statusCode).toBe(201);
       }
     };
+    // Workout 1's plan: the sessions are logged in later workouts, as its own sets never move it (#2439).
     const prescription = async (today = TODAY) => (await user.plan(1, today)).groups[0]?.items[0]?.prescription;
 
     it('plans the weight plus the increment once every set hit repsHigh, and stores the session', async () => {
-      await logSession(1, '2026-10-20', 25, [12, 12, 12]);
+      await logSession(2, '2026-10-20', 25, [12, 12, 12]);
       expect(await prescription()).toEqual({
         progression: 'double',
         sets: 3,
@@ -846,12 +1173,12 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     });
 
     it('holds the new weight after a session at it below repsHigh', async () => {
-      await logSession(2, '2026-10-22', 25 + increment, [10, 9, 9]);
+      await logSession(3, '2026-10-22', 25 + increment, [10, 9, 9]);
       expect(await prescription()).toMatchObject({ weight: 25 + increment, lastReps: [10, 9, 9], progressed: false });
     });
 
     it("doesn't move today's plan for sets logged today", async () => {
-      await logSession(3, TODAY, 25 + increment, [12, 12, 12]);
+      await logSession(4, TODAY, 25 + increment, [12, 12, 12]);
       expect(await prescription()).toMatchObject({ weight: 25 + increment, lastReps: [10, 9, 9], progressed: false });
     });
 
@@ -865,6 +1192,138 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       });
       expect(patched.statusCode).toBe(200);
       expect(await prescription(tomorrow)).toMatchObject({ weight: 40, lastReps: null, progressed: false });
+    });
+  });
+
+  // Three lifts on three days a week line up, and the third day plans Overhead Press itself.
+  it("moves a quality's rotation on each week, so a lift isn't stuck on the day that plans it (#2477)", async () => {
+    const user = as('focus-e2e-rotation');
+    const pool = defaultFocusPool('Maximal strength');
+    const body = blockBody({ area: 'Maximal strength', ...focusSettingsFor('Maximal strength'), pool });
+    expect((await user.create(body)).statusCode).toBe(201);
+    const lift = async (workoutNum: number) => {
+      const res = await user.inject('GET', `/programs/leangains/workouts/${workoutNum}/focus?today=${TODAY}`);
+      expect(res.statusCode).toBe(200);
+      return (res.json() as FocusDayPlanResponse).groups[0]?.items.map((item) => item.lift);
+    };
+    expect(await lift(2)).toEqual(['Deadlift']);
+    expect(await lift(5)).toEqual(['Overhead Press']);
+  });
+
+  // The program plans Deadlift too, at its own weight, on days the block's rule keeps it out.
+  describe("a strength quality's lift that the program also plans (#2477)", () => {
+    const user = as('focus-e2e-program-lift');
+    const DAYS = [1, 2, 3, 4];
+    const WEEK = DAYS.length;
+    let blockId = '';
+    let programDay = 0;
+    let otherDays: number[] = [];
+    let noPressDay = 0;
+
+    const log = async (workoutNum: number, date: string, weight: number, reps: number, lift = 'Deadlift') => {
+      const body = { macrocycleNum: 1, workoutNum, date, lift, setNum: 1, weight, reps };
+      expect((await user.inject('POST', `/programs/${PROGRAM}/lift-records`, body)).statusCode).toBe(201);
+    };
+    const deadlift = async () => {
+      // A plan read records the sessions due.
+      await user.plan(programDay);
+      const stored = (await user.list()).find((block) => block.id === blockId);
+      return stored?.pool.find((candidate) => candidate.lift === 'Deadlift');
+    };
+    const summary = async () =>
+      (await user.inject('GET', `/focus/blocks/${blockId}/summary`)).json() as FocusBlockSummaryResponse;
+
+    beforeAll(async () => {
+      expect((await user.inject('POST', `/programs/${PROGRAM}/macrocycles/initialize`, {})).statusCode).toBe(201);
+      const pool = defaultFocusPool('Maximal strength').map((candidate) =>
+        candidate.lift === 'Deadlift' ? { ...candidate, weight: 155 } : candidate,
+      );
+      const body = blockBody({ area: 'Maximal strength', ...focusSettingsFor('Maximal strength'), pool });
+      blockId = ((await user.create(body)).json() as FocusBlockResponse).id;
+      const planned = await Promise.all(DAYS.map(async (day) => [day, (await user.plan(day)).plannedLifts] as const));
+      programDay = planned.find(([, lifts]) => lifts.includes('Deadlift'))?.[0] ?? 0;
+      otherDays = planned.filter(([, lifts]) => !lifts.includes('Deadlift')).map(([day]) => day);
+      noPressDay = planned.find(([day, lifts]) => day !== programDay && !lifts.includes('Overhead Press'))?.[0] ?? 0;
+      expect(programDay).toBeGreaterThan(0);
+      expect(noPressDay).toBeGreaterThan(0);
+      expect(otherDays.length).toBeGreaterThan(1);
+    });
+
+    it("keeps its weight and totals through the program's sets, and takes its own", async () => {
+      // Logged in the next week's same day, as the planned workout's own sets never count.
+      await log(programDay + WEEK, '2026-10-20', 340, 7);
+      expect(await deadlift()).toMatchObject({ weight: 155 });
+      expect((await deadlift())?.lastReps).toBeUndefined();
+      expect(await summary()).toMatchObject({ sessions: 0, sets: 0, volume: 0, prs: [] });
+
+      await log(otherDays[0] as number, '2026-10-21', 160, 5);
+      expect(await deadlift()).toMatchObject({ weight: 160, lastReps: [5], lastDate: '2026-10-21' });
+      expect(await summary()).toMatchObject({ sessions: 1, sets: 1, volume: 800 });
+    });
+
+    it('counts a lift added to a workout as planned there', async () => {
+      const day = otherDays[1] as number;
+      const url = `/programs/${PROGRAM}/macrocycles/1/workouts/${day}/lift-overrides`;
+      expect((await user.inject('POST', url, { action: 'add', lift: 'Deadlift' })).statusCode).toBe(201);
+      await log(day, '2026-10-22', 300, 3);
+      // The block is stored again for this lift's session, and leaves Deadlift's alone.
+      await log(noPressDay, '2026-10-22', 95, 5, 'Overhead Press');
+      expect(await deadlift()).toMatchObject({ weight: 160, lastDate: '2026-10-21' });
+      const stored = (await user.list()).find((block) => block.id === blockId);
+      expect(stored?.pool.find((candidate) => candidate.lift === 'Overhead Press')).toMatchObject({ weight: 95, lastReps: [5] });
+    });
+  });
+
+  // A workout dated in the past, part way through logging. Each test acts as its own user.
+  describe('the focus plan of a back-dated workout being logged (#2439)', () => {
+    const lift = 'Standing Calf Raise';
+
+    async function lifter(name: string) {
+      const user = as(`focus-e2e-back-dated-${name}`);
+      expect((await user.inject('POST', `/programs/${PROGRAM}/macrocycles/initialize`, {})).statusCode).toBe(201);
+      expect((await user.create(blockBody({ pool: [entry(lift)] }))).statusCode).toBe(201);
+      const log = async (setNum: number, reps: number) => {
+        const res = await user.inject('POST', `/programs/${PROGRAM}/lift-records`, {
+          macrocycleNum: 1,
+          workoutNum: 1,
+          date: '2026-10-20',
+          lift,
+          setNum,
+          weight: 25,
+          reps,
+        });
+        expect(res.statusCode).toBe(201);
+      };
+      const planned = async (workoutNum: number) => (await user.plan(workoutNum)).groups[0]?.items[0]?.prescription;
+      return { log, planned };
+    }
+
+    it('stays as it opened while its sets are logged, then the next workout goes up', async () => {
+      const { log, planned } = await lifter('own');
+      const opened = await planned(1);
+      expect(opened).toMatchObject({ weight: 25, progressed: false });
+      for (const setNum of [1, 2, 3]) {
+        await log(setNum, 12);
+        expect(await planned(1)).toEqual(opened);
+      }
+      expect(await planned(2)).toMatchObject({ lastReps: [12, 12, 12], progressed: true });
+    });
+
+    it('stays as it opened when another workout is opened part way through', async () => {
+      const { log, planned } = await lifter('other');
+      const opened = await planned(1);
+      await log(1, 12);
+      await planned(2);
+      expect(await planned(1)).toEqual(opened);
+    });
+
+    it('counts the sets logged after another workout was opened part way through', async () => {
+      const { log, planned } = await lifter('late');
+      await log(1, 12);
+      await planned(2);
+      await log(2, 10);
+      await log(3, 9);
+      expect(await planned(2)).toMatchObject({ weight: 25, lastReps: [12, 10, 9], progressed: false });
     });
   });
 });

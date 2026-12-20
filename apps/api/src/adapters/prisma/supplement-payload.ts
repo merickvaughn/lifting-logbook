@@ -1,8 +1,6 @@
 import { Prisma } from '@prisma/client';
-import {
-  INGREDIENT_UNITS,
+import type {
   Ingredient,
-  SUPPLEMENT_SLOTS,
   SupplementChange,
   SupplementDayType,
   SupplementDose,
@@ -12,8 +10,12 @@ import {
   SupplementPart,
   SupplementReference,
   SupplementStatus,
-  EVIDENCE_LEVELS,
 } from '@lifting-logbook/types';
+import {
+  INGREDIENT_UNITS,
+  SUPPLEMENT_SLOTS,
+  EVIDENCE_LEVELS,
+} from '@lifting-logbook/types/values';
 
 /*
  * Reads the supplement change log's `payload` column and the item columns back into typed
@@ -152,7 +154,9 @@ export function parseItem(value: Json | undefined): SupplementItem {
   return {
     id: string(o, 'id'),
     name: string(o, 'name', ''),
+    manufacturer: string(o, 'manufacturer', ''),
     keyCompound: string(o, 'keyCompound', ''),
+    purpose: string(o, 'purpose', ''),
     timing: string(o, 'timing', ''),
     shortNote: string(o, 'shortNote', ''),
     longNote: string(o, 'longNote', ''),
@@ -169,7 +173,7 @@ export function parseItem(value: Json | undefined): SupplementItem {
   };
 }
 
-const DETAIL_KEYS = ['name', 'keyCompound', 'timing', 'shortNote', 'longNote', 'category', 'typicalRange'] as const;
+const DETAIL_KEYS = ['name', 'manufacturer', 'keyCompound', 'purpose', 'timing', 'shortNote', 'longNote', 'category', 'typicalRange'] as const;
 
 function parseDetails(value: Json | undefined): Partial<SupplementItemDetails> {
   const o = object(value, 'changes');

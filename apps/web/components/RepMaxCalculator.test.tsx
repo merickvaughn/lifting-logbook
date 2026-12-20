@@ -154,6 +154,16 @@ describe('RepMaxCalculator', () => {
     expect(screen.getByLabelText('Round down to')).toHaveDisplayValue('2.5 lbs');
   });
 
+  it('says what the rounding does and why down, as its description', async () => {
+    const user = await openWith('', '');
+    const rounding = screen.getByLabelText('Round down to');
+    expect(rounding).toHaveAccessibleDescription(
+      'Estimates round down to the nearest 2.5 lbs, never up, so no weight here is more than your set supports. Match your smallest plate jump.',
+    );
+    await user.selectOptions(rounding, '5');
+    expect(rounding).toHaveAccessibleDescription(/^Estimates round down to the nearest 5 lbs, never up,/);
+  });
+
   it('points the invalid field at its message', async () => {
     await openWith('200', '37');
     const reps = screen.getByLabelText('Reps');

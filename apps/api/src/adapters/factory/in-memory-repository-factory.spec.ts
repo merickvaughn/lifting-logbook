@@ -1,4 +1,4 @@
-import { emptyFocusDayState } from '@lifting-logbook/types';
+import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { RepositoryBundle } from '../../ports/factory';
 import { seedMacrocycleDashboard } from '../in-memory/fixtures';
 import { numberedStoresIn } from '../in-memory/renumber';

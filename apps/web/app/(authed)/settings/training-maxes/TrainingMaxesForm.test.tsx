@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DEFAULT_WEIGHT_INCREMENT, type CustomLiftResponse } from '@lifting-logbook/types';
+import type { CustomLiftResponse } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import TrainingMaxesForm from './TrainingMaxesForm';
 import { saveTrainingMaxes } from './actions';
 
@@ -106,6 +107,23 @@ describe('TrainingMaxesForm row names (#1291)', () => {
         { lift: customId, weight: 60, unit: 'lbs' },
       ],
     });
+  });
+
+  // #2226: a failed save is announced, not only shown.
+  it('announces a failed save', async () => {
+    const user = userEvent.setup();
+    (saveTrainingMaxes as jest.Mock).mockReset().mockRejectedValue(new Error('API 500'));
+    render(
+      <TrainingMaxesForm
+        program="5-3-1"
+        lifts={['bench-press']}
+        maxes={[{ lift: 'bench-press', weight: 200, unit: 'lbs', dateUpdated: '2026-10-01' }]}
+        customLifts={[]}
+        increments={{}}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Save failed. Please try again.');
   });
 
   it('keeps two rows apart when they store two spellings of one lift', () => {

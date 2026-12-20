@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Link and unlink a Google Sheet in Settings > Data (#1433). The e2e mock stands in for the API,
 // and the spec stands in for Google: the mock's authorize URL points at accounts.google.test,
@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 const GOOGLE = 'https://accounts.google.test/**';
 
-const reset = (request: import('@playwright/test').APIRequestContext, query = '') =>
+const reset = (request: import('./fixtures').APIRequestContext, query = '') =>
   request.get(`${MOCK_API}/__reset${query}`);
 
 test('links a Google Sheet through Google and the callback route, then unlinks it', async ({ page, request, baseURL }) => {

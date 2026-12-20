@@ -1,5 +1,6 @@
 import { DEFAULT_SLOT_MAP, ALL_SLOT_MAP_ALIASES, IMPORT_LIFT_ALIASES, LIFT_CATALOG, resolveLift, buildEffectiveSlotMap, buildImportSlotMap, builtInLiftFor, canonicalAliasFor, isCanonicalAlias } from "@src/core";
-import { FOCUS_AREAS, FOCUS_AREA_MUSCLES, PROGRESSION_TYPES, type Lift, type CustomLift } from "@lifting-logbook/types";
+import type { Lift, CustomLift } from "@lifting-logbook/types";
+import { FOCUS_AREAS, FOCUS_AREA_MUSCLES, PROGRESSION_TYPES } from "@lifting-logbook/types/values";
 
 describe("LIFT_CATALOG", () => {
   it("contains at least 20 lifts", () => {
@@ -52,11 +53,29 @@ describe("LIFT_CATALOG", () => {
     }
   });
 
-  it("defaults main lifts to linear, accessories to double, and the carry to manual", () => {
+  it("defaults main lifts to linear, accessories to double, and timed lifts to manual", () => {
     const byId = new Map(LIFT_CATALOG.map((l) => [l.id, l.progression]));
     expect(byId.get("back-squat")).toEqual({ type: "linear", repsHigh: 5 });
     expect(byId.get("cable-curl")).toEqual({ type: "double", repsLow: 8, repsHigh: 12 });
     expect(byId.get("farmers-carry")).toEqual({ type: "manual" });
+    expect(byId.get("battle-ropes")).toEqual({ type: "manual" });
+  });
+
+  // #2298: lifts measured in time or distance, or progressed by something other than load, and the
+  // loaded jumps, whose load stays light rather than rising each session.
+  it.each([
+    "jump-squat", "jump-shrug", "med-ball-rotational-throw", "broad-jump", "plyometric-push-up", "isometric-mid-thigh-pull",
+    "nordic-hamstring-curl", "copenhagen-adduction", "plank", "dead-hang", "barbell-hold", "suitcase-carry",
+  ])("defaults %s to manual", (id) => {
+    expect(LIFT_CATALOG.find((l) => l.id === id)?.progression).toEqual({ type: "manual" });
+  });
+
+  // #2273: the Forearms focus area's rep-based accessories.
+  it.each(["wrist-curl", "reverse-wrist-curl"])("%s is a Forearms accessory on double progression 8-12", (id) => {
+    const lift = LIFT_CATALOG.find((l) => l.id === id);
+    expect(lift?.classification).toBe("accessory");
+    expect(lift?.muscles.primary).toEqual(["Forearms"]);
+    expect(lift?.progression).toEqual({ type: "double", repsLow: 8, repsHigh: 12 });
   });
 
   describe("classification and patterns — spot checks", () => {

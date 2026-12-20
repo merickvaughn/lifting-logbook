@@ -1,14 +1,16 @@
 // Builders for focus-plan API responses (#1058), shared by the focus helper and
 // workout-details tests so each spells out only what it is about.
+import type {
+  FocusBlockResponse,
+  FocusDayPlanResponse,
+  FocusPlanGroupResponse,
+  FocusPlanItemResponse,
+  FocusPoolEntry,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_TIMER,
   emptyFocusDayState,
-  type FocusBlockResponse,
-  type FocusDayPlanResponse,
-  type FocusPlanGroupResponse,
-  type FocusPlanItemResponse,
-  type FocusPoolEntry,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 
 export function poolEntry(lift: string, overrides: Partial<FocusPoolEntry> = {}): FocusPoolEntry {
   return {
@@ -37,6 +39,7 @@ export function focusBlock(overrides: Partial<FocusBlockResponse> = {}): FocusBl
     start: '2026-10-01',
     selection: 'rules',
     overlap: 'reduce',
+    deload: 'none',
     progression: 'double',
     priority: 1,
     timer: { ...DEFAULT_FOCUS_TIMER },
@@ -71,6 +74,7 @@ export function planGroup(overrides: Partial<FocusPlanGroupResponse> = {}): Focu
     suggestions: [],
     overlap: null,
     trimmed: [],
+    deload: null,
     ...overrides,
   };
 }

@@ -23,39 +23,8 @@
 }
 
 .link {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   text-decoration: underline;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.label {
-  font-size: var(--font-size-sm);
-}
-
-.input {
-  padding: var(--space-2);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: inherit;
-  font: inherit;
-}
-
-.error {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-error-text);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
 }
 
 .primary,

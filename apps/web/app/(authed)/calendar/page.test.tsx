@@ -6,6 +6,7 @@ jest.mock('@/lib/api', () => ({
   fetchMacrocycleDashboard: jest.fn(),
   fetchPhaseStretches: jest.fn(),
   fetchProgramSpec: jest.fn(),
+  fetchEquipment: jest.fn(),
 }));
 jest.mock('@/lib/active-program', () => ({ getActiveProgram: jest.fn() }));
 jest.mock('@/lib/preferences', () => ({ getPreferredUnit: jest.fn() }));
@@ -21,12 +22,14 @@ jest.mock('./FocusCalendar', () => ({
     bodyWeights,
     bodyWeightsFailed,
     phaseStretches,
+    owned,
   }: {
     phases: unknown[];
     unit: unknown;
     bodyWeights: unknown[];
     bodyWeightsFailed: boolean;
     phaseStretches: unknown[] | null;
+    owned?: string[];
   }) => (
     <div
       data-phases={JSON.stringify(phases)}
@@ -34,13 +37,14 @@ jest.mock('./FocusCalendar', () => ({
       data-body-weights={JSON.stringify(bodyWeights)}
       data-body-weights-failed={JSON.stringify(bodyWeightsFailed)}
       data-phase-stretches={JSON.stringify(phaseStretches)}
+      data-owned={owned === undefined ? 'null' : JSON.stringify(owned)}
     >
       focus-calendar
     </div>
   ),
 }));
 
-import { fetchBodyWeights, fetchMacrocycleDashboard, fetchPhaseStretches, fetchProgramSpec } from '@/lib/api';
+import { fetchBodyWeights, fetchEquipment, fetchMacrocycleDashboard, fetchPhaseStretches, fetchProgramSpec } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
@@ -53,6 +57,7 @@ const mockUnit = getPreferredUnit as unknown as jest.Mock;
 const mockBodyWeights = fetchBodyWeights as unknown as jest.Mock;
 const mockToday = getUserToday as unknown as jest.Mock;
 const mockStretches = fetchPhaseStretches as unknown as jest.Mock;
+const mockEquipment = fetchEquipment as unknown as jest.Mock;
 
 // One workout a week, as the Playwright mock's 5-3-1 spec gives.
 const SPEC = [
@@ -65,6 +70,7 @@ async function renderedProps(): Promise<{
   bodyWeights: unknown[];
   bodyWeightsFailed: boolean;
   phaseStretches: unknown[] | null;
+  owned: string[] | null;
 }> {
   const html = renderToStaticMarkup((await CalendarPage()) as ReactElement);
   const attr = (name: string) => {
@@ -77,6 +83,7 @@ async function renderedProps(): Promise<{
     bodyWeights: attr('data-body-weights'),
     bodyWeightsFailed: attr('data-body-weights-failed'),
     phaseStretches: attr('data-phase-stretches'),
+    owned: attr('data-owned'),
   };
 }
 
@@ -89,6 +96,7 @@ describe('CalendarPage', () => {
     mockBodyWeights.mockResolvedValue([]);
     mockToday.mockResolvedValue('2026-11-15');
     mockStretches.mockResolvedValue([]);
+    mockEquipment.mockResolvedValue({ equipment: null });
   });
 
   it('passes no phases when there is no current macrocycle', async () => {
@@ -99,7 +107,15 @@ describe('CalendarPage', () => {
       bodyWeights: [],
       bodyWeightsFailed: false,
       phaseStretches: [],
+      owned: null,
     });
+  });
+
+  // #2289: a renewal into a new area picks its pool from it.
+  it('passes the saved equipment down', async () => {
+    mockDashboard.mockResolvedValue(null);
+    mockEquipment.mockResolvedValue({ equipment: ['barbell', 'rack'] });
+    expect(await renderedProps()).toMatchObject({ owned: ['barbell', 'rack'] });
   });
 
   describe('diet and training phases (#1564)', () => {

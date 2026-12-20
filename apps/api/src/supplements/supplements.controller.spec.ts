@@ -18,7 +18,9 @@ const log: SupplementChange[] = [
     item: {
       id: 'a',
       name: SECRET,
+      manufacturer: '',
       keyCompound: '',
+      purpose: '',
       timing: '',
       shortNote: SECRET,
       longNote: '',

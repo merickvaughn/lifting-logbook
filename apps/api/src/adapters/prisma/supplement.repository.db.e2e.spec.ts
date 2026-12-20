@@ -28,7 +28,9 @@ const TODAY = '2026-11-20';
 const item = (id: string, p: Partial<SupplementItem> = {}): SupplementItem => ({
   id,
   name: id,
+  manufacturer: '',
   keyCompound: '',
+  purpose: '',
   timing: '',
   shortNote: '',
   longNote: '',
@@ -317,6 +319,41 @@ describeOrSkip('PrismaSupplementRepository (e2e, lifting_app role)', () => {
     );
     const [stored] = (await asUser((repo) => repo.load())).items;
     expect(stored).toMatchObject({ links, category: 'Recovery', typicalRange: '3-5 g' });
+  });
+
+  it('round-trips manufacturer and purpose, and the replayed log agrees (#2214)', async () => {
+    await asUser((repo) =>
+      repo.write(async (state) => apply(state, [{ type: 'added', item: item('m', { manufacturer: 'Thorne', purpose: 'Sleep' }) }])),
+    );
+    const stored = await asUser((repo) => repo.load());
+    expect(stored.items.find((i) => i.id === 'm')).toMatchObject({ manufacturer: 'Thorne', purpose: 'Sleep' });
+    const log = await asUser((repo) => repo.changesThrough(TODAY));
+    expect(stackAsOf(log, TODAY).stack).toEqual(stored.items);
+  });
+
+  it('saves an import’s update and add in one write, and the replayed log agrees (#2216)', async () => {
+    await asUser((repo) => repo.write(async (state) => apply(state, [{ type: 'added', item: item('g', { shortNote: 'In tea' }) }])));
+    // What POST /supplements/import writes for one updated row and one new row.
+    await asUser((repo) =>
+      repo.write(async (state) =>
+        apply(state, [
+          { type: 'edited', itemId: 'g', changes: { shortNote: 'In tea, before bed', manufacturer: 'NOW' } },
+          { type: 'moved', itemId: 'g', doses: [{ slot: 'pm', amount: '3 g', servings: 1, dayTypes: [] }] },
+          { type: 'moved_to_pending', itemId: 'g' },
+          { type: 'added', item: item('z', { manufacturer: 'Thorne' }), note: 'Imported from supplements.csv' },
+        ]),
+      ),
+    );
+    const stored = await asUser((repo) => repo.load());
+    expect(stored.items.find((i) => i.id === 'g')).toMatchObject({
+      shortNote: 'In tea, before bed',
+      manufacturer: 'NOW',
+      status: 'pending',
+      doses: [{ slot: 'pm', amount: '3 g' }],
+    });
+    expect(stored.items.find((i) => i.id === 'z')).toMatchObject({ manufacturer: 'Thorne' });
+    const log = await asUser((repo) => repo.changesThrough(TODAY));
+    expect(stackAsOf(log, TODAY).stack).toEqual(stored.items);
   });
 
   it('converts text[] links to labelled JSON links in place, keeping every URL in order (#1409)', async () => {

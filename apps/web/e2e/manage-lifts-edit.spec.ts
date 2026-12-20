@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -25,8 +25,8 @@ test.beforeEach(async ({ request }) => {
 test('an unknown lift gets the not-found page with a 404', async ({ page }) => {
   const response = await page.goto(`${EDIT}/not-a-lift`);
   expect(response?.status()).toBe(404);
-  // A role query: Next's 500 page also carries this text, hidden.
-  await expect(page.getByRole('heading', { name: 'This page could not be found.' })).toBeVisible();
+  // The app's own not-found page (#2228); a 500 would show neither this heading nor the 404.
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
 });
 
 test('a lift in the workout opens its edit form', async ({ page }) => {
@@ -48,6 +48,71 @@ test("shows a lift's built-in default muscles and where they came from", async (
   await expect(page.getByText('Source: Your own.')).toBeVisible();
   await page.getByRole('button', { name: 'Reset' }).click();
   await expect(page.getByRole('button', { name: 'Remove Glutes' })).toBeVisible();
+});
+
+// #2293: the lifter's own how-to link saves with the lift's settings, reads back into the form,
+// clears, and a link the API refuses shows its reason without leaving the page.
+test("sets, refuses and clears the lifter's how-to video link (#2293)", async ({ page, request }) => {
+  const LINK = 'https://www.instagram.com/p/squat-form/';
+  const link = () => page.getByLabel('Your how-to video link (optional)');
+  const save = async () => {
+    const patched = page.waitForRequest((req) => req.method() === 'PATCH' && req.url().endsWith('/lifts/squat/metadata'));
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    return (await patched).postDataJSON() as { demoUrl: string | null };
+  };
+
+  await page.goto(`${EDIT}/squat`);
+  await link().fill('http://example.com/squat');
+  expect((await save()).demoUrl).toBe('http://example.com/squat');
+  // Filtered by text: Next's route announcer is an empty alert too.
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Your how-to video link must be a web address starting with https://' }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Edit Lift: squat' })).toBeVisible();
+
+  await link().fill(LINK);
+  expect((await save()).demoUrl).toBe(LINK);
+  await expect(page).toHaveURL(/\/detail\/manage-lifts$/);
+  expect(await (await request.get(`${MOCK_API}/v1/lifts/squat/metadata`)).json()).toMatchObject({ demoUrl: LINK });
+
+  await page.goto(`${EDIT}/squat`);
+  await expect(link()).toHaveValue(LINK);
+  await link().fill('');
+  expect((await save()).demoUrl).toBeNull();
+  await expect(page).toHaveURL(/\/detail\/manage-lifts$/);
+  expect(await (await request.get(`${MOCK_API}/v1/lifts/squat/metadata`)).json()).toMatchObject({ demoUrl: null });
+});
+
+// #2416: whichever page Save returns to says the settings were saved, once.
+for (const { from, start, landed } of [
+  { from: 'Manage Lifts', start: '/macrocycle/1/workout/1/detail/manage-lifts', landed: /\/detail\/manage-lifts$/ },
+  { from: 'the workout’s Change link', start: '/macrocycle/1/workout/1?lift=deadlift', landed: /\/workout\/1\?lift=deadlift$/ },
+]) {
+  test(`saving from ${from} says so on the page it goes back to, and not after a reload (#2416)`, async ({ page }) => {
+    await page.goto(start);
+    await page.locator('a[href*="/manage-lifts/edit/deadlift"]').click();
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+
+    const saved = page.getByRole('status').filter({ hasText: 'Saved Deadlift’s settings.' });
+    await expect(saved).toBeVisible();
+    await expect(saved).toBeFocused();
+    await expect(page).toHaveURL(landed);
+
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(saved).toHaveCount(0);
+  });
+}
+
+test('the saved message stays put when a set is logged under it (#2416)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1?lift=deadlift&saved=deadlift');
+  const saved = page.getByText('Saved Deadlift’s settings.');
+  await expect(page).toHaveURL(/\?lift=deadlift$/);
+  const refreshed = page.waitForResponse((res) => res.request().headers()['rsc'] !== undefined && res.url().includes('/workout/1'));
+  await page.getByRole('button', { name: /^Log/ }).first().click();
+  await refreshed;
+  await expect(page.getByRole('button', { name: /^Edit/ }).first()).toBeVisible();
+  await expect(saved).toBeVisible();
 });
 
 test("gives a lift's modification its own max (#1153)", async ({ page, request }) => {

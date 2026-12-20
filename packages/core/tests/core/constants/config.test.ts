@@ -1,4 +1,4 @@
-import { floorToIncrement, MROUND, PROG_SPEC_WORK_PCTS } from "@src/core";
+import { floorToIncrement, keptSetReps, MROUND, PROG_SPEC_WORK_PCTS } from "@src/core";
 
 describe("MROUND", () => {
   it("rounds to the nearest multiple", () => {
@@ -50,5 +50,20 @@ describe("PROG_SPEC_WORK_PCTS", () => {
 
   it("allows a decrement exactly at the boundary (final set = 0)", () => {
     expect(PROG_SPEC_WORK_PCTS(3, 0.5)).toEqual([1, 0.5, 0]);
+  });
+});
+
+// #1819: stored per-set targets a save or import didn't send are kept only while they still give one per set.
+describe("keptSetReps", () => {
+  it("keeps targets that still give one per set, and none", () => {
+    expect(keptSetReps([5, 3, 1], 3)).toEqual([5, 3, 1]);
+    expect(keptSetReps([], 4)).toEqual([]);
+    expect(keptSetReps(null, 4)).toBeNull();
+    expect(keptSetReps(undefined, 4)).toBeUndefined();
+  });
+
+  it("drops targets once the set count no longer matches them", () => {
+    expect(keptSetReps([5, 3, 1], 4)).toBeNull();
+    expect(keptSetReps([5, 3, 1], 2)).toBeNull();
   });
 });

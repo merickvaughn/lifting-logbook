@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -35,6 +35,34 @@ test('logs two rounds of a complex, and shows them again on reload', async ({ pa
   const reloaded = page.getByRole('region', { name: 'Bear' }).getByRole('list', { name: 'Bear logged rounds' });
   await expect(reloaded.getByText('Round 1: deadlift × 1, squat × 2 at 135 lbs')).toBeVisible();
   await expect(reloaded.getByText('Round 2: deadlift × 1, squat × 1 at 135 lbs')).toBeVisible();
+});
+
+test('keeps a round added but not saved through a reload and the overview (#2180)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  const card = page.getByRole('region', { name: 'Bear' });
+  await card.getByLabel('Weight (lbs) for Bear').fill('135');
+  await card.getByRole('button', { name: 'Add a round of Bear' }).click();
+  await card.getByLabel('Bear round 1 squat reps').fill('3');
+
+  for (const leave of [
+    () => page.reload(),
+    async () => {
+      await page.getByRole('button', { name: /^Overview/ }).click();
+      await page.getByRole('button', { name: 'Switch to per-lift view' }).click();
+    },
+  ]) {
+    await leave();
+    await expect(card.getByText('Round 1, not saved yet')).toBeVisible();
+    await expect(card.getByLabel('Bear round 1 squat reps')).toHaveValue('3');
+    await expect(card.getByLabel('Weight (lbs) for Bear')).toHaveValue('135');
+  }
+
+  await card.getByRole('button', { name: 'Save Bear rounds' }).click();
+  const logged = card.getByRole('list', { name: 'Bear logged rounds' });
+  await expect(logged.getByText('Round 1: deadlift × 1, squat × 3 at 135 lbs')).toBeVisible();
+  await page.reload();
+  await expect(logged.getByText('Round 1: deadlift × 1, squat × 3 at 135 lbs')).toBeVisible();
+  await expect(card.getByText(/not saved yet/)).toHaveCount(0);
 });
 
 // Next.js serves Back and Forward from its cache of each page, so the logger came back as it was
@@ -84,6 +112,29 @@ test('styles every Settings → Groups complexes button as a button', async ({ p
   await editor.getByRole('button', { name: 'Edit Bear' }).click();
   await expect(editor.getByRole('button', { name: 'Save complex' })).toBeVisible();
   await expectStyled('form');
+});
+
+// A built-in complex is copied into the new-complex form and saved as the lifter's own (#2088).
+test('copies a built-in complex and saves the copy as the lifter’s own', async ({ page }) => {
+  await page.goto('/settings/groups');
+  const editor = page.locator('section', { has: page.getByRole('heading', { level: 2, name: 'Complexes' }) });
+  await editor.getByRole('button', { name: 'Copy Javorek Complex 1' }).click();
+
+  const form = editor.getByRole('form', { name: 'New complex' });
+  await expect(form.getByLabel('Complex name')).toHaveValue('Javorek Complex 1 (copy)');
+  await expect(form.getByLabel('Lift 5', { exact: true })).toHaveValue('Barbell Row');
+  await form.getByLabel('Reps 1').fill('8');
+  await form.getByRole('button', { name: 'Save complex' }).click();
+
+  const own = editor.getByRole('list', { name: 'Your complexes' });
+  await expect(own.getByText('Javorek Complex 1 (copy)', { exact: true })).toBeVisible();
+  await expect(own.getByText(/^Upright Row × 8 → High-pull Snatch × 6/)).toBeVisible();
+  // The built-in is unchanged, and still there after a reload.
+  await page.reload();
+  await expect(
+    editor.getByRole('list', { name: 'Built-in complexes' }).getByText(/^Upright Row × 6 → High-pull Snatch × 6/),
+  ).toHaveCount(1);
+  await expect(editor.getByRole('list', { name: 'Your complexes' }).getByText('Javorek Complex 1 (copy)', { exact: true })).toBeVisible();
 });
 
 // Interval timing (#1556): set in Settings → Groups, it shows on the complex's card, which

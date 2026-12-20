@@ -50,6 +50,7 @@ SHARED_JOB = "lifting-logbook-stg-migrate"
 PR_JOB = "lifting-logbook-stg-migrate-pr"
 SHARED_SECRET = "lifting-logbook-stg-database-url"
 PR_SECRET = "lifting-logbook-stg-pr-database-url"
+LOOKUP = "python3 scripts/staging-migrate-unreachable.py --list"
 SCRIPT = "prisma/roll-back-foreign-failed-migrations.js"
 SCRIPT_PATH = os.path.join(ROOT, "apps", "api", *SCRIPT.split("/"))
 
@@ -196,7 +197,7 @@ def problems_in_staging_workflow(text):
     # An execution left running by a cancelled run must not overlap this run's `migrate reset`, and
     # a failed lookup must not read as "nothing running": the step runs without pipefail, so the
     # lookup's own exit status has to be checked.
-    wait = text.find('if ! EXECUTIONS=$(gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB"')
+    wait = text.find(f'if ! EXECUTIONS=$({LOOKUP} --job="$STAGING_MIGRATE_JOB"')
     execute = text.find('gcloud run jobs execute "$STAGING_MIGRATE_JOB"')
     if wait < 0 or execute < 0 or wait > execute:
         found.append(
@@ -437,11 +438,11 @@ class PrDatabaseCalibration(unittest.TestCase):
         self.assertTrue(problems_in_pr_terraform(bad, read(MAIN_TF)))
 
     def test_migrate_step_doesnt_wait_out_a_running_execution(self):
-        bad = self.broken(STAGING_YML, 'gcloud run jobs executions list --job="$STAGING_MIGRATE_JOB"', "true")
+        bad = self.broken(STAGING_YML, f'{LOOKUP} --job="$STAGING_MIGRATE_JOB"', "true")
         self.assertTrue(problems_in_staging_workflow(bad))
 
     def test_lookup_piped_straight_into_awk(self):
-        bad = self.broken(STAGING_YML, "if ! EXECUTIONS=$(gcloud run jobs executions list", "if ! true; then :; fi; RUNNING=$(gcloud run jobs executions list")
+        bad = self.broken(STAGING_YML, f"if ! EXECUTIONS=$({LOOKUP}", f"if ! true; then :; fi; RUNNING=$({LOOKUP}")
         self.assertTrue(problems_in_staging_workflow(bad))
 
     def test_pr_job_drifts_from_the_shared_job(self):

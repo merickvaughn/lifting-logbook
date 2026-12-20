@@ -10,6 +10,7 @@ jest.mock('@/lib/api', () => ({
   fetchAllLiftMetadata: jest.fn(),
   fetchLiftRecords: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
+  fetchLiftModificationsByLift: jest.fn(),
   fetchBodyWeights: jest.fn(),
 }));
 
@@ -28,6 +29,7 @@ import {
   fetchCustomLifts,
   fetchFocusPlan,
   fetchBodyWeights,
+  fetchLiftModificationsByLift,
   fetchLiftRecords,
   fetchProgramSpec,
   fetchTrainingMaxes,
@@ -38,10 +40,13 @@ import { CUSTOM_LIFTS_TIMEOUT_MS } from '@/lib/timerPlan';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
 import {
   FOCUS_PLAN_TIMEOUT_MS,
+  LIFT_MODIFICATIONS_TIMEOUT_MS,
   loadComplexes,
   loadCustomLiftNames,
   loadFocusPlan,
+  loadLiftModifications,
   loadWorkoutPlan,
+  liftTitleName,
 } from '@/lib/loadWorkoutPlan';
 import { BODY_WEIGHT_UNKNOWN, UNKNOWN_COMPLEX, formatPlannedWeight, planLift } from '@lifting-logbook/view-models';
 import { focusPlan } from './focusPlanFixture';
@@ -335,7 +340,7 @@ describe('loadWorkoutPlan — the plan follows the lift’s progression type (#1
     expect(loggerProgression?.lastSession).toEqual(lastSession);
     expect(curl?.plannedSets).toEqual(planLift(row, 32.5, { progression: loggerProgression }));
     // And the timer counts down the same sets.
-    expect((await plan.timerLifts(null))[0]?.sets.map((s) => s.spec)).toEqual(['8 × 32.5 lbs', '8 × 32.5 lbs', '8 × 32.5 lbs']);
+    expect((await plan.timerLifts(null))[0]?.sets.map((s) => s.spec)).toEqual(['32.5 lbs × 8', '32.5 lbs × 8', '32.5 lbs × 8']);
     // Nothing reads the macrocycle's records for it.
     expect(mockedLiftRecords).not.toHaveBeenCalled();
   });
@@ -359,9 +364,9 @@ describe('loadWorkoutPlan — the plan follows the lift’s progression type (#1
     expect(planLift(row, 103.75, { progression: loggerProgression })).toEqual(press?.plannedSets);
     // And the timer counts down the same weights.
     expect((await plan.timerLifts(null))[0]?.sets.map((s) => s.spec)).toEqual([
-      '12 × 87.5 lbs',
-      '12 × 87.5 lbs',
-      '12 × 87.5 lbs',
+      '87.5 lbs × 12',
+      '87.5 lbs × 12',
+      '87.5 lbs × 12',
     ]);
   });
 
@@ -491,6 +496,47 @@ describe('loadFocusPlan (#1060)', () => {
   });
 });
 
+describe('loadLiftModifications (#2484)', () => {
+  const read = jest.mocked(fetchLiftModificationsByLift);
+  beforeEach(() => read.mockReset());
+
+  it('reads each lift once and leaves complexes out', async () => {
+    read.mockResolvedValue({ Squat: [] });
+
+    await expect(loadLiftModifications(['Squat', 'complex:c-bear', 'Squat'])).resolves.toEqual({ Squat: [] });
+    expect(read).toHaveBeenCalledWith(['Squat']);
+  });
+
+  it('makes no request for a workout of complexes only', async () => {
+    await expect(loadLiftModifications(['complex:c-bear'])).resolves.toEqual({});
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('is null, and says so, when the read fails', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    read.mockRejectedValue(new Error('boom'));
+
+    await expect(loadLiftModifications(['Squat'])).resolves.toBeNull();
+    expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('modifications fetch failed'), expect.any(Error));
+    errSpy.mockRestore();
+  });
+
+  it('is null once the read runs past its budget', async () => {
+    jest.useFakeTimers();
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    read.mockReturnValue(new Promise(() => undefined));
+    try {
+      const loaded = loadLiftModifications(['Squat']);
+      await jest.advanceTimersByTimeAsync(LIFT_MODIFICATIONS_TIMEOUT_MS);
+      await expect(loaded).resolves.toBeNull();
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('modifications fetch slow'));
+    } finally {
+      warnSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+});
+
 describe('loadComplexes / a complex slot (#1495)', () => {
   const BEAR = {
     id: 'c-bear',
@@ -555,6 +601,29 @@ describe('loadComplexes / a complex slot (#1495)', () => {
       );
       expect(plan?.liftDetails[0]?.complex?.name).toBe(UNKNOWN_COMPLEX);
       expect(plan?.liftDetails[0]?.plannedSets).toEqual([]);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+});
+
+describe('liftTitleName (#2523)', () => {
+  it('names a catalog lift stored by its id from the catalog, with no request', async () => {
+    await expect(liftTitleName('back-squat')).resolves.toBe('Back Squat');
+    expect(mockedCustomLifts).not.toHaveBeenCalled();
+  });
+
+  it('names a custom lift by the name the lifter gave it', async () => {
+    mockedCustomLifts.mockResolvedValue([{ id: 'custom-lift-zc', name: 'Zercher Carry', bodyweight: false }]);
+    await expect(liftTitleName('custom-lift-zc')).resolves.toBe('Zercher Carry');
+  });
+
+  it('shows a custom lift by its id when its name could not be read', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      mockedCustomLifts.mockRejectedValue(new Error('boom'));
+      await expect(liftTitleName('custom-lift-zc')).resolves.toBe('custom-lift-zc');
+      expect(errorSpy).toHaveBeenCalledWith('[PageTitle] custom lifts fetch failed, showing custom lifts by id', expect.any(Error));
     } finally {
       errorSpy.mockRestore();
     }
@@ -642,8 +711,8 @@ describe('loadWorkoutPlan — a bodyweight lift shows added weight, as the logge
     // A lift without a bodyweight component keeps its plain load.
     expect(formatPlannedWeight(lastWork(squat), squat, 'lbs')).toBe('225 lbs');
     const timer = await plan.timerLifts(null);
-    expect(timer[0]?.sets.find((s) => s.type === 'work')?.spec).toBe('5 × +45 lbs');
-    expect(timer[1]?.sets.find((s) => s.type === 'work')?.spec).toBe('5 × 225 lbs');
+    expect(timer[0]?.sets.find((s) => s.type === 'work')?.spec).toBe('+45 lbs × 5');
+    expect(timer[1]?.sets.find((s) => s.type === 'work')?.spec).toBe('225 lbs × 5');
   });
 
   it('shows "BW" for a warm-up at or under body weight', async () => {
@@ -686,7 +755,7 @@ describe('loadWorkoutPlan — a bodyweight lift shows added weight, as the logge
     if (!plan) throw new Error('expected a plan');
 
     expect((await plan.timerLifts(null))[0]?.sets.find((s) => s.type === 'work')?.spec).toBe(
-      `5 × ${BODY_WEIGHT_UNKNOWN}`,
+      `${BODY_WEIGHT_UNKNOWN} × 5`,
     );
   });
 
@@ -699,6 +768,15 @@ describe('loadWorkoutPlan — a bodyweight lift shows added weight, as the logge
     await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
 
     expect(mockedBodyWeight).toHaveBeenCalledWith({ from: DAY, to: DAY });
+  });
+
+  it('reads it for the day an unlogged workout was moved to (#2456)', async () => {
+    seedPullUps();
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), overrideDate: '2999-01-05' });
+
+    await loadWorkoutPlan('5-3-1', 1, 'WorkoutDetailPage');
+
+    expect(mockedBodyWeight).toHaveBeenCalledWith({ from: '2999-01-05', to: '2999-01-05' });
   });
 
   it('logs a failed body-weight read and shows the same fallback', async () => {

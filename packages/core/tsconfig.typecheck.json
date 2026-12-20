@@ -14,7 +14,7 @@
     "paths": {
       "@src/core": ["src/index.ts"],
       "@src/core/*": ["src/*"],
-      "@lifting-logbook/types": ["../types/src/index.ts"]
+      "@lifting-logbook/types/values": ["../types/src/values.ts"], "@lifting-logbook/types": ["../types/src/index.ts"]
     }
   },
   // platform-globals.d.ts declares the globals core may use beyond ES2020 (none at present; #1649 removed `URL`).

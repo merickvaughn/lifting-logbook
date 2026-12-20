@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { isWorkoutSlot } from '@lifting-logbook/core';
-import { SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types';
+import { SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
 import type { SupplementCatalogEntry, SupplementItem, SupplementLabelLookupResponse } from '@lifting-logbook/types';
 import { localToday } from '@/lib/calendarDay';
 import {
@@ -40,6 +39,7 @@ import {
   type TieredSuggestion,
 } from '@/lib/supplementForm';
 import type { Stack } from '@/lib/supplementsView';
+import DayTypesHint from './DayTypesHint';
 import styles from './supplements.module.css';
 
 /** `replace` is an Add that starts from `item`'s slot and day types and offers to replace it (#1411). */
@@ -462,7 +462,7 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
         <div>
           <h2 id="supp-form-title">{title}</h2>
           <p className={styles.muted}>
-            {editing ? 'Changes save to your stack' : 'Start typing a name; the rest fills in from the shared catalog'}
+            {editing ? 'Changes save to your stack' : 'Type a name. If it’s in the shared catalog, the rest fills in.'}
           </p>
         </div>
         <button type="button" className={styles.close} aria-label="Close" disabled={busy} onClick={() => onDismiss()}>
@@ -500,6 +500,9 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
                 });
               }} />
             </label>
+            {/* Room kept for the miss messages and, on an add, Suggest with AI, so they don't push the
+                fields below down as the lookup answers and move the field the lifter is about to tap (#2223). */}
+            <div className={`${styles.lookupMessages} ${styles.lookupRoom}${editing ? '' : ` ${styles.lookupRoomAdd}`}`}>
             {/* One live region, always there, so each message added to it is announced. */}
             <div role="status" className={styles.lookupStatus}>
               {matched && filledCount > 0 && (
@@ -524,30 +527,52 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
                   ))}
                 </p>
               )}
+              {/* A miss is one banner, each tier's answer a sentence in it, so it grows by words, not by rows. */}
               {name !== '' && looked && !looked.entry && !suggestedBy && (
-                <p className={styles.noMatchBanner}>{looked.catalogFailed ? 'Couldn’t reach the shared catalog.' : 'Not in the shared catalog.'}</p>
-              )}
-              {offerAi && (
                 <p className={styles.noMatchBanner}>
-                  {looked.label === 'none'
-                    ? `No matching product label${looked.catalogFailed ? '' : ' either'}.`
-                    : looked.label === 'limited'
-                      ? `Product label lookups are paused for ${looked.retryAfterMinutes ?? 60} minute${looked.retryAfterMinutes === 1 ? '' : 's'}.`
-                      : 'The product label database didn’t answer.'}
+                  <span>{looked.catalogFailed ? 'Couldn’t reach the shared catalog.' : 'Not in the shared catalog.'}</span>
+                  {offerAi && (
+                    <>
+                      {' '}
+                      <span>
+                        {looked.label === 'none'
+                          ? `No matching product label${looked.catalogFailed ? '' : ' either'}.`
+                          : looked.label === 'limited'
+                            ? `Product label lookups are paused for ${looked.retryAfterMinutes ?? 60} minute${looked.retryAfterMinutes === 1 ? '' : 's'}.`
+                            : 'The product label database didn’t answer.'}
+                      </span>
+                    </>
+                  )}
+                  {aiState?.name === name && (aiState.busy || aiState.message) && (
+                    <>
+                      {' '}
+                      <span>{aiState.busy ? 'Asking the AI…' : aiState.message}</span>
+                    </>
+                  )}
                 </p>
               )}
-              {aiState?.name === name && (aiState.busy || aiState.message) && <p className={styles.noMatchBanner}>{aiState.busy ? 'Asking the AI…' : aiState.message}</p>}
             </div>
             {offerAi && (
               <button type="button" className={styles.aiButton} aria-disabled={aiBusy} onClick={() => void suggestWithAi()}>
                 Suggest with AI
               </button>
             )}
+            </div>
           </div>
+
+          <label>
+            Manufacturer
+            <input maxLength={SUPPLEMENT_TEXT_MAX.name} placeholder="e.g. Thorne" value={values.manufacturer} onChange={(e) => set('manufacturer', e.target.value)} />
+          </label>
 
           <label>
             Key compound <Suggested show={suggested.has('keyCompound')} ai={aiField('keyCompound')} />
             <input maxLength={SUPPLEMENT_TEXT_MAX.name} placeholder="e.g. Anthocyanins, 300 mg caffeine" value={values.keyCompound} onChange={(e) => set('keyCompound', e.target.value, 'keyCompound')} />
+          </label>
+
+          <label>
+            Purpose <span className={styles.muted}>(why you take it)</span>
+            <input maxLength={SUPPLEMENT_TEXT_MAX.text} placeholder="e.g. Strength and power" value={values.purpose} onChange={(e) => set('purpose', e.target.value)} />
           </label>
 
           <fieldset className={styles.doses}>
@@ -593,7 +618,7 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
                       {t.name}
                     </label>
                   ))}
-                  <span className={styles.muted}>{isWorkoutSlot(d.slot) ? 'Pick at least one.' : 'None ticked = every day.'}</span>
+                  <DayTypesHint slot={d.slot} ticked={d.dayTypes.length} />
                 </div>
               </div>
             ))}
@@ -651,7 +676,7 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
           </div>
           <label>
             Long note <span className={styles.muted}>(shown in the detail panel)</span>
-            <textarea maxLength={SUPPLEMENT_TEXT_MAX.text} placeholder="Why you take it, what you’ve noticed, brand to rebuy..." value={values.longNote} onChange={(e) => set('longNote', e.target.value)} />
+            <textarea maxLength={SUPPLEMENT_TEXT_MAX.text} placeholder="What you’ve noticed, how it mixes, when to reorder..." value={values.longNote} onChange={(e) => set('longNote', e.target.value)} />
           </label>
 
           <fieldset className={styles.links}>
@@ -720,6 +745,9 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
             </fieldset>
           )}
 
+          {/* Kept in view at the dialog's foot, so a phone needn't scroll the long form to save (#2224),
+              with the save's error beside the button that will try again. */}
+          <div className={styles.formFooter}>
           {error && <p role="alert">{error}</p>}
           <div className={styles.formButtons}>
             <button type="submit" disabled={busy}>
@@ -733,6 +761,7 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
                 {confirmRemove ? 'Tap again to remove' : 'Remove'}
               </button>
             )}
+          </div>
           </div>
         </form>
       )}

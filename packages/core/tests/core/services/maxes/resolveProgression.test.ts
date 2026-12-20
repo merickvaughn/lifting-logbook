@@ -6,7 +6,7 @@ import {
   type ProgressionRow,
   type UserProgressionDefault,
 } from "@src/core";
-import { DEFAULT_WEIGHT_INCREMENT } from "@lifting-logbook/types";
+import { DEFAULT_WEIGHT_INCREMENT } from "@lifting-logbook/types/values";
 
 // Issue #1209. Each source names a different type, so the winner is unambiguous.
 const row: ProgressionRow = { progression: "amrap_gated", repsLow: 6, reps: 8, increment: 2.5 };
@@ -20,6 +20,21 @@ describe("resolveProgression", () => {
       expect(resolveProgression(row, liftMeta, userDefault, catalogLift, 1.25)).toEqual({
         type: "amrap_gated", repsLow: 6, repsHigh: 8, increment: 2.5, source: "row",
       });
+    });
+
+    it("takes density for a capped group's row that names none, over the lift's own (#2065)", () => {
+      const capped: ProgressionRow = { reps: 8, increment: 2.5, groupTiming: { kind: "cap", seconds: 900 } };
+      expect(resolveProgression(capped, liftMeta, userDefault, catalogLift)).toEqual({
+        type: "density", repsLow: null, repsHigh: 8, increment: 2.5, source: "cap",
+      });
+    });
+
+    it("takes a capped row's own type over density, and an interval group's row follows the lift (#2065)", () => {
+      expect(resolveProgression({ ...row, groupTiming: { kind: "cap", seconds: 900 } }, liftMeta, null, null)).toMatchObject({
+        type: "amrap_gated", source: "row",
+      });
+      const interval: ProgressionRow = { reps: 8, increment: 2.5, groupTiming: { kind: "interval", seconds: 60, rounds: 5 } };
+      expect(resolveProgression(interval, liftMeta, null, null)).toMatchObject({ type: "double", source: "lift" });
     });
 
     it("takes the lift's own when the row names none", () => {

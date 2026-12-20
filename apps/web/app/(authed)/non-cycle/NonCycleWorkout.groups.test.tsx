@@ -1,11 +1,12 @@
 // Supersets and drop / rest-pause sets on a non-cycle workout (#1745).
 import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent from '@/lib/__tests__/fastUserEvent';
 import type { LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
 import {
   createLiftRecord,
   createNonCycleWorkout,
+  deleteLiftRecord,
   fetchBarbellComplexes,
   fetchNonCycleReference,
   fetchSavedGroups,
@@ -23,6 +24,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/client-api', () => ({
   createLiftRecord: jest.fn(),
   createNonCycleWorkout: jest.fn(),
+  deleteLiftRecord: jest.fn(),
   deleteNonCycleWorkout: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
   fetchNonCycleReference: jest.fn(),
@@ -59,7 +61,7 @@ const saved = (records: LiftRecordResponse[]): NonCycleWorkoutResponse => ({
 
 function renderWorkout(workout: NonCycleWorkoutResponse | null = null) {
   return render(
-    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={[]} customLifts={[]} unit="lbs" workout={workout} />,
+    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={[]} customLifts={[]} demoLinks={[]} unit="lbs" workout={workout} />,
   );
 }
 
@@ -100,7 +102,57 @@ beforeEach(() => {
   );
 });
 
+describe('keyboard focus after a group’s set is deleted (#2483)', () => {
+  const bench = (setNum: number) => stored({ setNum, setGroup: 'A' });
+  const row = () => stored({ lift: 'Barbell Row', setGroup: 'A' });
+  const deleteSet = async (user: User, name: string) => {
+    jest.spyOn(window, 'confirm').mockReturnValueOnce(true);
+    (deleteLiftRecord as jest.Mock).mockResolvedValue(undefined);
+    await user.click(screen.getByRole('button', { name: `Edit ${name}` }));
+    await user.click(screen.getByRole('button', { name: `Delete ${name}` }));
+  };
+
+  it('goes to the group’s heading when the delete ends the round', async () => {
+    const user = userEvent.setup();
+    renderWorkout(saved([bench(1), row(), bench(2)]));
+
+    await deleteSet(user, 'Bench Press set 2');
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Superset A' })).toHaveFocus());
+    expect(screen.queryByLabelText('Bench Press set 2 reps')).not.toBeInTheDocument();
+  });
+
+  it('goes to + Group when the delete ends the group', async () => {
+    const user = userEvent.setup();
+    renderWorkout(saved([bench(1), row()]));
+
+    await deleteSet(user, 'Barbell Row set 1');
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ Group' })).toHaveFocus());
+    expect(screen.queryByRole('heading', { name: 'Superset A' })).not.toBeInTheDocument();
+  });
+});
+
 describe('a superset on a non-cycle workout', () => {
+  it('leaves the page where it is when a set is logged on the card, not scrolling to the form’s message (#2253)', async () => {
+    const user = userEvent.setup();
+    renderWorkout();
+    await makeSuperset(user);
+
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      await logRow(user, 'Bench Press set 1', '135', '8');
+      const message = await screen.findByText(/^Logged Bench Press, set 1:/);
+      expect(scrolled.filter((element) => element.contains(message))).toEqual([]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('saves each set with the group’s label, the first starting the workout', async () => {
     const user = userEvent.setup();
     renderWorkout();
@@ -126,10 +178,10 @@ describe('a superset on a non-cycle workout', () => {
       setGroup: 'A',
     });
     // A save on the card is announced, as one from the single-set form is (#1915).
-    expect((await screen.findByText('Logged Bench Press, set 1.')).closest('[aria-live]')).not.toBeNull();
+    expect((await screen.findByText(/^Logged Bench Press, set 1:/)).closest('[aria-live]')).not.toBeNull();
     await logRow(user, 'Barbell Row set 1', '95', '10');
     await waitFor(() => expect(createLiftRecord).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByText('Logged Barbell Row, set 1.').closest('[aria-live]')).not.toBeNull());
+    await waitFor(() => expect(screen.getByText(/^Logged Barbell Row, set 1:/).closest('[aria-live]')).not.toBeNull());
     expect((createLiftRecord as jest.Mock).mock.calls[0][1]).toMatchObject({
       workoutNum: 7,
       lift: 'Barbell Row',
@@ -309,7 +361,7 @@ describe('a superset on a non-cycle workout', () => {
     expect(updateLiftRecord).toHaveBeenCalledWith('non-cycle', 'u2', { setGroup: null }, 'mc-non-cycle');
     expect(screen.queryByRole('region', { name: 'Superset A' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit Bench Press set 1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '+ Group' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ Group' })).toHaveFocus());
   });
 });
 
@@ -325,13 +377,15 @@ describe('staged sets from the set form', () => {
     renderWorkout();
     await fillForm(user, '225', '8');
 
-    await user.click(screen.getByRole('button', { name: 'Add a drop' }));
+    // The form's stage controls name the lift's set (#2183).
+    await user.click(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' }));
     // Nothing plans the lift here, so a drop starts a pair of 2.5s under the set, a weight one can
     // load, not the 1.25 default's 223.75 (#1894).
-    expect(screen.getByLabelText('Stage 2 weight in lbs')).toHaveValue(220);
-    await user.clear(screen.getByLabelText('Stage 2 weight in lbs'));
-    await user.type(screen.getByLabelText('Stage 2 weight in lbs'), '185');
-    await user.type(screen.getByLabelText('Stage 2 reps'), '6');
+    const stageWeight = screen.getByLabelText('Bench Press, set 1 stage 2 weight in lbs');
+    expect(stageWeight).toHaveValue(220);
+    await user.clear(stageWeight);
+    await user.type(stageWeight, '185');
+    await user.type(screen.getByLabelText('Bench Press, set 1 stage 2 reps'), '6');
     await user.click(screen.getByRole('button', { name: 'Save set' }));
 
     await waitFor(() =>
@@ -347,7 +401,7 @@ describe('staged sets from the set form', () => {
     );
     expect(await screen.findByText('Bench Press set 1: 225 lbs × 8, then 185 lbs × 6')).toBeInTheDocument();
     // The next set starts with no stages.
-    expect(screen.queryByLabelText('Stage 2 reps')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/stage 2 reps$/i)).not.toBeInTheDocument();
   });
 
   it('logs a rest-pause set with its stages at the set’s weight', async () => {
@@ -355,8 +409,8 @@ describe('staged sets from the set form', () => {
     renderWorkout();
     await fillForm(user, '185', '8');
 
-    await user.click(screen.getByRole('button', { name: 'Add a rest-pause' }));
-    await user.type(screen.getByLabelText('Stage 2 reps'), '3');
+    await user.click(screen.getByRole('button', { name: 'Add a rest-pause to Bench Press, set 1' }));
+    await user.type(screen.getByLabelText('Bench Press, set 1 stage 2 reps'), '3');
     await user.click(screen.getByRole('button', { name: 'Save set' }));
 
     await waitFor(() =>
@@ -370,7 +424,7 @@ describe('staged sets from the set form', () => {
     const user = userEvent.setup();
     renderWorkout();
     await fillForm(user, '185', '8');
-    await user.click(screen.getByRole('button', { name: 'Add a drop' }));
+    await user.click(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' }));
 
     await user.click(screen.getByRole('button', { name: 'Save set' }));
 

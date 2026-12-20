@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -65,10 +65,15 @@ test('start a timed workout — dock appears, expands, pauses and ends', async (
   await dock.click();
   const sheet = page.getByRole('dialog', { name: 'Workout timer' });
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByText(/Workout set \d+ of \d+/)).toBeVisible();
+  await expect(sheet.getByText(/Before workout set \d+ of \d+/)).toBeVisible();
 
-  // Pause and resume from inside the sheet.
+  // Pause and resume from inside the sheet. The first phase is a minute long; once it has
+  // counted down, Reset restarts it at the full minute and stays paused (#2187).
+  await expect(sheet.getByRole('timer')).not.toHaveText('1:00');
   await sheet.getByRole('button', { name: 'Pause' }).click();
+  await expect(sheet.getByRole('button', { name: 'Resume' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Reset countdown' }).click();
+  await expect(sheet.getByRole('timer')).toHaveText('1:00');
   await expect(sheet.getByRole('button', { name: 'Resume' })).toBeVisible();
   await sheet.getByRole('button', { name: 'Resume' }).click();
   await expect(sheet.getByRole('button', { name: 'Pause' })).toBeVisible();
@@ -159,7 +164,7 @@ test('the timer page shows the live dial and the session queue', async ({ page }
   await expect(start).toBeEnabled();
   await start.click();
 
-  await expect(page.getByText(/Workout set \d+ of \d+/)).toBeVisible();
+  await expect(page.getByText(/Before workout set \d+ of \d+/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeEnabled();
 });
 
@@ -195,10 +200,52 @@ test('sound settings persist across a reload (#1584)', async ({ page }) => {
   await expect(page.getByRole('status', { name: 'Rest countdown' })).toHaveText('4 s');
 });
 
+// #2399: both links say Timer settings, so both open the Settings tab.
+test('Timer settings opens the Settings tab, from the workout page and from the sheet', async ({ page }) => {
+  const settingsTab = page.getByRole('tab', { name: 'Settings' });
+  await page.goto('/macrocycle/1/workout/1/detail');
+  await page.getByRole('link', { name: 'Timer settings' }).click();
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Timer settings' })).toBeVisible();
+
+  await page.goto('/macrocycle/1/workout/1/detail');
+  await page.getByRole('button', { name: '▶ Start timed workout' }).click();
+  await page.getByRole('button', { name: 'Expand timer' }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Timer settings' }).click();
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+
+  // Switching tabs updates the address, so a reload or Back returns to the tab left.
+  const timerTab = page.getByRole('tab', { name: 'Timer' });
+  await timerTab.click();
+  await expect(page).toHaveURL(/\/timer$/);
+  await page.reload();
+  await expect(timerTab).toHaveAttribute('aria-selected', 'true');
+  await settingsTab.click();
+  await expect(page).toHaveURL(/\/timer\?tab=settings$/);
+  // Back over the in-page link, with the page still open.
+  await page.getByRole('link', { name: 'Per-lift overrides' }).click();
+  await timerTab.click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/timer\?tab=settings$/);
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('link', { name: /Workout \d+ · Week \d+/ }).click();
+  await expect(page).toHaveURL(/\/detail$/);
+  await page.goBack();
+  await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+  await timerTab.click();
+  await page.getByRole('link', { name: /Workout \d+ · Week \d+/ }).click();
+  await expect(page).toHaveURL(/\/detail$/);
+  await page.goBack();
+  await expect(timerTab).toHaveAttribute('aria-selected', 'true');
+
+  await page.goto('/macrocycle/1/workout/1/timer');
+  await expect(page.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+});
+
 test('the timer page links back to the workout detail page', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/timer');
 
-  await page.getByRole('link', { name: /Week \d+ · Workout \d+/ }).click();
+  await page.getByRole('link', { name: /Workout \d+ · Week \d+/ }).click();
   await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\/detail$/);
 });
 

@@ -8,6 +8,7 @@ import {
   isWorkoutSlot,
   itemIngredients,
   placements,
+  SUPPLEMENT_SLOT_LABEL,
   toNanograms,
   totalOf,
   type Placement,
@@ -24,15 +25,8 @@ import type {
 /** What the page needs from `GET /supplements`; the totals and advisories come from `@lifting-logbook/core`. */
 export type Stack = SupplementStackResponse;
 
-export const SLOT_LABEL: Record<SupplementSlot, string> = {
-  pre: 'Pre-workout',
-  intra: 'Intra-workout',
-  post: 'Post-workout',
-  all: 'Throughout the day',
-  am: 'Morning',
-  noon: 'Afternoon',
-  pm: 'Night',
-};
+/** The page's slot names: core's, which the export writes and the import reads back (#2215). */
+export const SLOT_LABEL: Record<SupplementSlot, string> = SUPPLEMENT_SLOT_LABEL;
 
 export const WORKOUT_ORDER: SupplementSlot[] = ['pre', 'intra', 'post'];
 export const DAILY_ORDER: SupplementSlot[] = ['all', 'am', 'noon', 'pm'];
@@ -124,8 +118,13 @@ const dayTypeNames = (dose: Dose, dayTypes: readonly SupplementDayType[], missin
  * `Morning`. A day type `dayTypes` lacks is named `missing`, or by its id.
  */
 export function placementText(dose: Dose, dayTypes: readonly SupplementDayType[], missing?: string): string {
+  return SLOT_LABEL[dose.slot] + placementDays(dose, dayTypes, missing);
+}
+
+/** What `placementText` puts after the slot: ` (Lift day)`, or nothing for an every-day dose. */
+export function placementDays(dose: Dose, dayTypes: readonly SupplementDayType[], missing?: string): string {
   const names = dayTypeNames(dose, dayTypes, missing);
-  return names.length > 0 ? `${SLOT_LABEL[dose.slot]} (${names.join(', ')})` : SLOT_LABEL[dose.slot];
+  return names.length > 0 ? ` (${names.join(', ')})` : '';
 }
 
 /** Line 2 without the placement: the compound is left out when it only repeats the name. */

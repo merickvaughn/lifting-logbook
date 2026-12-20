@@ -1,12 +1,24 @@
-import {
+import type {
+  BodyFatFormula,
   DefaultProgressionSetting,
   LengthUnit,
-  resolveLengthUnit,
+  EquipmentItem,
   UserSettingsResponse,
   UserWorkoutSchedule,
   WeightUnit,
 } from '@lifting-logbook/types';
-import { IUserSettingsRepository, UpsertSettingsPatch } from '../../ports/IUserSettingsRepository';
+import {
+  resolveLengthUnit,
+  readStoredEquipment,
+  resolveMidThighDistanceCm,
+  resolvePhaseSuggestionDays,
+} from '@lifting-logbook/types/values';
+import {
+  IUserSettingsRepository,
+  PhysiquePatch,
+  StoredPhysique,
+  UpsertSettingsPatch,
+} from '../../ports/IUserSettingsRepository';
 
 export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
   private activeProgram: string | null = null;
@@ -15,6 +27,9 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
   private unit: WeightUnit | null = null;
   private lengthUnit: LengthUnit | null = null;
   private defaultProgression: DefaultProgressionSetting | null = null;
+  private bodyFatFormula: BodyFatFormula | null = null;
+  private midThighDistanceCm: number | null = null;
+  private phaseSuggestionDays: number | null = null;
 
   async getSettings(): Promise<UserSettingsResponse> {
     return {
@@ -24,6 +39,9 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
       unit: this.unit,
       lengthUnit: resolveLengthUnit(this.lengthUnit, this.unit),
       defaultProgression: this.defaultProgression,
+      bodyFatFormula: this.bodyFatFormula,
+      midThighDistanceCm: resolveMidThighDistanceCm(this.midThighDistanceCm, resolveLengthUnit(this.lengthUnit, this.unit)),
+      phaseSuggestionDays: resolvePhaseSuggestionDays(this.phaseSuggestionDays),
     };
   }
 
@@ -38,6 +56,9 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
     }
     if (patch.unit !== undefined) this.unit = patch.unit;
     if (patch.lengthUnit !== undefined) this.lengthUnit = patch.lengthUnit;
+    if (patch.bodyFatFormula !== undefined) this.bodyFatFormula = patch.bodyFatFormula;
+    if (patch.midThighDistanceCm !== undefined) this.midThighDistanceCm = patch.midThighDistanceCm;
+    if (patch.phaseSuggestionDays !== undefined) this.phaseSuggestionDays = patch.phaseSuggestionDays;
     if (patch.defaultProgression !== undefined) {
       this.defaultProgression = patch.defaultProgression && {
         type: patch.defaultProgression.type,
@@ -74,5 +95,37 @@ export class InMemoryUserSettingsRepository implements IUserSettingsRepository {
   // Stored as a JSON round trip, as the Prisma column would.
   async setTimerSettings(settings: object): Promise<void> {
     this.timerSettings = JSON.parse(JSON.stringify(settings));
+  }
+
+  private equipment: readonly EquipmentItem[] | null = null;
+
+  async getEquipment(): Promise<EquipmentItem[] | null> {
+    return readStoredEquipment(this.equipment);
+  }
+
+  async setEquipment(equipment: readonly EquipmentItem[] | null): Promise<void> {
+    this.equipment = equipment && [...equipment];
+  }
+
+  private physique: StoredPhysique = { age: null, ageSetOn: null, settings: null };
+
+  async getPhysique(): Promise<StoredPhysique> {
+    return { ...this.physique };
+  }
+
+  async getSettingsWithPhysique(): Promise<{ settings: UserSettingsResponse; physique: StoredPhysique }> {
+    return { settings: await this.getSettings(), physique: await this.getPhysique() };
+  }
+
+  // Mirrors PrismaUserSettingsRepository: `undefined` leaves a field unchanged, `null` clears it.
+  async updatePhysique(patch: PhysiquePatch): Promise<StoredPhysique> {
+    if (patch.age !== undefined) {
+      this.physique.age = patch.age === null ? null : patch.age.age;
+      this.physique.ageSetOn = patch.age === null ? null : patch.age.setOn;
+    }
+    if (patch.settings !== undefined) {
+      this.physique.settings = patch.settings === null ? null : JSON.parse(JSON.stringify(patch.settings));
+    }
+    return this.getPhysique();
   }
 }

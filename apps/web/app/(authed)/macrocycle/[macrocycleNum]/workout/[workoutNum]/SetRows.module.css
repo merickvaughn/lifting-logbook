@@ -11,7 +11,35 @@
 .liftName {
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-2);
+}
+
+/* The how-to video link under the lift's name (#2292), and Change beside it (#2293). */
+.howTo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+/* Plain text beside the How to pill, so it reads as second to it, at the pill's height: at least
+   24 by 24 CSS px (WCAG 2.2 SC 2.5.8). The focus outline comes from .focus-ring. */
+.changeHowTo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  min-width: 1.5rem;
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.changeHowTo:hover,
+.changeHowTo:focus-visible {
+  color: var(--color-accent-text);
 }
 
 /* ---------------------------------------------------------------------------
@@ -43,7 +71,7 @@
 
 .modToggle[aria-pressed='true'] {
   background: var(--color-accent);
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   color: var(--color-on-accent);
 }
 
@@ -56,6 +84,13 @@
 .modAdd:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.modAmount {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
 }
 
 .modDescription {
@@ -76,14 +111,13 @@
   min-height: 44px;
   min-width: 140px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-md);
   font-size: var(--font-size-sm);
 }
 
 .modInput:focus {
-  outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -147,6 +181,7 @@
 }
 
 .setRow {
+  position: relative; /* for .savedTag */
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -158,6 +193,24 @@
   background: var(--color-success-bg);
 }
 
+/* Over the row's top edge (#2485), so it takes no space: no row grows, and no set moves. */
+.savedTag {
+  position: absolute;
+  top: 0;
+  left: var(--space-3);
+  transform: translateY(-50%);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-success-mark);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+/* Space between a logged or dropped row's parts, with its button at the row's end (#2174). */
+.setRowLogged,
+.setRowDropped,
 .setForm {
   display: flex;
   flex-wrap: wrap;
@@ -171,20 +224,49 @@
   min-width: 48px;
 }
 
+/*
+ * A button that opens .amrapExplanation (#2204); as tall as the row's 44px inputs. It
+ * keeps the old badge's width, which leaves weight × reps beside it on a 375px phone with no room
+ * for a chevron, so the dotted underline, the usual mark of an abbreviation with an explanation,
+ * says it opens one.
+ */
 .amrapBadge {
+  min-height: 44px;
   font-size: var(--font-size-xs);
+  color: inherit;
   background: var(--color-warn-bg);
   border: 1px solid var(--color-warn-border);
   border-radius: var(--radius-sm);
   padding: 1px var(--space-2);
   font-weight: 600;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Open: the warning colour's text tone as a heavier border, so the badge shows it's on. */
+.amrapBadge[aria-expanded='true'] {
+  border-color: var(--color-warn-text);
+  box-shadow: inset 0 0 0 1px var(--color-warn-text);
+}
+
+.amrapExplanation {
+  width: 100%;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.amrapExplanation a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
 }
 
 .setInput {
   width: 72px;
   min-height: 44px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-md);
   font-size: var(--font-size-base);
   text-align: center;
@@ -192,8 +274,7 @@
 }
 
 .setInput:focus {
-  outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -207,15 +288,14 @@
   min-width: 120px;
   min-height: 44px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-md);
   font-size: var(--font-size-sm);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .notesInput:focus {
-  outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
@@ -296,6 +376,26 @@
   color: var(--color-text);
 }
 
+/* Delete sits beside Cancel in a logged set's edit form (#1996), so it reads as a danger
+   action. It carries its own background: error text on a logged row's green falls under
+   4.5:1 in navy, and error text on error-bg clears it in every theme. */
+.deleteBtn {
+  min-height: 44px;
+  min-width: 64px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-text);
+  color: var(--color-error-text);
+}
+
+.deleteBtn:disabled {
+  opacity: 0.5;
+}
+
 /* A removal's Confirm remove and Keep, kept together with room between them (#1949). */
 .confirmPair {
   display: inline-flex;
@@ -315,7 +415,9 @@
   flex: 1;
 }
 
+/* Last, on a line of its own, so Edit stays on the set's line. */
 .setNotes {
+  order: 1;
   width: 100%;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);

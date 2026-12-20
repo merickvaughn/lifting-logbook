@@ -21,7 +21,7 @@ const PREFIX = 'idempotency-key:';
 /** Where keys are kept when sessionStorage can't be used (a private window that refuses it). */
 const fallback = new Map<string, string>();
 
-function storage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+function storage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'> {
   try {
     const s = window.sessionStorage;
     s.getItem(PREFIX);
@@ -31,6 +31,8 @@ function storage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
       getItem: (k) => fallback.get(k) ?? null,
       setItem: (k, v) => void fallback.set(k, v),
       removeItem: (k) => void fallback.delete(k),
+      key: (i) => [...fallback.keys()][i] ?? null,
+      length: fallback.size,
     };
   }
 }
@@ -65,6 +67,14 @@ export function idempotencyKeyFor(request: unknown, now = Date.now()): string {
 /** Drops `request`'s key, once its save succeeded or the API refused the key. */
 export function forgetIdempotencyKey(request: unknown): void {
   storage().removeItem(PREFIX + JSON.stringify(request));
+}
+
+/** Drops the key of every request that is an array whose first part is `first`. */
+export function forgetIdempotencyKeysOf(first: string): void {
+  const s = storage();
+  const start = `${PREFIX}[${JSON.stringify(first)},`;
+  const names = Array.from({ length: s.length }, (_, i) => s.key(i));
+  for (const name of names) if (name?.startsWith(start)) s.removeItem(name);
 }
 
 /**

@@ -1,4 +1,8 @@
 import { GoogleOneTap, SignIn } from '@clerk/nextjs';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export const metadata: Metadata = { title: pageTitle('Sign in') };
 
 // In dev-auth mode (DEV_AUTH_TOKEN set) the root layout intentionally does NOT mount
 // <ClerkProvider> (#834), so <SignIn/> — a Clerk client component that requires a
@@ -12,13 +16,13 @@ import { GoogleOneTap, SignIn } from '@clerk/nextjs';
 export default function Page() {
   if (process.env.DEV_AUTH_TOKEN) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '4rem' }}>
+      <main style={{ display: 'flex', justifyContent: 'center', paddingTop: '4rem' }}>
         <p style={{ maxWidth: '32rem', textAlign: 'center' }}>
           Dev-auth mode is active (<code>DEV_AUTH_TOKEN</code> is set), so Clerk sign-in is
           bypassed and this page is not used. Unset <code>DEV_AUTH_TOKEN</code> and configure
           a real Clerk publishable key to use the sign-in flow.
         </p>
-      </div>
+      </main>
     );
   }
 
@@ -26,10 +30,11 @@ export default function Page() {
   // Tap makes that one click for a browser already signed in to Google (#1646). It needs
   // the production instance's custom Google credentials, so it isn't expected to work on
   // staging's development instance.
+  // <main>, so the root layout's skip link has somewhere to go (#2252).
   return (
-    <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '4rem' }}>
+    <main style={{ display: 'flex', justifyContent: 'center', paddingTop: '4rem' }}>
       <GoogleOneTap />
       <SignIn />
-    </div>
+    </main>
   );
 }

@@ -20,6 +20,13 @@ on it) could keep losing to PR pushes. A priority waiter (`merge_group` and `pus
 marker object fresh while it waits; a `pull_request` waiter does not take the lock while a fresh
 marker from another run exists.
 
+Arrival order (#2052). Among `pull_request` waiters, the one that started waiting first takes a freed
+lock. Each keeps an entry, keyed by run id, in a shared queue object (`<object>.queue`) and refreshes
+it while it waits; a waiter does not take the lock while a fresh entry that started waiting earlier
+exists. An entry not refreshed for QUEUE_FRESH_S belongs to a waiter that stopped and is ignored.
+When a waiter times out, its entry keeps its place for KEEP_PLACE_S without blocking anyone, so a
+re-run of all jobs (same run id) rejoins where it was rather than at the back.
+
 The lock object holds the holder's run id, so a holder can re-acquire it (a re-run of failed jobs
 keeps its run id) and a release never deletes another run's lock. A lock is taken over, with
 `ifGenerationMatch=<its generation>`, when its holder is done (the holder's run has completed, or
@@ -60,6 +67,14 @@ PRIORITY_EVENTS = {"merge_group", "push"}
 # A priority marker older than this belongs to a waiter that stopped (cancelled, crashed): ignore it.
 # Waiters refresh their marker every poll, at most poll_s * 1.5 apart (22.5s at the default 15s).
 PRIORITY_FRESH_S = 60
+# A pull_request waiter rewrites its queue entry when it is older than QUEUE_REFRESH_S, so with
+# several waiters the shared queue object sees well under GCS's one write per second. An entry not
+# refreshed for QUEUE_FRESH_S (several missed polls) belongs to a waiter that stopped.
+QUEUE_REFRESH_S = 30
+QUEUE_FRESH_S = 120
+# A timed-out waiter's place is kept this long for its re-run, which rebuilds images (about 8
+# minutes) before it waits again. A kept entry blocks no one; it only lends its start time back.
+KEEP_PLACE_S = 30 * 60
 # A holder re-taking its own lock rewrites it (to refresh acquired_at) only when it is older than
 # this. deploy-api and deploy-web re-take it within seconds of lock-staging, and GCS allows about
 # one write per second to one object.
@@ -91,7 +106,7 @@ def is_priority(me):
 
 
 def acquire(store, me, holder_done, now, sleep, timeout_s, stale_s, poll_s,
-            status_every_s=120, priority_store=None, log=print):
+            status_every_s=120, priority_store=None, queue_store=None, log=print):
     """Block until `me` holds the lock; return its generation. Raise LockTimeout after timeout_s."""
     deadline = now() + timeout_s
     last_holder = None
@@ -99,10 +114,15 @@ def acquire(store, me, holder_done, now, sleep, timeout_s, stale_s, poll_s,
     last_status_check = float("-inf")
     last_done = None
     priority = is_priority(me) and priority_store is not None
+    # A job that doesn't wait (timeout 0) only re-takes its own run's lock, so it never queues.
+    queued = not is_priority(me) and queue_store is not None and timeout_s > 0
+    outcome = None
     try:
         while True:
             if priority:
                 priority_store.write({"run_id": me["run_id"], "at": now()}, if_generation=None)
+            if queued:
+                join_queue(queue_store, me, now)
 
             current = store.read()
             if current is not None:
@@ -116,10 +136,12 @@ def acquire(store, me, holder_done, now, sleep, timeout_s, stale_s, poll_s,
                 # a write whose response was lost.
                 if now() - float(holder.get("acquired_at") or 0) < REFRESH_AFTER_S:
                     log(f"This run already holds the staging lock (generation {generation}).")
+                    outcome = "acquired"
                     return generation
                 taken = store.write(dict(me, acquired_at=now()), if_generation=generation)
                 if taken is not None:
                     log(f"This run already held the staging lock; refreshed it (generation {taken}).")
+                    outcome = "acquired"
                     return taken
                 sleep(2)
                 continue
@@ -148,39 +170,139 @@ def acquire(store, me, holder_done, now, sleep, timeout_s, stale_s, poll_s,
 
             if holder is None or reason:
                 yield_to = None if priority else fresh_priority_waiter(priority_store, me, now)
-                if yield_to is None:
+                ahead = queue_waiter_ahead(queue_store, me, now) if queued and yield_to is None else None
+                if yield_to is None and ahead is None:
                     taken = store.write(dict(me, acquired_at=now()), if_generation=generation)
                     if taken is not None:
                         if reason:
                             log(f"Took over the staging lock from {describe(holder)}: {reason}.")
                         else:
                             log(f"Took the staging lock (generation {taken}).")
+                        outcome = "acquired"
                         return taken
                     sleep(2)  # another run wrote it between the read and the write; read again
                     continue
-                waiting_for = f"merge-queue or post-merge run {yield_to}, which has priority"
+                if yield_to is not None:
+                    waiting_for = f"merge-queue or post-merge run {yield_to}, which has priority"
+                else:
+                    waiting_for = f"pull-request run {ahead}, which started waiting earlier"
+                status = f"Staging is free, but {waiting_for}, goes first; waiting for its turn."
             else:
                 waiting_for = describe(holder)
+                status = f"Staging is held by {waiting_for}; waiting for it to finish."
 
             if now() >= deadline:
+                outcome = "timeout"
                 if timeout_s <= 0:
                     raise LockTimeout(
                         f"Staging is held by {waiting_for}, not this run, and this job doesn't wait. "
                         "Re-run all jobs once that run finishes, so this run deploys again."
                     )
+                keep = (
+                    f" Re-run all jobs (gh run rerun {me['run_id']}) within {KEEP_PLACE_S // 60} minutes "
+                    "of this timeout to keep this run's place in line; later, it rejoins at the back."
+                ) if queued else ""
                 raise LockTimeout(
                     f"Waited {int(timeout_s // 60)} minutes for the staging lock, still waiting for "
-                    f"{waiting_for}."
+                    f"{waiting_for}.{keep}"
                 )
-            if waiting_for != last_logged:
-                log(f"Staging is held by {waiting_for}; waiting for it to finish.")
-                last_logged = waiting_for
+            if status != last_logged:
+                log(status)
+                last_logged = status
             if holder is not None:
                 last_holder = holder
             sleep(poll_s + random.uniform(0, poll_s / 2))
     finally:
         if priority:
             clear_priority(priority_store, me)
+        if queued:
+            # Keep the place only on a timeout; a cancelled or failed waiter leaves at once, so it
+            # doesn't hold up the runs behind it until its entry ages out.
+            leave_queue(queue_store, me, now, keep_place=outcome == "timeout")
+
+
+def _queue_warning(err):
+    # The queue only orders PR waiters; the lock itself is what keeps staging safe. A queue failure
+    # costs the ordering for this poll, never the wait or a lock already taken.
+    print(f"::warning title=Staging lock queue::{err}; waiting without arrival order for now. See #2052.")
+
+
+def _update_queue(queue_store, change):
+    """Read-modify-write the queue object under a generation precondition, retrying a lost race.
+
+    `change` gets the entries dict and returns True if it changed it."""
+    try:
+        for _ in range(5):
+            current = queue_store.read()
+            generation, entries = current if current is not None else (0, {})
+            entries = dict(entries or {})
+            if not change(entries):
+                return
+            if queue_store.write(entries, if_generation=generation) is not None:
+                return
+        # Five lost races in a row: leave it to the next poll rather than fail the wait.
+    except LockError as err:
+        _queue_warning(err)
+
+
+def _blocks(entry, now):
+    return now() - float(entry.get("at") or 0) <= QUEUE_FRESH_S
+
+
+def join_queue(queue_store, me, now):
+    """Add or refresh this run's entry, keeping its first start time, and drop dead entries."""
+    key = str(me["run_id"])
+
+    def change(entries):
+        t = now()
+        dead = [k for k, e in entries.items()
+                if k != key and not _blocks(e, now) and t > float(e.get("keep_until") or 0)]
+        for k in dead:
+            del entries[k]
+        mine = entries.get(key)
+        if mine and "keep_until" not in mine and t - float(mine.get("at") or 0) < QUEUE_REFRESH_S:
+            return bool(dead)
+        since = float(mine["since"]) if mine and (_blocks(mine, now) or t <= float(mine.get("keep_until") or 0)) else t
+        entries[key] = {"since": since, "at": t}
+        return True
+
+    _update_queue(queue_store, change)
+
+
+def queue_waiter_ahead(queue_store, me, now):
+    """The run id of a fresh queue entry that started waiting before this run, or None."""
+    try:
+        current = queue_store.read()
+    except LockError as err:
+        _queue_warning(err)
+        return None
+    if current is None:
+        return None
+    entries = current[1] or {}
+    key = str(me["run_id"])
+    mine = entries.get(key) or {}
+    my_since = float(mine.get("since", now()))
+    ahead = [(float(e.get("since") or 0), k) for k, e in entries.items()
+             if k != key and _blocks(e, now) and (float(e.get("since") or 0), k) < (my_since, key)]
+    return min(ahead)[1] if ahead else None
+
+
+def leave_queue(queue_store, me, now, keep_place):
+    """Remove this run's entry, or on a timeout keep its start time for a re-run without blocking."""
+    key = str(me["run_id"])
+
+    def change(entries):
+        mine = entries.get(key)
+        if mine is None:
+            return False
+        if keep_place:
+            # Back-date `at` so the entry stops blocking at once; keep_until lends `since` to a re-run.
+            entries[key] = {"since": mine["since"], "at": 0, "keep_until": now() + KEEP_PLACE_S}
+        else:
+            del entries[key]
+        return True
+
+    _update_queue(queue_store, change)
 
 
 def fresh_priority_waiter(priority_store, me, now):
@@ -416,6 +538,9 @@ def main(argv=None):
             timeout_s=args.timeout_min * 60, stale_s=args.stale_min * 60, poll_s=args.poll_sec,
             priority_store=GcsStore(
                 args.bucket, args.object + ".priority", recreate_in_project=args.recreate_in_project
+            ),
+            queue_store=GcsStore(
+                args.bucket, args.object + ".queue", recreate_in_project=args.recreate_in_project
             ),
         )
     except LockTimeout as err:

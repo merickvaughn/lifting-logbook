@@ -1,4 +1,4 @@
-import { LiftRecord } from '@lifting-logbook/core';
+import { LiftRecord, parseIsoDate } from '@lifting-logbook/core';
 import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import { IBarbellComplexRepository } from '../../ports/IBarbellComplexRepository';
 import { ICustomLiftRepository } from '../../ports/ICustomLiftRepository';
@@ -88,6 +88,17 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
 
   async readAll(): Promise<UserDataRows> {
     const settings = await this.userSettings.getSettings();
+    // Under the column names the table stores them in, as the Prisma adapter reads them (#2275):
+    // `ageSetOn` is a date column, a `Date` at UTC midnight there too.
+    const physique = await this.userSettings.getPhysique();
+    const ageSetOn = physique.ageSetOn === null ? null : parseIsoDate(physique.ageSetOn);
+    const userSettings = {
+      ...settings,
+      age: physique.age,
+      ageSetOn,
+      physiqueSettings: physique.settings,
+      equipment: await this.userSettings.getEquipment(),
+    };
     return {
       liftRecords: this.allLiftRecords(),
       trainingMaxes: this.trainingMax.allByProgram(),
@@ -104,6 +115,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
         isBodyweightComponent: lift.isBodyweightComponent ?? false,
         createdAt: lift.createdAt,
       })),
+      // The account's own only: the built-in complexes (#1818) come with the app, not the export.
       barbellComplexes: (await this.barbellComplex.list()).map((complex) => {
         // As the table stores it: the timing in its three columns (#1556).
         const { userId: _userId, interval, ...rest } = complex;
@@ -115,7 +127,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       // As the table stores them; the export writes each program's to its day-groups.csv (#1845).
       programDayGroups: (this.programDayGroup?.all() ?? []).map(({ userId: _userId, ...rest }) => rest),
       phaseStretches: [],
-      userSettings: settings,
+      userSettings,
       macrocycles: [],
       macrocycleDashboards: [],
       macrocycleScheduledWorkouts: [],

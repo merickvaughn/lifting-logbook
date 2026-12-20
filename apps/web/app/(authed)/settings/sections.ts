@@ -29,7 +29,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   },
   {
     href: '/settings/groups',
-    label: 'Groups',
+    label: 'Complexes & Groups',
     description: 'Build barbell complexes to plan in a program, and save supersets and circuits by name.',
   },
   {
@@ -46,7 +46,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   {
     href: '/settings/phases',
     label: 'Phases',
-    description: 'Record when you were cutting, bulking or training for strength, and change it.',
+    description:
+      'Record when you were cutting, bulking or training for strength, and change it. Also how early Focus work suggests a phase’s focus block.',
   },
   {
     href: '/settings/weight-rounding',
@@ -61,9 +62,19 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
       "Choose how a lift's max moves when the lift has no progression of its own.",
   },
   {
+    href: '/settings/equipment',
+    label: 'Equipment',
+    description: 'Tick what you can train with, or say you have everything.',
+  },
+  {
     href: '/settings/units',
     label: 'Units',
     description: 'Choose lbs or kg for how weights are displayed across the app.',
+  },
+  {
+    href: '/settings/physique',
+    label: 'Physique',
+    description: 'Set the thresholds of the Physique page’s checks, turn a check off, and enter your age.',
   },
   {
     href: '/settings/appearance',
@@ -76,3 +87,10 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     description: 'Download a copy of everything in your logbook.',
   },
 ];
+
+/** A section page's browser tab title, which names the page (#1889). */
+export function sectionTitle(href: SettingsSection['href']): string {
+  const section = SETTINGS_SECTIONS.find((s) => s.href === href);
+  if (!section) throw new Error(`No settings section at ${href}`);
+  return `${section.label} — Settings — Lifting Logbook`;
+}

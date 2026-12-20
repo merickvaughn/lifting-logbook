@@ -1,10 +1,12 @@
-import {
+import type {
   ImportError,
   ImportKind,
   ImportPreview,
   ImportCommitResponse,
-  NON_CYCLE_PROGRAM,
 } from '@lifting-logbook/types';
+import {
+  NON_CYCLE_PROGRAM,
+} from '@lifting-logbook/types/values';
 import {
   SpreadsheetCell,
   LiftRecord,
@@ -37,6 +39,7 @@ import {
   CustomLiftImportRow,
   SavedGroupImportRow,
   DayGroupImportRow,
+  EquipmentImportRow,
   complexIdOf,
   complexLift,
 } from '@lifting-logbook/core';
@@ -45,6 +48,7 @@ import { complexesHandler } from './complex-import';
 import { customLiftsHandler } from './custom-lift-import';
 import { savedGroupsHandler } from './saved-group-import';
 import { dayGroupsHandler } from './day-group-import';
+import { equipmentHandler } from './equipment-import';
 import { liftNamesFor } from './effective-slot-map.util';
 import { legacyRowsPreImage, lockForImport, nonCycleRowsPreImage, placeFileRows } from './macrocycle-history.util';
 import {
@@ -53,6 +57,7 @@ import {
   nextNonCycleWorkoutNum,
 } from './non-cycle.util';
 import { renumberProgram } from './macrocycle-renumbering';
+import { withBuiltInComplexes } from '../lifts/barbell-complex.util';
 
 export interface ImportHandler<T> {
   parse(table: SpreadsheetCell[][]): T[];
@@ -286,11 +291,13 @@ async function withAccountComplexes(
   const names = new Map<string, string>();
   const unknown = new Set<string>();
   if (!rows.some((r) => complexIdOf(r.lift) !== undefined)) return { rows, names, unknown };
-  const complexes = await repos.barbellComplex.list();
+  const own = await repos.barbellComplex.list();
+  // A built-in complex is matched by its id only (#1818): a row naming a complex by name means
+  // one of the account's, so a file's complex named like a built-in never becomes the built-in.
   // The same spelling first, since an account can hold `Bear` and `bear`.
-  const byName = new Map(complexes.map((c) => [c.name, c]));
-  const byLowerName = new Map(complexes.map((c) => [c.name.toLowerCase(), c]));
-  for (const c of complexes) names.set(c.id, c.name);
+  const byName = new Map(own.map((c) => [c.name, c]));
+  const byLowerName = new Map(own.map((c) => [c.name.toLowerCase(), c]));
+  for (const c of withBuiltInComplexes(own)) names.set(c.id, c.name);
   const resolved = rows.map((r) => {
     const named = complexIdOf(r.lift);
     if (named === undefined || names.has(named)) return r;
@@ -335,7 +342,7 @@ const programSpecHandler: ImportHandler<LiftingProgramSpec> = {
 export const IMPORT_HANDLERS: Record<
   ImportKind,
   ImportHandler<
-    LiftRecord | TrainingMax | StrengthGoalEntry | LiftingProgramSpec | ComplexImportRow | CustomLiftImportRow | SavedGroupImportRow | DayGroupImportRow
+    LiftRecord | TrainingMax | StrengthGoalEntry | LiftingProgramSpec | ComplexImportRow | CustomLiftImportRow | SavedGroupImportRow | DayGroupImportRow | EquipmentImportRow
   >
 > = {
   'lift-records': liftRecordsHandler,
@@ -346,4 +353,5 @@ export const IMPORT_HANDLERS: Record<
   'custom-lifts': customLiftsHandler,
   groups: savedGroupsHandler,
   'day-groups': dayGroupsHandler,
+  equipment: equipmentHandler,
 };

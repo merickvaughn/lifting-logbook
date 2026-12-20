@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 # ── Stage 1: installer ──────────────────────────────────────────────────────
 # Run turbo prune to produce a minimal workspace snapshot containing only the
 # packages needed by @lifting-logbook/web and their transitive dependencies.

@@ -19,6 +19,7 @@ import {
   liftOccurrenceKey,
   withComplex,
   withHoldsMax,
+  withOverTime,
   withOccurrence,
   withPlannedWeight,
   withLoggedBodyWeight,
@@ -28,6 +29,7 @@ import {
   programLengthWeeks,
   programWorkoutKeys,
   toIsoDate,
+  weekTypeForDate,
 } from '@lifting-logbook/core';
 import {
   MacrocycleDashboardResponse,
@@ -146,7 +148,9 @@ const modificationRefs = (
 ): { modifications?: LiftModificationRef[] } => {
   const refs = (r.modifications ?? []).flatMap((id) => {
     const name = names.get(id);
-    return name === undefined ? [] : [{ id, name }];
+    if (name === undefined) return [];
+    const amount = r.modificationAmounts?.[id];
+    return [amount === undefined ? { id, name } : { id, name, amount }];
   });
   return refs.length > 0 ? { modifications: refs } : {};
 };
@@ -170,6 +174,7 @@ export const toLiftRecordResponse = (
   ...modificationRefs(r, modificationNames),
   ...withComplex(r.complex, r.complexRound),
   ...withHoldsMax(r.holdsMax),
+  ...withOverTime(r.overTime),
   ...withPlannedWeight(r.plannedWeight),
   ...withLoggedBodyWeight(r.loggedBodyWeight),
   ...withSetStructure(r.setGroup, r.setStyle, r.stages),
@@ -194,9 +199,12 @@ export const toLiftingProgramSpecResponse = (
   ...(s.loadPct != null && { loadPct: s.loadPct }),
   ...(s.holdsMax === true && { holdsMax: true }),
   ...(s.group != null && { group: s.group }),
+  ...(s.groupTiming != null && { groupTiming: s.groupTiming }),
   ...(s.lastSet != null && { lastSet: s.lastSet }),
   ...(s.weekType !== undefined && s.weekType !== 'training' && { weekType: s.weekType }),
   ...(s.modifications !== undefined && s.modifications.length > 0 && { modifications: s.modifications }),
+  ...(s.ascending === true && { ascending: true }),
+  ...(s.setReps != null && s.setReps.length > 0 && { setReps: [...s.setReps] }),
   ...(s.lengthWeeks !== undefined && { lengthWeeks: s.lengthWeeks }),
 });
 
@@ -216,6 +224,7 @@ export const toMacrocycleDashboardResponse = (
   completedWorkoutNums: number[] = [],
   liftOverrides: Record<number, LiftOverrideResponse[]> = {},
   loggedSetCounts: LoggedSetCountResponse[] = [],
+  loggedDates: Record<number, string> = {},
 ): MacrocycleDashboardResponse => ({
   program: d.program,
   macrocycleNum: d.macrocycleNum,
@@ -223,11 +232,29 @@ export const toMacrocycleDashboardResponse = (
   weeks: [],
   currentWeekType,
   dateOverrides,
+  loggedDates,
   skippedWorkoutNums,
   completedWorkoutNums,
   liftOverrides,
   loggedSetCounts,
 });
+
+/**
+ * The response for a macrocycle that has just started, from what the start returns. It has no
+ * rescheduled workouts yet, so its week type comes from its scheduled dates alone.
+ */
+export const toStartedMacrocycleResponse = (started: {
+  dashboard: MacrocycleDashboard;
+  programSpec: LiftingProgramSpec[];
+  scheduledWorkouts: ScheduledWorkout[];
+}): MacrocycleDashboardResponse =>
+  toMacrocycleDashboardResponse(
+    started.dashboard,
+    weekTypeForDate(started.dashboard.program, started.dashboard.macrocycleDate, started.programSpec, {
+      scheduled: started.scheduledWorkouts,
+      overrides: new Map(),
+    }),
+  );
 
 /**
  * What {@link buildMacrocycleDashboardResponse} builds a response from besides the
@@ -281,13 +308,21 @@ export function buildMacrocycleDashboardResponse(
     liftOverrides[workoutNum] = list.map(toDashboardLiftOverride);
   }
   // One row per workout, lift, occurrence and inComplex, so this order is total.
-  const loggedSetCounts = [...(inputs.loggedSetCounts ?? [])].sort(
+  const loggedSetCounts: LoggedSetCountResponse[] = [];
+  // The first day each workout was logged on, as `toWorkoutResponse` dates it (#2464).
+  const loggedDates: Record<number, string> = {};
+  for (const { firstDate, ...count } of [...(inputs.loggedSetCounts ?? [])].sort(
     (a, b) =>
       a.workoutNum - b.workoutNum ||
       a.lift.localeCompare(b.lift) ||
       a.occurrence - b.occurrence ||
       Number(a.inComplex) - Number(b.inComplex),
-  );
+  )) {
+    loggedSetCounts.push(count);
+    const day = toIsoDate(firstDate);
+    const first = loggedDates[count.workoutNum];
+    if (first === undefined || day < first) loggedDates[count.workoutNum] = day;
+  }
   // Per-workout metadata for the whole macrocycle, surfaced top-level so the macrocycle
   // dashboard can render every tiled workout's status without a per-workout fetch
   // (issue #740). Populated identically in both modes; only `weeks` differs.
@@ -307,6 +342,7 @@ export function buildMacrocycleDashboardResponse(
       completedList,
       liftOverrides,
       loggedSetCounts,
+      loggedDates,
     );
   }
 
@@ -342,6 +378,7 @@ export function buildMacrocycleDashboardResponse(
     weeks,
     currentWeekType,
     dateOverrides,
+    loggedDates,
     skippedWorkoutNums: skippedList,
     completedWorkoutNums: completedList,
     liftOverrides,
@@ -487,7 +524,7 @@ export interface WorkoutResponseOptions {
  * `planned: false`. When `plannedLifts` is omitted, all logged lifts are emitted
  * in record order with `planned: false` (preserves pre-override behaviour).
  *
- * The response `date` is the first logged record's date, else `scheduledDate`
+ * The response `date` is the earliest logged record's date, else `scheduledDate`
  * (schedule mode), else — for a no-schedule unlogged workout — the spec-relative
  * date `macrocycleStart + (week-1)*7 + offset` derived from `macrocycleStartDate` + `offset`
  * (this workout's `(week, offset)` key offset, from `workoutKeyForWorkoutNum`) via
@@ -623,6 +660,7 @@ export const toWorkoutResponse = (
       ...modificationRefs(r, modificationNames),
       ...withComplex(r.complex, r.complexRound),
       ...withHoldsMax(r.holdsMax),
+      ...withOverTime(r.overTime),
       ...withPlannedWeight(r.plannedWeight),
       ...withLoggedBodyWeight(r.loggedBodyWeight),
       ...withSetStructure(r.setGroup, r.setStyle, r.stages),
@@ -721,7 +759,7 @@ export const toWorkoutResponse = (
   let lifts: WorkoutLiftResponse[];
   if (plannedLifts) {
     const emitted = new Set<string>();
-    lifts = plannedLifts.map(({ lift, occurrence = 0, replaces, replacesOccurrence, added, group, dayGroupId, lastSet }) => {
+    lifts = plannedLifts.map(({ lift, occurrence = 0, replaces, replacesOccurrence, added, group, groupTiming, dayGroupId, lastSet }) => {
       emitted.add(liftOccurrenceKey(lift, occurrence));
       const sets = liftMap.get(liftOccurrenceKey(lift, occurrence))?.sets ?? [];
       const complexSlot = complexSlots.find((slot) => slot.lift === lift && slot.occurrence === occurrence)?.storeAt;
@@ -734,6 +772,8 @@ export const toWorkoutResponse = (
         ...(added && { added }),
         // The group the day plans the lift in (#1739); a logged-only lift below has none.
         ...(group !== undefined && { group }),
+        // How the day times that group (#2064), on each of its members.
+        ...(groupTiming !== undefined && { groupTiming }),
         // The program-day group that group comes from (#1743), when it isn't the row's.
         ...(dayGroupId !== undefined && { dayGroupId }),
         // The slot's last-set plan (#1740): a swapped-in lift inherits it, an added one has none.
@@ -757,8 +797,9 @@ export const toWorkoutResponse = (
     }));
   }
 
-  const date = records[0]
-    ? toIsoDate(records[0].date)
+  const firstLogged = records.reduce<Date | undefined>((min, r) => (min && min <= r.date ? min : r.date), undefined);
+  const date = firstLogged
+    ? toIsoDate(firstLogged)
     : scheduledDate
       ? toIsoDate(scheduledDate)
       : macrocycleStartDate !== undefined && typeof offset === 'number'

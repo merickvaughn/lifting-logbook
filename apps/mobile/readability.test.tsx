@@ -1,0 +1,144 @@
+import { themes } from '@lifting-logbook/design-tokens';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet, Text, useColorScheme } from 'react-native';
+
+import HomeScreen from './app/(authed)/index';
+import SignInScreen from './app/sign-in';
+import { Button } from './components/Button';
+import { ThemeProvider } from './theme';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
+const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
+
+jest.mock('expo-router', () => ({ Redirect: () => null }));
+jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+
+beforeEach(() => resetClerk());
+afterEach(() => jest.mocked(useColorScheme).mockReset());
+
+/** WCAG 2.2 relative luminance of a `#rgb` or `#rrggbb` color. */
+function luminance(hex: string): number {
+  const digits = hex.replace('#', '');
+  const full = digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits;
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(full.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+// #2201: a disabled button faded with opacity left a dark-mode primary label at about 2.5:1
+// against its fill. The label has to stay readable, so it says what the button will do.
+describe.each([
+  ['light', 'navy'],
+  ['dark', 'navy-dark'],
+] as const)('a disabled button on the %s theme', (scheme, themeName) => {
+  it.each(['primary', 'secondary'] as const)('keeps a %s label readable against its fill', (variant) => {
+    jest.mocked(useColorScheme).mockReturnValue(scheme);
+    render(
+      <ThemeProvider>
+        <Button label="Sign in" variant={variant} onPress={() => {}} disabled />
+      </ThemeProvider>,
+    );
+    const button = StyleSheet.flatten(screen.getByRole('button', { name: 'Sign in' }).props.style);
+    const label = StyleSheet.flatten(screen.getByText('Sign in').props.style);
+
+    // Drawn in solid colors, not faded: opacity would blend the label into the fill.
+    expect(button.opacity).toBeUndefined();
+    expect(button.backgroundColor).toBe(themes[themeName].colorSurfaceAlt);
+    expect(contrast(label.color, button.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// #2543: the sign-in fields' 1 px edge was #ddd on #f8f9fa (1.3:1), so a field was hard to see.
+// Its edge is what identifies it, so it needs 3:1 against the field and the screen (SC 1.4.11).
+describe.each([
+  ['light', 'navy'],
+  ['dark', 'navy-dark'],
+] as const)('a sign-in field on the %s theme', (scheme, themeName) => {
+  it.each(['Email', 'Code'] as const)('gives the %s field an edge at 3:1', async (field) => {
+    jest.mocked(useColorScheme).mockReturnValue(scheme);
+    clerk.isSignedIn = false;
+    render(
+      <ThemeProvider>
+        <SignInScreen />
+      </ThemeProvider>,
+    );
+    if (field === 'Code') {
+      fireEvent.changeText(screen.getByLabelText('Email'), 'lifter@example.com');
+      fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
+      await screen.findByLabelText('Code');
+    }
+    const style = StyleSheet.flatten(screen.getByLabelText(field).props.style);
+
+    expect(style.borderWidth).toBeGreaterThanOrEqual(1);
+    expect(contrast(style.borderColor, style.backgroundColor)).toBeGreaterThanOrEqual(3);
+    expect(contrast(style.borderColor, themes[themeName].colorBg)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// #2201: a long address wrapped at whatever character fit ("…+clerk" / "_test@example.com").
+// It starts its own line, where it fits whole on a phone.
+describe('the email address starts its own line', () => {
+  const email = 'mobile-signin+clerk_test@example.com';
+
+  it('on the code step', async () => {
+    clerk.isSignedIn = false;
+    render(
+      <ThemeProvider>
+        <SignInScreen />
+      </ThemeProvider>,
+    );
+    fireEvent.changeText(screen.getByLabelText('Email'), email);
+    fireEvent.press(screen.getByRole('button', { name: 'Email me a code' }));
+
+    expect(await screen.findByText(email)).toBeTruthy();
+    expect(lineBreakAfter('We sent a code to')).toBe(true);
+  });
+
+  it('on the home screen', () => {
+    const before = clerk.email;
+    clerk.email = email;
+    try {
+      render(
+        <ThemeProvider>
+          <HomeScreen />
+        </ThemeProvider>,
+      );
+      expect(screen.getByText(email)).toBeTruthy();
+      expect(lineBreakAfter('Signed in as')).toBe(true);
+    } finally {
+      clerk.email = before;
+    }
+  });
+
+  it('keeps "Signed in as you" on one line when there is no address', () => {
+    const before = clerk.email;
+    clerk.email = undefined as unknown as string;
+    try {
+      render(
+        <ThemeProvider>
+          <HomeScreen />
+        </ThemeProvider>,
+      );
+      expect(screen.getByText('Signed in as you')).toBeTruthy();
+    } finally {
+      clerk.email = before;
+    }
+  });
+
+  /** Whether some Text has `lead` followed directly by a line break, the address coming next. */
+  function lineBreakAfter(lead: string): boolean {
+    return screen.UNSAFE_getAllByType(Text).some((text) => {
+      const children: unknown = text.props.children;
+      if (!Array.isArray(children)) return false;
+      const at = children.indexOf(lead);
+      return at >= 0 && children[at + 1] === '\n';
+    });
+  }
+});

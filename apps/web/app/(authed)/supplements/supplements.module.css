@@ -4,7 +4,7 @@
 .subtitle { margin: 0 0 1rem; }
 .switcher { display: inline-flex; border: 1px solid var(--color-border-strong); border-radius: 8px; overflow: hidden; margin-bottom: 1rem; }
 .segment { padding: 0.5rem 1rem; background: var(--color-surface); color: var(--color-text); border: 0; cursor: pointer; font: inherit; }
-.segmentOn { background: var(--color-accent); color: var(--color-on-accent); }
+.segmentOn { background: var(--color-accent); color: var(--color-on-accent); box-shadow: inset 0 0 0 1px var(--color-accent-mark); /* edge reaches 3:1 (#1946) */ }
 .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
 .cardHeader { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
 .cardTitle { margin: 0; font-size: 1.1rem; color: var(--color-text-heading); }
@@ -21,6 +21,8 @@
 .line1 { display: flex; justify-content: space-between; gap: 1rem; }
 .name { font-weight: 600; }
 .dose { font-weight: 700; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+/* Lighter than the dose, so it reads as a reference, not as a second dose (#2379). */
+.range { font-weight: 400; }
 .protein { font-weight: 400; font-size: 0.85rem; color: var(--color-accent-text); }
 .line2 { font-size: 0.85rem; color: var(--color-text-muted); }
 /* The lifter's own note: a left bar and darker text set it apart from the reference line above. */
@@ -35,12 +37,21 @@
 .dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .dialogHeader { display: flex; justify-content: space-between; align-items: flex-start; }
 .dialogHeader h2 { margin: 0; }
+/* The detail panel's header: title, actions, × in a row; on a phone the actions go under the title and × stays beside it (#2224). */
+.detailHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.5rem; }
+.detailActions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+@media (max-width: 480px) {
+  .detailHeader { grid-template-columns: minmax(0, 1fr) auto; }
+  .detailActions { grid-row: 2; grid-column: 1 / -1; }
+}
+.nowrap { white-space: nowrap; }
 .close { background: none; border: 0; font-size: 1.5rem; line-height: 1; cursor: pointer; color: var(--color-text); }
 .sectionHeading { margin: 1rem 0 0.25rem; font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
 .callout { margin: 0.25rem 0; padding: 0.5rem 0.75rem; background: var(--color-warn-bg); border-left: 3px solid var(--color-warn-border); color: var(--color-warn-text); }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0; padding: 0.5rem 0.75rem; background: var(--color-surface); border-radius: 8px; }
 .facts dt { color: var(--color-text-muted); }
 .facts dd { margin: 0; }
+.mixParts { margin: 0 0 0.5rem; padding: 0.5rem 0.75rem 0.5rem 2rem; background: var(--color-surface); border-radius: 8px; }
 .buyRow { display: flex; align-items: center; gap: 0.5rem; margin: 0.25rem 0; }
 .buyRow .muted { margin-left: auto; }
 .table { width: 100%; border-collapse: collapse; }
@@ -74,11 +85,36 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .aiBanner { margin: 0; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--color-surface); border-left: 3px solid var(--color-ai); font-size: 0.85rem; }
 /* The name, its lookup messages (one live region, empty until there's something to say) and Suggest with AI. */
 .lookup { display: grid; }
-.lookupStatus:not(:empty) { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
-.aiButton { justify-self: start; margin-top: 0.5rem; }
+.lookupMessages { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.lookupStatus { flex: 1 1 16rem; min-width: 0; }
+.lookupStatus:not(:empty) { display: grid; gap: 0.5rem; }
+/* Room for the miss banner, and on an add Suggest with AI, so the fields below don't move when they come (#2223). */
+.lookupRoom { min-height: 2.5rem; }
+@media (max-width: 480px) { .lookupRoomAdd { min-height: 6rem; } }
+.aiButton { flex: none; }
 .aiButton[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
 .infoBanner, .noMatchBanner { margin: 0; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--color-surface); font-size: 0.85rem; }
 .formButtons { display: flex; gap: 0.5rem; }
+/* Pinned to the dialog's foot while the form scrolls (#2224); -1rem sits it on the dialog's bottom padding. */
+.formFooter { position: sticky; bottom: -1rem; display: grid; gap: 0.5rem; margin: 0 -1.25rem -1rem; padding: 0.75rem 1.25rem 1rem; background: var(--color-bg); border-top: 1px solid var(--color-border); }
+.formFooter p { margin: 0; }
+/* Room for the footer when a focused field is scrolled into view, so it never ends up behind it (WCAG 2.2 SC 2.4.11). */
+.dialog:has(.formFooter) { scroll-padding-bottom: 5rem; }
+/* A save error sits in the footer above the buttons and can wrap to two or three lines on a phone. */
+.dialog:has(.formFooter [role='alert']) { scroll-padding-bottom: 10rem; }
+.formButtons button:disabled { opacity: 0.5; cursor: not-allowed; }
+.exportColumns { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.25rem 0.75rem; }
+.exportButtons, .exportShortcuts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.exportShortcuts { margin-bottom: 0.5rem; }
+/* Buttons carry no style app-wide; outlined like the bulk bar's, so they read as buttons on a phone. */
+.exportButtons button, .exportShortcuts button { border: 1px solid currentColor; border-radius: 6px; padding: 0.3rem 0.7rem; min-height: 2rem; }
+.exportButtons button:disabled { opacity: 0.5; cursor: not-allowed; }
+/* 24 px tall at least: the WCAG 2.2 target size (SC 2.5.8). */
+.exportColumns label { min-height: 24px; }
+/* Room for one message, so the dialog doesn't shift when one appears. */
+.exportMessage { min-height: 3em; }
+.exportMessage p { margin: 0; }
+.exportError { color: var(--color-error-text); }
 .danger { margin-left: auto; color: var(--color-error-text); background: none; border: 0; cursor: pointer; }
 .addLink { display: block; background: none; border: 0; padding: 0.5rem 0 0; cursor: pointer; color: var(--color-accent-text); font: inherit; }
 
@@ -89,10 +125,26 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .startButton { background: var(--color-accent); color: var(--color-on-accent); border: 0; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .editButton { border: 1px solid var(--color-border-strong); background: none; color: inherit; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .row:has(.rowControls) { display: flex; align-items: center; }
-.bulkBar { position: sticky; bottom: 0.5rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--color-text-heading); color: var(--color-bg); }
+/* The last change's message and the selection bar (#2379). */
+.pinned { position: sticky; bottom: 0.5rem; display: grid; gap: 0.5rem; }
+.saved { justify-self: start; margin: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-success-bg); color: var(--color-text); }
+/* Room for them when a focused control is scrolled into view, so it never ends up behind them
+   (WCAG 2.2 SC 2.4.11, #2378). Sized for the tallest of each from 320 to 1280 px wide: a two-line
+   message, the bar at 127 px, and the bar with a message or an error at 186 px. */
+html:has(.saved) { scroll-padding-bottom: 5rem; }
+html:has(.bulkBar) { scroll-padding-bottom: 9rem; }
+html:has(.saved + .bulkBar), html:has(.bulkBar [role='alert']) { scroll-padding-bottom: 12.5rem; }
+.bulkBar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--color-text-heading); color: var(--color-bg); }
 .bulkButtons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .bulkBar button { background: none; color: inherit; border: 1px solid currentColor; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .bulkBar .removeButton { color: var(--color-error-text); background: var(--color-bg); }
+/* On a phone the count and the buttons share one wrapping row, a little tighter, so the bar takes
+   two lines rather than four and covers less of the page (#2320). Buttons stay at least 24 px (WCAG 2.2 SC 2.5.8). */
+@media (max-width: 480px) {
+  .bulkBar { gap: 0.4rem 0.3rem; padding: 0.5rem; font-size: 0.8125rem; }
+  .bulkButtons { display: contents; }
+  .bulkBar button { padding: 0.2rem 0.35rem; min-height: 24px; }
+}
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
 
 /* Replace with… (#1411) */
@@ -117,3 +169,10 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 /* Import from Google Sheets (#1379) */
 .importRow { display: grid; gap: 0.25rem; justify-items: start; padding: 0.5rem 0; border-top: 1px solid var(--color-border); }
 .importRow p { margin: 0; }
+/* Import from a CSV file or pasted copy (#2216). */
+.importSources { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.importSources button { border: 1px solid var(--color-border-strong); border-radius: 6px; padding: 0.5rem 0.75rem; min-height: 2.75rem; cursor: pointer; font: inherit; }
+.importProblems { margin: 0; padding-left: 1.25rem; font-size: 0.85rem; color: var(--color-error-text); }
+/* A card's count, and in Edit stack mode its Select all (#2309). */
+.cardSide { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; flex-shrink: 0; }
+.pendingHeader { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }

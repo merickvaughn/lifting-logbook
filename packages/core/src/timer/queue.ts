@@ -1,4 +1,5 @@
-import { SET_STRUCTURE_LIMITS, type LiftClassification } from '@lifting-logbook/types';
+import type { LiftClassification } from '@lifting-logbook/types';
+import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
 import { GROUP_KIND_LABELS, groupKindOf } from '../services/sets/programGroups';
 import { stageNumber } from '../services/sets/setStages';
 import { liftLabel } from './labels';
@@ -32,6 +33,8 @@ export interface TimerQueueSet {
   durations?: Partial<TimerPresetDurations> | undefined;
   /** Carried down from {@link TimerLiftPlan.intervals}, so a working set's rest can be marked. */
   intervals?: boolean | undefined;
+  /** Carried down from {@link TimerLiftPlan.workRest}. */
+  workRest?: boolean | undefined;
   /**
    * Index of the {@link TimerLiftPlan} this set came from — the lift
    * occurrence's identity, carried onto every phase as `TimerPhase.liftIndex`.
@@ -63,6 +66,8 @@ export interface TimerQueueSet {
   rounds?: number;
   /** The group's lifts, for {@link TimerPhase.groupLifts} (#1886). */
   groupLifts?: string;
+  /** Carried down from the group's first lift's {@link TimerLiftPlan.groupInterval} (#2066). */
+  groupInterval?: number;
 }
 
 /** A grouped set's place: its group's first lift's position, and its round (0 for a warm-up). */
@@ -72,6 +77,7 @@ interface GroupPlace {
   groupTitle: string;
   rounds: number;
   groupLifts: string;
+  groupInterval?: number;
 }
 
 /**
@@ -108,6 +114,7 @@ export function flattenSets(
       activation: lift.activation,
       durations: lift.durations,
       intervals: lift.intervals,
+      workRest: lift.workRest,
       liftIndex,
       setOrdinal,
       firstOfLift: !opened.has(liftIndex),
@@ -128,6 +135,7 @@ export function flattenSets(
     const lead = liftIndex;
     const groupTitle = `${GROUP_KIND_LABELS[groupKindOf(group.length)]} ${lift.group}`;
     const groupLifts = group.map((i) => liftLabel(lifts[i] ?? { lift: '' })).join(' + ');
+    const interval = lift.groupInterval;
     const sets = group.map((i) => ({ i, list: (lifts[i]?.sets ?? []).map((set, setOrdinal) => ({ set, setOrdinal })) }));
     const work = sets.map(({ i, list }) => ({ i, list: list.filter(({ set }) => set.type !== 'warmup') }));
     const rounds = Math.max(0, ...work.map(({ list }) => list.length));
@@ -137,7 +145,7 @@ export function flattenSets(
     for (let k = 0; k < rounds; k++) {
       for (const { i, list } of work) {
         const entry = list[k];
-        if (entry) push(i, entry.setOrdinal, entry.set, { lead, round: k + 1, groupTitle, rounds, groupLifts });
+        if (entry) push(i, entry.setOrdinal, entry.set, { lead, round: k + 1, groupTitle, rounds, groupLifts, ...(interval !== undefined && { groupInterval: interval }) });
       }
     }
   });
@@ -195,6 +203,9 @@ export function buildTimerQueue(
   // A group's round (#1744) rests once, after its last member, for the longest work rest of its members.
   const roundKey = (entry: TimerQueueSet) => `${entry.lead}|${entry.round}`;
   const roundRests = new Map<string, number>();
+  // Where each round's phases begin in the queue, so an interval group's round (#2066) can rest for
+  // what is left of its interval once its sets are timed.
+  const roundStarts = new Map<string, number>();
   for (const entry of sets) {
     if (!entry.round) continue;
     const key = roundKey(entry);
@@ -203,7 +214,7 @@ export function buildTimerQueue(
 
   sets.forEach(
     (entry, setIndex) => {
-      const { lift, name, tm, activation, intervals, liftIndex, setOrdinal, firstOfLift, set, lead, round, groupTitle, rounds, groupLifts } = entry;
+      const { lift, name, tm, activation, intervals, workRest, liftIndex, setOrdinal, firstOfLift, set, lead, round, groupTitle, rounds, groupLifts } = entry;
       const common = {
         lift,
         ...(name !== undefined && { name }),
@@ -221,6 +232,7 @@ export function buildTimerQueue(
       const following = sets[setIndex + 1];
       const inRound = round !== undefined && round > 0;
       const roundGoesOn = inRound && following !== undefined && following.lead === lead && following.round === round;
+      if (inRound && !roundStarts.has(roundKey(entry))) roundStarts.set(roundKey(entry), queue.length);
 
       if (firstOfLift) {
         const dur = resolve('activation');
@@ -236,7 +248,7 @@ export function buildTimerQueue(
             setOrdinal: -1,
             // Its own set rather than the one it precedes: the dial names the
             // movement, and borrowing the first set's label would announce
-            // "Warm-up 1 · 5 × 135 lbs" while the lifter is doing hip airplanes.
+            // "Warm-up 1 · 135 lbs × 5" while the lifter is doing hip airplanes.
             set: { type: 'activation', setLabel: activation, spec: '' },
           });
         }
@@ -281,6 +293,19 @@ export function buildTimerQueue(
         });
       });
 
+      // Between two lifts of a work/rest group's round (#2150), each lift's own rest: every work
+      // phase is followed by a rest, and the next lift starts by itself when it runs out.
+      if (roundGoesOn && workRest === true && set.type === 'work') {
+        queue.push({
+          ...common,
+          ...(stages.length > 0 && { stage: stages.length }),
+          kind: 'rest',
+          label: 'Rest',
+          dur: resolve('restWork'),
+          autoAdvance: true,
+        });
+        return;
+      }
       // Between two lifts of a round, the time set for moving between them (#1886), if any.
       if (roundGoesOn) {
         const gap = settings.behavior.groupGap;
@@ -297,6 +322,28 @@ export function buildTimerQueue(
         }
         return;
       }
+      // An interval group's round (#2066) starts every `groupInterval` seconds: the round rests for
+      // what its sets leave of the interval, and hands over to the next round when that runs out.
+      // A lift's activation isn't part of the round, so it doesn't shorten the rest. After the last
+      // round the group rests before the next lift as any other group does.
+      const interval = inRound ? entry.groupInterval : undefined;
+      const roundFollows = following?.lead === lead && (following?.round ?? 0) > 0;
+      if (interval !== undefined && roundFollows) {
+        const worked = queue
+          .slice(roundStarts.get(roundKey(entry)) ?? queue.length)
+          .reduce((sum, phase) => sum + (phase.kind === 'activation' ? 0 : phase.dur), 0);
+        queue.push({
+          ...common,
+          ...(stages.length > 0 && { stage: stages.length }),
+          kind: 'rest',
+          // Names the interval and that the next round starts by itself, and says so when the
+          // round's sets fill the interval and leave no rest.
+          label: roundRestLabel(interval, worked >= interval),
+          dur: Math.max(0, interval - worked),
+          autoAdvance: true,
+        });
+        return;
+      }
       queue.push({
         ...common,
         ...(stages.length > 0 && { stage: stages.length }),
@@ -305,10 +352,12 @@ export function buildTimerQueue(
         dur: inRound ? (roundRests.get(roundKey(entry)) ?? resolve('restWork')) : resolve(set.type === 'warmup' ? 'restWarmup' : 'restWork'),
         // An interval's rest between rounds is fixed: it hands over to the next round. The rest
         // after its last round leads into the next lift, so it counts up as any other rest does.
+        // A work/rest group's rounds (#2150) hand over the same way.
         ...(intervals === true &&
-          !inRound &&
           set.type === 'work' &&
-          following?.liftIndex === liftIndex && { autoAdvance: true as const }),
+          (inRound ? workRest === true && roundFollows : following?.liftIndex === liftIndex) && {
+            autoAdvance: true as const,
+          }),
       });
     },
   );
@@ -483,4 +532,12 @@ export function setProgress(
   const current = phase ? phase.setIndex + 1 : Math.min(1, total);
 
   return { current, total };
+}
+
+/**
+ * The rest between an interval group's rounds (#2066): the interval, in the words the logger's card
+ * uses, and that the next round starts by itself, now when the round's sets fill the interval.
+ */
+export function roundRestLabel(intervalSeconds: number, noRestLeft: boolean): string {
+  return `Every ${intervalSeconds} seconds: next round starts ${noRestLeft ? 'now' : 'by itself'}`;
 }

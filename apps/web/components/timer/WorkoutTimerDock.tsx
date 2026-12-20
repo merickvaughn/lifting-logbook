@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   END_SESSION_LABEL,
+  RESET_PHASE_LABEL,
   groupPlaceLabel,
   isRoundRest,
   phaseSubject,
@@ -17,6 +18,7 @@ import {
 import LiveStatus from '@/components/LiveStatus';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
+import { SkipAndStartIcon, SkipStayPausedIcon, skipAndStartName, skipStayPausedName } from './SkipIcons';
 import TimerDial from './TimerDial';
 import styles from './WorkoutTimerDock.module.css';
 
@@ -25,7 +27,7 @@ interface Props {
   macrocycleNum: number;
   workoutNum: number;
   /**
-   * Where **Full timer & settings** goes: the workout's timer page by default. `null` leaves the
+   * Where **Timer settings** goes: the Settings tab of the workout's timer page by default. `null` leaves the
    * link out, for a page with no timer page of its own, such as a non-cycle workout (#1571).
    */
   timerHref?: string | null;
@@ -41,13 +43,13 @@ export default function WorkoutTimerDock({
   timer,
   macrocycleNum,
   workoutNum,
-  timerHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`,
+  timerHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer?tab=settings`,
 }: Props) {
   const { phase, running, paused, remaining, progress, overrun, setOrdinal } = timer;
   const [expanded, setExpanded] = useState(false);
 
   const sheetRef = useRef<HTMLDivElement>(null);
-  const dockRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
   const shown = running && phase !== null;
 
   // The dock is fixed over the bottom of the page, so the page makes room for it: the body is
@@ -79,6 +81,20 @@ export default function WorkoutTimerDock({
     if (!running) setExpanded(false);
   }, [running]);
 
+  // Ending from the bar removes the bar, and focus with it; it goes to the start button, which
+  // is on the page either way, as when ending from the sheet (#2013).
+  const endedFromBar = useRef(false);
+  useEffect(() => {
+    if (running || !endedFromBar.current) return;
+    endedFromBar.current = false;
+    document.querySelector<HTMLElement>('[data-timer-start]')?.focus();
+  }, [running]);
+
+  function endFromBar() {
+    endedFromBar.current = true;
+    timer.end();
+  }
+
   useFocusTrap(sheetRef, {
     active: expanded,
     onEscape: close,
@@ -90,12 +106,29 @@ export default function WorkoutTimerDock({
       opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-timer-start]'),
   });
 
+  // While the sheet is open, announcements go to a region inside it: some screen readers don't
+  // read a live region outside an open modal (#2310). Each region gets only what is said while it
+  // is the one in use, so opening or closing the sheet repeats nothing.
+  const [pageSays, setPageSays] = useState('');
+  const [sheetSays, setSheetSays] = useState('');
+  const inSheet = expanded && running;
+  const routed = useRef(timer.announcement);
+  useEffect(() => {
+    if (timer.announcement !== routed.current) {
+      routed.current = timer.announcement;
+      if (inSheet) setSheetSays(timer.announcement);
+      else setPageSays(timer.announcement);
+    }
+  }, [timer.announcement, inSheet]);
+  useEffect(() => {
+    if (inSheet) setPageSays('');
+    else setSheetSays('');
+  }, [inSheet]);
+
   // Rendered before a session starts, so the region is in the page when the first phase is
   // announced; a live region added along with its text is often not read (#1838).
   const live = (
-    <LiveStatus className={styles.srOnly}>
-      {running || timer.finished ? timer.announcement : ''}
-    </LiveStatus>
+    <LiveStatus className={styles.srOnly}>{running || timer.finished ? pageSays : ''}</LiveStatus>
   );
 
   if (!running || !phase) return live;
@@ -106,11 +139,14 @@ export default function WorkoutTimerDock({
   const label = phaseLabel(phase, paused);
   const sub = phaseSubLabel(phase);
   const nextLabel = primaryActionLabel(true, phase, overrun);
+  const stayPausedName = skipStayPausedName(phase.kind === 'rest');
 
   return (
     <>
       {live}
-      <div ref={dockRef} className={styles.dock}>
+      {/* A named region, so a lifter moving by landmarks finds the bar, which comes after all the
+          page's content in reading order (#2312). */}
+      <section ref={dockRef} className={styles.dock} aria-label="Workout timer">
         <div className={styles.dockInner}>
           <button
             type="button"
@@ -128,7 +164,10 @@ export default function WorkoutTimerDock({
             />
           </button>
 
-          <button type="button" className={`${styles.dockMeta} focus-ring`} onClick={open}>
+          {/* Clicking the text opens the sheet too, a bigger target than the ring. It isn't a second
+              button: "Expand timer" already does this, and a button's name would be all this text
+              run together, which a screen reader instead reads as the bar's content (#2312). */}
+          <div className={styles.dockMeta} onClick={open}>
             <span className={styles.dockPhase}>
               {label}
               {/* A grouped round beside the phase, kept short so a phone's narrow bar fits it, so the
@@ -142,9 +181,18 @@ export default function WorkoutTimerDock({
               {/* A rest's sub-label already names the next set's lift (#1834). */}
               {phase.kind === 'rest' && phase.next ? sub : `${phaseSubject(phase)} — ${sub}`}
             </span>
-          </button>
+          </div>
 
           <div className={styles.dockBtns}>
+            {/* Ending lives on the bar too, so stopping for the day doesn't mean finding the
+                expand button first (#2013). First, away from the primary action: it asks nothing. */}
+            <button
+              type="button"
+              className={`${styles.dockBtn} ${styles.dockBtnEnd} focus-ring`}
+              onClick={endFromBar}
+            >
+              {END_SESSION_LABEL}
+            </button>
             <button
               type="button"
               className={`${styles.dockBtn} focus-ring`}
@@ -152,16 +200,30 @@ export default function WorkoutTimerDock({
             >
               {paused ? 'Resume' : 'Pause'}
             </button>
+            {/* While paused, skipping can keep the pause too (#2397). The bar has no room for words
+                on a phone, so the icon alone, named and with a tooltip. */}
+            {paused && (
+              <button
+                type="button"
+                className={`${styles.dockBtn} ${styles.dockBtnIcon} focus-ring`}
+                onClick={timer.skipStayPaused}
+                aria-label={stayPausedName}
+                title={stayPausedName}
+              >
+                <SkipStayPausedIcon />
+              </button>
+            )}
             <button
               type="button"
               className={`${styles.dockBtn} ${styles.dockBtnPrimary} focus-ring`}
               onClick={timer.next}
+              aria-label={paused ? skipAndStartName(nextLabel) : undefined}
             >
-              {nextLabel}
+              {paused && <><SkipAndStartIcon />{' '}</>}{nextLabel}
             </button>
           </div>
         </div>
-      </div>
+      </section>
 
       {expanded && (
         <div
@@ -172,6 +234,7 @@ export default function WorkoutTimerDock({
           aria-label="Workout timer"
         >
           <div className={styles.sheetInner}>
+            <LiveStatus className={styles.srOnly}>{sheetSays}</LiveStatus>
             <div className={styles.sheetTop}>
               <button type="button" className={`${styles.sheetCollapse} focus-ring`} onClick={close}>
                 ⌄ Back to workout
@@ -188,7 +251,8 @@ export default function WorkoutTimerDock({
               kind={phase.kind}
               overrun={overrun}
             >
-              <span className={styles.bigPhase}>{label}</span>
+              {/* The sheet's heading, so a screen reader moving by headings lands on the phase (#2207). */}
+              <h2 className={styles.bigPhase}>{label}</h2>
               <span role="timer" className={styles.bigTime}>
                 {time}
               </span>
@@ -215,12 +279,23 @@ export default function WorkoutTimerDock({
               >
                 {paused ? 'Resume' : 'Pause'}
               </button>
+              {paused && (
+                <button
+                  type="button"
+                  className={`${styles.btnSecondary} focus-ring`}
+                  onClick={timer.skipStayPaused}
+                  aria-label={stayPausedName}
+                >
+                  <SkipStayPausedIcon /> Stay paused
+                </button>
+              )}
               <button
                 type="button"
                 className={`${styles.btnPrimary} focus-ring`}
                 onClick={timer.next}
+                aria-label={paused ? skipAndStartName(nextLabel) : undefined}
               >
-                {nextLabel}
+                {paused && <><SkipAndStartIcon />{' '}</>}{nextLabel}
               </button>
             </div>
 
@@ -246,6 +321,13 @@ export default function WorkoutTimerDock({
               >
                 Previous
               </button>
+              <button
+                type="button"
+                className={`${styles.microBtn} focus-ring`}
+                onClick={timer.reset}
+              >
+                {RESET_PHASE_LABEL}
+              </button>
               <button type="button" className={`${styles.microBtn} focus-ring`} onClick={timer.end}>
                 {END_SESSION_LABEL}
               </button>
@@ -253,7 +335,8 @@ export default function WorkoutTimerDock({
 
             {timerHref !== null && (
               <Link href={timerHref} className={styles.sheetLink}>
-                Full timer &amp; settings
+                {/* The same words as the page's link to the same page (#2313). */}
+                Timer settings
               </Link>
             )}
           </div>

@@ -5,7 +5,10 @@
 }
 
 .backLink {
-  display: inline-block;
+  /* At least 24px tall, the smallest target size (WCAG 2.2, 2.5.8; #2143). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   text-decoration: none;
@@ -44,6 +47,13 @@
 .weekLabel {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+}
+
+/* The lifter's own words, up to 500 characters. */
+.skipReason {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
 }
 
 .badge {
@@ -97,10 +107,20 @@
   border-top: 1px solid var(--color-border);
 }
 
+/* The summary moves under the name when the row is too narrow for both (#2486). */
+.liftText {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-width: 0;
+}
+
 .liftName {
   font-weight: 600;
   font-size: var(--font-size-sm);
-  flex: 1;
+  flex: 1 1 auto;
 }
 
 .liftSummary {
@@ -114,6 +134,11 @@
   gap: var(--space-3);
   /* No room is kept here for the docked mini-timer: while it shows, it pads the
      body by its own height, which a fixed allowance here fell short of (#1923). */
+}
+
+/* Moving or skipping the workout, under the row for doing it. */
+.planActions {
+  margin-top: var(--space-3);
 }
 
 .btnPrimary {
@@ -208,6 +233,14 @@
   align-items: center;
 }
 
+/* Wraps the expand button without changing how it looks. */
+.liftItemHeading {
+  display: flex;
+  flex: 1;
+  color: inherit;
+  font: inherit;
+}
+
 .liftItemHeader {
   display: flex;
   align-items: center;
@@ -248,6 +281,7 @@
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   margin-left: var(--space-2);
+  white-space: nowrap;
 }
 
 .liftItemContent {
@@ -327,7 +361,7 @@
 
 .setRowActive {
   background: var(--color-accent-soft);
-  box-shadow: inset 2px 0 0 var(--color-accent);
+  box-shadow: inset 2px 0 0 var(--color-accent-mark);
 }
 
 .setRowActive .setLabel {
@@ -356,6 +390,9 @@
 }
 
 .timerHint a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--color-accent-text);
   text-decoration: underline;
 }
@@ -500,6 +537,7 @@
 
 .quiet a {
   color: var(--color-accent-text);
+  text-decoration: underline;
 }
 
 .linkBtn {
@@ -650,6 +688,30 @@
   cursor: pointer;
 }
 
+/* A row with move buttons has too much for one line on a phone (#2461): the lift takes the first
+   line, and History and the arrows the second. */
+@media (max-width: 640px) {
+  .liftItemRowMovable {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .liftItemRowMovable > .grip + * {
+    grid-column: 2 / -1;
+  }
+  .liftItemRowMovable > .liftHistoryBtn {
+    grid-area: 2 / 2;
+    justify-self: start;
+    margin-left: var(--space-4);
+  }
+  .liftItemRowMovable > .moveBtns {
+    grid-area: 2 / 3;
+  }
+  .liftItemRowMovable > .liftHistoryBtn,
+  .liftItemRowMovable > .moveBtns {
+    margin-bottom: var(--space-3);
+  }
+}
+
 /* Read by screen readers, not shown: a row's new position after a move, and the commas between a
    row header's parts (#1835). */
 .srOnly {
@@ -681,8 +743,10 @@
 }
 
 /* A grouped lift's "Superset A · 3 rounds" (#1876), on a line of its own under the name so it
-   doesn't widen the row past a phone's width. */
+   doesn't widen the row past a phone's width. Its grey is too pale to read on a tint of itself
+   (#2325), so the words take the text color. */
 .groupTag {
+  color: var(--color-text);
   display: block;
   width: fit-content;
   margin: var(--space-1) 0 0;
@@ -725,12 +789,39 @@
 .dot[data-area='Core'] {
   --area-color: var(--color-area-core);
 }
+.areaTag[data-area='Quads'],
+.dot[data-area='Quads'] {
+  --area-color: var(--color-area-quads);
+}
+.areaTag[data-area='Hamstrings'],
+.dot[data-area='Hamstrings'] {
+  --area-color: var(--color-area-hamstrings);
+}
+.areaTag[data-area='Forearms'],
+.dot[data-area='Forearms'] {
+  --area-color: var(--color-area-forearms);
+}
+.areaTag[data-area='Quality'],
+.dot[data-area='Quality'] {
+  --area-color: var(--color-area-quality);
+}
 
 .liftNote {
   font-size: var(--font-size-xs);
   color: var(--color-warn-text);
   margin: calc(-1 * var(--space-2)) 0 var(--space-2);
   padding: 0 var(--space-4) 0 calc(var(--space-4) + 32px);
+}
+
+.liftStandsIn {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-2);
+  padding: 0 var(--space-4) 0 calc(var(--space-4) + 32px);
+}
+
+.liftEquipment {
+  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 32px);
 }
 
 .liftHint {
@@ -786,7 +877,7 @@
   font: inherit;
   font-size: var(--font-size-xs);
   padding: 6px var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
   background: var(--color-bg);
   color: var(--color-text);
@@ -833,7 +924,7 @@
 
 .chipOn {
   border-style: solid;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   color: var(--color-accent-text);
   background: var(--color-accent-soft);
 }

@@ -1,16 +1,17 @@
 import { Body, Controller, Headers, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common';
-import {
-  MACROCYCLE_ID_HEADER,
+import type {
   MacrocycleDashboardResponse,
   RecalculateMaxesResponse,
   RedateMacrocycleResponse,
 } from '@lifting-logbook/types';
-import { weekTypeForDate } from '@lifting-logbook/core';
+import {
+  MACROCYCLE_ID_HEADER,
+} from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
-import { toMacrocycleDashboardResponse, toTrainingMaxResponse } from './mappers';
+import { toStartedMacrocycleResponse, toTrainingMaxResponse } from './mappers';
 import { ParseProgramPipe } from './program.pipe';
 import { InitializeMacrocycleDto } from './initialize-macrocycle.dto';
 import { StartNewMacrocycleDto } from './start-new-macrocycle.dto';
@@ -33,14 +34,9 @@ export class MacrocycleGenerationController {
     @CurrentUser() user: AuthUser,
   ): Promise<MacrocycleDashboardResponse> {
     const repos = await this.factory.forUser(user);
-    const { dashboard, programSpec, scheduledWorkouts } =
-      await this.macrocycleGenerationService.initializeFirstMacrocycle(repos, program, dto);
-    // A macrocycle just started has no rescheduled workouts yet.
-    const currentWeekType = weekTypeForDate(program, dashboard.macrocycleDate, programSpec, {
-      scheduled: scheduledWorkouts,
-      overrides: new Map(),
-    });
-    return toMacrocycleDashboardResponse(dashboard, currentWeekType);
+    return toStartedMacrocycleResponse(
+      await this.macrocycleGenerationService.initializeFirstMacrocycle(repos, program, dto),
+    );
   }
 
   @Post('macrocycles')
@@ -51,13 +47,9 @@ export class MacrocycleGenerationController {
     @Headers(MACROCYCLE_ID_HEADER) macrocycleId?: string,
   ): Promise<MacrocycleDashboardResponse> {
     const repos = await this.factory.forUser(user);
-    const { dashboard: newMacrocycle, programSpec, scheduledWorkouts } =
-      await this.macrocycleGenerationService.startNewMacrocycle(repos, program, dto, macrocycleId);
-    const currentWeekType = weekTypeForDate(program, newMacrocycle.macrocycleDate, programSpec, {
-      scheduled: scheduledWorkouts,
-      overrides: new Map(),
-    });
-    return toMacrocycleDashboardResponse(newMacrocycle, currentWeekType);
+    return toStartedMacrocycleResponse(
+      await this.macrocycleGenerationService.startNewMacrocycle(repos, program, dto, macrocycleId),
+    );
   }
 
   /**

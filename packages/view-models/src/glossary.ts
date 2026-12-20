@@ -10,7 +10,9 @@
  * is `docs/glossary.md`; keep the two in step.
  */
 
-import { FOCUS_AREAS } from '@lifting-logbook/types';
+import { FOCUS_AREAS, STRENGTH_QUALITIES } from '@lifting-logbook/types/values';
+import type { StrengthQuality } from '@lifting-logbook/types';
+import { DELOAD_REDUCE_RULE } from './focusSetup';
 
 export interface GlossaryTerm {
   /** Anchor id on the glossary page; `GlossaryLink` targets it. */
@@ -19,6 +21,8 @@ export interface GlossaryTerm {
   /** Other names for the same thing, as this app uses it. */
   readonly aka?: readonly string[];
   readonly definition: string;
+  /** The kinds the term covers, when it names a set of them, listed under the definition. */
+  readonly kinds?: readonly { readonly name: string; readonly meaning: string }[];
   /** What the word means elsewhere — other programs, coaches, sport science. */
   readonly otherMeanings?: readonly string[];
 }
@@ -29,6 +33,18 @@ export interface GlossarySection {
   readonly intro?: string;
   readonly terms: readonly GlossaryTerm[];
 }
+
+/** What each strength quality means, in plain words. Sources: docs/glossary.md. */
+const STRENGTH_QUALITY_MEANINGS: Readonly<Record<StrengthQuality, string>> = {
+  'Maximal strength': 'The most force you can produce, as in a 1–5 rep max.',
+  Power: 'Force at speed: a heavy load moved fast, or a light one moved very fast.',
+  'Isometric strength': 'Force against a load that doesn’t move.',
+  'Eccentric strength': 'Force while lowering a load, as on the way down in a squat.',
+  'Strength endurance': 'Repeating a moderate effort, in high reps or long sets.',
+  Grip: 'Holding on to a load, or hanging from a bar.',
+  'Unilateral and stability': 'Working one arm or leg at a time, and holding the rest of your body steady while you do.',
+  Rotational: 'Turning your body fast, and resisting being twisted.',
+};
 
 export const GLOSSARY = [
   {
@@ -86,7 +102,7 @@ export const GLOSSARY = [
         id: 'deload',
         term: 'Deload',
         definition:
-          'A planned lighter week to recover from accumulated fatigue. Of the built-in programs in this app, only 5/3/1 Boring But Big schedules one, every fourth week.',
+          `A planned lighter week to recover from accumulated fatigue. Of the built-in programs in this app, only 5/3/1 Boring But Big schedules one, every fourth week. Each focus block chooses what a deload week does to its work: no change; ${DELOAD_REDUCE_RULE}; or none.`,
         otherMeanings: [
           'The original 5/3/1 makes every fourth week a deload. Many programs deload every 4–6 weeks.',
         ],
@@ -153,7 +169,7 @@ export const GLOSSARY = [
         id: 'amrap',
         term: 'AMRAP',
         definition:
-          '"As many reps as possible." The top set of some lifts, the heaviest of its working sets, is taken to technical failure, and the reps you hit drive your training-max changes. When the sets share a weight, it is the last set.',
+          '"As many reps as possible." Don’t stop at the target on this set: keep going until you can’t do another rep with good form. Reaching the target can raise your training max, the number your program works out its weights from. The AMRAP set is the lift’s heaviest working set (a set after the warm-ups). When all the working sets use the same weight, it is the last working set.',
       },
       {
         id: 'personal-record',
@@ -172,6 +188,12 @@ export const GLOSSARY = [
         term: 'Bodyweight component',
         definition:
           'A lift where your body weight is part of the load, such as chin-ups or dips. Logging a workout with one asks for your current body weight.',
+      },
+      {
+        id: 'equipment',
+        term: 'Equipment',
+        definition:
+          'What you have to train with, such as a rack, a cable or dumbbells. You choose it in Settings → Equipment: either you have everything, which is how the app starts, or only what you tick. Having more than an item covers it too: an adjustable bench is also a flat bench, and a dual cable is also a single one. You can do a lift if you have everything for at least one way of doing it, and a lift that needs no equipment is always one you can do.',
       },
     ],
   },
@@ -204,7 +226,7 @@ export const GLOSSARY = [
       {
         id: 'block',
         term: 'Block',
-        definition: 'The same thing as a mesocycle. The dashboard groups weeks into blocks.',
+        definition: 'The same thing as a mesocycle, the name this app uses.',
         otherMeanings: [
           '"Block periodization" strings together short blocks that each train one quality, such as volume, then intensity, then peaking.',
         ],
@@ -212,7 +234,7 @@ export const GLOSSARY = [
       {
         id: 'focus-block',
         term: 'Focus block',
-        definition: `Extra accessory work for one muscle area — ${FOCUS_AREAS.slice(0, -1).join(', ')} or ${FOCUS_AREAS[FOCUS_AREAS.length - 1]} — over a calendar month or quarter, added to every workout on a timeline separate from your program. Set them up under Programs → Focus work.`,
+        definition: `Extra accessory work for one muscle area — ${FOCUS_AREAS.slice(0, -1).join(', ')} or ${FOCUS_AREAS[FOCUS_AREAS.length - 1]} — or one strength quality, such as ${STRENGTH_QUALITIES[0]} or ${STRENGTH_QUALITIES[1]}, over a calendar month or quarter, added to every workout on a timeline separate from your program. Set them up under Programs → Focus work.`,
         otherMeanings: [
           'Not a block in the mesocycle sense above. This app always says "focus block" in full, never just "block".',
         ],
@@ -225,6 +247,15 @@ export const GLOSSARY = [
           'What your training is aimed at over a stretch of dates: Hypertrophy, Strength, Power (plyometric), Peaking or Maintenance, which holds strength and size on reduced training. It is yours, not a program’s, and can span one mesocycle, several, or a program change. Stretches never overlap, and a date can have none.',
         otherMeanings: [
           'Bompa also calls the preparatory, competitive and transition parts of a yearly plan phases.',
+        ],
+      },
+      {
+        id: 'strength-quality',
+        term: 'Strength quality',
+        definition: 'One kind of strength a lift can train. A lift can train several, or none of these. It is not a training phase, though both use the words Strength and Power: a phase says what a stretch of dates is for, a quality says what a lift trains.',
+        kinds: STRENGTH_QUALITIES.map((name) => ({ name, meaning: STRENGTH_QUALITY_MEANINGS[name] })),
+        otherMeanings: [
+          'Coaches divide strength in other ways too: "strength-speed" and "speed-strength" are both Power here, and "relative strength" is maximal strength for your body weight.',
         ],
       },
       {

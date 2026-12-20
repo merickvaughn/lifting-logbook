@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -39,7 +39,8 @@ test('no active macrocycle with training maxes starts the next one from them', a
   await page.goto('/macrocycle');
   await expect(page.getByRole('heading', { name: 'Start your next macrocycle' })).toBeVisible();
   await expect(page).toHaveURL(/\/macrocycle$/);
-  await page.getByRole('button', { name: 'Start macrocycle' }).click();
+  // The shared form (#2317) names the program it starts; the mock's '5-3-1' preset shows its slug.
+  await page.getByRole('button', { name: /^Start .+ macrocycle$/ }).click();
 
   await expect(page).toHaveURL(/\/macrocycle\/1/, { timeout: 15_000 });
   const maxesAfter = await (await request.get(`${MOCK_API}/v1/programs/5-3-1/training-maxes`)).json();
@@ -62,14 +63,17 @@ test('onboarding: choose program → enter lifts → confirm → lands on macroc
   await page.getByRole('button', { name: 'Enter training maxes' }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
 
-  // Step 2: Choose Program — switch to Intermediate tab, select RPT
+  // Step 2: Your Equipment — optional, so skip it (#2287)
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+
+  // Step 3: Choose Program — switch to Intermediate tab, select RPT
   await page.getByRole('tab', { name: 'Intermediate' }).click();
   await page.getByRole('button', { name: /Reverse Pyramid Training/i }).click();
 
   // Detail view — confirm program selection (seeds RPT lifts into the next step)
   await page.getByRole('button', { name: 'Choose This Program' }).click();
 
-  // Step 3: Enter Lifts — RPT's 9 lifts are pre-seeded; enter a TM for each
+  // Step 4: Enter Lifts — RPT's 9 lifts are pre-seeded; enter a TM for each
   const rptLifts = [
     'Bench Press', 'Barbell Row', 'Overhead Press',
     'Squat', 'Romanian Deadlift', 'Calf Raises',
@@ -80,7 +84,7 @@ test('onboarding: choose program → enter lifts → confirm → lands on macroc
   }
   await page.getByRole('button', { name: 'Next', exact: true }).click();
 
-  // Step 4: Confirm Maxes — submit to create the first macrocycle
+  // Step 5: Confirm Maxes — submit to create the first macrocycle
   await page.getByRole('button', { name: 'Start My Program' }).click();
 
   // Should land on the macrocycle dashboard
@@ -208,6 +212,24 @@ test('workout logger adds a modification, toggles it on, and logs it with the se
   await expect(page.getByText(/× \d+ · Paused/)).toBeVisible();
 });
 
+test('workout logger logs a load amount beside the set and shows it, such as Vest 20 lb (#2157)', async ({ page, request }) => {
+  await request.post(`${MOCK_API}/v1/lifts/modifications`, {
+    data: { lift: 'Squat', name: 'Vest', takesAmount: true, defaultAmount: 20 },
+  });
+  await page.goto('/macrocycle/1/workout/1');
+
+  await page.getByRole('button', { name: 'Vest', pressed: false }).click();
+  await expect(page.getByLabel('Vest amount (lb)')).toHaveValue('20');
+
+  const logged = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
+  await page.getByRole('button', { name: 'Log' }).first().click();
+
+  expect((await logged).postDataJSON()).toEqual(
+    expect.objectContaining({ modifications: ['mod-1'], modificationAmounts: { 'mod-1': 20 } }),
+  );
+  await expect(page.getByText(/× \d+ · Vest 20 lb/)).toBeVisible();
+});
+
 test("workout logger re-plans the sets from a modification's own max (#1153)", async ({ page, request }) => {
   const created = await request.post(`${MOCK_API}/v1/lifts/modifications`, {
     data: { lift: 'squat', name: 'Wide stance', maxMode: 'own' },
@@ -319,16 +341,16 @@ test('strength goals: create a goal and delete it', async ({ page }) => {
   await targetInput.fill('315');
 
   // Save the goal
-  await page.getByRole('button', { name: /✓ Save/i }).first().click();
+  await page.getByRole('button', { name: 'Save goal for squat' }).click();
 
   // Wait for save to succeed — the Remove button should now be visible
-  await expect(page.getByRole('button', { name: /✕ Remove/i }).first()).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole('button', { name: 'Remove goal for squat' })).toBeVisible({ timeout: 5_000 });
 
   // Delete the goal
-  await page.getByRole('button', { name: /✕ Remove/i }).first().click();
+  await page.getByRole('button', { name: 'Remove goal for squat' }).click();
 
   // Remove button should disappear once deleted
-  await expect(page.getByRole('button', { name: /✕ Remove/i })).toHaveCount(0, { timeout: 5_000 });
+  await expect(page.getByRole('button', { name: 'Remove goal for squat' })).toHaveCount(0, { timeout: 5_000 });
 });
 
 // ---------------------------------------------------------------------------

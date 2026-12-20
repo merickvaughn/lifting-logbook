@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 
 // The import wizard's Assign step (#1256), against the mock's withAssign file: 30 macrocycles
 // three weeks apart, a one-lift session in each of the first 20 breaks, and the first

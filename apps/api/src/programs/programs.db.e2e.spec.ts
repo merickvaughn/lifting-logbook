@@ -481,6 +481,44 @@ describeOrSkip('Postgres backend', () => {
         expect(rows.map((r) => r.holdsMax)).toEqual([false]);
       });
 
+      // #2066: a set logged after its group's time cap ran out is stored as over time, and the
+      // workout returns the flag; a set inside the zone carries none.
+      it('stores overTime from a logged set and returns it on the workout', async () => {
+        const { macrocycleNum } = (await get(`/programs/${SEED_PROGRAM}/macrocycles/current`)).json() as {
+          macrocycleNum: number;
+        };
+        const set = (setNum: number, extra: Record<string, unknown> = {}) =>
+          postJson(`/programs/${SEED_PROGRAM}/lift-records`, {
+            macrocycleNum,
+            workoutNum: 1,
+            date: '2026-05-01',
+            lift: 'Bench Press',
+            setNum,
+            weight: 175,
+            reps: 5,
+            ...extra,
+          });
+        const late = await set(6, { overTime: true });
+        expect(late.statusCode).toBe(201);
+        expect(late.json().overTime).toBe(true);
+        const inZone = await set(5);
+        expect(inZone.json()).not.toHaveProperty('overTime');
+        const rows = await prisma.liftRecord.findMany({
+          where: { userId: TEST_USER, program: SEED_PROGRAM, weight: 175 },
+          orderBy: { setNum: 'asc' },
+        });
+        expect(rows.map((r) => [r.setNum, r.overTime])).toEqual([
+          [5, false],
+          [6, true],
+        ]);
+        const workout = (await get(`/programs/${SEED_PROGRAM}/workouts/1`)).json() as {
+          lifts: { sets: { id: string; overTime?: true }[] }[];
+        };
+        const sets = workout.lifts.flatMap((l) => l.sets);
+        expect(sets.find((s) => s.id === late.json().id)?.overTime).toBe(true);
+        expect(sets.find((s) => s.id === inZone.json().id)).not.toHaveProperty('overTime');
+      });
+
       // #1609: a planned set stores the weight it was offered at; the workout returns it.
       it('stores plannedWeight from a logged set and returns it on the workout', async () => {
         const { macrocycleNum } = (await get(`/programs/${SEED_PROGRAM}/macrocycles/current`)).json() as {
@@ -716,6 +754,10 @@ describeOrSkip('Postgres backend', () => {
           ],
         });
         await alice.call('PUT', '/body-weight/2025-12-01', { weight: 176, unit: 'lbs' });
+        // Another measurement on a date the batch replaces, which the batch's delete must leave (#2365).
+        await prisma.bodyMeasurement.create({
+          data: { userId: alice.id, date: new Date('2025-12-01T00:00:00Z'), kind: 'waist', side: 'none', value: 32, unit: 'in' },
+        });
 
         const candidates = (await alice.call('GET', '/body-weight/note-candidates')).json() as { date: string; weight: number }[];
         expect(candidates.map(({ date, weight }) => [date, weight])).toEqual([['2025-12-18', 178.6]]);
@@ -729,7 +771,8 @@ describeOrSkip('Postgres backend', () => {
           { date: '2025-12-01', weight: 175.5, unit: 'lbs' },
           { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
         ]);
-        expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id } })).toBe(2);
+        expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id, kind: 'weight' } })).toBe(2);
+        expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id, kind: 'waist' } })).toBe(1);
         expect(await prisma.bodyMeasurement.count({ where: { userId: bob.id } })).toBe(0);
       });
 
@@ -798,7 +841,10 @@ describeOrSkip('Postgres backend', () => {
         expect((await alice.call('POST', '/body-weight/batch', { entries: atCap })).statusCode).toBe(204);
         console.log(`[#1630] a batch of ${atCap.length} weigh-ins committed in ${Date.now() - started} ms`);
         expect(await prisma.bodyMeasurement.count({ where: { userId: alice.id } })).toBe(MAX_BODY_WEIGHTS_PER_BATCH);
-      });
+        // A thousand upserts in one transaction took 1.9 s alone on a desktop and past the request
+        // transaction's 15 s in a loaded run, a 503 (#2074, #2365). The batch is now two statements
+        // (body-weight.repository.spec.ts); the test keeps the suite's database budget for the rest.
+      }, DB_E2E_HOOK_TIMEOUT_MS);
 
       it('user isolation: another user can neither see nor delete a weigh-in', async () => {
         const alice = newLifter();

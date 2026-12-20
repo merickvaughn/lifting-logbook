@@ -1,6 +1,10 @@
 import { fetchUserSettings } from '@/lib/api';
 import DefaultProgressionForm from './DefaultProgressionForm';
+import type { Metadata } from 'next';
+import { sectionTitle } from '../sections';
 import styles from '../settings.module.css';
+
+export const metadata: Metadata = { title: sectionTitle('/settings/progression') };
 
 export default async function ProgressionPage() {
   // Fall back to no default when the API is unreachable — matches

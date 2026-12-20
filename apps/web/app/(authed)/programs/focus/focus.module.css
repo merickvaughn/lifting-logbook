@@ -6,6 +6,12 @@
   padding: var(--space-6) var(--space-4);
 }
 
+/* Keep the saved message clear of the sticky app header when Save brings it into view (#2276).
+   The header wraps to 144px on a phone held sideways (#2385 review 34). */
+.savedStatus {
+  scroll-margin-top: 10rem;
+}
+
 .crumb {
   display: flex;
   gap: var(--space-1);
@@ -53,6 +59,12 @@
   font-size: var(--font-size-sm);
 }
 
+/* Links inherit the text color globally, so one inside a sentence is marked here (#2289). */
+.muted a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
 .alert {
   margin: 0 0 var(--space-4);
   padding: var(--space-3) var(--space-4);
@@ -89,6 +101,12 @@
   cursor: pointer;
 }
 
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .btnPrimary {
   color: var(--color-on-accent);
   background: var(--color-accent);
@@ -115,6 +133,36 @@
   color: var(--color-error);
 }
 
+/* Under a block's header, open or closed: the area has more than one running (#2337). */
+.repeatNote {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.askRemove {
+  min-height: 24px;
+}
+
+.confirmRemove {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Read by screen readers only: what a change did (#2337). */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
 /* ----- Area colour: one hue per area, as in the prototype ----- */
 
 .dot {
@@ -133,6 +181,11 @@
 .areaCalves { --focus-hue: 70; }
 .areaGlutes { --focus-hue: 350; }
 .areaCore { --focus-hue: 115; }
+.areaQuads { --focus-hue: 47; }
+.areaHamstrings { --focus-hue: 272; }
+.areaForearms { --focus-hue: 325; }
+/* Every strength quality (#2306); its name is always beside the dot. */
+.areaQuality { background: var(--color-area-quality); }
 
 /* ----- Renewal prompt ----- */
 
@@ -158,6 +211,32 @@
   margin: var(--space-1) 0 var(--space-3);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+}
+
+/* ----- A new block from a physique finding (#2276) ----- */
+
+.draftStart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-3) 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--font-size-sm);
+}
+
+.draftStart legend {
+  margin-bottom: var(--space-1);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+/* 44px rows, above the 24px minimum of WCAG 2.5.8. */
+.draftOption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
 }
 
 /* ----- Focus block cards ----- */
@@ -259,7 +338,7 @@
   font-size: var(--font-size-sm);
   color: var(--color-text);
   background: var(--color-bg);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
 }
 
@@ -334,7 +413,7 @@
 
 .plainList {
   margin: 0;
-  padding: 0;
+  padding: 0 var(--space-3);
   list-style: none;
 }
 

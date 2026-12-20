@@ -1,4 +1,4 @@
-import type { WeightUnit } from '@lifting-logbook/types';
+import type { LiftModificationsByLiftResponse, WeightUnit } from '@lifting-logbook/types';
 import type { ComplexSlot, LiftData } from '@lifting-logbook/view-models';
 import type { CustomLiftName } from '@/lib/liftNames';
 
@@ -39,6 +39,8 @@ export interface WorkoutLoggerProps {
   customLifts?: readonly CustomLiftName[];
   hasBodyweightComponent: boolean;
   isReadOnly: boolean;
+  /** Whether the workout can be timed (not completed or skipped), so a work/rest note links to its timer (#2150). */
+  timerAvailable?: boolean;
   /**
    * Body weight in lbs already recorded for this workout's date, if any.
    * page.tsx normalizes from the stored per-record unit so this is always lbs —
@@ -62,8 +64,16 @@ export interface WorkoutLoggerProps {
    */
   ownMaxes: Readonly<Record<string, number>> | null;
   /**
+   * Each lift's modifications by lift name, loaded with the page so their toggles don't push the
+   * sets down after it opens (#2484). `null` or absent when that read failed or ran slow: the
+   * logger then asks for them itself.
+   */
+  modifications?: LiftModificationsByLiftResponse | null;
+  /**
    * The workout's complex slots (#1495), each logged on a card of its own (#1496). They are kept
    * out of `lifts`, so nothing is logged under a `complex:<id>` key.
    */
   complexes?: ComplexSlot[];
+  /** The stored lift to open on (#2293). Absent, or not in the workout, it opens on the first. */
+  openLift?: string;
 }

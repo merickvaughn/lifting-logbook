@@ -17,6 +17,14 @@ jest.mock('./UnitForm', () => ({
   ),
 }));
 
+// Stubbed for the same reason, and echoes the distance the page passed down (#2272).
+jest.mock('./MidThighDistanceForm', () => ({
+  __esModule: true,
+  default: ({ initialDistanceCm }: { initialDistanceCm: number }) => (
+    <div data-mid-thigh={initialDistanceCm}>mid-thigh-form</div>
+  ),
+}));
+
 import { fetchUserSettings } from '@/lib/api';
 import UnitsPage from './page';
 
@@ -31,6 +39,9 @@ describe('UnitsPage — fetch fallback', () => {
       workoutSchedule: null,
       defaultWeightIncrement: null,
       unit: 'kg',
+      lengthUnit: 'cm',
+      midThighDistanceCm: 18,
+      phaseSuggestionDays: 14,
     });
 
     const element = (await UnitsPage()) as ReactElement;
@@ -39,6 +50,7 @@ describe('UnitsPage — fetch fallback', () => {
     expect(html).toContain('unit-form');
     // Data-level assertion: the real fetched unit reached the form.
     expect(html).toContain('data-unit="kg"');
+    expect(html).toContain('data-mid-thigh="18"');
   });
 
   it('falls back to a null unit (no throw) when the API is unreachable', async () => {
@@ -50,5 +62,6 @@ describe('UnitsPage — fetch fallback', () => {
     expect(html).toContain('unit-form');
     // The fallback passes unit: null — distinct from any fetched value.
     expect(html).toContain('data-unit="null"');
+    expect(html).toContain('data-mid-thigh="15.24"');
   });
 });

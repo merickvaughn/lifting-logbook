@@ -1,11 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
+import { render, screen } from '@testing-library/react';
+import { liftDemoLink } from '@lifting-logbook/view-models';
 
 jest.mock('@/lib/api', () => ({
   fetchTrainingMaxes: jest.fn().mockResolvedValue([]),
   fetchTrainingMaxHistory: jest.fn().mockResolvedValue({ entries: [] }),
   fetchLiftRecords: jest.fn().mockResolvedValue([]),
   fetchCustomLifts: jest.fn(),
+  fetchAllLiftMetadata: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('@/lib/active-program', () => ({
@@ -35,6 +38,7 @@ jest.mock('./LiftHistoryFilters', () => ({
 }));
 
 import {
+  fetchAllLiftMetadata,
   fetchCustomLifts,
   fetchLiftRecords,
   fetchTrainingMaxes,
@@ -98,6 +102,18 @@ describe('LiftDetailPage — rows stored under another spelling (#1118)', () => 
     mockedRecords.mockResolvedValue([record('Deadlift', '2026-01-12'), record('Romanian Deadlift', '2026-01-13')]);
 
     expect(await renderLift('Deadlift')).toContain('history-filters:2026-01-12<');
+  });
+});
+
+describe('LiftDetailPage — the training-max table (#2229)', () => {
+  it('names the record column for screen readers', async () => {
+    mockedHistory.mockResolvedValue({
+      entries: [{ id: 'h1', lift: 'bench-press', weight: 190, unit: 'lbs', date: '2025-06-01', isPR: true }],
+    });
+    mockedRecords.mockResolvedValue([]);
+    const html = await renderLift('Bench Press');
+    expect(html).toMatch(/<th><span class="[^"]*">Record<\/span><\/th>/);
+    expect(html).not.toContain('<th></th>');
   });
 });
 
@@ -209,5 +225,58 @@ describe('LiftDetailPage — grouped sets (#1746)', () => {
     resolveRecords([]);
     await page;
     expect(mockedCustomLifts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LiftDetailPage — the how-to video link (#2292)', () => {
+  beforeEach(() => mockedCustomLifts.mockResolvedValue([]));
+
+  it('links the lift’s video under its heading, by name, in a new tab', async () => {
+    const element = (await LiftDetailPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1', lift: 'bench-press' }),
+    })) as ReactElement;
+    render(element);
+
+    const link = screen.getByRole('link', { name: liftDemoLink('Bench Press').accessibleName });
+    expect(link).toHaveAttribute('href', liftDemoLink('Bench Press').href);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+});
+
+describe('LiftDetailPage — the lifter’s own how-to video link (#2293)', () => {
+  const OWN = 'https://www.instagram.com/p/bench-form/';
+  const mockedMetadata = jest.mocked(fetchAllLiftMetadata);
+
+  beforeEach(() => {
+    mockedCustomLifts.mockResolvedValue([]);
+    mockedMetadata.mockClear();
+  });
+  afterEach(() => mockedMetadata.mockResolvedValue([]));
+
+  const open = async (lift: string) => {
+    render((await LiftDetailPage({ params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1', lift }) })) as ReactElement);
+    return screen.getByRole('link', { name: /^How to/ });
+  };
+
+  it('wins over the catalog’s video, found under another spelling of the lift, in one read', async () => {
+    mockedMetadata.mockResolvedValue([{ lift: 'Bench Press', demoUrl: OWN }] as Awaited<ReturnType<typeof fetchAllLiftMetadata>>);
+
+    const link = await open('bench-press');
+    expect(link).toHaveAttribute('href', OWN);
+    expect(link).toHaveAccessibleName(liftDemoLink('Bench Press', OWN).accessibleName);
+    expect(mockedMetadata).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the catalog’s video, and says why, when the metadata read fails', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedMetadata.mockRejectedValue(new Error('API down'));
+
+    expect(await open('bench-press')).toHaveAttribute('href', liftDemoLink('Bench Press').href);
+    expect(errSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[LiftDetailPage] lift metadata fetch failed'),
+      expect.any(Error),
+    );
+    errSpy.mockRestore();
   });
 });

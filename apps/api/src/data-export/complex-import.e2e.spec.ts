@@ -13,9 +13,16 @@ import type {
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { createTestApp } from '../testing/create-test-app';
+import { createCustomProgram } from '../testing/custom-program';
 
 const PROGRAM = '5-3-1';
 const USER = 'complex-import-e2e';
+
+// The first hook boots the whole app. Loading AppModule's imports is most of that, about 10 s on
+// a busy Windows machine even after #2006 stopped it loading the OpenTelemetry SDK, so a loaded
+// win32 full run can take it past the 15 s default. saved-group-import.e2e.spec.ts and the DB
+// suites give their beforeAll the same 30 s (#1901).
+const APP_HOOK_TIMEOUT_MS = 30_000;
 
 // One complex per outcome: a name the account uses with other lifts, the same name with the same
 // lifts (case differs), a lift's name, a lift the account lacks, and one that imports.
@@ -64,7 +71,9 @@ describe('complexes import (e2e, in-memory adapters)', () => {
       ].join('\r\n'),
     });
   };
-  const complexes = async () => (await json('GET', '/lifts/complexes')).json<BarbellComplexResponse[]>();
+  // The lifter's own: the list also holds the built-in complexes (#1818).
+  const complexes = async () =>
+    (await json('GET', '/lifts/complexes')).json<BarbellComplexResponse[]>().filter((c) => !c.builtIn);
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -78,7 +87,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     ]) {
       expect((await json('POST', '/lifts/complexes', body)).statusCode).toBe(201);
     }
-  });
+  }, APP_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     await app.close();
@@ -100,6 +109,15 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     expect(byLabel['Ghost']).toMatchObject({ kind: 'skip', message: expect.stringContaining('"Muscle Snatchy"') });
     expect(byLabel['Zercher Pair']).toMatchObject({ kind: 'create', after: 'Zercher Hold × 6, Front Squat × 4' });
     expect(body.preview).toMatchObject({ creates: 1, skips: 4, unresolved: 0 });
+  });
+
+  it("skips a complex named like a built-in one, saying the name comes with the app (#1818)", async () => {
+    const res = await upload('preview', 'Complex,Component,Lift,Reps\njavorek complex 1,1,Deadlift,3\njavorek complex 1,2,Front Squat,3\n', 'complexes');
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json<ImportPreviewResponse>().preview?.deltas).toEqual([
+      expect.objectContaining({ kind: 'skip', message: expect.stringContaining('comes with the app') }),
+    ]);
   });
 
   it('fails a complex the file defines badly as a row error, not a skip', async () => {
@@ -277,7 +295,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     const [found, missing] = preview.preview?.deltas ?? [];
     const pullFlow = (await complexes()).find((c) => c.name === 'Pull flow');
     // Keyed by the account's complex id, as the commit stores it, and labelled by its name.
-    expect(found).toMatchObject({ key: `1:0:complex:${pullFlow?.id}:1`, label: 'Week 1 · Pull flow (#1)' });
+    expect(found).toMatchObject({ key: `1:0:complex:${pullFlow?.id}:1`, label: 'Week 1, Day 1 · Pull flow (#1)' });
     expect(found?.message).toBeUndefined();
     expect(missing).toMatchObject({ message: expect.stringContaining('no complex named "Nothing Here"') });
   });
@@ -288,7 +306,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     const commit = (await upload('commit', FILE, 'complexes')).json<ImportCommitResponse>();
     const zercher = (await complexes()).find((c) => c.name === 'Zercher Pair');
     expect(zercher).toBeDefined();
-    const customProgram = '44444444-4444-4444-4444-444444444444';
+    const customProgram = await createCustomProgram(app, USER);
     const boundary = '----ComplexSpecBoundary';
     const spec = await inject({
       method: 'POST',
@@ -333,7 +351,7 @@ describe('complexes import (e2e, in-memory adapters)', () => {
       '',
     ].join('\n');
     const specDeltas = (await upload('preview', spec, 'program-spec')).json<ImportPreviewResponse>().preview?.deltas;
-    expect(specDeltas?.map((d) => d.label)).toEqual(['Week 1 · duo (#1)', 'Week 1 · Duo (#2)']);
+    expect(specDeltas?.map((d) => d.label)).toEqual(['Week 1, Day 1 · duo (#1)', 'Week 1, Day 1 · Duo (#2)']);
 
     // A file naming both: each is the account's own, so both skip silently, and two new complexes
     // differing only in case import the first and say why the second is skipped.

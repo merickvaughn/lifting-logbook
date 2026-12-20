@@ -14,10 +14,12 @@ import type {
   FocusPrescriptionResponse,
   FocusProgression,
   FocusSelection,
+  FocusTarget,
   FocusTimer,
   WeightUnit,
 } from '@lifting-logbook/types';
-import type { PlannedSet } from '@lifting-logbook/view-models';
+import { isStrengthQuality } from '@lifting-logbook/types/values';
+import { DELOAD_REDUCE_RULE, type PlannedSet } from '@lifting-logbook/view-models';
 
 export const FOCUS_SELECTION_LABEL: Record<FocusSelection, string> = {
   rules: 'Rules',
@@ -34,12 +36,40 @@ export const FOCUS_PROGRESSION_LABEL: Record<FocusProgression, string> = {
 };
 
 /** Completes "Squat trains glutes today, so …". */
-export const FOCUS_OVERLAP_DESCRIPTION: Record<FocusOverlap, string> = {
+const FOCUS_OVERLAP_DESCRIPTION: Record<FocusOverlap, string> = {
   swap: 'swapped to complementary lifts',
   reduce: 'one set fewer per lift',
   skip: 'focus work skipped today',
   anyway: 'doing the full prescription anyway',
 };
+
+/** The same for a strength quality's block, where only the lifts that overlap change (#2306). */
+const QUALITY_OVERLAP_DESCRIPTION: Record<FocusOverlap, string> = {
+  swap: 'a lift that overlaps is swapped for its swap target',
+  reduce: 'one set fewer for a lift that overlaps',
+  skip: 'a lift that overlaps is skipped',
+  anyway: 'doing the full prescription anyway',
+};
+
+/** What planned work shares with a focus block: its area, or the muscles of a quality's lifts. */
+export function sharedWork(area: FocusTarget): string {
+  return isStrengthQuality(area) ? 'the same muscles' : area.toLowerCase();
+}
+
+/** "Squat trains", "Squat & Deadlift train". */
+function liftsTrain(names: readonly string[], adverb = ''): string {
+  return `${names.join(' & ')} ${adverb}${names.length > 1 ? 'train' : 'trains'}`;
+}
+
+/** The note under a block's heading when planned lifts overlap it, or null when none do. */
+export function groupOverlapNote(
+  { block, overlap }: Pick<FocusPlanGroupResponse, 'block' | 'overlap'>,
+  name: (lift: string) => string,
+): string | null {
+  if (!overlap) return null;
+  const response = (isStrengthQuality(block.area) ? QUALITY_OVERLAP_DESCRIPTION : FOCUS_OVERLAP_DESCRIPTION)[overlap.mode];
+  return `${liftsTrain(overlap.lifts.map(name))} ${sharedWork(block.area)} today, so ${response}.`;
+}
 
 /** How a focus lift's sets read: the collapsed summary, each set's spec, and a hint. */
 export interface FocusPrescriptionText {
@@ -58,16 +88,27 @@ export function describePrescription(rx: FocusPrescriptionResponse, unit: Weight
         : `Hit ${rx.repsHigh} on every set and the weight goes up next time.`;
       return {
         summary: `${rx.sets} × ${reps}`,
-        perSet: `${reps} reps @ ${formatWeight(rx.weight, 'lbs', unit)}`,
+        // No weight on a bodyweight lift until it goes up (#2477).
+        perSet: rx.weight > 0 ? `${reps} reps @ ${formatWeight(rx.weight, 'lbs', unit)}` : `${reps} reps`,
         hint: `${last}${next}`,
       };
     }
-    case 'manual':
+    case 'manual': {
+      // No weight yet, as on a hold or a carry a strength quality starts with (#2306).
+      if (rx.reps === 1 && rx.weight === 0) {
+        return {
+          summary: `${rx.sets} × 1 rep`,
+          perSet: '1 rep',
+          hint: 'Fixed prescription. For a hold or a carry, 1 rep is one timed effort.',
+        };
+      }
+      const load = rx.weight > 0 ? ` @ ${formatWeight(rx.weight, 'lbs', unit)}` : '';
       return {
         summary: `${rx.sets} × ${rx.reps}`,
-        perSet: `${rx.reps} reps @ ${formatWeight(rx.weight, 'lbs', unit)}`,
+        perSet: `${rx.reps} ${rx.reps === 1 ? 'rep' : 'reps'}${load}`,
         hint: 'Fixed prescription. You set the weight.',
       };
+    }
     case 'percent_wave':
       return {
         summary: `${rx.sets} × ${rx.reps} @ ${rx.percent}%`,
@@ -121,7 +162,7 @@ export function plannedSeconds(sets: readonly Pick<PlannedSet, 'type'>[]): numbe
  */
 export function skipReason(
   skip: FocusPlanGroupResponse['skipped'][number],
-  area: string,
+  area: FocusTarget,
   name: (lift: string) => string,
 ): string {
   switch (skip.reason) {
@@ -132,10 +173,16 @@ export function skipReason(
     case 'fixed':
       return `fixed mode uses ${name(skip.detail)}`;
     case 'overlap':
-      return `${name(skip.detail)} already trains ${area.toLowerCase()}`;
+      // Core joins more than one planned lift with " & ".
+      return liftsTrain(skip.detail.split(' & ').map(name), 'already ') + ` ${sharedWork(area)}`;
+    case 'deload':
+      return 'deload week';
     default: {
+      // A newer API can send a reason this build doesn't know yet (`deload` reached a browser
+      // still on the old bundle, #2234). Say the lift is out today rather than crash the page.
       const unknown: never = skip.reason;
-      throw new Error(`Unknown focus skip reason: ${String(unknown)}`);
+      void unknown;
+      return 'not planned today';
     }
   }
 }
@@ -150,10 +197,29 @@ export function overlapNote(
   name: (lift: string) => string,
 ): string | null {
   if (!group.overlap) return null;
-  const why = `${group.overlap.lifts.map(name).join(' & ')} trains ${group.block.area.toLowerCase()} today`;
+  // A quality's overlap lists every planned lift that overlaps any of its lifts, so the note under
+  // one of them doesn't name them.
+  const who = isStrengthQuality(group.block.area) ? ['planned work'] : group.overlap.lifts.map(name);
+  const why = `${liftsTrain(who)} ${sharedWork(group.block.area)} today`;
   if (item.reducedFrom !== undefined) return `Reduced ${item.reducedFrom} → ${item.sets} sets: ${why}`;
   if (item.swappedFrom !== undefined) return `Swapped from ${name(item.swappedFrom)}: ${why}`;
   return null;
+}
+
+/**
+ * The note under a block's heading in a deload week (#2234): what the block's deload choice did
+ * to its focus work, or null in any other week and when the choice is No change. Also null when
+ * the field is missing, as from an API revision before #2234 while a deploy rolls out.
+ */
+export function deloadGroupNote(group: Pick<FocusPlanGroupResponse, 'deload'>): string | null {
+  if (group.deload === 'reduce') return `Deload week, so ${DELOAD_REDUCE_RULE}.`;
+  if (group.deload === 'skip') return 'Deload week, so focus work is skipped to give the week to recovery.';
+  return null;
+}
+
+/** The note under a focus lift a deload week's Reduce cut, or null when it didn't. */
+export function deloadNote(item: Pick<FocusPlanItemResponse, 'deloadFrom' | 'sets'>): string | null {
+  return item.deloadFrom === undefined ? null : `Deload week: ${item.deloadFrom} → ${item.sets} sets`;
 }
 
 // ---------------------------------------------------------------------------
@@ -196,26 +262,67 @@ export function focusRowIds(blockId: string, lifts: readonly string[]): string[]
   return occurrenceIds(`f:${blockId}:`, lifts);
 }
 
+/** A planned lift as the day's order reads it: `group` is the superset or circuit it is planned in. */
+export interface OrderLift {
+  lift: string;
+  group?: string | undefined;
+}
+
+/** Each grouped planned lift's row id to its group (#2462). A letter only one lift has groups nothing. */
+export function plannedRowGroups(lifts: readonly OrderLift[]): Map<string, string> {
+  const ids = plannedRowIds(lifts.map(({ lift }) => lift));
+  return new Map(
+    lifts.flatMap(({ group }, i) => {
+      const id = ids[i];
+      const grouped = group !== undefined && lifts.filter((other) => other.group === group).length > 1;
+      return grouped && id !== undefined ? [[id, group] as const] : [];
+    }),
+  );
+}
+
+/**
+ * `order` cut into what is performed as one: a group's lifts together, where the first of them is,
+ * as the timer plays them (`flattenSets` in packages/core), or a lift on its own.
+ */
+function orderUnits(order: readonly string[], groupOf: ReadonlyMap<string, string>): string[][] {
+  const units: string[][] = [];
+  const byGroup = new Map<string, string[]>();
+  for (const id of order) {
+    const group = groupOf.get(id);
+    const open = group === undefined ? undefined : byGroup.get(group);
+    if (open) {
+      open.push(id);
+      continue;
+    }
+    const unit = [id];
+    units.push(unit);
+    if (group !== undefined) byGroup.set(group, unit);
+  }
+  return units;
+}
+
 /**
  * The interleaved list. With a saved order, its ids that still exist come first, in that
  * order, and anything new is appended. Without one, a focus lift follows each planned lift
- * until either runs out.
+ * until either runs out. Either way a superset's or circuit's lifts (`groupOf`) stay together,
+ * so a focus lift follows the whole group (#2462).
  */
 export function interleavedOrder(
   planned: readonly string[],
   focus: readonly string[],
   saved: readonly string[] | null,
+  groupOf: ReadonlyMap<string, string> = new Map(),
 ): string[] {
   if (saved) {
     const present = new Set([...planned, ...focus]);
     const kept = saved.filter((id, index) => present.has(id) && saved.indexOf(id) === index);
     const keptSet = new Set(kept);
-    return [...kept, ...[...planned, ...focus].filter((id) => !keptSet.has(id))];
+    return orderUnits([...kept, ...[...planned, ...focus].filter((id) => !keptSet.has(id))], groupOf).flat();
   }
   const out: string[] = [];
   let next = 0;
-  for (const id of planned) {
-    out.push(id);
+  for (const unit of orderUnits(planned, groupOf)) {
+    out.push(...unit);
     const f = focus[next];
     if (f !== undefined) {
       out.push(f);
@@ -246,16 +353,16 @@ export type WorkoutOrderEntry =
  * as a second occurrence is #1109.
  */
 export function workoutOrder(
-  plannedLifts: readonly string[],
+  plannedLifts: readonly OrderLift[],
   groups: readonly FocusPlanGroupResponse[],
   dayState: Pick<FocusDayState, 'placement' | 'order'>,
 ): WorkoutOrderEntry[] {
-  const planned: WorkoutOrderEntry[] = plannedRowIds(plannedLifts).map((id, liftIndex) => ({
+  const planned: WorkoutOrderEntry[] = plannedRowIds(plannedLifts.map(({ lift }) => lift)).map((id, liftIndex) => ({
     kind: 'planned',
     id,
     liftIndex,
   }));
-  const listed = new Set(plannedLifts);
+  const listed = new Set(plannedLifts.map(({ lift }) => lift));
   const focus: WorkoutOrderEntry[] = groups.flatMap((group) => {
     const ids = focusRowIds(
       group.block.id,
@@ -278,6 +385,7 @@ export function workoutOrder(
         planned.map((entry) => entry.id),
         focus.map((entry) => entry.id),
         dayState.order,
+        plannedRowGroups(plannedLifts),
       ).flatMap((id) => {
         const entry = byId.get(id);
         return entry ? [entry] : [];
@@ -310,9 +418,29 @@ export function prescribedSet(rx: FocusPrescriptionResponse): { weight: number; 
   }
 }
 
-/** `order` with the id at `from` moved to `to`. Out-of-range moves return it unchanged. */
-export function moveRow(order: readonly string[], from: number, to: number): string[] {
-  if (from < 0 || from >= order.length || to < 0 || to >= order.length || from === to) return [...order];
+/**
+ * `order` with the id at `from` moved to `to`. Out-of-range moves return it unchanged. A grouped
+ * lift moved to a place in its own group changes places there; moved out of it, the whole group
+ * goes, and a lift moved onto a group goes past all of it (#2462). `order` already keeps each
+ * group together, as {@link interleavedOrder} returns it.
+ */
+export function moveRow(
+  order: readonly string[],
+  from: number,
+  to: number,
+  groupOf: ReadonlyMap<string, string> = new Map(),
+): string[] {
+  const id = order[from];
+  const target = order[to];
+  if (id === undefined || target === undefined || from === to) return [...order];
+  const group = groupOf.get(id);
+  if (group === undefined || group !== groupOf.get(target)) {
+    const units = orderUnits(order, groupOf);
+    const at = units.findIndex((unit) => unit.includes(id));
+    const onto = units.findIndex((unit) => unit.includes(target));
+    units.splice(onto, 0, ...units.splice(at, 1));
+    return units.flat();
+  }
   const next = [...order];
   next.splice(to, 0, ...next.splice(from, 1));
   return next;

@@ -88,7 +88,7 @@ function renderWorkout(workout: NonCycleWorkoutResponse | null, complexes = [COM
   (fetchBarbellComplexes as jest.Mock).mockResolvedValue(complexes);
   (fetchSavedGroups as jest.Mock).mockResolvedValue([]);
   return render(
-    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={complexes} customLifts={[]} unit="lbs" workout={workout} />,
+    <NonCycleWorkout program="5-3-1" catalog={['Squat']} complexes={complexes} customLifts={[]} demoLinks={[]} unit="lbs" workout={workout} />,
   );
 }
 
@@ -213,7 +213,7 @@ describe('NonCycleWorkout — barbell complexes (#1571)', () => {
 
     // The dock shows the running round; there is no timer page to link to.
     expect(await screen.findByText(/Round 1/)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Full timer/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Timer settings' })).not.toBeInTheDocument();
   });
 
   it('offers no timer for a complex without timing, and leaves its weight empty without a max of its own', async () => {

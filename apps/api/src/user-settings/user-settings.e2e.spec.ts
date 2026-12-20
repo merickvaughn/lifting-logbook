@@ -52,6 +52,9 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
+      midThighDistanceCm: 15.24,
+      phaseSuggestionDays: 14,
     });
   });
 
@@ -73,6 +76,9 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
       unit: 'kg',
       lengthUnit: 'cm',
       defaultProgression: { type: 'double', increment: null, repsLow: 8, repsHigh: 12 },
+      bodyFatFormula: null,
+      midThighDistanceCm: 15,
+      phaseSuggestionDays: 14,
     });
 
     const fetched = await get('/users/me/settings', token);
@@ -113,6 +119,59 @@ describe('User Settings HTTP (e2e, in-memory adapters)', () => {
 
     it('refuses a length unit other than in or cm', async () => {
       expect((await patchJson('/users/me/settings', 'settings-length-bad', { lengthUnit: 'mm' })).statusCode).toBe(400);
+    });
+  });
+
+  describe('bodyFatFormula (#2071)', () => {
+    it('is blank until chosen, returns the choice on the next read, and clears', async () => {
+      const token = 'settings-body-fat-formula';
+      expect((await get('/users/me/settings', token)).json().bodyFatFormula).toBeNull();
+      expect((await patchJson('/users/me/settings', token, { bodyFatFormula: 'female' })).statusCode).toBe(200);
+      expect((await get('/users/me/settings', token)).json().bodyFatFormula).toBe('female');
+      await patchJson('/users/me/settings', token, { unit: 'kg' });
+      expect((await get('/users/me/settings', token)).json().bodyFatFormula).toBe('female');
+      await patchJson('/users/me/settings', token, { bodyFatFormula: null });
+      expect((await get('/users/me/settings', token)).json().bodyFatFormula).toBeNull();
+    });
+
+    it('refuses a formula other than male or female', async () => {
+      expect((await patchJson('/users/me/settings', 'settings-formula-bad', { bodyFatFormula: 'other' })).statusCode).toBe(400);
+    });
+  });
+
+  describe('midThighDistanceCm (#2272)', () => {
+    it('reads 6 in (15.24 cm) or 15 cm by length unit while unset, returns a chosen distance, and clears', async () => {
+      const token = 'settings-mid-thigh';
+      expect((await get('/users/me/settings', token)).json().midThighDistanceCm).toBe(15.24);
+      expect((await patchJson('/users/me/settings', 'settings-mid-thigh-kg', { unit: 'kg' })).json().midThighDistanceCm).toBe(15);
+      expect((await patchJson('/users/me/settings', token, { midThighDistanceCm: 18 })).statusCode).toBe(200);
+      expect((await get('/users/me/settings', token)).json().midThighDistanceCm).toBe(18);
+      await patchJson('/users/me/settings', token, { midThighDistanceCm: null });
+      expect((await get('/users/me/settings', token)).json().midThighDistanceCm).toBe(15.24);
+    });
+
+    it('refuses a distance outside 5 to 30 cm, or not a number', async () => {
+      for (const midThighDistanceCm of [4.9, 30.1, '15']) {
+        expect((await patchJson('/users/me/settings', 'settings-mid-thigh-bad', { midThighDistanceCm })).statusCode).toBe(400);
+      }
+    });
+  });
+
+  describe('phaseSuggestionDays (#2478)', () => {
+    it('reads 14 while unset, returns a chosen look-ahead including 0, and clears back to 14', async () => {
+      const token = 'settings-phase-days';
+      expect((await get('/users/me/settings', token)).json().phaseSuggestionDays).toBe(14);
+      expect((await patchJson('/users/me/settings', token, { phaseSuggestionDays: 0 })).json().phaseSuggestionDays).toBe(0);
+      expect((await patchJson('/users/me/settings', token, { phaseSuggestionDays: 45 })).statusCode).toBe(200);
+      expect((await get('/users/me/settings', token)).json().phaseSuggestionDays).toBe(45);
+      await patchJson('/users/me/settings', token, { phaseSuggestionDays: null });
+      expect((await get('/users/me/settings', token)).json().phaseSuggestionDays).toBe(14);
+    });
+
+    it('refuses a look-ahead outside 0 to 60, a fraction, or not a number', async () => {
+      for (const phaseSuggestionDays of [-1, 61, 1.5, '14']) {
+        expect((await patchJson('/users/me/settings', 'settings-phase-days-bad', { phaseSuggestionDays })).statusCode).toBe(400);
+      }
     });
   });
 

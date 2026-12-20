@@ -8,9 +8,9 @@ This document maps every critical user flow to its test coverage across the API 
 |---|---|---|---|
 | Log a workout (lift records) | ✅ | ✅ | ✅ |
 | Onboarding — initialize first macrocycle | ❌ | ✅ | ✅ |
-| Advance a macrocycle | ✅ | ✅ | ❌ |
+| Advance a macrocycle | ✅ | ✅ | ✅ |
 | Recalculate training maxes | ✅ | ✅ | ❌ |
-| Reschedule a workout | ✅ | ✅ | ✅ (staging only — see `apps/web/e2e/staging.spec.ts`) |
+| Reschedule a workout | ✅ | ✅ | ✅ |
 | Manage lifts (overrides) | ✅ | ✅ | ❌ |
 | Training max history / mark PR | ✅ | ✅ | ✅ |
 | Strength goals | ✅ | ✅ | ✅ |
@@ -18,7 +18,7 @@ This document maps every critical user flow to its test coverage across the API 
 | Body weight logging | ✅ | ✅† | ❌ |
 | History page — lift records + TM history together | ✅ each | ✅ | ✅ |
 | User settings (`GET`/`PATCH /users/me/settings`) | ✅ | ✅ | ❌ |
-| Custom programs (`GET`/`POST /programs/custom`) | ✅‡ | ✅ | ❌ |
+| Custom programs (`GET`/`POST /programs/custom`) | ✅‡ | ✅ | ✅ |
 | Switch program (`POST /programs/:p/switch`) | ✅ | ✅ | ✅ |
 | Set up a missing training max (Settings, Finish workout, import result) | ✅ | ✅ | ✅ |
 
@@ -39,6 +39,10 @@ This document maps every critical user flow to its test coverage across the API 
 | `apps/api/src/programs/grouped-program-completion.e2e.spec.ts` | Completes one workout, then a whole program, of each grouping type: a superset (the built-in 10×10), a circuit, a complex, a drop set and a rest-pause set (issue #1825). Checks each set saves with its group or stages and the maxes move by the program's rules. In-memory only: each program logs hundreds of sets, which the contract's Postgres run would make slow, and the grouped sets' storage is covered on Postgres by `grouped-sets.db.e2e.spec.ts`. Runs on every `npm test`. |
 | `apps/api/src/programs/boring-but-big-completion.e2e.spec.ts` | Completes all 12 weeks of the built-in 5/3/1 Boring But Big (issue #1825): each main lift rises once per cycle, and the 5×10 slots, the assistance and the deload weeks move no max. In-memory only, for the same reason. Runs on every `npm test`. |
 | `apps/api/src/programs/grouped-sets.db.e2e.spec.ts` | Logs a custom program day with a superset, a drop set and a rest-pause set as `lifting_app`, then reads each set back with its group and stages, from the workout and from the stored rows (issue #1825). Postgres only: the stored-row read uses the owner connection. |
+| `apps/api/src/testing/workout-journey-contract.ts` | The workout journey through the API, written once for both backends (issue #2119): start a program, weigh in, add a custom lift, a complex and a saved group to the workout, log sets including a bodyweight lift, edit and delete a set, then check History, the weekly counts and the next macrocycle's maxes, including that a later weigh-in doesn't change a bodyweight lift's progression. Built on `programClient` from `program-completion.ts`. |
+| `apps/api/src/programs/workout-journey.e2e.spec.ts` | Runs the workout journey against the in-memory adapters. Runs on every `npm test`. |
+| `apps/api/src/programs/workout-journey.db.e2e.spec.ts` | Runs the workout journey against Postgres as `lifting_app`, cleaning up its `db-e2e-workout-journey-` users with the owner connection. Runs when Docker is available. |
+| `apps/api/src/programs/macrocycle-runbook-forced-rls.db.e2e.spec.ts` | Runs the `macrocycle_runbook_*` functions as a role that owns the tables through membership but isn't superuser or `BYPASSRLS`, as the production migrator is, so `FORCE ROW LEVEL SECURITY` binds it (issue #1237). Asserts each function moves or reports the rows and leaves FORCE on. Runs in a database of its own; see below. |
 | `apps/api/src/adapters/prisma/rls.db.e2e.spec.ts` | Row-Level Security enforcement and request-wiring tests (issues #511, #644). Connects as `lifting_app` for policy-enforcement assertions and full-app-boot HTTP tests; uses the owner connection only for cross-user seeding/cleanup and RLS-independent metadata checks against `pg_policy`/`pg_roles`. |
 | `apps/api/src/observability/otel.e2e.spec.ts` | OTel + nestjs-pino trace correlation smoke test. |
 
@@ -47,6 +51,16 @@ This document maps every critical user flow to its test coverage across the API 
 Playwright smoke tests live in `apps/web/e2e/smoke.spec.ts`. They run against a lightweight
 mock API server (`apps/web/e2e/mock-api.mjs`) that Playwright starts alongside the Next.js dev
 server. No real database or running API is required.
+
+`apps/web/e2e/workout-journey.spec.ts` (issue #2119) runs one workout from a weigh-in to History,
+under `/__reset?withJourney=true&withComplex=true`, and checks what each page hands the next: the
+weigh-in reaches the logger's added load and the strength goal, sets reach History, and a later
+weigh-in moves the next workout and the goal but not the sets already logged. The narrow specs
+cover each page; this one covers the hand-offs between them.
+
+`apps/web/e2e/macrocycle-changes.spec.ts` (issue #2239) changes a macrocycle in progress through its
+pages and reads the result back: rescheduling a workout, ending the macrocycle early, changing a
+custom program's length, and switching program.
 
 **Architecture note:** Next.js server components make API calls server-side, so `page.route()`
 cannot intercept them. The mock server handles both server-side (Next.js → API) and browser-side
@@ -78,6 +92,7 @@ Tracking issue: [#259](https://github.com/merickvaughn/lifting-logbook/issues/25
 |---|---|
 | `/history` | `GET /programs/:p/lift-records`, `GET /programs/:p/training-maxes/history` |
 | `/onboarding` (final step only) | `POST /programs/:p/macrocycles/initialize` |
+| `/onboarding` (equipment step), `/settings/equipment` | `GET /equipment`, `PUT /equipment` |
 | `/programs` | `GET /users/me/settings`, `GET /programs/custom` |
 | Programs — switch | `POST /programs/:p/switch` |
 | `/settings/training-maxes` | `GET /programs/:p/training-maxes`, `PATCH /programs/:p/training-maxes`, `GET /programs/:p/training-maxes/history`, `GET /programs/:p/training-maxes/missing`, `PUT`/`DELETE /programs/:p/training-maxes/missing/:liftId/dismissal` |
@@ -162,6 +177,14 @@ tests in `import-overwrite.db.e2e.spec.ts` and `snapshots.db.e2e.spec.ts`), and 
 changes in a transaction the test rolls back. Roles are server-wide, so a `CREATE ROLE` or
 `ALTER ROLE` reaches every worker: create a probe role inside a transaction that rolls back, as
 the migration tests do.
+
+A suite that can't roll back, because the functions it tests commit their own `ALTER TABLE`s,
+takes a database of its own instead. `macrocycle-runbook-forced-rls.db.e2e.spec.ts` clones
+`<worker database>_forced_rls` from the migrated template, which `jest.env.setup.js` exposes as
+`LIFTING_TC_TEMPLATE_DATABASE_URL`, and creates its role as `<that name>_migrator`, so neither
+collides with another worker or checkout. It drops both in `afterAll`, and drops any left by a
+crashed run before it starts. The cleanup query above doesn't match these names; drop them by
+hand if a run crashed and the checkout is gone ([#1237](https://github.com/merickvaughn/lifting-logbook/issues/1237)).
 
 ## Running locally when Docker is unavailable
 

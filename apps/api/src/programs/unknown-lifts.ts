@@ -1,5 +1,6 @@
 import { LIFT_CATALOG, NamedLift, buildImportSlotMap, complexIdOf, liftIdFor } from '@lifting-logbook/core';
-import { ImportDelta, ImportError, ImportKind, ImportUnknownLift, IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types';
+import type { ImportDelta, ImportError, ImportKind, ImportUnknownLift } from '@lifting-logbook/types';
+import { IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types/values';
 import { complexComponentLift } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
 import { MAX_IMPORT_ROWS, parseStringRecordField } from './import-file.util';

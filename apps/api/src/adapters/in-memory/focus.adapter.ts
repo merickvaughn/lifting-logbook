@@ -1,4 +1,5 @@
-import { DEFAULT_FOCUS_BUDGET, FocusBlock, FocusBudget, FocusDayState, StoredFocusBlock } from '@lifting-logbook/types';
+import type { FocusBlock, FocusBudget, FocusDayState, StoredFocusBlock } from '@lifting-logbook/types';
+import { DEFAULT_FOCUS_BUDGET } from '@lifting-logbook/types/values';
 import { FocusBlockPatch, IFocusRepository } from '../../ports/IFocusRepository';
 import { FocusBlockConflictError, FocusBlockNotFoundError } from '../../ports/errors';
 import { TrainingRow } from '../../ports/ITrainingDataRepository';

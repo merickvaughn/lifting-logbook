@@ -289,6 +289,20 @@ describe('fuzzyColumnMapper', () => {
       },
     );
 
+    // And its timing (#2064): a lifter's `Timing` or `Rest Timing` column read as one would refuse
+    // every row.
+    it.each(['Timing', 'Rest Timing', 'Group Time'])('suggests no group timing field for %s', (header) => {
+      const [mapping] = fuzzyColumnMapper([header], 'program-spec').filter((m) => m.sourceHeader === header);
+      expect(mapping?.destinationField).not.toBe('groupTiming');
+      expect(mapping?.alternatives?.map((a) => a.field) ?? []).not.toContain('groupTiming');
+    });
+
+    it.each(['Group Timing', 'group timing'])('maps %j to groupTiming in any case', (header) => {
+      expect(fuzzyColumnMapper([header], 'program-spec')).toContainEqual(
+        expect.objectContaining({ destinationField: 'groupTiming', confidence: 1 }),
+      );
+    });
+
     it.each(['Group', 'group', ' GROUP '])('maps %j to group in any case', (header) => {
       expect(fuzzyColumnMapper([header], 'program-spec')).toContainEqual(
         expect.objectContaining({ destinationField: 'group', confidence: 1 }),

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import type { CustomLiftResponse, CustomProgramSummaryResponse, WeightUnit } from '@lifting-logbook/types';
 import { getUserSettings } from '@/lib/active-program';
 import { fetchCustomLifts, fetchCustomPrograms } from '@/lib/api';

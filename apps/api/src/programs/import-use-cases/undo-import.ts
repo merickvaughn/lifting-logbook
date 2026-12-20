@@ -1,4 +1,5 @@
-import { ImportUndoResponse, NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import type { ImportUndoResponse } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import {
   BUILT_IN_KNOWN_PROGRAMS,
   KnownProgram,
@@ -15,6 +16,7 @@ import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
 import { complexIdsInUse, complexUndoBlocker } from '../complex-import';
 import { savedGroupUndoBlocker } from '../saved-group-import';
 import { dayGroupUndoBlocker } from '../day-group-import';
+import { undoEquipmentImport } from '../equipment-import';
 import { customLiftIdsInUse, customLiftUndoBlocker } from '../custom-lift-import';
 import { assignImportDate } from '../import-assign';
 import { recomputeMacrocycles, releaseStatusChoices } from '../import-stored';
@@ -90,6 +92,7 @@ export async function undoImport(
   const allGoals = batch.destination === 'strength-goals'
     ? await repos.strengthGoal.getGoals(program)
     : [];
+  // The account's own only: an import never creates a built-in complex (#1818).
   const allComplexes = batch.destination === 'complexes' ? await repos.barbellComplex.list() : [];
   const allCustomLifts = batch.destination === 'custom-lifts' ? await repos.customLift.list() : [];
   const allSavedGroups = batch.destination === 'groups' ? await repos.savedGroup.list() : [];
@@ -299,6 +302,14 @@ export async function undoImport(
           // reconstruct the previous spec. Flag so the caller knows undo was partial.
           flagged.push({ key, reason: 'program-spec row updates cannot be undone automatically' });
           skipped++;
+        }
+      } else if (batch.destination === 'equipment') {
+        const reason = await undoEquipmentImport(repos, entry);
+        if (reason === null) {
+          restored++;
+        } else {
+          skipped++;
+          flagged.push({ key, reason });
         }
       } else if (
         batch.destination === 'complexes' ||

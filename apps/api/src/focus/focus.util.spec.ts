@@ -3,8 +3,11 @@ import { FocusBlock } from '@lifting-logbook/types';
 import { InMemoryCustomLiftRepository } from '../adapters/in-memory/custom-lift.adapter';
 import { InMemoryFocusRepository } from '../adapters/in-memory/focus.adapter';
 import { InMemoryLiftRecordRepository } from '../adapters/in-memory/lift-record.adapter';
+import { InMemoryLiftingProgramSpecRepository } from '../adapters/in-memory/lifting-program-spec.adapter';
+import { InMemoryWorkoutLiftOverrideRepository } from '../adapters/in-memory/workout-lift-override.adapter';
 import { FocusBlockConflictError, FocusBlockNotFoundError } from '../ports/errors';
-import { recordFocusSessions, saveBlockEdit } from './focus.util';
+import type { RepositoryBundle } from '../ports/factory';
+import { loadFocusBlocks, recordFocusSessions, saveBlockEdit } from './focus.util';
 
 const TODAY = '2026-10-25';
 
@@ -17,6 +20,7 @@ const october: FocusBlock = {
   start: '2026-10-01',
   selection: 'rules',
   overlap: 'reduce',
+  deload: 'none',
   progression: 'double',
   priority: 1,
   timer: { prep: 10, set: 40, rest: 45 },
@@ -197,6 +201,8 @@ describe('recordFocusSessions', () => {
     reps: 12,
     notes: '',
   });
+  // The workout being planned: the one after the workout the sets were logged in.
+  const NEXT = { program: '5-3-1', macrocycleNum: 1, workoutNum: 2 };
   const recorded = { ...cable, weight: 25, lastReps: [12, 12], lastDate: '2026-10-20' };
   let focus: InMemoryFocusRepository;
   let repos: Parameters<typeof recordFocusSessions>[0];
@@ -208,20 +214,64 @@ describe('recordFocusSessions', () => {
       focus,
       liftRecord: new InMemoryLiftRecordRepository(new Map([['5-3-1', [set(1), set(2)]]])),
       customLift: new InMemoryCustomLiftRepository('u'),
+      liftingProgramSpec: new InMemoryLiftingProgramSpecRepository(),
+      workoutLiftOverride: new InMemoryWorkoutLiftOverrideRepository(),
     };
   });
 
   it('records the last session on the stored block', async () => {
-    const [block] = await recordFocusSessions(repos, await focus.listBlocks(), TODAY);
+    const [block] = await recordFocusSessions(repos, await focus.listBlocks(), TODAY, NEXT);
     expect(block?.pool).toEqual([recorded, hammer]);
     expect((await focus.getBlock('curls'))?.pool).toEqual([recorded, hammer]);
+  });
+
+  // #2439: the same workout number in another program or macrocycle is another workout.
+  it.each([
+    [{ ...NEXT, program: 'rpt', workoutNum: 1 }],
+    [{ ...NEXT, macrocycleNum: 2, workoutNum: 1 }],
+  ])('records a session of another workout with the same number: planning %j', async (workout) => {
+    const [block] = await recordFocusSessions(repos, await focus.listBlocks(), TODAY, workout);
+    expect(block?.pool).toEqual([recorded, hammer]);
+  });
+
+  it("stores nothing from the planned workout's own sets", async () => {
+    const [block] = await recordFocusSessions(repos, await focus.listBlocks(), TODAY, { ...NEXT, workoutNum: 1 });
+    expect(block?.pool).toEqual([cable, hammer]);
+    expect((await focus.getBlock('curls'))?.pool).toEqual([cable, hammer]);
+  });
+
+  // #2363: Boring But Big's week 4 is a deload week. With four workouts a week, workouts 13 to 16
+  // are in it, and 12 and 17 are either side of it.
+  describe('a session in a deload week', () => {
+    const BBB = '531-bbb';
+    const pool = async (deload: FocusBlock['deload'], workoutNum: number, program = BBB) => {
+      await focus.updateBlock('curls', { deload });
+      const sets = [set(1), set(2)].map((record) => ({ ...record, program, workoutNum }));
+      const liftRecord = new InMemoryLiftRecordRepository(new Map([[program, sets]]));
+      const next = { program: BBB, macrocycleNum: 1, workoutNum: 18 };
+      await recordFocusSessions({ ...repos, liftRecord }, await focus.listBlocks(), TODAY, next);
+      return (await focus.getBlock('curls'))?.pool;
+    };
+
+    it.each([13, 16])('is not stored when Reduce cut it: workout %i', async (workoutNum) => {
+      expect(await pool('reduce', workoutNum)).toEqual([cable, hammer]);
+    });
+
+    it.each([
+      ['under No change', 'none', 13, BBB],
+      ['under Reduce, in the training week before', 'reduce', 12, BBB],
+      ['under Reduce, in the training week after', 'reduce', 17, BBB],
+      ['under Reduce, in a program that no longer exists', 'reduce', 13, 'deleted-program'],
+    ] as const)('is stored %s', async (_label, deload, workoutNum, program) => {
+      expect(await pool(deload, workoutNum, program)).toEqual([recorded, hammer]);
+    });
   });
 
   // #1230: a setup edit saved after the plan read the blocks is kept, not overwritten.
   it('records into the block as locked, keeping an edit saved since the blocks were read', async () => {
     const read = await focus.listBlocks();
     await focus.updateBlock('curls', { pool: [cable, { ...hammer, weight: 30 }] });
-    const [block] = await recordFocusSessions(repos, read, TODAY);
+    const [block] = await recordFocusSessions(repos, read, TODAY, NEXT);
     expect((await focus.getBlock('curls'))?.pool).toEqual([recorded, { ...hammer, weight: 30 }]);
     expect(block?.pool).toEqual([recorded, { ...hammer, weight: 30 }]);
   });
@@ -229,8 +279,28 @@ describe('recordFocusSessions', () => {
   it('writes nothing to a block that stopped being double since it was read', async () => {
     const read = await focus.listBlocks();
     await focus.updateBlock('curls', { progression: 'manual' });
-    const [block] = await recordFocusSessions(repos, read, TODAY);
+    const [block] = await recordFocusSessions(repos, read, TODAY, NEXT);
     expect((await focus.getBlock('curls'))?.pool).toEqual([cable, hammer]);
     expect(block?.progression).toBe('manual');
+  });
+});
+
+// Pairs with the catch on the equipment read in loadFocusBlocks (focus.util.ts, #2289): the
+// focus.e2e.spec.ts successor tests are the success path.
+describe('loadFocusBlocks and a failed equipment read (#2289)', () => {
+  it('stores no successor, and the next read stores one picked from the equipment', async () => {
+    const focus = new InMemoryFocusRepository();
+    await focus.createBlock(october);
+    const owned = ['dumbbells'] as const;
+    const getEquipment = jest.fn().mockRejectedValueOnce(new Error('database down')).mockResolvedValue([...owned]);
+    const userSettings = { getEquipment, getSettings: jest.fn() } as unknown as RepositoryBundle['userSettings'];
+
+    const first = await loadFocusBlocks({ focus, userSettings }, TODAY);
+    expect(first.map((b) => b.id)).toEqual(['october']);
+
+    const second = await loadFocusBlocks({ focus, userSettings }, TODAY);
+    const successor = second.find((b) => b.area === 'Triceps');
+    expect(successor).toMatchObject({ start: '2026-11-01', pool: defaultFocusPool('Triceps', owned) });
+    expect(defaultFocusPool('Triceps', owned)).not.toEqual(defaultFocusPool('Triceps'));
   });
 });

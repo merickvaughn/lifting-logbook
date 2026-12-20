@@ -20,18 +20,21 @@ import {
   ValidatorConstraintInterface,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import type {
+  GroupTiming,
+  LastSetPlan,
+  LiftProgressionType,
+  WeekType,
+} from '@lifting-logbook/types';
 import {
   CUSTOM_PROGRAM_LENGTH_MAX,
   CUSTOM_PROGRAM_LENGTH_MIN,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
-  LastSetPlan,
-  LiftProgressionType,
   WEEK_TYPES,
-  WeekType,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import type { CreateCustomProgramRequest } from '@lifting-logbook/types';
-import { PROGRAM_GROUP_PATTERN, lastSetRowProblem } from '@lifting-logbook/core';
+import { PROGRAM_GROUP_PATTERN, groupTimingProblem, groupTimingShape, lastSetRowProblem, readGroupTiming } from '@lifting-logbook/core';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
 
@@ -53,6 +56,53 @@ export class WtDecrementWithinSetBound implements ValidatorConstraintInterface {
     const { sets } = args.object as { sets?: number };
     const bound = typeof sets === 'number' && sets > 1 ? 1 / (sets - 1) : 1;
     return `wtDecrementPct must be at most ${bound} for ${sets ?? '?'} sets (a larger value drives the final set's weight negative)`;
+  }
+}
+
+// A row's group timing (#2064): `{ kind: 'cap', seconds }`, `{ kind: 'interval', seconds, rounds }`
+// or `{ kind: 'workrest', workSeconds, restSeconds, rounds }` (#2150) and nothing else, within core's bounds. A timing on a row with no group, and one its group's rows
+// disagree on, are refused by the repository, which sees the rows an update keeps.
+// Typed from GroupTiming, so a new kind or field fails typecheck here rather than refusing a valid
+// timing at run time.
+const GROUP_TIMING_KEYS: {
+  readonly [K in GroupTiming['kind']]: readonly (keyof Extract<GroupTiming, { kind: K }>)[];
+} = {
+  cap: ['kind', 'seconds'],
+  interval: ['kind', 'seconds', 'rounds'],
+  workrest: ['kind', 'workSeconds', 'restSeconds', 'rounds'],
+};
+@ValidatorConstraint({ name: 'isGroupTiming', async: false })
+export class IsGroupTiming implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    if (value === null || value === undefined) return true;
+    const timing = readGroupTiming(value);
+    if (timing === null || typeof value !== 'object') return false;
+    const allowed: readonly string[] = GROUP_TIMING_KEYS[timing.kind];
+    return Object.keys(value).every((key) => allowed.includes(key));
+  }
+  defaultMessage(args: ValidationArguments): string {
+    const shaped = groupTimingShape(args.value);
+    const problem = shaped ? groupTimingProblem(shaped) : null;
+    return `${args.property}: ${
+      problem ??
+      "must be { kind: 'cap', seconds }, { kind: 'interval', seconds, rounds } or { kind: 'workrest', workSeconds, restSeconds, rounds }"
+    }`;
+  }
+}
+
+// A row's per-set rep targets (#1819): one per working set, so the list's length is the row's
+// `sets`. Each entry's type and range are checked by the decorators on the field.
+@ValidatorConstraint({ name: 'setRepsMatchSets', async: false })
+export class SetRepsMatchSets implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments): boolean {
+    const { sets } = args.object as { sets?: unknown };
+    if (!Array.isArray(value) || typeof sets !== 'number') return true;
+    // [] is none, as the store keeps it and a response leaves it out.
+    return value.length === 0 || value.length === sets;
+  }
+  defaultMessage(args: ValidationArguments): string {
+    const { sets } = args.object as { sets?: number };
+    return `setReps must give one target per set (${sets ?? '?'})`;
   }
 }
 
@@ -107,6 +157,9 @@ export class CustomProgramSpecRowDto {
   // repository, which sees the rows an update keeps.
   @IsOptional() @Matches(PROGRAM_GROUP_PATTERN, { message: '$property must be one letter, A to Z' })
   group?: string | null;
+  // How the row's group is timed (#2064): a cap or a round every interval. Null is untimed; on an
+  // update, leaving it out keeps the stored value while the row stays in a group.
+  @IsOptional() @Validate(IsGroupTiming) groupTiming?: GroupTiming | null;
   // The row's plan for its last working set: drop or rest-pause stages (#1740). Null is no plan;
   // on an update, leaving it out keeps the stored value.
   @IsOptional() @Validate(IsLastSetPlan) lastSet?: LastSetPlan | null;
@@ -115,6 +168,14 @@ export class CustomProgramSpecRowDto {
   // archived one starts nothing.
   @IsOptional() @IsArray() @ArrayMaxSize(MAX_SET_MODIFICATIONS) @ArrayUnique() @IsString({ each: true })
   modifications?: string[];
+  // True for a row whose sets climb, lightest first (#1819). Null or false descends; on an update,
+  // leaving it out keeps the stored value.
+  @IsOptional() @IsBoolean() ascending?: boolean | null;
+  // Each working set's rep target, in the order done (#1819), within the bounds `reps` has. Null
+  // is `reps` on every set; on an update, leaving it out keeps the stored value.
+  @IsOptional() @IsArray() @IsInt({ each: true }) @Min(1, { each: true }) @Max(20, { each: true })
+  @Validate(SetRepsMatchSets)
+  setReps?: number[] | null;
 }
 
 export class CreateCustomProgramDto implements CreateCustomProgramRequest {

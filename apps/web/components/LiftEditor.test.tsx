@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { ResolvedMuscleTargets } from '@lifting-logbook/core';
 import type { LiftMetadataResponse, MuscleTargets } from '@lifting-logbook/types';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import LiftEditor from './LiftEditor';
 import { patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -39,6 +40,7 @@ const metadata = (overrides: Partial<LiftMetadataResponse> = {}): LiftMetadataRe
   progressionIncrement: null,
   repsLow: null,
   repsHigh: null,
+  demoUrl: null,
   ...overrides,
 });
 
@@ -48,6 +50,7 @@ const renderEditor = (
   meta = metadata(),
   muscles: ResolvedMuscleTargets = NONE,
   defaultMuscles: MuscleTargets | null = null,
+  otherLinks: string[] = [],
 ) =>
   render(
     <LiftEditor
@@ -57,6 +60,7 @@ const renderEditor = (
       initialMetadata={meta}
       muscles={muscles}
       defaultMuscles={defaultMuscles}
+      otherLinks={otherLinks}
     />,
   );
 
@@ -105,6 +109,7 @@ describe('LiftEditor progression (#1210)', () => {
         progressionIncrement: 2.5,
         repsLow: 8,
         repsHigh: 12,
+        demoUrl: null,
       }),
     );
   });
@@ -181,6 +186,17 @@ describe('LiftEditor progression (#1210)', () => {
     await waitFor(() =>
       expect(mockPatch).toHaveBeenCalledWith('Cable Curl', expect.objectContaining({ repsLow: 8, repsHigh: null })),
     );
+  });
+
+  it('stays on the editor after a failed save, with its error and no saved message (#2416)', async () => {
+    const user = userEvent.setup();
+    push.mockClear();
+    mockPatch.mockRejectedValue(new Error('500'));
+    renderEditor();
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to save');
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.queryByText(/^Saved/)).not.toBeInTheDocument();
   });
 
   it('reports a failed save through logClientError', async () => {
@@ -288,5 +304,173 @@ describe('LiftEditor muscles (#1017)', () => {
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(mockPatch).toHaveBeenCalled());
     expect(saved()).toMatchObject({ muscleGroups: ['Biceps'], secondaryMuscleGroups: [] });
+  });
+});
+
+describe("LiftEditor — the lifter's how-to video link (#2293)", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const LINK = 'https://www.instagram.com/p/squat-form/';
+  const input = () => screen.getByLabelText('Your how-to video link (optional)');
+
+  it('is a labelled url input described by its hint', () => {
+    renderEditor();
+    expect(input()).toHaveAttribute('type', 'url');
+    expect(input()).toHaveAccessibleDescription(
+      "Shown as this lift's How to link in your workouts, in place of the app's own video or YouTube search. " +
+        "It opens in a new tab and must use https://. Leave it blank to go back to the app's own.",
+    );
+  });
+
+  it('sets the link through its label, trimmed', async () => {
+    const user = userEvent.setup();
+    mockPatch.mockResolvedValue(metadata({ demoUrl: LINK }));
+    renderEditor();
+    await user.click(input());
+    await user.paste(`  ${LINK} `);
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('Cable Curl', expect.objectContaining({ demoUrl: LINK })));
+  });
+
+  it.each([
+    { typed: ' www.instagram.com/p/x ', sent: 'https://www.instagram.com/p/x', kind: 'no scheme' },
+    { typed: 'HTTPS://example.com/x', sent: 'HTTPS://example.com/x', kind: 'a scheme in capitals' },
+    { typed: 'javascript:alert(1)', sent: 'javascript:alert(1)', kind: 'a javascript: scheme' },
+    { typed: 'data:text/html,x', sent: 'data:text/html,x', kind: 'a data: scheme' },
+  ])('sends a link with $kind as $sent', async ({ typed, sent }) => {
+    const user = userEvent.setup();
+    mockPatch.mockResolvedValue(metadata());
+    renderEditor();
+    await user.click(input());
+    await user.paste(typed);
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('Cable Curl', expect.objectContaining({ demoUrl: sent })));
+  });
+
+  it('shows the stored link and clears it to null when emptied', async () => {
+    const user = userEvent.setup();
+    mockPatch.mockResolvedValue(metadata());
+    renderEditor(metadata({ demoUrl: LINK }));
+    expect(input()).toHaveValue(LINK);
+    await user.clear(input());
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('Cable Curl', expect.objectContaining({ demoUrl: null })));
+  });
+
+  it("shows the API's reason for refusing a link in an alert, and stays on the page", async () => {
+    const user = userEvent.setup();
+    const message = 'Your how-to video link must be a web address starting with https://';
+    mockPatch.mockRejectedValue(new ApiClientError(message, 400));
+    renderEditor();
+    await user.click(input());
+    await user.paste('http://example.com/squat');
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(mockPatch).toHaveBeenCalledWith('Cable Curl', expect.objectContaining({ demoUrl: 'http://example.com/squat' }));
+    expect(push).not.toHaveBeenCalled();
+    expect(input()).toHaveValue('http://example.com/squat');
+  });
+
+  describe('with the link also stored under another name of the lift', () => {
+    const NEW = 'https://www.instagram.com/p/new/';
+    const OTHERS = ['Cable Biceps Curl', 'cable-curl'];
+    const cleared = OTHERS.map((lift) => [lift, { demoUrl: null }]);
+    const ownSave = (demoUrl: string | null) => ['Cable Curl', expect.objectContaining({ demoUrl })];
+    async function saveWith(typed: string | null) {
+      const user = userEvent.setup();
+      renderEditor(metadata({ demoUrl: LINK }), NONE, null, OTHERS);
+      if (typed !== null) {
+        await user.clear(input());
+        if (typed !== '') {
+          await user.click(input());
+          await user.paste(typed);
+        }
+      }
+      await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+      return user;
+    }
+    beforeEach(() => {
+      mockPatch.mockReset();
+      mockPatch.mockResolvedValue(metadata());
+    });
+
+    it.each([
+      ['a new link', NEW, NEW],
+      ['an emptied one', '', null],
+    ])('clears only the link from those names after saving %s', async (_label, typed, sent) => {
+      await saveWith(typed);
+      await waitFor(() => expect(mockPatch.mock.calls).toEqual([ownSave(sent), ...cleared]));
+    });
+
+    it('writes only the lift when its link is unchanged', async () => {
+      await saveWith(null);
+      await waitFor(() => expect(push).toHaveBeenCalled());
+      expect(mockPatch.mock.calls).toEqual([ownSave(LINK)]);
+    });
+
+    it('writes to none of them when the save is refused', async () => {
+      const tooLong = `${NEW}${'a'.repeat(500)}`;
+      mockPatch.mockRejectedValue(new ApiClientError('Your how-to video link can be at most 500 characters', 400));
+      await saveWith(tooLong);
+      expect(await screen.findByRole('alert')).toHaveTextContent('at most 500 characters');
+      expect(mockPatch.mock.calls).toEqual([ownSave(tooLong)]);
+    });
+
+    it('shows an error and stays when one can’t be cleared, and finishes on a second save', async () => {
+      push.mockClear();
+      mockPatch.mockResolvedValueOnce(metadata()).mockRejectedValueOnce(new Error('API down'));
+      const user = await saveWith(NEW);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Failed to save. Please try again.');
+      expect(mockPatch.mock.calls).toEqual([ownSave(NEW), ...cleared]);
+      expect(push).not.toHaveBeenCalled();
+
+      mockPatch.mockClear();
+      await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+      expect(mockPatch.mock.calls).toEqual([ownSave(NEW), ...cleared]);
+    });
+  });
+
+  it('Reset empties the link', async () => {
+    const user = userEvent.setup();
+    renderEditor(metadata({ demoUrl: LINK }));
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(input()).toHaveValue('');
+  });
+});
+
+describe('LiftEditor — opened by the workout’s Change link (#2293)', () => {
+  const HREF = '/macrocycle/1/workout/2?lift=Cable%20Curl';
+  const input = () => screen.getByLabelText('Your how-to video link (optional)');
+  const save = async () => {
+    mockPatch.mockResolvedValue(metadata());
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+  };
+  beforeEach(() => push.mockClear());
+
+  it('starts in the video field and saves back to the workout', async () => {
+    render(
+      <LiftEditor
+        program="5-3-1"
+        macrocycleNum={1}
+        workoutNum={2}
+        initialMetadata={metadata()}
+        muscles={NONE}
+        defaultMuscles={null}
+        otherLinks={[]}
+        workoutHref={HREF}
+      />,
+    );
+    expect(input()).toHaveFocus();
+    await save();
+    expect(push).toHaveBeenCalledWith(`${HREF}&saved=Cable%20Curl`);
+  });
+
+  it('from Manage Lifts, leaves the focus alone and saves back there', async () => {
+    renderEditor();
+    expect(document.body).toHaveFocus();
+    await save();
+    expect(push).toHaveBeenCalledWith('/macrocycle/1/workout/2/detail/manage-lifts?saved=Cable%20Curl');
   });
 });

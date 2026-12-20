@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -107,10 +107,31 @@ test('units section saves the selected weight unit', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: 'Units' })).toBeVisible();
   await page.getByLabel('Weight unit').selectOption('kg');
-  await page.getByRole('button', { name: 'Save' }).click();
+  // Exact: the page also has "Save distance" for the mid-thigh distance (#2272).
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
 
   await expect(page.getByText(/^Saved at /)).toBeVisible();
   await expect(page.getByLabel('Weight unit')).toHaveValue('kg');
+});
+
+test('training maxes names the page in its tab and lines its table up with the heading', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/settings/training-maxes');
+  await expect(page).toHaveTitle('Training Maxes — Settings — Lifting Logbook');
+  const heading = page.getByRole('heading', { name: 'Settings', level: 1 });
+  const table = page
+    .locator('section', { has: page.getByRole('heading', { name: 'Training Maxes', level: 2 }) })
+    .getByRole('table');
+  await expect(table).toBeVisible();
+  // Not a narrow block centred under the heading and tabs (#1889).
+  // A missing box gives -1 against -2, so it fails rather than passing.
+  const [headingBox, tableBox] = await Promise.all([heading.boundingBox(), table.boundingBox()]);
+  expect(Math.round(tableBox?.x ?? -1)).toBe(Math.round(headingBox?.x ?? -2));
+});
+
+test('units names the page in its tab', async ({ page }) => {
+  await page.goto('/settings/units');
+  await expect(page).toHaveTitle('Units — Settings — Lifting Logbook');
 });
 
 // ---------------------------------------------------------------------------
@@ -245,7 +266,7 @@ test('schedule section re-dates the current macrocycle on save, and clearing uns
 
   await page.getByRole('radio', { name: /No schedule/ }).check();
   await page.getByRole('button', { name: 'Save schedule' }).click();
-  await expect(page.getByRole('status')).toHaveText('Your current macrocycle is no longer scheduled.');
+  await expect(page.getByRole('status')).toContainText('Your current macrocycle is no longer scheduled.');
 });
 
 // ---------------------------------------------------------------------------
@@ -263,7 +284,7 @@ for (const [theme, surface, borderStrong] of [
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
     const main = page.getByRole('main');
-    await expect(main.getByRole('button', { name: 'Record new body weight' })).toHaveCSS(
+    await expect(main.getByRole('button', { name: /Record new weight/ })).toHaveCSS(
       'background-color',
       surface,
     );

@@ -2,7 +2,7 @@ import {
   IMPORT_SUGGESTION_CONTEXT_TOKENS,
   IMPORT_SUGGESTION_MAX_SETS,
   IMPORT_SUGGESTION_TOKENS_PER_SET,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import type { LiftRecord } from '@lifting-logbook/core';
 import {
   ALLOWED_PAYLOAD_PATHS,

@@ -148,7 +148,7 @@
 
 /* Distinct from the selection ring, so keyboard focus and selection can both be seen. */
 .bar:focus-visible {
-  outline: 2px dashed var(--color-accent);
+  outline: 2px dashed var(--color-accent-mark);
   outline-offset: 3px;
 }
 
@@ -168,7 +168,7 @@
 
 .weightLine polyline {
   fill: none;
-  stroke: var(--color-accent);
+  stroke: var(--color-accent-mark);
   stroke-width: 2;
 }
 
@@ -177,7 +177,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--color-accent);
+  background: var(--color-accent-mark);
   transform: translate(-50%, -50%);
 }
 
@@ -206,12 +206,34 @@
   text-decoration: underline;
 }
 
+/* Grey, so a swatch shows a status and not an area. Before the status classes, which set its edge. */
+.swatch {
+  --area-color: var(--color-text-muted);
+  display: inline-block;
+  box-sizing: border-box;
+  width: 20px;
+  height: 12px;
+  border: 1.5px solid transparent;
+  border-radius: 2px;
+}
+
+/* A focus block's status, on its bar and on the legend's swatch, so the two always match. Each
+   sets --area-color. The solid fill, or the edge of the other two, carries the status at 3:1 or
+   more (#2211); e2e/calendar.spec.ts measures it. */
+.active {
+  background: var(--area-color);
+}
+
 .ended {
-  opacity: 0.4;
+  border-color: var(--area-color);
+  background: color-mix(in srgb, var(--area-color) 20%, var(--color-surface));
+  color: var(--color-text);
 }
 
 .queued {
+  border-color: var(--area-color);
   border-style: dashed;
+  color: var(--area-color);
   background: repeating-linear-gradient(
     135deg,
     var(--color-surface) 0 5px,
@@ -250,7 +272,7 @@
 }
 
 .phaseBand:focus-visible {
-  outline: 2px dashed var(--color-accent);
+  outline: 2px dashed var(--color-accent-mark);
   outline-offset: 3px;
 }
 
@@ -307,28 +329,9 @@
   gap: 6px;
 }
 
-.swatch {
-  display: inline-block;
-  width: 16px;
-  height: 10px;
-  border-radius: 2px;
-}
-
-.swatchActive {
-  background: var(--color-accent);
-}
-
-.swatchEnded {
-  background: var(--color-accent);
-  opacity: 0.4;
-}
-
-.swatchQueued {
-  border: 1.5px dashed var(--color-accent);
-}
-
 .swatchToday {
   width: 2px;
+  height: 12px;
   background: var(--color-error);
 }
 
@@ -479,7 +482,7 @@
 
 .select {
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text);

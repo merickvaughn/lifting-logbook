@@ -1,5 +1,6 @@
 import { toIsoDate } from '../dates';
-import { ImportError, ImportSpellingCollision, IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types';
+import type { ImportError, ImportSpellingCollision } from '@lifting-logbook/types';
+import { IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types/values';
 import { liftIdFor } from '../../catalog/liftIdentity';
 import { DEFAULT_SLOT_MAP } from '../../catalog/slotMaps';
 import { TrainingMax } from '../../models';

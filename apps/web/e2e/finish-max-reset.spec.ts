@@ -1,4 +1,4 @@
-import { test, expect, type Request } from '@playwright/test';
+import { test, expect, type Page, type Request } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -12,14 +12,8 @@ test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset`);
 });
 
-test('Yes holds the changed lift’s sets and writes the proposed max', async ({ page }) => {
-  const patched: Request[] = [];
-  page.on('request', (req) => {
-    if (req.method() === 'PATCH') patched.push(req);
-  });
-  await page.goto('/macrocycle/1/workout/1');
-
-  // Squat: set 1 at 20 lbs over its plan, the rest as planned.
+/** Logs workout 1 as planned, except squat's first set, at 20 lbs over its plan, then presses Finish workout. */
+async function finishWithAHeavierSquat(page: Page) {
   await page.getByRole('button', { name: 'Go to squat' }).click();
   const sets = page.getByRole('region', { name: 'Working sets' });
   const log = sets.getByRole('button', { name: 'Log' });
@@ -38,8 +32,19 @@ test('Yes holds the changed lift’s sets and writes the proposed max', async ({
     await expect(log).toHaveCount(left);
     await log.first().click();
   }
+  await expect(log).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Finish workout' }).first().click();
+}
+
+test('Yes holds the changed lift’s sets and writes the proposed max', async ({ page }) => {
+  const patched: Request[] = [];
+  page.on('request', (req) => {
+    if (req.method() === 'PATCH') patched.push(req);
+  });
+  await page.goto('/macrocycle/1/workout/1');
+
+  await finishWithAHeavierSquat(page);
   const dialog = page.getByRole('dialog', { name: 'Reset training maxes?' });
   await expect(dialog.getByRole('listitem')).toHaveCount(1);
   const yes = dialog.getByRole('listitem', { name: 'squat' }).getByRole('button', { name: /^Yes, set \d+(\.\d+)? lbs$/ });
@@ -57,6 +62,40 @@ test('Yes holds the changed lift’s sets and writes the proposed max', async ({
   for (const req of holds) expect(req.postDataJSON()).toEqual({ holdsMax: true });
   expect(patched.indexOf(holds[2])).toBeLessThan(patched.findIndex((req) => req.url().endsWith('/training-maxes')));
 });
+
+// A deload or test week's weights say nothing about the max, so Finish offers no reset (#2238). The
+// same program with no week type is the control: there the same sets are offered one.
+for (const weekType of [undefined, 'deload', 'test'] as const) {
+  const offer = weekType ? 'no new max' : 'a new max';
+  test(`a ${weekType ?? 'training'} week’s heavier set is offered ${offer}`, async ({ page, request }) => {
+    const row = { week: 1, offset: 0, increment: 5, sets: 3, reps: 5, amrap: true, warmUpPct: '', wtDecrementPct: 0, activation: '' };
+    const created = await request.post(`${MOCK_API}/v1/programs/custom`, {
+      data: {
+        name: 'One Week',
+        specs: ['squat', 'deadlift'].map((lift, i) => ({ ...row, lift, order: i + 1, ...(weekType && { weekType }) })),
+      },
+    });
+    const { id } = (await created.json()) as { id: string };
+    expect((await request.post(`${MOCK_API}/v1/programs/${id}/switch`)).status()).toBe(200);
+    const maxWrites: string[] = [];
+    page.on('request', (req) => {
+      if (req.method() === 'PATCH' && req.url().endsWith('/training-maxes')) maxWrites.push(req.url());
+    });
+
+    await page.goto('/macrocycle/1/workout/1');
+    await finishWithAHeavierSquat(page);
+
+    const dialog = page.getByRole('dialog', { name: 'Reset training maxes?' });
+    if (weekType) {
+      // Finish goes straight to the dashboard; with a reset to offer, it waits for the answer.
+      await expect(page).toHaveURL(/\/macrocycle\/1(\?.*)?$/);
+      await expect(dialog).toHaveCount(0);
+      expect(maxWrites).toEqual([]);
+    } else {
+      await expect(dialog.getByRole('listitem', { name: 'squat' })).toBeVisible();
+    }
+  });
+}
 
 // A complex with a max of its own, logged heavier than planned, is offered a new complex max
 // (#1594), and Yes writes it to the complex, not to a lift.

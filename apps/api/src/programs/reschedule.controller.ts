@@ -11,7 +11,7 @@ import {
   Patch,
 } from '@nestjs/common';
 import { programLengthWeeks } from '@lifting-logbook/core';
-import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
@@ -86,11 +86,12 @@ export class RescheduleController {
 
     // Append explicit UTC midnight so the YYYY-MM-DD string is stored as the correct calendar day
     // regardless of the server's local timezone.
-    await workoutDateOverride.upsertOverride(
-      program,
-      macrocycleNum,
-      workoutNum,
-      new Date(dto.newDate + 'T00:00:00Z'),
-    );
+    const newDate = new Date(dto.newDate + 'T00:00:00Z');
+    await workoutDateOverride.upsertOverride(program, macrocycleNum, workoutNum, newDate);
+    // The sets already logged move with the workout, so History lists them on the day it shows
+    // (#1997). Both writes are in the request's transaction: a refused move leaves the override
+    // as it was. Training-max history doesn't move: it is written when a macrocycle closes and
+    // dated by the next one, not by any workout.
+    await repos.liftRecord.moveWorkoutSets(program, macrocycleNum, workoutNum, newDate);
   }
 }

@@ -7,23 +7,11 @@ import {
   type Experience,
   type Goal,
   type Program,
-  type Purpose,
 } from '@lifting-logbook/view-models';
-import { PRESET_BASE_SPECS } from '@lifting-logbook/core';
-import ProgramVolume from '@/components/ProgramVolume';
+import ProgramDetails from '@/components/ProgramDetails';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import SwitchProgramDialog from './SwitchProgramDialog';
 import styles from './programs.module.css';
-
-const PURPOSE_COLORS: Record<Purpose, string> = {
-  Strength: '#d63031',
-  Hypertrophy: '#2471a3',
-  Bodybuilding: '#8e44ad',
-  Powerlifting: '#c0392b',
-  Sports: '#1e8449',
-  Beginner: '#1e8449',
-  Intermediate: '#b45309',
-};
 
 const EXPERIENCE_LEVELS: Experience[] = ['beginner', 'intermediate', 'advanced'];
 const GOAL_OPTIONS: { label: string; value: 'all' | Goal }[] = [
@@ -90,16 +78,23 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
     setExpandedId((prev) => (prev === id ? null : id));
   }
 
-  function renderProgram(p: Program) {
+  // Program names are headings under their tier's heading, or under the page's when the list
+  // isn't grouped by tier, so the outline never skips a level (#1974).
+  function renderProgram(p: Program, NameHeading: 'h2' | 'h3') {
     const isActive = p.id === activeProgram;
     const isExpanded = expandedId === p.id;
+    const detailId = `program-detail-${p.id}`;
+    // Every card's buttons share their names, so each is described by its program's name.
+    const nameId = `program-name-${p.id}`;
+    // The detail's parts are headings one level below the program's name.
+    const SectionHeading = NameHeading === 'h2' ? 'h3' : 'h4';
     return (
       <div
         key={p.id}
         className={`${styles.programCard} ${isActive ? styles.programCardActive : ''}`}
       >
         <div className={styles.programCardHeader}>
-          <span className={styles.programName}>{p.name}</span>
+          <NameHeading id={nameId} className={styles.programName}>{p.name}</NameHeading>
           <span className={styles.programMeta}>{p.meta}</span>
           {isActive && <span className={styles.currentBadge}>Current</span>}
         </div>
@@ -108,6 +103,9 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
           <button
             type="button"
             className={styles.btnSecondary}
+            aria-expanded={isExpanded}
+            aria-controls={detailId}
+            aria-describedby={nameId}
             onClick={() => toggleDetail(p.id)}
           >
             {isExpanded ? 'Hide Details' : 'View Details'}
@@ -116,6 +114,7 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
             <button
               type="button"
               className={styles.btnPrimary}
+              aria-describedby={nameId}
               onClick={() => setSwitchTarget(p)}
             >
               Choose This Program
@@ -127,52 +126,8 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
         </div>
 
         {isExpanded && (
-          <div className={styles.programDetail}>
-            <p className={styles.programDescription}>{p.description}</p>
-            <div className={styles.purposeTags}>
-              {p.purposes.map((tag) => (
-                <span
-                  key={tag}
-                  className={styles.purposeTag}
-                  style={{ backgroundColor: PURPOSE_COLORS[tag] }}
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-            <div className={styles.metaGrid}>
-              <div className={styles.metaCell}>
-                <div className={styles.metaCellLabel}>Duration</div>
-                <div className={styles.metaCellValue}>{p.weeks}w</div>
-              </div>
-              <div className={styles.metaCell}>
-                <div className={styles.metaCellLabel}>Frequency</div>
-                <div className={styles.metaCellValue}>{p.daysPerWeek}×/week</div>
-              </div>
-            </div>
-            <p className={styles.sectionLabel}>Progression</p>
-            <p className={styles.infoText}>{p.progression}</p>
-            <p className={styles.sectionLabel}>Deload Strategy</p>
-            <p className={styles.infoText}>{p.deloads}</p>
-            <p className={styles.sectionLabel}>Core Lifts</p>
-            <div className={styles.liftChips}>
-              {p.lifts.map((l) => <span key={l} className={styles.liftChip}>{l}</span>)}
-            </div>
-            {PRESET_BASE_SPECS[p.id] && (
-              <>
-                <p className={styles.sectionLabel}>Sets per week</p>
-                <ProgramVolume specs={PRESET_BASE_SPECS[p.id]} inputs={volumeInputs} />
-              </>
-            )}
-            <p className={styles.sectionLabel}>Sample Schedule</p>
-            <div className={styles.scheduleList}>
-              {p.schedule.map((day) => (
-                <div key={day.day} className={styles.scheduleDay}>
-                  <span className={styles.scheduleDayName}>{day.day}:</span>
-                  {day.lifts.join(' · ')}
-                </div>
-              ))}
-            </div>
+          <div id={detailId} className={styles.programDetail}>
+            <ProgramDetails program={p} headingLevel={SectionHeading} volumeInputs={volumeInputs} />
           </div>
         )}
       </div>
@@ -193,10 +148,11 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
   return (
     <>
       {/* Experience filter */}
-      <div className={styles.filterRow}>
+      <div className={styles.filterRow} role="group" aria-label="Experience level">
         <button
           type="button"
           className={`${styles.chip} ${experienceFilter === 'all' ? styles.chipActive : ''}`}
+          aria-pressed={experienceFilter === 'all'}
           onClick={() => setExperienceFilter('all')}
         >
           All Levels
@@ -206,6 +162,7 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
             key={level}
             type="button"
             className={`${styles.chip} ${experienceFilter === level ? styles.chipActive : ''}`}
+            aria-pressed={experienceFilter === level}
             onClick={() => setExperienceFilter(level)}
           >
             {level.charAt(0).toUpperCase() + level.slice(1)}
@@ -214,12 +171,13 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
       </div>
 
       {/* Goal filter */}
-      <div className={styles.filterRow}>
+      <div className={styles.filterRow} role="group" aria-label="Goal">
         {GOAL_OPTIONS.map(({ label, value }) => (
           <button
             key={value}
             type="button"
             className={`${styles.chip} ${goalFilter === value ? styles.chipActive : ''}`}
+            aria-pressed={goalFilter === value}
             onClick={() => setGoalFilter(value)}
           >
             {label}
@@ -247,11 +205,11 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
             if (programs.length === 0) return null;
             return (
               <div key={tier}>
-                <p className={styles.catalogTierLabel}>
+                <h2 className={styles.catalogTierLabel}>
                   {tier.charAt(0).toUpperCase() + tier.slice(1)}
-                </p>
+                </h2>
                 <div className={styles.programList}>
-                  {programs.map(renderProgram)}
+                  {programs.map((p) => renderProgram(p, 'h3'))}
                 </div>
               </div>
             );
@@ -261,7 +219,7 @@ export default function BrowseTab({ activeProgram, workoutSchedule, volumeInputs
         )
       ) : (
         <div className={styles.programList}>
-          {filteredPrograms.length > 0 ? filteredPrograms.map(renderProgram) : emptyState}
+          {filteredPrograms.length > 0 ? filteredPrograms.map((p) => renderProgram(p, 'h2')) : emptyState}
         </div>
       )}
 

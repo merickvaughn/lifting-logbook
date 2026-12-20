@@ -1,20 +1,23 @@
 import { Prisma } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { parseIsoDate, toIsoDate } from '@lifting-logbook/core';
-import {
-  DEFAULT_FOCUS_BUDGET,
+import type {
   FocusAlign,
-  FocusArea,
+  FocusTarget,
   FocusBlock,
   FocusBudget,
   FocusDayState,
+  FocusDeload,
   FocusOnEnd,
   FocusOverlap,
   FocusPeriod,
-  FOCUS_PROGRESSION_TYPES,
   FocusSelection,
   StoredFocusBlock,
 } from '@lifting-logbook/types';
+import {
+  DEFAULT_FOCUS_BUDGET,
+  FOCUS_PROGRESSION_TYPES,
+} from '@lifting-logbook/types/values';
 import { FocusBlockPatch, IFocusRepository } from '../../ports/IFocusRepository';
 import { FocusBlockConflictError, FocusBlockNotFoundError } from '../../ports/errors';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
@@ -32,6 +35,7 @@ interface FocusBlockRow {
   start: Date;
   selection: string;
   overlap: string;
+  deload: string;
   progression: string;
   priority: number;
   timer: Prisma.JsonValue;
@@ -52,17 +56,19 @@ function toFocusBlock(row: FocusBlockRow): StoredFocusBlock {
   return {
     id: row.id,
     series: row.series,
-    area: row.area as FocusArea,
+    area: row.area as FocusTarget,
     period: row.period as FocusPeriod,
     align: row.align as FocusAlign,
     start: toIsoDate(row.start),
     selection: row.selection as FocusSelection,
     overlap: row.overlap as FocusOverlap,
+    // CHECK constraint from migration 20261214130000_focus_block_deload.
+    deload: row.deload as FocusDeload,
     progression,
     priority: row.priority,
     timer: parseFocusTimer(row.timer),
     onEnd: row.onEnd as FocusOnEnd,
-    nextArea: row.nextArea as FocusArea | null,
+    nextArea: row.nextArea as FocusTarget | null,
     pool: parseFocusPool(row.pool),
     version: row.version,
   };
@@ -247,6 +253,7 @@ export class PrismaFocusRepository implements IFocusRepository {
       start: parseIsoDate(block.start),
       selection: block.selection,
       overlap: block.overlap,
+      deload: block.deload,
       progression: block.progression,
       priority: block.priority,
       timer: block.timer as unknown as Prisma.InputJsonValue,

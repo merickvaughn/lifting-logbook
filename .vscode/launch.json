@@ -2,22 +2,17 @@
   "version": "0.2.0",
   "configurations": [
     {
+      // Runs the open test file with its own workspace's Jest config. The repo root has no Jest
+      // config (each workspace has one), so Jest starts in the file's folder and walks up to the
+      // nearest jest.config.js, and npx runs the nearest Jest install (#1687).
       "type": "node",
       "request": "launch",
       "name": "Debug Current Jest Test",
-      "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/jest",
-      "args": [
-        "${fileBasenameNoExtension}",
-        "--config",
-        "jest.config.js",
-        "--runInBand"
-      ],
+      "runtimeExecutable": "npx",
+      "args": ["jest", "--runTestsByPath", "${file}", "--runInBand"],
+      "cwd": "${fileDirname}",
       "console": "integratedTerminal",
-      "internalConsoleOptions": "neverOpen",
-      "disableOptimisticBPs": true,
-      "windows": {
-        "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/jest.cmd"
-      }
+      "internalConsoleOptions": "neverOpen"
     }
   ]
 }

@@ -6,7 +6,8 @@
  * the TypeScript compiler will error here — no runtime needed.
  */
 import { MacrocycleDashboard, LiftRecord, LiftingProgramSpec, TrainingMax, TrainingMaxHistoryEntry } from '@lifting-logbook/core';
-import { BodyWeightEntry, DEFAULT_FOCUS_BUDGET } from '@lifting-logbook/types';
+import type { BodyWeightEntry } from '@lifting-logbook/types';
+import { DEFAULT_FOCUS_BUDGET } from '@lifting-logbook/types/values';
 import { AuthUser, IAuthProvider } from './auth';
 import { IBarbellComplexRepository } from './IBarbellComplexRepository';
 import { BodyMeasurementEntry, IBodyMeasurementRepository } from './IBodyMeasurementRepository';
@@ -55,6 +56,8 @@ const _macrocycleDashboardRepo: IMacrocycleDashboardRepository = {
     Promise.resolve({} as MacrocycleDashboard),
   saveMacrocycleDashboard: (): Promise<void> =>
     Promise.resolve(),
+  deleteMacrocycleDashboard: (): Promise<boolean> =>
+    Promise.resolve(true),
 };
 
 // ---------------------------------------------------------------------------
@@ -105,6 +108,8 @@ const _liftRecordRepo: ILiftRecordRepository = {
     Promise.resolve(null),
   deleteLiftRecordsByNaturalKeys: (): Promise<number> =>
     Promise.resolve(0),
+  moveWorkoutSets: (): Promise<number> =>
+    Promise.resolve(0),
 };
 
 // ---------------------------------------------------------------------------
@@ -141,6 +146,7 @@ const _bodyWeightRepo: IBodyWeightRepository = {
 const _trainingMaxRepo: ITrainingMaxRepository = {
   getTrainingMaxes: (): Promise<TrainingMax[]> =>
     Promise.resolve([]),
+  getAllTrainingMaxes: () => Promise.resolve([]),
   saveTrainingMaxes: (): Promise<void> =>
     Promise.resolve(),
   importTrainingMaxes: () =>
@@ -212,6 +218,7 @@ const _liftMetadataRepo: ILiftMetadataRepository = {
       progressionIncrement: null,
       repsLow: null,
       repsHigh: null,
+      demoUrl: null,
     }),
   deleteMetadata: () => Promise.resolve(),
 };
@@ -254,6 +261,9 @@ const _userSettingsRepo: IUserSettingsRepository = {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
+      midThighDistanceCm: 15.24,
+      phaseSuggestionDays: 14,
     }),
   upsertSettings: () =>
     Promise.resolve({
@@ -263,9 +273,31 @@ const _userSettingsRepo: IUserSettingsRepository = {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
+      midThighDistanceCm: 15.24,
+      phaseSuggestionDays: 14,
     }),
   getTimerSettings: () => Promise.resolve(null),
   setTimerSettings: () => Promise.resolve(),
+  getEquipment: () => Promise.resolve(null),
+  setEquipment: () => Promise.resolve(),
+  getPhysique: () => Promise.resolve({ age: null, ageSetOn: null, settings: null }),
+  getSettingsWithPhysique: () =>
+    Promise.resolve({
+      settings: {
+        activeProgram: null,
+        workoutSchedule: null,
+        defaultWeightIncrement: null,
+        unit: null,
+        lengthUnit: 'in',
+        defaultProgression: null,
+        bodyFatFormula: null,
+        midThighDistanceCm: 15.24,
+        phaseSuggestionDays: 14,
+      },
+      physique: { age: null, ageSetOn: null, settings: null },
+    }),
+  updatePhysique: () => Promise.resolve({ age: 30, ageSetOn: '2026-12-14', settings: {} }),
 };
 
 const _customProgram = { id: '', name: '', description: null, baseTemplate: null, lengthWeeks: null, createdAt: '', specs: [] };
@@ -316,6 +348,8 @@ const _liftModificationRepo: ILiftModificationRepository = {
       name: input.name,
       description: input.description ?? '',
       maxMode: input.maxMode ?? 'none',
+      takesAmount: false,
+      defaultAmount: null,
       archivedAt: null,
       createdAt: new Date(),
     }),
@@ -352,7 +386,8 @@ const _savedGroupRepo: ISavedGroupRepository = {
 const _phaseStretchRepo: IPhaseStretchRepository = {
   lockSetting: () => Promise.resolve(),
   list: () => Promise.resolve([]),
-  create: (input) => Promise.resolve({ id: '', userId: '', ...input, createdAt: new Date() }),
+  create: (input) =>
+    Promise.resolve({ id: '', userId: '', ...input, focusSuggestionDismissed: false, createdAt: new Date() }),
   update: (id) => Promise.reject(new Error(id)),
   delete: () => Promise.resolve(),
 };

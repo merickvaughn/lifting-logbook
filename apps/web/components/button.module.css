@@ -31,6 +31,12 @@
   color: var(--color-on-accent);
 }
 
+/* A pressed button's fill alone can be too faint on the page to show the state; the edge reaches
+   3:1 (#1946). A primary button is identified by its label, so it keeps the transparent border. */
+.button[aria-pressed='true'] {
+  border-color: var(--color-accent-mark);
+}
+
 .primary:hover:not(:disabled, [aria-disabled='true']),
 .button[aria-pressed='true']:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--color-accent-hover);
@@ -47,6 +53,6 @@
 
 .button:focus-visible,
 .primary:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-accent-mark);
   outline-offset: 2px;
 }

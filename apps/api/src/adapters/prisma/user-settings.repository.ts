@@ -1,16 +1,30 @@
-import { Prisma, UserSettings } from '@prisma/client';
-import {
+import { Prisma } from '@prisma/client';
+import type {
+  BodyFatFormula,
   DefaultProgressionSetting,
   UserSettingsResponse,
+  EquipmentItem,
+  LengthUnit,
+  WeightUnit,
+} from '@lifting-logbook/types';
+import {
+  BODY_FAT_FORMULAS,
   isLiftProgressionType,
   LENGTH_UNIT_OPTIONS,
-  LengthUnit,
   resolveLengthUnit,
-  WeightUnit,
+  readStoredEquipment,
+  resolveMidThighDistanceCm,
+  resolvePhaseSuggestionDays,
   isValidSchedule,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
+import { parseIsoDate, toIsoDate } from '@lifting-logbook/core';
 import { PrismaExecutor } from './prisma-tx.util';
-import { IUserSettingsRepository, UpsertSettingsPatch } from '../../ports/IUserSettingsRepository';
+import {
+  IUserSettingsRepository,
+  PhysiquePatch,
+  StoredPhysique,
+  UpsertSettingsPatch,
+} from '../../ports/IUserSettingsRepository';
 
 // Runtime guard for values read from the JSONB column. Prisma returns whatever JSON is
 // stored — a manual DB edit or a pre-validator row could violate the type. Delegates to
@@ -32,15 +46,43 @@ function parseLengthUnit(value: unknown): LengthUnit | null {
   return LENGTH_UNIT_OPTIONS.find((unit) => unit === value) ?? null;
 }
 
-function toResponse(row: UserSettings | null): UserSettingsResponse {
+// Same rationale (#2071): the column has a CHECK, but an unknown value reads as unset.
+function parseBodyFatFormula(value: unknown): BodyFatFormula | null {
+  return BODY_FAT_FORMULAS.find((formula) => formula === value) ?? null;
+}
+
+/**
+ * The columns {@link toResponse} reads, so a settings read leaves out the timer settings and the
+ * age and Physique settings, which are health data (#2275).
+ */
+const SETTINGS_COLUMNS = {
+  activeProgram: true,
+  workoutSchedule: true,
+  defaultWeightIncrement: true,
+  unit: true,
+  lengthUnit: true,
+  defaultProgression: true,
+  defaultProgressionIncrement: true,
+  defaultProgressionRepsLow: true,
+  defaultProgressionRepsHigh: true,
+  bodyFatFormula: true,
+  midThighDistanceCm: true,
+  phaseSuggestionDays: true,
+} as const satisfies Prisma.UserSettingsSelect;
+
+function toResponse(row: Prisma.UserSettingsGetPayload<{ select: typeof SETTINGS_COLUMNS }> | null): UserSettingsResponse {
   const unit = parseUnit(row?.unit);
+  const lengthUnit = resolveLengthUnit(parseLengthUnit(row?.lengthUnit), unit);
   return {
     activeProgram: row?.activeProgram ?? null,
     workoutSchedule: parseSchedule(row?.workoutSchedule),
     defaultWeightIncrement: row?.defaultWeightIncrement ?? null,
     unit,
-    lengthUnit: resolveLengthUnit(parseLengthUnit(row?.lengthUnit), unit),
+    lengthUnit,
     defaultProgression: parseDefaultProgression(row),
+    bodyFatFormula: parseBodyFatFormula(row?.bodyFatFormula),
+    midThighDistanceCm: resolveMidThighDistanceCm(row?.midThighDistanceCm, lengthUnit),
+    phaseSuggestionDays: resolvePhaseSuggestionDays(row?.phaseSuggestionDays),
   };
 }
 
@@ -75,8 +117,17 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
   async getSettings(): Promise<UserSettingsResponse> {
     const row = await this.prisma.userSettings.findUnique({
       where: { userId: this.userId },
+      select: SETTINGS_COLUMNS,
     });
     return toResponse(row);
+  }
+
+  async getSettingsWithPhysique(): Promise<{ settings: UserSettingsResponse; physique: StoredPhysique }> {
+    const row = await this.prisma.userSettings.findUnique({
+      where: { userId: this.userId },
+      select: { ...SETTINGS_COLUMNS, ...PHYSIQUE_COLUMNS },
+    });
+    return { settings: toResponse(row), physique: toStoredPhysique(row) };
   }
 
   async upsertSettings(patch: UpsertSettingsPatch): Promise<UserSettingsResponse> {
@@ -94,6 +145,9 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     }
     if (patch.unit !== undefined) update.unit = patch.unit;
     if (patch.lengthUnit !== undefined) update.lengthUnit = patch.lengthUnit;
+    if (patch.bodyFatFormula !== undefined) update.bodyFatFormula = patch.bodyFatFormula;
+    if (patch.midThighDistanceCm !== undefined) update.midThighDistanceCm = patch.midThighDistanceCm;
+    if (patch.phaseSuggestionDays !== undefined) update.phaseSuggestionDays = patch.phaseSuggestionDays;
     // The four columns are written together, so a new default never inherits a stale range
     // or increment from the one it replaces.
     const progression =
@@ -117,12 +171,16 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     }
     if (patch.unit != null) create.unit = patch.unit;
     if (patch.lengthUnit != null) create.lengthUnit = patch.lengthUnit;
+    if (patch.bodyFatFormula != null) create.bodyFatFormula = patch.bodyFatFormula;
+    if (patch.midThighDistanceCm != null) create.midThighDistanceCm = patch.midThighDistanceCm;
+    if (patch.phaseSuggestionDays != null) create.phaseSuggestionDays = patch.phaseSuggestionDays;
     Object.assign(create, progression);
 
     const row = await this.prisma.userSettings.upsert({
       where: { userId: this.userId },
       create,
       update,
+      select: SETTINGS_COLUMNS,
     });
     return toResponse(row);
   }
@@ -143,4 +201,69 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
       update: { timerSettings },
     });
   }
+
+  async getEquipment(): Promise<EquipmentItem[] | null> {
+    const row = await this.prisma.userSettings.findUnique({
+      where: { userId: this.userId },
+      select: { equipment: true },
+    });
+    return readStoredEquipment(row?.equipment);
+  }
+
+  async setEquipment(items: readonly EquipmentItem[] | null): Promise<void> {
+    // DbNull, not JsonNull: the column's CHECK refuses a JSON null.
+    const equipment = items === null ? Prisma.DbNull : [...items];
+    await this.prisma.userSettings.upsert({
+      where: { userId: this.userId },
+      create: { userId: this.userId, equipment },
+      update: { equipment },
+    });
+  }
+
+  async getPhysique(): Promise<StoredPhysique> {
+    const row = await this.prisma.userSettings.findUnique({
+      where: { userId: this.userId },
+      select: PHYSIQUE_COLUMNS,
+    });
+    return toStoredPhysique(row);
+  }
+
+  async updatePhysique(patch: PhysiquePatch): Promise<StoredPhysique> {
+    const data: Prisma.UserSettingsUncheckedUpdateInput = {};
+    if (patch.age !== undefined) {
+      data.age = patch.age === null ? null : patch.age.age;
+      data.ageSetOn = patch.age === null ? null : parseIsoDate(patch.age.setOn);
+    }
+    if (patch.settings !== undefined) {
+      data.physiqueSettings =
+        patch.settings === null
+          ? Prisma.DbNull
+          : // checked by core's parsePhysiqueSettings before reaching the repository
+            (patch.settings as Prisma.InputJsonValue);
+    }
+    const create: Prisma.UserSettingsUncheckedCreateInput = { userId: this.userId };
+    if (patch.age) {
+      create.age = patch.age.age;
+      create.ageSetOn = parseIsoDate(patch.age.setOn);
+    }
+    if (patch.settings) create.physiqueSettings = patch.settings as Prisma.InputJsonValue;
+    const row = await this.prisma.userSettings.upsert({
+      where: { userId: this.userId },
+      create,
+      update: data,
+      select: PHYSIQUE_COLUMNS,
+    });
+    return toStoredPhysique(row);
+  }
+}
+
+const PHYSIQUE_COLUMNS = { age: true, ageSetOn: true, physiqueSettings: true } as const;
+
+function toStoredPhysique(
+  row: { age: number | null; ageSetOn: Date | null; physiqueSettings: Prisma.JsonValue } | null,
+): StoredPhysique {
+  if (row === null) return { age: null, ageSetOn: null, settings: null };
+  // Both or neither, as the column CHECK holds.
+  if (row.age === null || row.ageSetOn === null) return { age: null, ageSetOn: null, settings: row.physiqueSettings };
+  return { age: row.age, ageSetOn: toIsoDate(row.ageSetOn), settings: row.physiqueSettings };
 }

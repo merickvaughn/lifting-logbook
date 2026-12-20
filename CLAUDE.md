@@ -488,7 +488,7 @@ so `npm run dev` builds those libs before starting any dev target and can no lon
 validation message [#912](https://github.com/merickvaughn/lifting-logbook/pull/912) had already
 deleted. `npm run dev` is unfiltered `turbo run dev`, so this covers **all three** dev targets:
 `apps/api` (`nest start --watch`), `apps/web` (`next dev`) and `apps/mobile` (`expo start`, which
-depends on `packages/types` and `packages/design-tokens`). `scripts/check-turbo-dev-build-dep.mjs` guards that dependency in CI.
+depends on all five workspace libraries). `scripts/check-turbo-dev-build-dep.mjs` guards that dependency in CI.
 
 > Because `dev` now depends on `^build`, a workspace library that fails to build blocks **every**
 > dev target rather than silently serving a stale `dist` — which is the point, but it also means a
@@ -628,7 +628,7 @@ npm run test:e2e -w @lifting-logbook/web
 
 Playwright browsers must be installed once (`npx playwright install chromium`; CI uses the `--with-deps` form for its Linux runner — that flag is a no-op on Windows). The config handles all env vars (dummy Clerk keys, `DEV_AUTH_TOKEN`, `API_URL`) so no manual setup is needed. The motivating incident is [#444](https://github.com/merickvaughn/lifting-logbook/issues/444) / PR #438, where an aria-label rename (`Back Squat` → `Squat`) passed Jest but broke the smoke spec and was only caught by CI.
 
-Local runs warm every page before the first test ([`apps/web/e2e/warmup.global-setup.ts`](apps/web/e2e/warmup.global-setup.ts)); `E2E_SKIP_WARMUP=1` skips it for one spec against a warm `.next`. A new page with a dynamic segment needs a value in `SEGMENT_VALUES` in [`apps/web/e2e/warmup-routes.ts`](apps/web/e2e/warmup-routes.ts). Keep every e2e host on `127.0.0.1`, never `localhost`. How the warmup works, and troubleshooting for a webServer that won't start or times out, a click stuck at "visible, enabled and stable", and `ECONNREFUSED`: [`docs/runbooks/playwright-e2e.md`](docs/runbooks/playwright-e2e.md) (#698, #1049, #1425, #741, #746).
+Local runs warm every page before the first test ([`apps/web/e2e/warmup.global-setup.ts`](apps/web/e2e/warmup.global-setup.ts)); `E2E_SKIP_WARMUP=1` skips it for one spec against a warm `.next`. A new page with a dynamic segment needs a value in `SEGMENT_VALUES` in [`apps/web/e2e/warmup-routes.ts`](apps/web/e2e/warmup-routes.ts). Keep every e2e host on `127.0.0.1`, never `localhost`. How the warmup works, and troubleshooting for a webServer that won't start or times out, a click stuck at "visible, enabled and stable", a test that fails in `browserContext.newPage` (Chromium out of memory), `Tearing down "context" exceeded the test timeout` (a disk stall), a step that times out though its target is in the snapshot, and `ECONNREFUSED`: [`docs/runbooks/playwright-e2e.md`](docs/runbooks/playwright-e2e.md) (#698, #1049, #1425, #2373, #2482, #1781, #741, #746).
 
 ### Repository guards
 
@@ -648,6 +648,9 @@ Each guard runs in CI (`ci.yml` → `lint-and-test`); run it locally before push
 | 10 | A token in `globals.css` or `packages/design-tokens/src/tokens.ts`, or a new theme. Change both files ([details](docs/runbooks/repo-guards.md#design-tokens-globalscss--packagesdesign-tokens)) | `node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs` |
 | 11 | A route, a DTO, or a `packages/types` type a route takes or returns. Regenerate with `npm run openapi -w @lifting-logbook/api` and commit the file ([details](docs/runbooks/repo-guards.md#openapi-spec-appsapiopenapiv1json)) | `npm run openapi:check -w @lifting-logbook/api` |
 | 12 | A theme, a text, surface or accent color token, or a program purpose badge color ([details](docs/runbooks/repo-guards.md#theme-text-contrast-globalscss)) | `node scripts/check-theme-contrast.mjs && node --test scripts/check-theme-contrast.test.mjs` |
+| 13 | A `gh` or GraphQL query that reads project board items, in a script, workflow or `CLAUDE.md` snippet ([details](docs/runbooks/repo-guards.md#board-queries-that-truncate-scripts-claudemd-claude-github-docs)) | `node scripts/check-board-enumeration.mjs && node --test scripts/check-board-enumeration.test.mjs` |
+| 14 | An `outline` in `apps/web`. A rule that removes one says why on the same line: `/* focus shown by: … */` ([details](docs/runbooks/repo-guards.md#keyboard-focus-ring-appsweb)) | `node scripts/check-focus-outline.mjs && node --test scripts/check-focus-outline.test.mjs` |
+| 15 | A `page.tsx` in `apps/web`. It exports a title, `pageTitle` from `@/lib/page-title`, or says `// page title: redirects only` ([details](docs/runbooks/repo-guards.md#page-titles-appsweb)) | `node scripts/check-page-titles.mjs && node --test scripts/check-page-titles.test.mjs` |
 
 ### Coverage Requirements
 

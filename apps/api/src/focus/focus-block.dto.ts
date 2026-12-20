@@ -21,7 +21,8 @@ import {
 } from 'class-validator';
 import {
   FOCUS_ALIGNS,
-  FOCUS_AREAS,
+  FOCUS_TARGETS,
+  FOCUS_DELOADS,
   FOCUS_INCLUDES,
   FOCUS_LIMITS,
   FOCUS_ON_ENDS,
@@ -29,11 +30,12 @@ import {
   FOCUS_PERIODS,
   FOCUS_PROGRESSION_TYPES,
   FOCUS_SELECTIONS,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import type {
   CreateFocusBlockRequest,
   FocusAlign,
-  FocusArea,
+  FocusTarget,
+  FocusDeload,
   FocusInclude,
   FocusOnEnd,
   FocusOverlap,
@@ -109,7 +111,7 @@ export class FocusPoolEntryDto implements FocusPoolEntry {
 
 /** The fields a focus block's create and update share. */
 class FocusBlockFieldsDto {
-  @IsIn(FOCUS_AREAS) area!: FocusArea;
+  @IsIn(FOCUS_TARGETS) area!: FocusTarget;
   @IsIn(FOCUS_PERIODS) period!: FocusPeriod;
   @IsIn(FOCUS_ALIGNS) align!: FocusAlign;
   @IsString() @Matches(ISO_DATE_PATTERN, { message: 'start must be an ISO date (YYYY-MM-DD)' }) start!: string;
@@ -127,8 +129,8 @@ class FocusBlockFieldsDto {
 
   // Explicit null: no next area.
   @ValidateIf((o: FocusBlockFieldsDto) => o.nextArea !== null)
-  @IsIn(FOCUS_AREAS)
-  nextArea!: FocusArea | null;
+  @IsIn(FOCUS_TARGETS)
+  nextArea!: FocusTarget | null;
 
   @IsArray()
   @ArrayMaxSize(FOCUS_LIMITS.MAX_POOL)
@@ -140,6 +142,10 @@ class FocusBlockFieldsDto {
 }
 
 export class CreateFocusBlockDto extends FocusBlockFieldsDto implements CreateFocusBlockRequest {
+  // Omitted: DEFAULT_FOCUS_DELOAD, so a client from before #2234 creates a block that plans as
+  // before. @ValidateIf rather than @IsOptional, so an explicit null is rejected.
+  @ValidateIf((o: CreateFocusBlockDto) => o.deload !== undefined) @IsIn(FOCUS_DELOADS) deload?: FocusDeload;
+
   @IsOptional()
   @IsString()
   @MinLength(1)
@@ -158,7 +164,7 @@ export class CreateFocusBlockDto extends FocusBlockFieldsDto implements CreateFo
  * rejected for the fields where null means nothing (only `nextArea` takes null).
  */
 export class UpdateFocusBlockDto implements UpdateFocusBlockRequest {
-  @ValidateIf((o: UpdateFocusBlockDto) => o.area !== undefined) @IsIn(FOCUS_AREAS) area?: FocusArea;
+  @ValidateIf((o: UpdateFocusBlockDto) => o.area !== undefined) @IsIn(FOCUS_TARGETS) area?: FocusTarget;
   @ValidateIf((o: UpdateFocusBlockDto) => o.period !== undefined) @IsIn(FOCUS_PERIODS) period?: FocusPeriod;
   @ValidateIf((o: UpdateFocusBlockDto) => o.align !== undefined) @IsIn(FOCUS_ALIGNS) align?: FocusAlign;
 
@@ -172,6 +178,7 @@ export class UpdateFocusBlockDto implements UpdateFocusBlockRequest {
   selection?: FocusSelection;
 
   @ValidateIf((o: UpdateFocusBlockDto) => o.overlap !== undefined) @IsIn(FOCUS_OVERLAPS) overlap?: FocusOverlap;
+  @ValidateIf((o: UpdateFocusBlockDto) => o.deload !== undefined) @IsIn(FOCUS_DELOADS) deload?: FocusDeload;
 
   @ValidateIf((o: UpdateFocusBlockDto) => o.progression !== undefined)
   @IsIn(FOCUS_PROGRESSION_TYPES)
@@ -186,8 +193,8 @@ export class UpdateFocusBlockDto implements UpdateFocusBlockRequest {
   @ValidateIf((o: UpdateFocusBlockDto) => o.onEnd !== undefined) @IsIn(FOCUS_ON_ENDS) onEnd?: FocusOnEnd;
 
   @ValidateIf((o: UpdateFocusBlockDto) => o.nextArea !== undefined && o.nextArea !== null)
-  @IsIn(FOCUS_AREAS)
-  nextArea?: FocusArea | null;
+  @IsIn(FOCUS_TARGETS)
+  nextArea?: FocusTarget | null;
 
   @ValidateIf((o: UpdateFocusBlockDto) => o.pool !== undefined)
   @IsArray()

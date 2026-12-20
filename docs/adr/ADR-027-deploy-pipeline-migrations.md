@@ -203,13 +203,83 @@ migration's role-level statements (`ALTER ROLE lifting_app`) still reach the sha
 separate instance, or a PR-only owner role outside `cloudsqlsuperuser`, would be needed for that,
 and nothing so far calls for one.
 
+## Addendum — 2026-12-15: staging.yml retries an execution that couldn't reach the database (#2382)
+
+On 2026-12-14 one `-migrate-pr` execution timed out connecting to a healthy database (Prisma P1001)
+and failed a PR's required check. It was 1 of 544.
+
+**Change:** `staging.yml`'s migrate step starts the job again, up to 3 executions in all, when
+`scripts/staging-migrate-unreachable.py` proves from the finished execution's log that P1001 is what
+failed it. Any other failure, or one whose log can't be read in full, still fails at once. This
+keeps the Decision's rule that a half-applied migration is never silently retried: the job keeps
+`max_retries = 0`, and on P1001 the failing command never connected, so it can't have left a
+migration half-applied. `deploy.yml`'s staging and production steps are unchanged
+([#2418](https://github.com/merickvaughn/lifting-logbook/issues/2418)).
+
+**Alternatives considered:**
+- *`max_retries = 1` on the job.* It retries every failure, a half-applied migration included.
+- *A retry loop inside the container.* It stays on the network path that failed, and changes the
+  args Terraform gives the job.
+- *A longer `connect_timeout`.* It waits longer on the same path, and changes the secret every
+  migrate run reads.
+
+## Addendum — 2026-12-15: deploy.yml retries it too, production included (#2418)
+
+`deploy.yml`'s staging and production migrate steps now run the job again on the same terms: up to 3
+executions, only when `scripts/staging-migrate-unreachable.py` proves P1001, and none started after
+the step has run 15 minutes. A P1001 there is costlier than in `staging.yml`: it stops a merge from
+reaching production, or fails a production deploy that was already approved, and the re-run needs
+approving again.
+
+**Why production is safe to retry:** its job runs `migrate deploy`, then `migrate status`, and stops
+at the first that fails. If `deploy` never connected, nothing was applied; if `status` didn't,
+everything was. Were the proof ever wrong, `migrate deploy` still applies only pending migrations and
+refuses to run past a failed one (P3009), so a second execution can't replay a half-applied
+migration. The job keeps `max_retries = 0`.
+
+**Difference from `staging.yml`:** the steps don't first wait out an execution that a cancelled run
+left running. `staging.yml` must, because two `migrate reset`s can wipe each other's database.
+`migrate deploy` takes an advisory lock, so two can't apply at once. The steps do list the job's
+earlier executions, which the script needs. If that fails, the migration still runs, without a retry.
+
+**Alternative considered:** *leave production failing on the first P1001.* It keeps the production
+path as it was, but the person re-running the deploy would do by hand what the step now does, with
+less evidence of the cause.
+
+## Addendum — 2026-12-15: an execution Cloud Run never started is retried too (#2428)
+
+On 2026-12-15 Cloud Run gave up on one staging execution after 10 minutes without starting its
+container ("Resource readiness deadline exceeded"). Such an execution never gets a `completionTime`,
+so the retry took it for a running one and gave up, and later merge-queue runs waited for it until
+they failed. It dropped two PRs from the queue.
+
+**Change:** the three migrate steps also run the job again when the execution's `Completed` and
+`Started` conditions are both `False` and nothing in its status shows that a task started. The same
+limits apply: 3 executions, none started after 15 minutes, which allows one retry of a failure that
+takes 10. `staging.yml`'s wait for earlier executions counts such an execution as finished. Both use
+`never_started` in `scripts/staging-migrate-unreachable.py`.
+
+**Why it can't overlap a migration:** Cloud Run documents `Completed` `False` as "the execution has
+failed" and `Started` `True` as "has started to execute", and it refused to cancel this one because it
+wasn't running. An execution still starting has both as `Unknown`, so it is still waited for.
+
+**Alternatives considered:**
+- *Treat any execution whose `Completed` is `False` as finished.* Simpler, but every execution seen
+  whose container started also got a `completionTime`. One without it would be unexplained, and a
+  second `migrate reset` beside it could wipe the database it was migrating.
+- *Cancel or delete the dead execution from the workflow.* Cancelling is refused, and deleting would
+  remove the evidence.
+
 ## References
 
 - [Prisma — Deploying database changes with Prisma Migrate](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production#production-and-testing-environments) — establishes `prisma migrate deploy` as the production/CI command (applies pending migrations, never resets, no prompts); the basis for the job's command.
 - [Prisma — CLI reference: `migrate status`](https://www.prisma.io/docs/orm/reference/prisma-cli-reference#migrate-status) — exit-code semantics used as the deploy-time drift guard.
 - [Prisma — CLI reference: `migrate reset`](https://www.prisma.io/docs/orm/reference/prisma-cli-reference#migrate-reset) — drops the schema and reapplies every migration; what the staging PR database's job runs before `migrate deploy` (2026-11-30 addendum).
 - [Prisma — `migrate resolve` (production troubleshooting)](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing#fixing-failed-migrations-with-migrate-resolve) — the recovery path for a failed migration referenced under Consequences.
+- [Prisma — Error reference: P1001](https://www.prisma.io/docs/orm/reference/error-reference#p1001) — the "can't reach database server" error that the 2026-12-15 addenda retry.
+- [Prisma — Advisory locking](https://www.prisma.io/docs/orm/prisma-migrate/workflows/development-and-production#advisory-locking) — `migrate deploy` takes a lock, so two executions can't apply migrations at once.
 - [Google Cloud — Create and execute Cloud Run jobs](https://cloud.google.com/run/docs/create-jobs) — the job resource and `gcloud run jobs execute --wait` semantics.
+- [Google Cloud — Cloud Run Admin API: `ExecutionStatus`](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.executions#ExecutionStatus) — what an execution's `Completed` and `Started` conditions mean; the basis for telling an execution that never started from a running one (2026-12-15 addendum, #2428).
 - [Google Cloud — Connect from Cloud Run to Cloud SQL using private IP](https://cloud.google.com/sql/docs/postgres/connect-run#private-ip) — the in-VPC connectivity model this job depends on.
 - [Google Cloud — Configure Serverless VPC Access](https://cloud.google.com/vpc/docs/configure-serverless-vpc-access) — the connector that gives the job a route to the database's private IP.
 - [Google Cloud — Configure private IP for Cloud SQL](https://cloud.google.com/sql/docs/postgres/configure-private-ip) — why a GitHub-hosted runner cannot reach the instance directly (the constraint driving this decision).

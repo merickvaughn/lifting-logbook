@@ -4,7 +4,7 @@ import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { SpanStatusCode } from '@opentelemetry/api';
 import type { LiftRecord } from '@lifting-logbook/core';
-import { IMPORT_SUGGESTION_DEADLINE_MS, IMPORT_SUGGESTION_HOURLY_LIMIT, IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types';
+import { IMPORT_SUGGESTION_DEADLINE_MS, IMPORT_SUGGESTION_HOURLY_LIMIT, IMPORT_SUGGESTION_MAX_SETS } from '@lifting-logbook/types/values';
 import { RlsContextService } from '../adapters/prisma/rls-context.service';
 import type { PrismaService } from '../adapters/prisma/prisma.service';
 import type { LlmStructuredCall as ImportSuggestionCall, LlmStructuredResult as ImportSuggestionCallResult } from '../ports/ILlmClient';

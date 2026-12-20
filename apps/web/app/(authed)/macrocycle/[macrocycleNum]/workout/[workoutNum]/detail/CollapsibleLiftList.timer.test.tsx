@@ -120,7 +120,7 @@ describe('CollapsibleLiftList with the timer', () => {
 
     // The dock opens on that set's prep phase and names the set it is preparing for.
     expect(screen.getByRole('button', { name: 'Expand timer' })).toBeInTheDocument();
-    expect(screen.getByText(/Bench Press — Set 2 · 3 × 230 lbs/)).toBeInTheDocument();
+    expect(screen.getByText(/Bench Press — Get ready: Set 2 · 3 × 230 lbs/)).toBeInTheDocument();
   });
 
   it('starts and marks the second occurrence of a repeated lift, not the first (#971)', async () => {
@@ -222,6 +222,12 @@ describe('CollapsibleLiftList with the timer', () => {
     expect(rowFor('Set 1')?.className).toContain('setRowDone');
     expect(rowFor('Set 1')?.className).not.toContain('setRowActive');
     expect(rowFor('Set 2')?.className).toContain('setRowActive');
+
+    // Said in words, not by colour alone, on that row only (#1977).
+    expect(rowFor('Set 2')).toHaveAttribute('aria-current', 'step');
+    expect(rowFor('Set 2')).toHaveTextContent('current set');
+    expect(document.querySelectorAll('[aria-current]')).toHaveLength(1);
+    expect(screen.getAllByText('current set')).toHaveLength(1);
   });
 
   // Skipping past the last set says the workout's timed sets are done, rather than only going quiet (#1921).
@@ -241,7 +247,10 @@ describe('CollapsibleLiftList with the timer', () => {
     await user.click(screen.getByRole('button', { name: 'Skip' }));
 
     expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
-    expect(screen.getByTestId('timer-finished')).toHaveTextContent('Every timed set is done.');
+    // It also says the timer recorded nothing, and where to log the sets (#1977).
+    expect(screen.getByTestId('timer-finished')).toHaveTextContent(
+      "Every timed set is done. The timer logs nothing: record your sets with Start Logging.",
+    );
 
     await user.click(screen.getByRole('button', { name: /Start timed workout/ }));
     expect(screen.queryByTestId('timer-finished')).not.toBeInTheDocument();
@@ -257,7 +266,7 @@ describe('CollapsibleLiftList with the timer', () => {
 
     await user.click(screen.getByRole('button', { name: /Start timed workout/ }));
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
-    await user.click(screen.getByRole('button', { name: END_SESSION_LABEL }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: END_SESSION_LABEL }));
 
     expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('timer-finished')).not.toBeInTheDocument();
@@ -286,7 +295,7 @@ describe('CollapsibleLiftList with the timer', () => {
         perSet: '10–12 reps @ 25 lbs',
         hint: 'Hit 12 on every set.',
         note: null,
-        area: 'Shoulders',
+        area: 'Shoulders' as const,
       };
     }
 
@@ -305,13 +314,13 @@ describe('CollapsibleLiftList with the timer', () => {
       if (!focusItem || !plannedItem) throw new Error('expected two lift items');
 
       await user.click(within(focusItem).getByRole('button', { name: 'Start timer at Lateral Raise Set 2' }));
-      expect(screen.getByText(/Lateral Raise — Set 2 · 10–12 reps @ 25 lbs/)).toBeInTheDocument();
+      expect(screen.getByText(/Lateral Raise — Get ready: Set 2 · 10–12 reps @ 25 lbs/)).toBeInTheDocument();
 
       // Bench Press is `liftDetails[0]` but the timer's lift 1: its ▶ must start Bench
       // Press, not the focus lift that sits at index 0 of the queue.
       await user.click(within(plannedItem).getByRole('button', { name: /1 warm-up/ }));
       await user.click(within(plannedItem).getByRole('button', { name: 'Start timer at Bench Press Set 2' }));
-      expect(screen.getByText(/Bench Press — Set 2 · 3 × 230 lbs/)).toBeInTheDocument();
+      expect(screen.getByText(/Bench Press — Get ready: Set 2 · 3 × 230 lbs/)).toBeInTheDocument();
     });
 
     it('marks the focus lift’s active set and links to its history', async () => {

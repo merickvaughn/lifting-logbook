@@ -2,6 +2,8 @@
 // Auth token is provided by ClerkApiInitializer via setAuthTokenGetter.
 
 import { createApiClient } from '@lifting-logbook/api-client';
+import type { CreateFocusBlockRequest, FocusBlockResponse } from '@lifting-logbook/types';
+import { forgetIdempotencyKeysOf, sendWithIdempotencyKey } from './idempotencyKeys';
 import { INVALID_API_RESPONSE, logClientError } from './log-client-error';
 import { getClientPublicConfig } from './public-config';
 import { CLERK_TOKEN_TIMEOUT_MS, withTimeout } from './with-timeout';
@@ -67,6 +69,16 @@ async function getClientAuthHeaders(): Promise<Record<string, string>> {
   return {};
 }
 
+const client = createApiClient({
+  baseUrl: getApiUrl,
+  getAuthHeaders: getClientAuthHeaders,
+  // A response that breaks its schema is reported here once, by route and field, whichever form
+  // made the call: logClientError skips the same error when a caller's catch passes it on
+  // (#1695). Never the response itself: it can carry the lifter's notes.
+  onInvalidResponse: (error) =>
+    logClientError(INVALID_API_RESPONSE, error, { route: error.route, field: error.field }),
+});
+
 // Endpoints are defined once in @lifting-logbook/api-client. This module is a thin
 // wrapper that binds them to the browser auth strategy above and re-exports the
 // subset of write operations invoked from Client Components.
@@ -88,8 +100,21 @@ export const {
   recordBodyWeights,
   // History > Measurements (#1866).
   recordMeasurements,
+  deleteMeasurement,
+  fetchBodyFatHistory,
+  // The age the Jackson-Pollock method needs, read when History offers it, and the Physique
+  // settings, saved from Settings > Physique (#2276).
+  fetchPhysiqueSettings,
+  updatePhysiqueSettings,
+  // Settings > Equipment and onboarding (#2287).
+  putEquipment,
+  // The next-macrocycle form picks a new focus block's lifts from it, and the logger orders its
+  // Add a lift list by it (#2289).
+  fetchEquipment,
   upsertLiftOverride,
   patchLiftMetadata,
+  // Read back just before a swap is saved over a lift's list, as a stale page could erase an edit (#2288).
+  fetchAllLiftMetadata,
   deleteLiftOverride,
   importLiftRecords,
   previewImport,
@@ -139,6 +164,9 @@ export const {
   moveSupplementDoses,
   setSupplementStatus,
   createSupplementMix,
+  // Adds items to an existing mix (#2314).
+  addToSupplementMix,
+  splitSupplementMix,
   // Import from Google Sheets (#1379).
   fetchSupplementSheet,
   importSupplements,
@@ -195,9 +223,7 @@ export const {
   fetchFocusBlockSummary,
   fetchFocusSettings,
   fetchFocusPlan,
-  createFocusBlock,
   updateFocusBlock,
-  deleteFocusBlock,
   reorderFocusBlocks,
   updateFocusSettings,
   saveFocusDayState,
@@ -214,17 +240,39 @@ export const {
   fetchTrainingMaxes,
   dismissMissingTrainingMax,
   undismissMissingTrainingMax,
-  // /macrocycle starts the next macrocycle from the stored maxes when none is current (#1550).
-  initializeMacrocycle,
-  // The dashboard ends the current macrocycle and starts the next one (#1862). It names the one it
-  // shows (`expectedMacrocycleNum`), so the API refuses a request from a stale page.
-  createMacrocycle,
-} = createApiClient({
-  baseUrl: getApiUrl,
-  getAuthHeaders: getClientAuthHeaders,
-  // A response that breaks its schema is reported here once, by route and field, whichever form
-  // made the call: logClientError skips the same error when a caller's catch passes it on
-  // (#1695). Never the response itself: it can carry the lifter's notes.
-  onInvalidResponse: (error) =>
-    logClientError(INVALID_API_RESPONSE, error, { route: error.route, field: error.field }),
-});
+  // /macrocycle and the dashboard's Next macrocycle card share one form (#2317). It previews the
+  // maxes, then ends the current macrocycle and starts the next on any program in one request,
+  // naming the macrocycles it ends so the API refuses a request from a stale page.
+  getNextMacrocycle,
+  startNextMacrocycle,
+  // Its Program step lists the lifter's custom programs, read when the step opens (#2368).
+  fetchCustomPrograms,
+  // The next-macrocycle form's focus and goals steps (#2318).
+  fetchProgramSpec,
+  fetchStrengthGoals,
+  upsertStrengthGoal,
+  deleteStrengthGoal,
+  fetchLatestBodyWeight,
+} = client;
+
+const FOCUS_BLOCK_CREATE = 'POST /focus/blocks';
+
+/**
+ * Creates a focus block with one idempotency key per intended block (#2404), so a create that
+ * reaches the API twice stores one block. The browser can send it twice by itself, when a reused
+ * connection closes before any answer, and the lifter can by trying again after a failed save.
+ * The key is made here, not by each caller, because the focus page, the next-macrocycle form and
+ * the calendar all create blocks.
+ */
+export function createFocusBlock(body: CreateFocusBlockRequest, today: string): Promise<FocusBlockResponse> {
+  return sendWithIdempotencyKey([FOCUS_BLOCK_CREATE, body], (key) => client.createFocusBlock(body, today, key));
+}
+
+/**
+ * Deletes a focus block, and drops the keys of failed creates: one of them may have stored the
+ * block just deleted, and its key would answer a new create with that block instead of storing one.
+ */
+export async function deleteFocusBlock(id: string): Promise<void> {
+  await client.deleteFocusBlock(id);
+  forgetIdempotencyKeysOf(FOCUS_BLOCK_CREATE);
+}

@@ -32,6 +32,8 @@ function toLiftModificationResponse(modification: LiftModification): LiftModific
     name: modification.name,
     description: modification.description,
     maxMode: modification.maxMode,
+    takesAmount: modification.takesAmount,
+    defaultAmount: modification.defaultAmount,
     createdAt: modification.createdAt.toISOString(),
   };
 }
@@ -94,11 +96,16 @@ export class LiftModificationController {
     if (lift === undefined) {
       throw new BadRequestException(`'${dto.lift}' is not a lift`);
     }
+    if (dto.defaultAmount !== undefined && !dto.takesAmount) {
+      throw new BadRequestException('A default amount needs takesAmount');
+    }
     const created = await liftModification.create({
       lift,
       name: dto.name,
       ...(dto.description !== undefined ? { description: dto.description } : {}),
       ...(dto.maxMode !== undefined ? { maxMode: dto.maxMode } : {}),
+      ...(dto.takesAmount !== undefined ? { takesAmount: dto.takesAmount } : {}),
+      ...(dto.defaultAmount !== undefined ? { defaultAmount: dto.defaultAmount } : {}),
     });
     return toLiftModificationResponse(created);
   }
@@ -110,6 +117,15 @@ export class LiftModificationController {
     @CurrentUser() user: AuthUser,
   ): Promise<LiftModificationResponse> {
     const { liftModification } = await this.factory.forUser(user);
+    // A default amount only makes sense on a modification that takes one: judged on what it will
+    // be after this patch. Turning takesAmount off clears the default in the repository.
+    if (dto.defaultAmount !== undefined && dto.defaultAmount !== null) {
+      const stored = (await liftModification.list()).find((m) => m.id === id);
+      // An unknown id is left for `update` to refuse as a 404.
+      if (stored && !(dto.takesAmount ?? stored.takesAmount)) {
+        throw new BadRequestException('A default amount needs takesAmount');
+      }
+    }
     return toLiftModificationResponse(await liftModification.update(id, dto));
   }
 

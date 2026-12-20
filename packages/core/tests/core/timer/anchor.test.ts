@@ -8,6 +8,7 @@ import {
   reanchorIndex,
 } from '@src/core';
 import type { TimerLiftPlan, TimerPhase, TimerPhaseKey, TimerSettings } from '@src/core';
+import { pick, withPreset } from '../../support/timerFixtures';
 
 /**
  * Re-anchoring a run onto a rebuilt queue by shape-stable identity (#980):
@@ -30,27 +31,17 @@ const PLAN: TimerLiftPlan[] = [
   },
 ];
 
-/** `list[index]`, or a thrown error — keeps the fixtures free of non-null assertions. */
-function pick<T>(list: readonly T[], index: number): T {
-  const value = list[index];
-  if (value === undefined) throw new Error(`nothing at index ${index}`);
-  return value;
-}
-
 function settingsWith(patch: {
   skipWarmups?: boolean;
   prep?: number;
   activation?: number;
 }): TimerSettings {
-  const base = defaultTimerSettings();
-  const active = base.presets[base.preset];
-  if (!active) throw new Error(`no preset named ${base.preset}`);
-  const preset = { ...active };
-  if (patch.prep !== undefined) preset.prep = patch.prep;
-  if (patch.activation !== undefined) preset.activation = patch.activation;
+  const base = withPreset(defaultTimerSettings(), {
+    ...(patch.prep !== undefined && { prep: patch.prep }),
+    ...(patch.activation !== undefined && { activation: patch.activation }),
+  });
   return {
     ...base,
-    presets: { ...base.presets, [base.preset]: preset },
     behavior: { ...base.behavior, skipWarmups: patch.skipWarmups ?? base.behavior.skipWarmups },
   };
 }

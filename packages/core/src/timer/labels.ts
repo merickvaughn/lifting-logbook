@@ -66,12 +66,11 @@ export function phaseLabel(phase: TimerPhase, paused: boolean): string {
  * "Set" for any unknown kind), so a new kind typechecked and rendered as the
  * wrong thing. `labels.test.ts` iterates the array as the runtime check.
  */
-/** `Set 2 · 5 × 225 lbs` — the prescription a prep counts down to and a set performs. */
-const setCopy = (phase: TimerPhase): string => `${phase.set.setLabel} · ${phase.set.spec}`;
-
 const PHASE_SUB_LABEL = {
-  prep: setCopy,
-  set: setCopy,
+  // A prep lasts seconds, so it says outright that it leads into the set (#2313). The longer line
+  // wraps in the dial, so the reps and weight stay together, as on a rest below.
+  prep: (phase) => `Get ready: ${phase.set.setLabel} · ${phase.set.spec.replace(/ /g, '\xa0')}`,
+  set: (phase) => `${phase.set.setLabel} · ${phase.set.spec}`,
   // An activation carries the movement name and no prescription, so the
   // `label · spec` form would render a dangling separator.
   activation: (phase) => phase.set.setLabel,
@@ -116,9 +115,12 @@ export function workoutProgressLabel(
   phase: TimerPhase | null,
   ordinal: { current: number; total: number },
 ): string {
-  return phase?.kind === 'rest' ?
-      `${ordinal.current} of ${ordinal.total} workout sets done`
-    : `Workout set ${ordinal.current} of ${ordinal.total}`;
+  if (phase?.kind === 'rest') return `${ordinal.current} of ${ordinal.total} workout sets done`;
+  // An activation or a prep comes before the set, so it isn't called one (#2313).
+  if (phase?.kind === 'activation' || phase?.kind === 'prep') {
+    return `Before workout set ${ordinal.current} of ${ordinal.total}`;
+  }
+  return `Workout set ${ordinal.current} of ${ordinal.total}`;
 }
 
 /**
@@ -148,3 +150,9 @@ export function primaryActionLabel(
  * suggests returning to the first phase rather than stopping.
  */
 export const END_SESSION_LABEL = 'End timer';
+
+/**
+ * Restarting the current set, rest or prep from its full length (#2187). "Countdown"
+ * keeps it apart from ending the session and from restarting the whole workout.
+ */
+export const RESET_PHASE_LABEL = 'Reset countdown';

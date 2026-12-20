@@ -14,7 +14,7 @@ import type {
   RestoreSnapshotResponse,
   TrainingDataCounts,
 } from '@lifting-logbook/types';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { InMemoryDataSnapshotRepository } from '../adapters/in-memory/data-snapshot.adapter';
 import { InMemoryMacrocycleRepository } from '../adapters/in-memory/macrocycle.adapter';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';

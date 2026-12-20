@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { LIFT_NAMES, MacrocycleOrigin } from '@lifting-logbook/types';
+import type { MacrocycleOrigin } from '@lifting-logbook/types';
+import { LIFT_NAMES } from '@lifting-logbook/types/values';
 import { InMemoryMacrocycleRepository, macrocycleRowFixture } from '../adapters/in-memory/macrocycle.adapter';
 import { InMemoryWorkoutLiftOverrideRepository } from '../adapters/in-memory/workout-lift-override.adapter';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
@@ -8,7 +9,7 @@ import { IMacrocycleDashboardRepository } from '../ports/IMacrocycleDashboardRep
 import { ILiftingProgramSpecRepository } from '../ports/ILiftingProgramSpecRepository';
 import { IWorkoutLiftOverrideRepository } from '../ports/IWorkoutLiftOverrideRepository';
 import { IRepositoryFactory } from '../ports/factory';
-import { MAX_LIFT_OCCURRENCE, liftIdFor } from '@lifting-logbook/core';
+import { LIFT_CATALOG, MAX_LIFT_OCCURRENCE, liftIdFor } from '@lifting-logbook/core';
 import { LiftOverrideLimitError, ProgramNotFoundError } from '../ports/errors';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { ManageLiftsController } from './manage-lifts.controller';
@@ -58,6 +59,8 @@ describe('ManageLiftsController', () => {
     specRepoB = { getProgramSpec: jest.fn().mockResolvedValue(STUB_SPEC), saveProgramSpec: jest.fn(), deleteSpecRows: jest.fn() } as jest.Mocked<ILiftingProgramSpecRepository>;
     dashboardRepoA = { getMacrocycleDashboard: jest.fn().mockResolvedValue({}), saveMacrocycleDashboard: jest.fn() } as unknown as jest.Mocked<IMacrocycleDashboardRepository>;
     dashboardRepoB = { getMacrocycleDashboard: jest.fn().mockResolvedValue({}), saveMacrocycleDashboard: jest.fn() } as unknown as jest.Mocked<IMacrocycleDashboardRepository>;
+    // No equipment saved, so no standing swaps (#2288).
+    const userSettings = { getEquipment: jest.fn().mockResolvedValue(null) };
     const customLiftRepo = { list: jest.fn().mockResolvedValue([]) };
     // STUB_SPEC plans no day, so a replace or remove acts on a lift shown for its logged sets
     // (#1777): Squat at occurrences 0 and 2.
@@ -73,8 +76,8 @@ describe('ManageLiftsController', () => {
     factory = {
       forUser: jest.fn().mockImplementation(async (user) =>
         user.id === MOCK_USER_A.id
-          ? { macrocycle: macrocycleRepoA, macrocycleDashboard: dashboardRepoA, workoutLiftOverride: liftOverrideRepoA, liftingProgramSpec: specRepoA, customLift: customLiftRepo, liftRecord: liftRecordRepoA }
-          : { macrocycle: macrocycleRepoB, macrocycleDashboard: dashboardRepoB, workoutLiftOverride: liftOverrideRepoB, liftingProgramSpec: specRepoB, customLift: customLiftRepo },
+          ? { userSettings, macrocycle: macrocycleRepoA, macrocycleDashboard: dashboardRepoA, workoutLiftOverride: liftOverrideRepoA, liftingProgramSpec: specRepoA, customLift: customLiftRepo, liftRecord: liftRecordRepoA }
+          : { userSettings, macrocycle: macrocycleRepoB, macrocycleDashboard: dashboardRepoB, workoutLiftOverride: liftOverrideRepoB, liftingProgramSpec: specRepoB, customLift: customLiftRepo },
       ),
     };
     const module: TestingModule = await Test.createTestingModule({
@@ -85,10 +88,20 @@ describe('ManageLiftsController', () => {
   });
 
   describe('getLifts', () => {
-    it('returns the full LIFT_NAMES catalog when the user has no custom lifts', async () => {
+    it('names every catalog lift once when the user has no custom lifts (#2117)', async () => {
       const result = await controller.getLifts(MOCK_USER_A);
-      expect(result).toEqual([...LIFT_NAMES]);
-      expect(result.length).toBeGreaterThan(0);
+      const ids = result.map(liftIdFor);
+      expect([...new Set(ids)].sort()).toEqual(LIFT_CATALOG.map((lift) => lift.id).sort());
+      expect(ids).toHaveLength(new Set(ids).size);
+    });
+
+    it('keeps the preset names it has always returned, first and in order (#2117)', async () => {
+      const result = await controller.getLifts(MOCK_USER_A);
+      expect(result.slice(0, LIFT_NAMES.length)).toEqual([...LIFT_NAMES]);
+    });
+
+    it.each(['Thruster', 'Clean and Press'])('offers %s (#2117)', async (name) => {
+      expect(await controller.getLifts(MOCK_USER_A)).toContain(name);
     });
   });
 

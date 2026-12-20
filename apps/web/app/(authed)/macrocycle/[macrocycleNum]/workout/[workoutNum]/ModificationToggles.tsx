@@ -5,6 +5,7 @@ import type { LiftModificationResponse } from '@lifting-logbook/types';
 import { createLiftModification } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
+import { selectOnFocus } from '@/lib/selectOnFocus';
 import styles from './SetRows.module.css';
 
 /**
@@ -17,13 +18,18 @@ export function ModificationToggles({
   active,
   disabled,
   onToggle,
+  amounts,
+  onAmountChange,
   children,
 }: {
   label: string;
-  modifications: readonly Pick<LiftModificationResponse, 'id' | 'name' | 'description'>[];
+  modifications: readonly (Pick<LiftModificationResponse, 'id' | 'name' | 'description'> & { takesAmount?: boolean })[];
   active: readonly string[];
   disabled?: boolean;
   onToggle: (id: string) => void;
+  /** The amount field's text by id; with `onAmountChange`, shows a field under each toggle on that takes one (#2157). */
+  amounts?: Readonly<Record<string, string>>;
+  onAmountChange?: (id: string, value: string) => void;
   children?: React.ReactNode;
 }) {
   return (
@@ -40,6 +46,26 @@ export function ModificationToggles({
           {m.name}
         </button>
       ))}
+      {amounts &&
+        onAmountChange &&
+        modifications
+          .filter((m) => m.takesAmount && active.includes(m.id))
+          .map((m) => (
+            <label key={m.id} className={styles.modAmount}>
+              {m.name} amount (lb)
+              <input
+                className={styles.modInput}
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                value={amounts[m.id] ?? ''}
+                disabled={disabled}
+                onFocus={selectOnFocus}
+                onChange={(e) => onAmountChange(m.id, e.target.value)}
+              />
+            </label>
+          ))}
       {children}
       {modifications
         .filter((m) => m.description && active.includes(m.id))
@@ -120,7 +146,7 @@ export function AddModification({
       <button className={styles.modAdd} type="button" onClick={() => setOpen(false)} disabled={submitting}>
         Cancel
       </button>
-      {error && <p className={styles.setError}>{error}</p>}
+      {error && <p role="alert" className={styles.setError}>{error}</p>}
     </form>
   );
 }

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { formatWeight } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
+import FinishedNotice from '@/components/FinishedNotice';
 import GlossaryLink from '@/components/GlossaryLink';
 import VolumeSummary from '@/components/VolumeSummary';
 import { computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
@@ -12,7 +13,7 @@ import styles from './MacrocycleDashboardGrid.module.css';
 /**
  * Groups week rows into mesocycles ("blocks") of `mesocycleWeeks` weeks — 5/3/1's
  * four 3-week blocks. Returns null when there is nothing to group: one-week blocks
- * (Leangains, RPT) or a program that is a single block, where a lone "Block 1"
+ * (Leangains, RPT) or a program that is a single block, where a lone "Mesocycle 1"
  * header would only add noise.
  */
 export function groupWeeksIntoBlocks(
@@ -40,13 +41,9 @@ function hasVolume(volume: NonNullable<WeekRow['volume']>): boolean {
   return [volume.planned.muscles, volume.done.muscles].some((v) => v.counts.length > 0 || v.uncounted.length > 0);
 }
 
-function findCurrentWeek(weeks: WeekRow[]): number {
-  for (const row of weeks) {
-    if (row.workouts.some((w) => w.status === 'upcoming')) {
-      return row.week;
-    }
-  }
-  return weeks[weeks.length - 1]?.week ?? 1;
+/** The first week with a workout still to do, or undefined when none is left. */
+function findCurrentWeek(weeks: WeekRow[]): number | undefined {
+  return weeks.find((row) => row.workouts.some((w) => w.status === 'upcoming'))?.week;
 }
 
 const STATUS_LABELS: Record<WorkoutCell['status'], string> = {
@@ -86,8 +83,8 @@ function WorkoutCard({
         <StatusBadge status={cell.status} />
       </div>
       <ul className={styles.liftList}>
-        {cell.lifts.map((lift) => (
-          <li key={lift.name} className={styles.liftItem}>
+        {cell.lifts.map((lift, i) => (
+          <li key={`${lift.name}:${i}`} className={styles.liftItem}>
             <strong>{lift.name}</strong>
             <ol className={styles.setList}>
               {lift.sets.map((s) => (
@@ -109,6 +106,7 @@ export default function MacrocycleDashboardGrid({
   unit,
   mesocycleWeeks = 1,
   unlistedLogged = [],
+  finishedWorkoutNum = null,
   volumeNotes = {},
 }: {
   macrocycleNum: number;
@@ -118,15 +116,19 @@ export default function MacrocycleDashboardGrid({
   mesocycleWeeks?: number;
   /** Workouts with logged sets that the grid doesn't list, and how many sets (#1019). */
   unlistedLogged?: { workoutNum: number; sets: number }[];
+  /** The workout Finish workout just finished, to say so on arrival (#2198). */
+  finishedWorkoutNum?: number | null;
   /** Which of the lifter's muscle settings and custom lifts failed to load for the counts. */
   volumeNotes?: { muscleSettingsFailed?: boolean; customLiftsFailed?: boolean };
 }) {
   const currentWeek = findCurrentWeek(weeks);
+  // With no workout left to do, the last week opens, but no week is called current.
+  const openWeek = currentWeek ?? weeks[weeks.length - 1]?.week;
 
   const [expanded, setExpanded] = useState<Record<number, boolean>>(() => {
     const initial: Record<number, boolean> = {};
     for (const row of weeks) {
-      initial[row.week] = row.week === currentWeek;
+      initial[row.week] = row.week === openWeek;
     }
     return initial;
   });
@@ -134,28 +136,40 @@ export default function MacrocycleDashboardGrid({
   const progress = computeMacrocycleProgress(weeks);
   const blocks = groupWeeksIntoBlocks(weeks, mesocycleWeeks);
 
+  // A week sits under its mesocycle's h2, or straight under the page's h1 (#1963).
+  const WeekHeading = blocks ? 'h3' : 'h2';
+
   const renderWeek = (row: WeekRow) => {
-    const isExpanded = expanded[row.week] ?? row.week === currentWeek;
+    const isExpanded = expanded[row.week] ?? row.week === openWeek;
     return (
       <div key={row.week} className={styles.weekSection}>
-        <button
-          type="button"
-          className={styles.weekToggle}
-          onClick={() =>
-            setExpanded((prev) => ({
-              ...prev,
-              [row.week]: !prev[row.week],
-            }))
-          }
-          aria-expanded={isExpanded}
-        >
-          <span>Week {row.week}</span>
-          <span className={styles.toggleIcon} aria-hidden="true">
-            {isExpanded ? '▲' : '▼'}
-          </span>
-        </button>
+        <WeekHeading>
+          <button
+            type="button"
+            className={styles.weekToggle}
+            onClick={() =>
+              setExpanded((prev) => ({
+                ...prev,
+                [row.week]: !prev[row.week],
+              }))
+            }
+            aria-expanded={isExpanded}
+          >
+            <span>Week {row.week}</span>{' '}
+            {row.week === currentWeek && <span className={styles.currentWeek}>Current week</span>}
+            <span className={styles.toggleIcon} aria-hidden="true">
+              {isExpanded ? '▲' : '▼'}
+            </span>
+          </button>
+        </WeekHeading>
         {isExpanded && (
           <div className={styles.workouts}>
+            {row.workouts.some((w) => w.status === 'missed') && (
+              <p className={styles.missedNote}>
+                A missed workout doesn’t change your training maxes: only the sets you log do. You can still open it and
+                log it.
+              </p>
+            )}
             {row.workouts.map((cell) => (
               <WorkoutCard key={cell.workoutNum} cell={cell} macrocycleNum={macrocycleNum} unit={unit} />
             ))}
@@ -187,6 +201,7 @@ export default function MacrocycleDashboardGrid({
         <h1 className={styles.heading}>Macrocycle {macrocycleNum}</h1>
         <GlossaryLink id="macrocycle" />
       </div>
+      <FinishedNotice message={finishedWorkoutNum === null ? null : `Workout ${finishedWorkoutNum} finished.`} />
       {progress.totalWorkouts > 0 && (
         <div className={styles.progressSection}>
           <div className={styles.progressHeader}>
@@ -214,7 +229,7 @@ export default function MacrocycleDashboardGrid({
           </div>
         </div>
       )}
-      <nav className={styles.quickNav}>
+      <nav aria-label="Macrocycle pages" className={styles.quickNav}>
         <Link href={`/macrocycle/${macrocycleNum}/program`}>📋 Current Program</Link>
         <Link href={`/macrocycle/${macrocycleNum}/plan`}>🗓 Macrocycle Plan</Link>
         <Link href="/settings/training-maxes">💪 Training Maxes</Link>
@@ -233,7 +248,7 @@ export default function MacrocycleDashboardGrid({
               >
                 <div className={styles.blockHeadingRow}>
                   <h2 id={`block-${block}-heading`} className={styles.blockHeading}>
-                    Block {block} · Weeks {firstWeek}–{lastWeek}
+                    Mesocycle {block} · Weeks {firstWeek}–{lastWeek}
                   </h2>
                   <GlossaryLink id="mesocycle" />
                 </div>

@@ -9,7 +9,7 @@ import {
   validateSavedGroupImport,
 } from '@lifting-logbook/core';
 import { SavedGroup } from '@lifting-logbook/types';
-import { storedLiftName } from '../lifts/barbell-complex.util';
+import { storedLiftName, withBuiltInComplexes } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
 import { CreateSavedGroupInput } from '../ports/ISavedGroupRepository';
 import { createOnlyHandler, createdRecordUndoBlocker, PlannedCreate } from './create-only-import';
@@ -59,7 +59,7 @@ async function planSavedGroups(rows: readonly SavedGroupImportRow[], repos: Repo
     repos.customLift.list(),
     repos.liftAlias.list(),
     repos.savedGroup.list(),
-    repos.barbellComplex.list(),
+    repos.barbellComplex.list().then(withBuiltInComplexes),
   ]);
   const slotMap = buildImportSlotMap(customLifts, aliases);
   const byName = new Map<string, SavedGroup>(stored.map((g) => [g.name, g]));

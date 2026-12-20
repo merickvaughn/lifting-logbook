@@ -9,9 +9,9 @@ import {
   fetchPhaseStretches,
   fetchTrainingMaxHistory,
 } from '@/lib/api';
-import { getPreferredLengthUnit, getPreferredUnit } from '@/lib/preferences';
+import { getMidThighDistanceCm, getPreferredLengthUnit, getPreferredUnit } from '@/lib/preferences';
 import { readUserPrograms } from '@/lib/read-user-programs';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BodyMeasurementResponse,
   CustomLiftResponse,
@@ -24,8 +24,14 @@ import type {
 } from '@lifting-logbook/types';
 import { liftListing } from '@/lib/liftNames';
 import { buildTmAtTimeIndex } from '@lifting-logbook/view-models';
+import FinishedNotice from '@/components/FinishedNotice';
+import { FINISHED_PARAM, finishedWorkoutNum } from '@/lib/finishedFlag';
 import HistoryTabs from './HistoryTabs';
 import styles from './history.module.css';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export const metadata: Metadata = { title: pageTitle('Lift History') };
 
 export type EnrichedRecord = LiftRecordResponse & {
   tmAtTime: number | null;
@@ -34,7 +40,7 @@ export type EnrichedRecord = LiftRecordResponse & {
   isPR: boolean;
 };
 
-export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ program?: string | string[] }> }) {
+export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ program?: string | string[]; tab?: string | string[]; [FINISHED_PARAM]?: string | string[] }> }) {
   // Wrap the API calls so a transient failure (expired session token, API
   // unavailable) surfaces a non-blocking notice rather than crashing the server
   // component or silently rendering an empty page that reads as "no history yet".
@@ -46,12 +52,13 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
   // Any of the lifter's programs, not only the active one, since an import can go into any of
   // them (#1300), including a template holding only macrocycles (#1304).
-  const [{ program: requested }, { activeProgram, programs, failed: programsFailed }] = await Promise.all([
+  const [{ program: requested, tab, [FINISHED_PARAM]: finishedParam }, { activeProgram, programs, failed: programsFailed }] = await Promise.all([
     searchParams,
     // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
     readUserPrograms('HistoryPage', { macrocycles: true }),
   ]);
   if (programsFailed) loadFailed = true;
+  const finished = finishedWorkoutNum(finishedParam);
   // The program asked for, if it's one of the lifter's; else the active one, else their first.
   // None for an account with no program, whose history is only its non-cycle workouts.
   const program = programs.find((p) => p.id === requested)?.id ?? activeProgram ?? programs[0]?.id;
@@ -60,7 +67,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const fromProgram = <T,>(load: (program: string) => Promise<T>, none: T): Promise<T> =>
     program === undefined ? Promise.resolve(none) : load(program);
 
-  const [programRecords, nonCycleRecords, { entries: tmEntries }, macrocycles, imports, customLifts, unit, measurements, lengthUnit, phaseStretches] = await Promise.all([
+  const [programRecords, nonCycleRecords, { entries: tmEntries }, macrocycles, imports, customLifts, unit, measurements, lengthUnit, midThighDistanceCm, phaseStretches] = await Promise.all([
     // fallback-covered-by: apps/web/e2e/staging.spec.ts
     fromProgram(fetchLiftRecords, []).catch((): LiftRecordResponse[] => {
       loadFailed = true;
@@ -106,6 +113,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         return [];
       }),
     getPreferredLengthUnit(),
+    getMidThighDistanceCm(),
     // The diet and training phases each Lift History row is tagged with (#1564). Without them the
     // rows show no tag, and nothing else changes.
     // fallback-covered-by: apps/web/app/(authed)/history/page.test.tsx
@@ -161,6 +169,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   return (
     <main className={styles.pageContainer}>
       <h1 className={styles.pageHeading}>Lift History</h1>
+      {/* Set by a non-cycle workout's Finish workout (#2198). */}
+      <FinishedNotice message={finished === null ? null : `Non-cycle workout ${finished} finished.`} />
       <p className={styles.pageIntro}>
         Your logged lifts and Training Max (TM) progression over time.{' '}
         <Link href="/non-cycle/new">Record a non-cycle workout</Link>
@@ -200,8 +210,10 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         measurements={measurements}
         measurementsFailed={measurementsFailed}
         lengthUnit={lengthUnit}
+        midThighDistanceCm={midThighDistanceCm}
         phaseStretches={phaseStretches}
         unit={unit}
+        initialTab={tab === 'measurements' ? 'measurements' : undefined}
       />
     </main>
   );

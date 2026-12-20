@@ -1,4 +1,5 @@
-import { emptyFocusDayState, type CreateFocusBlockRequest } from '@lifting-logbook/types';
+import type { CreateFocusBlockRequest, NextMacrocycleResponse } from '@lifting-logbook/types';
+import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { createApiClient } from './index';
 
 const AUTH = { Authorization: 'Bearer identity', 'X-Clerk-Authorization': 'Bearer clerk' };
@@ -287,6 +288,47 @@ describe('createApiClient', () => {
     });
   });
 
+  describe('next macrocycle (#2316)', () => {
+    it('reads the preview for a program and the program that ends', async () => {
+      const preview: NextMacrocycleResponse = { program: 'rpt', ending: null, alsoEnding: null, maxes: [] };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(preview), { status: 200 }));
+      const client = makeClient();
+      await expect(client.getNextMacrocycle('rpt', '5-3-1')).resolves.toEqual(preview);
+      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toContain('/macrocycles/next?program=rpt&from=5-3-1');
+      expect(init.method ?? 'GET').toBe('GET');
+    });
+
+    it('posts the start with its program, date and maxes', async () => {
+      mockFetch.mockResolvedValue(
+        new Response(JSON.stringify({ activeProgram: 'rpt', dashboard: { program: 'rpt', macrocycleNum: 1 } }), {
+          status: 201,
+        }),
+      );
+      const client = makeClient();
+      const body = {
+        fromProgram: '5-3-1',
+        program: 'rpt',
+        macrocycleDate: '2026-12-14',
+        trainingMaxes: [{ lift: 'Squat', weight: 305, unit: 'lbs' as const }],
+      };
+      await expect(client.startNextMacrocycle(body)).resolves.toMatchObject({ activeProgram: 'rpt' });
+      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toMatch(/\/macrocycles\/next$/);
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify(body));
+    });
+
+    it('throws the API error, such as a stale macrocycle', async () => {
+      mockFetch.mockResolvedValue(
+        new Response(JSON.stringify({ message: 'stale', code: 'macrocycle-not-current' }), { status: 409 }),
+      );
+      await expect(
+        makeClient().startNextMacrocycle({ fromProgram: '5-3-1', program: '5-3-1', macrocycleDate: '2026-12-14' }),
+      ).rejects.toMatchObject({ status: 409, code: 'macrocycle-not-current' });
+    });
+  });
+
   describe('conflict-with-reason POSTs (createCustomLift)', () => {
     // Unlike initializeMacrocycle's single conflict cause, custom-lift creation
     // 409s for two distinct, both-true reasons (a duplicate name vs. a name
@@ -429,6 +471,61 @@ describe('createApiClient', () => {
       expect(lastCall()[0]).toBe('http://api.test/v1/measurements');
       await makeClient().fetchMeasurements({ excludeKind: 'weight' });
       expect(lastCall()[0]).toBe('http://api.test/v1/measurements?excludeKind=weight');
+    });
+
+    it('deletes a body-fat reading by its method, and reads the body-fat history of one method (#2072)', async () => {
+      mockFetch.mockImplementation(async () => new Response(null, { status: 204 }));
+      await makeClient().deleteMeasurement('2026-11-02', 'body_fat', 'none', 'dexa');
+      expect(lastCall()[0]).toBe('http://api.test/v1/measurements/2026-11-02/body_fat?side=none&method=dexa');
+      await makeClient().deleteMeasurement('2026-11-02', 'neck');
+      expect(lastCall()[0]).toBe('http://api.test/v1/measurements/2026-11-02/neck?side=none');
+      const history = { formula: null, methods: [], method: null, readings: [] };
+      mockFetch.mockImplementation(async () => new Response(JSON.stringify(history), { status: 200 }));
+      await expect(makeClient().fetchBodyFatHistory()).resolves.toEqual(history);
+      expect(lastCall()[0]).toBe('http://api.test/v1/measurements/body-fat');
+      await makeClient().fetchBodyFatHistory('us_navy');
+      expect(lastCall()[0]).toBe('http://api.test/v1/measurements/body-fat?method=us_navy');
+    });
+
+    it('reads the physique findings for the lifter\'s date, uncached (#2276)', async () => {
+      const body = { formula: null, areas: [] };
+      mockFetch.mockImplementation(async () => new Response(JSON.stringify(body), { status: 200 }));
+      await expect(makeClient().fetchPhysique('2026-12-14')).resolves.toEqual(body);
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/physique?today=2026-12-14');
+      expect(init.method ?? 'GET').toBe('GET');
+      expect(init.cache).toBe('no-store');
+    });
+
+    it('reads the Physique settings, and PATCHes them with the lifter\'s date, throwing a 400\'s reason (#2276)', async () => {
+      const stored = { age: 34, ageSetOn: '2026-12-14', settings: {} };
+      mockFetch.mockImplementation(async () => new Response(JSON.stringify(stored), { status: 200 }));
+      await expect(makeClient().fetchPhysiqueSettings()).resolves.toEqual(stored);
+      expect(lastCall()[0]).toBe('http://api.test/v1/users/me/settings/physique');
+      expect(lastCall()[1].cache).toBe('no-store');
+
+      await expect(makeClient().updatePhysiqueSettings({ age: 34 }, '2026-12-14')).resolves.toEqual(stored);
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/users/me/settings/physique?today=2026-12-14');
+      expect(init.method).toBe('PATCH');
+      expect(init.cache).toBe('no-store');
+      expect(JSON.parse(String(init.body))).toEqual({ age: 34 });
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'Send age, settings or both' }), { status: 400 }));
+      await expect(makeClient().updatePhysiqueSettings({}, '2026-12-14')).rejects.toThrow('Send age, settings or both');
+    });
+
+    it('reads and replaces the equipment, null for no saved list (#2287)', async () => {
+      mockFetch.mockImplementation(async () => new Response(JSON.stringify({ equipment: null }), { status: 200 }));
+      await expect(makeClient().fetchEquipment()).resolves.toEqual({ equipment: null });
+      expect(lastCall()[0]).toBe('http://api.test/v1/equipment');
+      expect(lastCall()[1].cache).toBe('no-store');
+
+      await makeClient().putEquipment({ equipment: null });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/equipment');
+      expect(init.method).toBe('PUT');
+      expect(JSON.parse(String(init.body))).toEqual({ equipment: null });
     });
 
     it('reads the latest weigh-in, null when there is none', async () => {
@@ -1490,6 +1587,16 @@ describe('createApiClient', () => {
       expect(headersOf()).not.toHaveProperty('Idempotency-Key');
     });
 
+    it('sends the idempotency key of a focus block create as a header, and none without one (#2404)', async () => {
+      ok();
+      const client = makeClient();
+      const body = { area: 'Calves' } as CreateFocusBlockRequest;
+      await client.createFocusBlock(body, '2026-10-25', 'key-1');
+      expect(headersOf()).toEqual(expect.objectContaining({ 'Content-Type': 'application/json', 'Idempotency-Key': 'key-1' }));
+      await client.createFocusBlock(body, '2026-10-25');
+      expect(headersOf()).not.toHaveProperty('Idempotency-Key');
+    });
+
     it('names the occurrence of a lift-override delete in the query, and none for the first (#1778)', async () => {
       ok();
       const client = makeClient();
@@ -1606,6 +1713,15 @@ describe('supplements', () => {
     [url, init] = lastCall();
     expect(url).toBe('http://api.test/v1/supplements/mixes?today=2026-11-21');
     expect(JSON.parse(String(init.body))).toEqual({ name: 'Broth', itemIds: ['a', 'b'] });
+    await client.addToSupplementMix('m 1', ['c'], '2026-11-21');
+    [url, init] = lastCall();
+    expect(url).toBe('http://api.test/v1/supplements/mixes/m%201/parts?today=2026-11-21');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ itemIds: ['c'] });
+    await client.splitSupplementMix('m 1', '2026-11-21');
+    [url, init] = lastCall();
+    expect(url).toBe('http://api.test/v1/supplements/mixes/m%201/split?today=2026-11-21');
+    expect(init.method).toBe('POST');
   });
 
   it('fetchSupplementChanges reads GET /supplements/changes, with the paging params only when given, uncached', async () => {

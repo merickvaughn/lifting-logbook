@@ -11,6 +11,7 @@ import { RepositoryBundle } from '../ports/factory';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
 import { createOnlyHandler, createdRecordUndoBlocker, idsInUse, PlannedCreate } from './create-only-import';
 import type { ImportHandler } from './import-handlers';
+import { withBuiltInComplexes } from '../lifts/barbell-complex.util';
 
 type LiftDefinition = Pick<CustomLift, 'name' | 'classification' | 'movementProfile' | 'isBodyweightComponent'>;
 
@@ -110,7 +111,7 @@ async function planCustomLifts(
   rows: readonly CustomLiftImportRow[],
   repos: RepositoryBundle,
 ): Promise<PlannedCreate<ImportedCustomLift>[]> {
-  const [stored, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list()]);
+  const [stored, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list().then(withBuiltInComplexes)]);
   // The same spelling first, since an account can hold `Press` and `press`.
   const byName = new Map(stored.map((l) => [l.name, l]));
   const byLowerName = new Map(stored.map((l) => [l.name.toLowerCase(), l]));

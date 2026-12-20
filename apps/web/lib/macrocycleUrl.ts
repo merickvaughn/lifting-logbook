@@ -65,6 +65,8 @@ const LIFTER_MESSAGE_CODES = new Set([
   'lift-occurrence-not-listed',
   // An add or swap past the lift occurrence cap, which says what to do (#1788).
   'lift-override-limit',
+  // A write to imported history, which says to undo its import to correct it (#1996).
+  'macrocycle-read-only',
 ]);
 
 /**
@@ -74,8 +76,8 @@ const LIFTER_MESSAGE_CODES = new Set([
  * `macrocycle-not-current`), or a page whose macrocycle no longer exists (404
  * `macrocycle-not-found`, as after deleting and starting again). The last three ask for a
  * reload, which a retry can't replace, and name no internal id. A set given two modifications
- * with their own max (400 `one-own-modification`) also gets the API's message. Anything else is
- * `fallback`.
+ * with their own max (400 `one-own-modification`) also gets the API's message, as does a write to
+ * imported history (409 `macrocycle-read-only`). Anything else is `fallback`.
  */
 export function writeFailureMessage(err: unknown, fallback: string): string {
   return err instanceof ApiClientError && err.code !== undefined && LIFTER_MESSAGE_CODES.has(err.code) && err.message

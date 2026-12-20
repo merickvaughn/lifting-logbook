@@ -48,4 +48,10 @@ export class PrismaMacrocycleDashboardRepository implements IMacrocycleDashboard
       },
     });
   }
+
+  async deleteMacrocycleDashboard(program: string): Promise<boolean> {
+    // A concurrent request deleting the same row makes this wait for it to commit, then count 0.
+    const { count } = await this.prisma.macrocycleDashboard.deleteMany({ where: { userId: this.userId, program } });
+    return count > 0;
+  }
 }

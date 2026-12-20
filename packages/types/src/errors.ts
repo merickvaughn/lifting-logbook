@@ -33,6 +33,7 @@ export type ConflictErrorCode =
   | 'saved-group-exists'
   | 'program-day-group-overlap'
   | 'phase-stretch-overlap'
+  | 'phase-stretch-changed'
   | 'focus-block-exists'
   | 'focus-block-stale'
   | 'macrocycle-number-taken'
@@ -50,7 +51,8 @@ export type ConflictErrorCode =
   | 'counts-changed'
   | 'data-changed'
   | 'overwrite-backup'
-  | 'idempotency-key-in-use';
+  | 'idempotency-key-in-use'
+  | 'workout-sets-collide';
 
 /** A 422: an idempotency key was sent again with a different request (#1662). */
 export type UnprocessableErrorCode = 'idempotency-key-reused';

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   activeTimerPhase,
+  formatDuration,
   applyClassifications,
   buildTimerQueue,
   defaultTimerSettings,
@@ -76,13 +77,17 @@ export interface WorkoutTimerControls {
   startAt: (index: number) => void;
   /** Starts at the first phase of the given set. */
   startAtSet: (setIndex: number) => void;
-  /** Advances to the next phase, ending the session past the last one. */
+  /** Advances to the next phase and runs it, ending the session past the last one. */
   next: () => void;
-  /** Steps back one phase. No-op at the start. */
+  /** Advances to the next phase, keeping a pause (#2397). */
+  skipStayPaused: () => void;
+  /** Steps back one phase, keeping a pause (#2397). No-op at the start. */
   previous: () => void;
   togglePause: () => void;
   /** Adds or removes seconds from the current rest phase. */
   nudge: (seconds: number) => void;
+  /** Restarts the current phase at its full length; a paused run stays paused (#2187). */
+  reset: () => void;
   /** Ends the session and clears the persisted run. */
   end: () => void;
 }
@@ -104,6 +109,21 @@ export interface UseWorkoutTimerResult extends WorkoutTimerView, WorkoutTimerCon
 
 /** What both surfaces say once the last timed set is behind the lifter (#1921). */
 export const WORKOUT_FINISHED_LABEL = 'Every timed set is done';
+
+/** What both surfaces say when the current countdown is reset (#2187), before the phase. */
+export const RESET_ANNOUNCEMENT = 'Countdown reset';
+
+/** What both surfaces say on a pause or a resume (#2310), before the phase. */
+export const PAUSED_ANNOUNCEMENT = 'Paused';
+export const RESUMED_ANNOUNCEMENT = 'Resumed';
+
+/**
+ * Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). The timer page
+ * has no Start Logging button to name, so it says the lead and links the label (#2146).
+ */
+export const TIMER_LOGS_NOTHING_LEAD = 'The timer logs nothing: record your sets with';
+export const START_LOGGING_LABEL = 'Start Logging';
+export const TIMER_LOGS_NOTHING_HINT = `${TIMER_LOGS_NOTHING_LEAD} ${START_LOGGING_LABEL}`;
 
 /**
  * Drives a timed workout session.
@@ -227,6 +247,7 @@ export function useWorkoutTimer(
           runCommitsRef.current += 1;
           runRef.current = stored;
           setRun(stored);
+          if (stored) setFinished(false);
         },
       );
     };
@@ -414,13 +435,40 @@ export function useWorkoutTimer(
     dispatch({ type: 'reanchor' });
   }, [anchored, run, dispatch]);
 
-  const next = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
+  // The main button moves on and runs, as it always has; while paused, a second button keeps the
+  // pause (#2397).
+  const next = useCallback(() => dispatch({ type: 'next', paused: false }), [dispatch]);
+  const skipStayPaused = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
   const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
-  const togglePause = useCallback(() => dispatch({ type: 'togglePause' }), [dispatch]);
+  // The phase stays the same, so say the pause or resume: otherwise a lifter pressing Pause hears
+  // nothing until they go back to the heading (#2310).
+  const togglePause = useCallback(() => {
+    const active = activeTimerPhase(queue, runRef.current);
+    if (!active) return;
+    const pausing = runRef.current?.pausedAt == null;
+    dispatch({ type: 'togglePause' });
+    setAnnouncement(
+      `${pausing ? PAUSED_ANNOUNCEMENT : RESUMED_ANNOUNCEMENT}: ${active.phase.label}, ${phaseSubject(active.phase)}`,
+    );
+  }, [queue, dispatch]);
   const nudge = useCallback(
     (seconds: number) => dispatch({ type: 'nudge', seconds }),
     [dispatch],
   );
+
+  // The phase stays the same, so the phase announcement doesn't fire; say the reset instead,
+  // since the countdown itself is a silent role="timer" (#2187).
+  const reset = useCallback(() => {
+    const active = activeTimerPhase(queue, runRef.current);
+    if (!active) return;
+    const paused = runRef.current?.pausedAt != null;
+    dispatch({ type: 'reset' });
+    // The restored time and whether it waits, since a nudge is dropped and a pause is kept.
+    setAnnouncement(
+      `${RESET_ANNOUNCEMENT} to ${formatDuration(active.phase.dur)}${paused ? ', paused' : ''}: ` +
+        `${active.phase.label}, ${phaseSubject(active.phase)}`,
+    );
+  }, [queue, dispatch]);
 
   const end = useCallback(() => {
     dispatch({ type: 'end' });
@@ -492,7 +540,10 @@ export function useWorkoutTimer(
   // update would make the page unusable with a screen reader.
   useEffect(() => {
     if (!phase) return;
-    setAnnouncement(`${phase.label}, ${phaseSubject(phase)}`);
+    // Skip and Previous keep a pause, so say it, or the lifter waits for a countdown that isn't
+    // running (#2397).
+    const paused = runRef.current?.pausedAt != null;
+    setAnnouncement(`${paused ? `${PAUSED_ANNOUNCEMENT}: ` : ''}${phase.label}, ${phaseSubject(phase)}`);
   }, [phase]);
 
   // ---------------------------------------------------------------------------
@@ -526,9 +577,11 @@ export function useWorkoutTimer(
     startAt,
     startAtSet,
     next,
+    skipStayPaused,
     previous,
     togglePause,
     nudge,
+    reset,
     end,
   };
 }

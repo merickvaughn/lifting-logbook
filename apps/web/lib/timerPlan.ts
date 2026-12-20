@@ -1,6 +1,6 @@
 import { formatWeight, liftClassificationFor } from '@lifting-logbook/core';
 import type { ClassifiableLift, TimerLiftPlan } from '@lifting-logbook/core';
-import type { ComplexInterval, FocusDayPlanResponse, WeightUnit, WorkoutLiftResponse } from '@lifting-logbook/types';
+import type { ComplexInterval, GroupTiming, FocusDayPlanResponse, WeightUnit, WorkoutLiftResponse } from '@lifting-logbook/types';
 import { describePrescription, workoutOrder } from './focusWorkout';
 import { dayGroupLetters, formatPlannedWeight, slotName } from '@lifting-logbook/view-models';
 import type { GroupingLift, PlannedSet, WorkoutDayEdits, WorkoutLiftDetail } from '@lifting-logbook/view-models';
@@ -53,6 +53,8 @@ export interface TimerPlanInput {
   bodyweight?: WorkoutLiftDetail['bodyweight'];
   /** The group the workout plans the lift in (#1744), which the timer runs round by round. */
   group?: string;
+  /** How that group is timed (#2066): an interval group's rounds start every so many seconds. */
+  groupTiming?: GroupTiming;
 }
 
 /**
@@ -103,18 +105,18 @@ export function toTimerLiftPlans(
       lift: slotName(detail),
       name: slotName(detail, liftName),
       classification: liftClassificationFor(detail.lift, customLifts),
-      tm: detail.tm > 0 ? `TM: ${formatWeight(detail.tm, 'lbs', unit)}` : undefined,
+      tm: detail.tm > 0 ? `Training max: ${formatWeight(detail.tm, 'lbs', unit)}` : undefined,
       activation: detail.activationMovement,
       sets: detail.plannedSets.map((set) => ({
         type: set.type,
         setLabel: set.setLabel,
-        spec: `${set.reps} × ${formatPlannedWeight(set, detail, unit)}`,
+        spec: `${formatPlannedWeight(set, detail, unit)} × ${set.reps}`,
         // A planned rest-pause set (#1741): the queue times its mini-sets on its stage rests. A drop
         // set's drops follow with no rest, inside the set's one phase, so the queue needs none of them.
         ...(set.stagePlan?.setStyle === 'rest_pause' && {
           setStyle: set.stagePlan.setStyle,
           stages: set.stagePlan.stages.map((stage) => ({
-            spec: `${stage.reps ?? 'AMRAP'} × ${formatPlannedWeight({ type: set.type, weight: stage.weight }, detail, unit)}`,
+            spec: `${formatPlannedWeight({ type: set.type, weight: stage.weight }, detail, unit)} × ${stage.reps ?? 'AMRAP'}`,
             ...(stage.restSeconds !== undefined && { restSeconds: stage.restSeconds }),
           })),
         }),
@@ -129,11 +131,20 @@ export function toTimerLiftPlans(
       }),
       // A superset or circuit the workout plans (#1744): the queue runs its lifts round by round.
       ...(detail.group !== undefined && { group: detail.group }),
+      // An interval group (#2066): a round starts every so many seconds, the rest of it rest.
+      ...(detail.groupTiming?.kind === 'interval' && { groupInterval: detail.groupTiming.seconds }),
+      // A work/rest lift or group (#2150) runs on its timing's work and rest, as a timed complex
+      // does: no "Get set", and its rests move on by themselves, ahead of the lifter's presets.
+      ...(detail.groupTiming?.kind === 'workrest' && {
+        durations: { prep: 0, workSet: detail.groupTiming.workSeconds, restWork: detail.groupTiming.restSeconds },
+        intervals: true,
+        workRest: true,
+      }),
     };
   });
   if (focus === null) return planned;
   return workoutOrder(
-    details.map((detail) => detail.lift),
+    details,
     focus.groups,
     focus.dayState,
   ).flatMap((entry): TimerLiftPlan[] => {
@@ -196,7 +207,7 @@ export function timerGrouping(
   if (focus === null) return { lifts, at: lifts.map((_, i) => i) };
   const at: number[] = [];
   workoutOrder(
-    workoutLifts.map((l) => l.lift),
+    workoutLifts,
     focus.groups,
     focus.dayState,
   ).forEach((entry, index) => {

@@ -1,4 +1,5 @@
 import type { FocusBlock } from '@lifting-logbook/types';
+import { isStrengthQuality } from '@lifting-logbook/types/values';
 import { lookupByStoredId } from '../catalog/liftIdentity';
 import type { LiftRecord } from '../models/LiftRecord';
 import { setVolume } from '../services/sets/setStages';
@@ -41,14 +42,19 @@ function beats(a: BestSet, b: BestSet): boolean {
  * `C. Lat Raise` separately from a pool's `Lateral Raise`, and history keeps them apart too.
  * The caller passes records whose `lift` holds a custom lift's name, not its id. Records with
  * an invalid date are ignored.
+ *
+ * In a strength quality's block, a set of a lift the program planned in that workout, which
+ * `plannedByProgram` tells, is the program's work, so it isn't counted (#2477).
  */
 export function summarizeBlock(
   records: readonly LiftRecord[],
-  block: Pick<FocusBlock, 'start' | 'period' | 'align' | 'pool'>,
+  block: Pick<FocusBlock, 'area' | 'start' | 'period' | 'align' | 'pool'>,
+  plannedByProgram: (record: LiftRecord) => boolean = () => false,
 ): FocusBlockSummary {
   const { start, end } = blockRange(block);
   const poolLifts = new Set(block.pool.map((entry) => entry.lift));
   const poolLiftFor = lookupByStoredId([...poolLifts].map((lift) => [lift, lift] as const));
+  const isQuality = isStrengthQuality(block.area);
   const days = new Set<string>();
   const bestBefore = new Map<string, BestSet>();
   const bestDuring = new Map<string, BestSet>();
@@ -62,6 +68,7 @@ export function summarizeBlock(
     // ISO dates compare correctly as strings.
     if (day > end) continue;
     const before = day < start;
+    if (!before && isQuality && plannedByProgram(record)) continue;
     const best = before ? bestBefore : bestDuring;
     const current = best.get(poolLift);
     if (!current || beats(record, current)) best.set(poolLift, record);

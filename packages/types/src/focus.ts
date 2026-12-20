@@ -1,9 +1,11 @@
 import type { MuscleGroup } from './domain';
 import type { ProgressionType } from './progression';
+import { STRENGTH_QUALITIES } from './strength-qualities';
+import type { StrengthQuality } from './strength-qualities';
 
 /**
- * Focus work (#1053): user-configured accessory blocks that target one muscle area for a
- * calendar month or quarter (or one period from a custom start date), on a timeline
+ * Focus work (#1053): user-configured accessory blocks that target one muscle area, or one
+ * strength quality (#2306), for a calendar month or quarter (or one period from a custom start date), on a timeline
  * separate from the program, layered onto every workout. See
  * docs/proposals/2026-10-24-focus-work-accessory-blocks.md.
  */
@@ -18,9 +20,22 @@ export const FOCUS_AREAS = [
   'Calves',
   'Glutes',
   'Core',
+  'Quads',
+  'Hamstrings',
+  'Forearms',
 ] as const;
 
 export type FocusArea = (typeof FOCUS_AREAS)[number];
+
+/** What a focus block can target: a muscle area or a strength quality, areas first. */
+export const FOCUS_TARGETS = [...FOCUS_AREAS, ...STRENGTH_QUALITIES] as const;
+
+export type FocusTarget = (typeof FOCUS_TARGETS)[number];
+
+/** True when a focus target is a strength quality rather than a muscle area. */
+export function isStrengthQuality(target: FocusTarget): target is StrengthQuality {
+  return (STRENGTH_QUALITIES as readonly FocusTarget[]).includes(target);
+}
 
 /**
  * The {@link MuscleGroup}s each focus area covers. A planned lift "trains the area" when
@@ -35,6 +50,9 @@ export const FOCUS_AREA_MUSCLES: Readonly<Record<FocusArea, readonly MuscleGroup
   Calves: ['Calves'],
   Glutes: ['Glutes'],
   Core: ['Core'],
+  Quads: ['Quads'],
+  Hamstrings: ['Hamstrings'],
+  Forearms: ['Forearms'],
 };
 
 /** How long a block runs. */
@@ -61,9 +79,23 @@ export type FocusSelection = (typeof FOCUS_SELECTIONS)[number];
 /**
  * What a block does when the day's planned lifts already train its area:
  * swap to complementary lifts, one set fewer per lift, skip, or do it anyway.
+ * A strength quality's block does it only to the lifts that share a primary muscle
+ * with a planned one.
  */
 export const FOCUS_OVERLAPS = ['swap', 'reduce', 'skip', 'anyway'] as const;
 export type FocusOverlap = (typeof FOCUS_OVERLAPS)[number];
+
+/**
+ * What a block does in a workout of a deload week (#2234):
+ * - `none` — plans as in any other week;
+ * - `reduce` — half the sets per lift, rounded up, never below 1 (core's `deloadSets`);
+ * - `skip` — no focus work that day.
+ */
+export const FOCUS_DELOADS = ['none', 'reduce', 'skip'] as const;
+export type FocusDeload = (typeof FOCUS_DELOADS)[number];
+
+/** A block's deload choice until the lifter picks one: plans as before the choice existed. */
+export const DEFAULT_FOCUS_DELOAD: FocusDeload = 'none';
 
 /**
  * How a pool lift's sets are prescribed and progress: the shared `PROGRESSION_TYPES`
@@ -141,20 +173,23 @@ export interface FocusBlock {
   id: string;
   /** Blocks that roll into one another share a series. */
   series: string;
-  area: FocusArea;
+  /** What the block trains: a muscle area, or a strength quality (#2306). */
+  area: FocusTarget;
   period: FocusPeriod;
   align: FocusAlign;
   /** ISO date (YYYY-MM-DD). */
   start: string;
   selection: FocusSelection;
   overlap: FocusOverlap;
+  /** What a deload week does to this block's focus work. */
+  deload: FocusDeload;
   progression: FocusProgression;
   /** 1 is the highest priority. */
   priority: number;
   timer: FocusTimer;
   onEnd: FocusOnEnd;
-  /** The area an auto-roll successor targets. */
-  nextArea: FocusArea | null;
+  /** What an auto-roll successor targets. */
+  nextArea: FocusTarget | null;
   pool: FocusPoolEntry[];
 }
 
@@ -254,18 +289,20 @@ export interface FocusBlockResponse extends StoredFocusBlock {
  */
 export interface CreateFocusBlockRequest {
   series?: string;
-  area: FocusArea;
+  area: FocusTarget;
   period: FocusPeriod;
   align: FocusAlign;
   /** ISO date (YYYY-MM-DD). */
   start: string;
   selection: FocusSelection;
   overlap: FocusOverlap;
+  /** Defaults to `DEFAULT_FOCUS_DELOAD`. */
+  deload?: FocusDeload;
   progression: FocusProgression;
   priority?: number;
   timer: FocusTimer;
   onEnd: FocusOnEnd;
-  nextArea: FocusArea | null;
+  nextArea: FocusTarget | null;
   pool: FocusPoolEntry[];
 }
 
@@ -310,6 +347,8 @@ export interface FocusPlanItemResponse {
   reducedFrom?: number;
   /** The pool lift an overlap Swap replaced. */
   swappedFrom?: string;
+  /** Set count before a deload week's Reduce halved it. */
+  deloadFrom?: number;
   entry: FocusPoolEntry;
   prescription: FocusPrescriptionResponse;
 }
@@ -319,7 +358,10 @@ export interface FocusPlanGroupResponse {
   /** The selection mode used today: the day's override, or the block's own. */
   mode: FocusSelection;
   items: FocusPlanItemResponse[];
-  skipped: { lift: string; reason: 'rule' | 'rotation' | 'fixed' | 'overlap'; detail: string }[];
+  /** `deload`: a deload week's Skip; its `detail` is empty. */
+  skipped: { lift: string; reason: 'rule' | 'rotation' | 'fixed' | 'overlap' | 'deload'; detail: string }[];
+  /** The block's deload choice when the workout is in a deload week; null in any other week. */
+  deload: FocusDeload | null;
   /** In `pick` mode, the lifts offered to choose from. Empty otherwise. */
   suggestions: FocusPoolEntry[];
   overlap: { lifts: string[]; mode: FocusOverlap } | null;

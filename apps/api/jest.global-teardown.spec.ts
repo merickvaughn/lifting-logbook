@@ -38,11 +38,18 @@ describe('globalTeardown (#1671)', () => {
     jest.restoreAllMocks();
   });
 
-  it("drops only this checkout's worker databases on a server it didn't start", async () => {
+  it("drops only this checkout's worker databases, and the forced-RLS suite's, on a server it didn't start", async () => {
     await globalTeardown({ maxWorkers: 3 });
     expect(mockConnections).toEqual(['postgresql://lifting:lifting@localhost:5433/postgres']);
     expect(mockQueries).toEqual(
-      [1, 2, 3].map((id) => `DROP DATABASE IF EXISTS "${workerDatabaseName('lifting_test', id)}" WITH (FORCE)`),
+      [1, 2, 3].flatMap((id) => {
+        const name = workerDatabaseName('lifting_test', id);
+        return [
+          `DROP DATABASE IF EXISTS "${name}_forced_rls" WITH (FORCE)`,
+          `DROP ROLE IF EXISTS "${name}_forced_rls_migrator"`,
+          `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`,
+        ];
+      }),
     );
   });
 
@@ -53,6 +60,16 @@ describe('globalTeardown (#1671)', () => {
     await globalTeardown({ maxWorkers: 3 });
     expect(stop).toHaveBeenCalledTimes(1);
     expect(mockQueries).toEqual([]);
+  });
+
+  it("warns rather than failing the run when the container can't be stopped (#1726)", async () => {
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    globals.__LL_PG_CONTAINER__ = { stop: jest.fn().mockRejectedValue(new Error('(HTTP code 500) server error')) };
+    await expect(globalTeardown({ maxWorkers: 3 })).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      '[jest.global-teardown] Could not stop the Postgres testcontainer: (HTTP code 500) server error',
+    );
   });
 
   it('warns rather than failing the run when the server is unreachable', async () => {

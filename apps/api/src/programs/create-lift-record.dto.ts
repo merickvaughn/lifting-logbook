@@ -15,20 +15,24 @@ import {
   Max,
   MaxLength,
   Min,
+  Validate,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { ModificationAmountsConstraint } from './modification-amounts.validator';
 import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
-import {
-  COMPLEX_LIMITS,
+import type {
   CreateLiftRecordRequest,
   CreateNonCycleWorkoutRequest,
-  SET_STRUCTURE_LIMITS,
-  SET_STYLES,
   SetStage,
   SetStyle,
 } from '@lifting-logbook/types';
+import {
+  COMPLEX_LIMITS,
+  SET_STRUCTURE_LIMITS,
+  SET_STYLES,
+} from '@lifting-logbook/types/values';
 import {
   BARE_DATE_MESSAGE,
   BARE_DATE_PATTERN,
@@ -119,6 +123,12 @@ export class LiftRecordSetDto {
   @IsString({ each: true })
   modifications?: string[];
 
+  // What each modification carried, by id, beside the bar weight (#2156). It never adds into the
+  // weight or any calculation. Every key must be one of `modifications` and take an amount.
+  @ValidateIf((o: LiftRecordSetDto) => o.modificationAmounts !== undefined)
+  @Validate(ModificationAmountsConstraint)
+  modificationAmounts?: Record<string, number>;
+
   // The complex the set was done in, by name, as logged and imported sets name it (#1494, #1496),
   // in a workout or in a non-cycle workout's first set (#1571).
   // Not checked against the lifter's complexes: like an imported set's, the tag stands for the set
@@ -192,6 +202,12 @@ export class CreateLiftRecordDto
   @IsOptional()
   @IsBoolean()
   holdsMax?: boolean;
+
+  // Logged after its group's time cap ran out (#2066): kept, but the density progression doesn't
+  // count it.
+  @IsOptional()
+  @IsBoolean()
+  overTime?: boolean;
 
   // The weight the plan offered the set at, in the terms `weight` is in (#1609). Left out of a set
   // with no plan slot.

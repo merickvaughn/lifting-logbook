@@ -1,15 +1,24 @@
 import Link from 'next/link';
+import { expandComplexSlots } from '@lifting-logbook/core';
 import { notFound, redirect } from 'next/navigation';
 import { fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
 import { liftDisplayName } from '@lifting-logbook/view-models';
 import { getActiveProgram } from '@/lib/active-program';
 import GlossaryLink from '@/components/GlossaryLink';
+import EquipmentNote, { EquipmentSwapsProvider } from '@/components/equipment/EquipmentSwaps';
 import ProgramVolume from '@/components/ProgramVolume';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
+import { loadEquipmentMarker } from '@/lib/loadEquipmentMarker';
 import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import { deriveProgramSummary, WEEK_TYPE_LABELS } from '@/lib/programPlan';
 import styles from './program.module.css';
 import LiftRecordsImportForm from './LiftRecordsImportForm';
+import type { Metadata } from 'next';
+import { pageTitle, titleNumber } from '@/lib/page-title';
+
+export async function generateMetadata({ params }: { params: Promise<{ macrocycleNum: string }> }): Promise<Metadata> {
+  return { title: pageTitle('Program', `Macrocycle ${titleNumber((await params).macrocycleNum)}`) };
+}
 
 export default async function MacrocycleProgramPage({
   params,
@@ -21,10 +30,11 @@ export default async function MacrocycleProgramPage({
   if (Number.isNaN(requestedMacrocycleNum) || requestedMacrocycleNum < 1) notFound();
   const program = await getActiveProgram();
 
-  const [dashboard, specs, volumeInputs] = await Promise.all([
+  const [dashboard, specs, volumeInputs, equipmentMark] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     loadVolumeResolvers('MacrocycleProgramPage'),
+    loadEquipmentMarker('MacrocycleProgramPage'),
   ]);
 
   if (!dashboard || dashboard.macrocycleNum !== requestedMacrocycleNum) {
@@ -83,28 +93,39 @@ export default async function MacrocycleProgramPage({
         </div>
       </dl>
 
-      <h3 className={styles.sectionLabel}>
+      <h2 className={styles.sectionLabel}>
         Lifts <GlossaryLink id="lift" />
-      </h3>
-      <ul className={styles.exerciseList}>
-        {exercises.map((name) => (
-          <li key={name} className={styles.exerciseItem}>
-            {name}
-          </li>
-        ))}
-      </ul>
+      </h2>
+      <EquipmentSwapsProvider>
+        <ul className={styles.exerciseList}>
+          {exercises.map(({ lift, name }) => {
+            // What it needs that the lifter lacks, and a swap for it (#2288).
+            const mark = equipmentMark(lift);
+            return (
+              <li key={lift} className={styles.exerciseItem}>
+                {name}
+                {mark && <EquipmentNote slot={lift} mark={mark} name={name} />}
+              </li>
+            );
+          })}
+        </ul>
+      </EquipmentSwapsProvider>
 
-      <h3 className={styles.sectionLabel}>Sets per week</h3>
-      {/* A complex row goes by its name, so "Not counted" lists it as Lifts does. */}
+      <h2 className={styles.sectionLabel}>Sets per week</h2>
+      {/* A complex's round is a set of each of its lifts (#1818, #2082); one that didn't load goes by
+          its name, so "No muscle assigned" lists it as Lifts does. */}
       <ProgramVolume
-        specs={specs.map(({ week, lift, sets }) => ({ week, lift: liftDisplayName(lift, complexes), sets }))}
+        specs={expandComplexSlots(
+          specs.map(({ week, lift, sets }) => ({ week, lift, sets })),
+          (id) => complexes.find((c) => c.id === id)?.components.map((c) => c.lift),
+        ).map((slot) => ({ ...slot, lift: liftDisplayName(slot.lift, complexes) }))}
         inputs={volumeInputs}
       />
 
-      <h3 className={styles.sectionLabel}>Focus work</h3>
+      <h2 className={styles.sectionLabel}>Focus work</h2>
       <p className={styles.focusNote}>
-        Extra accessory work for one muscle area, layered onto every workout for a month or
-        quarter. <Link href="/programs/focus">Set up focus work</Link>
+        Extra accessory work for one muscle area or strength quality, layered onto every workout for a
+        month or quarter. <Link href="/programs/focus">Set up focus work</Link>
       </p>
 
       <LiftRecordsImportForm program={program} />

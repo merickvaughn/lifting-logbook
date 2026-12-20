@@ -13,6 +13,7 @@ import {
   LIFT_RECORD_ROUND_HEADER,
   LIFT_RECORD_SET_STYLE_HEADER,
   LIFT_RECORD_STAGES_HEADER,
+  LIFT_RECORD_MODIFICATION_AMOUNTS_HEADER,
   unescapeCsvFormula,
 } from "../export/serializeExportCsv";
 import { parseSetStyle, parseStages } from "../../services/sets/setStages";
@@ -98,6 +99,7 @@ export function parseLiftRecords(
   const groupHeader = anyHeader(LIFT_RECORD_GROUP_HEADER);
   const setStyleHeader = anyHeader(LIFT_RECORD_SET_STYLE_HEADER);
   const stagesHeader = anyHeader(LIFT_RECORD_STAGES_HEADER);
+  const modificationAmountsHeader = anyHeader(LIFT_RECORD_MODIFICATION_AMOUNTS_HEADER);
   return rawObjects.map((obj) => {
     const result: Record<string, unknown> = {};
     const blankFields: AssignBlankField[] = [];
@@ -133,6 +135,8 @@ export function parseLiftRecords(
         // calendar day regardless of the parsing host's timezone (issue #884).
         value = toUTCMidnight(parseDateStringUTC(String(value ?? "")));
       }
+      // A file with no Notes column says nothing about notes, as a blank cell does (#2008).
+      if (key === "notes" && (value === undefined || value === null)) value = "";
       if (isExport && ESCAPED_FIELDS.has(key) && typeof value === "string") {
         value = unescapeCsvFormula(value);
       }
@@ -174,6 +178,17 @@ export function parseLiftRecords(
     if (style !== "") result.setStyle = parseSetStyle(style) ?? style;
     const stages = cell(stagesHeader);
     if (stages !== "") result.stages = parseStages(stages) ?? stages;
+    // `id:amount` pairs (#2156). An amount that isn't a number reads as NaN, which the importer drops.
+    const amounts = cell(modificationAmountsHeader);
+    if (amounts !== "") {
+      const parsed: Record<string, number> = {};
+      for (const pair of amounts.split(LIFT_RECORD_MODIFICATION_SEPARATOR)) {
+        const at = pair.lastIndexOf(":");
+        if (at <= 0) continue;
+        parsed[pair.slice(0, at).trim()] = Number(pair.slice(at + 1).trim());
+      }
+      if (Object.keys(parsed).length > 0) result.modificationAmounts = parsed;
+    }
     return result as unknown as ParsedLiftRecord;
   });
 }

@@ -19,14 +19,30 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
     await this.upsert(entry);
   }
 
-  /** All or none, on the request's transaction client or in a transaction of their own. */
+  /**
+   * All or none, on the request's transaction client or in a transaction of their own. Two
+   * statements whatever the batch's size: the dates' weigh-ins are deleted, then the batch is
+   * inserted. One upsert per entry took a thousand round trips, past the request transaction's
+   * 15 s in a loaded run (#2365). `skipDuplicates` keeps a weigh-in another request saved for one
+   * of the dates between the two statements, as if that request had come after the batch, rather
+   * than failing the batch on the unique key.
+   */
   async recordBodyWeights(entries: readonly BodyWeightEntry[]): Promise<void> {
-    await runBatch(this.prisma, (db) => entries.map((entry) => this.upsert(entry, db)));
+    const { userId } = this;
+    await runBatch(this.prisma, (db) => [
+      db.bodyMeasurement.deleteMany({
+        where: { userId, ...WEIGHT, method: 'none', date: { in: entries.map((entry) => entry.date) } },
+      }),
+      db.bodyMeasurement.createMany({
+        data: entries.map(({ date, weight, unit }) => ({ userId, date, ...WEIGHT, value: weight, unit })),
+        skipDuplicates: true,
+      }),
+    ]);
   }
 
   private upsert({ date, weight, unit }: BodyWeightEntry, db: PrismaExecutor = this.prisma) {
     return db.bodyMeasurement.upsert({
-      where: { userId_date_kind_side: { userId: this.userId, date, ...WEIGHT } },
+      where: { userId_date_kind_side_method: { userId: this.userId, date, ...WEIGHT, method: 'none' } },
       create: { userId: this.userId, date, ...WEIGHT, value: weight, unit },
       update: { value: weight, unit },
     });
@@ -47,9 +63,9 @@ export class PrismaBodyWeightRepository implements IBodyWeightRepository {
     return rows.map(toEntry);
   }
 
-  async getLatestBodyWeight(): Promise<BodyWeightEntry | null> {
+  async getLatestBodyWeight(onOrBefore?: string): Promise<BodyWeightEntry | null> {
     const row = await this.prisma.bodyMeasurement.findFirst({
-      where: { userId: this.userId, ...WEIGHT },
+      where: { userId: this.userId, ...WEIGHT, ...(onOrBefore !== undefined && { date: { lte: parseIsoDate(onOrBefore) } }) },
       orderBy: { date: 'desc' },
     });
     return row ? toEntry(row) : null;

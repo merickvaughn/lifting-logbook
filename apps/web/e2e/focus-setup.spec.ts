@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -27,7 +27,7 @@ test('Programs links to focus work, and a new focus block saves', async ({ page,
   await expect(page).toHaveURL(/\/programs\/focus$/);
   await expect(page.getByText('No focus blocks are running. Add one below.')).toBeVisible();
 
-  await page.getByRole('combobox', { name: 'Area for a new focus block' }).selectOption('Triceps');
+  await page.getByRole('combobox', { name: 'Area or quality for a new focus block' }).selectOption('Triceps');
   const created = saved(page, 'POST');
   await page.getByRole('button', { name: '+ Add focus block' }).click();
   await created;
@@ -46,10 +46,200 @@ test('Programs links to focus work, and a new focus block saves', async ({ page,
   await expect(page.getByRole('button', { name: cardToggle })).toContainText('Quarterly');
 });
 
+test('a Power block is added from the strength qualities, and is kept after a reload (#2306)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.goto('/programs/focus');
+  const picker = page.getByRole('combobox', { name: 'Area or quality for a new focus block' });
+  await expect(picker.locator('optgroup')).toHaveCount(2);
+  await expect(picker.locator('optgroup[label="Strength qualities"] option')).toHaveCount(8);
+  await picker.selectOption('Power');
+  const created = saved(page, 'POST');
+  await page.getByRole('button', { name: '+ Add focus block' }).click();
+  expect((await created).request().postDataJSON()).toMatchObject({ area: 'Power', selection: 'rotate', progression: 'double' });
+  await expect(page.getByText('Power Clean', { exact: true }).first()).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Power (Monthly|Quarterly)/ })).toBeVisible();
+});
+
 test('the program page links to focus work', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset`);
   await page.goto('/macrocycle/1/program');
   await expect(page.getByRole('link', { name: 'Set up focus work' })).toHaveAttribute('href', '/programs/focus');
+});
+
+// A browser drops focus from a button that becomes disabled, which jsdom doesn't (#2518).
+test.describe('keyboard focus after a create', () => {
+  /** A day in the last ten of its month, so the seeded Biceps block asks what follows it. */
+  const ENDING = '2026-10-26';
+  const focused = (page: Page) => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+
+  test.beforeEach(async ({ page, request }) => {
+    await request.get(`${MOCK_API}/__reset?withFocusBlocks=${ENDING}`);
+    await page.clock.setFixedTime(new Date(`${ENDING}T12:00:00`));
+    await page.goto('/programs/focus');
+  });
+
+  test('stays on + Add focus block while it saves and after', async ({ page }) => {
+    const add = page.getByRole('button', { name: '+ Add focus block' });
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/v1/focus**', async (route) => {
+      if (route.request().method() === 'POST') await held;
+      await route.continue();
+    });
+    await page.getByRole('combobox', { name: 'Area or quality for a new focus block' }).selectOption('Triceps');
+    await add.press('Enter');
+    await expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(await focused(page)).toBe('+ Add focus block');
+    answer();
+    await expect(page.getByText('Added the Triceps focus block.')).toBeAttached();
+    await expect(add).not.toHaveAttribute('aria-disabled');
+    expect(await focused(page)).toBe('+ Add focus block');
+  });
+
+  test('stays on + Add focus block when the save fails', async ({ page }) => {
+    await page.route('**/v1/focus**', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+    await page.getByRole('button', { name: '+ Add focus block' }).press('Enter');
+    await expect(page.getByText(/A change didn’t save/)).toBeVisible();
+    expect(await focused(page)).toBe('+ Add focus block');
+  });
+
+  for (const name of ['Renew for November', 'Queue'] as const) {
+    test(`goes to the list’s heading after ${name}`, async ({ page }) => {
+      const prompt = page.getByRole('region', { name: 'Biceps focus block ending' });
+      const created = saved(page, 'POST');
+      await prompt.getByRole('button', { name }).press('Enter');
+      await created;
+      await expect(prompt).toHaveCount(0);
+      expect(await focused(page)).toMatch(/^Active focus blocks/);
+    });
+  }
+});
+
+// The lift pool autosaves every edit as a PATCH of the whole pool (#2233).
+test.describe('the lift pool', () => {
+  const shoulders = /^Shoulders (Monthly|Quarterly)/;
+
+  /** Opens the seeded Shoulders block (Lateral Raise, Face Pull) for editing. */
+  async function openShoulders(page: Page) {
+    await page.getByRole('button', { name: shoulders, expanded: false }).click();
+    await expect(page.getByRole('button', { name: shoulders, expanded: true })).toBeVisible();
+  }
+
+  type PoolEntry = { lift: string; include: string; swapTo: string; sets: number; repsLow: number; repsHigh: number; weight: number };
+
+  /** Runs `edit`, waits for the PATCH it sends, and returns that PATCH's body. */
+  async function patchFrom(page: Page, edit: () => Promise<unknown>) {
+    const patched = saved(page, 'PATCH');
+    await edit();
+    return (await patched).request().postDataJSON() as { overlap?: string; pool?: PoolEntry[] };
+  }
+
+  const useSwap = (page: Page) =>
+    patchFrom(page, () =>
+      page.getByRole('radiogroup', { name: 'When planned work trains shoulders' }).getByRole('radio', { name: 'Swap' }).click(),
+    );
+  const swapLateralRaiseTo = (page: Page, lift: string) =>
+    patchFrom(page, () => page.getByRole('combobox', { name: 'On overlap, swap Lateral Raise to' }).selectOption(lift));
+
+  test.beforeEach(async ({ page, request }) => {
+    await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
+    await page.goto('/programs/focus');
+    await openShoulders(page);
+  });
+
+  test('adds a lift from the catalog', async ({ page }) => {
+    const body = await patchFrom(page, () =>
+      page.getByRole('combobox', { name: 'Add a lift to the Shoulders pool' }).selectOption('Overhead Press'),
+    );
+    expect(body.pool?.map((entry) => entry.lift)).toEqual(['Lateral Raise', 'Face Pull', 'Overhead Press']);
+
+    await page.reload();
+    await openShoulders(page);
+    await expect(page.getByRole('button', { name: 'Remove Overhead Press from the pool' })).toBeVisible();
+  });
+
+  test('removing a lift clears the swap target that named it', async ({ page }) => {
+    expect((await useSwap(page)).overlap).toBe('swap');
+    const target = await swapLateralRaiseTo(page, 'Face Pull');
+    expect(target.pool?.find((entry) => entry.lift === 'Lateral Raise')?.swapTo).toBe('Face Pull');
+
+    const removed = await patchFrom(page, () => page.getByRole('button', { name: 'Remove Face Pull from the pool' }).click());
+    expect(removed.pool).toEqual([expect.objectContaining({ lift: 'Lateral Raise', swapTo: '' })]);
+
+    await page.reload();
+    await openShoulders(page);
+    await expect(page.getByRole('button', { name: 'Remove Face Pull from the pool' })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'On overlap, swap Lateral Raise to' })).toHaveValue('');
+  });
+
+  test("a lift's include rule, swap target, sets, rep range and weight save", async ({ page }) => {
+    await useSwap(page);
+    const include = await patchFrom(page, () =>
+      page.getByRole('combobox', { name: 'Include Lateral Raise' }).selectOption('always'),
+    );
+    expect(include.pool?.[0]).toMatchObject({ lift: 'Lateral Raise', include: 'always' });
+    expect((await swapLateralRaiseTo(page, 'Face Pull')).pool?.[0]).toMatchObject({ swapTo: 'Face Pull' });
+    // Seeded at 3 sets of 10–12 at 25.
+    const step = (name: string) => patchFrom(page, () => page.getByRole('button', { name: `Increase ${name} (Lateral Raise)` }).click());
+    expect((await step('Sets')).pool?.[0]).toMatchObject({ sets: 4 });
+    expect((await step('Most reps')).pool?.[0]).toMatchObject({ repsHigh: 13 });
+    expect((await step('Fewest reps')).pool?.[0]).toMatchObject({ repsLow: 11 });
+    expect((await step('Weight')).pool?.[0]).toMatchObject({ weight: 27.5 });
+
+    await page.reload();
+    await openShoulders(page);
+    await expect(page.getByRole('combobox', { name: 'Include Lateral Raise' })).toHaveValue('always');
+    await expect(page.getByRole('combobox', { name: 'On overlap, swap Lateral Raise to' })).toHaveValue('Face Pull');
+    await expect(page.getByRole('status', { name: 'Sets (Lateral Raise)' })).toHaveText('4');
+    await expect(page.getByRole('status', { name: 'Fewest reps (Lateral Raise)' })).toHaveText('11');
+    await expect(page.getByRole('status', { name: 'Most reps (Lateral Raise)' })).toHaveText('13');
+    await expect(page.getByRole('status', { name: 'Weight (Lateral Raise)' })).toHaveText(/27\.5/);
+  });
+});
+
+// What a deload week does to a block's focus work (#2234).
+test('the deload choice saves and is kept after a reload', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
+  await page.goto('/programs/focus');
+  const shoulders = /^Shoulders (Monthly|Quarterly)/;
+  await page.getByRole('button', { name: shoulders, expanded: false }).click();
+
+  const deload = page.getByRole('radiogroup', { name: 'In a deload week' });
+  await expect(deload.getByRole('radio', { name: 'No change' })).toHaveAttribute('aria-checked', 'true');
+  // The seeded pool has no recorded session, so the suggestion is Reduce.
+  await expect(page.getByText(/Suggested: Reduce\. No focus session recorded yet to judge from\./)).toBeVisible();
+
+  const patched = saved(page, 'PATCH');
+  await deload.getByRole('radio', { name: 'Skip' }).click();
+  expect((await patched).request().postDataJSON()).toMatchObject({ deload: 'skip' });
+  await expect(page.getByText('A deload week plans no focus work.', { exact: false })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('button', { name: shoulders, expanded: false }).click();
+  await expect(
+    page.getByRole('radiogroup', { name: 'In a deload week' }).getByRole('radio', { name: 'Skip' }),
+  ).toHaveAttribute('aria-checked', 'true');
+});
+
+test('a deload workout says what each block’s choice did to its focus work', async ({ page, request }) => {
+  // Workout 1 plays as a deload week in the mock.
+  await request.get(`${MOCK_API}/__reset?withFocusBlocks=true&deloadWorkout=1`);
+  await page.goto('/programs/focus');
+  const shoulders = /^Shoulders (Monthly|Quarterly)/;
+  await page.getByRole('button', { name: shoulders, expanded: false }).click();
+  const patched = saved(page, 'PATCH');
+  await page.getByRole('radiogroup', { name: 'In a deload week' }).getByRole('radio', { name: 'Skip' }).click();
+  await patched;
+
+  await page.goto('/macrocycle/1/workout/1/detail', { timeout: 90_000 });
+  await expect(page.getByText('Deload week, so focus work is skipped to give the week to recovery.')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.locator('p', { hasText: 'Lateral Raise skipped: deload week' })).toBeVisible();
+  // Biceps kept No change, so it plans as any other week, with no deload note of its own.
+  await expect(page.getByText(/Deload week, so half the sets/)).toHaveCount(0);
 });
 
 test('reorders focus blocks, saves the daily focus guide, and plans this week', async ({ page, request }) => {

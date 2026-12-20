@@ -1,12 +1,13 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { convertWeight, evaluateStrengthTier, formatWeight, lookupByStoredId, roundToDisplay } from '@lifting-logbook/core';
+import { useEffect, useRef, useState } from 'react';
+import { convertWeight, evaluateStrengthTier, formatWeight, lookupByStoredId, roundToDisplay, storedIdListing } from '@lifting-logbook/core';
 import type {
   BodyWeightResponse,
   CustomLiftResponse,
   StrengthGoalResponse,
   TrainingMaxResponse,
+  UpsertStrengthGoalRequest,
   WeightUnit,
 } from '@lifting-logbook/types';
 import { logClientError } from '@/lib/log-client-error';
@@ -16,13 +17,34 @@ import { saveStrengthGoal, removeStrengthGoal, saveBodyWeight } from './actions'
 
 interface Props {
   program: string;
-  trainingMaxes: TrainingMaxResponse[];
+  /** A lift's weight is null only when embedded, for a lift that has no max to start from yet. */
+  trainingMaxes: (Pick<TrainingMaxResponse, 'lift' | 'unit'> & { weight: number | null })[];
   goals: StrengthGoalResponse[];
   bodyWeight: BodyWeightResponse | null;
   /** Global display preference — also the default unit for new goal/body-weight entries. */
   preferredUnit: WeightUnit;
   /** A custom lift is stored by its id, so the page names it from here. */
-  customLifts: CustomLiftResponse[];
+  customLifts: Pick<CustomLiftResponse, 'id' | 'name'>[];
+  /**
+   * Inside the form that starts the next macrocycle (#2318): the lift cards alone, with no page
+   * heading, body weight or other goals, and the maxes are the ones the macrocycle starts from.
+   */
+  embedded?: {
+    /**
+     * The writes, from the browser. This page's own actions revalidate it, which would also render
+     * the page holding the form again on the server after every goal.
+     */
+    save: (program: string, lift: string, body: UpsertStrengthGoalRequest) => Promise<unknown>;
+    remove: (program: string, lift: string) => Promise<void>;
+    /** Goes up when `goals` was read again and differs. Cards whose goal changed start over. */
+    rereads: number;
+    /** Told the goals as stored, after each save or removal. */
+    onGoalsChange: (goals: StrengthGoalResponse[]) => void;
+    /** Told whether a card holds a goal that isn't saved. */
+    onUnsavedChange: (unsaved: boolean) => void;
+    /** Told whether a save or removal is running. */
+    onSavingChange: (saving: boolean) => void;
+  };
 }
 
 interface GoalRowState {
@@ -32,6 +54,7 @@ interface GoalRowState {
   ratio: string;
   saving: boolean;
   error: string | null;
+  note: string;
 }
 
 // The training max is always stored in lbs (see docs/standards/training-max-precision.md);
@@ -79,10 +102,29 @@ function computeProgress({
   return null;
 }
 
-function targetText(goal: StrengthGoalResponse, preferredUnit: WeightUnit): string {
+/** "1.75× BW", or the target weight in the lifter's unit. */
+export function goalText(goal: StrengthGoalResponse, preferredUnit: WeightUnit): string {
   if (goal.goalType === 'relative') return goal.ratio !== undefined ? `${goal.ratio}× BW` : '';
   return goal.target !== undefined ? formatWeight(goal.target, goal.unit, preferredUnit) : '';
 }
+
+/** A card showing `goal` as stored, or an empty one. */
+function rowOf(goal: StrengthGoalResponse | undefined, preferredUnit: WeightUnit): GoalRowState {
+  return {
+    goalType: goal?.goalType ?? 'relative',
+    target: String(goal?.target ?? ''),
+    unit: goal?.unit ?? preferredUnit,
+    ratio: String(goal?.ratio ?? ''),
+    saving: false,
+    error: null,
+    note: '',
+  };
+}
+
+const findGoal = (goals: readonly StrengthGoalResponse[]) => lookupByStoredId(goals.map((g) => [g.lift, g] as const));
+
+const sameGoal = (a: StrengthGoalResponse | undefined, b: StrengthGoalResponse | undefined) =>
+  a?.goalType === b?.goalType && a?.target === b?.target && a?.ratio === b?.ratio && a?.unit === b?.unit;
 
 export default function StrengthGoalsForm({
   program,
@@ -91,13 +133,36 @@ export default function StrengthGoalsForm({
   bodyWeight,
   preferredUnit,
   customLifts,
+  embedded,
 }: Props) {
-  const [currentBw, setCurrentBw] = useState<number | null>(bodyWeight?.weight ?? null);
-  const [currentBwUnit, setCurrentBwUnit] = useState<WeightUnit>(bodyWeight?.unit ?? preferredUnit);
+  const [recordedBw, setRecordedBw] = useState<Pick<BodyWeightResponse, 'weight' | 'unit'> | null>(bodyWeight);
+  // Embedded, the body weight isn't edited here and can load after the cards.
+  const shownBw = embedded ? bodyWeight : recordedBw;
+  const currentBw = shownBw?.weight ?? null;
+  const currentBwUnit = shownBw?.unit ?? preferredUnit;
   const [bwInput, setBwInput] = useState(String(bodyWeight?.weight ?? ''));
   const [editingBw, setEditingBw] = useState(false);
   const [savingBw, setSavingBw] = useState(false);
   const [bwError, setBwError] = useState<string | null>(null);
+  // The editor replaces the card, so closing it puts focus back on the card (#2225).
+  const bwCardRef = useRef<HTMLButtonElement>(null);
+  const bwReturnFocusRef = useRef(false);
+  useEffect(() => {
+    if (editingBw || !bwReturnFocusRef.current) return;
+    bwReturnFocusRef.current = false;
+    bwCardRef.current?.focus();
+  }, [editingBw]);
+  // Save disables itself while it runs, which drops focus to the page: after a failure,
+  // focus goes back to the field to correct it.
+  const bwInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (bwError && !savingBw) bwInputRef.current?.focus();
+  }, [bwError, savingBw]);
+  function cancelBw() {
+    setEditingBw(false);
+    setBwError(null);
+    bwReturnFocusRef.current = true;
+  }
 
   // The goals stored now, kept as saves and removals land so every lookup below reads them.
   // The ref holds the latest list before React re-renders, so a handler resuming after its `await` builds
@@ -107,39 +172,76 @@ export default function StrengthGoalsForm({
   function updateGoals(update: (prev: StrengthGoalResponse[]) => StrengthGoalResponse[]) {
     goalsRef.current = update(goalsRef.current);
     setStoredGoals(goalsRef.current);
+    embedded?.onGoalsChange(goalsRef.current);
   }
   const customNames = new Map(customLifts.map((l) => [l.id, l.name]));
-  const nameOf = (lift: string) => customNames.get(lift) ?? lift;
+  // A catalog lift stored by its id ("bench-press") shows its catalog name (#1889), unless another
+  // stored spelling already shows that name: each spelling has its own card (#1135), so two cards
+  // must not read the same.
+  const stored = [...new Set([...trainingMaxes.map((m) => m.lift), ...storedGoals.map((g) => g.lift)])];
+  const listing = storedIdListing(stored);
+  const shownAs = (lift: string) => customNames.get(lift) ?? listing(lift);
+  const showing = new Map<string, number>();
+  for (const lift of stored) showing.set(shownAs(lift), (showing.get(shownAs(lift)) ?? 0) + 1);
+  const nameOf = (lift: string) => {
+    const shown = shownAs(lift);
+    return shown !== lift && (showing.get(shown) ?? 0) > 1 ? lift : shown;
+  };
 
   // A goal and its max can spell the lift differently (#1135), so a row finds its goal
   // through this, and saves and deletes under the goal's own name rather than adding a second.
-  const goalFor = lookupByStoredId(storedGoals.map((g) => [g.lift, g] as const));
+  const goalFor = findGoal(storedGoals);
   // A goal no card reaches (its lift has no max, or the card reads another spelling's goal)
   // is listed under the cards, so it can still be seen and removed (#1179).
   const carded = new Set(trainingMaxes.map((m) => goalFor(m.lift)));
   const uncarded = storedGoals.filter((g) => !carded.has(g));
   const [listed, setListed] = useState<Record<string, { removing: boolean; error: string | null }>>({});
-  const initialRows = Object.fromEntries(
-    trainingMaxes.map((m) => {
-      const existing = goalFor(m.lift);
-      return [
-        m.lift,
-        {
-          goalType: (existing?.goalType ?? 'relative') as 'absolute' | 'relative',
-          target: String(existing?.target ?? ''),
-          unit: (existing?.unit ?? preferredUnit) as 'lbs' | 'kg',
-          ratio: String(existing?.ratio ?? ''),
-          saving: false,
-          error: null,
-        } satisfies GoalRowState,
-      ];
-    }),
+  const [rows, setRows] = useState<Record<string, GoalRowState>>(() =>
+    Object.fromEntries(trainingMaxes.map((m) => [m.lift, rowOf(goalFor(m.lift), preferredUnit)])),
   );
 
-  const [rows, setRows] = useState<Record<string, GoalRowState>>(initialRows);
+  // Goals read again (embedded only) change the cards in place, so a focused field keeps its focus.
+  const rereads = embedded?.rereads ?? 0;
+  const shownRead = useRef(rereads);
+  useEffect(() => {
+    if (shownRead.current === rereads) return;
+    shownRead.current = rereads;
+    const before = findGoal(goalsRef.current);
+    const after = findGoal(goals);
+    goalsRef.current = goals;
+    setStoredGoals(goals);
+    setRows((prev) =>
+      Object.fromEntries(
+        trainingMaxes.map(({ lift }) => [
+          lift,
+          prev[lift] && sameGoal(before(lift), after(lift)) ? prev[lift] : rowOf(after(lift), preferredUnit),
+        ]),
+      ),
+    );
+  }, [rereads, goals, trainingMaxes, preferredUnit]);
+
+  /** Whether a card's value or unit differs from its stored goal. */
+  const unsaved = trainingMaxes.some(({ lift }) => {
+    const row = rows[lift];
+    const goal = goalFor(lift);
+    const typed = row.goalType === 'relative' ? row.ratio : row.target;
+    const kept = goal?.goalType === row.goalType ? (row.goalType === 'relative' ? goal.ratio : goal.target) : undefined;
+    if (typed === '') return kept !== undefined;
+    // As numbers: "1.50" is saved as 1.5.
+    return parseFloat(typed) !== kept || row.unit !== goal?.unit;
+  });
+  const onUnsavedChange = embedded?.onUnsavedChange;
+  useEffect(() => {
+    onUnsavedChange?.(unsaved);
+  }, [onUnsavedChange, unsaved]);
+  const savingGoal = trainingMaxes.some(({ lift }) => rows[lift].saving);
+  const onSavingChange = embedded?.onSavingChange;
+  useEffect(() => {
+    onSavingChange?.(savingGoal);
+  }, [onSavingChange, savingGoal]);
 
   function updateRow(lift: string, patch: Partial<GoalRowState>) {
-    setRows((prev) => ({ ...prev, [lift]: { ...prev[lift], ...patch } }));
+    setRows((prev) => ({ ...prev, [lift]: { ...prev[lift], note: '', ...patch } }));
   }
 
   // Two rows can reach one goal (`Bench Press` and `bench-press`), so a save or delete updates
@@ -168,8 +270,8 @@ export default function StrengthGoalsForm({
     setBwError(null);
     try {
       await saveBodyWeight(w, preferredUnit);
-      setCurrentBw(w);
-      setCurrentBwUnit(preferredUnit);
+      setRecordedBw({ weight: w, unit: preferredUnit });
+      bwReturnFocusRef.current = true;
       setEditingBw(false);
     } catch (err) {
       logClientError('saveBodyWeight', err);
@@ -203,7 +305,7 @@ export default function StrengthGoalsForm({
         row.goalType === 'relative'
           ? { goalType: 'relative' as const, ratio: parseFloat(row.ratio), unit: row.unit }
           : { goalType: 'absolute' as const, target: parseFloat(row.target), unit: row.unit };
-      await saveStrengthGoal(program, goalLift, body);
+      await (embedded?.save ?? saveStrengthGoal)(program, goalLift, body);
       updateRows(lifts, () => ({
         goalType: row.goalType,
         target: row.target,
@@ -216,6 +318,7 @@ export default function StrengthGoalsForm({
           ? prev.map((g) => (g.lift === goalLift ? saved : g))
           : [...prev, saved],
       );
+      updateRow(lift, { note: 'Goal saved.' });
     } catch (err) {
       logClientError('saveStrengthGoal', err, { program, lift: goalLift });
       updateRow(lift, { error: 'Save failed' });
@@ -230,7 +333,7 @@ export default function StrengthGoalsForm({
     updateRows(lifts, () => ({ saving: true }));
     updateRow(lift, { error: null });
     try {
-      await removeStrengthGoal(program, goalLift);
+      await (embedded?.remove ?? removeStrengthGoal)(program, goalLift);
       // A row can then reach another goal for its lift, which is what a reload would show.
       updateGoals((prev) => prev.filter((g) => g.lift !== goalLift));
       const remaining = lookupByStoredId(goalsRef.current.map((g) => [g.lift, g] as const));
@@ -245,6 +348,7 @@ export default function StrengthGoalsForm({
             }
           : { target: '', ratio: '' };
       });
+      updateRow(lift, { note: 'Goal removed.' });
     } catch (err) {
       logClientError('removeStrengthGoal', err, { program, lift: goalLift });
       updateRow(lift, { error: 'Delete failed' });
@@ -266,34 +370,52 @@ export default function StrengthGoalsForm({
   }
 
   return (
-    <div className={styles.container}>
-      <h1>Strength Goals</h1>
+    <div className={embedded ? undefined : styles.container}>
+      {!embedded && <h1>Strength Goals</h1>}
 
       {/* Body weight */}
-      <section className={styles.section}>
+      {!embedded && <section className={styles.section}>
         <h2 className={styles.sectionHeading}>Body Weight</h2>
         {editingBw ? (
           <div className={styles.row}>
             <input
+              ref={bwInputRef}
               type="number"
               value={bwInput}
               onChange={(e) => setBwInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !savingBw) {
+                  e.preventDefault();
+                  void handleSaveBw();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  cancelBw();
+                }
+              }}
               className={styles.bodyWeightInput}
               aria-label="Body weight"
               autoFocus
             />
             <span>{preferredUnit}</span>
-            <button type="button" className={buttons.primary} onClick={handleSaveBw} disabled={savingBw}>
-              {savingBw ? '…' : '✓'}
+            <button
+              type="button"
+              className={buttons.primary}
+              onClick={handleSaveBw}
+              disabled={savingBw}
+              aria-label={savingBw ? 'Saving body weight' : 'Save body weight'}
+            >
+              {savingBw ? '…' : <><span aria-hidden="true">✓ </span>Save</>}
             </button>
-            <button type="button" className={buttons.button} onClick={() => { setEditingBw(false); setBwError(null); }}>
-              ✕
+            <button type="button" className={buttons.button} onClick={cancelBw}>
+              Cancel
             </button>
-            {bwError && <span className={styles.inlineError}>{bwError}</span>}
+            {bwError && <span role="alert" className={styles.inlineError}>{bwError}</span>}
           </div>
         ) : (
-          <div
-            className={styles.bodyWeightCard}
+          <button
+            type="button"
+            ref={bwCardRef}
+            className={`${styles.bodyWeightCard} focus-ring`}
             onClick={() => {
               setEditingBw(true);
               setBwInput(
@@ -302,26 +424,26 @@ export default function StrengthGoalsForm({
                   : '',
               );
             }}
-            role="button"
-            aria-label="Record new body weight"
           >
             <span className={styles.bodyWeightValue}>
               {currentBw !== null ? formatWeight(currentBw, currentBwUnit, preferredUnit) : 'No weight recorded'}
             </span>
-            <span className={styles.hint}>✎ Record new weight</span>
-          </div>
+            <span className={styles.hint}>
+              <span aria-hidden="true">✎ </span>Record new weight
+            </span>
+          </button>
         )}
-      </section>
+      </section>}
 
       {/* Per-lift goal cards */}
       <section>
-        <h2 className={styles.liftGoalsHeading}>Lift Goals</h2>
+        {!embedded && <h2 className={styles.liftGoalsHeading}>Lift Goals</h2>}
         {trainingMaxes.map((m) => {
           const row = rows[m.lift];
           const hasGoal = goalFor(m.lift) !== undefined;
           const name = nameOf(m.lift);
           const bwInRowUnit = currentBw !== null ? convertWeight(currentBw, currentBwUnit, row.unit) : null;
-          const progress = currentBw
+          const progress = currentBw && m.weight !== null
             ? computeProgress({
                 tmWeight: m.weight,
                 tmUnit: m.unit,
@@ -349,12 +471,13 @@ export default function StrengthGoalsForm({
               <div className={styles.goalCardHeader}>
                 <strong>{name}</strong>
                 <span className={styles.muted}>
-                  Current max: {formatWeight(m.weight, m.unit, preferredUnit)}
+                  {embedded ? 'Starting max' : 'Current max'}:{' '}
+                  {m.weight === null ? 'none yet' : formatWeight(m.weight, m.unit, preferredUnit)}
                 </span>
               </div>
 
               {/* Goal type toggle */}
-              <div className={styles.typeToggle}>
+              <div className={styles.typeToggle} role="group" aria-label={`Goal type for ${name}`}>
                 {(['relative', 'absolute'] as const).map((type) => (
                   <button
                     key={type}
@@ -450,22 +573,35 @@ export default function StrengthGoalsForm({
 
               {/* Save / delete */}
               <div className={styles.actions}>
-                <button type="button" className={buttons.primary} onClick={() => handleSave(m.lift)} disabled={row.saving}>
+                <button
+                  type="button"
+                  className={buttons.primary}
+                  onClick={() => handleSave(m.lift)}
+                  disabled={row.saving}
+                  aria-label={`Save goal for ${name}`}
+                >
                   {row.saving ? '…' : '✓ Save'}
                 </button>
                 {hasGoal && (
-                  <button type="button" className={buttons.button} onClick={() => handleDelete(m.lift)} disabled={row.saving}>
+                  <button
+                    type="button"
+                    className={buttons.button}
+                    onClick={() => handleDelete(m.lift)}
+                    disabled={row.saving}
+                    aria-label={`Remove goal for ${name}`}
+                  >
                     ✕ Remove
                   </button>
                 )}
               </div>
-              {row.error && <p className={styles.error}>{row.error}</p>}
+              {row.error && <p role="alert" className={styles.error}>{row.error}</p>}
+              <div role="status">{row.note && <p className={styles.muted}>{row.note}</p>}</div>
             </div>
           );
         })}
       </section>
 
-      {uncarded.length > 0 && (
+      {!embedded && uncarded.length > 0 && (
         <section className={styles.otherSection}>
           <h2 className={styles.sectionHeading}>Other Goals</h2>
           <p className={styles.intro}>
@@ -480,7 +616,7 @@ export default function StrengthGoalsForm({
                 <li key={g.lift} className={styles.otherGoal}>
                   <div className={styles.otherGoalRow}>
                     <strong>{name}</strong>
-                    <span className={styles.muted}>Goal: {targetText(g, preferredUnit)}</span>
+                    <span className={styles.muted}>Goal: {goalText(g, preferredUnit)}</span>
                     <button
                       type="button"
                       className={`${buttons.button} ${styles.pushRight}`}

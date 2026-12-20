@@ -21,12 +21,14 @@ import {
   parseIsoDate,
   toIsoDate,
 } from '@lifting-logbook/core';
-import {
+import type {
   BodyWeightEntry,
   BodyWeightNoteCandidate,
   BodyWeightResponse,
-  DEFAULT_WEIGHT_UNIT,
 } from '@lifting-logbook/types';
+import {
+  DEFAULT_WEIGHT_UNIT,
+} from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { parseIsoDateParam, parseWriteDate } from '../iso-date-param';
 import { AuthUser } from '../ports/auth';

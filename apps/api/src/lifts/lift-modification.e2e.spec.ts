@@ -364,6 +364,101 @@ describe('Lift modifications HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  describe('load amounts (#2156)', () => {
+    const create = (request: ReturnType<typeof as>, name: string, extra: Record<string, unknown> = {}) =>
+      request('POST', '/lifts/modifications', { lift: 'Bench Press', name, ...extra });
+    const log = (request: ReturnType<typeof as>, body: Record<string, unknown>) =>
+      request('POST', '/programs/rpt/lift-records', set(body));
+
+    it('creates and edits a modification that takes an amount, and reads both fields back', async () => {
+      const user = as('amt-crud');
+      const made = await create(user, 'Chains', { takesAmount: true, defaultAmount: 40 });
+      expect(made.statusCode).toBe(201);
+      expect(made.json()).toMatchObject({ takesAmount: true, defaultAmount: 40 });
+      const { id } = made.json() as LiftModificationResponse;
+
+      const plain = await create(user, 'Paused');
+      expect(plain.json()).toMatchObject({ takesAmount: false, defaultAmount: null });
+
+      const edited = await user('PATCH', `/lifts/modifications/${id}`, { defaultAmount: 60 });
+      expect(edited.json()).toMatchObject({ takesAmount: true, defaultAmount: 60 });
+      const cleared = await user('PATCH', `/lifts/modifications/${id}`, { defaultAmount: null });
+      expect(cleared.json()).toMatchObject({ takesAmount: true, defaultAmount: null });
+      const turnedOff = await user('PATCH', `/lifts/modifications/${id}`, { takesAmount: false });
+      expect(turnedOff.json()).toMatchObject({ takesAmount: false, defaultAmount: null });
+
+      const listed = (await user('GET', '/lifts/modifications')).json() as LiftModificationResponse[];
+      expect(listed.find((m) => m.id === id)).toMatchObject({ takesAmount: false, defaultAmount: null });
+    });
+
+    it('answers 400 to a default without takesAmount, on create and on edit', async () => {
+      const user = as('amt-default-400');
+      expect((await create(user, 'Chains', { defaultAmount: 40 })).statusCode).toBe(400);
+      expect((await create(user, 'Chains', { takesAmount: false, defaultAmount: 40 })).statusCode).toBe(400);
+      expect((await create(user, 'Chains', { takesAmount: true, defaultAmount: -1 })).statusCode).toBe(400);
+      const { id } = (await create(user, 'Paused')).json() as LiftModificationResponse;
+      expect((await user('PATCH', `/lifts/modifications/${id}`, { defaultAmount: 20 })).statusCode).toBe(400);
+      expect((await user('PATCH', `/lifts/modifications/${id}`, { takesAmount: false, defaultAmount: 20 })).statusCode).toBe(400);
+    });
+
+    it('stores an amount per modification and returns it beside the name on create, update and list', async () => {
+      const user = as('amt-set');
+      const vest = (await create(user, 'Vest', { takesAmount: true })).json() as LiftModificationResponse;
+      const paused = (await create(user, 'Paused')).json() as LiftModificationResponse;
+      const res = await log(user, { modifications: [vest.id, paused.id], modificationAmounts: { [vest.id]: 20 } });
+      expect(res.statusCode).toBe(201);
+      const created = res.json() as LiftRecordResponse;
+      expect(created.modifications).toEqual([
+        { id: vest.id, name: 'Vest', amount: 20 },
+        { id: paused.id, name: 'Paused' },
+      ]);
+      // The amount is not part of the weight.
+      expect(created.weight).toBe(180);
+
+      const url = `/programs/rpt/lift-records/${encodeURIComponent(created.id)}`;
+      const updated = await user('PATCH', url, { modificationAmounts: { [vest.id]: 25 } });
+      expect(updated.statusCode).toBe(200);
+      expect((updated.json() as LiftRecordResponse).modifications?.[0]).toEqual({ id: vest.id, name: 'Vest', amount: 25 });
+
+      const listed = (await user('GET', '/programs/rpt/lift-records')).json() as LiftRecordResponse[];
+      expect(listed.find((r) => r.id === created.id)?.modifications?.[0]).toEqual({ id: vest.id, name: 'Vest', amount: 25 });
+    });
+
+    it('drops an amount when the set stops naming its modification', async () => {
+      const user = as('amt-drop');
+      const vest = (await create(user, 'Vest', { takesAmount: true })).json() as LiftModificationResponse;
+      const created = (await log(user, { modifications: [vest.id], modificationAmounts: { [vest.id]: 20 } })).json() as LiftRecordResponse;
+      const url = `/programs/rpt/lift-records/${encodeURIComponent(created.id)}`;
+      expect((await user('PATCH', url, { modifications: [] })).statusCode).toBe(200);
+      const back = await user('PATCH', url, { modifications: [vest.id] });
+      expect((back.json() as LiftRecordResponse).modifications).toEqual([{ id: vest.id, name: 'Vest' }]);
+    });
+
+    it('answers 400 to an amount for a modification the set does not name, one that takes none, or a bad one', async () => {
+      const user = as('amt-400');
+      const vest = (await create(user, 'Vest', { takesAmount: true })).json() as LiftModificationResponse;
+      const paused = (await create(user, 'Paused')).json() as LiftModificationResponse;
+      expect((await log(user, { modifications: [], modificationAmounts: { [vest.id]: 20 } })).statusCode).toBe(400);
+      expect((await log(user, { modifications: [paused.id], modificationAmounts: { [paused.id]: 20 } })).statusCode).toBe(400);
+      expect((await log(user, { modifications: [vest.id], modificationAmounts: { [vest.id]: -5 } })).statusCode).toBe(400);
+      expect((await log(user, { modifications: [vest.id], modificationAmounts: { [vest.id]: 'heavy' } })).statusCode).toBe(400);
+
+      const ok = (await log(user, { modifications: [vest.id] })).json() as LiftRecordResponse;
+      const url = `/programs/rpt/lift-records/${encodeURIComponent(ok.id)}`;
+      expect((await user('PATCH', url, { modificationAmounts: { [paused.id]: 5 } })).statusCode).toBe(400);
+      expect((await user('PATCH', url, { modificationAmounts: { [vest.id]: -1 } })).statusCode).toBe(400);
+    });
+
+    it('keeps old amounts when a modification stops taking an amount', async () => {
+      const user = as('amt-off');
+      const vest = (await create(user, 'Vest', { takesAmount: true })).json() as LiftModificationResponse;
+      const created = (await log(user, { modifications: [vest.id], modificationAmounts: { [vest.id]: 20 } })).json() as LiftRecordResponse;
+      await user('PATCH', `/lifts/modifications/${vest.id}`, { takesAmount: false });
+      const listed = (await user('GET', '/programs/rpt/lift-records')).json() as LiftRecordResponse[];
+      expect(listed.find((r) => r.id === created.id)?.modifications?.[0]).toEqual({ id: vest.id, name: 'Vest', amount: 20 });
+    });
+  });
+
   describe('deleting', () => {
     it('removes a modification no set names', async () => {
       const user = as('mods-delete-unused');

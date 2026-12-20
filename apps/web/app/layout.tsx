@@ -1,8 +1,11 @@
 import { ClerkProvider } from '@clerk/nextjs';
 import type { Metadata } from "next";
 import { ClerkApiInitializer } from '@/components/ClerkApiInitializer';
+import { NumberFieldWheelGuard } from '@/components/NumberFieldWheelGuard';
 import { PublicConfigProvider } from '@/components/PublicConfigProvider';
 import { SignedInUserButton } from '@/components/SignedInUserButton';
+import { SkipLink } from '@/components/SkipLink';
+import { ThemeScript } from '@/components/ThemeScript';
 import { themeInitScript } from '@/lib/color-mode';
 import {
   publicConfigScript,
@@ -75,6 +78,10 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body>
+        <ThemeScript />
+        <NumberFieldWheelGuard />
+        {/* First focusable element, ahead of the avatar button and the header (#2252). */}
+        <SkipLink />
         <PublicConfigProvider config={publicConfig}>
           {!devAuthMode && <ClerkApiInitializer />}
           {!devAuthMode && <SignedInUserButton />}

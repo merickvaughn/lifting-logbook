@@ -1,12 +1,14 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import type {
+  LiftRecordResponse,
+  WorkoutResponse,
+} from '@lifting-logbook/types';
 import {
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENT_REPLAYED_HEADER,
-  LiftRecordResponse,
   MACROCYCLE_ID_HEADER,
-  WorkoutResponse,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { IDEMPOTENCY_KEY_TTL_MS } from '../ports/IIdempotencyKeyRepository';
 import { createTestApp } from '../testing/create-test-app';
 

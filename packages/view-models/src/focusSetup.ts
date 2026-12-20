@@ -5,22 +5,27 @@
 import {
   blockStatus,
   daysLeft,
-  defaultFocusPool,
+  focusSettingsFor,
   nextStart,
   parseIsoDate,
 } from '@lifting-logbook/core';
+import type {
+  CreateFocusBlockRequest,
+  EquipmentItem,
+  FocusArea,
+  FocusBlock,
+  FocusDeload,
+  FocusInclude,
+  FocusOverlap,
+  FocusProgression,
+  FocusSelection,
+  FocusTarget,
+  UpdateFocusBlockRequest,
+} from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_TIMER,
   FOCUS_AREAS,
-  type CreateFocusBlockRequest,
-  type FocusArea,
-  type FocusBlock,
-  type FocusInclude,
-  type FocusOverlap,
-  type FocusProgression,
-  type FocusSelection,
-  type UpdateFocusBlockRequest,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 
 /** A block ending within this many days asks what comes next, as in the prototype. */
 export const RENEW_WINDOW_DAYS = 10;
@@ -45,6 +50,59 @@ export const OVERLAP_LABELS: Readonly<Record<FocusOverlap, string>> = {
   skip: 'Skip',
   anyway: 'Do it anyway',
 };
+
+export const DELOAD_LABELS: Readonly<Record<FocusDeload, string>> = {
+  none: 'No change',
+  reduce: 'Reduce',
+  skip: 'Skip',
+};
+
+/**
+ * The Reduce rule in words, as core's `deloadSets` applies it. Every label that states the rule
+ * builds on this, so a change to the rule is one edit here.
+ */
+export const DELOAD_REDUCE_RULE = 'half the sets per lift, rounded up';
+
+/** What each choice does, for the setup card's hint. */
+export const DELOAD_HINTS: Readonly<Record<FocusDeload, string>> = {
+  none: 'A deload week plans the full focus work.',
+  reduce: `A deload week plans ${DELOAD_REDUCE_RULE}.`,
+  skip: 'A deload week plans no focus work.',
+};
+
+/** The deload choice the setup card suggests, and why. */
+export interface DeloadSuggestion {
+  choice: FocusDeload;
+  reason: string;
+}
+
+const REDUCE_BASIS = 'Coaches cut accessory work in a deload rather than drop it, as Boring But Big’s 5×10 becomes 3×10.';
+
+/**
+ * The deload choice to suggest from the block's last recorded sessions (#2234). A pool lift
+ * whose last session had a set below the bottom of its rep range missed reps, a sign of fatigue,
+ * so Skip gives the week to recovery. Otherwise Reduce, which a Delphi consensus of coaches and
+ * Wendler's deload both follow. No change is never suggested: no source supports full volume in
+ * a deload, though the lifter can still choose it. Sessions are recorded for double progression
+ * only, so a block on another progression has nothing to judge from and gets Reduce.
+ */
+export function suggestDeload(block: Pick<FocusBlock, 'pool'>): DeloadSuggestion {
+  const recorded = block.pool.filter((entry) => entry.include !== 'off' && (entry.lastReps?.length ?? 0) > 0);
+  const missed = recorded.find((entry) => entry.lastReps?.some((reps) => reps < entry.repsLow));
+  if (missed) {
+    return {
+      choice: 'skip',
+      reason: `Last session, ${missed.lift} fell short of ${missed.repsLow} reps (${missed.lastReps?.join(', ')}). A week without focus work gives it time to recover.`,
+    };
+  }
+  return {
+    choice: 'reduce',
+    reason:
+      recorded.length > 0 ?
+        `Every recorded lift reached its rep range last session. ${REDUCE_BASIS}`
+      : `No focus session recorded yet to judge from. ${REDUCE_BASIS}`,
+  };
+}
 
 export const FOCUS_PROGRESSION_LABELS: Readonly<Record<FocusProgression, string>> = {
   double: 'Double progression',
@@ -197,44 +255,78 @@ export function suggestedArea(blocks: readonly FocusBlock[], today: string): Foc
 
 /**
  * A new focus block for `area`, as the prototype's "+ Add focus block" makes it: this
- * calendar month, every eligible lift, one set fewer when the program already trains the
- * area, double progression, and the area's default lift pool.
+ * calendar month, one set fewer when the program already trains the area, and the default pool,
+ * selection and progression core gives the area or strength quality (`focusSettingsFor`), its pool
+ * of the lifts `owned` can do.
  */
-export function newFocusBlock(area: FocusArea, today: string): CreateFocusBlockRequest {
+export function newFocusBlock(area: FocusTarget, today: string, owned?: readonly EquipmentItem[]): CreateFocusBlockRequest {
   return {
     area,
     period: 'monthly',
     align: 'calendar',
     start: `${today.slice(0, 8)}01`,
-    selection: 'rules',
     overlap: 'reduce',
-    progression: 'double',
     timer: { ...DEFAULT_FOCUS_TIMER },
     onEnd: 'prompt',
     nextArea: null,
-    pool: defaultFocusPool(area),
+    ...focusSettingsFor(area, undefined, owned),
   };
+}
+
+/**
+ * A new focus block for `area` from a physique finding (#2276) or a training phase (#2478): its
+ * default pool, on a custom calendar from `start`, otherwise as "+ Add focus block" makes one.
+ * Nothing saves it; the lifter does, where it is offered.
+ */
+export function prefilledFocusBlock(
+  area: FocusTarget,
+  start: string,
+  today: string,
+  owned?: readonly EquipmentItem[],
+): CreateFocusBlockRequest {
+  return { ...newFocusBlock(area, today, owned), align: 'custom', start };
+}
+
+/**
+ * The day after the current macrocycle's last scheduled workout, where a focus block for the next
+ * macrocycle starts (#2276); null with no workouts, or when that day isn't after `today`, so the
+ * lifter picks the date.
+ */
+export function nextMacrocycleStart(workouts: readonly FocusWeekWorkout[], today: string): string | null {
+  const last = workouts.reduce<string | null>((max, w) => (max === null || w.date > max ? w.date : max), null);
+  if (last === null) return null;
+  const [y, m, d] = last.split('-').map(Number) as [number, number, number];
+  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  return next > today ? next : null;
 }
 
 /**
  * The block that follows `block` in its series, from the renewal prompt: the same
  * settings from the day after it ends. Renewing the same area keeps its pool; a new area
- * starts from that area's default pool.
+ * starts from that area's default pool, of the lifts `owned` can do. A move to or from a strength
+ * quality also takes the new target's selection and progression.
  */
-export function followOnBlock(block: FocusBlock, area: FocusArea): CreateFocusBlockRequest {
+export function followOnBlock(
+  block: FocusBlock,
+  area: FocusTarget,
+  owned?: readonly EquipmentItem[],
+): CreateFocusBlockRequest {
+  const settings =
+    area === block.area ?
+      { selection: block.selection, progression: block.progression, pool: block.pool.map((entry) => ({ ...entry })) }
+    : focusSettingsFor(area, block, owned);
   return {
     series: block.series,
     area,
     period: block.period,
     align: block.align,
     start: nextStart(block),
-    selection: block.selection,
     overlap: block.overlap,
-    progression: block.progression,
+    deload: block.deload,
     timer: { ...block.timer },
     onEnd: 'prompt',
     nextArea: null,
-    pool: area === block.area ? block.pool.map((entry) => ({ ...entry })) : defaultFocusPool(area),
+    ...settings,
   };
 }
 

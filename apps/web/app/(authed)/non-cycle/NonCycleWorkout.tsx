@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { formatNonCycleReference, formatWeight, provisionalWorkoutKey } from '@lifting-logbook/core';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import type {
   BarbellComplexResponse,
   CreateLiftRecordRequest,
@@ -20,6 +20,7 @@ import {
   nonCycleMaxResets,
   occurrenceKey,
   parseStageEntries,
+  stagesSummary,
   type InvalidStageInput,
   type LoggerGroup,
   type MaxResetRow,
@@ -27,23 +28,25 @@ import {
 } from '@lifting-logbook/view-models';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import PhaseTag from '@/components/PhaseTag';
+import HowToLink from '@/components/HowToLink';
 import LiveStatus from '@/components/LiveStatus';
 import type { PhaseTagText } from '@/lib/phases';
 import {
   createLiftRecord,
   createNonCycleWorkout,
+  deleteLiftRecord,
   deleteNonCycleWorkout,
   fetchNonCycleReference,
   updateLiftRecord,
 } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
-import { liftListing, type CustomLiftName } from '@/lib/liftNames';
+import { lifterDemoUrlFor, type LifterDemoLink } from '@/lib/lifterDemoUrl';
+import { isKnownLift, liftListing, type CustomLiftName } from '@/lib/liftNames';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
 import GroupPicker, { type MadePairing } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/GroupPicker';
 import MaxResetDialog from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/MaxResetDialog';
-import rowStyles from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/SetRows.module.css';
 import StageRows from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/StageRows';
 import { useRefreshAfterWrite } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useRefreshAfterWrite';
 import { useUngroup } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useUngroup';
@@ -61,8 +64,11 @@ import { NON_CYCLE_DROP_STEP, nonCycleDay } from './nonCycleGroups';
 import LiftCombobox from './LiftCombobox';
 import NonCycleSetRow from './NonCycleSetRow';
 import NonCycleSuperset from './NonCycleSuperset';
+import { useDeletedRow } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useDeletedRow';
 import { useNonCyclePairings } from './useNonCyclePairings';
 import styles from './NonCycleWorkout.module.css';
+import { finishedHref } from '@/lib/finishedFlag';
+import { selectOnFocus } from '@/lib/selectOnFocus';
 
 /** The records of a workout not started yet: one array, so memos over it hold between renders. */
 const NO_RECORDS: readonly LiftRecordResponse[] = [];
@@ -82,6 +88,8 @@ interface Props {
   complexes: BarbellComplexResponse[];
   /** The lifter's custom lifts, whose ids an imported set may be stored under (#1290). */
   customLifts: readonly CustomLiftName[];
+  /** The lifter's own how-to links, which win over the catalog's videos (#2293). */
+  demoLinks: readonly LifterDemoLink[];
   unit: WeightUnit;
   /** The workout being added to; none on a new one, which its first set starts. */
   workout: NonCycleWorkoutResponse | null;
@@ -106,6 +114,7 @@ export default function NonCycleWorkout({
   catalog,
   complexes,
   customLifts,
+  demoLinks,
   unit,
   workout: initial,
   phaseTag = null,
@@ -114,15 +123,26 @@ export default function NonCycleWorkout({
   const refreshAfterWrite = useRefreshAfterWrite();
   const pathname = usePathname();
   const ids = useId();
+  const demoUrlFor = useMemo(() => lifterDemoUrlFor(demoLinks, customLifts), [demoLinks, customLifts]);
   const [workout, setWorkout] = useState(initial);
   const [date, setDate] = useState(initial?.date ?? '');
   // The last set's lift, by name: import may have stored it under an id (#1737).
   const [lift, setLift] = useState(() => lastLiftName(initial, customLifts));
-  // The lift the reference line is for: set from a catalog name or when the field is left, so
-  // a partly typed name isn't looked up.
+  // The lift the reference line is for: set once the field names a known lift, or when the field
+  // is left, so a partly typed name isn't looked up.
   const [referenceLift, setReferenceLift] = useState(lift);
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
+  const repsRef = useRef<HTMLInputElement>(null);
+  // The Weight and Reps row, which the Lift field's open list covers whole on a wide screen (#2192).
+  const weightRepsRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  // The lift whose saved weight the Weight field still carries, until the lifter edits either
+  // field (#2138): choosing another lift then clears it, so one lift's weight isn't logged on
+  // the next without being seen.
+  const [carriedFrom, setCarriedFrom] = useState<string | null>(null);
+  // What the fields hold now, for a save that ends after the lifter has typed on (#2138).
+  const typed = useRef({ lift: '', weight: '', reps: '' });
   // The later stages of the set in the form, and why they can't be saved (#1745).
   const [stages, setStages] = useState<StageEntries>(NO_STAGES);
   const [stageError, setStageError] = useState<{ message: string; invalid?: InvalidStageInput | undefined } | null>(null);
@@ -150,6 +170,21 @@ export default function NonCycleWorkout({
   // What the last group change did, for the status line, and the element to move focus to for it.
   const [status, setStatus] = useState('');
   const [focusOn, setFocusOn] = useState<{ selector: string } | null>(null);
+  // A deleted set can end its round or its group (#2483): focus goes to the group's heading, or to
+  // + Group once the group is gone.
+  const deletedGroup = useRef('');
+  const rowDeleted = useDeletedRow(() => {
+    const heading = document.getElementById(`group-${deletedGroup.current}-heading`);
+    (heading ?? document.querySelector<HTMLElement>('[data-add-group]'))?.focus();
+  });
+  // The form's save confirmation, under Save set, and a count of the form's saves, each of which
+  // brings it into view (#2253).
+  const savedRef = useRef<HTMLDivElement>(null);
+  const [formSaves, setFormSaves] = useState(0);
+  // The newest save's confirmation, from the form or a card, and a count of them. Each is drawn
+  // anew, so a repeat save shows a fresh highlight rather than one changed digit (#2329). The
+  // status line's other messages aren't highlighted.
+  const [confirmed, setConfirmed] = useState({ count: 0, message: '' });
   // Saves in flight, from the form, a card or a set's edit, each settling to whether it saved.
   // Finish workout waits for them, so a set saved just before it is read too (#1719).
   const pendingRef = useRef(new Set<Promise<boolean>>());
@@ -201,10 +236,22 @@ export default function NonCycleWorkout({
     if (focusOn) document.querySelector<HTMLElement>(focusOn.selector)?.focus();
   }, [focusOn]);
 
+  // A phone can show Reps but not the confirmation under Save set: the browser's bars, or the
+  // keyboard the Go key leaves open, take the rest (#2253). Scroll the least that shows it, which
+  // is nothing when it is already on screen. Only for the form's saves: a card's save leaves the
+  // page where the lifter is.
+  useEffect(() => {
+    if (formSaves > 0) savedRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [formSaves]);
+
   function changeLift(value: string) {
     setLift(value);
-    const match = catalog.find((name) => name.toLowerCase() === value.trim().toLowerCase());
-    if (match) setReferenceLift(value);
+    if (carriedFrom !== null && value.trim().toLowerCase() !== carriedFrom.toLowerCase()) {
+      setWeight('');
+      setCarriedFrom(null);
+    }
+    // By its id or an alias too, so its how-to link is there before Tab leaves the field (#2381).
+    if (isKnownLift(value, catalog)) setReferenceLift(value);
   }
 
   const records = workout?.records ?? NO_RECORDS;
@@ -231,6 +278,9 @@ export default function NonCycleWorkout({
     () => nonCycleTimerPlans(shownComplexes.map(({ complex }) => complex), unit),
     [shownComplexes, unit],
   );
+  useEffect(() => {
+    typed.current = { lift, weight, reps };
+  }, [lift, weight, reps]);
   const weightValue = Number(weight);
   const repsValue = Number(reps);
   const canSave =
@@ -282,6 +332,9 @@ export default function NonCycleWorkout({
     const group = day.groups.find((g) => g.members.some((m) => !m.occurrence && listing(m.lift) === listed));
     setSaving(true);
     setError(null);
+    // The last save's confirmation would sit beside "Saving…" and read as this set's (#2138).
+    setStatus('');
+    const sent = { weight, reps };
     try {
       await addSet({
         lift: name,
@@ -291,8 +344,22 @@ export default function NonCycleWorkout({
         ...(staged.setStyle !== null && { setStyle: staged.setStyle, stages: staged.stages }),
         ...(group && { setGroup: group.tag }),
       });
-      setReps('');
+      // What the lifter typed while the set saved is theirs: keep it, and leave focus where they
+      // put it (#2138).
+      const now = typed.current;
+      if (now.reps === sent.reps) setReps('');
       setStages(NO_STAGES);
+      if (now.weight !== sent.weight) setCarriedFrom(null);
+      else if (now.lift.trim().toLowerCase() !== name.toLowerCase()) setWeight('');
+      else setCarriedFrom(name);
+      // Save set was focused and is disabled now, with no reps, so focus would fall to the page
+      // (#1988). Reps is the field the next set starts from, unless focus has moved to another
+      // field of the form.
+      const active = document.activeElement;
+      const inField = active instanceof HTMLElement && formRef.current?.contains(active) && active.tagName !== 'BUTTON';
+      if (!inField) repsRef.current?.focus();
+      // After the focus move, which scrolls to Reps if it was off screen.
+      setFormSaves((n) => n + 1);
       refreshOwnPage();
     } catch (err) {
       const started = workoutRef.current;
@@ -307,6 +374,15 @@ export default function NonCycleWorkout({
   }
 
   /**
+   * A set as the status line says it, in the set list's words, since on a phone the list is off
+   * screen while the lifter logs (#2330).
+   */
+  function describeSet(record: LiftRecordResponse): string {
+    const load = (weight: number) => formatWeight(weight, 'lbs', unit);
+    return `${listing(record.lift)}, set ${record.setNum}: ${load(record.weight)} × ${record.reps}${stagesSummary(record, load)}`;
+  }
+
+  /**
    * Saves one set, from the form or a group's card: the first starts the workout on the date
    * chosen, and the rest go into it. A save made while the start is in flight waits for it.
    * Each save is announced on the status line, wherever on the page it was made (#1915).
@@ -316,7 +392,9 @@ export default function NonCycleWorkout({
     track(
       save.then(
         (record) => {
-          setStatus(`Logged ${listing(record.lift)}, set ${record.setNum}.`);
+          const message = `Logged ${describeSet(record)}.`;
+          setStatus(message);
+          setConfirmed(({ count }) => ({ count: count + 1, message }));
           return true;
         },
         () => false,
@@ -415,6 +493,34 @@ export default function NonCycleWorkout({
     window.history.replaceState(null, '', '/non-cycle/new');
   }
 
+  /**
+   * Deletes one set (#1996), from the list or a group's card: the last one takes the workout with it.
+   * Tracked so Finish workout waits and doesn't offer a max from a set being deleted; a failed delete
+   * leaves the set in place, so it doesn't stop Finish the way a failed save does.
+   */
+  function deleteRecord(id: string): Promise<void> {
+    const done = deleteLiftRecord(NON_CYCLE_PROGRAM, id, workoutRef.current?.macrocycleId).then(() => {
+      removeRecord(id);
+      refreshOwnPage();
+    });
+    track(done.then(() => true, () => true));
+    return done;
+  }
+
+  /** Deletes one of the list's sets, once its row has asked to confirm. */
+  async function deleteListedSet(record: LiftRecordResponse): Promise<boolean> {
+    setError(null);
+    try {
+      await deleteRecord(record.id);
+      setStatus(`Deleted ${listing(record.lift)} set ${record.setNum}.`);
+      return true;
+    } catch (err) {
+      logClientError('deleteLiftRecord', err, { program: NON_CYCLE_PROGRAM, id: record.id });
+      setError(writeFailureMessage(err, 'Couldn’t delete the set. Please try again.'));
+      return false;
+    }
+  }
+
   /** Saves one of a group card's sets. The page, not the card, says which workout it goes in. */
   function saveCardSet(request: CreateLiftRecordRequest): Promise<LiftRecordResponse> {
     const { occurrence, notes, complex, complexRound, setGroup, setStyle, stages: later } = request;
@@ -455,6 +561,8 @@ export default function NonCycleWorkout({
   function updateRecord(id: string, changes: UpdateLiftRecordRequest): Promise<LiftRecordResponse> {
     const save = updateLiftRecord(NON_CYCLE_PROGRAM, id, changes, workoutRef.current?.macrocycleId).then((updated) => {
       replaceRecord(updated);
+      // In place of the line that says what the set was before the edit (#2330).
+      setStatus(`Updated ${describeSet(updated)}.`);
       return updated;
     });
     track(save.then(() => true, () => false));
@@ -535,9 +643,14 @@ export default function NonCycleWorkout({
     }
   }
 
+  /**
+   * History is fetched fresh on the way in, so no refresh: a refresh made just after Finish's
+   * Server Action returned dropped the navigation, leaving the lifter on this page (#2127). The flag
+   * has History say the workout finished (#2198).
+   */
   function leaveWorkout() {
-    router.push('/history');
-    router.refresh();
+    const workoutNum = workoutRef.current?.workoutNum;
+    router.push(workoutNum === undefined ? '/history' : finishedHref('/history', workoutNum));
   }
 
   async function deleteWorkout() {
@@ -567,7 +680,7 @@ export default function NonCycleWorkout({
 
       {error && <p className={styles.error} role="alert">{error}</p>}
 
-      <form className={styles.form} aria-labelledby={`${ids}-set-form`} onSubmit={(e) => void saveSet(e)}>
+      <form ref={formRef} className={styles.form} aria-labelledby={`${ids}-set-form`} onSubmit={(e) => void saveSet(e)}>
         <h2 id={`${ids}-set-form`} className={styles.subtitle}>Log a set</h2>
         {(day.groups.length > 0 || shownComplexes.length > 0) && (
           <p className={styles.hint}>For a lift outside your groups. Log a group’s sets on its card below.</p>
@@ -581,19 +694,30 @@ export default function NonCycleWorkout({
             onChange={(e) => setDate(e.target.value)}
             disabled={workout !== null}
             required
+            aria-describedby={`${ids}-date-hint`}
           />
         </label>
+        {/* Where the date comes from, and why it is locked once the workout exists (#2183). One
+            line at phone width, so the saved message still shows under Save set (#2138). */}
+        <p id={`${ids}-date-hint`} className={styles.hint}>
+          {workout ? 'Locked once the first set was saved.' : 'Today by default. Locked once a set is saved.'}
+        </p>
         <LiftCombobox
           value={lift}
           options={catalog}
           onChange={changeLift}
           onBlur={() => setReferenceLift(lift)}
+          covers={weightRepsRef}
         />
+        {/* The how-to link for the lift the field names, once it has been looked up (#2292). */}
+        {referenceLift.trim() && lift.trim() === referenceLift.trim() && (
+          <HowToLink liftName={lift.trim()} lifterUrl={demoUrlFor(lift.trim())} className={styles.howTo} />
+        )}
         <LiveStatus className={styles.reference}>
           {/* Only while the field still names the lift it was looked up for. */}
           {lift.trim() === referenceLift.trim() ? reference : ''}
         </LiveStatus>
-        <div className={styles.row}>
+        <div ref={weightRepsRef} className={styles.row}>
           <label className={styles.field}>
             <span>Weight (lbs)</span>
             <input
@@ -602,8 +726,10 @@ export default function NonCycleWorkout({
               min={0}
               step="any"
               value={weight}
+              onFocus={selectOnFocus}
               onChange={(e) => {
                 setWeight(e.target.value);
+                setCarriedFrom(null);
                 setStageError(null);
               }}
               required
@@ -612,11 +738,13 @@ export default function NonCycleWorkout({
           <label className={styles.field}>
             <span>Reps</span>
             <input
+              ref={repsRef}
               type="number"
               inputMode="numeric"
               min={1}
               step={1}
               value={reps}
+              onFocus={selectOnFocus}
               onChange={(e) => setReps(e.target.value)}
               required
             />
@@ -627,6 +755,9 @@ export default function NonCycleWorkout({
         )}
         <StageRows
           setNum={setNumFor(lift.trim())}
+          // Once a lift is named, its controls say whose set they add to, not a bare "Set 3", as a
+          // group card's do (#2183).
+          {...(lift.trim() !== '' && { setName: `${listing(lift.trim())}, set ${setNumFor(lift.trim())}` })}
           entries={stages}
           setWeight={weight}
           increment={NON_CYCLE_DROP_STEP}
@@ -636,11 +767,30 @@ export default function NonCycleWorkout({
             setStages(entries);
             setStageError(null);
           }}
+          describedBy={`${ids}-stage-hint`}
         />
         {stageError && <p className={styles.error} role="alert">{stageError.message}</p>}
         <button type="submit" className={styles.primary} disabled={!canSave}>
           {saving ? 'Saving…' : 'Save set'}
         </button>
+        {/* Under the button, so a phone shows the save without scrolling (#2138), and scrolled
+            into view after a save where the phone shows less (#2253). */}
+        <div ref={savedRef}>
+          <LiveStatus className={styles.saved}>
+            {/* Keyed by the save, so each one is a new element and its highlight runs again (#2329). */}
+            {status && (
+              <span key={confirmed.count} className={status === confirmed.message ? styles.savedNew : undefined}>
+                {status}
+              </span>
+            )}
+          </LiveStatus>
+        </div>
+        {/* What the stage buttons above Save set add (#2183). Below the saved message, which a
+            phone must show without scrolling (#2138). The stage controls read it as their description. */}
+        <p id={`${ids}-stage-hint`} className={styles.hint}>
+          Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a
+          rest-pause more reps at the same weight after a short rest. For a saved set, use its Edit.
+        </p>
       </form>
 
       {day.groups.map((group) => (
@@ -657,6 +807,11 @@ export default function NonCycleWorkout({
           onEditing={setEditingSet}
           saveSet={saveCardSet}
           updateSet={updateRecord}
+          deleteSet={deleteRecord}
+          onRowDeleted={(row) => {
+            deletedGroup.current = group.label;
+            rowDeleted(row);
+          }}
           onWritten={refreshOwnPage}
           onAddRound={addRound}
           busy={isBusy(group.label)}
@@ -701,7 +856,6 @@ export default function NonCycleWorkout({
         )}
       </WorkoutTimerProvider>
 
-      <LiveStatus className={rowStyles.srOnly}>{status}</LiveStatus>
       {picking ? (
         <GroupPicker
           workout={workoutPlace}
@@ -736,15 +890,36 @@ export default function NonCycleWorkout({
       {records.length > 0 && (
         <section aria-labelledby={`${ids}-sets`}>
           <h2 id={`${ids}-sets`} className={styles.subtitle}>Sets on {workout?.date}</h2>
+          {/* What the numbers mean: the heading's, and why a second lift's sets start at 1 again
+              (#2183). Here, not under the heading, so a phone still shows the saved message under
+              Save set (#2138). */}
+          <p className={styles.hint}>
+            Non-cycle workouts are numbered in the order you start them
+            {singleSets.length > 0 ? ', and each lift’s sets are numbered on their own, from 1.' : '.'}
+          </p>
           {singleSets.length > 0 && (
             <ul className={styles.sets}>
               {singleSets.map((record) => (
-                <NonCycleSetRow key={record.id} record={record} name={listing(record.lift)} unit={unit} onSave={saveEdit} />
+                <NonCycleSetRow key={record.id} record={record} name={listing(record.lift)} unit={unit} onSave={saveEdit} onDelete={deleteListedSet} />
               ))}
             </ul>
           )}
+          {/* A workout keeps no finished state (#2278), so one opened again says what finishing does
+              and doesn't do, in words true whether or not it was finished. */}
+          {initial && (
+            <p id={`${ids}-finish-hint`} className={`${styles.hint} ${styles.finishHint}`}>
+              Finishing doesn’t close a workout: you can still add sets and finish it again. Once you answer yes or no
+              about a set’s training max, you won’t be asked about that set again.
+            </p>
+          )}
           <div className={styles.actions}>
-            <button type="button" className={styles.primary} disabled={finishing} onClick={() => void finishWorkout()}>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={finishing}
+              aria-describedby={initial ? `${ids}-finish-hint` : undefined}
+              onClick={() => void finishWorkout()}
+            >
               {finishing ? 'Checking maxes…' : 'Finish workout'}
             </button>
             <button type="button" className={styles.danger} onClick={() => void deleteWorkout()}>

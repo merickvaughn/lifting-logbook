@@ -1,8 +1,10 @@
-import { FOCUS_LIMITS, type FocusBlock, type FocusPoolEntry } from '@lifting-logbook/types';
+import type { FocusBlock, FocusPoolEntry } from '@lifting-logbook/types';
+import { FOCUS_LIMITS, isStrengthQuality } from '@lifting-logbook/types/values';
 import { lookupByStoredId } from '../catalog/liftIdentity';
 import type { LiftRecord } from '../models/LiftRecord';
 import { toIsoDate } from '../utils/dates';
 import { blockRange } from './dates';
+import { deloadSets } from './deload';
 
 /**
  * A `double` block's pool with each lift's last session recorded on its entry (#1221), or
@@ -12,8 +14,20 @@ import { blockRange } from './dates';
  * `today`. Today's sets wait for a later day, so a session in progress never changes its
  * own plan. The entry's `lastReps` become that day's reps in set order, and its `weight`
  * the lightest weight among those sets, so a bump comes only after every set reached
- * `repsHigh` at that weight or above. A session is recorded once, on a day after the
- * entry's `lastDate`: a weight the user edits afterwards stands until the next session.
+ * `repsHigh` at that weight or above. A session is recorded on a day after the entry's
+ * `lastDate`, and again when that day has gained sets: it was recorded part way through
+ * (#2439). A weight the user edits afterwards, which drops `lastReps`, stands until the next
+ * session.
+ *
+ * A workout dated in the past isn't covered by `today`, so for a workout's own plan the
+ * caller leaves that workout's records out (#2439).
+ *
+ * A set logged in a deload week, which `inDeloadWeek` tells, isn't the lift's session when the
+ * block's Reduce choice cuts that lift's sets: the top of the range is easier to reach in fewer
+ * sets (#2363). A lift planned for one set isn't cut, so its session counts.
+ *
+ * Nor, for a strength quality, is a set of a lift the program planned in that workout, which
+ * `plannedByProgram` tells: it was done at the program's weight (#2477).
  *
  * Values are capped at the bounds the focus block DTOs accept, which are tighter than a
  * lift record's, so the pool still saves when the setup page sends it back.
@@ -22,13 +36,21 @@ import { blockRange } from './dates';
  * The caller passes records whose `lift` holds a custom lift's name, not its id.
  */
 export function recordLastSessions(
-  block: Pick<FocusBlock, 'start' | 'period' | 'align' | 'progression' | 'pool'>,
+  block: Pick<FocusBlock, 'area' | 'start' | 'period' | 'align' | 'progression' | 'deload' | 'pool'>,
   records: readonly LiftRecord[],
   today: string,
+  inDeloadWeek: (record: LiftRecord) => boolean = () => false,
+  plannedByProgram: (record: LiftRecord) => boolean = () => false,
 ): FocusPoolEntry[] | null {
   if (block.progression !== 'double') return null;
   const { start } = blockRange(block);
   const poolLiftFor = lookupByStoredId(block.pool.map((entry) => [entry.lift, entry.lift] as const));
+  const cutLifts = new Set(
+    block.deload === 'reduce'
+      ? block.pool.filter((entry) => deloadSets(entry.sets) < entry.sets).map((entry) => entry.lift)
+      : [],
+  );
+  const isQuality = isStrengthQuality(block.area);
   const latest = new Map<string, { day: string; sets: LiftRecord[] }>();
   for (const record of records) {
     const lift = poolLiftFor(record.lift);
@@ -38,6 +60,8 @@ export function recordLastSessions(
     const day = toIsoDate(record.date);
     // ISO dates compare correctly as strings.
     if (day < start || day >= today) continue;
+    if (cutLifts.has(lift) && inDeloadWeek(record)) continue;
+    if (isQuality && plannedByProgram(record)) continue;
     const current = latest.get(lift);
     if (!current || day > current.day) latest.set(lift, { day, sets: [record] });
     else if (day === current.day) current.sets.push(record);
@@ -46,10 +70,13 @@ export function recordLastSessions(
   let changed = false;
   const pool = block.pool.map((entry) => {
     const session = latest.get(entry.lift);
-    if (!session || (entry.lastDate !== undefined && session.day <= entry.lastDate)) return entry;
+    if (!session) return entry;
     const sets = [...session.sets]
       .sort((a, b) => a.workoutNum - b.workoutNum || (a.occurrence ?? 0) - (b.occurrence ?? 0) || a.setNum - b.setNum)
       .slice(0, FOCUS_LIMITS.MAX_SETS);
+    const gainedSets =
+      session.day === entry.lastDate && entry.lastReps !== undefined && sets.length > entry.lastReps.length;
+    if (entry.lastDate !== undefined && session.day <= entry.lastDate && !gainedSets) return entry;
     changed = true;
     return {
       ...entry,
@@ -59,6 +86,26 @@ export function recordLastSessions(
     };
   });
   return changed ? pool : null;
+}
+
+/**
+ * `pool` for a workout's own plan, where `own` are the sets logged in it: `lastReps` is dropped
+ * from each entry whose recorded session has some of them. Another workout's plan can record a
+ * workout dated in the past while it is still being logged, and its own sets mustn't raise the
+ * ones still to do (#2439). The weight stays, as the one those sets were done at.
+ */
+export function withoutOwnSession(pool: readonly FocusPoolEntry[], own: readonly LiftRecord[]): FocusPoolEntry[] {
+  const poolLiftFor = lookupByStoredId(pool.map((entry) => [entry.lift, entry.lift] as const));
+  const ownDays = new Set(
+    own
+      .filter((record) => !record.complex && !Number.isNaN(record.date.getTime()))
+      .map((record) => `${toIsoDate(record.date)} ${poolLiftFor(record.lift)}`),
+  );
+  return pool.map((entry) => {
+    if (entry.lastReps === undefined || !ownDays.has(`${entry.lastDate} ${entry.lift}`)) return entry;
+    const { lastReps: _dropped, ...rest } = entry;
+    return rest;
+  });
 }
 
 /**

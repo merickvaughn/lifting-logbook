@@ -2,14 +2,22 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ApiClientError } from '@lifting-logbook/api-client';
+import { useRouter } from 'next/navigation';
 import { formatWeight } from '@lifting-logbook/core';
-import type { CustomLiftResponse, TrainingMaxResponse, WeightUnit } from '@lifting-logbook/types';
-import { createMacrocycle, fetchTrainingMaxes } from '@/lib/client-api';
-import { localToday } from '@/lib/calendarDay';
+import type {
+  CustomLiftResponse,
+  MacrocycleStatus,
+  NextMacrocycleResponse,
+  StartNextMacrocycleResponse,
+  UserWorkoutSchedule,
+  WeightUnit,
+} from '@lifting-logbook/types';
+import { fetchTrainingMaxes } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { writeFailureMessage } from '@/lib/macrocycleUrl';
+import { STATUS_LABEL } from '@/lib/macrocycleStatus';
+import type { ProgramChoice } from '@/lib/programChoices';
 import { trainingMaxLiftName } from '@/lib/trainingMaxLiftName';
+import NextMacrocycleForm from '../NextMacrocycleForm';
 import styles from './EndMacrocycle.module.css';
 
 interface Props {
@@ -19,8 +27,17 @@ interface Props {
   totalWorkouts: number;
   unit: WeightUnit;
   customLifts: CustomLiftResponse[];
+  /** The programs the next macrocycle can be on (#2317). Custom programs can be missing, and the form adds them (#2368). */
+  programs: ProgramChoice[];
+  schedule: UserWorkoutSchedule | null;
   /** The dashboard of the macrocycle in progress. */
   children: ReactNode;
+}
+
+interface Max {
+  lift: string;
+  weight: number;
+  unit: WeightUnit;
 }
 
 type Outcome =
@@ -30,14 +47,18 @@ type Outcome =
   | {
       kind: 'started';
       macrocycleNum: number;
-      before: TrainingMaxResponse[] | null;
-      after: TrainingMaxResponse[] | null;
+      /** The program's name when the lifter moved to another program, else null. */
+      switchedTo: string | null;
+      /** How the macrocycle this ended closed; null when the API didn't say. */
+      endedStatus: MacrocycleStatus | null;
+      before: Max[] | null;
+      after: Max[] | null;
     };
 
 /**
- * The dashboard's way to the next macrocycle (#1862): a button under the grid, a confirmation
- * that says what it does, and the recalculated training maxes. The result replaces the grid,
- * whose links all point into the macrocycle that just ended.
+ * The dashboard's way to the next macrocycle (#1862): a button under the grid that opens the
+ * next-macrocycle form (#2317), and then the training maxes before and after. The result replaces
+ * the grid, whose links all point into the macrocycle that just ended.
  */
 export default function EndMacrocycle({
   program,
@@ -46,18 +67,13 @@ export default function EndMacrocycle({
   totalWorkouts,
   unit,
   customLifts,
+  programs,
+  schedule,
   children,
 }: Props) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [startDate, setStartDate] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-
-  // The lifter's calendar day comes from the browser's clock, which the server can't see.
-  useEffect(() => {
-    setStartDate((current) => current || localToday());
-  }, []);
 
   // The result replaces the page, so move focus to its heading: that also announces it.
   const resultHeading = useRef<HTMLHeadingElement>(null);
@@ -65,38 +81,36 @@ export default function EndMacrocycle({
     if (outcome) resultHeading.current?.focus();
   }, [outcome]);
 
-  /** The maxes, or null when they can't be read: a missing comparison never blocks the start. */
-  function readMaxes(): Promise<TrainingMaxResponse[] | null> {
+  // Cancel puts the button back in place of the form, so focus goes back to it.
+  const openButton = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (!open && wasOpen.current) openButton.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+
+  async function handleStarted(
+    result: StartNextMacrocycleResponse,
+    preview: NextMacrocycleResponse | null,
+    programName: string,
+  ) {
+    // The maxes the target program had before the start; null when the preview never loaded.
+    const before =
+      preview?.maxes.flatMap((m) => (m.stored === null ? [] : [{ lift: m.lift, weight: m.stored, unit: m.unit }])) ??
+      null;
     // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/EndMacrocycle.test.tsx
-    return fetchTrainingMaxes(program).catch((err: unknown) => {
-      logClientError('fetchTrainingMaxes', err, { program });
+    const after = await fetchTrainingMaxes(result.activeProgram).catch((err: unknown) => {
+      logClientError('fetchTrainingMaxes', err, { program: result.activeProgram });
       return null;
     });
-  }
-
-  async function handleStart() {
-    if (!startDate) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const before = await readMaxes();
-      // The API refuses if this page's macrocycle is no longer the current one.
-      const next = await createMacrocycle(program, {
-        macrocycleDate: startDate,
-        expectedMacrocycleNum: macrocycleNum,
-      });
-      const after = await readMaxes();
-      setOutcome({ kind: 'started', macrocycleNum: next.macrocycleNum, before, after });
-    } catch (err) {
-      if (err instanceof ApiClientError && err.code === 'macrocycle-not-current') {
-        setOutcome({ kind: 'alreadyStarted' });
-        return;
-      }
-      logClientError('createMacrocycle', err, { program });
-      setError(writeFailureMessage(err, 'Failed to start the next macrocycle. Please try again.'));
-    } finally {
-      setLoading(false);
-    }
+    setOutcome({
+      kind: 'started',
+      macrocycleNum: result.dashboard.macrocycleNum,
+      switchedTo: result.activeProgram === program ? null : programName,
+      endedStatus: result.endedStatus,
+      before,
+      after,
+    });
   }
 
   if (outcome?.kind === 'alreadyStarted') {
@@ -118,14 +132,23 @@ export default function EndMacrocycle({
   }
 
   if (outcome?.kind === 'started') {
-    const show = (max: TrainingMaxResponse | undefined) =>
-      max ? formatWeight(max.weight, max.unit, unit) : '—';
+    const show = (max: Max | undefined) => (max ? formatWeight(max.weight, max.unit, unit) : '—');
 
     return (
       <section className={styles.card} aria-labelledby="next-macrocycle-heading">
         <h1 id="next-macrocycle-heading" className={styles.heading} ref={resultHeading} tabIndex={-1}>
-          Macrocycle {outcome.macrocycleNum} has started
+          {outcome.switchedTo
+            ? `${outcome.switchedTo} Macrocycle ${outcome.macrocycleNum} has started`
+            : `Macrocycle ${outcome.macrocycleNum} has started`}
         </h1>
+        {outcome.switchedTo && (
+          <p className={styles.text}>{outcome.switchedTo} is now your active program.</p>
+        )}
+        {outcome.endedStatus && (
+          <p className={styles.text}>
+            The macrocycle you ended is listed in History as “{STATUS_LABEL[outcome.endedStatus]}”.
+          </p>
+        )}
         {outcome.after && !outcome.before && (
           <p className={styles.text}>
             Your earlier training maxes couldn’t be loaded, so only the new ones are shown.
@@ -157,7 +180,7 @@ export default function EndMacrocycle({
           </table>
         ) : (
           <p className={styles.text} role="status">
-            Your training maxes were recalculated, but they couldn’t be loaded here.
+            Your training maxes were saved, but they couldn’t be loaded here.
           </p>
         )}
         <p className={styles.text}>
@@ -165,7 +188,17 @@ export default function EndMacrocycle({
             Review your training maxes
           </Link>
         </p>
-        <Link className={styles.primary} href={`/macrocycle/${outcome.macrocycleNum}`}>
+        <Link
+          className={styles.primary}
+          href={`/macrocycle/${outcome.macrocycleNum}`}
+          onClick={(e) => {
+            // Switching program can start a Macrocycle with this page's number. Following a link
+            // to the URL already shown keeps the old page, so reload its data instead.
+            if (outcome.macrocycleNum !== macrocycleNum) return;
+            e.preventDefault();
+            router.refresh();
+          }}
+        >
           Go to Macrocycle {outcome.macrocycleNum}
         </Link>
       </section>
@@ -175,68 +208,34 @@ export default function EndMacrocycle({
   return (
     <>
       {children}
-      <section className={styles.card} aria-labelledby="next-macrocycle-heading">
-        <h2 id="next-macrocycle-heading" className={styles.heading}>
-          Next macrocycle
-        </h2>
-        {!open ? (
-          <>
-            <p className={styles.text}>
-              Finished with this one? Starting the next macrocycle recalculates your training maxes
-              from the sets you logged.
-            </p>
-            <button type="button" className={styles.secondary} onClick={() => setOpen(true)}>
-              Start next macrocycle…
-            </button>
-          </>
-        ) : (
-          <>
-            <p className={styles.text}>
-              This ends Macrocycle {macrocycleNum}, with {completedWorkouts} of {totalWorkouts}{' '}
-              workouts logged, and recalculates your training maxes from the sets you logged in it.
-              A max that would go down stays as it is. You can’t undo this in the app.
-            </p>
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="next-macrocycle-date">
-                Start date
-              </label>
-              <input
-                id="next-macrocycle-date"
-                type="date"
-                className={styles.input}
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
-            </div>
-            {error && (
-              <p className={styles.error} role="alert">
-                {error}
-              </p>
-            )}
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={handleStart}
-                disabled={loading || !startDate}
-              >
-                {loading ? 'Starting…' : `End Macrocycle ${macrocycleNum} and start the next`}
-              </button>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => {
-                  setOpen(false);
-                  setError(null);
-                }}
-                disabled={loading}
-              >
-                Cancel
-              </button>
-            </div>
-          </>
-        )}
-      </section>
+      {open ? (
+        <NextMacrocycleForm
+          fromProgram={program}
+          endingMacrocycleNum={macrocycleNum}
+          progress={{ completed: completedWorkouts, total: totalWorkouts }}
+          programs={programs}
+          schedule={schedule}
+          unit={unit}
+          heading={{ text: 'Next macrocycle', level: 'h2' }}
+          onStarted={(result, preview, programName) => void handleStarted(result, preview, programName)}
+          onNotCurrent={() => setOutcome({ kind: 'alreadyStarted' })}
+          onCancel={() => setOpen(false)}
+          focusOnOpen
+        />
+      ) : (
+        <section className={styles.card} aria-labelledby="next-macrocycle-heading">
+          <h2 id="next-macrocycle-heading" className={styles.heading}>
+            Next macrocycle
+          </h2>
+          <p className={styles.text}>
+            Finished with this one? Review what the next macrocycle starts with, change the program,
+            your training maxes or the start date, then start it.
+          </p>
+          <button ref={openButton} type="button" className={styles.secondary} onClick={() => setOpen(true)}>
+            Start next macrocycle…
+          </button>
+        </section>
+      )}
     </>
   );
 }

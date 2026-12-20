@@ -1,7 +1,8 @@
 .container {
   padding: var(--space-4) 0;
   max-width: 640px;
-  margin: 0 auto;
+  /* In line with the Settings heading and tabs, not centred under them (#1889). */
+  margin: 0;
 }
 
 .headingRow {
@@ -70,15 +71,14 @@
   min-height: 44px;
   padding: var(--space-1) var(--space-2);
   font-size: var(--font-size-base);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-field);
   border-radius: var(--radius-sm);
   box-sizing: border-box;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .weightInput:focus {
-  outline: none;
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 

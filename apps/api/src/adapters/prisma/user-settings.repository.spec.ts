@@ -15,6 +15,8 @@ type Row = {
   defaultProgressionIncrement?: number | null;
   defaultProgressionRepsLow?: number | null;
   defaultProgressionRepsHigh?: number | null;
+  bodyFatFormula?: string | null;
+  phaseSuggestionDays?: number | null;
 };
 
 function makePrismaMock(): { client: PrismaExecutor; store: Map<string, Row> } {
@@ -48,6 +50,8 @@ function makePrismaMock(): { client: PrismaExecutor; store: Map<string, Row> } {
                 defaultProgressionIncrement: create.defaultProgressionIncrement ?? null,
                 defaultProgressionRepsLow: create.defaultProgressionRepsLow ?? null,
                 defaultProgressionRepsHigh: create.defaultProgressionRepsHigh ?? null,
+                bodyFatFormula: create.bodyFatFormula ?? null,
+                phaseSuggestionDays: create.phaseSuggestionDays ?? null,
               };
           store.set(where.userId, next);
           return next;
@@ -76,7 +80,27 @@ describe('PrismaUserSettingsRepository', () => {
       unit: null,
       lengthUnit: 'in',
       defaultProgression: null,
+      bodyFatFormula: null,
+      midThighDistanceCm: 15.24,
+      phaseSuggestionDays: 14,
     });
+  });
+
+  it('stores the body-fat formula, keeps it through other patches, and clears it (#2071)', async () => {
+    expect((await repo.upsertSettings({ bodyFatFormula: 'female' })).bodyFatFormula).toBe('female');
+    expect((await repo.upsertSettings({ unit: 'kg' })).bodyFatFormula).toBe('female');
+    expect((await repo.getSettings()).bodyFatFormula).toBe('female');
+    expect((await repo.upsertSettings({ bodyFatFormula: null })).bodyFatFormula).toBeNull();
+  });
+
+  it('reads an unset phase suggestion look-ahead as 14 days, stores 0 and 60, keeps it, and clears it (#2478)', async () => {
+    expect((await repo.getSettings()).phaseSuggestionDays).toBe(14);
+    expect((await repo.upsertSettings({ phaseSuggestionDays: 0 })).phaseSuggestionDays).toBe(0);
+    expect((await repo.upsertSettings({ unit: 'kg' })).phaseSuggestionDays).toBe(0);
+    expect((await repo.upsertSettings({ phaseSuggestionDays: 60 })).phaseSuggestionDays).toBe(60);
+    expect((await repo.getSettings()).phaseSuggestionDays).toBe(60);
+    expect((await repo.upsertSettings({ phaseSuggestionDays: null })).phaseSuggestionDays).toBe(14);
+    expect(mock.store.get(USER_ID)?.phaseSuggestionDays).toBeNull();
   });
 
   // #1210: the lifter's default progression is written as four columns, together.
@@ -215,6 +239,9 @@ describe('PrismaUserSettingsRepository', () => {
       unit: 'kg',
       lengthUnit: 'cm',
       defaultProgression: null,
+      bodyFatFormula: null,
+      midThighDistanceCm: 15,
+      phaseSuggestionDays: 14,
     });
   });
 
@@ -230,5 +257,20 @@ describe('PrismaUserSettingsRepository', () => {
   it('creates a row with a chosen length unit', async () => {
     await repo.upsertSettings({ lengthUnit: 'cm' });
     expect((await repo.getSettings()).lengthUnit).toBe('cm');
+  });
+
+  // #2275: the settings most pages read leave the age and Physique settings, health data, unread.
+  it('selects only the settings columns, never the age, its date or the Physique settings', async () => {
+    await repo.getSettings();
+    await repo.upsertSettings({ unit: 'kg' });
+    const selects = [
+      ...jest.mocked(mock.client.userSettings.findUnique).mock.calls,
+      ...jest.mocked(mock.client.userSettings.upsert).mock.calls,
+    ].map(([args]) => (args as { select?: Record<string, boolean> }).select);
+    expect(selects).toHaveLength(2);
+    for (const select of selects) {
+      expect(select).toMatchObject({ unit: true, bodyFatFormula: true });
+      for (const column of ['age', 'ageSetOn', 'physiqueSettings', 'timerSettings']) expect(select).not.toHaveProperty(column);
+    }
   });
 });

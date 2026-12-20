@@ -10,15 +10,17 @@
  * whose code is optional (#1667).
  */
 
+import type {
+  BadRequestErrorCode,
+  ConflictErrorCode,
+  NotFoundErrorCode,
+  UnavailableErrorCode,
+} from '@lifting-logbook/types';
 import {
   FOCUS_BLOCK_STALE_CODE,
   SUPPLEMENT_NOT_REMOVED_CODE,
   SUPPLEMENT_STALE_CODE,
-  type BadRequestErrorCode,
-  type ConflictErrorCode,
-  type NotFoundErrorCode,
-  type UnavailableErrorCode,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 
 export class ProgramNotFoundError extends Error {
   readonly code = 'program-not-found';
@@ -220,6 +222,16 @@ export class PhaseStretchOverlapError extends Error {
       `This overlaps the ${phase} stretch from ${startDate}${endDate === null ? ', which has no end date' : ` to ${endDate}`}`,
     );
     this.name = 'PhaseStretchOverlapError';
+  }
+}
+
+/** A change meant for a stretch's phase arrived after the stretch was given another one (#2478). */
+export class PhaseStretchChangedError extends Error {
+  readonly code = 'phase-stretch-changed';
+
+  constructor(public readonly phase: string) {
+    super(`This stretch is now a ${phase} phase`);
+    this.name = 'PhaseStretchChangedError';
   }
 }
 

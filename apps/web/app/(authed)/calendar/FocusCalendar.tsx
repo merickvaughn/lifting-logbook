@@ -5,22 +5,26 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import {
   convertWeight,
   daysLeft,
-  defaultFocusPool,
+  focusSettingsFor,
   formatWeight,
   nextStart,
   rangeLabel,
 } from '@lifting-logbook/core';
+import type {
+  BodyWeightResponse,
+  EquipmentItem,
+  FocusBlockResponse,
+  FocusBlockStatus,
+  FocusBlockSummaryResponse,
+  FocusTarget,
+  PhaseSetting,
+  PhaseStretchResponse,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   FOCUS_AREAS,
-  type BodyWeightResponse,
-  type FocusArea,
-  type FocusBlockResponse,
-  type FocusBlockStatus,
-  type FocusBlockSummaryResponse,
-  type PhaseSetting,
-  type PhaseStretchResponse,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+  FOCUS_TARGETS,
+} from '@lifting-logbook/types/values';
 import { PHASE_SETTING_LABELS, stretchLabel } from '@/lib/phases';
 import { formatDay } from '@/lib/supplementHistory';
 import { createFocusBlock, deleteFocusBlock, fetchFocusBlocks, fetchFocusBlockSummary } from '@/lib/client-api';
@@ -35,7 +39,8 @@ import {
   type CalendarWindow,
   type DatedPhase,
 } from '@/lib/focusCalendar';
-import { focusAreaColor } from '@/lib/focusDisplay';
+import { SelectOptions } from '@/components/form/Select';
+import { focusAreaColor, focusTargetOptions } from '@/lib/focusDisplay';
 import { localToday } from '@/lib/calendarDay';
 import {
   FOCUS_PROGRESSION_LABELS,
@@ -47,6 +52,7 @@ import {
   shortDate,
 } from '@lifting-logbook/view-models';
 import { logClientError } from '@/lib/log-client-error';
+import ConfirmRemove from '../programs/focus/ConfirmRemove';
 import styles from './FocusCalendar.module.css';
 
 const STATUS_LABELS: Record<FocusBlockStatus, string> = {
@@ -71,6 +77,8 @@ interface Props {
    * the failure, never both, so one prop can't disagree with itself. Left out, it means none.)
    */
   phaseStretches?: readonly PhaseStretchResponse[] | null;
+  /** The lifter's equipment, which a renewal's new pool is picked from (#2289); undefined with no saved list. */
+  owned?: readonly EquipmentItem[];
 }
 
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
@@ -81,7 +89,7 @@ function placementStyle(start: string, end: string, view: CalendarWindow): CSSPr
   return placement && { left: `${placement.left}%`, width: `${placement.width}%` };
 }
 
-function Dot({ area }: { area: FocusArea }) {
+function Dot({ area }: { area: FocusTarget }) {
   return <span className={styles.dot} style={{ background: focusAreaColor(area) }} aria-hidden="true" />;
 }
 
@@ -91,6 +99,7 @@ export default function FocusCalendar({
   bodyWeights = NO_BODY_WEIGHTS,
   bodyWeightsFailed = false,
   phaseStretches = NO_PHASE_STRETCHES,
+  owned,
 }: Props) {
   // Set after mount: the server doesn't know the user's calendar day (ADR-039 §5), and
   // rendering it on the server would mismatch on hydration.
@@ -98,6 +107,13 @@ export default function FocusCalendar({
   const [blocks, setBlocks] = useState<FocusBlockResponse[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
+  /** The focus block just removed, named for the message that says so (#2452). */
+  const [removed, setRemoved] = useState<string | null>(null);
+  const focusHeading = useRef<HTMLHeadingElement>(null);
+  const select = (next: Selection) => {
+    setRemoved(null);
+    setSelection(next);
+  };
 
   // Only the latest fetch may land, so a slow earlier one can't bring back a cancelled block.
   const latestLoad = useRef(0);
@@ -225,7 +241,7 @@ export default function FocusCalendar({
                   aria-label={`${phase.name}, ${runLabel(phase.start, phase.end)}`}
                   aria-pressed={selected}
                   title={phase.name}
-                  onClick={() => setSelection({ kind: 'phase', index })}
+                  onClick={() => select({ kind: 'phase', index })}
                 >
                   {deload ? '' : phase.name}
                 </button>
@@ -242,13 +258,15 @@ export default function FocusCalendar({
             view={view}
             grid={grid}
             selectedId={selection?.kind === 'stretch' ? selection.id : null}
-            onSelect={(id) => setSelection({ kind: 'stretch', id })}
+            onSelect={(id) => select({ kind: 'stretch', id })}
           />
         ))}
 
         <BodyWeightRow entries={bodyWeights} failed={bodyWeightsFailed} view={view} unit={unit} grid={grid} />
 
-        <h2 className={styles.divider}>Focus</h2>
+        <h2 ref={focusHeading} tabIndex={-1} className={styles.divider}>
+          Focus
+        </h2>
         {lanes.map((lane) => (
           <div className={styles.row} key={lane.series}>
             <div className={styles.label}>
@@ -260,11 +278,7 @@ export default function FocusCalendar({
                 const placed = placementStyle(block.rangeStart, block.rangeEnd, view);
                 if (!placed) return null;
                 const selected = selectedBlock?.id === block.id;
-                const color = focusAreaColor(block.area);
-                const style: CSSProperties =
-                  block.status === 'queued'
-                    ? { ...placed, borderColor: color, color }
-                    : { ...placed, background: color };
+                const style = { ...placed, '--area-color': focusAreaColor(block.area) } as CSSProperties;
                 return (
                   <button
                     key={block.id}
@@ -276,7 +290,7 @@ export default function FocusCalendar({
                     aria-label={`${block.area} focus block, ${rangeLabel(block)}, ${block.status}`}
                     aria-pressed={selected}
                     title={`${block.area} · ${rangeLabel(block)}`}
-                    onClick={() => setSelection({ kind: 'block', id: block.id })}
+                    onClick={() => select({ kind: 'block', id: block.id })}
                   >
                     {block.area}
                   </button>
@@ -303,22 +317,25 @@ export default function FocusCalendar({
 
       <div className={styles.legend} aria-hidden="true">
         <span>
-          <i className={`${styles.swatch} ${styles.swatchActive}`} />
+          <i className={`${styles.swatch} ${styles.active}`} />
           Active
         </span>
         <span>
-          <i className={`${styles.swatch} ${styles.swatchEnded}`} />
+          <i className={`${styles.swatch} ${styles.ended}`} />
           Ended
         </span>
         <span>
-          <i className={`${styles.swatch} ${styles.swatchQueued}`} />
+          <i className={`${styles.swatch} ${styles.queued}`} />
           Queued
         </span>
         <span>
-          <i className={`${styles.swatch} ${styles.swatchToday}`} />
+          <i className={styles.swatchToday} />
           Today
         </span>
       </div>
+
+      {/* Always in the page, so a screen reader hears it change. */}
+      <div role="status">{removed && <p className={styles.hint}>Removed the {removed} focus block.</p>}</div>
 
       {selectedPhase && <PhaseDetail phase={selectedPhase} />}
       {selectedStretch && <StretchDetail stretch={selectedStretch} />}
@@ -329,10 +346,16 @@ export default function FocusCalendar({
           blocks={blocks}
           today={today}
           unit={unit}
-          onChanged={async (apply, cleared) => {
+          owned={owned}
+          onChanged={async (apply, gone) => {
             // Shown at once, so the result doesn't depend on the refetch succeeding.
             setBlocks((current) => current && apply(current));
-            if (cleared) setSelection(null);
+            if (gone) {
+              // The button that had focus goes with the card, so focus moves to the lanes' heading.
+              focusHeading.current?.focus();
+              setRemoved(`${gone.area} (${rangeLabel(gone)})`);
+              setSelection(null);
+            }
             await load(today);
           }}
         />
@@ -538,18 +561,22 @@ interface BlockDetailProps {
   blocks: FocusBlockResponse[];
   today: string;
   unit: WeightUnit;
+  owned: readonly EquipmentItem[] | undefined;
   /**
    * Called after a change is saved with how it changes the list, which is applied before the
-   * refetch; `cleared` when the selected focus block is gone.
+   * refetch; `gone` is the selected focus block when the change removed it.
    */
-  onChanged: (apply: (blocks: FocusBlockResponse[]) => FocusBlockResponse[], cleared: boolean) => Promise<void>;
+  onChanged: (
+    apply: (blocks: FocusBlockResponse[]) => FocusBlockResponse[],
+    gone: FocusBlockResponse | null,
+  ) => Promise<void>;
 }
 
-function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps) {
+function BlockDetail({ block, blocks, today, unit, owned, onChanged }: BlockDetailProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function cancel() {
+  async function remove() {
     setBusy(true);
     setError(null);
     try {
@@ -561,10 +588,10 @@ function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps
         return current
           .filter((b) => b.id !== block.id)
           .map((b) => (b.id === source?.id ? { ...b, onEnd: 'prompt' as const } : b));
-      }, true);
+      }, block);
     } catch (err) {
       logClientError('deleteFocusBlock', err, { blockId: block.id });
-      setError('Couldn’t cancel this focus block. Please try again.');
+      setError('Couldn’t remove this focus block. Please try again.');
       setBusy(false);
     }
   }
@@ -575,7 +602,7 @@ function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps
     <section className={styles.card} aria-label="Selected focus block">
       <h2 className={styles.detailTitle}>
         <Dot area={block.area} />
-        {block.area} · {rangeLabel(block)}
+        {block.area} · {rangeLabel(block)}{' '}
         <span className={`${styles.statusPill} ${block.status === 'active' ? styles.statusActive : ''}`}>
           {STATUS_LABELS[block.status]}
         </span>
@@ -588,19 +615,24 @@ function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps
       {block.status === 'ended' && <BlockSummary blockId={block.id} unit={unit} />}
 
       {block.status === 'active' && (
-        <ActiveDetail block={block} blocks={blocks} today={today} onChanged={onChanged} />
+        <ActiveDetail block={block} blocks={blocks} today={today} owned={owned} onChanged={onChanged} />
       )}
 
       {block.status === 'queued' && (
         <>
           <p className={styles.hint}>
             {source
-              ? `Auto-rolls from ${source.area} when it ends.`
+              ? `Auto-rolls from ${source.area} when it ends. Removing it turns that off.`
               : `Queued. Starts ${shortDate(block.rangeStart)}.`}
           </p>
-          <button type="button" className={styles.button} onClick={cancel} disabled={busy}>
-            {busy ? 'Cancelling…' : 'Cancel'}
-          </button>
+          <ConfirmRemove
+            label="Remove this focus block"
+            name={`${block.area} (${rangeLabel(block)})`}
+            buttonName={`Remove this focus block: ${block.area} (${rangeLabel(block)})`}
+            danger
+            busy={busy}
+            onConfirm={() => void remove()}
+          />
         </>
       )}
       {error && (
@@ -616,8 +648,9 @@ function ActiveDetail({
   block,
   blocks,
   today,
+  owned,
   onChanged,
-}: Pick<BlockDetailProps, 'block' | 'blocks' | 'today' | 'onChanged'>) {
+}: Pick<BlockDetailProps, 'block' | 'blocks' | 'today' | 'owned' | 'onChanged'>) {
   const { week, weeks } = blockWeek(block, today);
   // Core's expandRollovers skips an auto-roll with no next area, so that one prompts too.
   const rolls = block.onEnd === 'autoroll' && block.nextArea !== null;
@@ -653,7 +686,7 @@ function ActiveDetail({
           {rolls ? `Auto-roll to ${block.nextArea}` : 'Prompt me'}
         </dd>
       </dl>
-      {showRenew && <RenewPrompt block={block} today={today} onChanged={onChanged} />}
+      {showRenew && <RenewPrompt block={block} today={today} owned={owned} onChanged={onChanged} />}
       <Link className={styles.button} href={`/programs/focus?block=${encodeURIComponent(block.id)}`}>
         Edit in Programs
       </Link>
@@ -661,10 +694,12 @@ function ActiveDetail({
   );
 }
 
-function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block' | 'today' | 'onChanged'>) {
-  const others = FOCUS_AREAS.filter((a) => a !== block.area);
-  const [pick, setPick] = useState<FocusArea>(
-    block.nextArea && block.nextArea !== block.area ? block.nextArea : (others[0] ?? block.area),
+function RenewPrompt({ block, today, owned, onChanged }: Pick<BlockDetailProps, 'block' | 'today' | 'owned' | 'onChanged'>) {
+  const others = focusTargetOptions(block.area);
+  const [pick, setPick] = useState<FocusTarget>(
+    block.nextArea && block.nextArea !== block.area ?
+      block.nextArea
+    : (FOCUS_AREAS.find((a) => a !== block.area) ?? block.area),
   );
   const [dismissed, setDismissed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -674,7 +709,7 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
   const start = nextStart(block);
   const left = daysLeft(block, today);
 
-  async function queue(area: FocusArea) {
+  async function queue(area: FocusTarget) {
     setBusy(true);
     setError(null);
     try {
@@ -688,18 +723,19 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
           period: block.period,
           align: block.align,
           start,
-          selection: block.selection,
           overlap: block.overlap,
-          progression: block.progression,
+          deload: block.deload,
           timer: block.timer,
           onEnd: block.onEnd,
           nextArea: block.nextArea,
-          pool: area === block.area ? block.pool : defaultFocusPool(area),
+          ...(area === block.area ?
+            { selection: block.selection, progression: block.progression, pool: block.pool }
+          : focusSettingsFor(area, block, owned)),
         },
         today,
       );
       // Idempotent: a refetch that landed first may already include it.
-      await onChanged((current) => [...current.filter((b) => b.id !== created.id), created], false);
+      await onChanged((current) => [...current.filter((b) => b.id !== created.id), created], null);
     } catch (err) {
       logClientError('createFocusBlock', err, { series: block.series, area });
       setError('Couldn’t queue the next focus block. Please try again.');
@@ -721,16 +757,12 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
         <span className={styles.pickNext}>
           <select
             className={styles.select}
-            aria-label="Next focus area"
+            aria-label="Next focus area or quality"
             value={pick}
-            onChange={(e) => setPick(others.find((a) => a === e.target.value) ?? pick)}
+            onChange={(e) => setPick(FOCUS_TARGETS.find((a) => a === e.target.value) ?? pick)}
             disabled={busy}
           >
-            {others.map((area) => (
-              <option key={area} value={area}>
-                {area}
-              </option>
-            ))}
+            <SelectOptions options={others} />
           </select>
           <button type="button" className={styles.button} onClick={() => queue(pick)} disabled={busy}>
             Queue

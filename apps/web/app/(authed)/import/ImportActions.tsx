@@ -1,4 +1,4 @@
-import { ImportStep, openDecisions, previousImportStep } from '@lifting-logbook/view-models/import';
+import { ImportStep, openDecisions } from '@lifting-logbook/view-models/import';
 import type { ImportWizardController } from './wizard/useImportWizard';
 import styles from './import.module.css';
 
@@ -13,13 +13,7 @@ export function ImportActions({ w }: { w: ImportWizardController }) {
         <button
           type="button"
           className={styles.btnSecondary}
-          onClick={() =>
-            // A notice says why Assign was reloaded; it's stale once the lifter moves on.
-            dispatch({
-              type: 'set',
-              patch: { error: null, assignNotice: null, step: previousImportStep(step, assignActive) },
-            })
-          }
+          onClick={() => dispatch({ type: 'stepBack', assignActive })}
           disabled={busy || (step === ImportStep.ASSIGN && state.liftSaves.size > 0)}
         >
           Back
@@ -63,7 +57,7 @@ export function ImportActions({ w }: { w: ImportWizardController }) {
         <button
           type="button"
           className={styles.btnPrimary}
-          onClick={() => dispatch({ type: 'set', patch: { step: ImportStep.MAP_COLUMNS } })}
+          onClick={() => dispatch({ type: 'stepSet', step: ImportStep.MAP_COLUMNS })}
         >
           Next
         </button>

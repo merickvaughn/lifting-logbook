@@ -4,6 +4,7 @@ import {
   buildTimerQueue,
   defaultTimerSettings,
   phaseKey,
+  phaseRemaining,
   reduceTimerRun,
   startedNewPhase,
   timerTickCue,
@@ -16,6 +17,7 @@ import type {
   TimerRunState,
   TimerWorkoutKey,
 } from '@src/core';
+import { pick } from '../../support/timerFixtures';
 
 /** The timer's state machine (#1634): a run and an event in, the next run out. */
 
@@ -46,12 +48,6 @@ function context(patch: Partial<TimerMachineContext> = {}): TimerMachineContext 
     now: T0,
     ...patch,
   };
-}
-
-function pick<T>(list: readonly T[], index: number): T {
-  const value = list[index];
-  if (value === undefined) throw new Error(`nothing at index ${index}`);
-  return value;
 }
 
 function reduce(
@@ -132,6 +128,60 @@ describe('reduceTimerRun', () => {
     const floored = reduce(run, Array.from({ length: 40 }, () => ({ type: 'nudge', seconds: -30 }) as TimerEvent), ctx);
     expect(floored?.bonus).toBe(-dur);
     expect(reduceTimerRun(floored, { type: 'nudge', seconds: -30 }, ctx)).toBe(floored);
+  });
+
+  describe('reset (#2187)', () => {
+    it('restarts the current phase at its full length, dropping a nudge', () => {
+      const ctx = context();
+      const rest = indexOf(ctx.queue, 'rest');
+      const run = reduce(started(rest, ctx), [{ type: 'nudge', seconds: 30 }], ctx);
+      const later = context({ now: T0 + 45_000 });
+      const reset = reduceTimerRun(run, { type: 'reset' }, later);
+      expect(reset).toMatchObject({ idx: rest, startedAt: T0 + 45_000, pausedMs: 0, pausedAt: null, bonus: 0 });
+      expect(reset?.on).toEqual(run?.on);
+      expect(startedNewPhase(run, reset)).toBe(true);
+    });
+
+    it('keeps a paused run paused, with the full length left', () => {
+      const ctx = context();
+      const paused = reduce(started(1, ctx), [{ type: 'togglePause' }], context({ now: T0 + 20_000 }));
+      const reset = reduceTimerRun(paused, { type: 'reset' }, context({ now: T0 + 60_000 }));
+      expect(reset).toMatchObject({ idx: 1, startedAt: T0 + 60_000, pausedAt: T0 + 60_000, pausedMs: 0 });
+      if (!reset) throw new Error('reset ended the run');
+      // Still paused a minute on, so the clock hasn't moved.
+      expect(phaseRemaining(pick(ctx.queue, 1), reset, T0 + 120_000)).toBe(pick(ctx.queue, 1).dur);
+    });
+
+    it('does nothing without a run', () => {
+      expect(reduceTimerRun(null, { type: 'reset' }, context())).toBeNull();
+    });
+  });
+
+  describe('a pause across Skip and Previous (#2397)', () => {
+    const pausedAt = (index: number, ctx = context()) =>
+      reduce(started(index, ctx), [{ type: 'togglePause' }], context({ now: T0 + 20_000 }));
+
+    it('Skip keeps a paused run paused, with the next phase whole', () => {
+      const ctx = context();
+      const skipped = reduceTimerRun(pausedAt(1, ctx), { type: 'next' }, context({ now: T0 + 30_000 }));
+      expect(skipped).toMatchObject({ idx: 2, startedAt: T0 + 30_000, pausedAt: T0 + 30_000, pausedMs: 0 });
+      if (!skipped) throw new Error('skip ended the run');
+      expect(phaseRemaining(pick(ctx.queue, 2), skipped, T0 + 90_000)).toBe(pick(ctx.queue, 2).dur);
+    });
+
+    it('Skip and start runs the next phase', () => {
+      const skipped = reduceTimerRun(pausedAt(1), { type: 'next', paused: false }, context({ now: T0 + 30_000 }));
+      expect(skipped).toMatchObject({ idx: 2, startedAt: T0 + 30_000, pausedAt: null });
+    });
+
+    it('Skip on a running run keeps it running', () => {
+      expect(reduce(started(1), [{ type: 'next' }])).toMatchObject({ idx: 2, pausedAt: null });
+    });
+
+    it('Previous keeps a paused run paused', () => {
+      const back = reduceTimerRun(pausedAt(2), { type: 'previous' }, context({ now: T0 + 30_000 }));
+      expect(back).toMatchObject({ idx: 1, startedAt: T0 + 30_000, pausedAt: T0 + 30_000 });
+    });
   });
 
   it('ends on end', () => {

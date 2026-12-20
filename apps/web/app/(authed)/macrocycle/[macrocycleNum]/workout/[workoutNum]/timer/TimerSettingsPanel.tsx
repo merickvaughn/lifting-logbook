@@ -28,6 +28,7 @@ import type {
   TimerSound,
 } from '@lifting-logbook/core';
 import { Field } from '@/components/form/Field';
+import { Seg } from '@/components/form/Seg';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
@@ -51,6 +52,9 @@ interface Props {
 }
 
 const ALERT_MODES: TimerAlertMode[] = ['Both', 'Beep', 'Vibrate', 'Silent'];
+
+/** A changed setting, as the Saved message names it: "Count up past zero: on" (#2188). */
+const changed = (name: string, value: string) => `${name}: ${value}`;
 
 /** Structural clone — every value in the settings tree is a plain number, string or boolean. */
 function clone(settings: TimerSettings): TimerSettings {
@@ -142,6 +146,8 @@ function DurationStepper({
   const [draft, setDraft] = useState<string | null>(null);
 
   function commit(text: string) {
+    // Left as it was, so there's nothing to save: tabbing past would otherwise set an override.
+    if (draft === null) return;
     const parsed = parseDuration(text);
     // Unparseable input keeps the previous value rather than silently zeroing it.
     // Clamped at both ends: an hour is already far beyond any real rest, and an
@@ -169,6 +175,7 @@ function DurationStepper({
         inputMode="numeric"
         className={styles.durationValue}
         aria-label={name}
+        aria-describedby={`${id}-format`}
         value={draft ?? formatDuration(value)}
         onChange={(e) => setDraft(e.target.value)}
         onFocus={(e) => e.target.select()}
@@ -177,11 +184,16 @@ function DurationStepper({
           if (e.key === 'Enter') e.currentTarget.blur();
         }}
       />
+      {/* The row's hint gives the format to the group; this gives it to the field itself, which a
+          screen reader may reach without the group (#2030). */}
+      <span id={`${id}-format`} className={styles.srOnly}>
+        Minutes and seconds, as m:ss
+      </span>
       <button
         type="button"
         className={`${styles.stepBtn} focus-ring`}
         aria-label={`Increase ${name}`}
-        onClick={() => onChange(value + step)}
+        onClick={() => onChange(Math.min(MAX_TIMER_DURATION_SECONDS, value + step))}
       >
         +
       </button>
@@ -211,17 +223,20 @@ function DurationRow({
   context?: string;
   value: number;
   step: number;
-  onChange: (next: number) => void;
+  /** `what` names the change for the Saved message. */
+  onChange: (next: number, what: string) => void;
 }) {
   const name = context ? `${label} (${context})` : label;
   return (
-    <div className={styles.settingRow}>
-      <span className={styles.settingMeta}>
-        <span className={styles.settingName}>{label}</span>
-        <span className={styles.settingHint}>{hint}</span>
-      </span>
-      <DurationStepper name={name} value={value} step={step} onChange={onChange} />
-    </div>
+    // The format is in the hint, which describes the field to a screen reader too (#2030).
+    <Field label={label} hint={`${hint.replace(/\.$/, '')}. Minutes and seconds, as m:ss`}>
+      <DurationStepper
+        name={name}
+        value={value}
+        step={step}
+        onChange={(next) => onChange(next, changed(name, formatDuration(next)))}
+      />
+    </Field>
   );
 }
 
@@ -234,60 +249,27 @@ function ToggleRow({
   label: string;
   hint: string;
   checked: boolean;
-  onChange: (next: boolean) => void;
+  /** `what` names the change for the Saved message. */
+  onChange: (next: boolean, what: string) => void;
 }) {
   return (
-    <div className={styles.settingRow}>
-      <span className={styles.settingMeta}>
-        <span className={styles.settingName}>{label}</span>
-        <span className={styles.settingHint}>{hint}</span>
+    <Field label={label} hint={hint}>
+      {/* The state in words beside the switch; the switch itself already says it to a screen
+          reader through aria-checked (#2030). */}
+      <span className={styles.switchRow}>
+        <span className={styles.switchState} aria-hidden="true">
+          {checked ? 'On' : 'Off'}
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-label={label}
+          className={`${styles.switch} ${checked ? styles.switchOn : ''} focus-ring`}
+          onClick={() => onChange(!checked, changed(label, checked ? 'off' : 'on'))}
+        />
       </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        className={`${styles.switch} ${checked ? styles.switchOn : ''} focus-ring`}
-        onClick={() => onChange(!checked)}
-      />
-    </div>
-  );
-}
-
-function SegmentedRow<T extends string>({
-  label,
-  hint,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  options: readonly T[];
-  value: T;
-  onChange: (next: T) => void;
-}) {
-  return (
-    <div className={styles.settingRow}>
-      <span className={styles.settingMeta}>
-        <span className={styles.settingName}>{label}</span>
-        <span className={styles.settingHint}>{hint}</span>
-      </span>
-      <div className={styles.segRow} role="radiogroup" aria-label={label}>
-        {options.map((option) => (
-          <button
-            key={option}
-            type="button"
-            role="radio"
-            aria-checked={value === option}
-            className={`${styles.seg} ${value === option ? styles.segActive : ''} focus-ring`}
-            onClick={() => onChange(option)}
-          >
-            {option}
-          </button>
-        ))}
-      </div>
-    </div>
+    </Field>
   );
 }
 
@@ -295,28 +277,42 @@ function SegmentedRow<T extends string>({
 // Panel
 // ---------------------------------------------------------------------------
 
-export default function TimerSettingsPanel({ settings, onChange, lifts, openLift, onOpenLift }: Props) {
+export default function TimerSettingsPanel({
+  settings,
+  onChange: onSettingsChange,
+  lifts,
+  openLift,
+  onOpenLift,
+}: Props) {
+  // Every change saves at once; a polite message says so (#2030), naming what changed (#2188). It
+  // alternates a trailing full stop so each save is a new message for a screen reader, without
+  // remounting the live region.
+  const [saved, setSaved] = useState({ count: 0, what: '' });
+  function onChange(next: TimerSettings, what: string) {
+    onSettingsChange(next);
+    setSaved(({ count }) => ({ count: count + 1, what }));
+  }
   const activePreset: TimerPresetDurations | undefined = settings.presets[settings.preset];
 
-  function setPresetField(field: TimerDurationField, value: number) {
+  function setPresetField(field: TimerDurationField, value: number, what: string) {
     const next = clone(settings);
     const preset = next.presets[next.preset];
     if (preset) preset[field] = value;
-    onChange(next);
+    onChange(next, what);
   }
 
   // A row can cover one lift stored two ways (#1837), so both writers take every spelling and
   // look each key up in `next`: spellings that share a key resolve to the one already written.
-  function setOverrides(stored: readonly string[], durations: Partial<TimerPresetDurations>) {
+  function setOverrides(stored: readonly string[], durations: Partial<TimerPresetDurations>, what: string) {
     const next = clone(settings);
     for (const lift of stored) next.overrides[timerOverrideKey(next, lift)] = { ...durations };
-    onChange(next);
+    onChange(next, what);
   }
 
-  function clearOverrides(stored: readonly string[]) {
+  function clearOverrides(stored: readonly string[], name: string) {
     const next = clone(settings);
     for (const lift of stored) delete next.overrides[timerOverrideKey(next, lift)];
-    onChange(next);
+    onChange(next, changed(`Overrides for ${name}`, 'cleared'));
   }
 
   // Lifts timed in a superset or circuit (#1886): a group label two or more of the plan's lifts share.
@@ -337,16 +333,16 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
     else overrideRows.set(name, [lift]);
   }
 
-  function setDeloadField(field: TimerDurationField, value: number) {
+  function setDeloadField(field: TimerDurationField, value: number, what: string) {
     const next = clone(settings);
     next.context.deload[field] = value;
-    onChange(next);
+    onChange(next, what);
   }
 
-  function setAccessoryField(field: TimerDurationField, value: number) {
+  function setAccessoryField(field: TimerDurationField, value: number, what: string) {
     const next = clone(settings);
     next.context.accessory[field] = value;
-    onChange(next);
+    onChange(next, what);
   }
 
   /**
@@ -372,7 +368,7 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
         hint={copy.hint}
         step={copy.step}
         value={activePreset?.[field] ?? 0}
-        onChange={(value) => setPresetField(field, value)}
+        onChange={(value, what) => setPresetField(field, value, what)}
       />
     );
   }
@@ -384,7 +380,10 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
           rows far down the page (#1882). */}
       <p className={`${styles.sessionMeta} ${styles.settingsIntro}`}>
         Durations below apply to every lift in every workout. To change one lift, use{' '}
-        <a href="#per-lift-overrides">Per-lift overrides</a>.
+        <a href="#per-lift-overrides">Per-lift overrides</a>. Changes save as you make them.
+      </p>
+      <p aria-live="polite" className={styles.srOnly}>
+        {saved.count === 0 ? '' : `${saved.what}, saved${saved.count % 2 === 0 ? '.' : ''}`}
       </p>
 
       <h2 className={styles.sectionTitle}>Preset</h2>
@@ -396,7 +395,7 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
             role="radio"
             aria-checked={settings.preset === name}
             className={`${styles.preset} ${settings.preset === name ? styles.presetActive : ''} focus-ring`}
-            onClick={() => onChange({ ...clone(settings), preset: name })}
+            onClick={() => onChange({ ...clone(settings), preset: name }, changed('Preset', name))}
           >
             {name}
           </button>
@@ -422,10 +421,10 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
           hint="Time to move to the next lift in a round"
           step={5}
           value={settings.behavior.groupGap}
-          onChange={(value) => {
+          onChange={(value, what) => {
             const next = clone(settings);
             next.behavior.groupGap = value;
-            onChange(next);
+            onChange(next, what);
           }}
         />
       </div>
@@ -535,7 +534,7 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
                         context={name}
                         step={copy.step}
                         value={override ?? entry.seconds}
-                        onChange={(value) => setOverrides(stored, { ...overrides, [field]: value })}
+                        onChange={(value, what) => setOverrides(stored, { ...overrides, [field]: value }, what)}
                       />
                     );
                   })}
@@ -550,7 +549,7 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
                     <button
                       type="button"
                       className={`${styles.clearBtn} focus-ring`}
-                      onClick={() => clearOverrides(stored)}
+                      onClick={() => clearOverrides(stored, name)}
                     >
                       Clear overrides for {name}
                     </button>
@@ -571,10 +570,10 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
           label="Deload week"
           hint="Applies to every lift in a deload week"
           checked={settings.context.deloadOn}
-          onChange={(value) => {
+          onChange={(value, what) => {
             const next = clone(settings);
             next.context.deloadOn = value;
-            onChange(next);
+            onChange(next, what);
           }}
         />
         {/*
@@ -589,7 +588,7 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
           context="Deload"
           step={TIMER_FIELD_COPY.workSet.step}
           value={settings.context.deload.workSet ?? contextFallback('workSet')}
-          onChange={(value) => setDeloadField('workSet', value)}
+          onChange={(value, what) => setDeloadField('workSet', value, what)}
         />
         <DurationRow
           label="Between working sets"
@@ -597,7 +596,7 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
           context="Deload"
           step={TIMER_FIELD_COPY.restWork.step}
           value={settings.context.deload.restWork ?? contextFallback('restWork')}
-          onChange={(value) => setDeloadField('restWork', value)}
+          onChange={(value, what) => setDeloadField('restWork', value, what)}
         />
       </div>
 
@@ -613,10 +612,10 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
           label="Shorter durations for accessories"
           hint="Working set and rest, for lifts the catalog classes as accessories"
           checked={settings.context.accessoryOn}
-          onChange={(value) => {
+          onChange={(value, what) => {
             const next = clone(settings);
             next.context.accessoryOn = value;
-            onChange(next);
+            onChange(next, what);
           }}
         />
         <DurationRow
@@ -625,7 +624,7 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
           context="Accessory"
           step={TIMER_FIELD_COPY.workSet.step}
           value={settings.context.accessory.workSet ?? contextFallback('workSet')}
-          onChange={(value) => setAccessoryField('workSet', value)}
+          onChange={(value, what) => setAccessoryField('workSet', value, what)}
         />
         <DurationRow
           label="Between working sets"
@@ -633,51 +632,52 @@ export default function TimerSettingsPanel({ settings, onChange, lifts, openLift
           context="Accessory"
           step={TIMER_FIELD_COPY.restWork.step}
           value={settings.context.accessory.restWork ?? contextFallback('restWork')}
-          onChange={(value) => setAccessoryField('restWork', value)}
+          onChange={(value, what) => setAccessoryField('restWork', value, what)}
         />
       </div>
 
       <h2 className={styles.sectionTitle}>Alerts &amp; behavior</h2>
       <div className={styles.card}>
-        <SegmentedRow
-          label="Alert"
-          hint="Fires at the end of every phase"
-          options={ALERT_MODES}
-          value={settings.behavior.alert}
-          onChange={(value) => {
-            const next = clone(settings);
-            next.behavior.alert = value;
-            onChange(next);
-          }}
-        />
+        <Field label="Alert" hint="Fires at the end of every phase">
+          <Seg
+            label="Alert"
+            options={ALERT_MODES.map((mode) => [mode, mode] as const)}
+            value={settings.behavior.alert}
+            onChange={(value) => {
+              const next = clone(settings);
+              next.behavior.alert = value;
+              onChange(next, changed('Alert', value));
+            }}
+          />
+        </Field>
         <ToggleRow
           label="Count up past zero"
           hint="Rest keeps counting instead of auto-starting the next set"
           checked={settings.behavior.countUp}
-          onChange={(value) => {
+          onChange={(value, what) => {
             const next = clone(settings);
             next.behavior.countUp = value;
-            onChange(next);
+            onChange(next, what);
           }}
         />
         <ToggleRow
           label="Keep screen awake"
           hint="While a timer is running"
           checked={settings.behavior.awake}
-          onChange={(value) => {
+          onChange={(value, what) => {
             const next = clone(settings);
             next.behavior.awake = value;
-            onChange(next);
+            onChange(next, what);
           }}
         />
         <ToggleRow
           label="Skip warm-up timers"
           hint="Warm-ups run untimed — no setup, set, or rest countdown"
           checked={settings.behavior.skipWarmups}
-          onChange={(value) => {
+          onChange={(value, what) => {
             const next = clone(settings);
             next.behavior.skipWarmups = value;
-            onChange(next);
+            onChange(next, what);
           }}
         />
       </div>
@@ -707,7 +707,17 @@ const AUDIO_SESSION_OPTIONS = [
   ['through', 'Play through silent mode (pauses music)'],
 ] as const satisfies readonly (readonly [TimerAudioSession, string])[];
 
-function SoundSettings({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>) {
+const AUDIO_SESSION_LABELS = Object.fromEntries(AUDIO_SESSION_OPTIONS) as Record<TimerAudioSession, string>;
+
+const countdownText = (seconds: number) => (seconds === 0 ? 'Off' : `${seconds} s`);
+
+function SoundSettings({
+  settings,
+  onChange,
+}: {
+  settings: TimerSettings;
+  onChange: (next: TimerSettings, what: string) => void;
+}) {
   const behavior = settings.behavior;
   // Read after mount: the server render has no `navigator`, and hydration must match it.
   const [musicSetting, setMusicSetting] = useState(false);
@@ -721,16 +731,16 @@ function SoundSettings({ settings, onChange }: Pick<Props, 'settings' | 'onChang
     playSound(sound, { ...behavior, alert: 'Beep' });
   }
 
-  function setBehavior(patch: Partial<TimerSettings['behavior']>) {
+  function setBehavior(patch: Partial<TimerSettings['behavior']>, what: string) {
     const next = clone(settings);
     Object.assign(next.behavior, patch);
-    onChange(next);
+    onChange(next, what);
   }
 
-  function setPhaseSound(kind: TimerPhaseKind, patch: Partial<TimerPhaseSound>) {
+  function setPhaseSound(kind: TimerPhaseKind, patch: Partial<TimerPhaseSound>, what: string) {
     const next = clone(settings);
     next.behavior.sounds[kind] = { ...next.behavior.sounds[kind], ...patch };
-    onChange(next);
+    onChange(next, what);
   }
 
   return (
@@ -747,7 +757,7 @@ function SoundSettings({ settings, onChange }: Pick<Props, 'settings' | 'onChang
               aria-label="Volume"
               className={`${styles.volume} focus-ring`}
               value={behavior.volume}
-              onChange={(e) => setBehavior({ volume: Number(e.target.value) })}
+              onChange={(e) => setBehavior({ volume: Number(e.target.value) }, changed('Volume', `${e.target.value}%`))}
             />
             <span className={styles.volumeValue}>{behavior.volume}%</span>
             <button
@@ -769,7 +779,12 @@ function SoundSettings({ settings, onChange }: Pick<Props, 'settings' | 'onChang
               label="With music playing"
               value={behavior.audioSession}
               options={AUDIO_SESSION_OPTIONS}
-              onChange={(audioSession) => setBehavior({ audioSession })}
+              onChange={(audioSession) =>
+                setBehavior(
+                  { audioSession },
+                  changed('With music playing', AUDIO_SESSION_LABELS[audioSession]),
+                )
+              }
             />
           </Field>
         )}
@@ -787,8 +802,10 @@ function SoundSettings({ settings, onChange }: Pick<Props, 'settings' | 'onChang
                 name={`${copy.title} countdown`}
                 value={sound.countdown}
                 max={MAX_TIMER_COUNTDOWN_SECONDS}
-                format={(value) => (value === 0 ? 'Off' : `${value} s`)}
-                onChange={(countdown) => setPhaseSound(kind, { countdown })}
+                format={countdownText}
+                onChange={(countdown) =>
+                  setPhaseSound(kind, { countdown }, changed(`${copy.title} countdown`, countdownText(countdown)))
+                }
               />
             </Field>
             <Field label="Tick sound">
@@ -797,7 +814,9 @@ function SoundSettings({ settings, onChange }: Pick<Props, 'settings' | 'onChang
                   label={`${copy.title} tick sound`}
                   value={sound.tick}
                   options={SOUND_OPTIONS}
-                  onChange={(tick) => setPhaseSound(kind, { tick })}
+                  onChange={(tick) =>
+                    setPhaseSound(kind, { tick }, changed(`${copy.title} tick sound`, TIMER_SOUND_LABELS[tick]))
+                  }
                 />
                 <button
                   type="button"
@@ -815,7 +834,9 @@ function SoundSettings({ settings, onChange }: Pick<Props, 'settings' | 'onChang
                   label={`${copy.title} end sound`}
                   value={sound.end}
                   options={SOUND_OPTIONS}
-                  onChange={(end) => setPhaseSound(kind, { end })}
+                  onChange={(end) =>
+                    setPhaseSound(kind, { end }, changed(`${copy.title} end sound`, TIMER_SOUND_LABELS[end]))
+                  }
                 />
                 <button
                   type="button"
@@ -837,7 +858,7 @@ function SoundSettings({ settings, onChange }: Pick<Props, 'settings' | 'onChang
               label="Workout done sound"
               value={behavior.done}
               options={SOUND_OPTIONS}
-              onChange={(done) => setBehavior({ done })}
+              onChange={(done) => setBehavior({ done }, changed('Workout done sound', TIMER_SOUND_LABELS[done]))}
             />
             <button
               type="button"

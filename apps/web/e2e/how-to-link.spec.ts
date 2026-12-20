@@ -1,0 +1,216 @@
+import { test, expect, type BrowserContext, type Page } from './fixtures';
+
+// The "How to" video link beside a lift (#2284, #2292): a plain link that opens in a new tab,
+// loads nothing from YouTube until it is tapped, and leaves the workout as it was.
+
+// Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
+// localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts (#746).
+const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
+
+const VIDEO_HOSTS = /(^|\.)(youtube\.com|youtu\.be|ytimg\.com|google\.com|googlevideo\.com|gstatic\.com)$/;
+
+test.beforeEach(async ({ request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+});
+
+/** Every request the context makes to a YouTube or Google host, from now on. */
+function videoRequests(context: BrowserContext): string[] {
+  const seen: string[] = [];
+  context.on('request', (req) => {
+    if (VIDEO_HOSTS.test(new URL(req.url()).hostname)) seen.push(req.url());
+  });
+  return seen;
+}
+
+/** Answers YouTube in the new tab without the network, so the test never reaches the real site. */
+async function stubYouTube(context: BrowserContext) {
+  await context.route(/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>video</title>' }),
+  );
+}
+
+const draft = (page: Page) =>
+  page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort(([a], [b]) => a.localeCompare(b))));
+
+test('the cycle logger links each lift’s video without loading it, and keeps the sets typed', async ({
+  page,
+  context,
+}) => {
+  const requests = videoRequests(context);
+  await stubYouTube(context);
+  await page.goto('/macrocycle/1/workout/1');
+
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  await sets.getByLabel('Weight in lbs').first().fill('245');
+
+  const link = page.getByRole('link', { name: /^How to: squat, .* opens in a new tab$/i });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+  // At least 24 by 24 CSS px (WCAG 2.2 SC 2.5.8).
+  const box = await link.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(24);
+  expect(box?.height).toBeGreaterThanOrEqual(24);
+
+  // Nothing from YouTube or Google before a tap.
+  expect(requests).toEqual([]);
+
+  const [video] = await Promise.all([context.waitForEvent('page'), link.click()]);
+  await video.waitForLoadState();
+  expect(new URL(video.url()).hostname).toMatch(/youtube\.com|youtu\.be/);
+
+  // The logger is still open with the weight typed.
+  await expect(sets.getByLabel('Weight in lbs').first()).toHaveValue('245');
+});
+
+test('offline, the link still shows and following it leaves the saved draft as it was', async ({ page, context }) => {
+  await stubYouTube(context);
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('region', { name: 'Working sets' }).getByLabel('Weight in lbs').first().fill('245');
+
+  await context.setOffline(true);
+  const link = page.getByRole('link', { name: /^How to: squat, /i });
+  await expect(link).toBeVisible();
+
+  const before = await draft(page);
+  const [video] = await Promise.all([context.waitForEvent('page'), link.click()]);
+  await video.close();
+  expect(await draft(page)).toBe(before);
+  await context.setOffline(false);
+});
+
+test('+ Workout links the video for the lift the field names', async ({ page, context }) => {
+  const requests = videoRequests(context);
+  await stubYouTube(context);
+  await page.goto('/non-cycle/new');
+
+  await page.getByRole('combobox', { name: 'Lift' }).fill('Bench Press');
+  // Leaving the field settles the name, as a lifter moving on to the weight does.
+  await page.getByRole('combobox', { name: 'Lift' }).press('Tab');
+  const link = page.getByRole('link', { name: /^How to: Bench Press, .* opens in a new tab$/ });
+  await expect(link).toBeVisible();
+  expect(requests).toEqual([]);
+
+  const [video] = await Promise.all([context.waitForEvent('page'), link.click()]);
+  await video.waitForLoadState();
+  expect(new URL(video.url()).hostname).toMatch(/youtube\.com|youtu\.be/);
+  await expect(page.getByRole('combobox', { name: 'Lift' })).toHaveValue('Bench Press');
+});
+
+// #2293: the lifter's own link, set in Manage Lifts, shows in place of the catalog's everywhere.
+test('a link set in Manage Lifts shows in the logger, on the lift’s page and in + Workout', async ({ page, context }) => {
+  const LINK = 'https://www.instagram.com/p/squat-form/';
+  await context.route(/^https:\/\/www\.instagram\.com\//, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>own video</title>' }),
+  );
+
+  await page.goto('/macrocycle/1/workout/1/detail/manage-lifts/edit/squat');
+  await page.getByLabel('Your how-to video link (optional)').fill(LINK);
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page).toHaveURL(/\/detail\/manage-lifts$/);
+
+  await page.goto('/macrocycle/1/workout/1');
+  const own = page.getByRole('link', { name: /^How to \(instagram\.com\): .*squat, your video link, opens in a new tab$/i });
+  await expect(own).toHaveAttribute('href', LINK);
+  const [video] = await Promise.all([context.waitForEvent('page'), own.click()]);
+  await video.waitForLoadState();
+  expect(video.url()).toBe(LINK);
+  await video.close();
+
+  await page.goto('/macrocycle/1/workout/1/detail/squat');
+  await expect(own).toHaveAttribute('href', LINK);
+
+  // The mock's program calls its lift "squat", which no catalog spelling matches, so this step
+  // stores a link under a catalog id and types the lift's name.
+  const BENCH_LINK = 'https://www.instagram.com/p/bench-form/';
+  const saved = await page.request.patch(`${MOCK_API}/v1/lifts/bench-press/metadata`, { data: { demoUrl: BENCH_LINK } });
+  expect(saved.ok()).toBe(true);
+
+  await page.goto('/non-cycle/new');
+  await page.getByRole('combobox', { name: 'Lift' }).fill('Bench Press');
+  await page.getByRole('combobox', { name: 'Lift' }).press('Tab');
+  await expect(
+    page.getByRole('link', { name: 'How to (instagram.com): Bench Press, your video link, opens in a new tab' }),
+  ).toHaveAttribute('href', BENCH_LINK);
+});
+
+// #2293: the whole trip from a lift in the logger to its video link and back. Deadlift is the
+// workout's second lift, so landing back on it isn't only the logger opening on its first.
+test('Change sets and clears a lift’s link from the workout, and keeps the sets typed', async ({ page }) => {
+  const LINK = 'https://www.instagram.com/p/deadlift-form/';
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Go to Deadlift' }).click();
+  const weight = page.getByRole('region', { name: 'Working sets' }).getByLabel('Weight in lbs').first();
+  await weight.fill('275');
+
+  const heading = page.getByRole('heading', { level: 2, name: 'Deadlift' });
+  const change = page.getByRole('link', { name: 'Change the how-to link for Deadlift' });
+  const input = page.getByLabel('Your how-to video link (optional)');
+  const save = page.getByRole('button', { name: 'Save Changes' });
+
+  // At least 24 by 24 CSS px (WCAG 2.2 SC 2.5.8).
+  const box = await change.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(24);
+  expect(box?.height).toBeGreaterThanOrEqual(24);
+
+  await change.click();
+  await expect(page).toHaveURL(/\/detail\/manage-lifts\/edit\/deadlift\?from=workout$/);
+  await expect(input).toBeFocused();
+  await expect(input).toBeInViewport({ ratio: 1 });
+  // Nothing, the sticky header included, is over the field.
+  const uncovered = await input.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [r.top + 1, r.bottom - 1].every((y) => document.elementFromPoint(r.left + r.width / 2, y) === el);
+  });
+  expect(uncovered).toBe(true);
+  // As a friend sends it, with no https://, which Save puts in front.
+  await page.keyboard.type('www.instagram.com/p/deadlift-form/');
+  await save.click();
+
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\?lift=deadlift$/);
+  await expect(heading).toBeVisible();
+  const own = page.getByRole('link', { name: /^How to \(instagram\.com\): Deadlift, your video link/ });
+  await expect(own).toHaveAttribute('href', LINK);
+  await expect(weight).toHaveValue('275');
+
+  await change.click();
+  await expect(input).toHaveValue(LINK);
+  await input.fill('');
+  await save.click();
+
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\?lift=deadlift$/);
+  await expect(page.getByRole('link', { name: /^How to: Deadlift, / })).toBeVisible();
+  await expect(own).toHaveCount(0);
+  await expect(weight).toHaveValue('275');
+
+  // Leaving without saving goes back to the same lift too.
+  await change.click();
+  await page.getByRole('link', { name: '← Back to workout' }).click();
+  await expect(heading).toBeVisible();
+  await expect(weight).toHaveValue('275');
+});
+
+// The workout plans `deadlift`; another program saved the link and a progression as `Deadlift`.
+test('Change clears a link stored under the lift’s other spelling, and keeps that one’s settings', async ({ page }) => {
+  const link = 'https://www.instagram.com/p/deadlift-form/';
+  const metadata = (lift: string) => `${MOCK_API}/v1/lifts/${lift}/metadata`;
+  await page.request.patch(metadata('Deadlift'), { data: { demoUrl: link, progression: 'double' } });
+
+  await page.goto('/macrocycle/1/workout/1?lift=deadlift');
+  const own = page.getByRole('link', { name: /^How to \(instagram\.com\): Deadlift, your video link/ });
+  await expect(own).toHaveAttribute('href', link);
+
+  await page.getByRole('link', { name: 'Change the how-to link for Deadlift' }).click();
+  const input = page.getByLabel('Your how-to video link (optional)');
+  await expect(input).toHaveValue(link);
+  await expect(page.getByLabel('Progression', { exact: true })).toHaveValue('double');
+  await input.fill('');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+
+  await expect(page.getByRole('link', { name: /^How to: Deadlift, / })).toBeVisible();
+  await expect(own).toHaveCount(0);
+  for (const lift of ['Deadlift', 'deadlift']) {
+    expect(await (await page.request.get(metadata(lift))).json()).toMatchObject({ demoUrl: null, progression: 'double' });
+  }
+});

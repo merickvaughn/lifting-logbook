@@ -6,10 +6,22 @@
 // draft degrades to "no draft" (falls back to plan defaults) — never a data-loss or
 // correctness bug, since the source of truth is always the server record.
 //
-// The one other thing kept here is a lift occurrence's modification toggles (#1152), under
-// `buildModificationsDraftKey`. They decide what the occurrence's next set sends, so the logger
-// treats them with more care: logging a set clears them (the logged set then holds them), Finish
-// workout sweeps them, and a lost one falls back to the last logged set, then to none.
+// Three more things are kept beside it, each lost to Finish workout, to the lift leaving the
+// workout (`clearLiftDrafts`) and to a new workout taking a deleted one's number
+// (`clearWorkoutDrafts`), and each cleared on its own by a log:
+//
+// - A set's typed drop or rest-pause stages (#2293), under its key plus `:stages`. Logging the set
+//   clears them with its draft.
+// - A lift occurrence's modification toggles (#1152), under `buildModificationsDraftKey`. They
+//   decide what the occurrence's next set sends. Logging a set clears them once it holds the same
+//   ones, and a lost one falls back to the last logged set, then to none.
+// - The amounts typed for those modifications (#2293), under the toggles' key plus `:amounts`.
+//   Logging a set clears each amount it holds; a different one, typed while the log was in flight
+//   or for a modification that is off, stays.
+//
+// A complex's rounds added but not saved (#2180) are kept too, under `buildComplexDraftKey`, and
+// cleared only when they are saved or discarded. Finish workout keeps them: nothing else says the
+// rounds weren't logged.
 //
 // Storage failures (quota exceeded, disabled storage, corrupted JSON) are handled by
 // failing open silently rather than through logClientError — that helper is scoped to
@@ -18,7 +30,7 @@
 // for a benign, expected browser condition rather than a production incident.
 
 import { liftRecordSetSegment, withOccurrence } from '@lifting-logbook/core';
-import type { LiftData, SetEntryDraft } from '@lifting-logbook/view-models';
+import { savedStageEntries, type LiftData, type SetEntryDraft, type StageEntries } from '@lifting-logbook/view-models';
 
 /** A set form's draft, the shape `initialSetEntry` reads (#1666). */
 export type WorkoutSetDraft = SetEntryDraft;
@@ -66,21 +78,26 @@ function isDraftShape(value: unknown): value is WorkoutSetDraft {
 }
 
 /**
- * The draft at `key`. With no draft there, one saved under `legacyKey` (the number-keyed key a
- * page used before it had the macrocycle's id) is moved to `key` and returned, so a draft typed
- * across the deploy isn't lost (#1198).
+ * What's stored at `key`. With nothing there, what's under `legacyKey` (the number-keyed key a page
+ * uses while it has no macrocycle id) is moved to `key` and returned, so a draft typed before the
+ * page had the id isn't lost (#1198).
  */
+function readMoved(key: string, legacyKey: string | undefined): string | null {
+  const raw = window.localStorage.getItem(key);
+  if (raw !== null || legacyKey === undefined) return raw;
+  const legacy = window.localStorage.getItem(legacyKey);
+  if (legacy !== null) {
+    window.localStorage.setItem(key, legacy);
+    window.localStorage.removeItem(legacyKey);
+  }
+  return legacy;
+}
+
+/** The draft at `key`, moved there from `legacyKey` when only that one has it (`readMoved`). */
 export function readDraft(key: string, legacyKey?: string): WorkoutSetDraft | null {
   if (!isBrowser()) return null;
   try {
-    let raw = window.localStorage.getItem(key);
-    if (raw === null && legacyKey !== undefined) {
-      raw = window.localStorage.getItem(legacyKey);
-      if (raw !== null) {
-        window.localStorage.setItem(key, raw);
-        window.localStorage.removeItem(legacyKey);
-      }
-    }
+    const raw = readMoved(key, legacyKey);
     if (raw === null) return null;
     const parsed: unknown = JSON.parse(raw);
     return isDraftShape(parsed) ? parsed : null;
@@ -98,6 +115,32 @@ export function writeDraft(key: string, draft: WorkoutSetDraft): void {
   } catch {
     // QuotaExceededError or a SecurityError when storage is disabled. Best-effort:
     // proceed without persisting rather than disrupt typing.
+  }
+}
+
+/**
+ * Where a set's typed drop or rest-pause stages are kept, beside its draft at `key` (#2293): apart
+ * from it, so a stage typed alone doesn't freeze the set's planned weight.
+ */
+const stagesKey = (key: string) => `${key}:stages`;
+
+/** The stages typed for the set whose draft is at `key`, moved from `legacyKey` as `readDraft` does. */
+export function readStagesDraft(key: string, legacyKey?: string): StageEntries | null {
+  if (!isBrowser()) return null;
+  try {
+    const raw = readMoved(stagesKey(key), legacyKey === undefined ? undefined : stagesKey(legacyKey));
+    return raw === null ? null : savedStageEntries(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+export function writeStagesDraft(key: string, stages: StageEntries): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(stagesKey(key), JSON.stringify(stages));
+  } catch {
+    // Same rationale as writeDraft.
   }
 }
 
@@ -138,12 +181,52 @@ export function writeModificationsDraft(key: string, ids: readonly string[]): vo
   }
 }
 
+/** Where the amounts typed for an occurrence's modifications are kept, beside its toggles at `key` (#2293). */
+const amountsKey = (key: string) => `${key}:amounts`;
+
+/**
+ * The typed amounts by modification id, or `null` when there are none or they can't be read. Moved
+ * from `legacyKey` as `readDraft` does.
+ */
+export function readAmountsDraft(key: string, legacyKey?: string): Record<string, string> | null {
+  if (!isBrowser()) return null;
+  try {
+    const raw = readMoved(amountsKey(key), legacyKey === undefined ? undefined : amountsKey(legacyKey));
+    const parsed: unknown = JSON.parse(raw ?? 'null');
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const typed = Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === 'string');
+    return Object.fromEntries(typed);
+  } catch {
+    return null;
+  }
+}
+
+export function writeAmountsDraft(key: string, amounts: Readonly<Record<string, string>>): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(amountsKey(key), JSON.stringify(amounts));
+  } catch {
+    // Same rationale as writeDraft.
+  }
+}
+
+export function clearAmountsDraft(key: string): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.removeItem(amountsKey(key));
+  } catch {
+    // Same rationale as writeDraft.
+  }
+}
+
 // The day's edits to a workout's set list are kept by `@/lib/workoutDayEdits` (#1744).
 
 export function clearDraft(key: string): void {
   if (!isBrowser()) return;
   try {
     window.localStorage.removeItem(key);
+    window.localStorage.removeItem(stagesKey(key));
+    window.localStorage.removeItem(amountsKey(key));
   } catch {
     // Same rationale as writeDraft.
   }
@@ -157,6 +240,53 @@ export interface DraftWorkout {
   workoutNum: number;
 }
 
+/** The key of the rounds staged in the workout's complex at `ordinal` (#2180). */
+export function buildComplexDraftKey(workout: DraftWorkout, ordinal: number): string {
+  const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
+  return macrocycleId
+    ? `${KEY_PREFIX}:id:${macrocycleId}:${workoutNum}:complex:${ordinal}`
+    : `${KEY_PREFIX}:${program}:${macrocycleNum}:${workoutNum}:complex:${ordinal}`;
+}
+
+/** A complex card's typed weight and the rounds added but not saved. */
+export interface ComplexDraft {
+  /** The complex's name and its lifts, in order: the place can be given to another complex. */
+  of: string[];
+  weight: string;
+  rounds: { round: number; reps: string[] }[];
+}
+
+/** The rounds staged at `key` for the complex `of` names, moved from `legacyKey` as `readDraft` does. */
+export function readComplexDraft(key: string, legacyKey: string | undefined, of: string[]): ComplexDraft | null {
+  if (!isBrowser()) return null;
+  try {
+    const parsed: unknown = JSON.parse(readMoved(key, legacyKey) ?? 'null');
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const { of: stored, weight, rounds } = parsed as Record<string, unknown>;
+    if (typeof weight !== 'string' || !Array.isArray(rounds)) return null;
+    if (JSON.stringify(stored) !== JSON.stringify(of)) return null;
+    const fits = rounds.every(
+      (r: { round?: unknown; reps?: unknown } | null) =>
+        Number.isInteger(r?.round) &&
+        Array.isArray(r?.reps) &&
+        r.reps.length === of.length - 1 &&
+        r.reps.every((reps) => typeof reps === 'string'),
+    );
+    return fits ? { of, weight, rounds } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeComplexDraft(key: string, draft: ComplexDraft): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(draft));
+  } catch {
+    // Same rationale as writeDraft.
+  }
+}
+
 /** `buildModificationsDraftKey` for a lift occurrence of `workout`. */
 export function liftModificationsDraftKey(
   workout: DraftWorkout,
@@ -164,6 +294,14 @@ export function liftModificationsDraftKey(
 ): string {
   const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
   return buildModificationsDraftKey(program, macrocycleNum, workoutNum, lift.lift, lift.occurrence, macrocycleId);
+}
+
+/** The number-keyed `liftModificationsDraftKey` from before the page had an id (#1198), if it has one now. */
+export function legacyLiftModificationsDraftKey(
+  workout: DraftWorkout,
+  lift: Pick<LiftData, 'lift' | 'occurrence'>,
+): string | undefined {
+  return workout.macrocycleId ? liftModificationsDraftKey({ ...workout, macrocycleId: undefined }, lift) : undefined;
 }
 
 /**
@@ -188,9 +326,9 @@ export function clearWorkoutDrafts(workout: DraftWorkout): void {
 }
 
 /**
- * Clears a lift occurrence's toggle draft and the draft of each of its sets, under the macrocycle's
- * id and the number-keyed key from before it (#1198). `lift` carries every set it shows, today's
- * added ones included.
+ * Clears a lift occurrence's toggles and typed amounts, and the draft and typed stages of each of
+ * its sets, under the macrocycle's id and the number-keyed key from before it (#1198). `lift`
+ * carries every set it shows, today's added ones included.
  */
 export function clearLiftDrafts(
   workout: DraftWorkout,
@@ -198,6 +336,7 @@ export function clearLiftDrafts(
 ): void {
   const { program, macrocycleNum, workoutNum, macrocycleId } = workout;
   clearDraft(liftModificationsDraftKey(workout, lift));
+  clearDraft(liftModificationsDraftKey({ ...workout, macrocycleId: undefined }, lift));
   for (const ws of lift.workingSets) {
     clearDraft(buildDraftKey(program, macrocycleNum, workoutNum, lift.lift, ws.setNum, lift.occurrence, macrocycleId));
     clearDraft(buildDraftKey(program, macrocycleNum, workoutNum, lift.lift, ws.setNum, lift.occurrence));

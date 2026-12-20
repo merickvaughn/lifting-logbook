@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { maxComplexRounds } from '@lifting-logbook/core';
-import { COMPLEX_LIMITS } from '@lifting-logbook/types';
+import { COMPLEX_LIMITS } from '@lifting-logbook/types/values';
 import type {
   BarbellComplexResponse,
   ComplexComponent,
@@ -72,6 +72,18 @@ function draftOf(c: BarbellComplexResponse): Draft {
     trainingMax: c.trainingMax != null ? String(c.trainingMax) : '',
     hadMax: c.trainingMax != null,
   };
+}
+
+/**
+ * A new complex's draft from a built-in one (#2088): its lifts and reps, under the first of
+ * "<name> (copy)", "<name> (copy 2)", … that none of the lifter's complexes has, ignoring case as
+ * the API does when it refuses a taken name.
+ */
+function copyDraftOf(builtIn: BarbellComplexResponse, own: readonly BarbellComplexResponse[]): Draft {
+  const taken = new Set(own.map((c) => c.name.toLowerCase()));
+  let name = `${builtIn.name} (copy)`;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${builtIn.name} (copy ${n})`;
+  return { ...EMPTY_DRAFT, name, components: draftOf(builtIn).components };
 }
 
 /** The field a refusal is about, so it can be marked invalid and point at the message. */
@@ -157,7 +169,10 @@ export default function ComplexesEditor({
   initialComplexes: BarbellComplexResponse[];
   customLifts: CustomLiftOption[];
 }) {
-  const [complexes, setComplexes] = useState(initialComplexes);
+  // Built-in complexes (#1818) come with the app and can't be changed, so they are listed apart
+  // from the lifter's own and never edited here.
+  const builtIns = initialComplexes.filter((c) => c.builtIn);
+  const [complexes, setComplexes] = useState(() => initialComplexes.filter((c) => !c.builtIn));
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -293,7 +308,7 @@ export default function ComplexesEditor({
       </p>
 
       {complexes.length === 0 ?
-        <p>No complexes yet.</p>
+        <p>No complexes of your own yet.</p>
       : <ul aria-label="Your complexes" className={styles.list}>
           {complexes.map((c) => (
             <li key={c.id} className={styles.item}>
@@ -480,6 +495,36 @@ export default function ComplexesEditor({
           </div>
         </form>
       }
+
+      {builtIns.length > 0 && (
+        <>
+          <h3 className={styles.builtInHeading}>Built-in complexes</h3>
+          <p>
+            These come with the app, for the programs that plan them, and are planned from the lowest
+            training max among their lifts. They can&apos;t be changed: to change one, copy it and save
+            the copy as a complex of your own.
+          </p>
+          <ul aria-label="Built-in complexes" className={styles.list}>
+            {builtIns.map((c) => (
+              <li key={c.id} className={styles.item}>
+                <span className={styles.summary}>
+                  <strong>{c.name}</strong> <span>{describe(c.components)}</span>
+                </span>
+                <span className={styles.actions}>
+                  <button
+                    type="button"
+                    className={buttons.button}
+                    disabled={busy}
+                    onClick={() => open(copyDraftOf(c, complexes))}
+                  >
+                    Copy {c.name}
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       <p role="status">{status}</p>
       {error && (

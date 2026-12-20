@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LiftOverrideResponse } from '@lifting-logbook/types';
+import { PICKER_LIFT_NAMES } from '@lifting-logbook/core';
 import LiftPicker from './LiftPicker';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { upsertLiftOverride } from '@/lib/client-api';
@@ -230,5 +231,68 @@ describe('LiftPicker — idempotency keys for a retried save (#1662)', () => {
 
     await waitFor(() => expect(keys()).toHaveLength(2));
     expect(keys()[1]).not.toBe(keys()[0]);
+  });
+});
+
+// The in-cycle Add a lift and Swap picker reads the same list as the + Workout form (#2117).
+describe('LiftPicker — every catalog lift (#2117)', () => {
+  const renderAll = () =>
+    render(
+      <LiftPicker program="5-3-1" macrocycleNum={1} workoutNum={2} action="add" catalog={[...PICKER_LIFT_NAMES]} onSaved={() => {}} />,
+    );
+  const offered = () => screen.getAllByRole('button').map((b) => b.textContent);
+
+  it('lists every lift before anything is typed', () => {
+    renderAll();
+    expect(offered()).toEqual([...PICKER_LIFT_NAMES]);
+  });
+
+  it.each([
+    ['Barbell Thruster', 'Thruster'],
+    ['Clean & Press', 'Clean and Press'],
+  ])('offers the lift an alias names: %s finds %s', async (typed, name) => {
+    const user = userEvent.setup();
+    renderAll();
+    await user.click(screen.getByPlaceholderText('Search lifts…'));
+    await user.paste(typed);
+    expect(offered()).toContain(name);
+  });
+});
+
+describe('LiftPicker — the equipment the lifter has (#2289)', () => {
+  const CATALOG = ['Arnold Press', 'Back Squat', 'Lat Pulldown', 'Push-up', 'My Custom Lift'];
+  const renderWith = (owned: readonly ('barbell' | 'rack')[] | undefined) =>
+    render(<LiftPicker program="5-3-1" macrocycleNum={1} workoutNum={2} action="add" catalog={CATALOG} owned={owned} onSaved={() => {}} />);
+  const offered = () => screen.getAllByRole('button').map((b) => b.textContent);
+
+  it('lists the doable lifts first, keeps the rest, and says what each needs', () => {
+    renderWith(['barbell', 'rack']);
+    expect(offered()).toEqual([
+      'Back Squat',
+      'Push-up',
+      'My Custom Lift',
+      'Arnold PressNeeds dumbbells.',
+      'Lat PulldownNeeds a cable stack or a lat pulldown machine.',
+    ]);
+  });
+
+  it('lists only lifts with no equipment first for a list saved empty', () => {
+    renderWith([]);
+    expect(offered().slice(0, 2)).toEqual(['Push-up', 'My Custom Lift']);
+    expect(offered()).toHaveLength(CATALOG.length);
+    expect(offered()[2]).toMatch(/^Arnold PressNeeds /);
+  });
+
+  it('lists every lift as it comes, with no label, with no saved list', () => {
+    renderWith(undefined);
+    expect(offered()).toEqual(CATALOG);
+  });
+
+  it('keeps the order while searching', async () => {
+    const user = userEvent.setup();
+    renderWith(['barbell', 'rack']);
+    await user.click(screen.getByPlaceholderText('Search lifts…'));
+    await user.paste('u');
+    expect(offered()).toEqual(['Back Squat', 'Push-up', 'My Custom Lift', 'Lat PulldownNeeds a cable stack or a lat pulldown machine.']);
   });
 });

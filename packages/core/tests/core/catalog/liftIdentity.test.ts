@@ -34,6 +34,8 @@ describe("liftIdFor (#1118)", () => {
     // #1555: the 2020–2021 complexes' lifts, which were custom lifts until they joined the catalog.
     ["Power Clean", "power-clean"],
     ["Good Morning", "good-morning"],
+    // #2058: Javorek's Barbell Complex 1.
+    ["High-pull Snatch", "high-pull-snatch"],
     // #1559: the LG_Modified sheet's names, from the production non-catalog lift review.
     ["Spider Curls", "spider-curl"],
     ["Spider Curl", "spider-curl"],
@@ -42,6 +44,54 @@ describe("liftIdFor (#1118)", () => {
     // #1824: the built-in 10×10's dumbbell lifts, each its own lift.
     ["Dumbbell Bench Press", "dumbbell-bench-press"],
     ["Dumbbell Lunge", "dumbbell-lunge"],
+    // #2078: a thruster by its name or with its implement, and battle ropes.
+    ["Thruster", "thruster"],
+    ["Barbell Thruster", "thruster"],
+    ["Battle Ropes", "battle-ropes"],
+    // #2117: a clean and press by its name or either alias.
+    ["Clean and Press", "clean-and-press"],
+    ["Clean & Press", "clean-and-press"],
+    ["Barbell Clean and Press", "clean-and-press"],
+    // #2137: the abbreviations lifters type.
+    ["RDL", "romanian-deadlift"],
+    ["OHP", "overhead-press"],
+    // #2298: the strength-quality lifts, by name and by every alias.
+    ["Cable Woodchop", "cable-woodchop"],
+    ["Woodchop", "cable-woodchop"],
+    ["Cable Chop", "cable-woodchop"],
+    ["Pallof Press", "pallof-press"],
+    ["Landmine Rotation", "landmine-rotation"],
+    ["Landmine Press", "landmine-press"],
+    ["Medicine Ball Rotational Throw", "med-ball-rotational-throw"],
+    ["Med Ball Rotational Throw", "med-ball-rotational-throw"],
+    ["Jump Squat", "jump-squat"],
+    ["Squat Jump", "jump-squat"],
+    ["Broad Jump", "broad-jump"],
+    ["Standing Long Jump", "broad-jump"],
+    ["Jump Shrug", "jump-shrug"],
+    ["Plyometric Push-up", "plyometric-push-up"],
+    ["Clap Push-up", "plyometric-push-up"],
+    ["Isometric Mid-Thigh Pull", "isometric-mid-thigh-pull"],
+    ["IMTP", "isometric-mid-thigh-pull"],
+    ["Nordic Hamstring Curl", "nordic-hamstring-curl"],
+    ["Nordic Curl", "nordic-hamstring-curl"],
+    ["Copenhagen Adduction", "copenhagen-adduction"],
+    ["Copenhagen Plank", "copenhagen-adduction"],
+    ["Plank", "plank"],
+    ["Push-up", "push-up"],
+    ["Push-ups", "push-up"],
+    ["Inverted Row", "inverted-row"],
+    ["Dead Hang", "dead-hang"],
+    ["Barbell Hold", "barbell-hold"],
+    ["Rack Hold", "barbell-hold"],
+    ["Bulgarian Split Squat", "bulgarian-split-squat"],
+    ["Rear-Foot-Elevated Split Squat", "bulgarian-split-squat"],
+    ["Single-Leg Romanian Deadlift", "single-leg-rdl"],
+    ["Single-Leg RDL", "single-leg-rdl"],
+    ["Suitcase Carry", "suitcase-carry"],
+    // #2273: the Forearms focus area's accessories.
+    ["Wrist Curl", "wrist-curl"],
+    ["Reverse Wrist Curl", "reverse-wrist-curl"],
   ])("resolves %s to %s", (name, id) => {
     expect(liftIdFor(name)).toBe(id);
   });

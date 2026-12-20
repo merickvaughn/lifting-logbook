@@ -1,4 +1,7 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './fixtures';
+
+// Mock API base: 127.0.0.1, not localhost (#741); the per-run port comes from playwright.config.ts (#746).
+const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 
 // The phone-width layout problems of #1872, at the width they were found.
 test.use({ viewport: { width: 375, height: 812 } });
@@ -31,8 +34,8 @@ test('History keeps its tabs on screen and marks the link in its intro', async (
   expect(await pageWidth(page)).toBe(375);
   // The Measurements form, with a limb split into sides, fits too (#1866).
   await page.getByRole('tab', { name: 'Measurements' }).click();
-  await page.getByRole('button', { name: 'Upper arm: add other side' }).click();
-  await expect(page.getByRole('spinbutton', { name: 'Upper arm, right (in)' })).toBeVisible();
+  await page.getByRole('button', { name: 'Upper arm: add other side', exact: true }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Upper arm, right (in)', exact: true })).toBeVisible();
   expect(await pageWidth(page)).toBe(375);
   await page.getByRole('tab', { name: 'Lift History' }).click();
   await expect(page.getByRole('link', { name: 'Record a non-cycle workout' })).toHaveCSS(
@@ -41,15 +44,106 @@ test('History keeps its tabs on screen and marks the link in its intro', async (
   );
 });
 
-test('the header shows every destination in two rows of links', async ({ page }) => {
-  await page.goto('/history');
-  const nav = page.getByRole('navigation', { name: 'Primary' });
-  const tops = await nav.getByRole('link').evaluateAll((links) => links.map((l) => l.getBoundingClientRect().top));
-  expect(tops).toHaveLength(7);
-  expect(new Set(tops).size).toBe(2);
-  // The signed-in avatar floats from 16px to 44px down the right edge (SignedInUserButton).
-  // It isn't rendered under dev auth, so its space is asserted rather than the button.
-  expect(Math.min(...tops)).toBeGreaterThanOrEqual(44);
+test('a lift on the details page keeps its training max on one line (#2486)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1/detail', { timeout: 90_000 });
+  const max = page.getByText(/Training max: \d/).first();
+  await expect(max).toBeVisible();
+  const [box] = await textBoxes(max);
+  expect(box?.height).toBeLessThan(24);
+  expect(await pageWidth(page)).toBe(375);
+});
+
+for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
+  test(`the timer page centres its dial over the lift’s name at ${size.width} px (#2493)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/macrocycle/1/workout/1/timer', { timeout: 90_000 });
+    const live = page.getByRole('tabpanel', { name: 'Timer' });
+    const name = live.locator('p', { hasText: /^squat$/ });
+    const dial = live.locator('div').filter({ has: page.locator(':scope > svg') });
+    const centre = async (locator: Locator) => {
+      const box = await locator.boundingBox();
+      if (box === null) throw new Error('not on screen');
+      return box.x + box.width / 2;
+    };
+    await expect(name).toBeVisible();
+    expect(Math.abs((await centre(dial)) - (await centre(name)))).toBeLessThanOrEqual(1);
+  });
+}
+
+// 24px is the smallest target size (WCAG 2.2, 2.5.8).
+test('the workout and timer pages’ standalone links are at least 24px tall (#2143)', async ({ page }) => {
+  const height = async (name: string | RegExp) =>
+    (await page.getByRole('link', { name }).boundingBox())?.height;
+
+  await page.goto('/macrocycle/1/workout/1/detail');
+  await expect(page.getByRole('link', { name: 'Timer settings' })).toBeVisible();
+  expect(await height('Timer settings')).toBeGreaterThanOrEqual(24);
+  expect(await height(/Back to macrocycle/)).toBeGreaterThanOrEqual(24);
+
+  await page.goto('/macrocycle/1/workout/1/timer');
+  await expect(page.getByRole('link', { name: /Workout \d+ · Week \d+/ })).toBeVisible();
+  expect(await height(/Workout \d+ · Week \d+/)).toBeGreaterThanOrEqual(24);
+});
+
+test('the header is one row while a long page scrolls, and Menu reaches every destination (#2191)', async ({
+  page,
+}) => {
+  // A workout: long enough to scroll, and it puts Rep max in the header.
+  await page.goto('/macrocycle/1/workout/1', { timeout: 90_000 });
+  const header = page.locator('header').filter({ has: page.getByRole('navigation', { name: 'Primary' }) });
+  const menu = page.getByRole('button', { name: 'Menu' });
+  const repMax = page.getByRole('button', { name: 'Rep max calculator' });
+  await expect(repMax).toBeVisible();
+
+  await page.mouse.wheel(0, 1500);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  const box = await header.boundingBox();
+  expect(box?.y).toBe(0);
+  // One row: 12px padding either side of a 44px button, and a 1px border.
+  expect(box?.height).toBeLessThanOrEqual(70);
+  // The brand, Menu and Rep max share the row, and the links are hidden until Menu opens it.
+  const brand = await page.getByRole('link', { name: 'Lifting Logbook' }).boundingBox();
+  for (const control of [menu, repMax]) {
+    const controlBox = await control.boundingBox();
+    expect(Math.abs((controlBox?.y ?? 0) + (controlBox?.height ?? 0) / 2 - ((brand?.y ?? 0) + (brand?.height ?? 0) / 2))).toBeLessThanOrEqual(2);
+    // Clear of the signed-in avatar, which floats from 16px in at the right edge
+    // (SignedInUserButton). It isn't rendered under dev auth, so its space is asserted.
+    expect((controlBox?.x ?? 0) + (controlBox?.width ?? 0)).toBeLessThanOrEqual(375 - 16 - 28);
+  }
+  await expect(page.getByRole('link', { name: 'History' })).toBeHidden();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+
+  // Each destination: one menu open, one tap.
+  const destinations: Array<[string, RegExp]> = [
+    ['History', /\/history$/],
+    ['Physique', /\/physique$/],
+    ['Programs', /\/programs$/],
+    ['Calendar', /\/calendar$/],
+    ['Supplements', /\/supplements$/],
+    ['Glossary', /\/glossary$/],
+    ['Settings', /\/settings$/],
+    ['+ Workout', /\/non-cycle\/new$/],
+  ];
+  for (const [name, url] of destinations) {
+    await menu.click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name, exact: true }).click();
+    await expect(page).toHaveURL(url, { timeout: 30_000 });
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  }
+});
+
+test('at 320px the brand gives way, so the header controls stay clear of the avatar (#2191)', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/macrocycle/1/workout/1', { timeout: 90_000 });
+  const repMax = page.getByRole('button', { name: 'Rep max calculator' });
+  await expect(repMax).toBeVisible();
+  for (const control of [page.getByRole('button', { name: 'Menu' }), repMax]) {
+    const box = await control.boundingBox();
+    // The avatar floats from 16px in at the right edge and is 28px wide (SignedInUserButton).
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320 - 16 - 28);
+  }
+  expect(await pageWidth(page)).toBe(320);
 });
 
 test('the calendar’s month names and Today label do not collide', async ({ page }) => {
@@ -108,12 +202,112 @@ test('History keeps the lift on screen when the table is scrolled to its end', a
   await expect(table.getByRole('columnheader', { name: 'Lift' })).toBeInViewport({ ratio: 1 });
 });
 
+test('Training Max History keeps each date on one line', async ({ page }) => {
+  await page.goto('/settings/training-maxes');
+  const history = page.locator('section', { has: page.getByRole('heading', { name: 'Training Max History' }) });
+  const dates = history.getByRole('cell', { name: /^\d{4}-\d{2}-\d{2}$/ });
+  await expect(dates.first()).toBeVisible();
+  // One line of text is under twice the font size tall; two lines are well over it (#1889).
+  const heights = await dates.evaluateAll((cells) =>
+    cells.map((cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      return range.getBoundingClientRect().height / parseFloat(getComputedStyle(cell).fontSize);
+    }),
+  );
+  expect(heights.length).toBeGreaterThan(0);
+  for (const ratio of heights) expect(ratio).toBeLessThan(2);
+  // The wider table scrolls inside its own box; the page itself stays within the phone (#1888).
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
 // Pages that scrolled sideways at this width (#1888).
 for (const path of ['/settings/progression', '/macrocycle/1/program']) {
   test(`${path} fits the screen without scrolling sideways`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole('heading').first()).toBeVisible();
     expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+  });
+}
+
+// Focus work's two pages, with their controls open (#2235).
+test('/programs/focus fits the screen with a block open', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
+  await page.goto('/programs/focus');
+  await page.getByRole('button', { name: /^Shoulders (Monthly|Quarterly)/, expanded: false }).click();
+  await expect(page.getByRole('heading', { name: 'Lift pool' })).toBeVisible();
+  expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+});
+
+test('workout details with focus work fits the screen', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withFocus=true`);
+  await page.goto('/macrocycle/1/workout/1/detail');
+  await expect(page.getByRole('region', { name: 'Focus work' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Focus guide advice' })).toBeVisible();
+  expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+});
+
+// The workout schedule form's radios and day checkboxes were 21px tall and ran into each other (#2361).
+async function expectTappableSchedule(page: Page) {
+  await page.getByRole('radio', { name: 'Fixed days' }).check();
+  const labelOf = async (role: 'radio' | 'checkbox', name: string | RegExp) => {
+    const label = page.locator('label').filter({ has: page.getByRole(role, { name }) });
+    const box = await label.boundingBox();
+    if (!box) throw new Error(`no box for ${name}`);
+    expect(box.height, `${name} is tall enough to tap`).toBeGreaterThanOrEqual(24);
+    return box;
+  };
+  const modes = [
+    await labelOf('radio', /^No schedule/),
+    await labelOf('radio', 'Fixed days'),
+    await labelOf('radio', 'Rotating weeks'),
+  ];
+  const days: Box[] = [];
+  for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
+    days.push(await labelOf('checkbox', day));
+  }
+  // Each mode starts below the one before it, at the same left edge.
+  for (const [i, mode] of modes.entries()) {
+    const before = modes[i - 1];
+    if (!before) continue;
+    expect(mode.x).toBe(before.x);
+    expect(mode.y).toBeGreaterThanOrEqual(before.y + before.height);
+  }
+  const targets = [...modes, ...days];
+  const collisions = targets.flatMap((a, i) => targets.slice(i + 1).filter((b) => overlaps(a, b)));
+  expect(collisions).toEqual([]);
+}
+
+test('at 320px the logger fits its link to the details page, on a lift and in the overview (#2514)', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/macrocycle/1/workout/1');
+  const link = page.getByRole('link', { name: '‹ Workout details' });
+  for (const view of ['lift', 'overview']) {
+    if (view === 'overview') await page.getByRole('button', { name: /^Overview/ }).click();
+    await expect(link).toBeInViewport({ ratio: 1 });
+    // 24px is the smallest target size (WCAG 2.2, 2.5.8).
+    expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(24);
+    expect(await pageWidth(page)).toBe(320);
+  }
+  await link.click();
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\/detail$/);
+});
+
+for (const size of [
+  { width: 375, height: 812 },
+  { width: 320, height: 640 },
+]) {
+  test(`the schedule form's modes and days are separate tap targets at ${size.width}px (#2361)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/settings/schedule');
+    await expectTappableSchedule(page);
+    expect(await pageWidth(page)).toBeLessThanOrEqual(size.width);
+
+    await page.goto('/macrocycle/1');
+    await page.getByRole('button', { name: 'Start next macrocycle…' }).click();
+    await page.getByRole('button', { name: 'Change start date and training days' }).click();
+    await expectTappableSchedule(page);
+    expect(await pageWidth(page)).toBeLessThanOrEqual(size.width);
   });
 }
 

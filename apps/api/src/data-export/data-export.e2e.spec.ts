@@ -100,6 +100,8 @@ describe('Download My Data HTTP (e2e, in-memory adapters)', () => {
     for (const name of ['Citrulline', 'Beta-alanine']) {
       const res = await write('POST', '/supplements/items?today=2026-11-20', {
         name,
+        manufacturer: 'Nutricost',
+        purpose: 'Pump',
         doses: [{ slot: 'pre', amount: '1', servings: 1, dayTypes: ['lift'] }],
       });
       expect(res.statusCode).toBe(201);
@@ -117,9 +119,29 @@ describe('Download My Data HTTP (e2e, in-memory adapters)', () => {
       ['Citrulline', true],
       ['Beta-alanine', true],
     ]);
+    // The item's own columns go out whole, the manufacturer and purpose with them (#2214).
+    expect(tables.supplementItems[1]).toMatchObject({ manufacturer: 'Nutricost', purpose: 'Pump' });
     expect(tables.supplementDoses).toHaveLength(3);
     expect(tables.supplementMixParts).toHaveLength(2);
     expect(tables.supplementChanges.map((c: { type: string }) => c.type)).toEqual(['day_types_set', 'added', 'added', 'mix_created']);
+  });
+
+  it('includes the age and Physique settings, the age date as the Prisma export writes it (#2275)', async () => {
+    const user = 'export-physique';
+    const saved = await inject({
+      method: 'PATCH',
+      url: '/users/me/settings/physique?today=2026-01-05',
+      headers: { ...auth(user), 'content-type': 'application/json' },
+      payload: JSON.stringify({ age: 38, settings: { leftRight: { thresholdPercent: 4 } } }),
+    });
+    expect(saved.statusCode).toBe(200);
+    const { tables } = JSON.parse(String(unzip((await exportFor(user)).rawPayload)['logbook.json']));
+    // data-export.db.e2e.spec.ts asserts the same three fields from Postgres.
+    expect(tables.userSettings).toMatchObject({
+      age: 38,
+      ageSetOn: '2026-01-05T00:00:00.000Z',
+      physiqueSettings: { leftRight: { thresholdPercent: 4 } },
+    });
   });
 
   it('logs row counts, never row contents', async () => {

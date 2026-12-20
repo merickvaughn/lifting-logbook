@@ -43,6 +43,8 @@ export type PhaseStretch = SettingPhase & {
   userId: string;
   startDate: string;
   endDate: string | null;
+  /** The lifter turned down the focus block this phase suggests (#2478). */
+  focusSuggestionDismissed: boolean;
   createdAt: Date;
 };
 
@@ -51,6 +53,8 @@ export type PhaseStretchResponse = SettingPhase & {
   id: string;
   startDate: string;
   endDate: string | null;
+  /** The lifter turned down the focus block this phase suggests (#2478). */
+  focusSuggestionDismissed: boolean;
   createdAt: string; // ISO 8601 date string
 };
 
@@ -62,11 +66,20 @@ export interface CreatePhaseStretchRequest {
   endDate?: string | null;
 }
 
-/** Request body for PATCH /phases/:id. The setting can't change. `endDate: null` reopens it. */
+/**
+ * Request body for PATCH /phases/:id. The setting can't change. `endDate: null` reopens it. A
+ * change to another phase clears `focusSuggestionDismissed`, unless the request sets it.
+ */
 export interface UpdatePhaseStretchRequest {
+  /**
+   * Change the stretch only while it still holds this phase, else a 409 `phase-stretch-changed`: a
+   * dismissal from an out-of-date page must not turn down another phase's suggestion (#2478).
+   */
+  ifPhase?: string;
   phase?: string;
   startDate?: string;
   endDate?: string | null;
+  focusSuggestionDismissed?: boolean;
 }
 
 /** Response for GET /phases/on/:date: the stretch of each setting that holds the date, if any. */

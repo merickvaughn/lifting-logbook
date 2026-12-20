@@ -1,0 +1,28 @@
+name: Set up Docker Buildx (mirrored)
+description: >-
+  Set up Buildx so an image build doesn't need Docker Hub to answer (#2441). Base images come
+  from Google's Docker Hub cache, mirror.gcr.io, and from Docker Hub when the cache lacks them
+  or is down. Every workflow that builds an image uses this action. Run it after checkout.
+
+runs:
+  using: composite
+  steps:
+    # The builder itself is an image on Docker Hub, pulled before its mirror setting applies.
+    # Buildx uses a local image of the same name when that pull fails. A failure here is only a
+    # warning, since Docker Hub may well answer.
+    - name: Fetch the BuildKit image from the mirror
+      shell: bash
+      run: |
+        IMAGE=moby/buildkit:buildx-stable-1
+        if docker pull --quiet "mirror.gcr.io/$IMAGE"; then
+          docker tag "mirror.gcr.io/$IMAGE" "$IMAGE"
+        else
+          echo "::warning::mirror.gcr.io didn't serve $IMAGE, so Buildx needs Docker Hub for it."
+        fi
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+      with:
+        buildkitd-config-inline: |
+          [registry."docker.io"]
+            mirrors = ["mirror.gcr.io"]

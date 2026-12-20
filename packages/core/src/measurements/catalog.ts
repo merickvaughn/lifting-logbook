@@ -1,13 +1,15 @@
 // The body-measurement catalog (#1864, proposal docs/proposals/2026-12-08-body-measurement-tracking.md).
 // Every kind a lifter can record, with what validation and the entry form need. The how-to-measure
 // hints follow the definitions in ISO 8559-1:2017. A value is stored in the unit it was entered in;
-// a kind with a flat span is always stored as its circumference.
+// a kind with a flat span is always stored as its circumference. The skinfold sites (#2272) are the
+// seven of Jackson and Pollock (1978), described as in ACSM's Guidelines for Exercise Testing and
+// Prescription, which ISO 8559-1 doesn't cover.
 
 import type { BodyMeasurementSide, BodyMeasurementUnit } from '@lifting-logbook/types';
 
-export type MeasurementValueType = 'weight' | 'length' | 'percent';
+export type MeasurementValueType = 'weight' | 'length' | 'percent' | 'skinfold';
 
-export type MeasurementGroup = 'weight' | 'static' | 'circumference' | 'clothing' | 'composition';
+export type MeasurementGroup = 'weight' | 'static' | 'circumference' | 'skinfold' | 'clothing' | 'composition';
 
 export type MeasurementSide = BodyMeasurementSide;
 
@@ -21,18 +23,20 @@ export const UNITS_BY_VALUE_TYPE: Readonly<Record<MeasurementValueType, readonly
   weight: ['lbs', 'kg'],
   length: ['in', 'cm'],
   percent: ['%'],
+  skinfold: ['mm'],
 };
 
 export const MEASUREMENT_GROUPS: readonly MeasurementGroup[] = [
   'weight',
   'static',
   'circumference',
+  'skinfold',
   'clothing',
   'composition',
 ];
 
 export interface MeasurementBounds {
-  /** Inclusive limits, in the value type's base unit: lb, in, or percent. */
+  /** Inclusive limits, in the value type's base unit: lb, in, percent, or mm. */
   readonly min: number;
   readonly max: number;
 }
@@ -57,6 +61,12 @@ const FLAT_NOTE =
   "A garment's flat measurement includes ease, so it runs larger than half your body. " +
   "A size chart's measure without the word flat or ½ usually means around.";
 const POINT_TO_POINT = 'Measure in a straight line along the body, standing relaxed.';
+const FRAME = 'It measures frame size, so it hardly changes with training.';
+const PINCH =
+  'Stand relaxed and take it on the right side. Pinch the skin and the fat under it firmly between thumb and finger, ' +
+  'lift it away from the muscle, put the caliper jaws 1 cm from your fingers and read the dial after 1 to 2 seconds. ' +
+  'Take two readings and record the average; take a third if they differ by more than 2 mm.';
+const SKINFOLD_BOUNDS = { min: 1, max: 80 } as const;
 
 const def = (d: Omit<MeasurementKindDef, 'limb' | 'flatSpan'> & { limb?: true; flatSpan?: true }): MeasurementKindDef => ({
   limb: false,
@@ -89,6 +99,30 @@ export const MEASUREMENT_KINDS: readonly MeasurementKindDef[] = [
     valueType: 'length',
     hint: 'Stand with both arms stretched out to the sides at shoulder height. Measure from fingertip to fingertip.',
     bounds: { min: 20, max: 100 },
+  }),
+  def({
+    id: 'back_width',
+    label: 'Back width',
+    group: 'static',
+    valueType: 'length',
+    hint: `Measure across the back at the widest part of the lats, from the fold of one armpit to the other, arms relaxed at your sides. ${POINT_TO_POINT}`,
+    bounds: { min: 8, max: 35 },
+  }),
+  def({
+    id: 'wrist',
+    label: 'Wrist',
+    group: 'static',
+    valueType: 'length',
+    hint: `Measure around the wrist just above the wrist bone, on the hand side, at its smallest point. ${FRAME} ${AROUND}`,
+    bounds: { min: 4, max: 12 },
+  }),
+  def({
+    id: 'ankle',
+    label: 'Ankle',
+    group: 'static',
+    valueType: 'length',
+    hint: `Measure around the narrowest point of the ankle, just above the ankle bones. ${FRAME} ${AROUND}`,
+    bounds: { min: 5, max: 16 },
   }),
   def({
     id: 'neck',
@@ -139,7 +173,16 @@ export const MEASUREMENT_KINDS: readonly MeasurementKindDef[] = [
     group: 'circumference',
     valueType: 'length',
     limb: true,
-    hint: `Measure around the middle of the upper arm, between shoulder and elbow, arm relaxed or flexed (use the same each time). ${AROUND}`,
+    hint: `Measure around the middle of the upper arm, between shoulder and elbow, with the arm hanging relaxed. ${AROUND}`,
+    bounds: { min: 5, max: 30 },
+  }),
+  def({
+    id: 'flexed_upper_arm',
+    label: 'Flexed upper arm',
+    group: 'circumference',
+    valueType: 'length',
+    limb: true,
+    hint: `Raise the arm to shoulder height, bend the elbow and flex the biceps as hard as you can. Measure around the peak of the biceps. ${AROUND}`,
     bounds: { min: 5, max: 30 },
   }),
   def({
@@ -161,6 +204,15 @@ export const MEASUREMENT_KINDS: readonly MeasurementKindDef[] = [
     bounds: { min: 8, max: 45 },
   }),
   def({
+    id: 'mid_thigh',
+    label: 'Mid-thigh',
+    group: 'circumference',
+    valueType: 'length',
+    limb: true,
+    hint: `Mark your mid-thigh distance (Settings → Units) above the top of the kneecap and measure around the thigh there, standing with weight evenly on both feet and the leg relaxed. ${AROUND}`,
+    bounds: { min: 8, max: 40 },
+  }),
+  def({
     id: 'calf',
     label: 'Calf',
     group: 'circumference',
@@ -168,6 +220,62 @@ export const MEASUREMENT_KINDS: readonly MeasurementKindDef[] = [
     limb: true,
     hint: `Measure around the fullest part of the calf, standing with weight evenly on both feet. ${AROUND}`,
     bounds: { min: 6, max: 30 },
+  }),
+  def({
+    id: 'skinfold_chest',
+    label: 'Chest skinfold',
+    group: 'skinfold',
+    valueType: 'skinfold',
+    hint: `A diagonal fold halfway between the front of the armpit and the nipple; for women, a third of the way from the armpit. ${PINCH}`,
+    bounds: SKINFOLD_BOUNDS,
+  }),
+  def({
+    id: 'skinfold_midaxillary',
+    label: 'Midaxillary skinfold',
+    group: 'skinfold',
+    valueType: 'skinfold',
+    hint: `A vertical fold on the side of the body, in line with the middle of the armpit, level with the bottom of the breastbone. ${PINCH}`,
+    bounds: SKINFOLD_BOUNDS,
+  }),
+  def({
+    id: 'skinfold_triceps',
+    label: 'Triceps skinfold',
+    group: 'skinfold',
+    valueType: 'skinfold',
+    hint: `A vertical fold on the back of the upper arm, halfway between the tip of the shoulder and the elbow, arm hanging relaxed. ${PINCH}`,
+    bounds: SKINFOLD_BOUNDS,
+  }),
+  def({
+    id: 'skinfold_subscapular',
+    label: 'Subscapular skinfold',
+    group: 'skinfold',
+    valueType: 'skinfold',
+    hint: `A diagonal fold, angled down and out at 45 degrees, 1 to 2 cm below the bottom tip of the shoulder blade. ${PINCH}`,
+    bounds: SKINFOLD_BOUNDS,
+  }),
+  def({
+    id: 'skinfold_abdomen',
+    label: 'Abdomen skinfold',
+    group: 'skinfold',
+    valueType: 'skinfold',
+    hint: `A vertical fold 2 cm to the right of the navel. ${PINCH}`,
+    bounds: SKINFOLD_BOUNDS,
+  }),
+  def({
+    id: 'skinfold_suprailiac',
+    label: 'Suprailiac skinfold',
+    group: 'skinfold',
+    valueType: 'skinfold',
+    hint: `A diagonal fold just above the top of the hip bone, in line with the front of the armpit, following the angle of the hip bone. ${PINCH}`,
+    bounds: SKINFOLD_BOUNDS,
+  }),
+  def({
+    id: 'skinfold_thigh',
+    label: 'Thigh skinfold',
+    group: 'skinfold',
+    valueType: 'skinfold',
+    hint: `A vertical fold on the front of the thigh, halfway between the top of the kneecap and the crease of the hip, weight on the other leg. ${PINCH}`,
+    bounds: SKINFOLD_BOUNDS,
   }),
   def({
     id: 'pant_waist',

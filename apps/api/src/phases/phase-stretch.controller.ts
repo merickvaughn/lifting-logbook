@@ -1,17 +1,24 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, Patch, Post } from '@nestjs/common';
 import { planStretch, settingPhase, stretchHolds } from '@lifting-logbook/core';
-import {
-  PHASES_BY_SETTING,
+import type {
   PhaseSetting,
   PhaseStretch,
   PhaseStretchResponse,
   PhasesOnDateResponse,
   SettingPhase,
 } from '@lifting-logbook/types';
+import {
+  PHASES_BY_SETTING,
+} from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { parseIsoDateParam } from '../iso-date-param';
 import { AuthUser } from '../ports/auth';
-import { InvalidRequestError, PhaseStretchNotFoundError, PhaseStretchOverlapError } from '../ports/errors';
+import {
+  InvalidRequestError,
+  PhaseStretchChangedError,
+  PhaseStretchNotFoundError,
+  PhaseStretchOverlapError,
+} from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { CreatePhaseStretchDto, UpdatePhaseStretchDto } from './phase-stretch.dto';
@@ -99,7 +106,12 @@ export class PhaseStretchController {
     return toResponse(await phaseStretch.create({ ...checked, ...candidate }, endOpen));
   }
 
-  /** Changes a stretch's phase or dates. Ends no other stretch: a change that would overlap is a 409. */
+  /**
+   * Changes a stretch's phase or dates, or stores that its focus block suggestion was turned down
+   * (#2478). Ends no other stretch: a change that would overlap is a 409. Another phase suggests
+   * another block, so changing the phase clears the dismissal unless the request sets it. With
+   * `ifPhase`, a stretch that holds another phase by now is a 409 and nothing changes.
+   */
   @Patch(':id')
   async update(
     @Param('id') id: string,
@@ -114,14 +126,18 @@ export class PhaseStretchController {
     const stretches = await phaseStretch.list();
     const stored = stretches.find((s) => s.id === id);
     if (stored === undefined) throw new PhaseStretchNotFoundError(id);
+    if (dto.ifPhase !== undefined && dto.ifPhase !== stored.phase) throw new PhaseStretchChangedError(stored.phase);
     const phase = dto.phase === undefined ? undefined : checkedPhase(stored.setting, dto.phase).phase;
     const startDate = dto.startDate === undefined ? stored.startDate : parseIsoDateParam('startDate', dto.startDate);
     const endDate = dto.endDate === undefined ? stored.endDate : checkedEnd(dto.endDate);
     planned(stretches, stored.setting, { startDate, endDate }, id);
+    const focusSuggestionDismissed =
+      dto.focusSuggestionDismissed ?? (phase !== undefined && phase !== stored.phase ? false : undefined);
     const updated = await phaseStretch.update(id, {
       ...(phase !== undefined ? { phase } : {}),
       ...(dto.startDate !== undefined ? { startDate } : {}),
       ...(dto.endDate !== undefined ? { endDate } : {}),
+      ...(focusSuggestionDismissed !== undefined ? { focusSuggestionDismissed } : {}),
     });
     return toResponse(updated);
   }

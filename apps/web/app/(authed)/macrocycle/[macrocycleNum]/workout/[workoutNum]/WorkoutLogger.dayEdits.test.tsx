@@ -1,4 +1,5 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
 import userEvent from '@testing-library/user-event';
 import type { BarbellComplexResponse, LiftRecordResponse } from '@lifting-logbook/types';
 import WorkoutLogger from './WorkoutLogger';
@@ -6,6 +7,7 @@ import type { LiftData, WorkingSetData, WorkoutLoggerProps } from './types';
 import {
   createLiftRecord,
   fetchBarbellComplexes,
+  fetchEquipment,
   fetchLiftCatalog,
   fetchLiftModificationsByLift,
   fetchMissingTrainingMaxes,
@@ -13,7 +15,7 @@ import {
   upsertLiftOverride,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { buildDayEditsKey, readDayEdits } from '@/lib/workoutDayEdits';
+import { buildDayEditsKey, buildZoneStartsKey, readDayEdits } from '@/lib/workoutDayEdits';
 import { buildDraftKey, readDraft, writeDraft } from './workoutDraftStorage';
 
 // Changing a planned workout from the logger (#1579): + Set, Drop set, Swap, Remove, + Lift and
@@ -37,6 +39,7 @@ jest.mock('@/lib/client-api', () => ({
   fetchMissingTrainingMaxes: jest.fn(),
   upsertLiftOverride: jest.fn(),
   fetchLiftCatalog: jest.fn(),
+  fetchEquipment: jest.fn(),
   fetchBarbellComplexes: jest.fn(),
   fetchSavedGroups: jest.fn(),
   createBarbellComplex: jest.fn(),
@@ -100,7 +103,7 @@ function setRow(n: number): HTMLElement {
 
 async function logSet(user: ReturnType<typeof userEvent.setup>, n: number) {
   mockCreateLiftRecord.mockResolvedValueOnce(record(n));
-  await user.click(within(setRow(n)).getByRole('button', { name: 'Log' }));
+  await user.click(within(setRow(n)).getByRole('button', { name: /^Log set \d+$/ }));
   await waitFor(() => expect(within(setRow(n)).getByText('✓')).toBeInTheDocument());
 }
 
@@ -110,6 +113,7 @@ beforeEach(() => {
   jest.mocked(fetchMissingTrainingMaxes).mockResolvedValue([]);
   mockUpsertLiftOverride.mockResolvedValue({ action: 'add', lift: 'x' });
   jest.mocked(fetchSavedGroups).mockResolvedValue([]);
+  jest.mocked(fetchEquipment).mockResolvedValue({ equipment: null });
   window.localStorage.clear();
 });
 
@@ -127,8 +131,8 @@ describe('WorkoutLogger — + Set (#1579)', () => {
 
     await user.click(screen.getByRole('button', { name: '+ Set' }));
     const row = within(setRow(4));
-    expect(row.getByLabelText('Weight in lbs')).toHaveValue(200);
-    expect(row.getByLabelText('Reps')).toHaveValue(5);
+    expect(row.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(200);
+    expect(row.getByLabelText(/^Set \d+ reps$/)).toHaveValue(5);
 
     await logSet(user, 4);
     expect(mockCreateLiftRecord).toHaveBeenLastCalledWith(
@@ -144,8 +148,8 @@ describe('WorkoutLogger — + Set (#1579)', () => {
 
     // Set 1 offered at 200, logged at 205.
     const first = within(setRow(1));
-    await user.clear(first.getByLabelText('Weight in lbs'));
-    await user.type(first.getByLabelText('Weight in lbs'), '205');
+    await user.clear(first.getByLabelText(/^Set \d+ weight in lbs$/));
+    await user.type(first.getByLabelText(/^Set \d+ weight in lbs$/), '205');
     await logSet(user, 1);
     expect(mockCreateLiftRecord).toHaveBeenLastCalledWith(
       '5-3-1',
@@ -173,8 +177,8 @@ describe('WorkoutLogger — + Set (#1579)', () => {
     );
 
     await user.click(screen.getByRole('button', { name: '+ Set' }));
-    expect(within(setRow(2)).getByLabelText('Weight in lbs')).toHaveValue(185);
-    expect(within(setRow(2)).getByLabelText('Reps')).toHaveValue(8);
+    expect(within(setRow(2)).getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(185);
+    expect(within(setRow(2)).getByLabelText(/^Set \d+ reps$/)).toHaveValue(8);
   });
 
   it('keeps an added set after a reload, and needs it logged or dropped to finish', async () => {
@@ -190,7 +194,7 @@ describe('WorkoutLogger — + Set (#1579)', () => {
     // The page sees every set it knows of logged, so it sends the workout read-only.
     const done = makeLift({ workingSets: sets(1).map((s) => ({ ...s, existing: record(s.setNum) })) });
     render(<WorkoutLogger {...makeProps({ isReadOnly: true, lifts: [done] })} />);
-    expect(await within(setRow(2)).findByRole('button', { name: 'Log' })).toBeInTheDocument();
+    expect(await within(setRow(2)).findByRole('button', { name: /^Log set \d+$/ })).toBeInTheDocument();
     await user.click(within(setRow(2)).getByRole('button', { name: 'Drop set 2' }));
     expect(screen.getByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
   });
@@ -254,7 +258,7 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
     await user.click(screen.getByRole('button', { name: '+ Set' }));
     await user.click(within(setRow(3)).getByRole('button', { name: 'Drop set 3' }));
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(readDayEdits(buildDayEditsKey('5-3-1', 1, 1))).toEqual({ added: {}, dropped: ['0:Back Squat-2', '0:Back Squat-3'] });
     unmount();
 
@@ -272,8 +276,19 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
     await user.click(screen.getByRole('button', { name: '+ Set' }));
     await logSet(user, 2);
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(window.localStorage.getItem(buildDayEditsKey('5-3-1', 1, 1))).toBeNull();
+  });
+
+  it('clears the capped zones’ starts (#2066)', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(buildZoneStartsKey('5-3-1', 1, 1), JSON.stringify({ A: Date.now() }));
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets(1) })] })} />);
+
+    await logSet(user, 1);
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
+    expect(window.localStorage.getItem(buildZoneStartsKey('5-3-1', 1, 1))).toBeNull();
   });
 });
 
@@ -293,7 +308,7 @@ describe('WorkoutLogger — after a change refreshes the page (#1579)', () => {
 
     expect(await within(setRow(1)).findByText('✓')).toBeInTheDocument();
     expect(within(setRow(2)).getByText('✓')).toBeInTheDocument();
-    expect(within(setRow(1)).queryByRole('button', { name: 'Log' })).not.toBeInTheDocument();
+    expect(within(setRow(1)).queryByRole('button', { name: /^Log set \d+$/ })).not.toBeInTheDocument();
   });
 
   it('stays open to logging when the refresh finds every set it knows of logged', async () => {
@@ -306,7 +321,7 @@ describe('WorkoutLogger — after a change refreshes the page (#1579)', () => {
     const done = makeLift({ workingSets: sets(1).map((s) => ({ ...s, existing: record(1) })) });
     rerender(<WorkoutLogger {...makeProps({ isReadOnly: true, lifts: [done] })} />);
 
-    expect(within(setRow(2)).getByRole('button', { name: 'Log' })).toBeInTheDocument();
+    expect(within(setRow(2)).getByRole('button', { name: /^Log set \d+$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '+ Lift' })).toBeInTheDocument();
   });
 
@@ -458,6 +473,54 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
     expect(mockLogClientError).toHaveBeenCalledWith('fetchLiftCatalog', expect.any(Error), { program: '5-3-1' });
   });
 
+  // #2289: the lifts the saved equipment can do come first, and the rest say what they need.
+  it('lists the lifts the equipment can do first', async () => {
+    const user = userEvent.setup();
+    mockFetchLiftCatalog.mockResolvedValue(['Arnold Press', 'Back Squat', 'Push-up']);
+    jest.mocked(fetchEquipment).mockResolvedValue({ equipment: ['barbell', 'rack'] });
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: '+ Lift' }));
+    const picker = await screen.findByRole('region', { name: 'Add a lift' });
+    const buttons = await within(picker).findAllByRole('button', { name: /^(Arnold Press|Back Squat|Push-up)/ });
+    expect(buttons.map((button) => button.textContent)).toEqual(['Back Squat', 'Push-up', 'Arnold PressNeeds dumbbells.']);
+  });
+
+  it('lists every lift as it comes when the equipment does not load, and logs it', async () => {
+    const user = userEvent.setup();
+    mockFetchLiftCatalog.mockResolvedValue(['Arnold Press', 'Back Squat']);
+    jest.mocked(fetchEquipment).mockRejectedValue(new Error('network'));
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(screen.getByRole('button', { name: '+ Lift' }));
+    const picker = await screen.findByRole('region', { name: 'Add a lift' });
+    const buttons = await within(picker).findAllByRole('button', { name: /^(Arnold Press|Back Squat)$/ });
+    expect(buttons.map((button) => button.textContent)).toEqual(['Arnold Press', 'Back Squat']);
+    expect(mockLogClientError).toHaveBeenCalledWith('fetchEquipment', expect.any(Error), { program: '5-3-1' });
+  });
+
+  it('lists every lift after the wait when the equipment read is slow, and warns', async () => {
+    jest.useFakeTimers();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      mockFetchLiftCatalog.mockResolvedValue(['Arnold Press', 'Back Squat']);
+      jest.mocked(fetchEquipment).mockReturnValue(new Promise(() => undefined));
+      render(<WorkoutLogger {...makeProps()} />);
+
+      await user.click(screen.getByRole('button', { name: '+ Lift' }));
+      const picker = await screen.findByRole('region', { name: 'Add a lift' });
+      expect(within(picker).getByText('Loading lifts…')).toBeInTheDocument();
+      await act(() => jest.advanceTimersByTimeAsync(EQUIPMENT_TIMEOUT_MS));
+      const buttons = within(picker).getAllByRole('button', { name: /^(Arnold Press|Back Squat)$/ });
+      expect(buttons.map((button) => button.textContent)).toEqual(['Arnold Press', 'Back Squat']);
+      expect(warn).toHaveBeenCalledWith('[CatalogPicker] equipment read slow, listing every lift');
+    } finally {
+      warn.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   it('offers no Swap or Remove on focus work, which no override reaches', () => {
     render(
       <WorkoutLogger {...makeProps({ lifts: [makeLift({ lift: 'Curl', focus: { area: 'Arms', summary: '3 × 10' } })] })} />,
@@ -500,7 +563,7 @@ describe('WorkoutLogger — + Group, a saved complex (#1579, #1744)', () => {
 
     await user.click(screen.getByRole('button', { name: '+ Group' }));
 
-    expect(await screen.findByText('You have no complexes yet. Add one in Settings → Groups.')).toBeInTheDocument();
+    expect(await screen.findByText('You have no complexes yet. Add one in Settings → Complexes & Groups.')).toBeInTheDocument();
   });
 
   it('says so when adding one fails, and logs it', async () => {

@@ -1,4 +1,4 @@
-import {
+import type {
   AssignContinueOffer,
   AssignLift,
   AssignProgramOption,
@@ -6,10 +6,12 @@ import {
   AssignStoredPlacement,
   AssignStretch,
   ImportAssignResponse,
-  isLiftProgressionType,
-  MACROCYCLE_STATUSES,
   MacrocycleStatus,
 } from '@lifting-logbook/types';
+import {
+  isLiftProgressionType,
+  MACROCYCLE_STATUSES,
+} from '@lifting-logbook/types/values';
 import {
   BUILT_IN_KNOWN_PROGRAMS,
   liftKey,

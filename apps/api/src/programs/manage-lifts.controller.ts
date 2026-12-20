@@ -14,7 +14,8 @@ import {
   Query,
   UseInterceptors,
 } from '@nestjs/common';
-import { LIFT_NAMES, LiftOverrideResponse, MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types';
+import type { LiftOverrideResponse } from '@lifting-logbook/types';
+import { MACROCYCLE_ID_HEADER, rowGroupOptOut } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
@@ -23,6 +24,7 @@ import {
   AppliedLiftOverrides,
   LiftOccurrence,
   MAX_LIFT_OCCURRENCE,
+  PICKER_LIFT_NAMES,
   addedLiftRows,
   applyLiftOverrides,
   liftIdFor,
@@ -34,6 +36,7 @@ import { RepositoryBundle } from '../ports/factory';
 import { LiftOccurrenceNotListedError, LiftOverrideLimitError, ProgramDayGroupNotFoundError } from '../ports/errors';
 import { toLiftOverrideResponse, isValidWorkoutNum } from './mappers';
 import { workoutDayRows } from './workout-day.util';
+import { storeStandingSwaps } from './standing-swaps.util';
 import { LiftOverrideDto } from './lift-override.dto';
 import { assertMacrocycleWritable, checkMacrocycleId } from './macrocycle-history.util';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
@@ -46,14 +49,15 @@ export class ManageLiftsController {
 
   @Get('lifts')
   async getLifts(@CurrentUser() user: AuthUser): Promise<string[]> {
-    // Merge the user's custom lift names with the built-in catalog so they are
-    // selectable everywhere lifts are picked. Downstream consumers (training
-    // maxes, lift records, workout generation) already accept arbitrary lift
+    // Merge the user's custom lift names with every built-in catalog lift
+    // (PICKER_LIFT_NAMES, #2117) so they are selectable everywhere lifts are
+    // picked. Downstream consumers (training maxes, lift records, workout
+    // generation) already accept arbitrary lift
     // strings, so no further wiring is needed. Deduped so a custom lift named
     // after a built-in does not appear twice.
     const { customLift } = await this.factory.forUser(user);
     const customNames = (await customLift.list()).map((c) => c.name);
-    return Array.from(new Set([...LIFT_NAMES, ...customNames]));
+    return Array.from(new Set([...PICKER_LIFT_NAMES, ...customNames]));
   }
 
   @Post('macrocycles/:macrocycleNum/workouts/:workoutNum/lift-overrides')
@@ -116,6 +120,9 @@ export class ManageLiftsController {
     let occurrence = dto.action === 'replace' || dto.action === 'remove' ? (dto.occurrence ?? 0) : 0;
     let replacedByOccurrence: number | undefined;
     await workoutLiftOverride.lockOverrides();
+    // The page showed the lifter's standing swaps as the workout's own, so this change is made to
+    // them: they are stored first, and it acts on what the page listed (#2288).
+    await storeStandingSwaps(repos, program, macrocycleNum, workoutNum);
     if (dto.action === 'add' || dto.action === 'replace' || dto.action === 'remove') {
       const dayLifts = workoutDayRows(program, workoutNum, spec).dayRows.map((r) => r.lift);
       const overrides = await workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum);

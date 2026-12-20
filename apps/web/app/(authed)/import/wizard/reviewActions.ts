@@ -106,7 +106,7 @@ export function createReviewActions(ctx: WizardContext) {
     classification: LiftClassification,
     apply: (lift: CustomLiftResponse) => string | null | Promise<string | null>,
   ): Promise<string | null> {
-    dispatch({ type: 'set', patch: { busy: true } });
+    dispatch({ type: 'requestStarted', clearError: false });
     try {
       const result = await createCustomLift({ name, classification });
       if (result.ok) {
@@ -133,7 +133,7 @@ export function createReviewActions(ctx: WizardContext) {
       logClientError('createCustomLift', e, { programId, source: 'spelling-collision' });
       return 'Could not create the lift. Try again.';
     } finally {
-      dispatch({ type: 'set', patch: { busy: false } });
+      dispatch({ type: 'requestEnded' });
     }
   }
 

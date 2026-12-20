@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { LIFT_NAMES } from "@lifting-logbook/types";
-import { fetchMacrocycleDashboard, fetchLiftCatalog, fetchTrainingMaxes } from "@/lib/api";
+import { PICKER_LIFT_NAMES } from "@lifting-logbook/core";
+import type { EquipmentItem } from "@lifting-logbook/types";
+import { fetchEquipment, fetchMacrocycleDashboard, fetchLiftCatalog, fetchTrainingMaxes } from "@/lib/api";
 import { getActiveProgram } from "@/lib/active-program";
 import { OnboardingFlow } from "./OnboardingFlow";
 
@@ -31,23 +32,35 @@ export default async function OnboardingPage() {
   // and ignores the :program param, so the active-program default is safe even
   // before a macrocycle exists.
   //
-  // On fetch failure we fall back to the full built-in LIFT_NAMES rather than
-  // a short default list: LIFT_NAMES keeps the add-a-lift picker fully searchable
+  // On fetch failure we fall back to the full built-in PICKER_LIFT_NAMES (every
+  // catalog lift, #2117) rather than a short default list: it keeps the add-a-lift
+  // picker fully searchable
   // even when the API is down, so users can add any catalog lift while entering
   // their training maxes. The failure is logged rather than swallowed so the
   // upstream catalog-fetch failure is observable (#458).
   // Fallback coverage (docs/standards/error-fallback-test-coverage.md, option b):
   // page.test.tsx asserts the fallback catalog is the full built-in list.
-  let catalog: string[];
-  try {
-    catalog = await fetchLiftCatalog(program);
-  } catch (e) {
+  // fallback-covered-by: apps/web/app/(authed)/onboarding/page.test.tsx
+  const catalogRead = fetchLiftCatalog(program).catch((e: unknown) => {
     console.error(
-      "OnboardingPage: lift catalog fetch failed, falling back to built-in LIFT_NAMES",
+      "OnboardingPage: lift catalog fetch failed, falling back to built-in PICKER_LIFT_NAMES",
       e,
     );
-    catalog = [...LIFT_NAMES];
-  }
+    return [...PICKER_LIFT_NAMES];
+  });
 
-  return <OnboardingFlow catalog={catalog} />;
+  // The equipment step opens on a list saved before. If it can't be read the flow leaves the step
+  // out (undefined), since saving from a wrong start would replace that list (#2287).
+  // fallback-covered-by: apps/web/app/(authed)/onboarding/page.test.tsx
+  const equipmentRead = fetchEquipment().then(
+    (r): EquipmentItem[] | null | undefined => r.equipment,
+    (e: unknown) => {
+      console.error("OnboardingPage: equipment fetch failed, leaving out the equipment step", e);
+      return undefined;
+    },
+  );
+
+  const [catalog, equipment] = await Promise.all([catalogRead, equipmentRead]);
+
+  return <OnboardingFlow catalog={catalog} equipment={equipment} />;
 }

@@ -4,7 +4,9 @@ import { MalformedSupplementDataError, parseChange, parseItem, parseReference, t
 const item: SupplementItem = {
   id: 'mix',
   name: 'Pump mix',
+  manufacturer: 'Nutricost',
   keyCompound: 'citrulline',
+  purpose: 'Pump',
   timing: 'pre',
   shortNote: 's',
   longNote: 'l',
@@ -69,7 +71,10 @@ describe('supplement change payloads', () => {
       item: {
         id: 'old',
         name: 'Old',
+        // An entry logged before #2214 has neither.
+        manufacturer: '',
         keyCompound: '',
+        purpose: '',
         timing: '',
         shortNote: '',
         longNote: '',

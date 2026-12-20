@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -24,14 +24,19 @@ test('skip a workout from detail page — Skipped badge shown', async ({ page })
   // Expanded form appears with confirm button
   const confirmBtn = page.getByRole('button', { name: 'Skip Workout' });
   await expect(confirmBtn).toBeVisible();
+  await page.getByLabel(/Reason/).fill('Travel');
   await confirmBtn.click();
 
-  // After refresh, page shows Skipped badge
+  // After refresh, page shows Skipped badge, and the reason given (#2492)
   await expect(page.getByText('⊘ Skipped')).toBeVisible();
+  await expect(page.getByText('Reason for skipping: Travel')).toBeVisible();
   // Start Logging link hidden for skipped workouts
   await expect(page.getByRole('link', { name: 'Start Logging' })).not.toBeVisible();
   // Undo button is now shown
   await expect(page.getByRole('button', { name: '↩ Undo Skip' })).toBeVisible();
+  // The skip takes the timer off the page, and the message and focus outlast that (#2472).
+  await expect(page.getByRole('status').filter({ hasText: 'Workout skipped.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '↩ Undo Skip' })).toBeFocused();
 });
 
 test('skip a workout — macrocycle dashboard card shows Skipped status', async ({ page, request }) => {
@@ -48,11 +53,28 @@ test('skip a workout — macrocycle dashboard card shows Skipped status', async 
   await expect(page.locator('text=Skipped').first()).toBeVisible();
 });
 
+test('the dashboard says which week is current: the first with a workout still to do (#1976)', async ({ page, request }) => {
+  await page.goto('/macrocycle/1');
+  // The mock macrocycle is all in the past, so no week is current.
+  await expect(page.getByRole('heading', { name: 'Week 12' })).toBeVisible();
+  await expect(page.getByText('Current week')).toHaveCount(0);
+
+  // The program has one workout a week, so workout 5 is week 5's.
+  await request.patch(`${MOCK_API}/v1/programs/5-3-1/macrocycles/1/workouts/5/reschedule`, {
+    data: { newDate: '2099-01-05' },
+  });
+  await page.reload();
+  const current = page.getByRole('button', { name: 'Week 5 Current week' });
+  await expect(current).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText('Current week')).toHaveCount(1);
+});
+
 test('undo skip — workout reverts to Upcoming/Missed status', async ({ page, request }) => {
   // Pre-skip workout 1
-  await request.post(`${MOCK_API}/v1/programs/5-3-1/macrocycles/1/workouts/1/skip`);
+  await request.post(`${MOCK_API}/v1/programs/5-3-1/macrocycles/1/workouts/1/skip`, { data: { reason: 'Illness' } });
 
   await page.goto('/macrocycle/1/workout/1/detail');
+  await expect(page.getByText('Reason for skipping: Illness')).toBeVisible();
 
   // Undo button visible for a skipped workout
   const undoBtn = page.getByRole('button', { name: '↩ Undo Skip' });
@@ -66,7 +88,10 @@ test('undo skip — workout reverts to Upcoming/Missed status', async ({ page, r
 
   // After refresh, ⊘ Skipped is gone; Skip button is back
   await expect(page.getByText('⊘ Skipped')).not.toBeVisible();
+  await expect(page.getByText(/Reason for skipping/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: '⊘ Mark as Skipped' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Skip undone.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '⊘ Mark as Skipped' })).toBeFocused();
 });
 
 // ---------------------------------------------------------------------------

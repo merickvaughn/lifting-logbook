@@ -1,5 +1,6 @@
-import type { LastSetPlan, LiftModificationMaxMode, MaxReductionFlag, ProgressionType, WeekType } from "@lifting-logbook/types";
-import { floorToIncrement, MROUND } from "@src/core/constants";
+import type { GroupTiming, LastSetPlan, LiftModificationMaxMode, MaxReductionFlag, ProgressionType, WeekType } from "@lifting-logbook/types";
+import { rowGroupOptOut } from "@lifting-logbook/types/values";
+import { floorToIncrement, MROUND, setRepsTarget, topSetNum } from "@src/core/constants";
 import { LiftingProgramSpec, LiftOverride, LiftRecord, ModificationMax, TrainingMax } from "@src/core/models";
 import { lookupLift, NamedLift } from "../../catalog/builtInLift";
 import { currentMaxLookup, liftIdFor, lookupByLift } from "../../catalog/liftIdentity";
@@ -159,6 +160,13 @@ interface Rule {
   sets: number | undefined;
   /** The rep target: the row's `reps`, else the resolved `repsHigh`. */
   target: number | null;
+  /**
+   * The set number that decides a training week (#1819): the row's top set, its last when the row
+   * ascends, else 1. 1 for a lift with no row.
+   */
+  topSet: number;
+  /** A set's own rep target (#1819): its entry in the row's per-set targets, else the row's reps. */
+  targetFor: (setNum: number) => number;
   increment: number;
   /** The row's load percentage (#1526): the share of the max its sets were planned at. 1 for none. */
   loadShare: number;
@@ -174,6 +182,11 @@ interface Rule {
    * set owes are the ones its plan could give it.
    */
   lastSet: { plan: LastSetPlan; increment: number } | undefined;
+  /**
+   * The capped group's timing a `density` record's zone ran under (#2065): its own day's row's, so
+   * an added lift that falls back to another day's row has no zone and moves nothing.
+   */
+  cap: Extract<GroupTiming, { kind: 'cap' }> | undefined;
 }
 
 /** The types a session's sets move, by reading a rep target. Finish workout's reset reads the same (#1580). */
@@ -184,7 +197,9 @@ export const NEEDS_TARGET: ReadonlySet<ProgressionType> = new Set(['linear', 'do
  *
  * Behavior varies by weekType:
  *  - 'training' (default): the max moves by the record's resolved progression type (#1211):
- *      - `amrap_gated`: set 1 reps >= the target; new TM = weight + increment. Today's rule, and
+ *      - `amrap_gated`: the top set's reps >= its target; new TM = weight + increment. The top set is
+ *        set 1, or the last set of an ascending row (#1819), and a row's per-set targets give each
+ *        set its own. Today's rule, and
  *        what a row with no type follows when no progression settings are given.
  *      - `linear` and `double`: every set of the session reaches the target (inside a program, at
  *        least the row's `sets` of them); new TM = set 1's weight + increment. For `double` the
@@ -291,12 +306,23 @@ export function updateMaxes(
     if (!dayRowFor) {
       const day = days[record.workoutNum - 1];
       const dayRows = day ? specRowsForWorkoutDay(programSpec, day.week, day.offset) : [];
-      dayRowFor = lookupByLift(
-        resolveDayPrescriptions(
-          dayRows,
-          options.liftOverrides.get(record.workoutNum) ?? [],
-        ).rowByStoredLift,
-      );
+      const overrides = options.liftOverrides.get(record.workoutNum) ?? [];
+      const rowFor = lookupByLift(resolveDayPrescriptions(dayRows, overrides).rowByStoredLift);
+      // A workout that split a row group (#1846) ran its lifts untimed, as the workout read drops the
+      // split group's timing, so a timed row progresses there by its own sets: a work/rest row
+      // (#2150) by its row's sets, not its rounds, and a capped row (#2065) with no zone.
+      const optedOut = new Set(overrides.filter((o) => o.action === "ungroup").map((o) => o.lift));
+      const untimed = new Map<LiftingProgramSpec, LiftingProgramSpec>();
+      dayRowFor = (name) => {
+        const row = rowFor(name);
+        if (!row?.group || !row.groupTiming || !optedOut.has(rowGroupOptOut(row.group))) return row;
+        let split = untimed.get(row);
+        if (!split) {
+          const { groupTiming: _timing, ...rest } = row;
+          untimed.set(row, (split = rest));
+        }
+        return split;
+      };
       specByWorkout.set(record.workoutNum, dayRowFor);
     }
     const dayRow = dayRowFor(record.lift);
@@ -315,16 +341,23 @@ export function updateMaxes(
     const resolved: ResolvedProgression = lookup ? lookup.resolve(lift, spec) : resolveProgression(spec, null, null, null);
     const target = spec ? spec.reps : resolved.repsHigh;
     if (target === null && NEEDS_TARGET.has(resolved.type)) return 'no-target-reps';
+    // A work/rest row (#2150) does its timing's rounds, each its top set, whatever its `sets`, and
+    // has no last-set plan on a clock: every round reaching the top set's reps is what moves it.
+    const workRest = spec?.groupTiming?.kind === 'workrest' ? spec.groupTiming : undefined;
     return {
       type: resolved.type,
       weekType: spec?.weekType ?? 'training',
-      sets: spec?.sets,
+      sets: workRest ? workRest.rounds : spec?.sets,
       target,
+      // Every round of a work/rest row is planned alike, as its top set (#2150), so round 1 leads.
+      topSet: spec && !workRest ? topSetNum(spec) : 1,
+      targetFor: (setNum) => (spec ? setRepsTarget(spec, workRest ? topSetNum(spec) : setNum) : target ?? 0),
       increment: resolved.increment,
       loadShare: spec?.loadPct ?? 1,
       holdsMax: spec?.holdsMax === true,
       // Only the day's own row plans its last set (#1740): a fallback row's plan is another day's.
-      lastSet: ownDay && spec?.lastSet ? { plan: spec.lastSet, increment: spec.increment } : undefined,
+      lastSet: ownDay && spec?.lastSet && !workRest ? { plan: spec.lastSet, increment: spec.increment } : undefined,
+      cap: ownDay && spec?.groupTiming?.kind === 'cap' ? spec.groupTiming : undefined,
     };
   };
   // Resolved once per spec row, lift name and whether the row is the record's own day's, not once
@@ -341,6 +374,29 @@ export function updateMaxes(
     let rule = byLift.get(key);
     if (rule === undefined) byLift.set(key, (rule = resolveRule(record.lift, spec, ownDay)));
     return rule;
+  };
+
+  // A density zone is compared with the last zone before it on the same program day (the same
+  // in-week offset) under the same cap (#2065): the newest earlier workout among `workouts` whose
+  // sets ran under a capped row of that length.
+  const previousZone = (
+    record: LiftRecord,
+    rule: Rule,
+    workouts: Iterable<number>,
+    setsIn: (workoutNum: number) => LiftRecord[],
+  ): LiftRecord[] | undefined => {
+    const offset = days[record.workoutNum - 1]?.offset;
+    if (offset === undefined || !rule.cap) return undefined;
+    let best: number | undefined;
+    for (const w of workouts) {
+      if (w >= record.workoutNum || (best !== undefined && w <= best) || days[w - 1]?.offset !== offset) continue;
+      const first = setsIn(w)[0];
+      const prior = first && ruleFor(first, specFor(first));
+      if (prior && typeof prior !== 'string' && prior.type === 'density' && prior.cap?.seconds === rule.cap.seconds) {
+        best = w;
+      }
+    }
+    return best === undefined ? undefined : setsIn(best);
   };
 
   // A wave ends with the last spec week that plans the lift, once per pass through the spec's weeks
@@ -416,6 +472,11 @@ export function updateMaxes(
     }
     return setsByMaxAndWorkout.get(max)?.get(workoutNum) ?? [];
   };
+  /** The workouts with a set of `max`, once `setsFor` has grouped them. */
+  const workoutsFor = (max: TrainingMax): Iterable<number> => {
+    setsFor(max, 0);
+    return setsByMaxAndWorkout?.get(max)?.keys() ?? [];
+  };
 
   const liftWaves = new Map<TrainingMax, WaveBumps>();
   progressed.forEach((record) => {
@@ -432,7 +493,9 @@ export function updateMaxes(
     if (!bumps) liftWaves.set(currentMax, (bumps = new Map()));
     noteWave(bumps, record, spec, rule);
 
-    const next = proposedMax(record, rule, currentMax, () => setsFor(currentMax, record.workoutNum));
+    const next = proposedMax(record, rule, currentMax, () => setsFor(currentMax, record.workoutNum), () =>
+      previousZone(record, rule, workoutsFor(currentMax), (w) => setsFor(currentMax, w)),
+    );
     if (!next) return;
     if (next.weight < currentMax.weight) {
       flagged.push({ lift: currentMax.lift, currentWeight: currentMax.weight, proposedWeight: next.weight });
@@ -473,7 +536,11 @@ export function updateMaxes(
     noteWave(bumps, record, spec, rule);
 
     const current = ownMaxes.get(id);
-    const next = proposedMax(record, rule, current, () => ownSetsFor(id, record.workoutNum));
+    const next = proposedMax(record, rule, current, () => ownSetsFor(id, record.workoutNum), () =>
+      previousZone(record, rule, new Set(ownSets.filter((s) => s.id === id).map((s) => s.record.workoutNum)), (w) =>
+        ownSetsFor(id, w),
+      ),
+    );
     if (!next) return;
     if (!current) {
       ownMaxes.set(id, { modificationId: id, weight: next.weight, dateUpdated: next.date });
@@ -525,6 +592,64 @@ export function progressedMax(weight: number, loadShare: number, increment: numb
   return MROUND(max * loadShare, increment) > lifted ? max : max + increment;
 }
 
+/** Reps that count toward a zone: a set logged after the cap ran out (#2066) doesn't. */
+function zoneReps(sets: readonly LiftRecord[]): number {
+  return sets.reduce((sum, s) => (s.overTime ? sum : sum + s.reps), 0);
+}
+
+/** A zone's total must beat the last zone's by this share before the max rises (#2065). */
+const DENSITY_GAIN = 0.2;
+
+/**
+ * The max after a density zone met its bar (#2065), by Charles Staley's rule: the lesser of 5% of
+ * the max and 5 lb, floored to the increment so the planned weight stays loadable, and never less
+ * than one increment, so a zone that met the bar always moves it. The max itself was known, so it
+ * isn't rounded (docs/standards/training-max-precision.md); only the raise is.
+ */
+export function densityRaisedMax(max: number, increment: number): number {
+  const raise = Math.min(max * 0.05, 5);
+  const loadable = increment > 0 ? floorToIncrement(Math.round(raise * 1e6) / 1e6, increment) : raise;
+  return roundToDisplay(max + Math.max(loadable, increment));
+}
+
+/**
+ * The max a capped group member's zone sets under `density` (#2065), or undefined. A zone is the
+ * member's sets in one workout; it decides once, on its last-numbered set (`sessionSets` is best
+ * attempt first). It moves the max when its reps, leaving out sets logged after the cap, beat the
+ * last zone's on the same program day under the same cap by {@link DENSITY_GAIN} or more. A first
+ * zone, or one after a zone with no counted reps, moves nothing, and nor does a zone older than the
+ * max, so a recalculation doesn't raise it twice.
+ */
+function densityMax(
+  record: LiftRecord,
+  rule: Rule,
+  current: { weight: number; dateUpdated: Date } | undefined,
+  sets: LiftRecord[],
+  previousZone: () => LiftRecord[] | undefined,
+): { weight: number; date: Date } | undefined {
+  if (!current || !rule.cap || sets[0] !== record) return undefined;
+  const date = sets.reduce((latest, s) => (new Date(s.date).getTime() > new Date(latest).getTime() ? s.date : latest), record.date);
+  if (new Date(date).getTime() <= new Date(current.dateUpdated).getTime()) return undefined;
+  const previous = previousZone();
+  const before = previous ? zoneReps(previous) : 0;
+  if (before === 0 || zoneReps(sets) < before * (1 + DENSITY_GAIN)) return undefined;
+  return { weight: densityRaisedMax(current.weight, rule.increment), date };
+}
+
+/**
+ * The set number that decides a training week, or undefined until the planned top set is logged:
+ * the heaviest of the session's sets, the planned top set among equals. A heavier set than the
+ * planned top one is a workout logged in an earlier set order (#1819).
+ */
+function decidingSetNum(sets: LiftRecord[], plannedTop: number): number | undefined {
+  const top = sets.find((s) => s.setNum === plannedTop);
+  if (!top) return undefined;
+  const heavier = sets.filter((s) => totalLoadOf(s) > totalLoadOf(top));
+  if (heavier.length === 0) return plannedTop;
+  const heaviest = Math.max(...heavier.map(totalLoadOf));
+  return Math.min(...heavier.filter((s) => totalLoadOf(s) === heaviest).map((s) => s.setNum));
+}
+
 /**
  * A set's weight in the terms its max is in (#1613): the logger stores a bodyweight lift's set as
  * the added load and records the body weight it subtracted, so that is added back.
@@ -541,8 +666,9 @@ function totalLoadOf(record: LiftRecord): number {
 function proposedMax(
   record: LiftRecord,
   rule: Rule,
-  current: { dateUpdated: Date } | undefined,
+  current: { weight: number; dateUpdated: Date } | undefined,
   sessionSets: () => LiftRecord[],
+  previousZone: () => LiftRecord[] | undefined,
 ): { weight: number; date: Date } | undefined {
   const newer = (date: Date) =>
     !current || new Date(date).getTime() > new Date(current.dateUpdated).getTime();
@@ -560,17 +686,23 @@ function proposedMax(
     return candidate && newer(candidate.date) ? { weight: asMax(totalLoadOf(candidate)), date: candidate.date } : undefined;
   }
 
-  // training week: set 1 decides, for the types a set moves (not manual, percent_wave or rpe)
+  if (rule.type === 'density') return densityMax(record, rule, current, sessionSets(), previousZone);
+
+  // training week: the top set decides, for the types a set moves (not manual, percent_wave or rpe).
+  // That is the planned top set (set 1, or the last of an ascending row, #1819), unless a heavier set
+  // was logged: then the workout was logged in an earlier set order, and its heaviest set decides.
   if (!NEEDS_TARGET.has(rule.type)) return undefined;
-  if (record.setNum !== 1 || rule.target === null || !newer(record.date)) return undefined;
-  const target = rule.target;
-  // A set reaches the target by its first stage's reps; its later stages never count on their own.
+  if (rule.target === null || !newer(record.date)) return undefined;
+  if (record.setNum !== decidingSetNum(sessionSets(), rule.topSet)) return undefined;
+  // A set reaches its own target (#1819) by its first stage's reps; its later stages never count on
+  // their own. The deciding set is held to the planned top set's target.
+  const reached = (s: LiftRecord) => s.reps >= rule.targetFor(s.setNum === record.setNum ? rule.topSet : s.setNum);
   if (rule.type === 'amrap_gated') {
-    if (record.reps < target) return undefined;
+    if (!reached(record)) return undefined;
   } else {
-    // linear and double: every set of the session reaches the target, and none is missing.
+    // linear and double: every set of the session reaches its target, and none is missing.
     const sets = sessionSets();
-    if (sets.length < (rule.sets ?? 1) || sets.some((s) => s.reps < target)) return undefined;
+    if (sets.length < (rule.sets ?? 1) || !sets.every(reached)) return undefined;
   }
   // Under a stage rule of `all`, for every type above, the row's last working set must also have
   // been logged with its planned stages done (#1740).

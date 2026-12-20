@@ -1,6 +1,6 @@
 # Runbook: Playwright e2e (`apps/web`) local runs
 
-**Triggers:** `npm run test:e2e -w @lifting-logbook/web` fails locally: a webServer that never starts or times out, a click stuck at `waiting for element to be visible, enabled and stable`, every test failing with `ECONNREFUSED`, or a cold-compile timeout
+**Triggers:** `npm run test:e2e -w @lifting-logbook/web` fails locally: a webServer that never starts or times out, a click stuck at `waiting for element to be visible, enabled and stable`, every test failing with `ECONNREFUSED`, a Finish workout test left on the workout page, a test that fails opening its page (`browserContext.newPage`), a test that only times out closing its browser (`Tearing down "context"`), a step that times out though its target is in the page snapshot, a failure that says the page lost one of the app's own files, or a cold-compile timeout
 **Default severity:** N/A: local development only
 **Dashboard:** N/A
 
@@ -13,6 +13,10 @@ The rule (run the suite before pushing UI-string changes) and the command are in
 ## Local runs now warm every page before the first test
 
 **Local runs now warm every page before the first test.** Per-spec warmups only covered the route a spec opens with `page.goto`. A link click into a page nothing had compiled yet still failed: its soft navigation doesn't change the URL until the compile finishes, and on a cold Windows run each `/macrocycle/1/...` page took 14–19 s, so `toHaveURL`'s 5 s ran out ([#1049](https://github.com/merickvaughn/lifting-logbook/issues/1049)). [`apps/web/e2e/warmup.global-setup.ts`](../../apps/web/e2e/warmup.global-setup.ts) runs after the webServers start and before any test. It loads every `page.tsx` under `apps/web/app` once (89–224 s on a cold `.next`, 34–82 s on a warm one; logged as `[e2e warmup] <route> -> <status> (<s>)`), then resets the mock. A route that errors is logged as `failed` and skipped rather than stopping the run. It is skipped when `CI` is set, so CI is unchanged, and when `E2E_SKIP_WARMUP=1` is set, for a quick local run of one spec against a warm `.next`: `E2E_SKIP_WARMUP=1 npx playwright test e2e/focus.spec.ts` from `apps/web`. A new page with a dynamic segment needs a value in `SEGMENT_VALUES` in [`apps/web/e2e/warmup-routes.ts`](../../apps/web/e2e/warmup-routes.ts); the warmup throws until it has one. A new spec doesn't need its own `beforeAll` warmup to pass locally. A compiled page can still render slowly under the full suite's load, so local Windows runs also raise `expect`'s timeout from 5 s to 15 s; CI keeps 5 s.
+
+## Reading the trace of a failing local test
+
+**Reading the trace of a failing local test.** A local run keeps a trace for each test that fails (`trace: 'retain-on-failure'` when `CI` isn't set), at `apps/web/test-results/<folder>/trace.zip`; a passing test's trace is deleted. The folder is named from the spec and test title, shortened with a hash (for example `start-workout-the-nav-stil-06e1c-ne-with-Workout-in-its-menu-chromium`), so take the exact path from the failure's `attachment #N: trace (application/zip)` line in the run output. CI is unchanged: it retries a failure once and traces the retry (`on-first-retry`). Open one from `apps/web` with `npx playwright show-trace test-results/<folder>/trace.zip`, or from the HTML report (`npx playwright show-report`), which links it on the failed test. The trace has each action's DOM snapshot before and after, the network requests, and the console, which is usually enough to tell a slow server from a re-render or a lost event. Playwright empties `test-results/` and rewrites the report at the start of every run, so copy the folder somewhere else before re-running the spec alone ([#2351](https://github.com/merickvaughn/lifting-logbook/issues/2351)).
 
 ## Troubleshooting — `Another next dev server is already running` (webServer never starts)
 
@@ -30,6 +34,98 @@ The rule (run the suite before pushing UI-string changes) and the command are in
 Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-WerKernel/Operational'; Id=1001; StartTime=(Get-Date).AddHours(-2)} | Where-Object Message -match 'WATCHDOG'
 Get-WinEvent -FilterHashtable @{LogName='System'; Id=2004; StartTime=(Get-Date).AddHours(-2)}
 ```
+
+## Troubleshooting — Finish workout stays on the workout page during a loaded run
+
+**Troubleshooting — Finish workout stays on the workout page during a loaded run.** If a spec that finishes a cycle workout fails `toHaveURL(/\/macrocycle\/1$/)` with `Received string: …/macrocycle/1/workout/1`, the page is most likely waiting on a slow server, not dropping the navigation. It has been seen only when the machine was short of memory or CPU, for example during another full `npm test`. The shared warmup has already compiled `/macrocycle/1`, so it isn't a cold compile. The cycle workout leaves with `router.push` alone (`useFinishWorkout.ts`). Its only other router calls are the background `router.refresh()` calls after writes ([#1773](https://github.com/merickvaughn/lifting-logbook/issues/1773)), which all come before Finish. That is a different order from the non-cycle Finish bug ([#2127](https://github.com/merickvaughn/lifting-logbook/issues/2127)), where a `refresh()` straight after the `push()` cancelled the navigation. [#2194](https://github.com/merickvaughn/lifting-logbook/issues/2194) slowed those refreshes and the destination page by 1.5 to 4 s with `page.route`: `main`'s code left in 15 of 16 runs, and the one that stayed came while the machine was overloaded enough that Chromium's network service crashed at launch in the run before. The spec itself passed 10 of 10 with another session's full suite running and 0.5 GB of memory free. Check memory and disk as in the [disk-pressure section](windows-local-dev.md#windows-disk-pressure-native-crashes-under-concurrent-turbo-runs-local-only-no-code-fix), then re-run the spec alone. If it fails with the machine quiet, reopen #2194 with the failing run's trace (see [Reading the trace of a failing local test](#reading-the-trace-of-a-failing-local-test)).
+
+## Troubleshooting — a test fails in `browserContext.newPage`, before its first step
+
+**Troubleshooting — a test fails in `browserContext.newPage`, before its first step.** On a loaded Windows machine, Chromium has most likely run out of memory. It shows as `browserContext.newPage: Target page, context or browser has been closed` (the browser died, often with `Worker teardown timeout of 30000ms exceeded.` after it) or `browserContext.newPage: Test timeout of 30000ms exceeded.` (the new page never finished opening). The test named in the failure is only the one that was starting, so don't debug it.
+
+For the first form, Windows records the crash. `0xe0000008` is the exception Chromium raises on itself when an allocation fails ([`kOomExceptionCode` in Chromium's source](https://source.chromium.org/chromium/chromium/src/+/main:base/allocator/partition_allocator/src/partition_alloc/oom.h)). In PowerShell, look for one at the time of the failure:
+
+```powershell
+Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'; StartTime=(Get-Date).AddHours(-2)} | Where-Object Message -match 'chrome-headless-shell' | Format-List TimeCreated, Message
+```
+
+The second form may leave no event. Then compare the machine's committed memory with its limit:
+
+```powershell
+(Get-Counter '\Memory\Committed Bytes', '\Memory\Commit Limit').CounterSamples | ForEach-Object { '{0}: {1:N1} GB' -f $_.Path, ($_.CookedValue / 1GB) }
+```
+
+An allocation fails when committed memory reaches the limit (RAM plus the page file), even with several GB of physical memory shown as available. Windows can raise the limit by growing the page file, but not when `C:` is full, so check `df -h /c` too. Free disk space or close other work, then re-run the spec alone. If it fails with committed memory well under the limit and no crash event, it is a different problem: file it with the trace.
+
+Evidence, from [#2373](https://github.com/merickvaughn/lifting-logbook/issues/2373) on 2026-12-14: `supplements.spec.ts` failed the first way in a run from 17:42 to 17:47, and Windows logged a `chrome-headless-shell.exe` crash with `0xe0000008` at 17:45:11. `C:` had run out of space minutes earlier in another session's run. No low-memory event (`System` log, id 2004) was logged, so its absence rules nothing out. Capping only Chromium's memory with a Windows job object, then opening pages in a loop, gave both forms: of 14 tries with 14 to 32 MB allowed above the idle browser's use, 9 hung in `newPage` for over 15 s and 5 failed because the browser had closed, two of those with the browser process itself exiting `0xe0000008`. With no cap, or 34 MB or more, all 40 pages opened. Nothing in the Playwright config, the warmup or the webServer is involved, and a retry or a longer timeout would only hide it.
+
+## Troubleshooting — `Tearing down "context" exceeded the test timeout`
+
+**Troubleshooting — `Tearing down "context" exceeded the test timeout`.** If this is the only failure and no assertion failed, the test itself had already passed, and the disk most likely stalled while Playwright was closing the browser context. The time didn't go to the test body: Playwright gives fixture teardown [its own timeout](https://playwright.dev/docs/test-timeouts#test-timeout), the same length as the test's. So closing the context alone took over 30 s, and the test named is only the one that was finishing. Don't debug it or raise its timeout.
+
+A stall shows up at the close because of how a trace is saved. Playwright queues its trace files without waiting for them while the test runs, then waits for the whole queue when the context closes. Local runs trace every test, so any of them can be the one caught.
+
+1. Open the trace (see [Reading the trace of a failing local test](#reading-the-trace-of-a-failing-local-test)). Under **After Hooks**, `Fixture "context"` takes the full 30 s, while the test's own steps took their usual few seconds.
+2. Look for a disk stall at the time of the failure, in PowerShell. Volsnap event 25 says Windows dropped its shadow copies because their storage couldn't grow in time. NTFS events 147 and 157 name an operation that took over 30 s. Finding none proves nothing: the failure below had only the Volsnap event.
+
+   ```powershell
+   Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Volsnap'; Id=25} -MaxEvents 5 | Format-List TimeCreated, Message
+   ```
+
+   ```powershell
+   Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Ntfs/Operational'; Id=147,157} -MaxEvents 5 | Format-List TimeCreated, Message
+   ```
+3. Re-run the spec alone, once other sessions' suites have finished. If it passes, there is nothing to fix in the app or the test. Add the time of the failure to [dev-env#1702](https://github.com/brownm09/dev-env/issues/1702), which tracks what stalls the disk.
+4. If it fails the same way again with no sign of a stall, it is a different problem: file it with the trace.
+
+Turning local traces off would avoid this one message, but it would lose the trace that explains every other random failure ([#2351](https://github.com/merickvaughn/lifting-logbook/issues/2351)).
+
+Evidence, from [#2482](https://github.com/merickvaughn/lifting-logbook/issues/2482): on 2026-12-16 `smoke.spec.ts:35` failed this way as test 63 of 99, in a run that ended at 00:40:13. Windows logged Volsnap event 25 at 00:37:55, and at 00:37:49 a different session's test on the same machine also waited over 30 s for its browser to close (dev-env#1702). The trace of the failing test was overwritten, so the match rests on those times and on a reproduction. Holding only Playwright's trace writes for 45 s gave the same message 3 times out of 3, with the test body finishing normally. With a 10 s hold, or a 45 s hold and tracing off, it passed. With nothing held it passed 20 of 20, each test taking 1.2 to 2.4 s. The reproduction also printed `browserContext.close: Test ended.`, which the original failure didn't.
+
+## Troubleshooting — a step times out though its target is in the page snapshot
+
+**Troubleshooting — a step times out though its target is in the page snapshot.** If the failure is `locator.fill: Test timeout of 30000ms exceeded` (or a click), its call log stops at `waiting for getByRole(…)` with no `locator resolved to` line, and the snapshot shows the element, suspect the earlier steps first. `Test timeout` is the whole test's 30 s, not the step's own limit, so the step named is only the one running when the time ran out. On a loaded machine the page loads before it can use nearly all of that. Open the trace (see [Reading the trace of a failing local test](#reading-the-trace-of-a-failing-local-test)) and read each action's duration. If the navigations took most of the 30 s and the failed step started in the last moments, the dev server or the browser was slow and neither the step nor its locator is at fault: check memory and disk as in the [disk-pressure section](windows-local-dev.md#windows-disk-pressure-native-crashes-under-concurrent-turbo-runs-local-only-no-code-fix), then re-run the spec alone. If the failed step itself ran for many seconds, it is a different problem: file it with the trace.
+
+Evidence, from [#1781](https://github.com/merickvaughn/lifting-logbook/issues/1781): on 2026-12-06 `non-cycle-workout.spec.ts` failed this way filling **Lift**, while Docker ran the same suite on the same machine. That run kept no trace, but its snapshot shows the form with an empty **Date**, which the page fills in as soon as it has mounted, so the form had only just appeared. Holding the History page's response for 17 s and the form's for 29 s, with the browser's CPU slowed 6 times, gave the same message, the same one-line call log and a snapshot with the Lift field in it. The heading the test waits for appeared at about 30.1 s. With nothing held, the fill finished 4.3 s into the test.
+
+## Troubleshooting — a page loses one of its requests (`net::ERR_NO_BUFFER_SPACE`)
+
+**Troubleshooting — a page loses one of its requests (`net::ERR_NO_BUFFER_SPACE`).** A failing test prints an extra error that starts `The page lost 1 of its requests` when its page couldn't load one of the app's scripts or stylesheets, or when a request to the mock API got no answer. It names the request and the browser's reason. Read that one first. Without its stylesheet an element is drawn unstyled, without a script a control does nothing, and without the API's answer the page stays where it was and may say "Failed to fetch", so the test's own error looks like a layout or behaviour bug that isn't there.
+
+`net::ERR_NO_BUFFER_SPACE` means Windows had no socket buffer space for the request. It is [Chromium's name](https://chromium.googlesource.com/chromium/src/+/main/net/base/net_errors_win.cc) for the Windows Sockets error [`WSAENOBUFS` (10055)](https://learn.microsoft.com/en-us/windows/win32/winsock/windows-sockets-error-codes-2), so it comes from the machine, not the app.
+
+To see it in the trace (see [Reading the trace of a failing local test](#reading-the-trace-of-a-failing-local-test)), open the **Console** tab and look for `Failed to load resource: net::ERR_NO_BUFFER_SPACE`, which links the request. The **Network** tab lists the same request with no status.
+
+What to do:
+
+1. Re-run the spec alone, once other sessions' suites have finished, from the repo root: `npm run test:e2e -w @lifting-logbook/web -- <name>.spec.ts`. If it passes, there is nothing to fix in the app.
+2. Check whether Windows ran out of network ports, in PowerShell. [Event 4231](https://learn.microsoft.com/en-us/troubleshoot/windows-client/networking/tcp-ip-port-exhaustion-troubleshooting) means it did for TCP, and 4266 for UDP. Windows seems to log each at most about once a day, so finding none proves nothing:
+
+   ```powershell
+   Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Tcpip'; Id=4231,4266} -MaxEvents 5 | Format-Table TimeCreated, Id
+   ```
+3. If it fails the same way again, see what is holding sockets. The first command counts them by state, the second by process:
+
+   ```powershell
+   Get-NetTCPConnection | Group-Object State -NoElement | Sort-Object Count -Descending
+   ```
+
+   ```powershell
+   Get-NetTCPConnection | Group-Object OwningProcess -NoElement | Sort-Object Count -Descending | Select-Object -First 10
+   ```
+
+   Add the counts to [dev-env#1701](https://github.com/brownm09/dev-env/issues/1701): what uses up the ports isn't known.
+4. For any other reason, such as `net::ERR_CONNECTION_REFUSED`, or `HTTP 500` on a script or stylesheet, look at `next dev`'s `[WebServer]` lines in the run output first.
+
+Don't add a retry for this: it would hide the next real failure too.
+
+How it works: specs import `test` and `expect` from [`apps/web/e2e/fixtures.ts`](../../apps/web/e2e/fixtures.ts), which records the app's scripts and stylesheets that fail to load or answer 400 or above, and the requests to the mock API that get no answer, and reports them only when the test has already failed. An API request that gets an answer is never listed, even an `HTTP 500`, because the mock gives error answers on purpose. It leaves out `net::ERR_ABORTED`, `net::ERR_FAILED` and `net::ERR_BLOCKED_BY_CLIENT`, which are what leaving a page or a test's own `route.abort()` gives. It watches the test's own `page` and `context`, not a page that a `beforeAll` opens with `browser.newPage()`.
+
+Evidence, from [#2422](https://github.com/merickvaughn/lifting-logbook/issues/2422): on 2026-12-15 one of 275 tests in a full local run failed, `skip-link.spec.ts` at phone size. The skip link was on screen before Tab was pressed, because the page had lost the stylesheet that hides it. Every other request of that page load returned 200, and the spec then passed 4 of 4 alone. Several sessions were running suites at the time. About 20 minutes later the machine had only 497 sockets in `TIME_WAIT`, but Windows had logged running out of TCP ports (event 4231) at 08:56:59 that morning, 12 minutes before the failure was filed. From [#2473](https://github.com/merickvaughn/lifting-logbook/issues/2473), late the same day: `import-assign.spec.ts` waited 30 s for **Next** because its import request had failed with "Failed to fetch", and passed five times alone. No event was logged then, and the browser's reason was lost with the trace. These tests aren't what uses up the ports: two overlapping runs peaked at 1,243 of the 16,384.
+
+## Troubleshooting — one test fails with `read ECONNRESET` on a mock request
+
+**Troubleshooting — one test fails with `read ECONNRESET` on a mock request.** If a single test fails with `apiRequestContext.get: read ECONNRESET`, usually on a `beforeEach` `GET /__reset`, check that `apps/web/e2e/mock-api.mjs` still sets `server.keepAliveTimeout = 0`. Playwright sends every request fixture call through one keep-alive agent per worker, so a test's first request reuses a socket from an earlier test. With Node's default 5 s timeout, the mock closed idle sockets on a timer. Node's client drops a pooled socket a second before that, which covers an idle mock, but not a mock whose event loop stalls on a loaded machine: the request arrives during the stall, and when the loop resumes, the timer closes the socket before the mock reads it, so Windows resets the connection. Stalling the real mock this way failed 6 of 6 requests before the fix and passed 10 of 10 after it. With the setting in place, the mock never closes an idle socket, and the clients close theirs at the end of the run ([#2374](https://github.com/merickvaughn/lifting-logbook/issues/2374), seen in [#1781](https://github.com/merickvaughn/lifting-logbook/issues/1781) and [#1689](https://github.com/merickvaughn/lifting-logbook/issues/1689)).
 
 ## Troubleshooting — `ECONNREFUSED` on Windows (all e2e tests fail at once)
 

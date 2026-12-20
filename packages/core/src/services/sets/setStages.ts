@@ -1,4 +1,5 @@
-import { SET_STRUCTURE_LIMITS, type SetStage, type SetStyle } from "@lifting-logbook/types";
+import type { SetStage, SetStyle } from "@lifting-logbook/types";
+import { SET_STRUCTURE_LIMITS } from "@lifting-logbook/types/values";
 
 /**
  * The fields of a set its group and stages are checked against (#1738): its own weight is the first

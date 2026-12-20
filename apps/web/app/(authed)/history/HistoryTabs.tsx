@@ -1,10 +1,11 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatWeight, liftIdFor, replacedSides } from '@lifting-logbook/core';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types';
+import { DEFAULT_MID_THIGH_DISTANCE_CM, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
+import { bodyFatMethodOf } from '@lifting-logbook/view-models/measurements';
 import type {
   BodyMeasurementResponse,
   BodyMeasurementValue,
@@ -41,6 +42,17 @@ const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
 const NO_MEASUREMENTS: BodyMeasurementResponse[] = [];
 const NO_PHASE_STRETCHES: PhaseStretchResponse[] = [];
 
+const BODY_FORM_ID = 'measurements-heading';
+
+/** The body form's place on screen if the lifter is in one of its controls, or the page is scrolled to it or past it, as a link to it does; else null. */
+function topIfAtBodyForm(): number | null {
+  const form = document.getElementById(BODY_FORM_ID);
+  if (!form) return null;
+  const { top } = form.getBoundingClientRect();
+  const inControl = document.activeElement !== form && form.closest('section')?.contains(document.activeElement);
+  return inControl || top <= parseFloat(getComputedStyle(form).scrollMarginTop) + 1 ? top : null;
+}
+
 export default function HistoryTabs({
   records,
   tmEntries,
@@ -50,8 +62,10 @@ export default function HistoryTabs({
   measurements = NO_MEASUREMENTS,
   measurementsFailed = false,
   lengthUnit = 'in',
+  midThighDistanceCm = DEFAULT_MID_THIGH_DISTANCE_CM[lengthUnit],
   phaseStretches = NO_PHASE_STRETCHES,
   unit,
+  initialTab = 'history',
 }: {
   records: EnrichedRecord[];
   tmEntries: TrainingMaxHistoryEntryResponse[];
@@ -65,11 +79,15 @@ export default function HistoryTabs({
   /** The page couldn't read the measurements, which the Measurements tab says. */
   measurementsFailed?: boolean;
   lengthUnit?: LengthUnit;
+  /** Where mid-thigh is measured, in cm (#2272); the default for the length unit when not given. */
+  midThighDistanceCm?: number;
   /** The lifter's diet and training phases, for each Lift History row's tag (#1564). */
   phaseStretches?: readonly PhaseStretchResponse[];
   unit: WeightUnit;
+  /** The tab shown first: `/history?tab=measurements` opens Measurements, as the Physique page links it (#2276). */
+  initialTab?: Tab;
 }) {
-  const [tab, setTab] = useState<Tab>('history');
+  const [tab, setTab] = useState<Tab>(initialTab);
   // The weigh-ins read here, each time the Measurements tab opens rather than with the page (#1681),
   // so one an import's Undo removed is gone the next time. The last list stays shown while a read
   // runs; a read cut short by leaving the tab is dropped.
@@ -77,12 +95,16 @@ export default function HistoryTabs({
   // The lifter's weigh-ins, whichever program is shown (#1629), read by the tab, not the page, so
   // the page doesn't wait on a list that grows by a weigh-in a day.
   const readingWeighIns = tab === 'measurements';
+  // Where the body form was when a list of weigh-ins arrived, if the lifter was at it; see below.
+  const bodyFormTop = useRef<number | null>(null);
   useEffect(() => {
     if (!readingWeighIns) return;
     let live = true;
     fetchBodyWeights().then(
       (entries) => {
-        if (live) setReadWeighIns({ entries, failed: false });
+        if (!live) return;
+        bodyFormTop.current = topIfAtBodyForm();
+        setReadWeighIns({ entries, failed: false });
       },
       (err: unknown) => {
         logClientError('fetchBodyWeights', err);
@@ -96,6 +118,14 @@ export default function HistoryTabs({
   const bodyWeights = readWeighIns?.entries ?? NO_BODY_WEIGHTS;
   const weighInsLoading = readWeighIns === null;
   const weighInsFailed = readWeighIns?.failed ?? false;
+  // A link can open the tab at the body form (#2277). The weigh-ins arrive later, above it, and would
+  // push it, and a field the lifter is typing in, off screen, so scroll by as much as they add.
+  useLayoutEffect(() => {
+    const before = bodyFormTop.current;
+    bodyFormTop.current = null;
+    const form = document.getElementById(BODY_FORM_ID);
+    if (before !== null && form) window.scrollBy(0, form.getBoundingClientRect().top - before);
+  }, [readWeighIns]);
   // The lifter's saved changes by date (null for a delete), held here, not in the tab, which
   // unmounts on a tab switch, and laid over the page's list. A refresh of the page can have read its
   // list before a save (the time zone cookie's first-visit refresh, #1732), so a change stays until a
@@ -134,10 +164,17 @@ export default function HistoryTabs({
     // What the API replaced: each value's own date, kind and side, and a limb's other form.
     const gone = values.flatMap((v) => {
       const side = v.side ?? 'none';
-      return replacedSides(v.kind, side).map((s) => `${date}|${v.kind}|${s}`);
+      return replacedSides(v.kind, side).map((s) => measurementKey({ date, kind: v.kind, side: s }));
     });
     const added = values.map(
-      (v): BodyMeasurementResponse => ({ date, kind: v.kind, side: v.side ?? 'none', value: v.value, unit: v.unit }),
+      (v): BodyMeasurementResponse => ({
+        date,
+        kind: v.kind,
+        side: v.side ?? 'none',
+        value: v.value,
+        unit: v.unit,
+        ...(v.method && { method: v.method }),
+      }),
     );
     setRecorded(
       (held) =>
@@ -148,6 +185,9 @@ export default function HistoryTabs({
         ]),
     );
   };
+  /** A deleted value leaves the list now; the next read no longer has it either (#1999). */
+  const onMeasurementDeleted = (deleted: BodyMeasurementResponse) =>
+    setRecorded((held) => new Map([...held, [measurementKey(deleted), null]]));
 
   return (
     <div>
@@ -216,7 +256,9 @@ export default function HistoryTabs({
             }
             measurements={shownMeasurements}
             onRecorded={onRecorded}
+            onDeleted={onMeasurementDeleted}
             lengthUnit={shownLengthUnit}
+            midThighDistanceCm={midThighDistanceCm}
             onLengthUnitChange={(next) => setLengthPick({ from: lengthUnit, unit: next })}
             loadFailed={measurementsFailed}
           />
@@ -242,7 +284,9 @@ function withoutShown(
   return held.size === changes.size ? changes : held;
 }
 
-const measurementKey = (e: BodyMeasurementResponse) => `${e.date}|${e.kind}|${e.side}`;
+/** A stored value's identity: its date, kind and side, and for body fat its method (#2072). */
+const measurementKey = (e: Pick<BodyMeasurementResponse, 'date' | 'kind' | 'side' | 'method'>) =>
+  `${e.date}|${e.kind}|${e.side}|${bodyFatMethodOf(e) ?? ''}`;
 
 /** The recorded measurements `list` doesn't show yet: a saved value it lacks, or a replaced one it still has. */
 function measurementsNotShown(
@@ -515,9 +559,22 @@ function LiftHistoryTab({
   const macrocycleIdOf = (r: EnrichedRecord) =>
     r.program === NON_CYCLE_PROGRAM ? undefined : editableIn.get(r.macrocycleNum);
 
-  /** True while a save is in flight: no other row's form opens until it settles. */
+  /** True while a save or delete is in flight: no other row's form opens until it settles. */
   const [saving, setSaving] = useState(false);
-  /** Says a save went through, for screen readers and for a row the search now hides. */
+  /**
+   * Sets deleted here (#2158), left out of the list at once rather than when the refresh lands.
+   */
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
+  // Once the refreshed records no longer hold a deleted set, its id is let go: an id is built from
+  // the set's place in the program, so the same set logged again later comes back with it.
+  useEffect(() => {
+    setDeleted((ids) => {
+      const held = new Set(records.map((r) => r.id));
+      const kept = [...ids].filter((id) => held.has(id));
+      return kept.length === ids.size ? ids : new Set(kept);
+    });
+  }, [records]);
+  /** Says a save or delete went through, for screen readers and for a row the search now hides. */
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
 
@@ -528,7 +585,10 @@ function LiftHistoryTab({
     editButtons.current.get(refocus)?.focus();
     setRefocus(null);
   }, [refocus]);
-  /** The set last saved: a changed note can drop it out of the search once the page refreshes. */
+  /**
+   * The set last saved or deleted: a changed note can drop it out of the search once the page
+   * refreshes, and a deleted one leaves the list.
+   */
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const closeEdit = (id: string, saved: boolean) => {
     setSaving(false);
@@ -536,6 +596,20 @@ function LiftHistoryTab({
     setRefocus(id);
     setSavedNote(saved ? 'Set saved.' : null);
     setLastSaved(saved ? id : null);
+  };
+  // Focus goes to the next set's Edit (else the one before), where the deleted row was; with
+  // neither, the effect below hands it to the search box.
+  const removeDeleted = (id: string) => {
+    const at = visible.findIndex((r) => r.id === id);
+    const neighbour = [...visible.slice(at + 1), ...visible.slice(0, at).reverse()].find(
+      (r) => r.id !== id && editButtons.current.has(r.id),
+    );
+    if (neighbour) setRefocus(neighbour.id);
+    setSaving(false);
+    setEditing((open) => (open === id ? null : open));
+    setDeleted((ids) => new Set(ids).add(id));
+    setSavedNote('Set deleted.');
+    setLastSaved(id);
   };
 
   const listing = useMemo(() => liftListing(records.map((r) => r.lift), customLifts), [records, customLifts]);
@@ -549,6 +623,7 @@ function LiftHistoryTab({
   const visible = useMemo(() => {
     const q = search.toLowerCase();
     return records.filter((r) => {
+      if (deleted.has(r.id)) return false;
       if (liftFilter && listing(r.lift) !== liftFilter) return false;
       if (q) {
         const matchesLift = [r.lift, listing(r.lift), liftIdFor(r.lift)].some((name) =>
@@ -561,10 +636,11 @@ function LiftHistoryTab({
       }
       return true;
     });
-  }, [records, search, liftFilter, listing]);
+  }, [records, deleted, search, liftFilter, listing]);
 
-  // When the refreshed rows no longer hold the saved set, its Edit button took focus with it:
-  // hand focus to the search box, which is what hid the set.
+  // When the rows no longer hold the saved or deleted set, its Edit button took focus with it:
+  // hand focus to the search box, which is what hid the set, or, for a deleted set with no other
+  // Edit to go to, the top of the list.
   useEffect(() => {
     if (lastSaved === null || editButtons.current.has(lastSaved)) return;
     if (document.activeElement === document.body) searchInput.current?.focus();
@@ -624,7 +700,8 @@ function LiftHistoryTab({
                 <th>% of TM</th>
                 <th>Context</th>
                 <th>Notes</th>
-                <th></th>
+                {/* Holds the record badge, supplements link and phase tag (#2229). */}
+                <th><span className={styles.srOnly}>Details</span></th>
               </tr>
             </thead>
             <tbody>
@@ -701,6 +778,7 @@ function LiftHistoryTab({
                         macrocycleId={macrocycleId}
                         unit={unit}
                         onDone={(saved) => closeEdit(r.id, saved)}
+                        onDeleted={() => removeDeleted(r.id)}
                         onSaving={setSaving}
                       />
                     </td>
@@ -792,7 +870,7 @@ function TmTimelineTab({
                     <th>Date</th>
                     <th>Weight</th>
                     <th>Source</th>
-                    <th></th>
+                    <th><span className={styles.srOnly}>Record</span></th>
                   </tr>
                 </thead>
                 <tbody>

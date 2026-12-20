@@ -1,4 +1,4 @@
-import type { LastSetPlan } from '@lifting-logbook/types';
+import type { GroupTiming, LastSetPlan } from '@lifting-logbook/types';
 import type { LiftOverride } from '../../models/LiftOverride';
 
 /** One occurrence of a lift in a workout: the lift, and which of its occurrences, from 0. */
@@ -49,6 +49,11 @@ export interface PlannedLift {
    * leaves it off every member of a group the overrides left with fewer than two.
    */
   group?: string;
+  /**
+   * How the day times `group` (#2064), from the same row, set with it by `resolveDayPrescriptions`.
+   * A program-day group has none.
+   */
+  groupTiming?: GroupTiming;
   /**
    * The program-day group `group` comes from (#1743), set by `applyDayGroups`. Absent for a row's
    * group and for an entry in none.

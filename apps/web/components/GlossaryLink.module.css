@@ -19,6 +19,6 @@
 /* The focus outline comes from the global .focus-ring utility. */
 .link:hover,
 .link:focus-visible {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-mark);
   color: var(--color-accent-text);
 }

@@ -80,7 +80,11 @@ export interface SupplementLink {
 export interface SupplementItem {
   id: string;
   name: string;
+  /** Who makes the product (#2214). Empty when unset. */
+  manufacturer: string;
   keyCompound: string;
+  /** Why the lifter takes it, in their words (#2214). Empty when unset. */
+  purpose: string;
   timing: string;
   shortNote: string;
   longNote: string;
@@ -109,7 +113,17 @@ export interface SupplementItem {
  */
 export type SupplementItemDetails = Pick<
   SupplementItem,
-  'name' | 'keyCompound' | 'timing' | 'shortNote' | 'longNote' | 'links' | 'ingredients' | 'category' | 'typicalRange'
+  | 'name'
+  | 'manufacturer'
+  | 'keyCompound'
+  | 'purpose'
+  | 'timing'
+  | 'shortNote'
+  | 'longNote'
+  | 'links'
+  | 'ingredients'
+  | 'category'
+  | 'typicalRange'
 >;
 
 /**
@@ -280,6 +294,13 @@ export interface SupplementAsOfResponse {
  */
 export const SUPPLEMENT_TEXT_MAX = { name: 200, text: 2000, linkLabel: 60 } as const;
 
+/**
+ * The most rows (and updates) one supplement import takes, and the most entries in one list field
+ * (doses, links, ingredients). The API validates against these, and the file import's reader
+ * refuses beyond them so one value can't fail the whole import (#2216).
+ */
+export const SUPPLEMENT_IMPORT_MAX = { rows: 500, list: 100 } as const;
+
 /** The 409 code for a write that lost a race with another write to the stack (ADR-046). */
 export const SUPPLEMENT_STALE_CODE = 'supplement-stale';
 /** The 409 code for restoring an item that isn't removed, or is folded into a mix. */
@@ -316,17 +337,35 @@ export interface SupplementImportRowBody {
    */
   amount: string;
   timing: string;
+  /** The sheet's Purpose (#2214). Optional, so a client sent before the field existed still imports. */
+  purpose?: string;
   shortNote: string;
   longNote: string;
   links: SupplementLink[];
   doses: SupplementDose[];
   status: SupplementStatus;
+  /** From an exported CSV (#2216); a Google Sheet has none of these. Absent leaves the catalog's or blank. */
+  manufacturer?: string;
+  keyCompound?: string;
+  category?: string;
+  typicalRange?: string;
+  ingredients?: Ingredient[];
+}
+
+/**
+ * One update of `POST /supplements/import` (#2216): an item in the stack and only the fields the
+ * file has. Logged as a PATCH of the item would be.
+ */
+export interface SupplementImportUpdateBody extends Omit<SupplementItemBody, 'catalogKey' | 'unverified' | 'name'> {
+  itemId: string;
 }
 
 export interface SupplementImportBody {
   /** Names the sheet in each item's `added` change: "Imported from <source>". */
   source: string;
   rows: SupplementImportRowBody[];
+  /** Items the file updates (#2216). At least one row or update. */
+  updates?: SupplementImportUpdateBody[];
   /** How many sheet rows the lifter skipped, for the import's log line only. */
   skipped?: number;
 }
@@ -374,6 +413,14 @@ export interface RemoveSupplementItemsBody {
 /** The body of `POST /supplements/mixes` (#1410): combines two or more items into a new mix. */
 export interface CreateSupplementMixBody {
   name: string;
+  itemIds: string[];
+}
+
+/**
+ * The body of `POST /supplements/mixes/:id/parts` (#2314): adds items to an existing mix. A mix
+ * among them is merged in: its parts join, and it goes.
+ */
+export interface AddToSupplementMixBody {
   itemIds: string[];
 }
 

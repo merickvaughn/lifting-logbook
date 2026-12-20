@@ -1,7 +1,9 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { MACROCYCLE_ID_HEADER, type TrainingMaxResponse, type WorkoutResponse } from '@lifting-logbook/types';
+import type { TrainingMaxResponse, WorkoutResponse } from '@lifting-logbook/types';
+import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import { createTestApp } from '../testing/create-test-app';
+import { programClient } from '../testing/program-completion';
 
 /**
  * Finish workout's training-max reset (#1580), in-memory adapters: the writes its dialog makes,
@@ -25,8 +27,8 @@ describe('Finish workout max reset (e2e, in-memory adapters)', () => {
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 
   /**
-   * A user with a 315 Squat max who logged workout 1's Squat set 1 at 330 × 5: heavier than
-   * planned, with the target hit. Each test acts as its own user, so the store starts empty.
+   * A user with a 315 Squat max who logged workout 1's Squat top set, set 3 now the sets climb
+   * (#1819), at 330 × 5: heavier than planned, with the target hit. Each test acts as its own user, so the store starts empty.
    */
   const lifterWithAChangedSquat = async (user: string) => {
     const inject = (method: string, url: string, body?: unknown, macrocycleId?: string) =>
@@ -53,7 +55,7 @@ describe('Finish workout max reset (e2e, in-memory adapters)', () => {
     const logged = await inject(
       'POST',
       `${base}/lift-records`,
-      { macrocycleNum: 1, workoutNum: 1, date: tomorrow, lift: 'Squat', setNum: 1, weight: 330, reps: 5 },
+      { macrocycleNum: 1, workoutNum: 1, date: tomorrow, lift: 'Squat', setNum: 3, weight: 330, reps: 5 },
       id,
     );
     expect(logged.statusCode).toBe(201);
@@ -93,5 +95,36 @@ describe('Finish workout max reset (e2e, in-memory adapters)', () => {
     await lifter.setMax(335);
     await lifter.hold();
     expect(await lifter.squatMaxAfterTheMacrocycle()).toBe(335);
+  });
+
+  // Finish offers no reset in a deload week, so its sets are never held: the end-of-macrocycle pass
+  // must leave them out itself (#2238). The same sets in a training week are the control.
+  it.each([
+    ['deload', 315],
+    ['training', 335],
+  ])('a %s week logged heavier than planned leaves the Squat max at %d', async (weekType, expected) => {
+    const row = { lift: 'Squat', offset: 0, order: 1, increment: 5, sets: 3, reps: 5, amrap: false, progression: 'linear' };
+    const plan = { warmUpPct: '', wtDecrementPct: 0, activation: 'compound' };
+    const user = `finish-reset-${weekType}-week`;
+    const created = await programClient(app, user, 'custom').inject('POST', '/programs/custom', {
+      name: user,
+      lengthWeeks: 2,
+      specs: [
+        { ...row, ...plan, week: 1 },
+        { ...row, ...plan, week: 2, weekType },
+      ],
+    });
+    expect(created.statusCode).toBe(201);
+    const client = programClient(app, user, (created.json() as { id: string }).id);
+    expect((await client.inject('POST', `${client.base}/switch`)).statusCode).toBe(200);
+    await client.holdMacrocycleId();
+    await client.setMaxes({ Squat: 315 });
+
+    for (const setNum of [1, 2, 3]) {
+      const set = { macrocycleNum: 1, workoutNum: 2, date: tomorrow, lift: 'Squat', setNum, weight: 330, reps: 5, plannedWeight: 315 };
+      expect((await client.inject('POST', `${client.base}/lift-records`, set)).statusCode).toBe(201);
+    }
+    expect((await client.startNextMacrocycle()).macrocycleNum).toBe(2);
+    expect(await client.maxes()).toEqual({ Squat: expected });
   });
 });

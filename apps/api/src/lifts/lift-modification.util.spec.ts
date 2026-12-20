@@ -11,8 +11,24 @@ import { InvalidRequestError } from '../ports/errors';
 
 const CUSTOM_CURL = { id: 'custom-curl', name: 'Cable Curl' };
 
-function modification(id: string, lift: string, maxMode: LiftModificationMaxMode = 'none'): LiftModification {
-  return { id, userId: 'u', lift, name: `${id} name`, description: '', maxMode, archivedAt: null, createdAt: new Date() };
+function modification(
+  id: string,
+  lift: string,
+  maxMode: LiftModificationMaxMode = 'none',
+  takesAmount = false,
+): LiftModification {
+  return {
+    id,
+    userId: 'u',
+    lift,
+    name: `${id} name`,
+    description: '',
+    maxMode,
+    takesAmount,
+    defaultAmount: null,
+    archivedAt: null,
+    createdAt: new Date(),
+  };
 }
 
 function repos(modifications: LiftModification[], customLifts: { id: string; name: string }[] = []) {
@@ -70,6 +86,20 @@ describe('assertSetModifications', () => {
   it('still applies the `own` rule to ids the set already has', async () => {
     const bundle = repos([modification('a', 'squat', 'own'), modification('b', 'squat', 'own')]);
     await expect(assertSetModifications(bundle, 'Squat', ['a', 'b'], ['a', 'b'])).rejects.toThrow(InvalidRequestError);
+  });
+
+  it('accepts an amount for a modification on the set that takes one (#2156)', async () => {
+    const bundle = repos([modification('vest', 'bench-press', 'none', true)]);
+    await expect(assertSetModifications(bundle, 'Bench Press', ['vest'], [], { vest: 20 })).resolves.toBeDefined();
+    await expect(assertSetModifications(bundle, 'Bench Press', ['vest'], [], { vest: 0 })).resolves.toBeDefined();
+  });
+
+  it('rejects an amount for a modification off the set, one that takes none, or a bad number (#2156)', async () => {
+    const bundle = repos([modification('vest', 'bench-press', 'none', true), modification('belt', 'bench-press')]);
+    await expect(assertSetModifications(bundle, 'Bench Press', ['belt'], [], { vest: 20 })).rejects.toThrow(InvalidRequestError);
+    await expect(assertSetModifications(bundle, 'Bench Press', ['belt'], [], { belt: 20 })).rejects.toThrow(InvalidRequestError);
+    await expect(assertSetModifications(bundle, 'Bench Press', ['vest'], [], { vest: -1 })).rejects.toThrow(InvalidRequestError);
+    await expect(assertSetModifications(bundle, 'Bench Press', ['vest'], [], { vest: NaN })).rejects.toThrow(InvalidRequestError);
   });
 
   it('rejects an id with no row even if the set already has it', async () => {

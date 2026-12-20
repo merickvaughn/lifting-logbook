@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { PRESET_BASE_SPECS, Weekday, distributeWorkouts, programWorkoutKeys } from '@lifting-logbook/core';
-import { DAY_INDEX, UserWorkoutSchedule } from '@lifting-logbook/types';
+import type { UserWorkoutSchedule } from '@lifting-logbook/types';
+import { DAY_INDEX } from '@lifting-logbook/types/values';
 
 // distributeWorkouts is wrapped, not replaced: every test calls through to the real
 // implementation except the one that makes it break its contract (issue #1023).
@@ -118,6 +119,7 @@ describe('MacrocycleGenerationService', () => {
     macrocycleDashboardRepo = {
       getMacrocycleDashboard: jest.fn(),
       saveMacrocycleDashboard: jest.fn().mockResolvedValue(undefined),
+      deleteMacrocycleDashboard: jest.fn().mockResolvedValue(true),
     };
     programSpecRepo = {
       getProgramSpec: jest.fn().mockResolvedValue(stubProgramSpec()),
@@ -126,6 +128,7 @@ describe('MacrocycleGenerationService', () => {
     };
     trainingMaxRepo = {
       getTrainingMaxes: jest.fn(),
+      getAllTrainingMaxes: jest.fn().mockResolvedValue([]),
       saveTrainingMaxes: jest.fn().mockResolvedValue(undefined),
       importTrainingMaxes: jest.fn(),
       deleteTrainingMaxes: jest.fn().mockResolvedValue(undefined),
@@ -936,19 +939,19 @@ describe('MacrocycleGenerationService', () => {
         defaultWeightIncrement: null,
         defaultProgression: { type: 'linear' },
       } as Awaited<ReturnType<IUserSettingsRepository['getSettings']>>);
-      trainingMaxRepo.getTrainingMaxes.mockResolvedValue([...stubTrainingMaxes(), curlMax('Landmine Press')]);
-      liftRecordRepo.getLiftRecords.mockResolvedValue([...stubLiftRecords(), ...curlSets('Landmine Press', [10, 10])]);
+      trainingMaxRepo.getTrainingMaxes.mockResolvedValue([...stubTrainingMaxes(), curlMax('Garage Sled Push')]);
+      liftRecordRepo.getLiftRecords.mockResolvedValue([...stubLiftRecords(), ...curlSets('Garage Sled Push', [10, 10])]);
 
       try {
         const result = await service.recalculateMaxes(repos, PROGRAM);
 
-        expect(result.skipped).toEqual([{ lift: 'Landmine Press', reason: 'no-target-reps' }]);
+        expect(result.skipped).toEqual([{ lift: 'Garage Sled Push', reason: 'no-target-reps' }]);
         expect(result.maxes).toEqual([
           expect.objectContaining({ lift: 'Squat', weight: 270 }),
-          expect.objectContaining({ lift: 'Landmine Press', weight: 40 }),
+          expect.objectContaining({ lift: 'Garage Sled Push', weight: 40 }),
         ]);
         expect(warnSpy).toHaveBeenCalledWith(
-          { program: PROGRAM, macrocycleNum: 1, lift: 'Landmine Press', liftId: 'Landmine Press', reason: 'no-target-reps' },
+          { program: PROGRAM, macrocycleNum: 1, lift: 'Garage Sled Push', liftId: 'Garage Sled Push', reason: 'no-target-reps' },
           expect.stringContaining('#1211'),
         );
       } finally {

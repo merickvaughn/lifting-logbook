@@ -5,7 +5,7 @@
 // hourly limit through, however the requests interleave. Postgres is provisioned by
 // jest.global-setup.js (Testcontainers locally; CI passthrough).
 import { PrismaClient } from '@prisma/client';
-import { IMPORT_SUGGESTION_HOURLY_LIMIT } from '@lifting-logbook/types';
+import { IMPORT_SUGGESTION_HOURLY_LIMIT } from '@lifting-logbook/types/values';
 import { PrismaImportSuggestionUsage } from './import-suggestion-usage';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
@@ -52,10 +52,14 @@ describeOrSkip('Import suggestion hourly count (#1174, e2e, lifting_app role)', 
     const instances = [new PrismaImportSuggestionUsage(first), new PrismaImportSuggestionUsage(second)];
     const now = new Date();
 
-    const results = await Promise.all(
+    // allSettled, not all: a rejection must not end the test while the other transactions still
+    // run, or they write rows after the next test's beforeEach has cleaned (#1767).
+    const settled = await Promise.allSettled(
       Array.from({ length: 20 }, (_, i) => instances[i % 2]?.tryConsume(USER, now, IMPORT_SUGGESTION_HOURLY_LIMIT)),
     );
 
+    expect(settled.filter((s) => s.status === 'rejected')).toEqual([]);
+    const results = settled.map((s) => (s.status === 'fulfilled' ? s.value : undefined));
     expect(results.filter((r) => r?.allowed)).toHaveLength(IMPORT_SUGGESTION_HOURLY_LIMIT);
     expect(await owner.importSuggestionUsage.count({ where: { userId: USER } })).toBe(IMPORT_SUGGESTION_HOURLY_LIMIT);
   });

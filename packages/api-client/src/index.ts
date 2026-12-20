@@ -2,6 +2,8 @@ import type {
   GoogleSheetLinkView,
   GoogleSheetUnlinkResult,
   BarbellComplexResponse,
+  BodyFatHistoryResponse,
+  BodyFatMethod,
   BodyMeasurementResponse,
   BodyMeasurementSide,
   BodyMeasurementValue,
@@ -58,8 +60,13 @@ import type {
   NonCycleReferenceResponse,
   NonCycleWorkoutResponse,
   PatchLiftMetadataRequest,
+  PhysiqueResponse,
+  PhysiqueSettingsResponse,
+  UpdatePhysiqueSettingsRequest,
   PutModificationMaxRequest,
   PutTimerSettingsRequest,
+  EquipmentResponse,
+  PutEquipmentRequest,
   TimerSettingsResponse,
   RecordBodyMeasurementsRequest,
   RecordBodyWeightRequest,
@@ -110,12 +117,16 @@ import type {
   MoveSupplementDosesBody,
   RemoveSupplementItemsBody,
   CreateSupplementMixBody,
+  AddToSupplementMixBody,
   GoogleSheetCallbackRequest,
   SkipWorkoutRequest,
   InitializeMacrocycleRequest,
   StartNewMacrocycleRequest,
+  NextMacrocycleResponse,
+  StartNextMacrocycleRequest,
+  StartNextMacrocycleResponse,
 } from '@lifting-logbook/types';
-import { IDEMPOTENCY_KEY_HEADER, IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types';
+import { IDEMPOTENCY_KEY_HEADER, IMPORT_SUGGESTION_DEADLINE_MS, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import type { ApiErrorCode } from '@lifting-logbook/types';
 import {
   findResponseMismatch,
@@ -573,6 +584,22 @@ export function createApiClient(config: ApiClientConfig) {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify(options),
+        cache: 'no-store',
+      });
+    },
+    /**
+     * What the next macrocycle on `program` would start from when `from`'s current macrocycle
+     * ends (#2316). Writes nothing.
+     */
+    getNextMacrocycle(program: string, from: string): Promise<NextMacrocycleResponse> {
+      return request(`/macrocycles/next?program=${enc(program)}&from=${enc(from)}`, { cache: 'no-store' });
+    },
+    /** Ends `fromProgram`'s current macrocycle, if any, and starts `program`'s next one (#2316). */
+    startNextMacrocycle(body: StartNextMacrocycleRequest): Promise<StartNextMacrocycleResponse> {
+      return request('/macrocycles/next', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
         cache: 'no-store',
       });
     },
@@ -1153,6 +1180,19 @@ export function createApiClient(config: ApiClientConfig) {
         cache: 'no-store',
       });
     },
+    /** Adds items to an existing mix; another mix among them is merged in (#2314). */
+    addToSupplementMix(mixId: string, itemIds: string[], today: string): Promise<SupplementStackResponse> {
+      return request(`/supplements/mixes/${enc(mixId)}/parts?today=${enc(today)}`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ itemIds } satisfies AddToSupplementMixBody),
+        cache: 'no-store',
+      });
+    },
+    /** Splits a mix back into its parts, in its place (#2314). */
+    splitSupplementMix(mixId: string, today: string): Promise<SupplementStackResponse> {
+      return request(`/supplements/mixes/${enc(mixId)}/split?today=${enc(today)}`, { method: 'POST', cache: 'no-store' });
+    },
 
     /** Replaces the day types and/or sets the caffeine cutoff (#1411). A 400 names a workout dose left with no day type. */
     updateSupplementSettings(body: SupplementSettingsBody, today: string): Promise<SupplementStackResponse> {
@@ -1244,10 +1284,43 @@ export function createApiClient(config: ApiClientConfig) {
         cache: 'no-store',
       });
     },
-    /** Deletes one value; one that is already gone counts as deleted. */
-    deleteMeasurement(date: string, kind: string, side: BodyMeasurementSide = 'none'): Promise<void> {
-      return requestVoidIdempotent(`/measurements/${enc(date)}/${enc(kind)}?side=${enc(side)}`, {
+    /**
+     * Deletes one value; one that is already gone counts as deleted. A body-fat value is deleted by
+     * its method (#2071); without one the API deletes the `not_recorded` reading.
+     */
+    deleteMeasurement(date: string, kind: string, side: BodyMeasurementSide = 'none', method?: BodyFatMethod): Promise<void> {
+      const methodParam = method === undefined ? '' : `&method=${enc(method)}`;
+      return requestVoidIdempotent(`/measurements/${enc(date)}/${enc(kind)}?side=${enc(side)}${methodParam}`, {
         method: 'DELETE',
+        cache: 'no-store',
+      });
+    },
+    /**
+     * One body-fat method's readings, the methods the lifter has, and the formula setting (#2071).
+     * Without a method the API picks the newest reading's.
+     */
+    fetchBodyFatHistory(method?: BodyFatMethod): Promise<BodyFatHistoryResponse> {
+      return request(`/measurements/body-fat${method === undefined ? '' : `?method=${enc(method)}`}`, { cache: 'no-store' });
+    },
+
+    // -- Physique (#2275, #2276) --------------------------------------------
+    /** The physique explorer's findings, what each check is missing and the all-areas table, as of the lifter's `today`. */
+    fetchPhysique(today: string): Promise<PhysiqueResponse> {
+      return request(`/physique?today=${enc(today)}`, { cache: 'no-store' });
+    },
+    /** The lifter's age and Physique settings, defaults filling anything never set. */
+    fetchPhysiqueSettings(): Promise<PhysiqueSettingsResponse> {
+      return request('/users/me/settings/physique', { cache: 'no-store' });
+    },
+    /**
+     * Changes the age and/or the Physique settings; a field left out is unchanged. `today` is the
+     * lifter's date, which the API stores as the day an age was set, so it is required with one.
+     */
+    updatePhysiqueSettings(body: UpdatePhysiqueSettingsRequest, today: string): Promise<PhysiqueSettingsResponse> {
+      return request(`/users/me/settings/physique?today=${enc(today)}`, {
+        method: 'PATCH',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
         cache: 'no-store',
       });
     },
@@ -1531,10 +1604,18 @@ export function createApiClient(config: ApiClientConfig) {
     fetchFocusBlocks(today: string): Promise<FocusBlockResponse[]> {
       return request(`/focus/blocks?today=${enc(today)}`, { cache: 'no-store' });
     },
-    createFocusBlock(body: CreateFocusBlockRequest, today: string): Promise<FocusBlockResponse> {
+    createFocusBlock(
+      body: CreateFocusBlockRequest,
+      today: string,
+      /**
+       * Sent as the `Idempotency-Key` header (#2404): the same create sent again with the same key
+       * gets the first answer instead of storing a second block. A new block needs a new key.
+       */
+      idempotencyKey?: string,
+    ): Promise<FocusBlockResponse> {
       return request(`/focus/blocks?today=${enc(today)}`, {
         method: 'POST',
-        headers: JSON_HEADERS,
+        headers: { ...JSON_HEADERS, ...(idempotencyKey ? { [IDEMPOTENCY_KEY_HEADER]: idempotencyKey } : {}) },
         body: JSON.stringify(body),
         cache: 'no-store',
       });
@@ -1683,6 +1764,20 @@ export function createApiClient(config: ApiClientConfig) {
     /** Replaces the rest timer's settings; the server returns them as it normalized them. */
     putTimerSettings(body: PutTimerSettingsRequest): Promise<TimerSettingsResponse> {
       return request('/users/me/settings/timer', {
+        method: 'PUT',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+
+    /** The equipment the lifter has (#2287); null means no saved list, which counts as everything. */
+    fetchEquipment(): Promise<EquipmentResponse> {
+      return request('/equipment', { cache: 'no-store' });
+    },
+    /** Replaces the lifter's equipment; null clears the list. */
+    putEquipment(body: PutEquipmentRequest): Promise<EquipmentResponse> {
+      return request('/equipment', {
         method: 'PUT',
         headers: JSON_HEADERS,
         body: JSON.stringify(body),

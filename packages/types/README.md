@@ -7,8 +7,9 @@ the mobile app all depend on it, so a contract change here is checked against ev
 
 ## Entry points
 
-Two entries, built to `dist/`. The main one, `@lifting-logbook/types`, is
-[`src/index.ts`](src/index.ts). It re-exports:
+Three entries, built to `dist/`. The main one, `@lifting-logbook/types`, is
+[`src/index.ts`](src/index.ts). It re-exports the types of these files with `export type *`, so its
+compiled JavaScript exports nothing and an import from it is always erased (#1664):
 
 | # | File | What it holds |
 |---|---|---|
@@ -21,6 +22,9 @@ Two entries, built to `dist/`. The main one, `@lifting-logbook/types`, is
 | 7 | [`src/google-sheet.ts`](src/google-sheet.ts) | Google Sheets link and import types |
 | 8 | [`src/errors.ts`](src/errors.ts) | The API error contract: `ApiErrorBody` and the `ApiErrorCode` union, grouped by status (ADR-053) |
 | 9 | [`src/phases.ts`](src/phases.ts) | Diet and training phase types and constants (`DietPhase`, `TrainingPhase`, `PHASES_BY_SETTING`) and the `/phases` request and response types (#1562) |
+| 10 | [`src/equipment.ts`](src/equipment.ts) | Available-equipment types and constants (`EquipmentItem`, `EquipmentSetup`, `EQUIPMENT_ITEMS`, `EQUIPMENT_IMPLIES`) (#2286) |
+| 11 | [`src/physique.ts`](src/physique.ts) | Physique explorer types and constants: the Physique settings and age request and response types, the `GET /physique` response, and `PHYSIQUE_FRAME_AREAS`, `PHYSIQUE_RATIO_IDS`, `PHYSIQUE_CHECK_IDS`, `PHYSIQUE_SETTING_KINDS`, `PHYSIQUE_SETTINGS_LIMITS` and `AGE_LIMITS` (#2275) |
+| 12 | [`src/strength-qualities.ts`](src/strength-qualities.ts) | The eight strength qualities a lift can train (`STRENGTH_QUALITIES`, `StrengthQuality`) (#2306) |
 
 A response type with a domain counterpart is derived from it rather than written out again:
 `LiftRecordResponse` is `Serialized<LiftRecord>` (each `Date` becomes its ISO string) with the
@@ -32,15 +36,20 @@ because core depends on this package; core re-exports each one where it used to 
 changes a response *type*. It pins each one to a snapshot interface, so a deliberate wire change
 means updating that snapshot too.
 
-The second entry, `@lifting-logbook/types/response-schemas`
+The second entry, `@lifting-logbook/types/values` ([`src/values.ts`](src/values.ts)), is where the
+same files' runtime values are imported from: constants, lookup tables and guards such as
+`WEEK_TYPES`, `SCHEDULE_LIMITS` and `isValidSchedule`. Each is still defined once, beside the types
+derived from it. Importing a value from the main entry is a type error ("cannot be used as a value
+because it was exported using 'export type'"), so the compiler points at the import to change. A
+new entry needs a `moduleNameMapper` line in each workspace's `jest.config.js` and a `paths` line in
+the `tsconfig` files that map the main entry, as `values` and `response-schemas` have.
+
+The third entry, `@lifting-logbook/types/response-schemas`
 ([`src/response-schemas.ts`](src/response-schemas.ts)), holds the zod schemas that
 `@lifting-logbook/api-client` checks responses against, and `findResponseMismatch`
 ([ADR-056](../../docs/adr/ADR-056-api-response-validation.md)). Each schema is checked against its
 response type at compile time, so change both together. It's a separate entry so that importing
-a type or constant from the main entry doesn't load zod.
-
-Most of the package is types only, but a few files export runtime constants, so consumers load
-`dist/index.js` as well as the declarations.
+a value from `values` doesn't load zod.
 
 ## Testing
 

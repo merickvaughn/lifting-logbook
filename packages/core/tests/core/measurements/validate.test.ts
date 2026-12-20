@@ -1,5 +1,5 @@
 import type { BodyMeasurementValue } from '@lifting-logbook/types';
-import { findMeasurementProblem, replacedSides } from '../../../src/measurements';
+import { bodyFatMethodOf, findMeasurementProblem, replacedSides } from '../../../src/measurements';
 
 describe('replacedSides (#1865)', () => {
   it('replaces the sides with none, none with a side, and nothing for a kind that is not a limb', () => {
@@ -12,6 +12,30 @@ describe('replacedSides (#1865)', () => {
 
 const ok = (values: BodyMeasurementValue[]) => expect(findMeasurementProblem(values)).toBeNull();
 const refused = (values: BodyMeasurementValue[], why: RegExp) => expect(findMeasurementProblem(values)).toMatch(why);
+
+describe('skinfolds and the physique kinds (#2272)', () => {
+  it('records a skinfold in mm only, and no length kind in mm', () => {
+    ok([{ kind: 'skinfold_triceps', value: 12.5, unit: 'mm' }]);
+    refused([{ kind: 'skinfold_triceps', value: 0.5, unit: 'in' }], /recorded in mm, not in/);
+    refused([{ kind: 'chest', value: 1000, unit: 'mm' }], /recorded in in or cm, not mm/);
+  });
+
+  it('checks a skinfold against its bounds in mm, and gives it no sides', () => {
+    refused([{ kind: 'skinfold_abdomen', value: 0.5, unit: 'mm' }], /outside its range/);
+    refused([{ kind: 'skinfold_abdomen', value: 81, unit: 'mm' }], /outside its range/);
+    refused([{ kind: 'skinfold_thigh', side: 'left', value: 10, unit: 'mm' }], /has no sides/);
+  });
+
+  it('records the new kinds, the limbs by side', () => {
+    ok([
+      { kind: 'flexed_upper_arm', side: 'left', value: 16, unit: 'in' },
+      { kind: 'mid_thigh', side: 'right', value: 55, unit: 'cm' },
+      { kind: 'wrist', value: 7, unit: 'in' },
+      { kind: 'ankle', value: 22, unit: 'cm' },
+      { kind: 'back_width', value: 18, unit: 'in' },
+    ]);
+  });
+});
 
 describe('findMeasurementProblem (#1865)', () => {
   it('accepts values inside their bounds, in a unit that fits their kind', () => {
@@ -68,5 +92,47 @@ describe('findMeasurementProblem (#1865)', () => {
   it('refuses an empty request and a value that is not a finite number', () => {
     refused([], /must not be empty/);
     refused([{ kind: 'chest', value: Number.NaN, unit: 'in' }], /must be a number/);
+  });
+});
+
+describe('body-fat methods in findMeasurementProblem (#2071)', () => {
+  it('accepts two methods of body fat on one date', () => {
+    ok([
+      { kind: 'body_fat', value: 14, unit: '%', method: 'dexa' },
+      { kind: 'body_fat', value: 16, unit: '%', method: 'calipers' },
+    ]);
+  });
+
+  it('reads a body-fat value with no method as not recorded, so it clashes with an explicit one', () => {
+    refused(
+      [
+        { kind: 'body_fat', value: 14, unit: '%' },
+        { kind: 'body_fat', value: 15, unit: '%', method: 'not_recorded' },
+      ],
+      /more than once/,
+    );
+    refused(
+      [
+        { kind: 'body_fat', value: 14, unit: '%', method: 'dexa' },
+        { kind: 'body_fat', value: 15, unit: '%', method: 'dexa' },
+      ],
+      /more than once/,
+    );
+  });
+
+  it('refuses a calculated method, a method that is not on the list, and a method on another kind', () => {
+    refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'us_navy' }], /is calculated by the app, not recorded/);
+    refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'relative_fat_mass' }], /calculated/);
+    refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'jackson_pollock_7' }], /jackson_pollock_7 is calculated by the app, not recorded/);
+    refused([{ kind: 'body_fat', value: 14, unit: '%', method: 'guess' as unknown as 'dexa' }], /method must be one of/);
+    refused([{ kind: 'chest', value: 40, unit: 'in', method: 'dexa' }], /Chest has no method/);
+  });
+});
+
+describe('bodyFatMethodOf (#2071)', () => {
+  it('gives body fat its method or not_recorded, and every other kind none', () => {
+    expect(bodyFatMethodOf({ kind: 'body_fat', method: 'dexa' })).toBe('dexa');
+    expect(bodyFatMethodOf({ kind: 'body_fat' })).toBe('not_recorded');
+    expect(bodyFatMethodOf({ kind: 'chest' })).toBeUndefined();
   });
 });

@@ -1,5 +1,6 @@
 import { LiftingProgramSpec } from '../models/LiftingProgramSpec';
-import { KnownProgram, knownProgramFromSpec, liftKey, matchProgramForLifts, SetOrder } from './programMatching';
+import { complexLift } from '../services/maxes/complexMax';
+import { KnownProgram, knownProgramFromSpec, liftKey, matchProgramForLifts } from './programMatching';
 
 // Canonical program-length registry + read-time block expansion (issue #680).
 export * from './programLengths';
@@ -61,21 +62,22 @@ const PRESET_ROWS: Record<string, LiftingProgramSpec[]> = {
     { week: 1, offset: 4, lift: 'Dips',              order: 3, sets: 3, reps: 6, amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
   ],
   '5-3-1': [
+    // Each row climbs to its top set, the last, which is AMRAP (#1819).
     // Week 1: 3×5 (65/75/85% TM)
-    { week: 1, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
+    { week: 1, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
+    { week: 1, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
+    { week: 1, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
+    { week: 1, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
     // Week 2: 3×3 (70/80/90% TM)
-    { week: 2, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 2, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 2, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 2, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    // Week 3: 5/3/1 (75/85/95% TM, last set AMRAP)
-    { week: 3, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 3, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 3, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 3, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
+    { week: 2, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
+    { week: 2, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
+    { week: 2, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
+    { week: 2, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
+    // Week 3: 5/3/1 (75/85/95% TM, last set AMRAP), 5, 3 and 1+ reps (#1819)
+    { week: 3, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true, setReps: [5, 3, 1] },
+    { week: 3, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true, setReps: [5, 3, 1] },
+    { week: 3, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true, setReps: [5, 3, 1] },
+    { week: 3, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true, setReps: [5, 3, 1] },
   ],
   // 10×10, the Experience Life version of German Volume Training (Nicole Radziszewski, after
   // Charles Poliquin): https://experiencelife.lifetime.life/article/10-sets-10-reps/ (#1825). Every
@@ -101,6 +103,7 @@ const PRESET_ROWS: Record<string, LiftingProgramSpec[]> = {
     { week: 1, offset: 5, lift: 'Dumbbell Bench Press',   order: 2, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 2 / 3, group: 'A' },
   ],
   '531-bbb': bbbRows(),
+  'javorek-complexes': javorekRows(),
 };
 
 /**
@@ -110,9 +113,8 @@ const PRESET_ROWS: Record<string, LiftingProgramSpec[]> = {
  * max, then lat work (press and bench days) or abs (deadlift and squat days), 5 sets each.
  *
  * - The main sets plan 85/75/65%, 90/80/70% and 95/85/75% of the max, then a 60/50/40% deload:
- *   `loadPct` is the top set and `wtDecrementPct` steps 10 points of the max. They run heaviest
- *   first, and the 5/3/1 week plans 1 rep on every set, because a row plans neither rising sets nor
- *   a rep target per set (#1819).
+ *   `loadPct` is the top set and `wtDecrementPct` steps 10 points of the max. They climb to the top
+ *   set, the last (`ascending`), and the 5/3/1 week plans 5, 3 and 1+ reps (`setReps`, #1819).
  * - The max rises once per 4-week cycle, 5 lb for press and bench and 10 lb for deadlift and squat
  *   (`percent_wave`). The wave ends with the 5/3/1 week: the deload's rows hold the max.
  * - The 5×10 is the lift's second slot (`loadPct` 0.5, `holdsMax`), cut to 3×10 in the deload week,
@@ -143,7 +145,8 @@ function bbbRows(): LiftingProgramSpec[] {
         // Warm-ups are shares of the row's load (the max × loadPct), so 40/50/60% of the max is
         // each divided by `top`. The deload's own sets are those three, so it has none.
         warmUpPct: deload ? '' : [0.4, 0.5, 0.6].map((pct) => Number((pct / top).toFixed(4))).join(','),
-        loadPct: top, wtDecrementPct: 0.1 / top,
+        loadPct: top, wtDecrementPct: 0.1 / top, ascending: true,
+        ...(week === 3 ? { setReps: [5, 3, 1] } : {}),
         activation: 'compound', progression: 'percent_wave' as const, ...weekType,
         // The deload holds the max, so the 5/3/1 week ends the wave and skipping a deload
         // doesn't cost the cycle's increase.
@@ -161,6 +164,33 @@ function bbbRows(): LiftingProgramSpec[] {
       },
     ]);
   });
+}
+
+/**
+ * Istvan Javorek's Barbell Complex 1 and 2 (https://istvanjavorek.com/page2.html), planned as the
+ * built-in complexes of the same names (#1818):
+ *
+ * - Each round runs the five lifts back to back with one bar. The weight rises across rounds with
+ *   the heaviest last (`ascending`, #1819), each round 10 points of the max below the next, and is
+ *   loaded from the weakest lift's max, as Javorek loads a complex from its hardest lift.
+ * - Javorek has a newcomer start at one round and build to two to four. The program starts at two
+ *   and adds a round a week up to four.
+ * - The page gives no schedule or load: Complex 1 (6 reps a lift) runs Monday and Friday with its
+ *   top round at 60% of the weakest max, Complex 2 (3 reps) Wednesday at 70%.
+ * - Complex sets move no max, so the program never changes one.
+ */
+function javorekRows(): LiftingProgramSpec[] {
+  const days = [
+    { offset: 0, complex: 'javorek-1', reps: 6, loadPct: 0.6 },
+    { offset: 2, complex: 'javorek-2', reps: 3, loadPct: 0.7 },
+    { offset: 4, complex: 'javorek-1', reps: 6, loadPct: 0.6 },
+  ];
+  return [2, 3, 4, 4].flatMap((rounds, i) =>
+    days.map(({ offset, complex, reps, loadPct }) => ({
+      week: i + 1, offset, lift: complexLift(complex), order: 1, sets: rounds, reps, amrap: false, increment: 5,
+      warmUpPct: '', wtDecrementPct: 0.1, activation: 'compound', loadPct, ascending: true,
+    })),
+  );
 }
 
 /**
@@ -217,17 +247,10 @@ export function parseProgramSpecFlexible(rows: unknown[]): LiftingProgramSpec[] 
   return result;
 }
 
-/**
- * Set orders a program's author prescribes where its spec rows say otherwise. Wendler's
- * 5/3/1 climbs to its top set (65/75/85%), but the preset's rows descend like RPT's (#1086),
- * so a lifter's real 5/3/1 history would never match it by set order.
- */
-const AUTHOR_SET_ORDER: Record<string, SetOrder> = { '5-3-1': 'ascending', '531-bbb': 'ascending' };
-
 /** The built-in programs as {@link KnownProgram}s, in {@link PRESET_BASE_SPECS} order. */
 export const BUILT_IN_KNOWN_PROGRAMS: readonly KnownProgram[] = Object.entries(
   PRESET_BASE_SPECS,
-).map(([id, spec]) => knownProgramFromSpec(id, spec, AUTHOR_SET_ORDER[id]));
+).map(([id, spec]) => knownProgramFromSpec(id, spec));
 
 /**
  * Built-in programs an import never infers from its lifts. Matching counts every lift some
@@ -237,7 +260,7 @@ export const BUILT_IN_KNOWN_PROGRAMS: readonly KnownProgram[] = Object.entries(
  * still named by a `Program` column, and offered when the lifter assigns a stretch. #1842
  * tracks matching that lets them back in.
  */
-const UNMATCHED_BUILT_INS: ReadonlySet<string> = new Set(['gvt-10x10', '531-bbb']);
+const UNMATCHED_BUILT_INS: ReadonlySet<string> = new Set(['gvt-10x10', '531-bbb', 'javorek-complexes']);
 
 /** The built-in programs an import's lifts can match: {@link BUILT_IN_KNOWN_PROGRAMS} without {@link UNMATCHED_BUILT_INS}. */
 export const BUILT_IN_MATCHED_PROGRAMS: readonly KnownProgram[] = BUILT_IN_KNOWN_PROGRAMS.filter(

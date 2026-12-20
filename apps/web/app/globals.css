@@ -38,6 +38,21 @@ textarea {
   color: inherit;
 }
 
+/* A field with no edge of its own gets one you can see (SC 1.4.11, #2231). :where() keeps this
+   at zero specificity, so a module rule's border still wins. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='hidden']), select, textarea) {
+  border: 1px solid var(--color-border-field);
+}
+
+/* One focus ring for every field, the same mark as .focus-ring (SC 2.4.7, #2231). A rule
+   that sets `outline: none` can lose it, so scripts/check-focus-outline.mjs asks for a reason. */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-accent-mark);
+  outline-offset: 2px;
+}
+
 button {
   background: none;
   border: none;
@@ -116,6 +131,8 @@ a {
   --color-surface-alt: #ecf0f1;
   --color-border: #ecf0f1;
   --color-border-strong: #ddd;
+  /* The edge of an input, select or textarea: 3:1 on every surface (SC 1.4.11, #2231). */
+  --color-border-field: #7b8a8b;
   --color-text-muted: #5f6b6d;
   --color-text-heading: #2c3e50;
   --color-header-from: #2c3e50;
@@ -127,6 +144,8 @@ a {
   --color-ai: #7c3aed;
   --color-accent: #2471a3;
   --color-accent-text: #2471a3;
+  /* A non-text mark: focus ring, selected edge, progress, dot or stroke; 3:1 on the page (SC 1.4.11, #1946). */
+  --color-accent-mark: #2471a3;
   --color-accent-hover: #1f618d;
   --color-accent-glow: rgba(36, 113, 163, 0.3);
   /* Accent-tinted surface — the active row in a timed set list (#958). */
@@ -156,16 +175,21 @@ a {
   --color-phase-test-bg: #fee2e2;
   /* Focus-work areas (#1058): one hue per area, dark enough to read as 11px
      text on a 14% tint of itself. */
-  --color-area-shoulders: oklch(0.5 0.13 245);
-  --color-area-biceps: oklch(0.5 0.13 150);
-  --color-area-triceps: oklch(0.5 0.13 25);
-  --color-area-back: oklch(0.5 0.13 300);
-  --color-area-chest: oklch(0.5 0.13 200);
-  --color-area-calves: oklch(0.5 0.13 70);
-  --color-area-glutes: oklch(0.5 0.13 350);
-  --color-area-core: oklch(0.5 0.13 115);
+  --color-area-shoulders: oklch(0.45 0.13 245);
+  --color-area-biceps: oklch(0.45 0.13 150);
+  --color-area-triceps: oklch(0.45 0.13 25);
+  --color-area-back: oklch(0.45 0.13 300);
+  --color-area-chest: oklch(0.45 0.13 200);
+  --color-area-calves: oklch(0.45 0.13 70);
+  --color-area-glutes: oklch(0.45 0.13 350);
+  --color-area-core: oklch(0.45 0.13 115);
+  --color-area-quads: oklch(0.45 0.13 47);
+  --color-area-hamstrings: oklch(0.45 0.13 272);
+  --color-area-forearms: oklch(0.45 0.13 325);
+  --color-area-quality: oklch(0.45 0.03 260);
   --color-success: #1e8449;
   --color-success-text: #14633a;
+  --color-success-mark: #1e8449;
   --color-success-bg: #a8e6cf;
   --color-success-border: #c3e6cb;
   --color-error-text: #c0392b;
@@ -197,6 +221,7 @@ a {
   --color-surface-alt: #eeeeee;
   --color-border: #dddddd;
   --color-border-strong: #cccccc;
+  --color-border-field: #858585;
   --color-text-muted: #5f6673;
   --color-text-heading: #1a1a1a;
   --color-header-from: #1a1a1a;
@@ -208,6 +233,8 @@ a {
   --color-ai: #7c3aed;
   --color-accent: #22c55e;
   --color-accent-text: #15703a;
+  /* A non-text mark: focus ring, selected edge, progress, dot or stroke; 3:1 on the page (SC 1.4.11, #1946). */
+  --color-accent-mark: #15803d;
   --color-accent-hover: #16a34a;
   --color-accent-glow: rgba(34, 197, 94, 0.3);
   /* Green-tinted rather than blue, to track this theme's accent (#958). */
@@ -232,16 +259,21 @@ a {
   --color-phase-test: #b91c1c;
   --color-phase-test-bg: #fee2e2;
   /* Focus-work areas (#1058), as in navy: both themes are light. */
-  --color-area-shoulders: oklch(0.5 0.13 245);
-  --color-area-biceps: oklch(0.5 0.13 150);
-  --color-area-triceps: oklch(0.5 0.13 25);
-  --color-area-back: oklch(0.5 0.13 300);
-  --color-area-chest: oklch(0.5 0.13 200);
-  --color-area-calves: oklch(0.5 0.13 70);
-  --color-area-glutes: oklch(0.5 0.13 350);
-  --color-area-core: oklch(0.5 0.13 115);
+  --color-area-shoulders: oklch(0.45 0.13 245);
+  --color-area-biceps: oklch(0.45 0.13 150);
+  --color-area-triceps: oklch(0.45 0.13 25);
+  --color-area-back: oklch(0.45 0.13 300);
+  --color-area-chest: oklch(0.45 0.13 200);
+  --color-area-calves: oklch(0.45 0.13 70);
+  --color-area-glutes: oklch(0.45 0.13 350);
+  --color-area-core: oklch(0.45 0.13 115);
+  --color-area-quads: oklch(0.45 0.13 47);
+  --color-area-hamstrings: oklch(0.45 0.13 272);
+  --color-area-forearms: oklch(0.45 0.13 325);
+  --color-area-quality: oklch(0.45 0.03 260);
   --color-success: #22c55e;
   --color-success-text: #15703a;
+  --color-success-mark: #15803d;
   --color-success-bg: #f0fdf4;
   --color-success-border: #bbf7d0;
   --color-error-text: #c11d1d;
@@ -274,6 +306,7 @@ a {
   --color-surface-alt: #252c35;
   --color-border: #2c343f;
   --color-border-strong: #3d4754;
+  --color-border-field: #6b7a8c;
   --color-text-muted: #9aa5b1;
   --color-text-heading: #f1f3f5;
   --color-header-from: #243342;
@@ -283,6 +316,8 @@ a {
   --color-ai: #b794f6;
   --color-accent: #4aa3e0;
   --color-accent-text: #4aa3e0;
+  /* A non-text mark: focus ring, selected edge, progress, dot or stroke; 3:1 on the page (SC 1.4.11, #1946). */
+  --color-accent-mark: #4aa3e0;
   --color-accent-hover: #6bb7ea;
   --color-accent-glow: rgba(74, 163, 224, 0.35);
   --color-accent-soft: #17303f;
@@ -307,8 +342,13 @@ a {
   --color-area-calves: oklch(0.76 0.12 70);
   --color-area-glutes: oklch(0.76 0.12 350);
   --color-area-core: oklch(0.76 0.12 115);
+  --color-area-quads: oklch(0.76 0.12 47);
+  --color-area-hamstrings: oklch(0.76 0.12 272);
+  --color-area-forearms: oklch(0.76 0.12 325);
+  --color-area-quality: oklch(0.76 0.03 260);
   --color-success: #4cc47a;
   --color-success-text: #4fd1b0;
+  --color-success-mark: #4cc47a;
   --color-success-bg: #1d4434;
   --color-success-border: #2c5c45;
   --color-error-text: #f8877c;
@@ -341,6 +381,7 @@ a {
   --color-surface-alt: #262626;
   --color-border: #303030;
   --color-border-strong: #444444;
+  --color-border-field: #757575;
   --color-text-muted: #a1a1aa;
   --color-text-heading: #fafafa;
   --color-header-from: #242424;
@@ -350,6 +391,8 @@ a {
   --color-ai: #b794f6;
   --color-accent: #22c55e;
   --color-accent-text: #22c55e;
+  /* A non-text mark: focus ring, selected edge, progress, dot or stroke; 3:1 on the page (SC 1.4.11, #1946). */
+  --color-accent-mark: #22c55e;
   --color-accent-hover: #4ade80;
   --color-accent-glow: rgba(34, 197, 94, 0.35);
   --color-accent-soft: #14271b;
@@ -374,8 +417,13 @@ a {
   --color-area-calves: oklch(0.76 0.12 70);
   --color-area-glutes: oklch(0.76 0.12 350);
   --color-area-core: oklch(0.76 0.12 115);
+  --color-area-quads: oklch(0.76 0.12 47);
+  --color-area-hamstrings: oklch(0.76 0.12 272);
+  --color-area-forearms: oklch(0.76 0.12 325);
+  --color-area-quality: oklch(0.76 0.03 260);
   --color-success: #22c55e;
   --color-success-text: #4ade80;
+  --color-success-mark: #22c55e;
   --color-success-bg: #14311f;
   --color-success-border: #1f5134;
   --color-error-text: #f8877c;
@@ -425,6 +473,6 @@ h1, h2, h3, h4, h5, h6 {
    =========================================================================== */
 
 .focus-ring:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-accent-mark);
   outline-offset: 2px;
 }

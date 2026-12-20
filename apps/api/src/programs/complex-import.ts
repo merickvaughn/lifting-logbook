@@ -10,7 +10,7 @@ import {
   validateComplexImport,
 } from '@lifting-logbook/core';
 import { BarbellComplex, ComplexComponent, ComplexInterval } from '@lifting-logbook/types';
-import { isLiftName, storedLiftName } from '../lifts/barbell-complex.util';
+import { firstByName, isBuiltIn, isLiftName, storedLiftName, withBuiltInComplexes } from '../lifts/barbell-complex.util';
 import { RepositoryBundle } from '../ports/factory';
 import { CreateBarbellComplexInput } from '../ports/IBarbellComplexRepository';
 import { UserDataRows } from '../ports/IUserDataExportRepository';
@@ -125,12 +125,11 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
   const [customLifts, aliases, stored, groups] = await Promise.all([
     repos.customLift.list(),
     repos.liftAlias.list(),
-    repos.barbellComplex.list(),
+    repos.barbellComplex.list().then(withBuiltInComplexes),
     repos.savedGroup.list(),
   ]);
   const slotMap = buildImportSlotMap(customLifts, aliases);
-  const byName = new Map<string, BarbellComplex>(stored.map((c) => [c.name, c]));
-  const byLowerName = new Map<string, BarbellComplex>(stored.map((c) => [c.name.toLowerCase(), c]));
+  const { exact: byName, lower: byLowerName } = firstByName(stored);
   const created = new Map<string, string>();
   return groupComplexImportRows(rows).map(({ name, components, interval, trainingMax }): PlannedComplex => {
     const key = complexImportKey(name);
@@ -139,6 +138,10 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
     const base = { key, label: name, after };
     const existing = byName.get(name) ?? byLowerName.get(name.toLowerCase());
     const earlier = created.get(name.toLowerCase());
+    if (existing && isBuiltIn(existing)) {
+      // A built-in's name (#1818) can't be taken by an imported complex.
+      return { delta: { ...base, kind: 'skip', message: `"${existing.name}" is the name of a complex that comes with the app; rename it in the file to import it` } };
+    }
     if (existing) {
       const before = describe(existing, (lift) => storedLiftName(lift, customLifts));
       const identical =

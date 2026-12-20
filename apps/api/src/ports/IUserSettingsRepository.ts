@@ -1,5 +1,7 @@
 import {
+  BodyFatFormula,
   LengthUnit,
+  EquipmentItem,
   LiftProgressionType,
   UserSettingsResponse,
   UserWorkoutSchedule,
@@ -33,6 +35,32 @@ export interface UpsertSettingsPatch {
   // Replaces the whole default progression (#1210); explicit `null` clears it so each lift's
   // catalog default applies; `undefined` leaves it unchanged.
   defaultProgression?: DefaultProgressionPatch | null;
+  // Which formula the calculated body-fat methods use (#2071); explicit `null` clears it, which
+  // leaves them unavailable; `undefined` leaves it unchanged.
+  bodyFatFormula?: BodyFatFormula | null;
+  // Where mid-thigh is measured, in cm (#2272); explicit `null` clears it so the default applies.
+  midThighDistanceCm?: number | null;
+  // Days ahead the Focus page suggests a phase's focus block (#2478); explicit `null` clears it so 14 applies.
+  phaseSuggestionDays?: number | null;
+}
+
+/**
+ * The lifter's age and Physique settings as stored (#2275). Health data: kept off
+ * `UserSettingsResponse`, which most pages read, and never logged.
+ */
+export interface StoredPhysique {
+  age: number | null;
+  /** `YYYY-MM-DD`; null exactly when `age` is. */
+  ageSetOn: string | null;
+  /** As stored: the caller reads it with core's `storedPhysiqueSettings`. Null when never saved. */
+  settings: unknown;
+}
+
+/** `undefined` leaves a field unchanged; `age` and `ageSetOn` are written together. */
+export interface PhysiquePatch {
+  age?: { age: number; setOn: string } | null;
+  /** Already checked by core's `parsePhysiqueSettings`; `null` clears it, so every default applies. */
+  settings?: object | null;
 }
 
 export interface IUserSettingsRepository {
@@ -45,4 +73,13 @@ export interface IUserSettingsRepository {
   getTimerSettings(): Promise<unknown>;
   /** Replaces the rest timer's settings; the caller has already normalized them. */
   setTimerSettings(settings: object): Promise<void>;
+  /** The lifter's age and Physique settings (#2275); all null before any is saved. */
+  getPhysique(): Promise<StoredPhysique>;
+  /** {@link getSettings} and {@link getPhysique} in one read of the row, for a route that needs both. */
+  getSettingsWithPhysique(): Promise<{ settings: UserSettingsResponse; physique: StoredPhysique }>;
+  updatePhysique(patch: PhysiquePatch): Promise<StoredPhysique>;
+  /** The equipment the lifter has (#2287), in checklist order; null when no list is saved. */
+  getEquipment(): Promise<EquipmentItem[] | null>;
+  /** Replaces the list; null clears it. The caller has already checked the items. */
+  setEquipment(equipment: readonly EquipmentItem[] | null): Promise<void>;
 }

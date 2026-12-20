@@ -8,9 +8,7 @@ describe("suggestCatalogLifts (#1573)", () => {
     ["Incl. Bench P.", "incline-bench-press"],
     ["Incline Bench", "incline-bench-press"],
     ["DB Row", "db-row"],
-    ["RDL", "romanian-deadlift"],
     ["RDLs", "romanian-deadlift"],
-    ["OHP", "overhead-press"],
     ["Lat Pulldowns", "lat-pulldown"],
     ["Hammer Curls", "hammer-curl"],
     ["Skullcrushers", "skull-crusher"],
@@ -33,7 +31,7 @@ describe("suggestCatalogLifts (#1573)", () => {
   );
 
   it("suggests nothing for a name that already resolves to a catalog lift", () => {
-    for (const name of ["Bench P.", "Incline Bench Press", "incline-bench-press", "Calf Raises"]) {
+    for (const name of ["Bench P.", "Incline Bench Press", "incline-bench-press", "Calf Raises", "RDL", "OHP"]) {
       expect(suggestCatalogLifts(name)).toEqual([]);
     }
   });

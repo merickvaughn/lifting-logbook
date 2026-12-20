@@ -1,12 +1,15 @@
 'use client';
 
+import type { Dispatch, SetStateAction } from 'react';
+import type {
+  CreateLiftRecordRequest,
+  LiftRecordResponse,
+  UpdateLiftRecordRequest,
+  WeightUnit,
+} from '@lifting-logbook/types';
 import {
   NON_CYCLE_PROGRAM,
-  type CreateLiftRecordRequest,
-  type LiftRecordResponse,
-  type UpdateLiftRecordRequest,
-  type WeightUnit,
-} from '@lifting-logbook/types';
+} from '@lifting-logbook/types/values';
 import { groupTitle, setKey, type LoggerGroup } from '@lifting-logbook/view-models';
 import SupersetCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/SupersetCard';
 import type { UngroupScope } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useUngroup';
@@ -35,6 +38,8 @@ export default function NonCycleSuperset({
   onEditing,
   saveSet,
   updateSet,
+  deleteSet,
+  onRowDeleted,
   onWritten,
   onAddRound,
   busy,
@@ -50,9 +55,13 @@ export default function NonCycleSuperset({
   date: string;
   unit: WeightUnit;
   editingSet: string | null;
-  onEditing: (key: string | null) => void;
+  onEditing: Dispatch<SetStateAction<string | null>>;
   saveSet: (request: CreateLiftRecordRequest) => Promise<LiftRecordResponse>;
   updateSet: (id: string, changes: UpdateLiftRecordRequest) => Promise<LiftRecordResponse>;
+  /** Deletes a logged set (#1996). */
+  deleteSet: (id: string) => Promise<void>;
+  /** A logged set was deleted, from `row`. */
+  onRowDeleted: (row: HTMLElement | null) => void;
   onWritten: () => void;
   onAddRound: (group: LoggerGroup, round: number) => void;
   busy: boolean;
@@ -74,6 +83,8 @@ export default function NonCycleSuperset({
       renderSet={(lift, set) => {
         const key = setKey(lift, set.setNum);
         const logged = day.state.loggedSets.get(key);
+        // Not a form opened on another set while this one's write ran (#2483).
+        const doneEditing = () => onEditing((open) => (open === key ? null : open));
         return (
           <WorkingSetRow
             unplanned
@@ -100,11 +111,16 @@ export default function NonCycleSuperset({
             onRefreshModifications={() => Promise.resolve(null)}
             saveSet={saveSet}
             updateSet={updateSet}
+            deleteSet={deleteSet}
+            onDeleted={(row) => {
+              doneEditing();
+              onRowDeleted(row);
+            }}
             onLogged={onWritten}
             onEditStart={() => onEditing(key)}
             // Also Cancel's, which has written nothing.
             onEditSave={(record) => {
-              onEditing(null);
+              doneEditing();
               if (record !== logged) onWritten();
             }}
           />

@@ -13,15 +13,19 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import { Client } from 'pg';
 import { defaultFocusPool, defaultPoolEntry } from '@lifting-logbook/core';
-import {
-  FOCUS_BLOCK_STALE_CODE,
+import type {
   FocusBlockResponse,
   FocusBlockSummaryResponse,
   FocusDayPlanResponse,
   FocusDayState,
   FocusPoolEntry,
-  emptyFocusDayState,
 } from '@lifting-logbook/types';
+import {
+  FOCUS_BLOCK_STALE_CODE,
+  IDEMPOTENCY_KEY_HEADER,
+  STRENGTH_QUALITIES,
+  emptyFocusDayState,
+} from '@lifting-logbook/types/values';
 import { PrismaLiftRecordRepository } from '../adapters/prisma/lift-record.repository';
 import { createTestApp } from '../testing/create-test-app';
 
@@ -36,7 +40,12 @@ const USER_SUCCESSOR = 'db-e2e-focus-successor';
 const USER_RACE = 'db-e2e-focus-race';
 // The successor date-edit tests' user (#1226).
 const USER_DATES = 'db-e2e-focus-dates';
-const USERS = [USER_OWNER, USER_OTHER, USER_SUCCESSOR, USER_RACE, USER_DATES];
+// The idempotency key tests' users (#2404).
+const USER_KEYS = 'db-e2e-focus-keys';
+const USER_KEYS_OTHER = 'db-e2e-focus-keys-other';
+// The strength quality tests' user (#2306).
+const USER_QUALITY = 'db-e2e-focus-quality';
+const USERS = [USER_QUALITY, USER_OWNER, USER_OTHER, USER_SUCCESSOR, USER_RACE, USER_DATES, USER_KEYS, USER_KEYS_OTHER];
 const PROGRAM = '5-3-1';
 const TODAY = '2026-10-25';
 
@@ -72,6 +81,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.focusDayState.deleteMany({ where: { userId: { in: USERS } } });
   await prisma.userSettings.deleteMany({ where: { userId: { in: USERS } } });
   await prisma.liftRecord.deleteMany({ where: { userId: { in: USERS } } });
+  await prisma.idempotencyKey.deleteMany({ where: { userId: { in: USERS } } });
 }
 
 describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
@@ -108,6 +118,42 @@ describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
 
   let blockId = '';
 
+  // #2306, in the restricted role the app runs as.
+  it('stores every strength quality as an area and a next area', async () => {
+    const quality = as(USER_QUALITY);
+    for (const area of STRENGTH_QUALITIES) {
+      const res = await quality('POST', `/focus/blocks?today=${TODAY}`, blockBody({ area, nextArea: area, pool: defaultFocusPool(area) }));
+      expect([area, res.statusCode]).toEqual([area, 201]);
+    }
+    const rows = await prisma.focusBlock.findMany({ where: { userId: USER_QUALITY } });
+    expect(rows.map((row) => row.area).sort()).toEqual([...STRENGTH_QUALITIES].sort());
+    expect(rows.every((row) => row.nextArea === row.area)).toBe(true);
+  });
+
+  it('refuses an unknown quality in the database itself, as the restricted role', async () => {
+    const client = new Client({ connectionString: APP_ROLE_URL });
+    await client.connect();
+    try {
+      const role = await client.query<{ rolsuper: boolean; rolbypassrls: boolean }>(
+        'SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user',
+      );
+      expect(role.rows[0]).toEqual({ rolsuper: false, rolbypassrls: false });
+      for (const [column, constraint] of [
+        ['area', 'focus_block_area_check'],
+        ['nextArea', 'focus_block_next_area_check'],
+      ]) {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.current_user_id', $1, true)", [USER_QUALITY]);
+        await expect(
+          client.query(`UPDATE "focus_block" SET "${column}" = 'Speed' WHERE "userId" = $1`, [USER_QUALITY]),
+        ).rejects.toMatchObject({ constraint });
+        await client.query('ROLLBACK');
+      }
+    } finally {
+      await client.end();
+    }
+  });
+
   it('POST /focus/blocks stores the block, with its pool and timer as JSON', async () => {
     const res = await owner('POST', `/focus/blocks?today=${TODAY}`, blockBody());
     expect(res.statusCode).toBe(201);
@@ -140,6 +186,18 @@ describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
     const row = await prisma.focusBlock.findUnique({ where: { id: blockId } });
     expect(row?.area).toBe('Triceps');
     expect(row?.pool).toEqual([entry('Rope Pushdown')]);
+  });
+
+  it('stores the deload choice, none until one is chosen, and the CHECK refuses another (#2234)', async () => {
+    expect((await prisma.focusBlock.findUnique({ where: { id: blockId } }))?.deload).toBe('none');
+    const res = await owner('PATCH', `/focus/blocks/${blockId}?today=${TODAY}`, { deload: 'skip' });
+    expect(res.statusCode).toBe(200);
+    expect((await prisma.focusBlock.findUnique({ where: { id: blockId } }))?.deload).toBe('skip');
+    const list = (await owner('GET', `/focus/blocks?today=${TODAY}`)).json() as FocusBlockResponse[];
+    expect(list.find((block) => block.id === blockId)?.deload).toBe('skip');
+    await expect(prisma.focusBlock.update({ where: { id: blockId }, data: { deload: 'half' } })).rejects.toThrow(
+      /focus_block_deload_check/,
+    );
   });
 
   it('maps the (series, start) unique constraint to 409', async () => {
@@ -417,7 +475,7 @@ describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
       userId,
       program: PROGRAM,
       macrocycleNum: 1,
-      workoutNum: 1,
+      workoutNum: 2,
       date: new Date(`${date}T00:00:00.000Z`),
       lift: 'Cable Curl',
       setNum,
@@ -529,7 +587,7 @@ describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
           userId: USER_RACE,
           program: PROGRAM,
           macrocycleNum: 1,
-          workoutNum: 1,
+          workoutNum: 2,
           date: new Date('2026-10-20T00:00:00.000Z'),
           lift: 'Cable Curl',
           setNum,
@@ -711,6 +769,49 @@ describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
       expect(day((await row(october.id))?.start)).toBe('2026-11-01');
       expect(await row(successor.id)).toMatchObject({ align: 'custom' });
       expect(day((await row(successor.id))?.start)).toBe('2026-12-01');
+    });
+  });
+
+  describe('creates with an Idempotency-Key, under the restricted role (#2404)', () => {
+    const keyed = (user: string, key: string) =>
+      app.getHttpAdapter().getInstance().inject({
+        method: 'POST',
+        url: `/focus/blocks?today=${TODAY}`,
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${user}`,
+          [IDEMPOTENCY_KEY_HEADER]: key,
+        },
+        payload: JSON.stringify(blockBody()),
+      });
+    const storedIds = async (userId: string) =>
+      (await prisma.focusBlock.findMany({ where: { userId }, select: { id: true } })).map((row) => row.id);
+
+    beforeEach(async () => {
+      const users = { userId: { in: [USER_KEYS, USER_KEYS_OTHER] } };
+      await prisma.focusBlock.deleteMany({ where: users });
+      await prisma.idempotencyKey.deleteMany({ where: users });
+    });
+
+    it('stores one block for two sends of one create at the same moment, as a browser resend makes', async () => {
+      const [first, second] = await Promise.all([keyed(USER_KEYS, 'key-1'), keyed(USER_KEYS, 'key-1')]);
+      expect([first.statusCode, second.statusCode]).toEqual([201, 201]);
+      expect(second.json()).toEqual(first.json());
+      expect(await storedIds(USER_KEYS)).toEqual([(first.json() as FocusBlockResponse).id]);
+    });
+
+    it('stores two blocks for the same create with two keys', async () => {
+      expect((await keyed(USER_KEYS, 'key-1')).statusCode).toBe(201);
+      expect((await keyed(USER_KEYS, 'key-2')).statusCode).toBe(201);
+      expect(await storedIds(USER_KEYS)).toHaveLength(2);
+    });
+
+    it("stores a block of its own for another user's create with the same key", async () => {
+      const mine = (await keyed(USER_KEYS, 'key-1')).json() as FocusBlockResponse;
+      const theirs = (await keyed(USER_KEYS_OTHER, 'key-1')).json() as FocusBlockResponse;
+      expect(theirs.id).not.toBe(mine.id);
+      expect(await storedIds(USER_KEYS)).toEqual([mine.id]);
+      expect(await storedIds(USER_KEYS_OTHER)).toEqual([theirs.id]);
     });
   });
 });
