@@ -36,27 +36,29 @@ const PROGRAMS: CustomProgramSummaryResponse[] = [
 const FIELDS = ['program', 'macrocycleNum', 'workoutNum', 'date', 'lift', 'setNum', 'weight', 'reps'];
 const HEADERS = ['Program', 'Cycle #', 'Workout #', 'Date', 'Lift', 'Set #', 'Weight', 'Reps'];
 
+// A large import: 400 rows, every other one a lift name the app doesn't know.
+const ROWS = 400;
 const PREVIEW: ImportPreviewResponse = {
   classification: { type: 'lift-records', confidence: 0.92, bucket: 'high', reasons: [], alternatives: [] },
   destination: 'lift-records',
   columnMappings: HEADERS.map((sourceHeader, i) => ({ sourceHeader, destinationField: FIELDS[i] ?? '', confidence: 1, required: true })),
   preview: {
-    creates: 3,
+    creates: ROWS / 2,
     updates: 0,
     skips: 0,
-    unresolved: 2,
-    deltas: [
-      { key: '__ambiguous_1', label: 'Row 1: Drag Curls', kind: 'create', status: 'ambiguous', rowIndex: 1, originalLift: 'Drag Curls' },
-      { key: '__ambiguous_2', label: 'Row 2: Zottman Curls', kind: 'create', status: 'ambiguous', rowIndex: 2, originalLift: 'Zottman Curls' },
-      { key: 'a', label: 'Bench Press, set 1', kind: 'create', after: '100 × 5' },
-      { key: 'b', label: 'Bench Press, set 2', kind: 'create', after: '100 × 5' },
-      { key: 'c', label: 'Squat, set 1', kind: 'create', after: '140 × 5' },
-    ],
+    unresolved: ROWS / 2,
+    deltas: Array.from({ length: ROWS }, (_, i) =>
+      i % 2 === 0
+        ? { key: `__ambiguous_${i + 1}`, label: `Row ${i + 1}: Drag Curls`, kind: 'create' as const, status: 'ambiguous' as const, rowIndex: i + 1, originalLift: 'Drag Curls' }
+        : { key: `set-${i + 1}`, label: `Squat, set ${i + 1}`, kind: 'create' as const, after: '140 × 5' },
+    ),
   },
   errors: [],
 };
 
 const CSV = new File([`${HEADERS.join(',')}\n5-3-1,1,1,2026-01-01,Drag Curls,1,90,10`], 'lifts.csv', { type: 'text/csv' });
+
+jest.setTimeout(60000);
 
 describe('Review table rows (#916)', () => {
   beforeEach(() => {
@@ -80,7 +82,9 @@ describe('Review table rows (#916)', () => {
 
     expect(input).toHaveValue('Drag Curlsx');
     expect(renders.get('__ambiguous_1')).toBeGreaterThan(before.get('__ambiguous_1') ?? 0);
-    for (const key of ['__ambiguous_2', 'a', 'b', 'c']) expect(renders.get(key)).toBe(before.get(key));
+    const others = [...before.keys()].filter((key) => key !== '__ambiguous_1');
+    expect(others).toHaveLength(ROWS - 1);
+    expect(others.filter((key) => renders.get(key) !== before.get(key))).toEqual([]);
   });
 
   it("still re-renders a row when its own value changes, as ticking it does", async () => {
@@ -93,10 +97,10 @@ describe('Review table rows (#916)', () => {
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
     const before = new Map(renders);
-    await user.click(screen.getByRole('checkbox', { name: 'Select Squat, set 1' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Squat, set 2' }));
 
-    expect(screen.getByRole('checkbox', { name: 'Select Squat, set 1' })).toBeChecked();
-    expect(renders.get('c')).toBeGreaterThan(before.get('c') ?? 0);
-    expect(renders.get('a')).toBe(before.get('a'));
+    expect(screen.getByRole('checkbox', { name: 'Select Squat, set 2' })).toBeChecked();
+    expect(renders.get('set-2')).toBeGreaterThan(before.get('set-2') ?? 0);
+    expect(renders.get('set-4')).toBe(before.get('set-4'));
   });
 });
