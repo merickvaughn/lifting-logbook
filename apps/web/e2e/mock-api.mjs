@@ -1034,7 +1034,8 @@ function materializeFocusRollovers(today) {
  */
 function withLastSession(block, entry, today, workoutNum) {
   const { start } = focusRange(block);
-  const cutWorkout = block.deload === 'reduce' && entry.sets > 1 ? state.deloadWorkout : null;
+  // A style lift's deload-week sets never count (#2540).
+  const cutWorkout = (block.deload === 'reduce' && entry.sets > 1) || entry.style ? state.deloadWorkout : null;
   const sets = [...state.loggedRecords.values()].filter(
     (r) =>
       r.lift === entry.lift &&
@@ -1046,7 +1047,47 @@ function withLastSession(block, entry, today, workoutNum) {
   if (sets.length === 0) return entry;
   const lastDate = sets.map((r) => r.date).sort().at(-1);
   const session = sets.filter((r) => r.date === lastDate).sort((a, b) => a.workoutNum - b.workoutNum || a.setNum - b.setNum);
-  return { ...entry, weight: Math.min(...session.map((r) => r.weight)), lastReps: session.map((r) => r.reps), lastDate };
+  const lastReps = session.map((r) => r.reps);
+  // A style lift records the max its session was done at (#2540).
+  if (entry.style) {
+    const trainingMax = Math.round((Math.max(...session.map((r) => r.weight)) / MOCK_STYLE_SPECS[entry.style].share) * 100) / 100;
+    return { ...entry, trainingMax, lastReps, lastDate };
+  }
+  return { ...entry, weight: Math.min(...session.map((r) => r.weight)), lastReps, lastDate };
+}
+
+/**
+ * A copy of core's `FOCUS_STYLE_SPECS` (#2540): the set shape, the top set's share of the max, and
+ * the rule. It leaves out what neither style uses: ascending sets, and per-set reps.
+ */
+const MOCK_STYLE_SPECS = {
+  reverse_pyramid: { sets: 3, reps: 6, decrement: 0.1, share: 1, amrap: true },
+  ten_by_ten: { sets: 10, reps: 10, decrement: 0, share: 2 / 3, amrap: false },
+};
+
+/** The sets a pool lift plans: its style's, as core's `withStyleShape` sets them, else its own. */
+const focusSets = (entry) => (entry.style ? MOCK_STYLE_SPECS[entry.style].sets : entry.sets);
+
+/** As core's `prescribe`: a style lift's first `sets` sets, else double progression. */
+function focusPrescription(entry, sets) {
+  if (!entry.style) return { ...doublePrescription(entry), sets };
+  const spec = MOCK_STYLE_SPECS[entry.style];
+  const increment = PROGRAM_SPEC[0].increment;
+  const round = (value) => Math.round(value / increment) * increment;
+  const last = entry.lastReps ?? [];
+  const progressed = spec.amrap ? (last[0] ?? 0) >= spec.reps : last.length >= spec.sets && last.every((reps) => reps >= spec.reps);
+  const top = round(entry.trainingMax * spec.share) + (progressed ? increment : 0);
+  return {
+    progression: 'style',
+    style: entry.style,
+    sets,
+    reps: Array(sets).fill(spec.reps),
+    weights: Array.from({ length: sets }, (_, i) => round(top * (1 - i * spec.decrement))),
+    amrapSet: spec.amrap ? 1 : null,
+    trainingMax: entry.trainingMax,
+    lastReps: entry.lastReps ?? null,
+    progressed,
+  };
 }
 
 /** As core's `prescribe`: up by the program's increment once every rep of the last session hit the top. */
@@ -1078,7 +1119,7 @@ function applyMockDeload(items, deload) {
       items: items.map((item) => {
         const sets = Math.max(1, Math.ceil(item.sets / 2));
         return sets < item.sets ?
-            { ...item, sets, deloadFrom: item.sets, prescription: { ...item.prescription, sets } }
+            { ...item, sets, deloadFrom: item.sets, prescription: focusPrescription(item.entry, sets) }
           : item;
       }),
       skipped: [],
@@ -1125,7 +1166,9 @@ function planFromFocusBlocks(program, workoutNum, today) {
       });
       const planned = deduped.map(({ entry: stored, insteadOf }) => {
         const entry = withLastSession(b, stored, today, workoutNum);
-        return { lift: entry.lift, sets: entry.sets, ...(insteadOf ? { insteadOf } : {}), entry, prescription: doublePrescription(entry) };
+        const sets = focusSets(entry);
+        const prescription = focusPrescription(entry, sets);
+        return { lift: entry.lift, sets, ...(insteadOf ? { insteadOf } : {}), entry, prescription };
       });
       const deloaded = deloadWeek ? applyMockDeload(planned, b.deload) : { items: planned, skipped: [] };
       const { items } = deloaded;

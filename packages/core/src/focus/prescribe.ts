@@ -1,5 +1,6 @@
-import type { FocusBlock, FocusPoolEntry } from '@lifting-logbook/types';
+import type { FocusBlock, FocusPoolEntry, FocusStyle } from '@lifting-logbook/types';
 import { MROUND } from '../constants/config';
+import { isStyled, styleSets } from './styles';
 
 export type FocusPrescription =
   | {
@@ -14,7 +15,19 @@ export type FocusPrescription =
     }
   | { progression: 'manual'; sets: number; reps: number; weight: number }
   | { progression: 'percent_wave'; sets: number; reps: number; weight: number; percent: number; trainingMax: number }
-  | { progression: 'rpe'; sets: number; reps: number; rpe: number; repsInReserve: number };
+  | { progression: 'rpe'; sets: number; reps: number; rpe: number; repsInReserve: number }
+  | {
+      progression: 'style';
+      style: FocusStyle;
+      sets: number;
+      reps: readonly number[];
+      weights: readonly number[];
+      amrapSet: number | null;
+      trainingMax: number;
+      lastReps: readonly number[] | null;
+      /** The last session met the style's rule, so the weights are up by the increment. */
+      progressed: boolean;
+    };
 
 /**
  * A focus lift's prescription for `sets` sets under its block's progression.
@@ -28,6 +41,9 @@ export type FocusPrescription =
  * loadable plate combination at the program's configured `increment`
  * (docs/standards/training-max-precision.md, rule 3). Its max moves when the block rolls
  * over (`expandRollovers`).
+ *
+ * A lift with a `style` runs that program's style whatever its block's progression (#2540):
+ * `styleSets` works its sets out from its training max and its last session.
  */
 export function prescribe(
   block: Pick<FocusBlock, 'progression'>,
@@ -35,6 +51,20 @@ export function prescribe(
   sets: number,
   increment: number,
 ): FocusPrescription {
+  if (isStyled(entry)) {
+    const planned = styleSets(entry, sets, increment);
+    return {
+      progression: 'style',
+      style: entry.style,
+      sets: planned.weights.length,
+      reps: planned.reps,
+      weights: planned.weights,
+      amrapSet: planned.amrapSet,
+      trainingMax: entry.trainingMax,
+      lastReps: entry.lastReps ?? null,
+      progressed: planned.progressed,
+    };
+  }
   const progression = block.progression;
   switch (progression) {
     case 'manual':

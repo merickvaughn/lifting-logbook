@@ -889,6 +889,13 @@ it is logged (Amendment 9). While the successor is queued, an edit to the block'
 deload choice, progression or timer follows into it unless the successor's own value was already
 changed (Amendment 4).
 
+A pool entry can also **store** a `style`, a catalog program's progression style it runs instead
+of its block's progression: a reverse pyramid (RPT, Leangains) or 10x10 (German Volume Training)
+([#2540](https://github.com/merickvaughn/lifting-logbook/issues/2540), ADR-039 Amendment 15). Its
+sets' weights are **derived** in `prescribe` from its `trainingMax` and `lastReps`, and the plan
+read records its last session, in a block of any progression, with `trainingMax` set to the max that
+session was done at. A deload week's sets never count.
+
 **A deload week and focus work** ([#2234](https://github.com/merickvaughn/lifting-logbook/issues/2234),
 ADR-039 Amendment 8). Each focus block **stores** a `deload` choice, `none`, `reduce` or `skip`
 (`FocusDeload`, default `none`). A workout is in a deload week when one of its program rows has

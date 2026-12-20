@@ -14,12 +14,13 @@ import type {
   FocusPrescriptionResponse,
   FocusProgression,
   FocusSelection,
+  FocusStylePrescriptionResponse,
   FocusTarget,
   FocusTimer,
   WeightUnit,
 } from '@lifting-logbook/types';
 import { isStrengthQuality } from '@lifting-logbook/types/values';
-import { DELOAD_REDUCE_RULE, type PlannedSet } from '@lifting-logbook/view-models';
+import { DELOAD_REDUCE_RULE, FOCUS_STYLE_LABELS, FOCUS_STYLE_SHAPES, type PlannedSet } from '@lifting-logbook/view-models';
 
 export const FOCUS_SELECTION_LABEL: Record<FocusSelection, string> = {
   rules: 'Rules',
@@ -75,7 +76,40 @@ export function groupOverlapNote(
 export interface FocusPrescriptionText {
   summary: string;
   perSet: string;
+  /** Each set's own spec, where the sets differ (#2540); {@link setSpec} reads it. */
+  setSpecs?: readonly string[];
   hint: string;
+}
+
+/** Set `setNum`'s spec: its own where the sets differ, else the one every set shares. */
+export function setSpec(text: FocusPrescriptionText, setNum: number): string {
+  return text.setSpecs?.[setNum - 1] ?? text.perSet;
+}
+
+/**
+ * A lift running a program's style (#2540): its sets' weights, which differ in a reverse pyramid,
+ * the all-out set, and whether the last session raised the weights.
+ */
+function describeStyle(rx: FocusStylePrescriptionResponse, unit: WeightUnit): FocusPrescriptionText {
+  const reps = rx.reps[0] ?? 0;
+  const setSpecs = rx.weights.map(
+    (weight, i) =>
+      `${rx.reps[i] ?? reps} reps @ ${formatWeight(weight, 'lbs', unit)}${rx.amrapSet === i + 1 ? ', all-out' : ''}`,
+  );
+  // Both styles plan their all-out set first.
+  const allOut = rx.amrapSet === null ? '' : ', top set all-out';
+  const last = rx.lastReps && rx.lastReps.length > 0 ? `Last time: ${rx.lastReps.join(', ')}. ` : '';
+  const target =
+    rx.amrapSet === null ?
+      rx.progressed ? `Every set hit ${reps}, so the weight is up.` : `Hit ${reps} on all ${rx.sets} sets and the weight goes up next time.`
+    : rx.progressed ? `The top set hit ${reps}, so the weight is up.`
+    : `Hit ${reps} on the top set and the weight goes up next time.`;
+  return {
+    summary: `${rx.sets} × ${reps}${allOut}`,
+    perSet: setSpecs[0] ?? `${reps} reps`,
+    setSpecs,
+    hint: `${FOCUS_STYLE_LABELS[rx.style]}: ${FOCUS_STYLE_SHAPES[rx.style]}. ${last}${target}`,
+  };
 }
 
 export function describePrescription(rx: FocusPrescriptionResponse, unit: WeightUnit): FocusPrescriptionText {
@@ -121,6 +155,8 @@ export function describePrescription(rx: FocusPrescriptionResponse, unit: Weight
         perSet: `${rx.reps} reps @ RPE ${rx.rpe}`,
         hint: `Pick a weight that leaves about ${rx.repsInReserve} rep${rx.repsInReserve === 1 ? '' : 's'} in reserve.`,
       };
+    case 'style':
+      return describeStyle(rx, unit);
     default: {
       const unknown: never = rx;
       throw new Error(`Unknown focus progression: ${JSON.stringify(unknown)}`);
@@ -415,9 +451,17 @@ export function workoutOrder(
   }
 }
 
-/** The weight and reps a focus lift's sets start from in the logging form. */
-export function prescribedSet(rx: FocusPrescriptionResponse): { weight: number; reps: number } {
+/**
+ * The weight and reps a focus lift's set `setNum` starts from in the logging form. Only a
+ * program's style plans each set differently (#2540); a set past its plan, logged before the
+ * plan was trimmed, starts from its last set.
+ */
+export function prescribedSet(rx: FocusPrescriptionResponse, setNum: number): { weight: number; reps: number } {
   switch (rx.progression) {
+    case 'style': {
+      const i = Math.min(setNum, rx.weights.length) - 1;
+      return { weight: rx.weights[i] ?? 0, reps: rx.reps[i] ?? 0 };
+    }
     // The top of the range: hitting it on every set is what moves the weight up. Once it
     // has moved, the bottom of the range.
     case 'double':

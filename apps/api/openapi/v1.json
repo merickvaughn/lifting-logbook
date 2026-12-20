@@ -10079,6 +10079,13 @@
           "trainingMax": {
             "type": "number"
           },
+          "style": {
+            "type": "string",
+            "enum": [
+              "reverse_pyramid",
+              "ten_by_ten"
+            ]
+          },
           "percent": {
             "type": "number"
           },
@@ -10149,6 +10156,13 @@
           "trainingMax": {
             "type": "number"
           },
+          "style": {
+            "type": "string",
+            "enum": [
+              "reverse_pyramid",
+              "ten_by_ten"
+            ]
+          },
           "percent": {
             "type": "number"
           },
@@ -10181,6 +10195,9 @@
       },
       "FocusPrescriptionResponse": {
         "anyOf": [
+          {
+            "$ref": "#/components/schemas/FocusStylePrescriptionResponse"
+          },
           {
             "type": "object",
             "properties": {
@@ -10328,6 +10345,67 @@
         "required": [
           "sets",
           "minutes"
+        ]
+      },
+      "FocusStylePrescriptionResponse": {
+        "type": "object",
+        "properties": {
+          "progression": {
+            "type": "string",
+            "enum": [
+              "style"
+            ]
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "reverse_pyramid",
+              "ten_by_ten"
+            ]
+          },
+          "sets": {
+            "type": "number"
+          },
+          "reps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "weights": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "amrapSet": {
+            "type": "number",
+            "nullable": true
+          },
+          "trainingMax": {
+            "type": "number"
+          },
+          "lastReps": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "nullable": true
+          },
+          "progressed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "progression",
+          "style",
+          "sets",
+          "reps",
+          "weights",
+          "amrapSet",
+          "trainingMax",
+          "lastReps",
+          "progressed"
         ]
       },
       "FocusTimer": {

@@ -103,3 +103,57 @@ describe('FocusPoolRow rule substitute', () => {
     expect(onChange.mock.calls[0]?.[0]).not.toHaveProperty('ruleInstead');
   });
 });
+
+// #2540: a pool lift can run a catalog program's progression style.
+describe('FocusPoolRow style', () => {
+  function renderStyle(entry: FocusPoolEntry, onChange = jest.fn()) {
+    render(<FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" onChange={onChange} onRemove={jest.fn()} />);
+    return onChange;
+  }
+  const picker = () => screen.getByRole('combobox', { name: 'Style (Lateral Raise)' });
+
+  it("lists the block's own progression first, then only the styles core can plan", () => {
+    renderStyle(defaultPoolEntry('Lateral Raise'));
+    expect(within(picker()).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Block’s progression: Double progression',
+      'Reverse pyramid (RPT, Leangains)',
+      '10×10 (German Volume Training)',
+    ]);
+    expect(picker()).toHaveValue('');
+  });
+
+  it("sets the style's sets and reps when one is chosen", async () => {
+    const onChange = renderStyle(defaultPoolEntry('Lateral Raise'));
+    await userEvent.selectOptions(picker(), 'Reverse pyramid (RPT, Leangains)');
+    expect(onChange).toHaveBeenCalledWith({
+      ...defaultPoolEntry('Lateral Raise'),
+      style: 'reverse_pyramid',
+      sets: 3,
+      repsLow: 6,
+      repsHigh: 6,
+    });
+  });
+
+  it('shows the training max and what the style plans, in place of the sets, reps and weight', () => {
+    renderStyle({ ...defaultPoolEntry('Lateral Raise'), style: 'ten_by_ten', trainingMax: 150 });
+    expect(picker()).toHaveAccessibleDescription('10 sets of 10, every set at 67% of the training max.');
+    expect(screen.getByRole('button', { name: 'Increase Training max (Lateral Raise)' })).toBeInTheDocument();
+    for (const name of [/^Increase Sets/, /^Increase Most reps/, /^Increase Reps/, /^Increase Weight/]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it('leaves the key out when the block’s progression is chosen again', async () => {
+    const onChange = renderStyle({ ...defaultPoolEntry('Lateral Raise'), style: 'reverse_pyramid' });
+    await userEvent.selectOptions(picker(), 'Block’s progression: Double progression');
+    expect(onChange.mock.calls[0]?.[0]).not.toHaveProperty('style');
+  });
+
+  // The usability test (#2540): leaving a style kept its 3 × 6, which no other lift in the block had.
+  it('puts back the sets and rep range a lift added to the block starts with', async () => {
+    const styled = { ...defaultPoolEntry('Lateral Raise'), style: 'reverse_pyramid' as const, sets: 3, repsLow: 6, repsHigh: 6 };
+    const onChange = renderStyle(styled);
+    await userEvent.selectOptions(picker(), 'Block’s progression: Double progression');
+    expect(onChange.mock.calls[0]?.[0]).toMatchObject({ sets: 3, repsLow: 10, repsHigh: 12 });
+  });
+});

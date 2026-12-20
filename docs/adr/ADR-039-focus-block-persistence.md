@@ -618,6 +618,51 @@ the block's selection mode, so the rotation turn is unchanged; it falls back to 
 kept out by its own rule, or already on the day's list, and it uses its own prescription. The plan
 item carries `insteadOf`, the lift it replaced.
 
+## Amendment 15 — a pool lift can run a catalog program's progression style (#2540)
+
+**Decision.** A pool entry gains an optional `style`, `reverse_pyramid` or `ten_by_ten`
+(`FOCUS_STYLES`). A lift with a style runs that program's sets and max rule, whatever its block's
+`progression`; a lift without one follows the block, as before. The pool is JSON, so there is no
+migration, and the block's `progression` column and its database check are unchanged. The API
+refuses an unknown style with a 400; the JSON reader reads one as absent.
+
+- **The numbers are copied into core once** (`FOCUS_STYLE_SPECS`), not read from the program rows,
+  so a later change to the RPT or German Volume Training program doesn't move a focus block. A core
+  test pins each style to its row.
+  - Reverse pyramid: 3 x 6, each set 10% lighter, the top set first and all-out; `amrap_gated`.
+  - 10x10: 10 x 10 at 2/3 of the max; `linear`.
+- **The anchor is the entry's `trainingMax`.** `prescribe` plans the top weight as the style's
+  share of it, rounded to the program increment, plus the increment when the last session met the
+  style's rule (the top set reached its reps, or every set did). Each set is its percent of that.
+  Like `double`, the bump is derived when the plan is read.
+- **The last session is recorded as for `double`** (Amendment 3), in a block of any progression:
+  `recordLastSessions` writes the session's `lastReps`, `lastDate`, and as `trainingMax` the max it
+  was done at (the heaviest set's weight over the share, unrounded but for float noise, per the
+  training-max precision standard's rule 1). It skips every set logged in a deload week, so a
+  deload week leaves the max, and an edit to the max or the style drops the stale `lastReps`. A
+  block's auto-roll successor carries a style lift's max unchanged, and an edit to it in a
+  percent-wave block isn't carried into the successor's.
+- **Sets the session can't judge by don't count.** The program's own sets of the lift are left out
+  in any block, not only a strength quality's: they were done at the program's weight. A 10x10
+  session with fewer than 10 sets, cut by an overlap or the time budget, isn't recorded, since it
+  can't show whether every set reached 10.
+- **A style lift's sessions follow it across a series.** Its sessions are read from its own
+  `lastDate` when that is before the block's start, so a successor, which copied the entry when
+  the block was rolled over, still sees what its predecessor logged after that.
+- **The style decides the sets.** `withStyleShape` sets the entry's `sets`, `repsLow` and
+  `repsHigh` to the style's when the API saves a pool and when the JSON reader reads one, so the
+  day's selection, time budget and deload cut plan the sets the style does, whoever saved it.
+  Leaving a style in the setup page puts back the sets and rep range the block's new lifts start
+  with. The deload suggestion leaves style lifts out: their sets fall short by design.
+- **The plan response** gains a `style` prescription with each set's reps and weight and the
+  all-out set. An older web build treats it as an unknown shape and falls back, as it does for
+  any newer progression.
+
+**Alternatives rejected.** New block-level progression types, which would force every lift in the
+block onto the style and need a migration of the database check; reading the program's rows live,
+which the owner declined (#2540 decision 2); a stored week or top-set counter, which the owner also
+declined (decision 3). The 5/3/1 wave, which needs a week counter, is #2570.
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.

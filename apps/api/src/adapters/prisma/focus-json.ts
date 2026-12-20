@@ -1,3 +1,4 @@
+import { withStyleShape } from '@lifting-logbook/core';
 import type {
   FocusDayState,
   FocusPoolEntry,
@@ -8,6 +9,7 @@ import {
   DEFAULT_FOCUS_PLACEMENT,
   DEFAULT_FOCUS_TIMER,
   FOCUS_INCLUDES,
+  FOCUS_STYLES,
   FOCUS_PLACEMENTS,
   FOCUS_SELECTIONS,
   emptyFocusDayState,
@@ -44,7 +46,7 @@ export function parseFocusTimer(value: unknown): FocusTimer {
 
 function parsePoolEntry(value: unknown): FocusPoolEntry | null {
   if (!isObject(value)) return null;
-  const { lift, include, ruleLift, ruleInstead, swapTo, sets, repsLow, repsHigh, weight, trainingMax, percent, rpe, lastReps, lastDate } =
+  const { lift, include, ruleLift, ruleInstead, swapTo, sets, repsLow, repsHigh, weight, trainingMax, style, percent, rpe, lastReps, lastDate } =
     value;
   if (typeof lift !== 'string' || !isOneOf(FOCUS_INCLUDES, include)) return null;
   if (typeof ruleLift !== 'string' || typeof swapTo !== 'string') return null;
@@ -64,9 +66,11 @@ function parsePoolEntry(value: unknown): FocusPoolEntry | null {
     rpe: rpe as number,
   };
   if (typeof ruleInstead === 'string') entry.ruleInstead = ruleInstead;
+  // An unknown style reads as none: the lift follows its block (#2540).
+  if (isOneOf(FOCUS_STYLES, style)) entry.style = style;
   if (Array.isArray(lastReps) && lastReps.every(isCount)) entry.lastReps = lastReps;
   if (typeof lastDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(lastDate)) entry.lastDate = lastDate;
-  return entry;
+  return withStyleShape(entry);
 }
 
 /** A stored pool, keeping only the entries that still read as pool entries. */

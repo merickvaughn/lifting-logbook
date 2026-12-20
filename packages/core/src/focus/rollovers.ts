@@ -52,10 +52,14 @@ export function expandRollovers(
   return successors;
 }
 
-/** The pool with the training max of each lift `block` also had, raised by `increment`. */
+/**
+ * The pool with the training max of each lift `block` also had, raised by `increment`. A lift
+ * running a program's style keeps its max, which rises by the style's own rule (#2540).
+ */
 function carriedPool(block: FocusBlock, pool: FocusPoolEntry[], increment: number): FocusPoolEntry[] {
   return pool.map((entry) => {
     const previous = block.pool.find((prior) => prior.lift === entry.lift);
-    return previous ? { ...previous, trainingMax: previous.trainingMax + increment } : entry;
+    if (!previous) return entry;
+    return previous.style === undefined ? { ...previous, trainingMax: previous.trainingMax + increment } : previous;
   });
 }

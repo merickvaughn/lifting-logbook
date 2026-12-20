@@ -18,6 +18,7 @@ import {
   reorderedIds,
   runLabel,
   shortDate,
+  FOCUS_STYLE_SHAPES,
   suggestDeload,
   suggestedArea,
   upNext,
@@ -309,6 +310,20 @@ describe('suggestDeload (#2234)', () => {
     expect(suggestion.reason).toBe(
       'Last session, Lateral Raise fell short of 10 reps (11, 10, 8). A week without focus work gives it time to recover.',
     );
+  });
+
+  // Review of #2572: a 10x10's last sets fall short by design.
+  it('leaves a lift running a program style out of the fatigue test', () => {
+    const gvt = lift('Lateral Raise', [10, 10, 9, 8, 8, 7, 7, 6, 6, 6], { style: 'ten_by_ten', repsLow: 10, repsHigh: 10 });
+    expect(suggestDeload({ pool: [gvt] })).toMatchObject({ choice: 'reduce', reason: expect.stringMatching(/^No focus session recorded yet/) });
+  });
+
+  it('describes each style from its program row', () => {
+    expect(FOCUS_STYLE_SHAPES).toEqual({
+      reverse_pyramid:
+        '3 sets of 6: the top set first and all-out, at the training max, then each set about 10% lighter, rounded to your plates',
+      ten_by_ten: '10 sets of 10, every set at 67% of the training max',
+    });
   });
 
   it('suggests Reduce when every recorded lift reached its rep range', () => {

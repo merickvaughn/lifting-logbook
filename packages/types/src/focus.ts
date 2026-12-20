@@ -105,6 +105,14 @@ export const DEFAULT_FOCUS_DELOAD: FocusDeload = 'none';
 export const FOCUS_PROGRESSION_TYPES = ['double', 'manual', 'percent_wave', 'rpe'] as const satisfies readonly ProgressionType[];
 export type FocusProgression = (typeof FOCUS_PROGRESSION_TYPES)[number];
 
+/**
+ * A catalog program's progression style a pool lift can run in place of its block's progression
+ * (#2540): a reverse pyramid (RPT, Leangains) or 10x10 (German Volume Training). Each sets the
+ * lift's sets, reps and set weights, and how its training max rises; core holds the numbers.
+ */
+export const FOCUS_STYLES = ['reverse_pyramid', 'ten_by_ten'] as const;
+export type FocusStyle = (typeof FOCUS_STYLES)[number];
+
 /** What happens when a block ends: prompt the user, or roll into `nextArea` automatically. */
 export const FOCUS_ON_ENDS = ['prompt', 'autoroll'] as const;
 export type FocusOnEnd = (typeof FOCUS_ON_ENDS)[number];
@@ -155,9 +163,15 @@ export interface FocusPoolEntry {
   weight: number;
   /**
    * Training max for `percent_wave` progression. Raised by the increment when the block's
-   * auto-roll successor is created.
+   * auto-roll successor is created. With a `style`, the max the style's sets are worked out
+   * from, recorded from the last session.
    */
   trainingMax: number;
+  /**
+   * A program's progression style this lift runs instead of the block's progression (#2540).
+   * Absent follows the block.
+   */
+  style?: FocusStyle;
   /** Percent of `trainingMax` for `percent_wave` progression (0–100). */
   percent: number;
   /** Target RPE for `rpe` progression. */
@@ -343,7 +357,25 @@ export type FocusPrescriptionResponse =
     }
   | { progression: 'manual'; sets: number; reps: number; weight: number }
   | { progression: 'percent_wave'; sets: number; reps: number; weight: number; percent: number; trainingMax: number }
-  | { progression: 'rpe'; sets: number; reps: number; rpe: number; repsInReserve: number };
+  | { progression: 'rpe'; sets: number; reps: number; rpe: number; repsInReserve: number }
+  | FocusStylePrescriptionResponse;
+
+/** A lift running a program's style (#2540). Mirrors core's style prescription. */
+export interface FocusStylePrescriptionResponse {
+  progression: 'style';
+  style: FocusStyle;
+  sets: number;
+  /** Each set's rep target, in the order the sets are done. */
+  reps: readonly number[];
+  /** Each set's weight, in the order the sets are done. */
+  weights: readonly number[];
+  /** The set done all-out (1-based), or null when none is. */
+  amrapSet: number | null;
+  trainingMax: number;
+  lastReps: readonly number[] | null;
+  /** The last session met the style's rule, so the weights are up by the increment. */
+  progressed: boolean;
+}
 
 export interface FocusPlanItemResponse {
   lift: string;

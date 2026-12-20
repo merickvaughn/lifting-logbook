@@ -2,7 +2,7 @@ import 'server-only';
 
 import { builtInLiftFor, complexIdOf, convertWeight, isBodyweightLift, lookupLift } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
-import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES } from '@lifting-logbook/types/values';
+import { FOCUS_PLACEMENTS, FOCUS_PROGRESSION_TYPES, FOCUS_STYLES } from '@lifting-logbook/types/values';
 import type {
   BarbellComplexResponse,
   FocusDayPlanResponse,
@@ -123,7 +123,11 @@ function isKnownShape(plan: FocusDayPlanResponse): boolean {
   return (
     FOCUS_PLACEMENTS.includes(plan.dayState.placement) &&
     plan.groups.every((group) =>
-      group.items.every((item) => FOCUS_PROGRESSION_TYPES.includes(item.prescription.progression)),
+      group.items.every(({ prescription }) =>
+        prescription.progression === 'style' ?
+          FOCUS_STYLES.includes(prescription.style)
+        : FOCUS_PROGRESSION_TYPES.includes(prescription.progression),
+      ),
     )
   );
 }
