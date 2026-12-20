@@ -49,7 +49,7 @@ import {
 import { focusAreaKey, focusTargetOptions } from '@/lib/focusDisplay';
 import { sharedWork } from '@/lib/focusWorkout';
 import ConfirmRemove from './ConfirmRemove';
-import FocusPoolRow from './FocusPoolRow';
+import FocusPoolRow, { type WaveIncrements } from './FocusPoolRow';
 import styles from './focus.module.css';
 
 const { MAX_POOL, MAX_TIMER_SEC } = FOCUS_LIMITS;
@@ -100,6 +100,7 @@ export default function FocusBlockCard({
   detected,
   programLifts,
   unit,
+  waveIncrements,
   owned,
   onToggle,
   onMove,
@@ -122,6 +123,7 @@ export default function FocusBlockCard({
   detected: readonly string[] | null;
   programLifts: readonly string[];
   unit: WeightUnit;
+  waveIncrements: WaveIncrements;
   /** The lifter's equipment, which a new target's pool is picked from (#2289); undefined with no saved list. */
   owned: readonly EquipmentItem[] | undefined;
   onToggle: () => void;
@@ -351,6 +353,7 @@ export default function FocusBlockCard({
                   entry={entry}
                   programLifts={programLifts}
                   unit={unit}
+                  waveIncrements={waveIncrements}
                   onChange={(next) => setPool(block.pool.map((other, i) => (i === index ? next : other)))}
                   onRemove={() => {
                     // Focus was on the lift's own button, which goes with it.

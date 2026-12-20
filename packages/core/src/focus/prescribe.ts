@@ -29,6 +29,10 @@ export type FocusPrescription =
       progressed: boolean;
       /** For the 5/3/1 wave, the week of the wave planned (#2570). */
       waveWeek?: number;
+      /** For the 5/3/1 wave, the max its weeks plan from, before a raise it earned (#2582). */
+      waveMax?: number;
+      /** For the 5/3/1 wave, what the max rises by once its week 3 is logged (#2582). */
+      waveRaise?: number;
     };
 
 /**
@@ -69,7 +73,7 @@ export function prescribe(
       trainingMax: entry.trainingMax,
       lastReps: entry.lastReps ?? null,
       progressed: planned.progressed,
-      ...(planned.waveWeek !== undefined ? { waveWeek: planned.waveWeek } : {}),
+      ...(planned.waveWeek !== undefined ? { waveWeek: planned.waveWeek, waveMax: planned.waveMax, waveRaise } : {}),
     };
   }
   const progression = block.progression;

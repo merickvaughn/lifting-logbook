@@ -63,6 +63,7 @@ import { focusTargetOptions } from '@/lib/focusDisplay';
 import { logClientError } from '@/lib/log-client-error';
 import ConfirmRemove from './ConfirmRemove';
 import FocusBlockCard, { AreaDot, focusBlockCardId } from './FocusBlockCard';
+import type { WaveIncrements } from './FocusPoolRow';
 import NewFocusBlockForm from './NewFocusBlockForm';
 import PhaseSuggestion from './PhaseSuggestion';
 import styles from './focus.module.css';
@@ -135,6 +136,7 @@ interface Props {
   /** Every workout of the current macrocycle; empty without one. */
   workouts: FocusWeekWorkout[];
   unit: WeightUnit;
+  waveIncrements: WaveIncrements;
   /** Days before a phase starts that it is suggested a block (#2478), from Settings → Phases; the default when absent. */
   phaseSuggestionDays?: number;
   /** The focus block named by `?block=`, opened once the blocks load (#1078). */
@@ -159,6 +161,7 @@ export default function FocusSetup({
   programLifts,
   workouts,
   unit,
+  waveIncrements,
   phaseSuggestionDays,
   requestedBlock,
   prefillArea,
@@ -830,6 +833,7 @@ export default function FocusSetup({
               detected={detectedFor(block.id)}
               programLifts={programLifts}
               unit={unit}
+              waveIncrements={waveIncrements}
               owned={owned}
               onToggle={() => setOpenId(openId === block.id ? null : block.id)}
               onMove={(delta) => moveBlock(block.id, delta)}

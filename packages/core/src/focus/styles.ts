@@ -143,6 +143,8 @@ export interface StyleSets {
   progressed: boolean;
   /** For a wave, the week of the wave planned. */
   waveWeek?: number;
+  /** For a wave, the training max its weeks plan from, before any raise this wave earned. */
+  waveMax?: number;
 }
 
 /**
@@ -169,7 +171,7 @@ export function styleSets(entry: StyledPoolEntry, sets: number, increment: numbe
     weights: pcts.map((pct) => MROUND(top * pct, increment)),
     amrapSet: row.amrap && topSet <= pcts.length ? topSet : null,
     progressed,
-    ...(spec.weeks ? { waveWeek: week } : {}),
+    ...(spec.weeks ? { waveWeek: week, waveMax: max } : {}),
   };
 }
 

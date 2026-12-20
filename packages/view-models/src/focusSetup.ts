@@ -5,12 +5,15 @@
 import {
   FOCUS_STYLE_SPECS,
   blockStatus,
+  formatWeight,
+  styleSets,
   daysLeft,
   focusSettingsFor,
   nextStart,
   parseIsoDate,
   WAVE_RAISE_WEEK,
   type FocusStyleSpec,
+  type StyledPoolEntry,
 } from '@lifting-logbook/core';
 import type {
   CreateFocusBlockRequest,
@@ -25,6 +28,7 @@ import type {
   FocusStyle,
   FocusTarget,
   UpdateFocusBlockRequest,
+  WeightUnit,
 } from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_TIMER,
@@ -136,20 +140,22 @@ function styleShape({ row, share, weeks }: FocusStyleSpec): string {
   return `${sets}: the top set first${row.amrap ? ' and all-out' : ''}, at ${load}, then ${lighter}`;
 }
 
-/** A wave's weeks (#2570), as "5s up to 85%" and "5, 3 and 1 up to 95%". */
+/**
+ * A wave's weeks (#2570), as "sets of 5 up to 85%" and "5, 3 and 1 reps up to 95%", in plain
+ * words: "5/3/1 week" read as jargon to both usability testers (#2582).
+ */
 function waveShape(weeks: NonNullable<FocusStyleSpec['weeks']>): string {
   const week = ({ row, share }: (typeof weeks)[number]) => {
-    const reps = row.setReps ? `${row.setReps.slice(0, -1).join(', ')} and ${row.setReps.slice(-1).join('')}` : `${row.reps}s`;
+    const reps = row.setReps ? `${row.setReps.slice(0, -1).join(', ')} and ${row.setReps.slice(-1).join('')} reps` : `sets of ${row.reps}`;
     return `${reps} up to ${Math.round(share * 100)}%`;
   };
   const training = weeks.filter(({ row }) => row.amrap).map(week);
   const deloads = weeks.filter(({ row }) => !row.amrap).map(week);
   const sets = weeks[0]?.row.sets ?? 0;
-  const raise = weeks[WAVE_RAISE_WEEK - 1]?.row.setReps?.join('/') ?? `week ${WAVE_RAISE_WEEK}`;
   return (
     `${weeks.length} weeks of ${sets} sets, heaviest last: ${training.slice(0, -1).join(', ')}, then ${training.slice(-1).join('')} ` +
-    `of the training max, the last set all-out; then a deload week of ${deloads.join(', ')}. ` +
-    `The max rises by your weight increment after each wave's ${raise} week`
+    `of the training max, the last set all-out; then a deload week, ${deloads.join(', ')}. ` +
+    `The max rises by your weight increment after week ${WAVE_RAISE_WEEK} of each wave`
   );
 }
 
@@ -159,6 +165,41 @@ export const FOCUS_STYLE_SHAPES: Readonly<Record<FocusStyle, string>> = {
   ten_by_ten: styleShape(FOCUS_STYLE_SPECS.ten_by_ten),
   wave_531: styleShape(FOCUS_STYLE_SPECS.wave_531),
 };
+
+/** A wave's preview on the Focus page (#2582): one line per week, then when the max rises. */
+export interface FocusWavePreview {
+  weeks: string[];
+  raise: string;
+}
+
+/** Any Monday: the preview only needs whole weeks from the wave's start. */
+const PREVIEW_START = '2026-01-05';
+
+/**
+ * Each week of a wave lift's wave, planned from its training max by core's own `styleSets` at
+ * that week, so the preview shows the weights the workout will (#2582). Weights are shown as
+ * the workout shows them. `increment` rounds them, as the program's does; `raise` is what the
+ * max rises by after week 3: the user's default weight increment.
+ */
+export function focusWavePreview(entry: StyledPoolEntry, increment: number, raise: number, unit: WeightUnit): FocusWavePreview {
+  const weeks = FOCUS_STYLE_SPECS[entry.style].weeks ?? [];
+  // A fresh wave, with no session yet: the weeks this training max plans.
+  const fresh: StyledPoolEntry = { ...entry, waveStart: PREVIEW_START };
+  delete fresh.lastDate;
+  delete fresh.lastReps;
+  const lines = weeks.map((_, i) => {
+    const day = new Date(Date.parse(PREVIEW_START) + i * 7 * 86_400_000).toISOString().slice(0, 10);
+    const planned = styleSets(fresh, weeks[i]?.row.sets ?? 0, increment, day, raise);
+    const sets = planned.weights.map((weight, set) => `${planned.reps[set] ?? 0} × ${formatWeight(weight, 'lbs', unit)}`);
+    const label = i === weeks.length - 1 ? `Week ${i + 1}, deload` : `Week ${i + 1}`;
+    return `${label}: ${sets.join(', ')}${planned.amrapSet === null ? '' : ', last set all-out'}`;
+  });
+  const next = formatWeight(entry.trainingMax + raise, 'lbs', unit);
+  return {
+    weeks: lines,
+    raise: `Once week ${WAVE_RAISE_WEEK} is logged, the max rises by ${formatWeight(raise, 'lbs', unit)}, to ${next}, for the next wave.`,
+  };
+}
 
 export const INCLUDE_LABELS: Readonly<Record<FocusInclude, string>> = {
   auto: 'Follows selection',

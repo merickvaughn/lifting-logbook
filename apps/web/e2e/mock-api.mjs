@@ -1097,6 +1097,9 @@ function withMockWaveStarts(prior, pool, day) {
 /** The sets a pool lift plans: its style's, as core's `withStyleShape` sets them, else its own. */
 const focusSets = (entry) => (entry.style ? MOCK_STYLE_SPECS[entry.style].sets : entry.sets);
 
+/** As `DEFAULT_WEIGHT_INCREMENT` in packages/types: the increment when the user set none. */
+const MOCK_DEFAULT_WEIGHT_INCREMENT = 1.25;
+
 /** As core's `prescribe`: a style lift's first `sets` sets, else double progression. */
 function focusPrescription(entry, sets, today) {
   if (!entry.style) return { ...doublePrescription(entry), sets };
@@ -1119,6 +1122,9 @@ function focusPrescription(entry, sets, today) {
       lastReps: entry.lastReps ?? null,
       progressed: false,
       waveWeek,
+      // As the API (#2582): the max this wave plans from, and the raise, the user's default increment.
+      waveMax: entry.trainingMax,
+      waveRaise: state.defaultWeightIncrement ?? MOCK_DEFAULT_WEIGHT_INCREMENT,
     };
   }
   const last = entry.lastReps ?? [];

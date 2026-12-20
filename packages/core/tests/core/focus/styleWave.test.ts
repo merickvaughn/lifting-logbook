@@ -106,6 +106,19 @@ describe('prescribe for the 5/3/1 wave (#2570)', () => {
     expect(plan('2026-11-02', raised, 5)).toMatchObject({ waveWeek: 1, weights: [70, 80, 90] });
   });
 
+  // #2582: the workout says what the max rises by, and to what, from the max the wave plans from.
+  it('says what max the wave plans from and what it rises by', () => {
+    expect(plan('2026-10-14', {}, 5)).toMatchObject({ waveMax: 100, waveRaise: 5 });
+    expect(plan('2026-10-23', raised, 5)).toMatchObject({ waveMax: 100, waveRaise: 5 });
+    expect(plan('2026-11-02', raised, 5)).toMatchObject({ waveMax: 105, waveRaise: 5 });
+  });
+
+  it('leaves the wave fields off a style that is not a wave', () => {
+    const rpt = prescribe(block(), { ...wave(), style: 'reverse_pyramid' }, 3, 2.5, '2026-10-14', 5);
+    expect(rpt).not.toHaveProperty('waveMax');
+    expect(rpt).not.toHaveProperty('waveRaise');
+  });
+
   it("doesn't raise the weights for the last session's reps", () => {
     expect(plan('2026-10-14', { lastReps: [5, 5, 12] })).toMatchObject({ weights: [70, 80, 90], progressed: false });
   });
