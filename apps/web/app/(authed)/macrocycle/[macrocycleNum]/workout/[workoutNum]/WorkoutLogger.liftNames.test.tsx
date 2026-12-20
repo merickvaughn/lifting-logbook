@@ -109,7 +109,7 @@ describe.each([
 
     expect(within(screen.getByRole('contentinfo')).getByText(name)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
     const overview = within(screen.getByRole('list'));
     expect(overview.getByText(name)).toBeInTheDocument();
     expect(overview.queryByText(stored)).not.toBeInTheDocument();

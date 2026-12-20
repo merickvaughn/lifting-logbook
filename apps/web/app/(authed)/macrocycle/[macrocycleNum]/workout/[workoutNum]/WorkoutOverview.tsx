@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
 import {
   formatWarmUpWeight,
@@ -88,6 +89,10 @@ export default function WorkoutOverview({
   onGoTo: (liftIdx: number) => void;
   children?: React.ReactNode;
 }) {
+  // The button that opened this is gone, and focus with it (#2512).
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => closeButton.current?.focus(), []);
+
   return (
     <div className={styles.container}>
       <header className={styles.header}>
@@ -96,6 +101,7 @@ export default function WorkoutOverview({
           {dayLabel && <span className={styles.screenDay}> · {dayLabel}</span>}
         </h1>
         <button
+          ref={closeButton}
           className={styles.viewToggle}
           type="button"
           aria-label="Switch to per-lift view"

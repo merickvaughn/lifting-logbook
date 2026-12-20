@@ -207,7 +207,7 @@ test('the untimed logging page lists focus lifts and logs them as lift records (
   await page.goto('/macrocycle/1/workout/1');
 
   // The overview lists the planned lifts, then the focus lifts, tagged with their area.
-  await page.getByRole('button', { name: 'Switch to overview' }).click();
+  await page.getByRole('button', { name: 'Overview' }).click();
   const rows = page.getByRole('listitem');
   await expect(rows.filter({ hasText: 'Lateral Raise' })).toContainText('Focus · Shoulders');
   const names = await page.locator('[class*="overviewLiftName"]').allTextContents();

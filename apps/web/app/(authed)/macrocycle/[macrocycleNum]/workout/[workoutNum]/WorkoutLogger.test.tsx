@@ -880,7 +880,7 @@ describe('WorkoutLogger — a lift planned twice in a day (#1027)', () => {
 
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
-    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
 
     expect(screen.getAllByText(/\d\/1 sets/).map((el) => el.textContent)).toEqual(['1/1 sets', '0/1 sets']);
   });
@@ -2398,7 +2398,7 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps({ lifts: [squat(1)] })} />);
 
-    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
 
     expect(screen.getByText(/^1 of 3 sets logged\. Finish workout appears once every set is logged/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription(
@@ -2425,8 +2425,21 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     render(<WorkoutLogger {...makeProps({ lifts: [squat(0)], complexes: [bear] })} />);
 
     // At the last lift the footer points on to the complex, so it's in the overview.
-    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
     expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription(/^0 of 3 sets logged, complex rounds saved\. /);
+  });
+
+  it('says on every lift that the overview is where to finish, once a set is logged (#2176)', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts: [squat(0), makeLift({ lift: 'Deadlift' })] })} />);
+    expect(screen.getByRole('button', { name: 'Overview' })).toHaveTextContent('Overview');
+    unmount();
+
+    render(<WorkoutLogger {...makeProps({ lifts: [squat(1), makeLift({ lift: 'Deadlift' })] })} />);
+    // Not the last lift, so nothing here ends the workout.
+    expect(screen.queryByRole('button', { name: 'End workout' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Overview and finish' }));
+    expect(screen.getByRole('button', { name: 'End workout' })).toBeInTheDocument();
   });
 
   it('offers nothing to end before a set is logged, and Finish workout once every set is', () => {
