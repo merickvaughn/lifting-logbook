@@ -756,6 +756,43 @@ describe('WorkoutLogger — deleting a logged set (#1996)', () => {
     expect(screen.getAllByRole('button', { name: /^Log set \d+$/ })).toHaveLength(2);
   });
 
+  it('offers a set logged off plan again at the planned weight and reps, before and after a reload (#2502)', async () => {
+    const user = userEvent.setup();
+    confirmSpy.mockReturnValue(true);
+    jest.mocked(deleteLiftRecord).mockResolvedValue(undefined);
+    const offPlan = (logged: boolean) =>
+      makeProps({
+        lifts: [
+          makeLift({
+            workingSets: [
+              {
+                setNum: 1,
+                totalLoad: 225,
+                reps: 5,
+                amrap: false,
+                ...(logged && { existing: { id: 'rec-1', weight: 235, reps: 6, notes: 'grindy' } }),
+              },
+            ],
+          }),
+        ],
+      });
+    const { unmount } = render(<WorkoutLogger {...offPlan(true)} />);
+
+    await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
+    await screen.findByRole('button', { name: 'Log set 1' });
+
+    expect(screen.getByRole('spinbutton', { name: 'Set 1 weight in lbs' })).toHaveValue(225);
+    expect(screen.getByRole('spinbutton', { name: 'Set 1 reps' })).toHaveValue(5);
+    expect(screen.getByRole('textbox', { name: /Set 1 notes/ })).toHaveValue('');
+
+    // A reload reads the workout without the deleted set.
+    unmount();
+    render(<WorkoutLogger {...offPlan(false)} />);
+    expect(screen.getByRole('spinbutton', { name: 'Set 1 weight in lbs' })).toHaveValue(225);
+    expect(screen.getByRole('spinbutton', { name: 'Set 1 reps' })).toHaveValue(5);
+  });
+
   it('sends nothing when the lifter cancels', async () => {
     const user = userEvent.setup();
     confirmSpy.mockReturnValue(false);

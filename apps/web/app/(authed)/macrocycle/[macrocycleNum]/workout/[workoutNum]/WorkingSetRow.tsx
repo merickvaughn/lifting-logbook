@@ -373,6 +373,10 @@ export default function WorkingSetRow({
     const row = focus.row.current;
     try {
       await (deleteSet ? deleteSet(loggedRecord.id) : deleteLiftRecord(program, loggedRecord.id, macrocycleId));
+      // The set comes back as the plan offers it, as it does after a reload (#2502).
+      entry.resetToPlan();
+      setStageEntries(initialStageEntries(undefined, set.stagePlan, stageInput));
+      setStagesTyped(false);
       setSubmitting(false);
       focus.moveTo('submit');
       onDeleted(row);
