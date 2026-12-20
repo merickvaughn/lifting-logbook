@@ -722,8 +722,11 @@ is no migration.
     hint uses them to name the raise and the max it gives. An older API sends neither, and the hint
     then says only when the max rises.
   - The Focus page lists the wave's four weeks with their sets, worked out by core's `styleSets` at
-    each week from the lift's training max. Its weights round to the program's increment, as the
-    API's plan does.
+    each week from the max the lift's wave plans from today (core's `waveMax`). Once week 3 is
+    logged, it says the raise is in and names the max it rose to.
+  - The week list's weights round to the program's first row's increment. The API rounds each
+    day's focus weights to that day's first row's, so when the program's rows use more than one
+    increment the list says a day's weights can differ a little.
   - A "What the styles do" disclosure explains every style before one is chosen.
 
 **Alternatives rejected.**

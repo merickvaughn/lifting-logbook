@@ -111,7 +111,7 @@ export function withWaveStarts(prior: readonly FocusPoolEntry[], next: FocusPool
  * is logged, but it is for the next wave: the rest of the wave, the deload week and a workout
  * still being logged included, plans from the max before it, `waveRaise` less.
  */
-function waveMax(entry: StyledPoolEntry, day: string, waveRaise: number): number {
+export function waveMax(entry: StyledPoolEntry, day: string, waveRaise: number): number {
   const { waveStart, lastDate } = entry;
   if (waveStart === undefined || lastDate === undefined || lastDate < waveStart) return entry.trainingMax;
   const raisedThisWave =

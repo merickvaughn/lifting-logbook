@@ -154,7 +154,7 @@ function renderPage(
       programLifts={['Squat', 'Overhead Press']}
       workouts={prefill?.workouts ?? WORKOUTS}
       unit="lbs"
-      waveIncrements={{ plate: 5, raise: 5 }}
+      waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }}
       phaseSuggestionDays={phaseSuggestionDays}
       requestedBlock={requestedBlock}
       prefillArea={prefill?.area}

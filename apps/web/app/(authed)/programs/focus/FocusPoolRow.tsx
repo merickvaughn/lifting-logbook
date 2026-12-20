@@ -1,6 +1,7 @@
 'use client';
 
 import { useId } from 'react';
+import { localToday } from '@/lib/calendarDay';
 import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, isWaveEntry, withStyleShape } from '@lifting-logbook/core';
 import type {
   FocusBlock,
@@ -30,9 +31,12 @@ const { MAX_SETS, MAX_REPS, MAX_WEIGHT } = FOCUS_LIMITS;
 /**
  * What a wave lift's preview works out with (#2582): `plate`, the increment its weights round to,
  * as the program's; `raise`, what its max rises by after week 3, the user's default increment.
+ * `plateVaries` when the program's rows round to different increments: the API rounds a day's
+ * focus weights to that day's first row's, so a workout can differ from the preview.
  */
 export interface WaveIncrements {
   plate: number;
+  plateVaries: boolean;
   raise: number;
 }
 
@@ -59,8 +63,12 @@ function withStyle(block: FocusBlock, entry: FocusPoolEntry, style: FocusStyle |
   return { ...next, sets, repsLow, repsHigh };
 }
 
+/** Said under a wave's weeks when the program's rows round to different increments. */
+export const WAVE_PLATE_NOTE =
+  'Your program rounds its lifts to different increments, and a workout rounds these to its first lift’s, so a day’s weights can differ a little.';
+
 /** A wave lift's weeks, each with its sets, then when its max rises (#2582). */
-function WaveWeeks({ id, weeks, raise }: { id: string; weeks: readonly string[]; raise: string }) {
+function WaveWeeks({ id, weeks, raise, note }: { id: string; weeks: readonly string[]; raise: string; note?: string }) {
   return (
     <div id={id} className={styles.miniHint}>
       <ul className={styles.waveWeeks} aria-label="The wave’s weeks">
@@ -69,6 +77,7 @@ function WaveWeeks({ id, weeks, raise }: { id: string; weeks: readonly string[];
         ))}
       </ul>
       <p className={styles.waveRaise}>{raise}</p>
+      {note && <p className={styles.waveRaise}>{note}</p>}
     </div>
   );
 }
@@ -213,7 +222,13 @@ export default function FocusPoolRow({
             </dl>
           </details>
           {isWaveEntry(entry) ?
-            <WaveWeeks id={styleHintId} {...focusWavePreview(entry, waveIncrements.plate, waveIncrements.raise, unit)} />
+            <WaveWeeks
+              id={styleHintId}
+              // Rows render only once the page has loaded its blocks in the browser, so today is
+              // the lifter's own day, as the workout's plan reads it.
+              {...focusWavePreview(entry, waveIncrements.plate, waveIncrements.raise, unit, localToday())}
+              note={waveIncrements.plateVaries ? WAVE_PLATE_NOTE : undefined}
+            />
           : entry.style && (
               <span id={styleHintId} className={styles.miniHint}>
                 {FOCUS_STYLE_SHAPES[entry.style]}.

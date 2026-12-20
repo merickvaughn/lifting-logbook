@@ -72,8 +72,12 @@ export default async function FocusPage({
       workouts={workouts}
       unit={unit}
       // A wave's weights round to the program's increment, as the API's plan does, and its max
-      // rises by the user's default (#2582).
-      waveIncrements={{ plate: specs[0]?.increment ?? raise, raise }}
+      // rises by the user's default (#2582). The API rounds to each day's first row's.
+      waveIncrements={{
+        plate: specs[0]?.increment ?? raise,
+        plateVaries: new Set(specs.map((row) => row.increment)).size > 1,
+        raise,
+      }}
       phaseSuggestionDays={phaseSuggestionDays}
       requestedBlock={typeof block === 'string' ? block : undefined}
       prefillArea={prefillArea}

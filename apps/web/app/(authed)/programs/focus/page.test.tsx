@@ -28,7 +28,7 @@ jest.mock('./FocusSetup', () => ({
     prefillArea?: string;
     phaseSuggestionDays?: number;
     owned?: string[];
-    waveIncrements: { plate: number; raise: number };
+    waveIncrements: { plate: number; plateVaries: boolean; raise: number };
   }) => (
     <div
       data-lifts={JSON.stringify(programLifts)}
@@ -127,13 +127,20 @@ describe('FocusPage — what a wave lift works out with (#2582)', () => {
     jest.mocked(fetchProgramSpec).mockResolvedValue([row('Squat')]);
     jest.mocked(fetchCustomLifts).mockResolvedValue([]);
     const html = renderToStaticMarkup((await FocusPage({ searchParams: Promise.resolve({}) })) as ReactElement);
-    expect(html).toContain(`data-wave="${JSON.stringify({ plate: 5, raise: 2.5 }).replace(/"/g, '&quot;')}"`);
+    expect(html).toContain(`data-wave="${JSON.stringify({ plate: 5, plateVaries: false, raise: 2.5 }).replace(/"/g, '&quot;')}"`);
+  });
+
+  it('says when the program rounds its rows to different increments', async () => {
+    jest.mocked(fetchProgramSpec).mockResolvedValue([row('Squat'), { ...row('Curl'), increment: 2.5 }]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
+    const html = renderToStaticMarkup((await FocusPage({ searchParams: Promise.resolve({}) })) as ReactElement);
+    expect(html).toContain(`data-wave="${JSON.stringify({ plate: 5, plateVaries: true, raise: 2.5 }).replace(/"/g, '&quot;')}"`);
   });
 
   it("rounds to the lifter's default with no program rows", async () => {
     jest.mocked(fetchProgramSpec).mockResolvedValue([]);
     jest.mocked(fetchCustomLifts).mockResolvedValue([]);
     const html = renderToStaticMarkup((await FocusPage({ searchParams: Promise.resolve({}) })) as ReactElement);
-    expect(html).toContain(`data-wave="${JSON.stringify({ plate: 2.5, raise: 2.5 }).replace(/"/g, '&quot;')}"`);
+    expect(html).toContain(`data-wave="${JSON.stringify({ plate: 2.5, plateVaries: false, raise: 2.5 }).replace(/"/g, '&quot;')}"`);
   });
 });

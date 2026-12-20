@@ -7,6 +7,7 @@ import {
   blockStatus,
   formatWeight,
   styleSets,
+  waveMax,
   daysLeft,
   focusSettingsFor,
   nextStart,
@@ -172,19 +173,28 @@ export interface FocusWavePreview {
   raise: string;
 }
 
-/** Any Monday: the preview only needs whole weeks from the wave's start. */
+/** Any date: the preview counts only whole weeks from it to reach each week of the wave. */
 const PREVIEW_START = '2026-01-05';
 
 /**
- * Each week of a wave lift's wave, planned from its training max by core's own `styleSets` at
- * that week, so the preview shows the weights the workout will (#2582). Weights are shown as
- * the workout shows them. `increment` rounds them, as the program's does; `raise` is what the
- * max rises by after week 3: the user's default weight increment.
+ * Each week of a wave lift's wave, planned by core's own `styleSets` at that week, so the
+ * preview shows the weights the workout plans (#2582). They plan from the max the lift's wave
+ * plans from `today` (core's `waveMax`): the training max, less a raise its week 3 already
+ * earned for the next wave. Weights are shown as the workout shows them. `increment` rounds
+ * them, as the program's does; `raise` is what the max rises by after week 3: the user's
+ * default weight increment.
  */
-export function focusWavePreview(entry: StyledPoolEntry, increment: number, raise: number, unit: WeightUnit): FocusWavePreview {
+export function focusWavePreview(
+  entry: StyledPoolEntry,
+  increment: number,
+  raise: number,
+  unit: WeightUnit,
+  today: string,
+): FocusWavePreview {
   const weeks = FOCUS_STYLE_SPECS[entry.style].weeks ?? [];
-  // A fresh wave, with no session yet: the weeks this training max plans.
-  const fresh: StyledPoolEntry = { ...entry, waveStart: PREVIEW_START };
+  const max = waveMax(entry, today, raise);
+  // A fresh wave from that max, with no session yet, walked one week at a time.
+  const fresh: StyledPoolEntry = { ...entry, trainingMax: max, waveStart: PREVIEW_START };
   delete fresh.lastDate;
   delete fresh.lastReps;
   const lines = weeks.map((_, i) => {
@@ -194,10 +204,13 @@ export function focusWavePreview(entry: StyledPoolEntry, increment: number, rais
     const label = i === weeks.length - 1 ? `Week ${i + 1}, deload` : `Week ${i + 1}`;
     return `${label}: ${sets.join(', ')}${planned.amrapSet === null ? '' : ', last set all-out'}`;
   });
-  const next = formatWeight(entry.trainingMax + raise, 'lbs', unit);
+  const by = formatWeight(raise, 'lbs', unit);
   return {
     weeks: lines,
-    raise: `Once week ${WAVE_RAISE_WEEK} is logged, the max rises by ${formatWeight(raise, 'lbs', unit)}, to ${next}, for the next wave.`,
+    raise:
+      max < entry.trainingMax ?
+        `Week ${WAVE_RAISE_WEEK} is logged, so the max rises by ${by}, to ${formatWeight(entry.trainingMax, 'lbs', unit)}, for the next wave.`
+      : `Once week ${WAVE_RAISE_WEEK} is logged, the max rises by ${by}, to ${formatWeight(max + raise, 'lbs', unit)}, for the next wave.`,
   };
 }
 

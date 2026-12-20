@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { defaultPoolEntry } from '@lifting-logbook/core';
 import type { FocusBlock, FocusPoolEntry } from '@lifting-logbook/types';
 import { newFocusBlock } from '@lifting-logbook/view-models';
-import FocusPoolRow from './FocusPoolRow';
+import FocusPoolRow, { WAVE_PLATE_NOTE } from './FocusPoolRow';
 
 const block = newFocusBlock('Shoulders', '2026-10-01') as FocusBlock;
 
@@ -14,7 +14,7 @@ function renderRow(lift: string) {
       entry={defaultPoolEntry(lift)}
       programLifts={[]}
       unit="lbs"
-      waveIncrements={{ plate: 5, raise: 5 }}
+      waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }}
       onChange={jest.fn()}
       onRemove={jest.fn()}
     />,
@@ -47,7 +47,7 @@ describe('FocusPoolRow rule substitute', () => {
   const ruleEntry = { ...defaultPoolEntry('Upright Row'), include: 'rule' as const, ruleLift: 'Squat' };
 
   function renderRule(entry: FocusPoolEntry, onChange = jest.fn()) {
-    render(<FocusPoolRow block={pooled} entry={entry} programLifts={['Squat']} unit="lbs" waveIncrements={{ plate: 5, raise: 5 }} onChange={onChange} onRemove={jest.fn()} />);
+    render(<FocusPoolRow block={pooled} entry={entry} programLifts={['Squat']} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }} onChange={onChange} onRemove={jest.fn()} />);
     return onChange;
   }
 
@@ -108,7 +108,7 @@ describe('FocusPoolRow rule substitute', () => {
 // #2540: a pool lift can run a catalog program's progression style.
 describe('FocusPoolRow style', () => {
   function renderStyle(entry: FocusPoolEntry, onChange = jest.fn()) {
-    render(<FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, raise: 5 }} onChange={onChange} onRemove={jest.fn()} />);
+    render(<FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }} onChange={onChange} onRemove={jest.fn()} />);
     return onChange;
   }
   const picker = () => screen.getByRole('combobox', { name: 'Style (Lateral Raise)' });
@@ -173,6 +173,18 @@ describe('FocusPoolRow style', () => {
       expect.stringContaining('Once week 3 is logged, the max rises by 5 lbs, to 205 lbs, for the next wave.'),
     );
     expect(picker()).toHaveAccessibleDescription(expect.stringContaining('Week 1: 5 × 130 lbs'));
+  });
+
+  it("says the weights can differ when the program's rows round to different increments", () => {
+    const entry = { ...defaultPoolEntry('Lateral Raise'), style: 'wave_531' as const, trainingMax: 200, sets: 3, repsLow: 5, repsHigh: 5 };
+    const { rerender } = render(
+      <FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }} onChange={jest.fn()} onRemove={jest.fn()} />,
+    );
+    expect(screen.queryByText(WAVE_PLATE_NOTE)).not.toBeInTheDocument();
+    rerender(
+      <FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: true, raise: 5 }} onChange={jest.fn()} onRemove={jest.fn()} />,
+    );
+    expect(screen.getByText(WAVE_PLATE_NOTE)).toBeVisible();
   });
 
   it('explains every style before one is chosen, behind "What the styles do"', async () => {
