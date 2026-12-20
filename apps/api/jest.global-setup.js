@@ -13,7 +13,8 @@
 //      container handle on globalThis for teardown. Two distinct failure
 //      messages so the headline matches reality (see Error Message Diligence
 //      in global CLAUDE.md): `container.start()` failures throw
-//      buildDockerUnavailableMessage (daemon unreachable, image pull, etc.);
+//      buildDockerUnavailableMessage (daemon unreachable), or
+//      buildImagePullFailedMessage when an image is missing and its pull failed (#2571);
 //      `prisma migrate deploy` failures throw buildMigrationFailedMessage
 //      (schema drift, SQL error, timeout — Docker is fine). A failure that is
 //      only P1001 (can't reach the database) is retried, and after the last
@@ -81,6 +82,34 @@ function buildDockerUnavailableMessage(underlying) {
     '',
     `Underlying error: ${underlying && underlying.message ? underlying.message : String(underlying)}`,
   ].join('\n');
+}
+
+// Distinct from buildDockerUnavailableMessage: Docker answered, but an image the setup starts
+// wasn't local and pulling it failed (#2571; on CI, a Docker Hub failure left Testcontainers'
+// Ryuk image missing). Docker Desktop advice would misdirect here.
+function buildImagePullFailedMessage(underlying) {
+  return [
+    '[jest.global-setup] Cannot start Postgres via Testcontainers — an image it needs could not be pulled.',
+    '',
+    `Docker is running, but it didn't have ${POSTGRES_IMAGE} or Testcontainers' Ryuk image (testcontainers/ryuk), and pulling it failed.`,
+    '',
+    'Likely causes:',
+    '  1. Docker Hub was briefly unavailable or rate-limited; run the tests again.',
+    '  2. No access to Docker Hub from this machine. Pull both images, trying the mirror.gcr.io',
+    '     cache first: `node apps/api/scripts/pull-testcontainers-images.js`.',
+    '  3. If your change does NOT touch apps/api/prisma or any DB repository,',
+    '     set LIFTING_SKIP_DB_E2E=1 to skip the DB suite for this run (see issue #394).',
+    '',
+    `Underlying error: ${underlying && underlying.message ? underlying.message : String(underlying)}`,
+  ].join('\n');
+}
+
+// Docker's and Docker Hub's wording when an image is missing or its pull failed.
+const IMAGE_PULL_FAILURE = /no such image|pull access denied|manifest unknown|toomanyrequests|error pulling image/i;
+
+function containerStartFailedMessage(err) {
+  const text = err && err.message ? err.message : String(err);
+  return IMAGE_PULL_FAILURE.test(text) ? buildImagePullFailedMessage(err) : buildDockerUnavailableMessage(err);
 }
 
 // Distinct from buildDockerUnavailableMessage: by the time we hit this path,
@@ -286,9 +315,9 @@ module.exports = async function globalSetup(globalConfig) {
       .start();
   } catch (err) {
     // Container.start() failed before we could stash a handle — most commonly
-    // because the Docker daemon is unreachable. Surface the actionable message
-    // so the failure is self-explanatory.
-    throw new Error(buildDockerUnavailableMessage(err));
+    // because the Docker daemon is unreachable, or because an image pull failed.
+    // Surface the actionable message for whichever it was.
+    throw new Error(containerStartFailedMessage(err));
   }
 
   // Stash the handle before running migrations so globalTeardown can stop the
@@ -352,3 +381,5 @@ module.exports = async function globalSetup(globalConfig) {
 
 // For jest.global-setup.spec.ts; Jest itself only calls the default export.
 module.exports.runMigrateDeploy = runMigrateDeploy;
+// For scripts/pull-testcontainers-images.js, which pulls this image ahead of CI's tests (#2571).
+module.exports.POSTGRES_IMAGE = POSTGRES_IMAGE;

@@ -194,6 +194,12 @@ re-throws a multi-line message that names the root cause and lists three recover
 options. This is intentional: a silent skip would let DB-touching changes ship
 without local verification, with CI as the only gate.
 
+When Docker answers but an image is missing and its pull fails (Docker's "No such image",
+a Docker Hub rate limit), the message says so instead and suggests
+`node apps/api/scripts/pull-testcontainers-images.js`, which pulls the Postgres and Ryuk
+images through the `mirror.gcr.io` cache, then from Docker Hub up to three times. CI's
+Lint & Test job runs that script before the tests ([#2571](https://github.com/merickvaughn/lifting-logbook/issues/2571)).
+
 The three recovery options the error names:
 
 1. **Fix Docker Desktop.** On Windows, the most common cause is an unregistered
