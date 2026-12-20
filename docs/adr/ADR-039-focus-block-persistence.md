@@ -640,7 +640,20 @@ refuses an unknown style with a 400; the JSON reader reads one as absent.
   was done at (the heaviest set's weight over the share, unrounded but for float noise, per the
   training-max precision standard's rule 1). It skips every set logged in a deload week, so a
   deload week leaves the max, and an edit to the max or the style drops the stale `lastReps`. A
-  block's auto-roll successor carries a style lift's max unchanged.
+  block's auto-roll successor carries a style lift's max unchanged, and an edit to it in a
+  percent-wave block isn't carried into the successor's.
+- **Sets the session can't judge by don't count.** The program's own sets of the lift are left out
+  in any block, not only a strength quality's: they were done at the program's weight. A 10x10
+  session with fewer than 10 sets, cut by an overlap or the time budget, isn't recorded, since it
+  can't show whether every set reached 10.
+- **A style lift's sessions follow it across a series.** Its sessions are read from its own
+  `lastDate` when that is before the block's start, so a successor, which copied the entry when
+  the block was rolled over, still sees what its predecessor logged after that.
+- **The style decides the sets.** `withStyleShape` sets the entry's `sets`, `repsLow` and
+  `repsHigh` to the style's when the API saves a pool and when the JSON reader reads one, so the
+  day's selection, time budget and deload cut plan the sets the style does, whoever saved it.
+  Leaving a style in the setup page puts back the sets and rep range the block's new lifts start
+  with. The deload suggestion leaves style lifts out: their sets fall short by design.
 - **The plan response** gains a `style` prescription with each set's reps and weight and the
   all-out set. An older web build treats it as an unknown shape and falls back, as it does for
   any newer progression.

@@ -16,6 +16,7 @@ import {
   plannedRowIds,
   plannedSeconds,
   prescribedSet,
+  setSpec,
   skipReason,
   timerHint,
   workoutOrder,
@@ -328,11 +329,24 @@ describe('describePrescription for a style', () => {
   it('words a reverse pyramid with each set’s weight and the all-out top set', () => {
     expect(describePrescription(rpt, 'lbs')).toEqual({
       summary: '3 × 6, top set all-out',
-      perSet: '6 reps @ 100 lbs, 90 lbs, 80 lbs',
+      perSet: '6 reps @ 100 lbs, all-out',
+      setSpecs: ['6 reps @ 100 lbs, all-out', '6 reps @ 90 lbs', '6 reps @ 80 lbs'],
       hint:
-        'Reverse pyramid (RPT, Leangains): 3 sets of 6: the top set first and all-out, then each set 10% lighter. ' +
-        'Hit 6 on the top set and the weight goes up next time.',
+        'Reverse pyramid (RPT, Leangains): 3 sets of 6: the top set first and all-out, at the training max, ' +
+        'then each set about 10% lighter, rounded to your plates. Hit 6 on the top set and the weight goes up next time.',
     });
+  });
+
+  // The usability test (#2540): every set's row listed all three weights.
+  it('gives each set its own spec, and a lift whose sets match one they share', () => {
+    const text = describePrescription(rpt, 'lbs');
+    expect([1, 2, 3].map((setNum) => setSpec(text, setNum))).toEqual([
+      '6 reps @ 100 lbs, all-out',
+      '6 reps @ 90 lbs',
+      '6 reps @ 80 lbs',
+    ]);
+    const manual = describePrescription({ progression: 'manual', sets: 3, reps: 12, weight: 30 }, 'lbs');
+    expect(setSpec(manual, 2)).toBe(manual.perSet);
   });
 
   it('says the weight is up after a top set that reached the target', () => {
@@ -371,16 +385,16 @@ describe('prescribedSet for a style', () => {
 describe('prescribedSet', () => {
   it('starts each set from the prescription’s target', () => {
     expect(
-      prescribedSet({ progression: 'double', sets: 3, repsLow: 10, repsHigh: 12, weight: 25, lastReps: null, progressed: false }),
+      prescribedSet({ progression: 'double', sets: 3, repsLow: 10, repsHigh: 12, weight: 25, lastReps: null, progressed: false }, 1),
     ).toEqual({ weight: 25, reps: 12 });
     expect(
-      prescribedSet({ progression: 'double', sets: 3, repsLow: 10, repsHigh: 12, weight: 27.5, lastReps: [12, 12, 12], progressed: true }),
+      prescribedSet({ progression: 'double', sets: 3, repsLow: 10, repsHigh: 12, weight: 27.5, lastReps: [12, 12, 12], progressed: true }, 1),
     ).toEqual({ weight: 27.5, reps: 10 });
-    expect(prescribedSet({ progression: 'manual', sets: 3, reps: 12, weight: 30 })).toEqual({ weight: 30, reps: 12 });
+    expect(prescribedSet({ progression: 'manual', sets: 3, reps: 12, weight: 30 }, 1)).toEqual({ weight: 30, reps: 12 });
     expect(
-      prescribedSet({ progression: 'percent_wave', sets: 3, reps: 10, weight: 25, percent: 65, trainingMax: 40 }),
+      prescribedSet({ progression: 'percent_wave', sets: 3, reps: 10, weight: 25, percent: 65, trainingMax: 40 }, 1),
     ).toEqual({ weight: 25, reps: 10 });
-    expect(prescribedSet({ progression: 'rpe', sets: 3, reps: 12, rpe: 9, repsInReserve: 1 })).toEqual({
+    expect(prescribedSet({ progression: 'rpe', sets: 3, reps: 12, rpe: 9, repsInReserve: 1 }, 1)).toEqual({
       weight: 0,
       reps: 12,
     });

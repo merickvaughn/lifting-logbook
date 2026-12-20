@@ -52,6 +52,8 @@ export interface FocusLiftRow {
   sets: number;
   /** Each set's spec, e.g. "10–12 reps @ 25 lbs". */
   perSet: string;
+  /** Each set's own spec, where the sets differ (#2540). */
+  setSpecs?: readonly string[];
   hint: string;
   /** The reduced or swapped note, shown under the header. */
   note: string | null;
@@ -253,7 +255,7 @@ function FocusPanel({ row, name, timer }: { row: FocusLiftRow; name: string; tim
             name={name}
             timerIndex={row.timerIndex}
             setLabel={`Set ${k + 1}`}
-            spec={row.perSet}
+            spec={row.setSpecs?.[k] ?? row.perSet}
             timer={timer}
           />
         ))}

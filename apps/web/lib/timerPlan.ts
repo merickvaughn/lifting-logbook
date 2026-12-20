@@ -1,7 +1,7 @@
 import { formatWeight, liftClassificationFor } from '@lifting-logbook/core';
 import type { ClassifiableLift, TimerLiftPlan } from '@lifting-logbook/core';
 import type { ComplexInterval, GroupTiming, FocusDayPlanResponse, WeightUnit, WorkoutLiftResponse } from '@lifting-logbook/types';
-import { describePrescription, workoutOrder } from './focusWorkout';
+import { describePrescription, setSpec, workoutOrder } from './focusWorkout';
 import { dayGroupLetters, formatPlannedWeight, slotName } from '@lifting-logbook/view-models';
 import type { GroupingLift, PlannedSet, WorkoutDayEdits, WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { plannedLiftName } from './liftNames';
@@ -153,7 +153,7 @@ export function toTimerLiftPlans(
       return plan ? [plan] : [];
     }
     const { item, group } = entry;
-    const { perSet } = describePrescription(item.prescription, unit);
+    const text = describePrescription(item.prescription, unit);
     const { timer } = group.block;
     return [
       {
@@ -167,7 +167,7 @@ export function toTimerLiftPlans(
         sets: Array.from({ length: item.sets }, (_, k) => ({
           type: 'work' as const,
           setLabel: `Set ${k + 1}`,
-          spec: perSet,
+          spec: setSpec(text, k + 1),
         })),
       },
     ];

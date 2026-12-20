@@ -136,7 +136,7 @@ describe('FocusPoolRow style', () => {
 
   it('shows the training max and what the style plans, in place of the sets, reps and weight', () => {
     renderStyle({ ...defaultPoolEntry('Lateral Raise'), style: 'ten_by_ten', trainingMax: 150 });
-    expect(picker()).toHaveAccessibleDescription('10 sets of 10 at 2/3 of the training max.');
+    expect(picker()).toHaveAccessibleDescription('10 sets of 10, every set at 67% of the training max.');
     expect(screen.getByRole('button', { name: 'Increase Training max (Lateral Raise)' })).toBeInTheDocument();
     for (const name of [/^Increase Sets/, /^Increase Most reps/, /^Increase Reps/, /^Increase Weight/]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
@@ -147,5 +147,13 @@ describe('FocusPoolRow style', () => {
     const onChange = renderStyle({ ...defaultPoolEntry('Lateral Raise'), style: 'reverse_pyramid' });
     await userEvent.selectOptions(picker(), 'Block’s progression: Double progression');
     expect(onChange.mock.calls[0]?.[0]).not.toHaveProperty('style');
+  });
+
+  // The usability test (#2540): leaving a style kept its 3 × 6, which no other lift in the block had.
+  it('puts back the sets and rep range a lift added to the block starts with', async () => {
+    const styled = { ...defaultPoolEntry('Lateral Raise'), style: 'reverse_pyramid' as const, sets: 3, repsLow: 6, repsHigh: 6 };
+    const onChange = renderStyle(styled);
+    await userEvent.selectOptions(picker(), 'Block’s progression: Double progression');
+    expect(onChange.mock.calls[0]?.[0]).toMatchObject({ sets: 3, repsLow: 10, repsHigh: 12 });
   });
 });

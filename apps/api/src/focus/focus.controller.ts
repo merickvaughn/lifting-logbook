@@ -26,6 +26,7 @@ import {
   planFocusDay,
   prescribe,
   summarizeBlock,
+  withStyleShape,
   type FocusGroup,
 } from '@lifting-logbook/core';
 import type {
@@ -41,6 +42,7 @@ import type {
 import {
   DEFAULT_FOCUS_DELOAD,
   emptyFocusDayState,
+  isStrengthQuality,
 } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
@@ -119,7 +121,7 @@ export class FocusController {
       timer: { ...dto.timer },
       onEnd: dto.onEnd,
       nextArea: dto.nextArea,
-      pool: dto.pool.map((entry) => ({ ...entry })),
+      pool: dto.pool.map((entry) => withStyleShape({ ...entry })),
     });
     return toFocusBlockResponse(created, today);
   }
@@ -171,7 +173,7 @@ export class FocusController {
     if (dto.timer !== undefined) patch.timer = { ...dto.timer };
     if (dto.onEnd !== undefined) patch.onEnd = dto.onEnd;
     if (dto.nextArea !== undefined) patch.nextArea = dto.nextArea;
-    if (dto.pool !== undefined) patch.pool = dto.pool.map((entry) => ({ ...entry }));
+    if (dto.pool !== undefined) patch.pool = dto.pool.map((entry) => withStyleShape({ ...entry }));
     return toFocusBlockResponse(await saveBlockEdit(focus, id, patch, today, dto.version), today);
   }
 
@@ -216,7 +218,10 @@ export class FocusController {
     );
     // Only a set in the range can be the block's, so earlier workouts aren't looked up.
     const inRange = records.filter((record) => record.date >= parseIsoDate(range.start));
-    const plannedByProgram = await plannedByProgramLookup(repos, [block], inRange, customs);
+    // Only a quality's totals leave out the program's own work.
+    const plannedByProgram = isStrengthQuality(block.area)
+      ? await plannedByProgramLookup(repos, [block], inRange, customs)
+      : () => false;
     const totals = summarizeBlock(
       records.map((record) => ({ ...record, lift: nameById.get(record.lift) ?? record.lift })),
       block,

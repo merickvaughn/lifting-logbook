@@ -1,3 +1,4 @@
+import { withStyleShape } from '@lifting-logbook/core';
 import type {
   FocusDayState,
   FocusPoolEntry,
@@ -69,7 +70,7 @@ function parsePoolEntry(value: unknown): FocusPoolEntry | null {
   if (isOneOf(FOCUS_STYLES, style)) entry.style = style;
   if (Array.isArray(lastReps) && lastReps.every(isCount)) entry.lastReps = lastReps;
   if (typeof lastDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(lastDate)) entry.lastDate = lastDate;
-  return entry;
+  return withStyleShape(entry);
 }
 
 /** A stored pool, keeping only the entries that still read as pool entries. */

@@ -15,6 +15,7 @@ import {
   FOCUS_SELECTIONS,
 } from '@lifting-logbook/types/values';
 import { GROUP_KIND_LABELS, groupKindOf, rangeLabel } from '@lifting-logbook/core';
+import { FOCUS_STYLE_LABELS } from '@lifting-logbook/view-models';
 import { saveFocusDayState } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -89,9 +90,10 @@ function focusRows(
       ...(timerIndex !== undefined && { timerIndex }),
       lift: item.lift,
       summary: rx.summary,
-      groupLabel: `Focus sets · ${FOCUS_PROGRESSION_LABEL[block.progression]}`,
+      groupLabel: `Focus sets · ${item.prescription.progression === 'style' ? FOCUS_STYLE_LABELS[item.prescription.style] : FOCUS_PROGRESSION_LABEL[block.progression]}`,
       sets: item.sets,
       perSet: rx.perSet,
+      ...(rx.setSpecs && { setSpecs: rx.setSpecs }),
       hint: `${rx.hint} ${timerHint(block.timer)}`,
       // `workoutOrder` leaves out a focus lift already on the day's list under the same
       // name, so it has no place in the timer's queue and isn't logged separately.

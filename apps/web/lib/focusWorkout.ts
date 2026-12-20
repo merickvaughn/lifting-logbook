@@ -76,7 +76,14 @@ export function groupOverlapNote(
 export interface FocusPrescriptionText {
   summary: string;
   perSet: string;
+  /** Each set's own spec, where the sets differ (#2540); {@link setSpec} reads it. */
+  setSpecs?: readonly string[];
   hint: string;
+}
+
+/** Set `setNum`'s spec: its own where the sets differ, else the one every set shares. */
+export function setSpec(text: FocusPrescriptionText, setNum: number): string {
+  return text.setSpecs?.[setNum - 1] ?? text.perSet;
 }
 
 /**
@@ -85,10 +92,12 @@ export interface FocusPrescriptionText {
  */
 function describeStyle(rx: FocusStylePrescriptionResponse, unit: WeightUnit): FocusPrescriptionText {
   const reps = rx.reps[0] ?? 0;
-  const lbs = (value: number) => formatWeight(value, 'lbs', unit);
-  const sameWeight = rx.weights.every((weight) => weight === rx.weights[0]);
-  const weights = sameWeight ? lbs(rx.weights[0] ?? 0) : rx.weights.map(lbs).join(', ');
-  const allOut = rx.amrapSet === null ? '' : rx.amrapSet === 1 ? ', top set all-out' : `, set ${rx.amrapSet} all-out`;
+  const setSpecs = rx.weights.map(
+    (weight, i) =>
+      `${rx.reps[i] ?? reps} reps @ ${formatWeight(weight, 'lbs', unit)}${rx.amrapSet === i + 1 ? ', all-out' : ''}`,
+  );
+  // Both styles plan their all-out set first.
+  const allOut = rx.amrapSet === null ? '' : ', top set all-out';
   const last = rx.lastReps && rx.lastReps.length > 0 ? `Last time: ${rx.lastReps.join(', ')}. ` : '';
   const target =
     rx.amrapSet === null ?
@@ -97,7 +106,8 @@ function describeStyle(rx: FocusStylePrescriptionResponse, unit: WeightUnit): Fo
     : `Hit ${reps} on the top set and the weight goes up next time.`;
   return {
     summary: `${rx.sets} × ${reps}${allOut}`,
-    perSet: `${reps} reps @ ${weights}`,
+    perSet: setSpecs[0] ?? `${reps} reps`,
+    setSpecs,
     hint: `${FOCUS_STYLE_LABELS[rx.style]}: ${FOCUS_STYLE_SHAPES[rx.style]}. ${last}${target}`,
   };
 }
@@ -446,7 +456,7 @@ export function workoutOrder(
  * program's style plans each set differently (#2540); a set past its plan, logged before the
  * plan was trimmed, starts from its last set.
  */
-export function prescribedSet(rx: FocusPrescriptionResponse, setNum = 1): { weight: number; reps: number } {
+export function prescribedSet(rx: FocusPrescriptionResponse, setNum: number): { weight: number; reps: number } {
   switch (rx.progression) {
     case 'style': {
       const i = Math.min(setNum, rx.weights.length) - 1;

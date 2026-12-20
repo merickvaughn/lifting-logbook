@@ -44,7 +44,10 @@ describe('focus JSON read guards', () => {
 
   it('keeps a known style, and reads an unknown one as none without dropping the entry (#2540)', () => {
     const lift = poolEntry();
-    expect(parseFocusPool([{ ...lift, style: 'reverse_pyramid' }])).toEqual([{ ...lift, style: 'reverse_pyramid' }]);
+    // With the style's own sets and rep range, whatever was stored.
+    expect(parseFocusPool([{ ...lift, style: 'reverse_pyramid' }])).toEqual([
+      { ...lift, style: 'reverse_pyramid', sets: 3, repsLow: 6, repsHigh: 6 },
+    ]);
     expect(parseFocusPool([{ ...lift, style: 'wave_531' }])).toEqual([lift]);
     expect(parseFocusPool([lift])).toEqual([lift]);
   });

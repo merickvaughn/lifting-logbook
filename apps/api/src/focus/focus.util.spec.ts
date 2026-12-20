@@ -60,6 +60,17 @@ describe('saveBlockEdit', () => {
     expect((await block('november'))?.progression).toBe('percent_wave');
   });
 
+  // Review of #2572: a style lift's max is its own last session's, so an edit to it doesn't carry.
+  it("carries a percent-wave max change into the successor, except a style lift's", async () => {
+    const curl = { ...defaultPoolEntry('Cable Curl'), trainingMax: 60 };
+    const styled = { ...defaultPoolEntry('Hammer Curl'), trainingMax: 100, style: 'reverse_pyramid' as const };
+    focus = new InMemoryFocusRepository();
+    await focus.createBlock({ ...october, progression: 'percent_wave', pool: [curl, styled] });
+    await focus.createBlock({ ...november, progression: 'percent_wave', pool: [curl, styled] });
+    await saveBlockEdit(focus, 'october', { pool: [{ ...curl, trainingMax: 65 }, { ...styled, trainingMax: 110 }] }, TODAY);
+    expect((await block('november'))?.pool.map((entry) => entry.trainingMax)).toEqual([65, 100]);
+  });
+
   it("throws FocusBlockNotFoundError for a block the user doesn't have", async () => {
     await expect(saveBlockEdit(focus, 'nope', { overlap: 'skip' }, TODAY)).rejects.toBeInstanceOf(FocusBlockNotFoundError);
   });

@@ -396,9 +396,11 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect(bad.statusCode).toBe(400);
       expect(JSON.stringify(bad.json())).toContain('style');
 
-      expect((await user.inject('PATCH', url, { pool: [entry('Hammer Curl', { style: 'ten_by_ten' })] })).statusCode).toBe(200);
+      // Saved with other sets, as a caller other than the setup page could: the style's are kept.
+      const saved = await user.inject('PATCH', url, { pool: [entry('Hammer Curl', { style: 'ten_by_ten', sets: 5, repsLow: 8 })] });
+      expect(saved.statusCode).toBe(200);
       const read = (await user.list()).find((block) => block.id === made.id);
-      expect(read?.pool[0]?.style).toBe('ten_by_ten');
+      expect(read?.pool[0]).toMatchObject({ style: 'ten_by_ten', sets: 10, repsLow: 10, repsHigh: 10 });
     });
 
     it('rejects a null on an update field that takes no null', async () => {

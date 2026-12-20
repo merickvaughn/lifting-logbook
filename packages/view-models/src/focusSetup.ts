@@ -3,11 +3,13 @@
 // the dates through core's `blockStatus`, never from a stored field (ADR-039).
 
 import {
+  FOCUS_STYLE_SPECS,
   blockStatus,
   daysLeft,
   focusSettingsFor,
   nextStart,
   parseIsoDate,
+  type FocusStyleSpec,
 } from '@lifting-logbook/core';
 import type {
   CreateFocusBlockRequest,
@@ -84,12 +86,15 @@ const REDUCE_BASIS = 'Coaches cut accessory work in a deload rather than drop it
  * whose last session had a set below the bottom of its rep range missed reps, a sign of fatigue,
  * so Skip gives the week to recovery. Otherwise Reduce, which a Delphi consensus of coaches and
  * Wendler's deload both follow. No change is never suggested: no source supports full volume in
- * a deload, though the lifter can still choose it. Sessions are recorded for double progression
- * and for a lift running a program's style, whose rep range the pool row sets to the style's
- * reps (#2540), so a block with neither has nothing to judge from and gets Reduce.
+ * a deload, though the lifter can still choose it. Sessions are recorded for double progression,
+ * so a block without it has nothing to judge from and gets Reduce. A lift running a program's
+ * style is left out (#2540): falling short is how its sets are meant to go (a 10×10's last sets,
+ * a reverse pyramid's top set before the weight goes up), not a sign of fatigue.
  */
 export function suggestDeload(block: Pick<FocusBlock, 'pool'>): DeloadSuggestion {
-  const recorded = block.pool.filter((entry) => entry.include !== 'off' && (entry.lastReps?.length ?? 0) > 0);
+  const recorded = block.pool.filter(
+    (entry) => entry.include !== 'off' && entry.style === undefined && (entry.lastReps?.length ?? 0) > 0,
+  );
   const missed = recorded.find((entry) => entry.lastReps?.some((reps) => reps < entry.repsLow));
   if (missed) {
     return {
@@ -119,10 +124,19 @@ export const FOCUS_STYLE_LABELS: Readonly<Record<FocusStyle, string>> = {
   ten_by_ten: '10×10 (German Volume Training)',
 };
 
+/** What a style plans, read from core's copy of its program row, so the two can't differ. */
+function styleShape({ row, share }: FocusStyleSpec): string {
+  const sets = `${row.sets} sets of ${row.reps}`;
+  const load = share === 1 ? 'the training max' : `${Math.round(share * 100)}% of the training max`;
+  if (row.wtDecrementPct === 0) return `${sets}, every set at ${load}`;
+  const lighter = `each set about ${Math.round(row.wtDecrementPct * 100)}% lighter, rounded to your plates`;
+  return `${sets}: the top set first${row.amrap ? ' and all-out' : ''}, at ${load}, then ${lighter}`;
+}
+
 /** What a style plans, for the pool row and the workout's hint. */
 export const FOCUS_STYLE_SHAPES: Readonly<Record<FocusStyle, string>> = {
-  reverse_pyramid: '3 sets of 6: the top set first and all-out, then each set 10% lighter',
-  ten_by_ten: '10 sets of 10 at 2/3 of the training max',
+  reverse_pyramid: styleShape(FOCUS_STYLE_SPECS.reverse_pyramid),
+  ten_by_ten: styleShape(FOCUS_STYLE_SPECS.ten_by_ten),
 };
 
 export const INCLUDE_LABELS: Readonly<Record<FocusInclude, string>> = {

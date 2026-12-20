@@ -1,6 +1,6 @@
 import type { FocusBlock, FocusPoolEntry, FocusStyle } from '@lifting-logbook/types';
 import { MROUND } from '../constants/config';
-import { styleSets } from './styles';
+import { isStyled, styleSets } from './styles';
 
 export type FocusPrescription =
   | {
@@ -51,8 +51,8 @@ export function prescribe(
   sets: number,
   increment: number,
 ): FocusPrescription {
-  if (entry.style !== undefined) {
-    const planned = styleSets(entry.style, entry, sets, increment);
+  if (isStyled(entry)) {
+    const planned = styleSets(entry, sets, increment);
     return {
       progression: 'style',
       style: entry.style,

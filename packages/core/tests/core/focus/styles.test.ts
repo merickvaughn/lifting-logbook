@@ -6,6 +6,7 @@ import {
   recordLastSessions,
   rowWorkPcts,
   styleMaxFromSession,
+  withStyleShape,
   withoutStaleLastReps,
   type LiftRecord,
 } from '@src/core';
@@ -146,6 +147,39 @@ describe('recording a style lift (#2540)', () => {
     );
     expect(pool).toEqual([{ ...rpt, trainingMax: 100, lastReps: [5, 6, 6], lastDate: '2026-10-05' }]);
     expect(recordLastSessions(b, session('2026-10-12', [[60, 6]], 'Lateral Raise', 2), TODAY, deloadWeek)).toBeNull();
+  });
+
+  // Review of #2572: a day an overlap or the budget cut couldn't show whether every set reached 10.
+  it('skips a 10x10 session with fewer sets than the style plans', () => {
+    const gvt = entry('Lateral Raise', { style: 'ten_by_ten', trainingMax: 150 });
+    const b = block({ pool: [gvt] });
+    expect(recordLastSessions(b, session('2026-10-12', Array(9).fill([100, 10])), TODAY)).toBeNull();
+    const [full] = recordLastSessions(b, session('2026-10-12', Array(10).fill([100, 10])), TODAY) ?? [];
+    expect(full?.lastReps).toHaveLength(10);
+  });
+
+  it("leaves out the program's own sets of the lift, in any block", () => {
+    const b = block({ area: 'Chest', progression: 'manual', pool: [rpt] });
+    const program = (r: LiftRecord) => r.workoutNum === 2;
+    const pool = recordLastSessions(
+      b,
+      [...session('2026-10-05', [[100, 6], [90, 7], [80, 8]]), ...session('2026-10-12', [[150, 5], [150, 5]], 'Lateral Raise', 2)],
+      TODAY,
+      undefined,
+      program,
+    );
+    expect(pool).toEqual([{ ...rpt, trainingMax: 100, lastReps: [6, 7, 8], lastDate: '2026-10-05' }]);
+  });
+
+  it('reads sessions from its own last one when that is before the block, as a successor copied it', () => {
+    const copied = { ...rpt, lastReps: [5, 6, 6], lastDate: '2026-09-20' };
+    const [lift] = recordLastSessions(block({ pool: [copied] }), session('2026-09-27', [[120, 6], [110, 7], [95, 8]]), TODAY) ?? [];
+    expect(lift).toMatchObject({ trainingMax: 120, lastDate: '2026-09-27' });
+  });
+
+  it('reads its sets and rep range from its style, whatever is stored', () => {
+    expect(withStyleShape({ ...rpt, sets: 5, repsLow: 10, repsHigh: 12 })).toMatchObject({ sets: 3, repsLow: 6, repsHigh: 6 });
+    expect(withStyleShape(entry('Face Pull'))).toEqual(entry('Face Pull'));
   });
 
   it('records nothing in a block of another progression without a style lift', () => {

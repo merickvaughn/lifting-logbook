@@ -1,7 +1,7 @@
 'use client';
 
 import { useId } from 'react';
-import { FOCUS_STYLE_SPECS, builtInLiftFor } from '@lifting-logbook/core';
+import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, withStyleShape } from '@lifting-logbook/core';
 import type {
   FocusBlock,
   FocusInclude,
@@ -35,15 +35,18 @@ function muscleTags(lift: string): string {
 
 /**
  * `entry` running `style`, or its block's progression for `''` (#2540). A style sets the lift's
- * sets and rep range to its own, so the day's time budget and the deload suggestion read them.
- * Leaving a style leaves the key out: an API from before #2540 rejects a field it doesn't know.
+ * sets and rep range to its own, as the API does. Leaving one puts back the sets and rep range a
+ * lift added to this block starts with, not the style's, which suit none of the block's
+ * progressions. It leaves the key out: an API from before #2540 rejects a field it doesn't know.
  */
-function withStyle(entry: FocusPoolEntry, style: FocusStyle | ''): FocusPoolEntry {
+function withStyle(block: FocusBlock, entry: FocusPoolEntry, style: FocusStyle | ''): FocusPoolEntry {
   const next = { ...entry };
   delete next.style;
-  if (style === '') return next;
-  const { row } = FOCUS_STYLE_SPECS[style];
-  return { ...next, style, sets: row.sets, repsLow: row.reps, repsHigh: row.reps };
+  if (style !== '') return withStyleShape({ ...next, style });
+  if (entry.style === undefined) return next;
+  const { sets, repsLow, repsHigh } =
+    defaultFocusPool(block.area).find((fresh) => fresh.lift === entry.lift) ?? defaultPoolEntry(entry.lift);
+  return { ...next, sets, repsLow, repsHigh };
 }
 
 /** One lift in a focus block's pool: when it is used, and its prescription inputs. */
@@ -171,7 +174,7 @@ export default function FocusPoolRow({
               ...FOCUS_STYLES.map((style) => [style, FOCUS_STYLE_LABELS[style]] as const),
             ]}
             describedBy={entry.style ? styleHintId : undefined}
-            onChange={(value) => onChange(withStyle(entry, value))}
+            onChange={(value) => onChange(withStyle(block, entry, value))}
           />
           {entry.style && (
             <span id={styleHintId} className={styles.miniHint}>
@@ -192,85 +195,85 @@ export default function FocusPoolRow({
             />
           </div>
         : <>
-        <div className={styles.mini}>
-          <span aria-hidden="true">Sets</span>
-          <Stepper name={`Sets (${lift})`} value={entry.sets} min={1} max={MAX_SETS} onChange={(v) => set('sets', v)} />
-        </div>
-        {progression === 'double' ?
           <div className={styles.mini}>
-            <span aria-hidden="true">Rep range</span>
-            <span className={styles.pair}>
+            <span aria-hidden="true">Sets</span>
+            <Stepper name={`Sets (${lift})`} value={entry.sets} min={1} max={MAX_SETS} onChange={(v) => set('sets', v)} />
+          </div>
+          {progression === 'double' ?
+            <div className={styles.mini}>
+              <span aria-hidden="true">Rep range</span>
+              <span className={styles.pair}>
+                <Stepper
+                  name={`Fewest reps (${lift})`}
+                  value={entry.repsLow}
+                  min={1}
+                  max={entry.repsHigh}
+                  onChange={(v) => set('repsLow', v)}
+                />
+                <Stepper
+                  name={`Most reps (${lift})`}
+                  value={entry.repsHigh}
+                  min={entry.repsLow}
+                  max={MAX_REPS}
+                  onChange={(v) => set('repsHigh', v)}
+                />
+              </span>
+            </div>
+          : <div className={styles.mini}>
+              <span aria-hidden="true">Reps</span>
               <Stepper
-                name={`Fewest reps (${lift})`}
-                value={entry.repsLow}
-                min={1}
-                max={entry.repsHigh}
-                onChange={(v) => set('repsLow', v)}
-              />
-              <Stepper
-                name={`Most reps (${lift})`}
+                name={`Reps (${lift})`}
                 value={entry.repsHigh}
-                min={entry.repsLow}
+                min={1}
                 max={MAX_REPS}
-                onChange={(v) => set('repsHigh', v)}
+                // Only the top of the range is shown, so the bottom follows it down.
+                onChange={(v) => onChange({ ...entry, repsHigh: v, repsLow: Math.min(entry.repsLow, v) })}
               />
-            </span>
-          </div>
-        : <div className={styles.mini}>
-            <span aria-hidden="true">Reps</span>
-            <Stepper
-              name={`Reps (${lift})`}
-              value={entry.repsHigh}
-              min={1}
-              max={MAX_REPS}
-              // Only the top of the range is shown, so the bottom follows it down.
-              onChange={(v) => onChange({ ...entry, repsHigh: v, repsLow: Math.min(entry.repsLow, v) })}
-            />
-          </div>
-        }
-        {(progression === 'double' || progression === 'manual') && (
-          <div className={styles.mini}>
-            <span aria-hidden="true">Weight</span>
-            <Stepper
-              name={`Weight (${lift})`}
-              value={entry.weight}
-              step={2.5}
-              max={MAX_WEIGHT}
-              format={weight}
-              onChange={(v) => set('weight', v)}
-            />
-          </div>
-        )}
-        {progression === 'percent_wave' && (
-          <div className={styles.mini}>
-            <span aria-hidden="true">TM · %</span>
-            <span className={styles.pair}>
+            </div>
+          }
+          {(progression === 'double' || progression === 'manual') && (
+            <div className={styles.mini}>
+              <span aria-hidden="true">Weight</span>
               <Stepper
-                name={`Training max (${lift})`}
-                value={entry.trainingMax}
-                step={5}
+                name={`Weight (${lift})`}
+                value={entry.weight}
+                step={2.5}
                 max={MAX_WEIGHT}
                 format={weight}
-                onChange={(v) => set('trainingMax', v)}
+                onChange={(v) => set('weight', v)}
               />
-              <Stepper
-                name={`Percent of training max (${lift})`}
-                value={entry.percent}
-                step={5}
-                max={100}
-                format={(v) => `${v}%`}
-                onChange={(v) => set('percent', v)}
-              />
-            </span>
-          </div>
-        )}
-        {progression === 'rpe' && (
-          <div className={styles.mini}>
-            <span aria-hidden="true">RPE</span>
-            <Stepper name={`RPE (${lift})`} value={entry.rpe} step={0.5} min={5} max={10} onChange={(v) => set('rpe', v)} />
-          </div>
-        )}
-        </>
+            </div>
+          )}
+          {progression === 'percent_wave' && (
+            <div className={styles.mini}>
+              <span aria-hidden="true">TM · %</span>
+              <span className={styles.pair}>
+                <Stepper
+                  name={`Training max (${lift})`}
+                  value={entry.trainingMax}
+                  step={5}
+                  max={MAX_WEIGHT}
+                  format={weight}
+                  onChange={(v) => set('trainingMax', v)}
+                />
+                <Stepper
+                  name={`Percent of training max (${lift})`}
+                  value={entry.percent}
+                  step={5}
+                  max={100}
+                  format={(v) => `${v}%`}
+                  onChange={(v) => set('percent', v)}
+                />
+              </span>
+            </div>
+          )}
+          {progression === 'rpe' && (
+            <div className={styles.mini}>
+              <span aria-hidden="true">RPE</span>
+              <Stepper name={`RPE (${lift})`} value={entry.rpe} step={0.5} min={5} max={10} onChange={(v) => set('rpe', v)} />
+            </div>
+          )}
+          </>
         }
       </div>
     </li>

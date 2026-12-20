@@ -33,8 +33,26 @@ export const FOCUS_STYLE_SPECS: Readonly<Record<FocusStyle, FocusStyleSpec>> = {
   },
 };
 
+/** A pool entry that runs a program's style. */
+export type StyledPoolEntry = FocusPoolEntry & { style: FocusStyle };
+
+export function isStyled(entry: FocusPoolEntry): entry is StyledPoolEntry {
+  return entry.style !== undefined;
+}
+
+/**
+ * `entry` with its sets and rep range set to its style's, so everything that reads them (the
+ * day's selection and budget, a deload's cut) plans the sets the style does. The API's JSON
+ * reader and the setup page both apply it, so a style can't be stored with other sets.
+ */
+export function withStyleShape(entry: FocusPoolEntry): FocusPoolEntry {
+  if (entry.style === undefined) return entry;
+  const { row } = FOCUS_STYLE_SPECS[entry.style];
+  return { ...entry, sets: row.sets, repsLow: row.reps, repsHigh: row.reps };
+}
+
 /** Whether `lastReps` met the style's rule for raising the max. */
-export function styleProgressed(style: FocusStyle, lastReps: readonly number[] | undefined): boolean {
+function styleProgressed(style: FocusStyle, lastReps: readonly number[] | undefined): boolean {
   const { row, rule } = FOCUS_STYLE_SPECS[style];
   if (lastReps === undefined || lastReps.length === 0) return false;
   const reached = (reps: number, setNum: number) => reps >= setRepsTarget(row, setNum);
@@ -62,9 +80,9 @@ export interface StyleSets {
  * each set is its percent of that, rounded the same way. A plan trimmed to fewer sets keeps the
  * first ones, which for a reverse pyramid start with the top set.
  */
-export function styleSets(style: FocusStyle, entry: FocusPoolEntry, sets: number, increment: number): StyleSets {
-  const { row, share } = FOCUS_STYLE_SPECS[style];
-  const progressed = styleProgressed(style, entry.lastReps);
+export function styleSets(entry: StyledPoolEntry, sets: number, increment: number): StyleSets {
+  const { row, share } = FOCUS_STYLE_SPECS[entry.style];
+  const progressed = styleProgressed(entry.style, entry.lastReps);
   const top = MROUND(entry.trainingMax * share, increment) + (progressed ? increment : 0);
   const pcts = rowWorkPcts(row).slice(0, Math.min(sets, row.sets));
   const topSet = topSetNum(row);

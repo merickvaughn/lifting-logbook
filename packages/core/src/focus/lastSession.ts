@@ -5,15 +5,24 @@ import type { LiftRecord } from '../models/LiftRecord';
 import { toIsoDate } from '../utils/dates';
 import { blockRange } from './dates';
 import { deloadSets } from './deload';
-import { styleMaxFromSession } from './styles';
+import { FOCUS_STYLE_SPECS, styleMaxFromSession } from './styles';
+
+/** Whether `recordLastSessions` records `entry`'s last session: every lift of a `double` block, and a lift with a `style` in any block. */
+export const recordsLastSession = (block: Pick<FocusBlock, 'progression'>, entry: FocusPoolEntry): boolean =>
+  block.progression === 'double' || entry.style !== undefined;
 
 /**
- * A `double` block's pool with each lift's last session recorded on its entry (#1221), or
- * null when nothing changes. `prescribe` progresses from these.
+ * A block's pool with each lift's last session recorded on its entry (#1221), for the lifts
+ * `recordsLastSession` names, or null when nothing changes. `prescribe` progresses from these.
  *
  * A lift running a program's `style` is recorded in any block (#2540): its `lastReps`, and as
  * its `trainingMax` the max the session was done at (`styleMaxFromSession`), leaving `weight`
- * alone. None of its sets logged in a deload week count, so a deload week leaves its max.
+ * alone. None of its sets logged in a deload week count, so a deload week leaves its max; nor do
+ * sets the program planned, done at the program's weight, in any block; and a style whose rule
+ * needs every set skips a session with fewer sets than the style plans, cut by an overlap or the
+ * time budget, which can't show whether every set was reached. Its sessions are read from its own
+ * `lastDate` when that is before the block's start, so a successor that copied the entry at
+ * rollover still sees the sessions its predecessor logged after that.
  *
  * A lift's last session is its sets on the latest day inside the block's range and before
  * `today`. Today's sets wait for a later day, so a session in progress never changes its
@@ -47,11 +56,18 @@ export function recordLastSessions(
   inDeloadWeek: (record: LiftRecord) => boolean = () => false,
   plannedByProgram: (record: LiftRecord) => boolean = () => false,
 ): FocusPoolEntry[] | null {
-  const recorded = block.pool.filter((entry) => block.progression === 'double' || entry.style !== undefined);
+  const recorded = block.pool.filter((entry) => recordsLastSession(block, entry));
   if (recorded.length === 0) return null;
   const { start } = blockRange(block);
   const poolLiftFor = lookupByStoredId(recorded.map((entry) => [entry.lift, entry.lift] as const));
   const styled = new Set(recorded.filter((entry) => entry.style !== undefined).map((entry) => entry.lift));
+  // ISO dates compare correctly as strings.
+  const from = new Map(
+    recorded.map((entry) => {
+      const { lastDate } = entry;
+      return [entry.lift, entry.style !== undefined && lastDate !== undefined && lastDate < start ? lastDate : start];
+    }),
+  );
   const cutLifts = new Set(
     block.deload === 'reduce'
       ? block.pool.filter((entry) => deloadSets(entry.sets) < entry.sets).map((entry) => entry.lift)
@@ -65,10 +81,9 @@ export function recordLastSessions(
     // session (#1494).
     if (lift === undefined || record.complex || Number.isNaN(record.date.getTime())) continue;
     const day = toIsoDate(record.date);
-    // ISO dates compare correctly as strings.
-    if (day < start || day >= today) continue;
+    if (day < (from.get(lift) ?? start) || day >= today) continue;
     if ((cutLifts.has(lift) || styled.has(lift)) && inDeloadWeek(record)) continue;
-    if (isQuality && plannedByProgram(record)) continue;
+    if ((isQuality || styled.has(lift)) && plannedByProgram(record)) continue;
     const current = latest.get(lift);
     if (!current || day > current.day) latest.set(lift, { day, sets: [record] });
     else if (day === current.day) current.sets.push(record);
@@ -84,6 +99,10 @@ export function recordLastSessions(
     const gainedSets =
       session.day === entry.lastDate && entry.lastReps !== undefined && sets.length > entry.lastReps.length;
     if (entry.lastDate !== undefined && session.day <= entry.lastDate && !gainedSets) return entry;
+    if (entry.style !== undefined) {
+      const { row, rule } = FOCUS_STYLE_SPECS[entry.style];
+      if (rule === 'linear' && sets.length < row.sets) return entry;
+    }
     changed = true;
     const lastReps = sets.map((set) => Math.min(FOCUS_LIMITS.MAX_REPS, set.reps));
     if (entry.style !== undefined) {
