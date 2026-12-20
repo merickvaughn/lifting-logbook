@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type { ImportPreviewResponse } from '@lifting-logbook/types';
 import { ALL_SLOT_MAP_ALIASES, LIFT_CATALOG } from '@lifting-logbook/core';
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
@@ -12,6 +13,11 @@ export function ReviewStep({ w, preview }: { w: ImportWizardController; preview:
   const { state, model } = w;
   const { previewBody, destination } = model;
   const { reviewMaxes, assignErrors } = state;
+  // Built once per list of custom lifts, not on every keystroke in the table (#916).
+  const liftNames = useMemo(
+    () => [...new Set([...ALL_SLOT_MAP_ALIASES, ...LIFT_CATALOG.map((lift) => lift.name), ...state.customLifts.map((lift) => lift.name)])],
+    [state.customLifts],
+  );
   return (
     // Disabled during the dry run: Commit sends the request it previewed, so an edit made while
     // it's in flight would be left out of the commit (#1123).
@@ -55,13 +61,7 @@ export function ReviewStep({ w, preview }: { w: ImportWizardController; preview:
               otherwise list that name twice. A case variant ("squat" vs. "Squat") stays listed,
               because it is a distinct, reachable key on the server (#911 review, third pass). */}
           <datalist id="lift-catalog">
-            {[
-              ...new Set([
-                ...ALL_SLOT_MAP_ALIASES,
-                ...LIFT_CATALOG.map((lift) => lift.name),
-                ...state.customLifts.map((lift) => lift.name),
-              ]),
-            ].map((name) => (
+            {liftNames.map((name) => (
               <option key={name} value={name} />
             ))}
           </datalist>
