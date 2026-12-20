@@ -15,7 +15,9 @@
 //      in global CLAUDE.md): `container.start()` failures throw
 //      buildDockerUnavailableMessage (daemon unreachable, image pull, etc.);
 //      `prisma migrate deploy` failures throw buildMigrationFailedMessage
-//      (schema drift, SQL error, timeout — Docker is fine).
+//      (schema drift, SQL error, timeout — Docker is fine). A failure that is
+//      only P1001 (can't reach the database) is retried, and after the last
+//      attempt throws buildDatabaseUnreachableMessage instead (#2531).
 //
 // In paths 1 and 3, once the database is confirmed migrated (so the `lifting_app`
 // role from the enable_rls migration exists), this file also provisions that
@@ -101,6 +103,63 @@ function buildMigrationFailedMessage(underlying) {
     '',
     `Underlying error: ${underlying && underlying.message ? underlying.message : String(underlying)}`,
   ].join('\n');
+}
+
+// A container that has just started can refuse a connection for a moment (#2531, seen once
+// locally on Windows), so a P1001 alone earns another attempt. Three attempts 5 s apart bound the
+// extra wait at 10 s, the same few-seconds scale as the CI migrate retries (#2382, #2418).
+const MIGRATE_ATTEMPTS = 3;
+const MIGRATE_RETRY_DELAY_MS = 5_000;
+
+// Distinct from buildMigrationFailedMessage: every attempt failed with P1001, so the migrations
+// never ran and can't be the cause.
+function buildDatabaseUnreachableMessage(underlying, attempts) {
+  return [
+    `[jest.global-setup] Could not reach the started Testcontainers Postgres: \`prisma migrate deploy\` failed with P1001 (can't reach database server) on all ${attempts} attempts.`,
+    '',
+    'The migrations never ran, so they are not the cause. Docker started the container, but nothing could connect to it.',
+    '',
+    'Likely causes:',
+    '  1. The container stopped or restarted after it started (check `docker ps -a`).',
+    '  2. Docker Desktop networking or the machine was under heavy load; run the tests again.',
+    '  3. If it keeps happening and your change does NOT touch apps/api/prisma or any DB',
+    '     repository, set LIFTING_SKIP_DB_E2E=1 for this run (see issue #394).',
+    '',
+    `Underlying error: ${underlying && underlying.message ? underlying.message : String(underlying)}`,
+  ].join('\n');
+}
+
+// True when the failure is P1001 and no other Prisma error code. Prisma prints the code on
+// stderr, which execSync puts on the error when stdio is piped.
+function isDatabaseUnreachable(err) {
+  const text = [err && err.stdout, err && err.stderr, err && err.message]
+    .filter(Boolean)
+    .map(String)
+    .join('\n');
+  const codes = new Set(text.match(/\bP\d{4}\b/g) || []);
+  return codes.size === 1 && codes.has('P1001');
+}
+
+// Runs `run` (one migrate-deploy attempt, which throws on failure) until it succeeds, retrying only
+// a lone P1001. Any other failure throws buildMigrationFailedMessage at once.
+async function runMigrateDeploy(run, options = {}) {
+  const attempts = options.attempts ?? MIGRATE_ATTEMPTS;
+  const delayMs = options.delayMs ?? MIGRATE_RETRY_DELAY_MS;
+  const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      run();
+      return;
+    } catch (err) {
+      if (!isDatabaseUnreachable(err)) throw new Error(buildMigrationFailedMessage(err));
+      if (attempt >= attempts) throw new Error(buildDatabaseUnreachableMessage(err, attempts));
+      console.warn(
+        `[jest.global-setup] prisma migrate deploy could not reach the database (P1001); ` +
+          `trying again in ${delayMs / 1000}s (attempt ${attempt + 1} of ${attempts}).`,
+      );
+      await sleep(delayMs);
+    }
+  }
 }
 
 // Distinct from the two messages above: by the time this fires, Docker is
@@ -241,16 +300,29 @@ module.exports = async function globalSetup(globalConfig) {
   const schemaPath = path.join(__dirname, 'prisma', 'schema.prisma');
 
   console.log('[jest.global-setup] Running prisma migrate deploy...');
+  // Output is piped, not inherited, so a failure's P1001 is on the error for
+  // runMigrateDeploy to read; it is echoed so the run still shows Prisma's output.
+  const migrateOnce = () => {
+    try {
+      const out = execSync(`npx prisma migrate deploy --schema=${schemaPath}`, {
+        env: { ...process.env, DATABASE_URL: url },
+        stdio: 'pipe',
+        encoding: 'utf8',
+        timeout: MIGRATION_TIMEOUT_MS,
+      });
+      if (out) process.stdout.write(out);
+    } catch (err) {
+      if (err && err.stdout) process.stdout.write(String(err.stdout));
+      if (err && err.stderr) process.stderr.write(String(err.stderr));
+      throw err;
+    }
+  };
   try {
-    execSync(`npx prisma migrate deploy --schema=${schemaPath}`, {
-      env: { ...process.env, DATABASE_URL: url },
-      stdio: 'inherit',
-      timeout: MIGRATION_TIMEOUT_MS,
-    });
+    await runMigrateDeploy(migrateOnce);
   } catch (err) {
     await container.stop().catch(() => {});
     globalThis.__LL_PG_CONTAINER__ = undefined;
-    throw new Error(buildMigrationFailedMessage(err));
+    throw err;
   }
 
   try {
@@ -277,3 +349,6 @@ module.exports = async function globalSetup(globalConfig) {
     '[jest.global-setup] Postgres testcontainer ready — lifting_app is the default DB E2E connection.',
   );
 };
+
+// For jest.global-setup.spec.ts; Jest itself only calls the default export.
+module.exports.runMigrateDeploy = runMigrateDeploy;
