@@ -78,7 +78,8 @@ export class SavedGroupController {
   @Get()
   async list(@CurrentUser() user: AuthUser): Promise<SavedGroupResponse[]> {
     const { savedGroup, customLift } = await this.factory.forUser(user);
-    // Deleted lifts too, to name a group's member deleted since (#1293); they match by id only.
+    // Deleted lifts too, to name a group's member deleted since (#1293). They match by id, and by a
+    // name no catalog lift has, so checks never read this list.
     const [groups, customLifts] = await Promise.all([savedGroup.list(), customLift.list({ includeArchived: true })]);
     return groups.map((g) => toSavedGroupResponse(g, customLifts));
   }

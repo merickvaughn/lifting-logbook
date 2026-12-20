@@ -327,8 +327,8 @@ neither is part of the natural key or id.
   break it. The API answers each component with a `name` to show: a deleted custom lift keeps its
   name in the complex, saved group and program day group routes
   ([#1293](https://github.com/merickvaughn/lifting-logbook/issues/1293)), and Settings marks it
-  `(deleted)`. The import previews still say `Deleted lift`
-  ([#2568](https://github.com/merickvaughn/lifting-logbook/issues/2568)). A complex can't take a lift's name, and a custom lift can't take a complex's name
+  `(deleted)`. `Deleted lift` is left for an id no lift has, and the import previews still show it
+  for a deleted lift ([#2568](https://github.com/merickvaughn/lifting-logbook/issues/2568)). A complex can't take a lift's name, and a custom lift can't take a complex's name
   or start with `complex:`. Both checks ignore case
   ([#1506](https://github.com/merickvaughn/lifting-logbook/issues/1506)). Creating or renaming a
   complex to another of the account's complexes' names in any case answers 409

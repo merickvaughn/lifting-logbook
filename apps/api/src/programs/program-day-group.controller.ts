@@ -70,7 +70,8 @@ export class ProgramDayGroupController {
   @Get()
   async list(@Param('program') program: string, @CurrentUser() user: AuthUser): Promise<ProgramDayGroupResponse[]> {
     const { programDayGroup, customLift } = await this.factory.forUser(user);
-    // Deleted lifts too, to name a member deleted since (#1293); they match by id only.
+    // Deleted lifts too, to name a member deleted since (#1293). They match by id, and by a
+    // name no catalog lift has, so checks never read this list.
     const [groups, customLifts] = await Promise.all([programDayGroup.list(program), customLift.list({ includeArchived: true })]);
     return groups.map((g) => toProgramDayGroupResponse(g, customLifts));
   }

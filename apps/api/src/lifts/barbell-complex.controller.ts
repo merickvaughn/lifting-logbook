@@ -134,7 +134,8 @@ export class BarbellComplexController {
   @Get()
   async list(@CurrentUser() user: AuthUser): Promise<BarbellComplexResponse[]> {
     const { barbellComplex, customLift } = await this.factory.forUser(user);
-    // Deleted lifts too, to name a component deleted since (#1293); they match by id only.
+    // Deleted lifts too, to name a component deleted since (#1293). They match by id, and by a
+    // name no catalog lift has, so checks never read this list.
     const [complexes, customLifts] = await Promise.all([barbellComplex.list(), customLift.list({ includeArchived: true })]);
     return withBuiltInComplexes(complexes).map((c) => toBarbellComplexResponse(c, customLifts));
   }
