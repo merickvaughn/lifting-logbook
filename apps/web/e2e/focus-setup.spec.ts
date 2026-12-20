@@ -127,7 +127,7 @@ test.describe('the lift pool', () => {
     await expect(page.getByRole('button', { name: shoulders, expanded: true })).toBeVisible();
   }
 
-  type PoolEntry = { lift: string; include: string; swapTo: string; sets: number; repsLow: number; repsHigh: number; weight: number };
+  type PoolEntry = { lift: string; include: string; ruleLift: string; ruleInstead?: string; swapTo: string; sets: number; repsLow: number; repsHigh: number; weight: number };
 
   /** Runs `edit`, waits for the PATCH it sends, and returns that PATCH's body. */
   async function patchFrom(page: Page, edit: () => Promise<unknown>) {
@@ -196,6 +196,29 @@ test.describe('the lift pool', () => {
     await expect(page.getByRole('status', { name: 'Fewest reps (Lateral Raise)' })).toHaveText('11');
     await expect(page.getByRole('status', { name: 'Most reps (Lateral Raise)' })).toHaveText('13');
     await expect(page.getByRole('status', { name: 'Weight (Lateral Raise)' })).toHaveText(/27\.5/);
+  });
+
+  // #2539: the lifter's whole journey, from the editor to the workout that plans the rule's lift.
+  test('a rule lift can do another lift instead, and the workout says so', async ({ page }) => {
+    await patchFrom(page, () => page.getByRole('combobox', { name: 'Include Face Pull' }).selectOption('swap'));
+    await patchFrom(page, () => page.getByRole('combobox', { name: 'Include Lateral Raise' }).selectOption('rule'));
+    // Workout 1 of the mock plans squat.
+    await patchFrom(page, () =>
+      page.getByRole('combobox', { name: 'Skip Lateral Raise when this lift is planned' }).selectOption('squat'),
+    );
+    const instead = page.getByRole('combobox', { name: 'Instead, do (in place of Lateral Raise when squat is planned)' });
+    const body = await patchFrom(page, () => instead.selectOption('Face Pull'));
+    expect(body.pool?.[0]).toMatchObject({ include: 'rule', ruleLift: 'squat', ruleInstead: 'Face Pull' });
+
+    await page.reload();
+    await openShoulders(page);
+    await expect(instead).toHaveValue('Face Pull');
+
+    await page.goto('/macrocycle/1/workout/1/detail');
+    const focus = page.getByRole('region', { name: 'Focus work' });
+    await expect(focus.getByRole('button', { name: /^Face Pull/ })).toBeVisible();
+    await expect(focus.getByRole('button', { name: /^Lateral Raise/ })).toHaveCount(0);
+    await expect(focus.getByText('Instead of Lateral Raise: squat is planned')).toBeVisible();
   });
 });
 

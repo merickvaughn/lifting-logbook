@@ -35,7 +35,14 @@ describe('FocusPoolRow muscle tags', () => {
 
 // #2539: a rule lift can do another pool lift on the days it would be skipped.
 describe('FocusPoolRow rule substitute', () => {
-  const pooled = { ...block, pool: [defaultPoolEntry('Upright Row'), defaultPoolEntry('Face Pull')] };
+  const pooled = {
+    ...block,
+    pool: [
+      defaultPoolEntry('Upright Row'),
+      defaultPoolEntry('Face Pull'),
+      { ...defaultPoolEntry('Arnold Press'), include: 'swap' as const },
+    ],
+  };
   const ruleEntry = { ...defaultPoolEntry('Upright Row'), include: 'rule' as const, ruleLift: 'Squat' };
 
   function renderRule(entry: FocusPoolEntry, onChange = jest.fn()) {
@@ -45,20 +52,30 @@ describe('FocusPoolRow rule substitute', () => {
 
   it('is shown only for a rule lift', () => {
     renderRule(defaultPoolEntry('Upright Row'));
-    expect(screen.queryByRole('combobox', { name: /is planned, Upright Row/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /^Instead, do/ })).not.toBeInTheDocument();
   });
 
-  it('offers Skip and the other pool lifts, and saves the one chosen', async () => {
+  it('offers skipping and the other pool lifts, and saves the one chosen', async () => {
     const onChange = renderRule(ruleEntry);
-    const picker = screen.getByRole('combobox', { name: 'When Squat is planned, Upright Row' });
-    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['Skip', 'Face Pull']);
+    // The name starts with the visible label, "Instead, do" (WCAG 2.5.3 Label in Name).
+    const picker = screen.getByRole('combobox', { name: 'Instead, do (in place of Upright Row when Squat is planned)' });
+    // Face Pull can be planned on its own, which would make it fall back to skipping that day;
+    // Arnold Press is a swap target only, so it is always done.
+    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Nothing: skip it',
+      'Face Pull (if not already planned)',
+      'Arnold Press',
+    ]);
     await userEvent.selectOptions(picker, 'Face Pull');
     expect(onChange).toHaveBeenCalledWith({ ...ruleEntry, ruleInstead: 'Face Pull' });
   });
 
-  it('removes the key when Skip is chosen, rather than saving an empty one', async () => {
+  it('removes the key when skipping is chosen, rather than saving an empty one', async () => {
     const onChange = renderRule({ ...ruleEntry, ruleInstead: 'Face Pull' });
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'When Squat is planned, Upright Row' }), 'Skip');
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Instead, do (in place of Upright Row when Squat is planned)' }),
+      'Nothing: skip it',
+    );
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0]?.[0]).not.toHaveProperty('ruleInstead');
   });

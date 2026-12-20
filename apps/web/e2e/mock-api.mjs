@@ -1067,7 +1067,8 @@ function doublePrescription(entry) {
 
 /**
  * A workout's focus plan from the stored focus blocks (#1057). Simplified: every active
- * block's auto/always lifts, with no overlap handling or trims.
+ * block's auto/always lifts and its rule lifts (#2539), with no selection mode, overlap
+ * handling or trims.
  */
 // Core's `applyDeload` for the mock's plan (#2234): Reduce halves each lift's sets, rounded up,
 // never below 1; Skip plans none and lists each as skipped.
@@ -1095,11 +1096,40 @@ function planFromFocusBlocks(program, workoutNum, today) {
     .filter((b) => focusStatus(b, today) === 'active')
     .sort((a, b) => a.priority - b.priority)
     .map((b) => {
-      const planned = b.pool
-        .filter((entry) => entry.include === 'auto' || entry.include === 'always')
-        .map((stored) => withLastSession(b, stored, today, workoutNum))
-        .map((entry) => ({ lift: entry.lift, sets: entry.sets, entry, prescription: doublePrescription(entry) }));
-      const { items, skipped } = deloadWeek ? applyMockDeload(planned, b.deload) : { items: planned, skipped: [] };
+      // A rule lift sits out when its lift is planned, or does its substitute instead (#2539),
+      // as core's selection does. Every mock workout plans WORKOUT's lifts.
+      const plannedLifts = WORKOUT.lifts.map((l) => l.lift);
+      const ruleSkipped = [];
+      const chosen = b.pool.flatMap((entry) => {
+        if (entry.include === 'auto' || entry.include === 'always') return [{ entry }];
+        if (entry.include !== 'rule') return [];
+        if (!plannedLifts.includes(entry.ruleLift)) return [{ entry }];
+        const target = b.pool.find((other) => other.lift === entry.ruleInstead);
+        const usable = target && target !== entry && target.include !== 'off' &&
+          !(target.include === 'rule' && plannedLifts.includes(target.ruleLift));
+        if (usable) return [{ entry: target, insteadOf: entry.lift }];
+        ruleSkipped.push({ lift: entry.lift, reason: 'rule', detail: entry.ruleLift });
+        return [];
+      });
+      // A substitute already on today's list falls back to skipping.
+      const own = new Set(chosen.filter((c) => !c.insteadOf).map((c) => c.entry.lift));
+      const deduped = chosen.filter((c) => {
+        if (!c.insteadOf) return true;
+        const keep = !own.has(c.entry.lift);
+        own.add(c.entry.lift);
+        if (!keep) {
+          const original = b.pool.find((other) => other.lift === c.insteadOf);
+          ruleSkipped.push({ lift: c.insteadOf, reason: 'rule', detail: original?.ruleLift ?? '' });
+        }
+        return keep;
+      });
+      const planned = deduped.map(({ entry: stored, insteadOf }) => {
+        const entry = withLastSession(b, stored, today, workoutNum);
+        return { lift: entry.lift, sets: entry.sets, ...(insteadOf ? { insteadOf } : {}), entry, prescription: doublePrescription(entry) };
+      });
+      const deloaded = deloadWeek ? applyMockDeload(planned, b.deload) : { items: planned, skipped: [] };
+      const { items } = deloaded;
+      const skipped = [...ruleSkipped, ...deloaded.skipped];
       return {
         block: focusResponse(b, today),
         mode: b.selection,

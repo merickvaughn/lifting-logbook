@@ -90,13 +90,22 @@ export default function FocusPoolRow({
         )}
         {entry.include === 'rule' && (
           <div className={styles.mini}>
-            <span aria-hidden="true">When planned</span>
+            <span aria-hidden="true">Instead, do</span>
             <Select
-              label={`When ${entry.ruleLift || 'that lift'} is planned, ${lift}`}
+              // Starts with the visible label, so a voice user can say it (WCAG 2.5.3).
+              label={`Instead, do (in place of ${lift} when ${entry.ruleLift || 'that lift'} is planned)`}
               value={entry.ruleInstead ?? ''}
               options={[
-                ['', 'Skip'] as const,
-                ...block.pool.filter((other) => other.lift !== lift).map((other) => other.lift),
+                ['', 'Nothing: skip it'] as const,
+                // A lift the block can plan on its own is done instead only when it isn't planned
+                // that day already; the selection falls back to skipping otherwise.
+                ...block.pool
+                  .filter((other) => other.lift !== lift)
+                  .map((other) =>
+                    other.include === 'swap' || other.include === 'off' ?
+                      other.lift
+                    : ([other.lift, `${other.lift} (if not already planned)`] as const),
+                  ),
               ]}
               onChange={(value) => {
                 // Skip leaves the key out: an API from before #2539 rejects a field it doesn't know.
