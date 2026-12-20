@@ -324,8 +324,9 @@ neither is part of the natural key or id.
   ignoring case, and 2 to 8 components in order (`COMPLEX_LIMITS`), each a lift and its reps per round. A catalog lift
   is stored by name and a custom lift by its id, where its training max lives
   ([#1291](https://github.com/merickvaughn/lifting-logbook/issues/1291)), so a rename doesn't
-  break it. The API answers each component with a `name` to show, `Deleted lift` once its custom
-  lift is gone. A complex can't take a lift's name, and a custom lift can't take a complex's name
+  break it. The API answers each component with a `name` to show: a deleted custom lift keeps its
+  name ([#1293](https://github.com/merickvaughn/lifting-logbook/issues/1293)), and `Deleted lift`
+  is left for an id no lift has. A complex can't take a lift's name, and a custom lift can't take a complex's name
   or start with `complex:`. Both checks ignore case
   ([#1506](https://github.com/merickvaughn/lifting-logbook/issues/1506)). Creating or renaming a
   complex to another of the account's complexes' names in any case answers 409

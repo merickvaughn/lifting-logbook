@@ -134,7 +134,8 @@ export class BarbellComplexController {
   @Get()
   async list(@CurrentUser() user: AuthUser): Promise<BarbellComplexResponse[]> {
     const { barbellComplex, customLift } = await this.factory.forUser(user);
-    const [complexes, customLifts] = await Promise.all([barbellComplex.list(), customLift.list()]);
+    // Deleted lifts too, to name a component deleted since (#1293); they match by id only.
+    const [complexes, customLifts] = await Promise.all([barbellComplex.list(), customLift.list({ includeArchived: true })]);
     return withBuiltInComplexes(complexes).map((c) => toBarbellComplexResponse(c, customLifts));
   }
 
@@ -142,18 +143,20 @@ export class BarbellComplexController {
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreateBarbellComplexDto, @CurrentUser() user: AuthUser): Promise<BarbellComplexResponse> {
     const repos = await this.factory.forUser(user);
-    const [customLifts, complexes, groups] = await Promise.all([
-      repos.customLift.list(),
+    const [allCustomLifts, complexes, groups] = await Promise.all([
+      repos.customLift.list({ includeArchived: true }),
       repos.barbellComplex.list(),
       repos.savedGroup.list(),
     ]);
+    // Checks resolve against live lifts; the reply names a member deleted since too (#1293).
+    const customLifts = allCustomLifts.filter((lift) => !lift.archivedAt);
     const name = checkedName(dto.name, customLifts, complexes, groups);
     const components = checkedComponents(customLifts, dto.components);
     const interval = checkedInterval(dto.interval === undefined ? null : dto.interval, components);
     const trainingMax = dto.trainingMax === undefined ? null : dto.trainingMax;
     return toBarbellComplexResponse(
       await repos.barbellComplex.create({ name, components, interval, trainingMax }),
-      customLifts,
+      allCustomLifts,
     );
   }
 
@@ -164,11 +167,13 @@ export class BarbellComplexController {
     @CurrentUser() user: AuthUser,
   ): Promise<BarbellComplexResponse> {
     const repos = await this.factory.forUser(user);
-    const [customLifts, complexes, groups] = await Promise.all([
-      repos.customLift.list(),
+    const [allCustomLifts, complexes, groups] = await Promise.all([
+      repos.customLift.list({ includeArchived: true }),
       repos.barbellComplex.list(),
       repos.savedGroup.list(),
     ]);
+    // Checks resolve against live lifts; the reply names a member deleted since too (#1293).
+    const customLifts = allCustomLifts.filter((lift) => !lift.archivedAt);
     const stored = complexes.find((c) => c.id === id);
     // Before the name check, which compares against every complex, so an unknown id is a 404.
     if (stored === undefined) throw new BarbellComplexNotFoundError(id);
@@ -194,7 +199,7 @@ export class BarbellComplexController {
       ...(dto.interval !== undefined ? { interval: dto.interval } : {}),
       ...(dto.trainingMax !== undefined ? { trainingMax: dto.trainingMax } : {}),
     });
-    return toBarbellComplexResponse(updated, customLifts);
+    return toBarbellComplexResponse(updated, allCustomLifts);
   }
 
   @Delete(':id')

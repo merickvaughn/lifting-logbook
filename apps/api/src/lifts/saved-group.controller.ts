@@ -78,7 +78,8 @@ export class SavedGroupController {
   @Get()
   async list(@CurrentUser() user: AuthUser): Promise<SavedGroupResponse[]> {
     const { savedGroup, customLift } = await this.factory.forUser(user);
-    const [groups, customLifts] = await Promise.all([savedGroup.list(), customLift.list()]);
+    // Deleted lifts too, to name a group's member deleted since (#1293); they match by id only.
+    const [groups, customLifts] = await Promise.all([savedGroup.list(), customLift.list({ includeArchived: true })]);
     return groups.map((g) => toSavedGroupResponse(g, customLifts));
   }
 
@@ -86,14 +87,16 @@ export class SavedGroupController {
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreateSavedGroupDto, @CurrentUser() user: AuthUser): Promise<SavedGroupResponse> {
     const repos = await this.factory.forUser(user);
-    const [customLifts, groups, complexes] = await Promise.all([
-      repos.customLift.list(),
+    const [allCustomLifts, groups, complexes] = await Promise.all([
+      repos.customLift.list({ includeArchived: true }),
       repos.savedGroup.list(),
       repos.barbellComplex.list().then(withBuiltInComplexes),
     ]);
+    // Checks resolve against live lifts; the reply names a member deleted since too (#1293).
+    const customLifts = allCustomLifts.filter((lift) => !lift.archivedAt);
     const name = checkedName(dto.name, groups, complexes);
     const lifts = checkedLifts(customLifts, dto.lifts);
-    return toSavedGroupResponse(await repos.savedGroup.create({ name, lifts }), customLifts);
+    return toSavedGroupResponse(await repos.savedGroup.create({ name, lifts }), allCustomLifts);
   }
 
   @Patch(':id')
@@ -103,11 +106,13 @@ export class SavedGroupController {
     @CurrentUser() user: AuthUser,
   ): Promise<SavedGroupResponse> {
     const repos = await this.factory.forUser(user);
-    const [customLifts, groups, complexes] = await Promise.all([
-      repos.customLift.list(),
+    const [allCustomLifts, groups, complexes] = await Promise.all([
+      repos.customLift.list({ includeArchived: true }),
       repos.savedGroup.list(),
       repos.barbellComplex.list().then(withBuiltInComplexes),
     ]);
+    // Checks resolve against live lifts; the reply names a member deleted since too (#1293).
+    const customLifts = allCustomLifts.filter((lift) => !lift.archivedAt);
     const stored = groups.find((g) => g.id === id);
     // Before the name check, which compares against every group, so an unknown id is a 404.
     if (stored === undefined) throw new SavedGroupNotFoundError(id);
@@ -121,7 +126,7 @@ export class SavedGroupController {
       ...(name !== undefined ? { name } : {}),
       ...(lifts !== undefined ? { lifts } : {}),
     });
-    return toSavedGroupResponse(updated, customLifts);
+    return toSavedGroupResponse(updated, allCustomLifts);
   }
 
   @Delete(':id')

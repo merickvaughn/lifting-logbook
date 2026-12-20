@@ -1320,6 +1320,7 @@ Step 1:
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -c "SET LOCAL lock_timeout = '40s'" \
   -c 'ALTER TABLE "custom_lift" NO FORCE ROW LEVEL SECURITY' \
   -c 'DELETE FROM "custom_lift" WHERE "archivedAt" IS NOT NULL' \
   -c 'ALTER TABLE "custom_lift" FORCE ROW LEVEL SECURITY'

@@ -1,4 +1,4 @@
-import { DEFAULT_SLOT_MAP, LIFT_CATALOG, PRESET_BASE_SPECS, builtInLiftFor, complexIdOf, resolveLift } from '@src/core';
+import { DEFAULT_SLOT_MAP, LIFT_CATALOG, PRESET_BASE_SPECS, builtInLiftFor, complexIdOf, lookupLift, resolveLift } from '@src/core';
 
 describe('builtInLiftFor', () => {
   it('resolves every catalog lift by its display name and its id', () => {
@@ -121,4 +121,25 @@ describe('builtInLiftFor', () => {
       expect(builtInLiftFor(name)).toBeUndefined();
     },
   );
+});
+
+describe('lookupLift, with a deleted custom lift (#1137, #1293)', () => {
+  const deleted = { id: 'custom-9', name: 'Power Clean', archivedAt: '2026-12-01T00:00:00.000Z' };
+
+  it('matches a deleted lift by its id, so its sets keep its name', () => {
+    expect(lookupLift('custom-9', [deleted]).custom).toBe(deleted);
+    expect(lookupLift('custom-9', [{ ...deleted, archivedAt: undefined, archived: true }]).custom?.name).toBe('Power Clean');
+  });
+
+  it('never by its name, which goes back to the catalog lift it shares', () => {
+    const { builtIn, custom } = lookupLift('Power Clean', [deleted]);
+    expect(custom).toBeUndefined();
+    expect(builtIn?.name).toBe('Power Clean');
+    expect(lookupLift('Power Clean', [{ id: 'custom-9', name: 'Power Clean', archived: true }]).custom).toBeUndefined();
+  });
+
+  it('still prefers a live custom lift of that name', () => {
+    const live = { id: 'custom-10', name: 'Power Clean' };
+    expect(lookupLift('Power Clean', [deleted, live]).custom).toBe(live);
+  });
 });
