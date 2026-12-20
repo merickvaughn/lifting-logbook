@@ -1,5 +1,6 @@
-import { fetchPhaseStretches } from '@/lib/api';
+import { fetchPhaseStretches, fetchUserSettings } from '@/lib/api';
 import PhaseStretchesEditor from './PhaseStretchesEditor';
+import PhaseSuggestionDaysForm from './PhaseSuggestionDaysForm';
 import type { Metadata } from 'next';
 import { sectionTitle } from '../sections';
 
@@ -10,11 +11,20 @@ import { sectionTitle } from '../sections';
 export const metadata: Metadata = { title: sectionTitle('/settings/phases') };
 
 export default async function PhasesPage() {
-  // fallback-covered-by: apps/web/app/(authed)/settings/phases/page.test.tsx
-  const stretches = await fetchPhaseStretches().catch((err: unknown) => {
-    console.error('[PhasesPage] phase stretches fetch failed, showing the page as not loaded', err);
-    return null;
-  });
+  // The two reads run together. The lead time loads on its own, so its failure leaves the phases
+  // usable and says the setting is missing.
+  const [stretches, settings] = await Promise.all([
+    // fallback-covered-by: apps/web/app/(authed)/settings/phases/page.test.tsx
+    fetchPhaseStretches().catch((err: unknown) => {
+      console.error('[PhasesPage] phase stretches fetch failed, showing the page as not loaded', err);
+      return null;
+    }),
+    // fallback-covered-by: apps/web/app/(authed)/settings/phases/page.test.tsx
+    fetchUserSettings().catch((err: unknown) => {
+      console.error('[PhasesPage] user settings fetch failed, hiding the suggestion lead time', err);
+      return null;
+    }),
+  ]);
   if (stretches === null) {
     return (
       <section>
@@ -31,6 +41,9 @@ export default async function PhasesPage() {
       </p>
       <PhaseStretchesEditor setting="diet" initialStretches={stretches.filter((s) => s.setting === 'diet')} />
       <PhaseStretchesEditor setting="training" initialStretches={stretches.filter((s) => s.setting === 'training')} />
+      {settings === null ?
+        <p role="alert">Couldn’t load when Focus work suggests a phase’s focus block. Reload the page to try again.</p>
+      : <PhaseSuggestionDaysForm initialDays={settings.phaseSuggestionDays} />}
     </>
   );
 }

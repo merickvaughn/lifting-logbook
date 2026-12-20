@@ -1,5 +1,6 @@
 -- Reverses migration.sql (#2477). Prisma never runs this file; docs/deploy.md says when and how
--- to. Run it as the migrator, in one transaction, then mark the migration rolled back.
+-- to. Run it as the migrator, in one transaction with deleting the migration's row from
+-- "_prisma_migrations".
 --
 -- It refuses while any focus block uses a strength quality as its area or next area, rather than
 -- deleting or changing it: adding the narrower CHECKs validates every existing row (row-level

@@ -562,6 +562,52 @@ muscle with it, and the overlap choice changes only those lifts.
 | 4 | A quality's muscles as the union of its pool's, with area overlap unchanged | One squat on the plan would cut sets from a Power block's presses |
 | 5 | Leaving planned lifts out with a new rule in the planner | The pool's `rule` include already does it, in view of the lifter |
 
+## Amendment 13 — a training phase suggests a focus block (#2478)
+
+A Strength or Peaking phase suggests a Maximal strength block, and a Power phase a Power block.
+Hypertrophy and Maintenance suggest none. `phaseFocusBlock` (`packages/view-models/src/phaseFocus.ts`)
+decides whether there is a block to offer and which one; two screens show it, and neither creates
+anything until the lifter confirms:
+
+- **Settings → Phases**, as a mapped phase is saved, however far off it starts.
+- **The Focus page**, while the phase covers today or starts within the lifter's look-ahead:
+  14 days unless they set another, 0 to 60, in Settings → Phases (`user_settings.phaseSuggestionDays`,
+  null for the default).
+
+**The block.** It has `custom` alignment and starts with the phase. It runs a quarter when the phase
+has ten weeks or more to run, or no end date, and a month otherwise. When the phase began so long ago
+that such a block would already be over, it starts today, sized by the weeks left. There is nothing
+to offer once any block for the quality runs on a day of the phase, or on a day the offered block
+would run: a Strength phase followed by Peaking would otherwise get two Maximal strength blocks at
+once.
+
+**The dismissal** is `phase_stretch.focusSuggestionDismissed`, added by migration
+`20261216070000_phase_focus_suggestion_dismissed` and set through `PATCH /phases/:id`. It belongs to
+that phase, so changing the phase clears it, and the request names the phase it is for (`ifPhase`):
+when the phase was changed meanwhile, the API answers 409 `phase-stretch-changed` and the page shows
+what the phase suggests now. Only the Focus page stores it. "Not now" in Settings
+stores nothing, so a lifter who passes the offer by there still meets it once on the Focus page.
+
+**A block left behind.** A block and the phase that suggested it aren't linked, so changing, moving or
+deleting the phase, or adding one that ends it early, leaves the block planned. Settings then names
+each block that no longer runs on any day of a phase for its quality, and links to the first
+(`leftoverFocusBlocks`). None is removed, because only the lifter removes a block.
+
+**The extra reads.** The Focus page also reads the phases, and Settings reads the focus blocks when a
+phase that works on a quality is added, changed or deleted, or may be ended by one added. Settings
+waits three seconds for them at most. Without an answer the phase is still saved, and nothing is said
+about blocks.
+
+**Alternatives considered.**
+
+| # | Alternative | Why not |
+|---|---|---|
+| 1 | Keep the dismissal in the browser, as the renewal prompt's "Let it end" is | The suggestion would come back on the lifter's other devices |
+| 2 | A table of dismissed suggestions | There is one yes or no per phase, so a table adds a join and a delete rule for nothing |
+| 3 | A checkbox in the phase form that creates the block with the phase | The lifter confirms each block, and a ticked box is easy to miss |
+| 4 | Compute the suggestion in the API | It depends on the lifter's calendar day, which only the browser knows. The cost is one more read on each screen |
+| 5 | Remove or convert the block when its phase changes | It may hold edits or logged sessions, and nothing records which phase it came from |
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.

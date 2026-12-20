@@ -101,7 +101,10 @@ export default async function WorkoutDetailPage({
 
   const plannedSets = liftDetails.reduce((acc, d) => acc + d.warmUpCount + d.workCount, 0);
   const actualSets = workout.lifts.reduce((acc, wl) => acc + wl.sets.length, 0);
-  const displaySets = status === 'completed' ? actualSets : plannedSets;
+  // A complex logs a set per lift per round, so its planned rounds can't be compared with those.
+  const plannedWork = liftDetails.some((d) => d.complex) ? 0 : liftDetails.reduce((acc, d) => acc + d.workCount, 0);
+  const loggedSets = actualSets < plannedWork ? `${actualSets} of ${plannedWork}` : actualSets;
+  const displaySets = status === 'completed' ? loggedSets : plannedSets;
 
   const statusLabel =
     status === 'completed' ? '✓ Done'
@@ -118,8 +121,8 @@ export default async function WorkoutDetailPage({
       <header className={styles.header}>
         {/* The page's title for a heading outline; the date and week below say it visibly (#1838). */}
         <h1 className={styles.srOnly}>
-          Week {workout.week}
-          {dayNumber !== undefined && `, Day ${dayNumber}`} · Workout {workoutNum}
+          Workout {workoutNum} · Week {workout.week}
+          {dayNumber !== undefined && `, Day ${dayNumber}`}
         </h1>
         <div className={styles.headerMeta}>
           <time dateTime={sessionDate} className={styles.date}>
@@ -242,7 +245,7 @@ export default async function WorkoutDetailPage({
           macrocycleNum={macrocycleNum}
           macrocycleId={macrocycleId}
           workoutNum={workoutNum}
-          title={`Week ${workout.week} · Workout ${workoutNum}`}
+          title={`Workout ${workoutNum} · Week ${workout.week}`}
         >
           {body}
         </WorkoutTimerProvider>

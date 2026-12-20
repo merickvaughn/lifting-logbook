@@ -36,9 +36,10 @@ import { ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
 import StageRows from './StageRows';
 import { staleModificationMessage } from './staleModification';
+import { useRowFocus } from './useRowFocus';
 import { useSetEntry } from './useSetEntry';
 
-/** One working set: logged (with Edit), or its form to log or edit it. */
+/** One working set: dropped for today (with Undo), logged (with Edit), or its form to log or edit it. */
 export default function WorkingSetRow({
   lift,
   occurrence,
@@ -48,6 +49,7 @@ export default function WorkingSetRow({
   isReadOnly,
   loggedRecord,
   isEditing,
+  isSaved = false,
   program,
   macrocycleNum,
   macrocycleId,
@@ -63,6 +65,8 @@ export default function WorkingSetRow({
   onEditSave,
   held,
   onDrop,
+  dropped = false,
+  onUndoDrop,
   increment,
   setGroup,
   isOverTime,
@@ -87,9 +91,9 @@ export default function WorkingSetRow({
   deleteSet?: (id: string) => Promise<void>;
   /**
    * The logged set was deleted (#1996). Where given, the edit form offers Delete, which asks to
-   * confirm first.
+   * confirm first. `row` is the set's row, which the delete may take off the page (`useDeletedRow`).
    */
-  onDeleted?: () => void;
+  onDeleted?: (row: HTMLElement | null) => void;
   /** The group the set is logged in (#1744): a new set logs with it as its `setGroup`. */
   setGroup?: string | undefined;
   /**
@@ -114,6 +118,9 @@ export default function WorkingSetRow({
   held: boolean;
   /** Drops the set from today's list (#1579). Offered on a set not yet logged, where given. */
   onDrop?: () => void;
+  /** Dropped for today: the row offers only Undo. */
+  dropped?: boolean;
+  onUndoDrop?: () => void;
   /** The lift's modifications, or `null`/absent when the fetch failed or hasn't returned (#1152). */
   modifications: readonly LiftModificationResponse[] | null | undefined;
   /** The ids toggled on, sent with a new set. */
@@ -127,6 +134,8 @@ export default function WorkingSetRow({
   isReadOnly: boolean;
   loggedRecord?: LoggedSet;
   isEditing: boolean;
+  /** An edit to the set was just saved (#2485): the row says so, over its edge. */
+  isSaved?: boolean;
   program: string;
   macrocycleNum: number;
   /** The macrocycle's stable id, sent with each write (#1198). */
@@ -181,6 +190,7 @@ export default function WorkingSetRow({
   }, []);
 
   const isLogged = !!loggedRecord && !isEditing;
+  const isEdit = isEditing && !!loggedRecord;
   // On a group's card, the set is named with its lift (#1744).
   const setTitle = liftLabel === undefined ? `Set ${set.setNum}` : `${liftLabel}, set ${set.setNum}`;
   const setName = liftLabel === undefined ? `set ${set.setNum}` : `${liftLabel} set ${set.setNum}`;
@@ -194,11 +204,35 @@ export default function WorkingSetRow({
   const [amrapOpen, setAmrapOpen] = useState(false);
   const weightInput = useRef<HTMLInputElement>(null);
   const repsInput = useRef<HTMLInputElement>(null);
+  const focus = useRowFocus();
+  // Whether anything was changed since Edit opened the form (#2510).
+  const edited = useRef(false);
+  const cancelButton = useRef<HTMLButtonElement>(null);
 
   function handleEditStart() {
+    edited.current = false;
+    if (loggedRecord) entry.startFrom(loggedRecord);
+    setError(null);
+    setInvalidStage(undefined);
+    setBadEntry(null);
     setEditModifications(modificationIds(loggedRecord));
     setStageEntries(initialStageEntries(loggedRecord, undefined, stageInput));
+    focus.moveTo('weight');
     onEditStart();
+  }
+
+  function cancelEdit(record: LoggedSet) {
+    focus.moveTo('edit');
+    onEditSave(record);
+  }
+
+  /** Escape cancels an edit that changed nothing, and goes to Cancel otherwise (#2510). */
+  function handleEscape(e: React.KeyboardEvent) {
+    if (e.key !== 'Escape' || e.defaultPrevented || !isEdit || submitting) return;
+    // An open AMRAP explanation closes first, from its badge and link (`AmrapBadge`) or any field.
+    if (amrapOpen) setAmrapOpen(false);
+    else if (edited.current) cancelButton.current?.focus();
+    else cancelEdit(loggedRecord);
   }
 
   /** The set's weight and reps and its stages, or `null` once the error saying why not is shown. */
@@ -270,6 +304,7 @@ export default function WorkingSetRow({
       };
       const record = await (saveSet ? saveSet(request) : createLiftRecord(program, request, macrocycleId));
       entry.clearDraft();
+      focus.moveTo('edit');
       onLogged(record);
       // The row stays mounted, now showing the logged set, so an Edit after this opens a live form.
       setSubmitting(false);
@@ -286,6 +321,7 @@ export default function WorkingSetRow({
       if (followMovedMacrocycle(err)) return;
       // The draft stays, so the lifter logs the same set again once the toggles are fresh.
       const stale = await staleModificationMessage(err, sent, onRefreshModifications);
+      focus.moveTo('submit');
       setError(stale ?? writeFailureMessage(err, 'Failed to log set. Try again.'));
       setSubmitting(false);
     }
@@ -314,12 +350,14 @@ export default function WorkingSetRow({
       const record = await (updateSet
         ? updateSet(loggedRecord.id, changes)
         : updateLiftRecord(program, loggedRecord.id, changes, macrocycleId));
+      focus.moveTo('edit');
       onEditSave(record);
       setSubmitting(false);
     } catch (err) {
       logClientError('updateLiftRecord', err, { program, id: loggedRecord.id });
       if (followMovedMacrocycle(err)) return;
       const stale = await staleModificationMessage(err, sent, onRefreshModifications, before);
+      focus.moveTo('submit');
       setError(stale ?? writeFailureMessage(err, 'Failed to save changes. Try again.'));
       setSubmitting(false);
     }
@@ -331,16 +369,41 @@ export default function WorkingSetRow({
     if (!window.confirm(`Delete ${setName}? This can’t be undone.`)) return;
     setError(null);
     setSubmitting(true);
+    // Read first: a caller's `deleteSet` can remove the row before it returns.
+    const row = focus.row.current;
     try {
       await (deleteSet ? deleteSet(loggedRecord.id) : deleteLiftRecord(program, loggedRecord.id, macrocycleId));
       setSubmitting(false);
-      onDeleted();
+      focus.moveTo('submit');
+      onDeleted(row);
     } catch (err) {
       logClientError('deleteLiftRecord', err, { program, id: loggedRecord.id });
       if (followMovedMacrocycle(err)) return;
+      focus.moveTo('delete');
       setError(writeFailureMessage(err, 'Failed to delete set. Try again.'));
       setSubmitting(false);
     }
+  }
+
+  if (dropped) {
+    return (
+      <li ref={focus.row} className={`${styles.setRow} ${styles.setRowDropped}`}>
+        <span className={styles.setNum}>{setTitle}</span>
+        <span className={styles.setSummary}>Dropped today</span>
+        <button
+          className={styles.editBtn}
+          type="button"
+          data-row-focus="undo"
+          onClick={() => {
+            focus.moveTo('drop');
+            onUndoDrop?.();
+          }}
+          aria-label={`Undo dropping ${setName}`}
+        >
+          Undo
+        </button>
+      </li>
+    );
   }
 
   if (isReadOnly || isLogged) {
@@ -348,7 +411,13 @@ export default function WorkingSetRow({
       ? formatLoggedWeight(loggedRecord, bodyWeight, isBodyweightComponent, unit)
       : formatWorkingWeight(set.totalLoad, bodyWeight, isBodyweightComponent, unit).display;
     return (
-      <li className={`${styles.setRow} ${styles.setRowLogged}`}>
+      <li ref={focus.row} className={`${styles.setRow} ${styles.setRowLogged}`}>
+        {/* For the eye only: the logger's status line says it to a screen reader. */}
+        {isSaved && (
+          <span className={styles.savedTag} aria-hidden="true">
+            Saved
+          </span>
+        )}
         <span className={styles.setNum}>{setTitle}</span>
         {/* The check mark and colour mark it logged to the eye; the text says so to a screen reader (#1877). */}
         <span className={styles.setCheck} aria-hidden="true">
@@ -375,6 +444,7 @@ export default function WorkingSetRow({
           <button
             className={styles.editBtn}
             type="button"
+            data-row-focus="edit"
             onClick={handleEditStart}
             aria-label={`Edit ${setName}`}
           >
@@ -385,15 +455,16 @@ export default function WorkingSetRow({
     );
   }
 
-  const isEdit = isEditing && !!loggedRecord;
   // A bodyweight set stored as total load is edited as the total, which the row shows as added
   // weight (#1628), so the form says which it is.
   const editsTotal = isEdit && isBodyweightComponent && loggedRecord.loggedBodyWeight === undefined;
   return (
-    <li className={styles.setRow}>
+    <li ref={focus.row} className={styles.setRow}>
       <form
         className={styles.setForm}
         onSubmit={isEdit ? handleSave : handleLog}
+        onChange={() => (edited.current = true)}
+        onKeyDown={handleEscape}
       >
         <span className={styles.setNum}>{setTitle}</span>
         {set.amrap && (
@@ -409,6 +480,7 @@ export default function WorkingSetRow({
         {set.amrap && <AmrapExplanation id={amrapId} hidden={!amrapOpen} onClose={() => setAmrapOpen(false)} />}
         <input
           ref={weightInput}
+          data-row-focus="weight"
           className={styles.setInput}
           type="number"
           min="0"
@@ -462,6 +534,7 @@ export default function WorkingSetRow({
           onChange={(entries) => {
             setStageEntries(entries);
             setStagesTyped(true);
+            edited.current = true;
             if (!isEdit) entry.saveStages(entries);
             // The error and its marker were about the stages as they were: the marker is by position,
             // so after a remove it would point at another stage.
@@ -476,7 +549,10 @@ export default function WorkingSetRow({
             modifications={choices}
             active={editModifications}
             disabled={submitting}
-            onToggle={(id) => setEditModifications((ids) => toggleModification(ids, id, choices))}
+            onToggle={(id) => {
+              edited.current = true;
+              setEditModifications((ids) => toggleModification(ids, id, choices));
+            }}
           />
         )}
         {error && (
@@ -487,6 +563,7 @@ export default function WorkingSetRow({
         <button
           className={styles.logBtn}
           type="submit"
+          data-row-focus="submit"
           disabled={submitting}
           aria-label={`${isEdit ? 'Save' : 'Log'} ${submitName}`}
         >
@@ -494,9 +571,10 @@ export default function WorkingSetRow({
         </button>
         {isEdit && (
           <button
+            ref={cancelButton}
             className={styles.cancelBtn}
             type="button"
-            onClick={() => onEditSave(loggedRecord)}
+            onClick={() => cancelEdit(loggedRecord)}
             disabled={submitting}
             aria-label={`Cancel editing ${setName}`}
           >
@@ -507,6 +585,7 @@ export default function WorkingSetRow({
           <button
             className={styles.deleteBtn}
             type="button"
+            data-row-focus="delete"
             onClick={() => void handleDelete()}
             disabled={submitting}
             aria-label={`Delete ${setName}`}
@@ -518,7 +597,15 @@ export default function WorkingSetRow({
           <button
             className={styles.cancelBtn}
             type="button"
-            onClick={onDrop}
+            data-row-focus="drop"
+            onClick={() => {
+              // Undo brings the form back without an error from before the drop.
+              setError(null);
+              setInvalidStage(undefined);
+              setBadEntry(null);
+              focus.moveTo('undo');
+              onDrop();
+            }}
             disabled={submitting}
             aria-label={`Drop ${setName}`}
           >

@@ -241,9 +241,9 @@ async function seedUser(
   await prisma.programDayGroup.create({
     data: { userId, program: mark, offset: 0, lifts: [{ lift: 'Bench Press' }, { lift: customLift.id, occurrence: 1 }] },
   });
-  // A diet phase stretch, in logbook.json only (#1562).
+  // A training phase stretch with its focus block turned down (#2478), in logbook.json only (#1562).
   await prisma.phaseStretch.create({
-    data: { userId, setting: 'diet', phase: 'cut', startDate: DAY, endDate: null },
+    data: { userId, setting: 'training', phase: 'power', startDate: DAY, endDate: null, focusSuggestionDismissed: true },
   });
   await prisma.liftAlias.create({ data: { userId, name: `${mark} squat`, liftId: 'back-squat' } });
   const modification = await prisma.liftModification.create({ data: { userId, lift: 'bench-press', name: mark } });
@@ -257,6 +257,7 @@ async function seedUser(
       activeProgram: program,
       bodyFatFormula: 'female',
       midThighDistanceCm: 18,
+      phaseSuggestionDays: 30,
       // The age and Physique settings are the lifter's data too (#2275).
       age: 38,
       ageSetOn: DAY,
@@ -506,6 +507,7 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
       activeProgram: ACTIVE_PROGRAM,
       bodyFatFormula: 'female',
       midThighDistanceCm: 18,
+      phaseSuggestionDays: 30,
       age: 38,
       ageSetOn: '2026-01-05T00:00:00.000Z',
       equipment: ['barbell', 'rack'],
@@ -597,6 +599,12 @@ describeOrSkip('Download My Data HTTP (e2e, PrismaRepositoryFactory)', () => {
   it("exports the owner's lift metadata with the lifter's how-to link (#2293)", () => {
     expect(logbook.tables['liftMetadata']).toEqual([
       expect.objectContaining({ lift: 'Squat', muscleGroups: ['owner-marker'], demoUrl: 'https://example.com/owner-marker-squat' }),
+    ]);
+  });
+
+  it('carries a turned-down focus block suggestion with its phase (#2478)', () => {
+    expect(logbook.tables['phaseStretches']).toEqual([
+      expect.objectContaining({ setting: 'training', phase: 'power', focusSuggestionDismissed: true }),
     ]);
   });
 

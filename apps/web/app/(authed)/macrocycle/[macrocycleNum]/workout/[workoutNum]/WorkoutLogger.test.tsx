@@ -880,7 +880,7 @@ describe('WorkoutLogger — a lift planned twice in a day (#1027)', () => {
 
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
-    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
 
     expect(screen.getAllByText(/\d\/1 sets/).map((el) => el.textContent)).toEqual(['1/1 sets', '0/1 sets']);
   });
@@ -1213,6 +1213,74 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
 
     await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalledTimes(1));
     expect(createdBody(0)).not.toHaveProperty('modifications');
+  });
+
+  it('shows the toggles the page loaded from the first render, and keeps them when its own read fails (#2484)', async () => {
+    mockFetchLiftModifications.mockRejectedValue(new Error('offline'));
+    render(<WorkoutLogger {...makeProps({ modifications: { 'Back Squat': [PAUSED] } })} />);
+
+    expect(screen.getByRole('button', { name: 'Paused' })).toBeInTheDocument();
+    await waitFor(() => expect(mockLogClientError).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: 'Paused' })).toBeInTheDocument();
+  });
+
+  it('brings an older copy of the page up to date from its own read (#2484)', async () => {
+    mockFetchLiftModifications.mockResolvedValue([PAUSED]);
+    render(<WorkoutLogger {...makeProps({ modifications: { 'Back Squat': [] } })} />);
+
+    expect(await screen.findByRole('button', { name: 'Paused' })).toBeInTheDocument();
+  });
+
+  it('keeps a modification added while its own read runs, and refreshes the page’s copy (#2484)', async () => {
+    const user = userEvent.setup();
+    let answer: (byLift: Record<string, LiftModificationResponse[]>) => void = () => undefined;
+    mockFetchLiftModificationsByLift.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    mockCreateLiftModification.mockResolvedValue({ ok: true, data: PAUSED });
+    render(<WorkoutLogger {...makeProps({ modifications: { 'Back Squat': [] } })} />);
+    await user.click(screen.getByRole('button', { name: 'Add modification' }));
+    await user.type(screen.getByRole('textbox', { name: /modification/i }), 'Paused{Enter}');
+    expect(await screen.findByRole('button', { name: 'Paused', pressed: true })).toBeInTheDocument();
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer({ 'Back Squat': [] }));
+
+    expect(screen.getByRole('button', { name: 'Paused', pressed: true })).toBeInTheDocument();
+  });
+
+  it('takes a refreshed page’s lists for a lift just swapped in, and for one whose read failed (#2484)', async () => {
+    mockFetchLiftModifications.mockRejectedValue(new Error('offline'));
+    const { rerender } = render(<WorkoutLogger {...makeProps({ modifications: null })} />);
+    const failed = "Modifications didn't load, so sets log without them.";
+    expect(await screen.findByText(failed)).toBeInTheDocument();
+
+    rerender(<WorkoutLogger {...makeProps({ modifications: { 'Back Squat': [PAUSED] } })} />);
+    expect(screen.queryByText(failed)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Paused' })).toBeInTheDocument();
+
+    rerender(<WorkoutLogger {...makeProps({ lifts: [makeLift({ lift: 'Deadlift' })], modifications: { Deadlift: [PAUSED] } })} />);
+    expect(screen.getByRole('button', { name: 'Paused' })).toBeInTheDocument();
+  });
+
+  it('matches the server’s render when this device saved other toggles (#2484)', async () => {
+    mockFetchLiftModifications.mockResolvedValue([PAUSED]);
+    const user = userEvent.setup();
+    const errSpy = jest.spyOn(console, 'error');
+    const props = makeProps({ modifications: { 'Back Squat': [PAUSED] } });
+    const { unmount } = render(<WorkoutLogger {...props} />);
+    await user.click(screen.getByRole('button', { name: 'Paused' }));
+    unmount();
+
+    const container = document.createElement('div');
+    document.body.append(container);
+    container.innerHTML = renderToString(<WorkoutLogger {...props} />);
+    // The server knows nothing of this device's storage.
+    expect(container.querySelector('[aria-pressed="true"]')).toBeNull();
+    render(<WorkoutLogger {...props} />, { container, hydrate: true });
+
+    expect(await screen.findByRole('button', { name: 'Paused', pressed: true })).toBeInTheDocument();
+    expect(errSpy).not.toHaveBeenCalled();
+    errSpy.mockRestore();
+    container.remove();
   });
 
   it('hides the toggles and still logs a set when the fetch fails', async () => {
@@ -2302,8 +2370,8 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     render(<WorkoutLogger {...makeProps({ lifts: [squat(1)] })} />);
 
     expect(screen.queryByRole('button', { name: 'Finish workout' })).not.toBeInTheDocument();
-    expect(screen.getByText('Last lift · 1 of 3 sets logged')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription('Last lift · 1 of 3 sets logged');
+    expect(screen.getByText('Last lift · Workout: 1 of 3 sets logged')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription('Last lift · Workout: 1 of 3 sets logged');
     await user.click(screen.getByRole('button', { name: 'End workout' }));
 
     expect(confirmSpy).toHaveBeenCalledWith(
@@ -2330,7 +2398,7 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps({ lifts: [squat(1)] })} />);
 
-    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
 
     expect(screen.getByText(/^1 of 3 sets logged\. Finish workout appears once every set is logged/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription(
@@ -2357,8 +2425,21 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     render(<WorkoutLogger {...makeProps({ lifts: [squat(0)], complexes: [bear] })} />);
 
     // At the last lift the footer points on to the complex, so it's in the overview.
-    await user.click(screen.getByRole('button', { name: 'Switch to overview' }));
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
     expect(screen.getByRole('button', { name: 'End workout' })).toHaveAccessibleDescription(/^0 of 3 sets logged, complex rounds saved\. /);
+  });
+
+  it('says on every lift that the overview is where to finish, once a set is logged (#2176)', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<WorkoutLogger {...makeProps({ lifts: [squat(0), makeLift({ lift: 'Deadlift' })] })} />);
+    expect(screen.getByRole('button', { name: 'Overview' })).toHaveTextContent('Overview');
+    unmount();
+
+    render(<WorkoutLogger {...makeProps({ lifts: [squat(1), makeLift({ lift: 'Deadlift' })] })} />);
+    // Not the last lift, so nothing here ends the workout.
+    expect(screen.queryByRole('button', { name: 'End workout' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Overview and finish' }));
+    expect(screen.getByRole('button', { name: 'End workout' })).toBeInTheDocument();
   });
 
   it('offers nothing to end before a set is logged, and Finish workout once every set is', () => {
@@ -2370,5 +2451,26 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     render(<WorkoutLogger {...makeProps({ lifts: [squat(3)] })} />);
     expect(screen.getByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'End workout' })).not.toBeInTheDocument();
+  });
+});
+
+describe("WorkoutLogger — a way back to the workout's details page (#2514)", () => {
+  it('links to the details page above the title, on a lift and in the overview', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ macrocycleNum: 3, workoutNum: 7 })} />);
+
+    const onLift = screen.getByRole('link', { name: '‹ Workout details' });
+    expect(onLift).toHaveAttribute('href', '/macrocycle/3/workout/7/detail');
+    // Before the title, so it is the page's first stop after the site's menu.
+    expect(onLift.compareDocumentPosition(screen.getByRole('heading', { level: 1 }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
+    expect(screen.getByRole('button', { name: 'Switch to per-lift view' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '‹ Workout details' })).toHaveAttribute(
+      'href',
+      '/macrocycle/3/workout/7/detail',
+    );
   });
 });

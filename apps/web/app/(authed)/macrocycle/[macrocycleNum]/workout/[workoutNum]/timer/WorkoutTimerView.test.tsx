@@ -137,7 +137,7 @@ describe('WorkoutTimerView', () => {
 
   it('links back to the workout detail page', async () => {
     await renderView();
-    expect(screen.getByRole('link', { name: /Week 3 · Workout 2/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Workout 2 · Week 3/ })).toHaveAttribute(
       'href',
       '/macrocycle/1/workout/2/detail',
     );
@@ -155,6 +155,23 @@ describe('WorkoutTimerView', () => {
 
     await user.click(screen.getByRole('button', { name: 'Resume' }));
     expect(screen.queryByText(/^Paused ·/)).not.toBeInTheDocument();
+  });
+
+  it('while paused, skips and stays paused, or skips and starts (#2397)', async () => {
+    const user = userEvent.setup();
+    await renderView();
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.queryByRole('button', { name: 'Skip, stay paused' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Pause' }));
+
+    const before = screen.getByText(/^Paused ·/).textContent;
+    await user.click(screen.getByRole('button', { name: 'Skip, stay paused' }));
+    // A new phase, still paused.
+    expect(screen.getByText(/^Paused ·/).textContent).not.toBe(before);
+
+    await user.click(screen.getByRole('button', { name: 'Skip and start' }));
+    expect(screen.queryByText(/^Paused ·/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 
   describe('rough edges (#1882)', () => {
@@ -846,7 +863,7 @@ describe('WorkoutTimerView', () => {
       // Prepare, then the set, then its rest, which says what comes next.
       await user.click(screen.getByRole('button', { name: 'Skip' }));
       await user.click(screen.getByRole('button', { name: 'Skip' }));
-      expect(screen.getByText(`Up next: ${name} · Set 2 · 3 × 160 lbs`)).toBeInTheDocument();
+      expect(screen.getByText(`Up next: ${name} · Set 2 · 160 lbs × 3`)).toBeInTheDocument();
 
       expect(container).not.toHaveTextContent(stored);
     });

@@ -5,7 +5,8 @@ jest.mock('@/lib/api', () => ({
 }));
 
 import { fetchAllLiftMetadata, fetchCustomLifts, fetchEquipment } from '@/lib/api';
-import { EQUIPMENT_TIMEOUT_MS, loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
+import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
+import { loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
 
 const equipment = fetchEquipment as unknown as jest.Mock;
 const metadata = fetchAllLiftMetadata as unknown as jest.Mock;

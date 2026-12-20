@@ -11,6 +11,23 @@
   padding: 0 var(--space-4) 80px; /* bottom padding for fixed footer */
 }
 
+/* "‹ Workout details", as the details and timer pages' back links (#2514); 24px tall, the smallest
+   target size (WCAG 2.2, 2.5.8). */
+.backLink {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin-top: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.backLink:hover {
+  color: var(--color-text);
+}
+
 /* Above the logger, on arriving from a lift's settings (#2416). In line with .container. */
 .savedNotice {
   max-width: 480px;
@@ -58,6 +75,14 @@
   align-items: center;
   justify-content: center;
   transition: background var(--transition-fast);
+}
+
+/* Words, not an icon (#2176). */
+.overviewToggle {
+  flex-shrink: 0;
+  padding: 0 var(--space-3);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
 }
 
 .viewToggle:hover {
@@ -166,19 +191,27 @@
   margin: 0 auto;
 }
 
+/* Two lines in the height the strip's 44px buttons need. */
+.stripText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  line-height: 1.4;
+}
+
+.shownName {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .nextLabel {
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.nextName {
-  font-weight: 600;
-  flex: 1;
-}
-
-.nextWeight {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
 }
 
 .nextBtn {
@@ -189,12 +222,6 @@
   border-radius: var(--radius-md);
   font-size: var(--font-size-lg);
   cursor: pointer;
-}
-
-.lastExercise {
-  flex: 1;
-  color: var(--color-text-muted);
-  font-style: italic;
 }
 
 /* The day's changes (#1579): a lift's Swap and Remove, + Lift and + Group, and their pickers. */

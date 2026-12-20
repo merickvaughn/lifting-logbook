@@ -26,6 +26,7 @@ const saved = (workoutSchedule: UserSettingsResponse['workoutSchedule']): UserSe
   defaultProgression: null,
   bodyFatFormula: null,
   midThighDistanceCm: 15.24,
+  phaseSuggestionDays: 14,
 });
 
 const REDATE_BOX = { name: /re-date the workouts left in my current macrocycle/i };

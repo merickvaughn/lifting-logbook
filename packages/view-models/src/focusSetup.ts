@@ -11,6 +11,7 @@ import {
 } from '@lifting-logbook/core';
 import type {
   CreateFocusBlockRequest,
+  EquipmentItem,
   FocusArea,
   FocusBlock,
   FocusDeload,
@@ -255,9 +256,10 @@ export function suggestedArea(blocks: readonly FocusBlock[], today: string): Foc
 /**
  * A new focus block for `area`, as the prototype's "+ Add focus block" makes it: this
  * calendar month, one set fewer when the program already trains the area, and the default pool,
- * selection and progression core gives the area or strength quality (`focusSettingsFor`).
+ * selection and progression core gives the area or strength quality (`focusSettingsFor`), its pool
+ * of the lifts `owned` can do.
  */
-export function newFocusBlock(area: FocusTarget, today: string): CreateFocusBlockRequest {
+export function newFocusBlock(area: FocusTarget, today: string, owned?: readonly EquipmentItem[]): CreateFocusBlockRequest {
   return {
     area,
     period: 'monthly',
@@ -267,17 +269,22 @@ export function newFocusBlock(area: FocusTarget, today: string): CreateFocusBloc
     timer: { ...DEFAULT_FOCUS_TIMER },
     onEnd: 'prompt',
     nextArea: null,
-    ...focusSettingsFor(area),
+    ...focusSettingsFor(area, undefined, owned),
   };
 }
 
 /**
- * A new focus block for `area` from a physique finding (#2276): its default pool, on a custom
- * calendar from `start`, otherwise as "+ Add focus block" makes one. Nothing saves it; the lifter
- * does, on focus setup.
+ * A new focus block for `area` from a physique finding (#2276) or a training phase (#2478): its
+ * default pool, on a custom calendar from `start`, otherwise as "+ Add focus block" makes one.
+ * Nothing saves it; the lifter does, where it is offered.
  */
-export function prefilledFocusBlock(area: FocusTarget, start: string, today: string): CreateFocusBlockRequest {
-  return { ...newFocusBlock(area, today), align: 'custom', start };
+export function prefilledFocusBlock(
+  area: FocusTarget,
+  start: string,
+  today: string,
+  owned?: readonly EquipmentItem[],
+): CreateFocusBlockRequest {
+  return { ...newFocusBlock(area, today, owned), align: 'custom', start };
 }
 
 /**
@@ -296,14 +303,18 @@ export function nextMacrocycleStart(workouts: readonly FocusWeekWorkout[], today
 /**
  * The block that follows `block` in its series, from the renewal prompt: the same
  * settings from the day after it ends. Renewing the same area keeps its pool; a new area
- * starts from that area's default pool. A move to or from a strength quality also takes the new
- * target's selection and progression.
+ * starts from that area's default pool, of the lifts `owned` can do. A move to or from a strength
+ * quality also takes the new target's selection and progression.
  */
-export function followOnBlock(block: FocusBlock, area: FocusTarget): CreateFocusBlockRequest {
+export function followOnBlock(
+  block: FocusBlock,
+  area: FocusTarget,
+  owned?: readonly EquipmentItem[],
+): CreateFocusBlockRequest {
   const settings =
     area === block.area ?
       { selection: block.selection, progression: block.progression, pool: block.pool.map((entry) => ({ ...entry })) }
-    : focusSettingsFor(area, block);
+    : focusSettingsFor(area, block, owned);
   return {
     series: block.series,
     area,

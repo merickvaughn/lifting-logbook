@@ -15,6 +15,7 @@ jest.mock('next/navigation', () => ({
 // PATCH, would fail the test as "not a function".
 jest.mock('@/lib/client-api', () => ({
   fetchCustomPrograms: () => Promise.resolve([]),
+  fetchEquipment: () => Promise.resolve({ equipment: null }),
   fetchFocusBlocks: () => Promise.resolve([]),
   fetchLatestBodyWeight: () => Promise.resolve(null),
   fetchPhaseStretches: () => Promise.resolve([]),

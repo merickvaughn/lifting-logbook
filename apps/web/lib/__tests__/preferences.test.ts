@@ -3,7 +3,7 @@ jest.mock('@/lib/active-program', () => ({
 }));
 
 import { getUserSettings } from '@/lib/active-program';
-import { getMidThighDistanceCm, getPreferredLengthUnit, getPreferredUnit } from '@/lib/preferences';
+import { getMidThighDistanceCm, getPhaseSuggestionDays, getPreferredLengthUnit, getPreferredUnit } from '@/lib/preferences';
 
 const mockedSettings = getUserSettings as unknown as jest.Mock;
 
@@ -52,5 +52,19 @@ describe('getMidThighDistanceCm (#2272)', () => {
   it('falls back to 6 in, without throwing, when the settings fetch fails', async () => {
     mockedSettings.mockRejectedValue(new Error('API down'));
     await expect(getMidThighDistanceCm()).resolves.toBe(15.24);
+  });
+});
+
+describe('getPhaseSuggestionDays (#2478)', () => {
+  it('returns the days the settings give, including 0', async () => {
+    mockedSettings.mockResolvedValue({ phaseSuggestionDays: 30 });
+    await expect(getPhaseSuggestionDays()).resolves.toBe(30);
+    mockedSettings.mockResolvedValue({ phaseSuggestionDays: 0 });
+    await expect(getPhaseSuggestionDays()).resolves.toBe(0);
+  });
+
+  it('falls back to 14, without throwing, when the settings fetch fails', async () => {
+    mockedSettings.mockRejectedValue(new Error('API down'));
+    await expect(getPhaseSuggestionDays()).resolves.toBe(14);
   });
 });

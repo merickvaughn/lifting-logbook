@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { defaultFocusPool } from '@lifting-logbook/core';
 import { shortDate } from '@lifting-logbook/view-models';
-import type { FocusTarget } from '@lifting-logbook/types';
+import type { EquipmentItem, FocusTarget } from '@lifting-logbook/types';
 import { Select } from '@/components/form/Select';
 import { focusTargetOptions } from '@/lib/focusDisplay';
 import { AreaDot } from './FocusBlockCard';
@@ -28,6 +28,7 @@ const ANOTHER_DATE = 'another-date';
 export default function NewFocusBlockForm({
   area,
   today,
+  owned,
   starts,
   startsNote,
   intro,
@@ -43,6 +44,8 @@ export default function NewFocusBlockForm({
 }: {
   area: FocusTarget;
   today: string;
+  /** The lifter's equipment, which the pool is picked from (#2289); undefined with no saved list. */
+  owned: readonly EquipmentItem[] | undefined;
   /** The named starts, the first one chosen to begin with. */
   starts: readonly [FocusStartOption, ...FocusStartOption[]];
   /** Said after the named starts, such as why one isn't offered. */
@@ -74,7 +77,7 @@ export default function NewFocusBlockForm({
   const heading = useRef<HTMLHeadingElement>(null);
   const name = useId();
   const errorId = useId();
-  const pool = defaultFocusPool(area);
+  const pool = defaultFocusPool(area, owned);
 
   useEffect(() => {
     if (focusOnOpen) heading.current?.focus();
@@ -155,6 +158,7 @@ export default function NewFocusBlockForm({
       <p className={styles.promptBody}>
         Runs a month from its start, on a calendar of its own. Lifts:{' '}
         {pool.length > 0 ? pool.map((entry) => entry.lift).join(', ') : 'none yet; add them once it is saved'}.
+        {owned !== undefined && ' Picked from the lifts your equipment allows.'}
       </p>
       {error && (
         <p id={errorId} role="alert" className={styles.alert}>

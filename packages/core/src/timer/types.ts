@@ -61,7 +61,7 @@ export interface TimerSetPlan {
   type: 'warmup' | 'work' | 'activation';
   /** Display label, e.g. `Warm-up 1` or `Set 3`. */
   setLabel: string;
-  /** Human-readable prescription, e.g. `5 × 135 lbs`. Display only. */
+  /** Human-readable prescription, e.g. `135 lbs × 5`. Display only. */
   spec: string;
   /**
    * How the set goes on past its first stage (#1741), with {@link stages}. A rest-pause set's
@@ -75,7 +75,7 @@ export interface TimerSetPlan {
 
 /** One stage of a staged set after its first (#1741), as the timer needs to see it. */
 export interface TimerStagePlan {
-  /** Human-readable prescription, e.g. `3 × 185 lbs`. Display only. */
+  /** Human-readable prescription, e.g. `185 lbs × 3`. Display only. */
   spec: string;
   /**
    * The rest before a rest-pause stage, in seconds; `DEFAULT_STAGE_REST_SECONDS` when absent. A
@@ -103,7 +103,7 @@ export interface TimerLiftPlan {
    * looks it up itself, so a caller can also state it directly.
    */
   classification?: LiftClassification | undefined;
-  /** Training-max caption, e.g. `TM: 285 lbs`. Display only. Explicitly `| undefined` for exactOptionalPropertyTypes. */
+  /** Training-max caption, e.g. `Training max: 285 lbs`. Display only. Explicitly `| undefined` for exactOptionalPropertyTypes. */
   tm?: string | undefined;
   /**
    * Activation movement performed once before this lift's first timed set, e.g.

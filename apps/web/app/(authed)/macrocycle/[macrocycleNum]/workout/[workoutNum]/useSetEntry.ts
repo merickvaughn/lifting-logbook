@@ -87,6 +87,12 @@ export function useSetEntry({
       setNotes(value);
       if (shouldDraft) writeDraft(draftKey, { weight, reps, notes: value, weightTyped, repsTyped });
     },
+    /** Fills the inputs from the logged set: an edit cancelled before left what was typed in them. */
+    startFrom(record: LoggedSet) {
+      setWeight(String(record.weight));
+      setReps(String(record.reps));
+      setNotes(record.notes ?? '');
+    },
     /** The stages typed before the page was left (#2293), or null. */
     savedStages: () => (shouldDraft ? readStagesDraft(draftKey, legacyDraftKey) : null),
     saveStages(stages: StageEntries) {

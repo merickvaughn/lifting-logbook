@@ -125,6 +125,20 @@
   background: var(--color-accent-hover);
 }
 
+/* Skip and stay paused, shown while paused (#2397): the icon alone, a full touch target wide. */
+.dockBtnIcon {
+  min-width: 44px;
+  font-size: var(--font-size-sm);
+  line-height: 1;
+}
+
+/* The skip icons sit on the text's middle, beside the words they go with. */
+.dockBtn svg,
+.btnPrimary svg,
+.btnSecondary svg {
+  vertical-align: -0.125em;
+}
+
 /* A phone's bar is too narrow for three buttons beside the phase and time, so they take a row of
    their own there, with End timer at the far left, away from the primary action (#2013). */
 @media (max-width: 480px) {
@@ -245,7 +259,9 @@
 
 .sheetControls {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Two buttons, or three while paused (#2397), sharing the row equally. */
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: var(--space-3);
   width: 100%;
   margin-bottom: var(--space-3);

@@ -27,6 +27,6 @@ describe('nonCycleTimerPlans (#1571)', () => {
   it('shows a complex’s own max as its training max, and leaves out a complex without timing', () => {
     const plans = nonCycleTimerPlans([{ ...BEAR, trainingMax: 67.5 }, { ...BEAR, id: 'c-untimed', interval: null }], 'lbs');
     expect(plans).toHaveLength(1);
-    expect(plans[0]?.tm).toBe('TM: 67.5 lbs');
+    expect(plans[0]?.tm).toBe('Training max: 67.5 lbs');
   });
 });
