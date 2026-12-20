@@ -4,7 +4,7 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
-import type { CustomLiftResponse } from '@lifting-logbook/types';
+import type { CustomLiftResponse, MissingTrainingMaxResponse } from '@lifting-logbook/types';
 import { createTestApp } from '../testing/create-test-app';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
@@ -26,6 +26,7 @@ describeOrSkip('Archiving custom lifts (e2e, lifting_app role, #1137)', () => {
 
   beforeAll(async () => {
     owner = new PrismaClient({ datasources: { db: { url: OWNER_URL } } });
+    await owner.liftRecord.deleteMany({ where: { userId: { in: USERS } } });
     await owner.customLift.deleteMany({ where: { userId: { in: USERS } } });
     // Allowed by jest.env.setup.js Proxy because value === LIFTING_TC_DATABASE_URL.
     process.env.DATABASE_URL = APP_ROLE_URL;
@@ -34,11 +35,13 @@ describeOrSkip('Archiving custom lifts (e2e, lifting_app role, #1137)', () => {
 
   afterAll(async () => {
     await app?.close().catch(() => undefined);
+    await owner?.liftRecord.deleteMany({ where: { userId: { in: USERS } } }).catch(() => undefined);
     await owner?.customLift.deleteMany({ where: { userId: { in: USERS } } }).catch(() => undefined);
     await owner?.$disconnect().catch(() => undefined);
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
   beforeEach(async () => {
+    await owner.liftRecord.deleteMany({ where: { userId: { in: USERS } } });
     await owner.customLift.deleteMany({ where: { userId: { in: USERS } } });
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
@@ -99,5 +102,30 @@ describeOrSkip('Archiving custom lifts (e2e, lifting_app role, #1137)', () => {
     expect((await send(USER_ALICE, 'POST', '/lifts/custom', { name: 'Zercher Hold', classification: 'accessory' })).statusCode).toBe(409);
     // Another lifter's archived lift has no say over this name.
     expect((await createLift(USER_BOB, 'Zercher Hold')).id).not.toBe(lift.id);
+  });
+
+  // #1293: a deleted lift's sets store its id, and the missing-max prompts still name it.
+  it("names a deleted lift's sets by the lift's name on the missing training max list", async () => {
+    const lift = await createLift(USER_ALICE, 'Zercher Hold');
+    await owner.liftRecord.create({
+      data: {
+        userId: USER_ALICE,
+        program: '5-3-1',
+        macrocycleNum: 1,
+        workoutNum: 1,
+        date: new Date('2026-11-03T00:00:00.000Z'),
+        lift: lift.id,
+        setNum: 1,
+        weight: 135,
+        reps: 5,
+        notes: '',
+      },
+    });
+    expect((await send(USER_ALICE, 'DELETE', `/lifts/custom/${lift.id}`)).statusCode).toBe(204);
+
+    const res = await send(USER_ALICE, 'GET', '/programs/5-3-1/training-maxes/missing');
+    expect(res.statusCode).toBe(200);
+    const missing = res.json() as MissingTrainingMaxResponse[];
+    expect(missing.find((m) => m.lift === lift.id)?.name).toBe('Zercher Hold');
   });
 });

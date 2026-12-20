@@ -63,7 +63,7 @@ describe('GET /programs/:program/training-maxes/missing (e2e, in-memory adapters
       });
       return res.statusCode;
     };
-    return { repos, get, dismissal };
+    return { user, repos, get, dismissal };
   };
 
   it('lists only the lift with no max, with an estimate from its best set', async () => {
@@ -102,6 +102,22 @@ describe('GET /programs/:program/training-maxes/missing (e2e, in-memory adapters
         [custom.id, 'Wide-Grip CBL Curls'],
       ]),
     );
+  });
+
+  // #1293: deleting a custom lift archives it (#1137), so its sets keep a name, not its UUID.
+  it('names a deleted custom lift by its name, not its id (#1293)', async () => {
+    const { user, repos, get } = await seededUser();
+    const custom = await repos.customLift.create({ name: 'Wide-Grip CBL Curls', classification: 'accessory' });
+    await repos.liftRecord.appendLiftRecords(PROGRAM, [record({ lift: custom.id, workoutNum: 2 })]);
+    const res = await app.getHttpAdapter().getInstance().inject({
+      method: 'DELETE',
+      url: `/lifts/custom/${custom.id}`,
+      headers: { authorization: `Bearer ${user}` },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(await repos.customLift.list()).toEqual([]);
+
+    expect((await get()).find((m) => m.lift === custom.id)?.name).toBe('Wide-Grip CBL Curls');
   });
 
   it('narrows the list to the lifts asked for, by any spelling', async () => {

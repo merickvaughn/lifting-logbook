@@ -13,9 +13,9 @@ export class InMemoryCustomLiftRepository implements ICustomLiftRepository {
 
   constructor(private readonly userId: string) {}
 
-  async list(): Promise<CustomLift[]> {
+  async list(options?: { includeArchived?: boolean }): Promise<CustomLift[]> {
     return Array.from(this.store.values())
-      .filter((l) => !l.archivedAt)
+      .filter((l) => options?.includeArchived || !l.archivedAt)
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 

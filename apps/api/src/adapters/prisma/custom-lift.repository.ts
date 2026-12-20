@@ -27,9 +27,9 @@ export class PrismaCustomLiftRepository implements ICustomLiftRepository {
     private readonly userId: string,
   ) {}
 
-  async list(): Promise<CustomLift[]> {
+  async list(options?: { includeArchived?: boolean }): Promise<CustomLift[]> {
     const rows = await this.prisma.customLift.findMany({
-      where: { userId: this.userId, archivedAt: null },
+      where: { userId: this.userId, ...(options?.includeArchived ? {} : { archivedAt: null }) },
       orderBy: { name: 'asc' },
     });
     return rows.map((r: CustomLiftRow) => this.toCustomLift(r));
