@@ -708,9 +708,9 @@ is no migration.
     isn't the program's increment, because a session is recorded by whichever workout's plan is
     read first, and the raise mustn't depend on which one that is. It comes from the settings the
     plan read already loads.
-  - A session counts in the week of its record's date, and the plan shows the week of the read's
-    `today`. A workout logged on a later day than its date can therefore show a different week
-    from the one its sets count in
+  - A session counts in the week of its record's date. The plan showed the week of the read's
+    `today`, so a workout logged on a later day than its date could show a different week from
+    the one its sets count in; Amendment 17 plans it for the workout's date
     ([#2581](https://github.com/merickvaughn/lifting-logbook/issues/2581)).
 - **The plan response's** style prescription gains `waveWeek`. The workout names the week ("Week 3
   of 4: 5/3/1, last set all-out") and says when the max rises. In a program deload week the 5/3/1
@@ -723,6 +723,33 @@ is no migration.
 - Raising the max only when the 5/3/1 week's top set made its reps.
 - Raising it on every top set, as the reverse pyramid does.
 - A block-level wave.
+
+## Amendment 17 — a wave lift plans the week of the workout's date (#2581)
+
+**Decision.** A 5/3/1 wave lift's week, and the max it plans from, are worked out for the
+workout's own date, not the plan read's `today`. The workout's date is the day its sets are logged
+at: the day they were logged once any are, else the day it falls on (the web's `sessionDateOf`).
+Its sets count in the week of that date (Amendment 16), so the week shown and the week counted
+are now the same week.
+
+- The workout pages (details, logging, timer) send that date as the plan read's optional `date`
+  query parameter, beside `today`. Without it the API plans for `today`, as before, which is
+  what the Focus setup page's preview of the coming workouts still asks for.
+- Only the wave's week and max (`prescribe`'s day) use `date`. Which blocks are active, and which
+  sessions the read records, still go by `today`: a back-dated workout's plan still comes from the
+  blocks running today, and its own sets are left out as before (Amendment 9).
+- An invalid `date` is a 400, like an invalid `today`.
+- The date is read when the page loads. A date the lifter changes on the logging page before any
+  set is logged isn't replanned until the page loads again.
+
+**Alternatives rejected.**
+- **Planning for `today` and counting a session by the day it was logged.** A lift record stores
+  only the workout's date, not when it was entered, so this would need a new column, and it would
+  move a back-dated session's raise to a different wave from the one its date is in.
+- **Working the workout's date out in the API.** The date is derived from the logged records, the
+  reschedule override, the macrocycle schedule, or the program's start and offset. The workout
+  read already does this, and the pages already hold its answer; a second derivation in the focus
+  read could drift from it.
 
 ## References
 

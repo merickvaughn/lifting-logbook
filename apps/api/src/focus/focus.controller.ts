@@ -305,6 +305,10 @@ export class FocusWorkoutController {
    * The workout's focus work: every focus block active on `today`, highest priority first,
    * each with its selection, overlap response and prescriptions, plus totals against the
    * daily guide and the trim suggestion when over it.
+   *
+   * `date` is the workout's own date, which its sets are logged at. A 5/3/1 wave lift plans the
+   * week of the wave that date falls in, the week its sets count in, rather than `today`'s
+   * (#2581, ADR-039 Amendment 17). Without it, `today`.
    */
   @Get('focus')
   async plan(
@@ -312,8 +316,10 @@ export class FocusWorkoutController {
     @Param('workoutNum') workoutNumParam: string,
     @Query('today') todayParam: string | undefined,
     @CurrentUser() user: AuthUser,
+    @Query('date') dateParam?: string,
   ): Promise<FocusDayPlanResponse> {
     const today = parseToday(todayParam);
+    const date = dateParam === undefined ? today : parseIsoDateParam('date', dateParam);
     const workoutNum = parseWorkoutNum(workoutNumParam);
     const repos = await this.factory.forUser(user);
     const context = await loadFocusWorkoutContext(repos, program, workoutNum);
@@ -349,7 +355,7 @@ export class FocusWorkoutController {
       plannedLifts: context.plannedLifts,
       budget,
       dayState,
-      groups: plan.groups.map((group) => toGroupResponse(group, today, context.increment, context.waveRaise)),
+      groups: plan.groups.map((group) => toGroupResponse(group, today, date, context.increment, context.waveRaise)),
       sets: plan.sets,
       seconds: plan.seconds,
       over: plan.over,
@@ -378,6 +384,7 @@ function notEnded(blocks: readonly FocusBlock[], today: string): FocusBlock[] {
 function toGroupResponse(
   group: FocusGroup<StoredFocusBlock>,
   today: string,
+  date: string,
   increment: number,
   waveRaise: number,
 ): FocusPlanGroupResponse {
@@ -393,7 +400,8 @@ function toGroupResponse(
       ...(item.insteadOf !== undefined ? { insteadOf: item.insteadOf } : {}),
       ...(item.deloadFrom !== undefined ? { deloadFrom: item.deloadFrom } : {}),
       entry: item.entry,
-      prescription: prescribe(block, item.entry, item.sets, increment, today, waveRaise),
+      // The workout's date, so a wave lift shows the week its sets count in (#2581).
+      prescription: prescribe(block, item.entry, item.sets, increment, date, waveRaise),
     })),
     skipped: selection.skipped,
     suggestions: selection.suggestions,

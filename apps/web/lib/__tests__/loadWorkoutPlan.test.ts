@@ -439,25 +439,26 @@ describe('loadFocusPlan (#1060)', () => {
     jest.clearAllMocks();
   });
 
-  it('returns the day’s focus plan, asked for the user’s calendar day', async () => {
+  it('returns the day’s focus plan, asked for the user’s calendar day and the workout’s own date', async () => {
     const plan = focusPlan();
     mockedFocusPlan.mockResolvedValueOnce(plan);
 
-    await expect(loadFocusPlan('5-3-1', 1, 'WorkoutLoggingPage')).resolves.toEqual({ plan, failed: false });
-    expect(mockedFocusPlan).toHaveBeenCalledWith('5-3-1', 1, '2026-10-30');
+    // A back-dated workout: its sets count in a wave week by its own date, not today's (#2581).
+    await expect(loadFocusPlan('5-3-1', 1, 'WorkoutLoggingPage', '2026-10-27')).resolves.toEqual({ plan, failed: false });
+    expect(mockedFocusPlan).toHaveBeenCalledWith('5-3-1', 1, '2026-10-30', '2026-10-27');
   });
 
   it('reads a plan with no active focus block as none', async () => {
     mockedFocusPlan.mockResolvedValueOnce(focusPlan({ groups: [] }));
 
-    await expect(loadFocusPlan('5-3-1', 1, 'WorkoutDetailPage')).resolves.toEqual({ plan: null, failed: false });
+    await expect(loadFocusPlan('5-3-1', 1, 'WorkoutDetailPage', '2026-10-30')).resolves.toEqual({ plan: null, failed: false });
   });
 
   it('degrades to no focus work, logged against its caller, when the fetch fails', async () => {
     const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     mockedFocusPlan.mockRejectedValueOnce(new Error('API down'));
 
-    await expect(loadFocusPlan('5-3-1', 1, 'WorkoutTimerPage')).resolves.toEqual({ plan: null, failed: true });
+    await expect(loadFocusPlan('5-3-1', 1, 'WorkoutTimerPage', '2026-10-30')).resolves.toEqual({ plan: null, failed: true });
     expect(errSpy).toHaveBeenCalledWith(
       '[WorkoutTimerPage] focus plan fetch failed, showing planned lifts only',
       expect.any(Error),
@@ -471,7 +472,7 @@ describe('loadFocusPlan (#1060)', () => {
     const plan = focusPlan();
     mockedFocusPlan.mockResolvedValueOnce({ ...plan, dayState: { ...plan.dayState, placement: 'sideways' } });
 
-    await expect(loadFocusPlan('5-3-1', 1, 'WorkoutLoggingPage')).resolves.toEqual({ plan: null, failed: true });
+    await expect(loadFocusPlan('5-3-1', 1, 'WorkoutLoggingPage', '2026-10-30')).resolves.toEqual({ plan: null, failed: true });
     expect(errSpy).toHaveBeenCalledWith(
       '[WorkoutLoggingPage] focus plan has a placement or progression this build doesn’t know, showing planned lifts only',
     );
@@ -484,7 +485,7 @@ describe('loadFocusPlan (#1060)', () => {
     try {
       mockedFocusPlan.mockReturnValueOnce(new Promise(() => undefined));
 
-      const loaded = loadFocusPlan('5-3-1', 1, 'WorkoutTimerPage');
+      const loaded = loadFocusPlan('5-3-1', 1, 'WorkoutTimerPage', '2026-10-30');
       await jest.advanceTimersByTimeAsync(FOCUS_PLAN_TIMEOUT_MS);
 
       await expect(loaded).resolves.toEqual({ plan: null, failed: true });

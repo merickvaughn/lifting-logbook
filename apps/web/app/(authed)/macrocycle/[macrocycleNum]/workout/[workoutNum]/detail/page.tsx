@@ -84,7 +84,7 @@ export default async function WorkoutDetailPage({
   // plan queues the focus lifts too (#1060), so it takes the same fetch, in flight.
   const focusLoad: Promise<FocusPlanResult> =
     timerAvailable ?
-      loadFocusPlan(program, workoutNum, 'WorkoutDetailPage')
+      loadFocusPlan(program, workoutNum, 'WorkoutDetailPage', sessionDate)
     : Promise.resolve({ plan: null, failed: false });
   const [focus, timerLifts, stretches, marker] = await Promise.all([
     focusLoad,

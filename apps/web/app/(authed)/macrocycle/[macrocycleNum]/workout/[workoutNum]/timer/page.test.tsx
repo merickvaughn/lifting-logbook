@@ -188,7 +188,8 @@ describe('WorkoutTimerPage — focus work (#1060)', () => {
       ['Lateral Raise', 'accessory'],
       ['Face Pull', 'accessory'],
     ]);
-    expect(mockedFocusPlan).toHaveBeenCalledWith('5-3-1', 1, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+    // The workout's own date, which a wave lift plans its week for (#2581).
+    expect(mockedFocusPlan).toHaveBeenCalledWith('5-3-1', 1, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), '2999-01-01');
   });
 
   it('times the planned lifts alone when the focus plan fails to load', async () => {
