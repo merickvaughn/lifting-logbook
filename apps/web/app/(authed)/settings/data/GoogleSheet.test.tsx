@@ -470,7 +470,10 @@ describe('Settings → Data → Google Sheet', () => {
 
       fireEvent.click(await screen.findByRole('button', { name: 'Unlink' }));
 
-      await waitFor(() => expect(screen.queryByRole('button', { name: 'Unlink' })).not.toBeInTheDocument());
+      // Wait for the unlink to finish, not for the "Unlink" label to go: it reads "Unlinking…" while
+      // the call is in flight, which passed this wait early under load (#2545).
+      expect(await screen.findByText('Unlinked.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Unlink/ })).not.toBeInTheDocument();
       expect(unlink).toHaveBeenCalledTimes(1);
       expect(go).not.toHaveBeenCalled();
       expect(screen.queryByText('Google access was removed. Link again.')).not.toBeInTheDocument();

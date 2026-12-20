@@ -4,21 +4,26 @@ import {
   blockStatus,
   defaultFocusPool,
   expandRollovers,
+  isSameLift,
+  keepsFocusMode,
   nextStart,
   parseIsoDate,
+  programWorkoutKeys,
   recordLastSessions,
+  resolveDayPrescriptions,
   withoutOwnSession,
   withoutStaleLastReps,
   type LiftingProgramSpec,
 } from '@lifting-logbook/core';
 import type { FocusBlock, FocusBlockResponse, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
-import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
+import { DEFAULT_WEIGHT_INCREMENT, isStrengthQuality } from '@lifting-logbook/types/values';
 import { RepositoryBundle } from '../ports/factory';
 import { FocusBlockConflictError, FocusBlockNotFoundError, FocusBlockStaleError, InvalidRequestError } from '../ports/errors';
 import { FocusBlockPatch, IFocusRepository } from '../ports/IFocusRepository';
 import { MAX_WORKOUT_NUM } from '../programs/lift-record.limits';
 import { isValidWorkoutNum } from '../programs/mappers';
 import { currentMacrocycleOrFirst, resolveWorkoutDay, workoutDayRows } from '../programs/workout-day.util';
+import { dayLiftsOf, loadStandingSwaps, plannedOverrides } from '../programs/standing-swaps.util';
 
 // Shared with supplements, so they live outside the focus module.
 export { parseIsoDateParam, parseToday } from '../iso-date-param';
@@ -208,7 +213,8 @@ function startAfter(after: FocusBlock, followOn: FocusBlock): FocusBlockPatch {
 /**
  * What a queued successor takes from its block's edit. Selection, overlap, deload, progression,
  * period, align and each timer value follow when the successor still holds the block's value
- * from before the edit; one the lifter changed on the successor stays. Under `percent_wave`,
+ * from before the edit; one the lifter changed on the successor stays. Selection and progression
+ * don't follow between a strength quality and anything else, which each have their own. Under `percent_wave`,
  * each shared lift's max moves by the same amount the block's did, which keeps an edit already
  * made to the successor's max (ADR-039, Amendments 2 and 4). The successor moves to start the
  * day after the block's new range ends, so the series has no overlap and no gap (Amendment 6).
@@ -217,10 +223,11 @@ function successorPatch(before: FocusBlock, after: FocusBlock, successor: FocusB
   const patch: FocusBlockPatch = {};
   const follows = (field: 'selection' | 'overlap' | 'deload' | 'progression' | 'period' | 'align') =>
     before[field] !== after[field] && successor[field] === before[field];
-  if (follows('selection')) patch.selection = after.selection;
+  const sameMode = keepsFocusMode(after.area, successor.area);
+  if (sameMode && follows('selection')) patch.selection = after.selection;
   if (follows('overlap')) patch.overlap = after.overlap;
   if (follows('deload')) patch.deload = after.deload;
-  if (follows('progression')) patch.progression = after.progression;
+  if (sameMode && follows('progression')) patch.progression = after.progression;
   if (follows('period')) patch.period = after.period;
   if (follows('align')) patch.align = after.align;
   Object.assign(patch, startAfter(after, successor));
@@ -263,10 +270,11 @@ function trainingMaxChanges(before: FocusBlock, after: FocusBlock): Map<string, 
  * Returns `blocks` with the stored changes applied, for planning `workout`. Its own sets
  * aren't recorded here and never progress it, whatever its date: the next workout's plan
  * records them (Amendment 9). A deload-week session a block's Reduce choice cut isn't
- * recorded either (Amendment 10).
+ * recorded either (Amendment 10), nor, in a strength quality's block, is the program's own
+ * work on one of its lifts (Amendment 12).
  */
 export async function recordFocusSessions(
-  repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec'>,
+  repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec' | 'workoutLiftOverride'>,
   blocks: StoredFocusBlock[],
   today: string,
   workout: Pick<LiftRecord, 'program' | 'macrocycleNum' | 'workoutNum'>,
@@ -276,8 +284,8 @@ export async function recordFocusSessions(
 
   // Records can store a custom lift by its uuid; recordLastSessions matches by name.
   const poolLifts = new Set(doubles.flatMap((block) => block.pool.map((entry) => entry.lift)));
-  const customs = (await repos.customLift.list()).filter((lift) => poolLifts.has(lift.name));
-  const nameById = new Map(customs.map((lift) => [lift.id, lift.name] as const));
+  const customs = await repos.customLift.list();
+  const nameById = new Map(customs.filter((lift) => poolLifts.has(lift.name)).map((lift) => [lift.id, lift.name] as const));
   // Nothing before the earliest block's start can be recorded, so it isn't read.
   const from = doubles.map((block) => blockRange(block).start).reduce((a, b) => (a < b ? a : b));
   const all = (
@@ -293,10 +301,11 @@ export async function recordFocusSessions(
     block.progression === 'double' ? { ...block, pool: withoutOwnSession(block.pool, own) } : block;
 
   const deloadWeek = await deloadWeekLookup(repos, doubles, records);
+  const plannedByProgram = await plannedByProgramLookup(repos, doubles, records, customs);
 
   // Only blocks with a session to record are written, and only those are locked, so a plan
   // read with nothing new doesn't wait on other requests.
-  const due = doubles.filter((block) => recordLastSessions(block, records, today, deloadWeek) !== null);
+  const due = doubles.filter((block) => recordLastSessions(block, records, today, deloadWeek, plannedByProgram) !== null);
 
   // The pool written is computed from the block's current pool, so it's read again under the
   // row lock: a setup edit saved since `blocks` was read lands first and is kept (ADR-039,
@@ -306,7 +315,7 @@ export async function recordFocusSessions(
   for (const block of await repos.focus.lockBlocks(due.map((block) => block.id))) {
     const pool =
       block.progression === 'double' && blockStatus(block, today) === 'active'
-        ? recordLastSessions(block, records, today, deloadWeek)
+        ? recordLastSessions(block, records, today, deloadWeek, plannedByProgram)
         : null;
     current.set(block.id, pool ? await repos.focus.updateBlock(block.id, { pool }) : block);
   }
@@ -328,13 +337,56 @@ async function deloadWeekLookup(
   records: readonly LiftRecord[],
 ): Promise<(record: LiftRecord) => boolean> {
   if (!blocks.some((block) => block.deload === 'reduce')) return () => false;
+  const specs = await specsOf(repos, records);
+  return ({ program, workoutNum }) => isDeloadDay(workoutDayRows(program, workoutNum, specs.get(program) ?? []).dayRows);
+}
+
+/** Each record's program, as it is now, by name. */
+async function specsOf(
+  repos: Pick<RepositoryBundle, 'liftingProgramSpec'>,
+  records: readonly LiftRecord[],
+): Promise<Map<string, LiftingProgramSpec[]>> {
   const programs = [...new Set(records.map((record) => record.program))];
-  const specs = new Map(
+  return new Map(
     await Promise.all(
       programs.map(async (program) => [program, await repos.liftingProgramSpec.getProgramSpec(program)] as const),
     ),
   );
-  return ({ program, workoutNum }) => isDeloadDay(workoutDayRows(program, workoutNum, specs.get(program) ?? []).dayRows);
+}
+
+/**
+ * Whether the program planned a record's own lift in its workout: one of its program day's lifts,
+ * as the program is now, with the lift changes made to that workout. The workout page lists such a
+ * lift once, as the program's, so its sets aren't a strength quality's work (#2477). `records`
+ * name custom lifts. Programs and changes are read only for a quality's block: an area's counts
+ * every set.
+ */
+export async function plannedByProgramLookup(
+  repos: Pick<RepositoryBundle, 'liftingProgramSpec' | 'workoutLiftOverride'>,
+  blocks: readonly Pick<FocusBlock, 'area'>[],
+  records: readonly LiftRecord[],
+  customs: readonly { id: string; name: string }[],
+): Promise<(record: LiftRecord) => boolean> {
+  if (!blocks.some(({ area }) => isStrengthQuality(area))) return () => false;
+  const specs = await specsOf(repos, records);
+  const macrocycleKey = ({ program, macrocycleNum }: LiftRecord) => JSON.stringify([program, macrocycleNum]);
+  const macrocycles = new Map(records.map((record) => [macrocycleKey(record), record] as const));
+  const overrides = new Map(
+    await Promise.all(
+      [...macrocycles].map(
+        async ([key, { program, macrocycleNum }]) =>
+          [key, await repos.workoutLiftOverride.getOverridesForMacrocycle(program, macrocycleNum)] as const,
+      ),
+    ),
+  );
+  const nameById = new Map(customs.map((lift) => [lift.id, lift.name] as const));
+  return (record) => {
+    const { dayRows } = workoutDayRows(record.program, record.workoutNum, specs.get(record.program) ?? []);
+    const changes = overrides.get(macrocycleKey(record))?.get(record.workoutNum) ?? [];
+    return resolveDayPrescriptions(dayRows, changes).planned.some(({ lift }) =>
+      isSameLift(nameById.get(lift) ?? lift, record.lift),
+    );
+  };
 }
 
 export interface FocusWorkoutContext {
@@ -343,6 +395,8 @@ export interface FocusWorkoutContext {
   plannedLifts: string[];
   /** The plate increment a percent-of-training-max focus weight rounds to. */
   increment: number;
+  /** The workouts in this one's program week; 0 for one past the program's end. */
+  workoutsPerWeek: number;
   /** One of the day's program rows is in a deload week, so each block's deload choice applies (#2234). */
   deloadWeek: boolean;
 }
@@ -359,14 +413,28 @@ export async function loadFocusWorkoutContext(
   workoutNum: number,
 ): Promise<FocusWorkoutContext> {
   const { macrocycleNum } = await currentMacrocycleOrFirst(repos, program);
-  const [spec, liftOverrides, scheduledWorkouts, settings, customLifts] = await Promise.all([
+  const customLiftsRead = repos.customLift.list();
+  // A lifter with equipment saved may have standing swaps, which only a workout with no sets takes
+  // (#2288): its records are read for such a lifter only, alongside the swaps and the other reads.
+  const owned = repos.userSettings.getEquipment();
+  const standing = owned.then(async (items) => {
+    if (items === null) return { swapFor: undefined, logged: false };
+    const [swapFor, records] = await Promise.all([
+      loadStandingSwaps(repos, { owned, customLifts: () => customLiftsRead }),
+      repos.liftRecord.getLiftRecords(program, macrocycleNum, workoutNum),
+    ]);
+    return { swapFor, logged: records.length > 0 };
+  });
+  const [spec, storedOverrides, scheduledWorkouts, settings, customLifts, { swapFor, logged }] = await Promise.all([
     repos.liftingProgramSpec.getProgramSpec(program),
     repos.workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum),
     repos.macrocycleScheduledWorkout.getScheduledWorkouts(program, macrocycleNum),
     repos.userSettings.getSettings(),
-    repos.customLift.list(),
+    customLiftsRead,
+    standing,
   ]);
-  const { dayRows, planned } = resolveWorkoutDay(program, workoutNum, spec, scheduledWorkouts, liftOverrides);
+  const { overrides: liftOverrides } = plannedOverrides(dayLiftsOf(program, workoutNum, spec), storedOverrides, swapFor, logged);
+  const { workoutKey, dayRows, planned } = resolveWorkoutDay(program, workoutNum, spec, scheduledWorkouts, liftOverrides);
 
   // A lift can be stored by a custom lift's uuid; focus pools and rules name lifts.
   const nameById = new Map(customLifts.map((lift) => [lift.id, lift.name] as const));
@@ -376,5 +444,6 @@ export async function loadFocusWorkoutContext(
   // day has none.
   const increment = dayRows[0]?.increment ?? settings.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
   const deloadWeek = isDeloadDay(dayRows);
-  return { macrocycleNum, plannedLifts, increment, deloadWeek };
+  const workoutsPerWeek = programWorkoutKeys(program, spec).filter(({ week }) => week === workoutKey?.week).length;
+  return { macrocycleNum, plannedLifts, increment, workoutsPerWeek, deloadWeek };
 }

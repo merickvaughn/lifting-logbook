@@ -47,6 +47,9 @@ test.describe('rescheduling a workout', () => {
     await page.getByRole('button', { name: 'Move', exact: true }).click();
     expect((await sent).postDataJSON()).toMatchObject({ newDate: '2025-01-09' });
     await expect(page.getByText('2025-01-09 (rescheduled)')).toBeVisible();
+    // Both outlast the refresh that brought in the new date (#2472).
+    await expect(page.getByRole('status').filter({ hasText: 'Workout moved to 2025-01-09.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reschedule' })).toBeFocused();
 
     await page.goto('/macrocycle/1');
     await page.reload();
@@ -128,6 +131,39 @@ test.describe('rescheduling a workout', () => {
     await page.reload();
     await expect(await dashboardDate(page, 1)).toHaveText('2025-01-10');
   });
+});
+
+test('on a phone, opening the move form brings it into view and focuses it', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.setViewportSize({ width: 375, height: 600 });
+  await page.goto('/macrocycle/1/workout/1/detail');
+  const form = page.getByRole('group', { name: 'Reschedule workout' });
+  await clickOnceHydrated(page.getByRole('button', { name: 'Reschedule' }), form);
+  await expect(form).toBeFocused();
+  await expect(form).toBeInViewport({ ratio: 1 });
+});
+
+// The submit button is disabled while the write runs, which in a browser drops its focus (#2472).
+test('a failed move or skip says why and keeps focus on its button', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.route(/\/workouts\/1\/(reschedule|skip)/, (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"statusCode":500,"message":"down"}' }),
+  );
+  await page.goto('/macrocycle/1/workout/1/detail');
+
+  const newDate = page.getByLabel('New date');
+  await clickOnceHydrated(page.getByRole('button', { name: 'Reschedule' }), newDate);
+  await newDate.fill('2025-01-09');
+  const move = page.getByRole('button', { name: 'Move', exact: true });
+  await move.click();
+  await expect(page.getByText('Failed to reschedule. Please try again.')).toBeVisible();
+  await expect(move).toBeFocused();
+
+  await page.getByRole('button', { name: '⊘ Mark as Skipped' }).click();
+  const skip = page.getByRole('button', { name: 'Skip Workout' });
+  await skip.click();
+  await expect(page.getByRole('alert').filter({ hasText: /skip/i })).toBeVisible();
+  await expect(skip).toBeFocused();
 });
 
 test.describe('ending a macrocycle early', () => {

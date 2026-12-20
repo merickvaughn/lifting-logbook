@@ -9,6 +9,7 @@ jest.mock('@/lib/api', () => ({
   ]),
   fetchAllLiftMetadata: jest.fn(),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
+  fetchEquipment: jest.fn().mockResolvedValue({ equipment: null }),
 }));
 
 jest.mock('@/lib/active-program', () => ({
@@ -26,7 +27,10 @@ jest.mock('next/navigation', () => ({
   redirect: jest.fn(() => {
     throw new Error('REDIRECT');
   }),
+  useRouter: () => ({ refresh: jest.fn() }),
 }));
+
+jest.mock('@/lib/client-api', () => ({ patchLiftMetadata: jest.fn() }));
 
 // Not under test; it imports the client API.
 jest.mock('./LiftRecordsImportForm', () => ({
@@ -34,7 +38,7 @@ jest.mock('./LiftRecordsImportForm', () => ({
   default: () => null,
 }));
 
-import { fetchAllLiftMetadata, fetchProgramSpec } from '@/lib/api';
+import { fetchAllLiftMetadata, fetchEquipment, fetchProgramSpec } from '@/lib/api';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
 import MacrocycleProgramPage from './page';
 
@@ -53,6 +57,31 @@ describe('MacrocycleProgramPage — heading levels (#2230)', () => {
     expect(html).toMatch(/<h2[^>]*>Sets per week<\/h2>/);
     expect(html).toMatch(/<h2[^>]*>Focus work<\/h2>/);
     expect(html).not.toMatch(/<h3/);
+  });
+});
+
+describe('MacrocycleProgramPage — equipment (#2288)', () => {
+  beforeEach(() => mockedMetadata.mockResolvedValue([]));
+
+  it('marks no lift for a lifter with no saved list', async () => {
+    const html = await render();
+    expect(html).toMatch(/<li[^>]*>Bench Press<\/li>/);
+    expect(html).not.toContain('Needs ');
+  });
+
+  it('marks a lift the saved list can’t do, a list with nothing ticked too', async () => {
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: [] });
+    expect(await render()).toContain('Needs a barbell, a squat rack and a flat bench.');
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: ['barbell', 'rack', 'flat-bench'] });
+    expect(await render()).not.toContain('Needs ');
+  });
+
+  it('names the swap that stands in for a lift, with the program still listing the lift', async () => {
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: [] });
+    mockedMetadata.mockResolvedValue([{ lift: 'Bench Press', muscleGroups: [], secondaryMuscleGroups: [], substitutions: ['Push-up'] }]);
+    const html = await render();
+    expect(html).toContain('Needs a barbell, a squat rack and a flat bench. Your workouts use Push-up instead.');
+    expect(html).toContain('Go back to Bench Press');
   });
 });
 

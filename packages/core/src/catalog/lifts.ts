@@ -1,4 +1,4 @@
-import { EquipmentSetup, Lift, LiftDemo, MuscleTargets, ProgressionType } from '@lifting-logbook/types';
+import { EquipmentSetup, Lift, LiftDemo, MuscleTargets, ProgressionType, StrengthQuality } from '@lifting-logbook/types';
 import { parseHttpUrl } from '../utils/httpUrl';
 
 /**
@@ -36,6 +36,11 @@ const MANUAL: CatalogProgression = { type: 'manual' };
  *     preset's own rows can be restored (issue #947).
  *   - progression: the lift's default progression type and rep range (issue #1209); see
  *     {@link CatalogProgression}.
+ *   - qualities: the strength qualities the lift trains, the one it is mainly for first (issue
+ *     #2306); empty for none. A tag, not a muscle: set counts and overlap never read it. They
+ *     follow the tables of the research report cited at "Strength qualities" below; a lift it
+ *     doesn't list has none, except Clean and Press, which follows Power Clean. Tag a new lift by
+ *     the definitions in docs/glossary.md.
  *   - barbell: set on a lift loaded on a barbell, which the planner never plans below the empty
  *     bar (issue #2094). Absent on dumbbell, cable, machine and bodyweight lifts, and on lifts
  *     done with either a bar or another implement (Skull Crusher).
@@ -50,6 +55,7 @@ export interface CatalogLift extends Lift {
   muscles: MuscleTargets;
   aliases?: readonly string[];
   progression: CatalogProgression;
+  qualities: readonly StrengthQuality[];
   barbell?: true;
   equipment: readonly EquipmentSetup[];
   /**
@@ -142,6 +148,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Adductors', 'Lower Back'] },
     progression: LINEAR_5,
+    qualities: ['Maximal strength'],
     // Rogue's Movement Demo series, presented by Matt Chan (#2291).
     demo: { url: 'https://www.youtube.com/watch?v=x0tjZRfF3Wg', source: 'Rogue Fitness', durationSec: 43 },
   },
@@ -151,6 +158,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads'], secondary: ['Glutes', 'Upper Back', 'Core'] },
     progression: LINEAR_5,
+    qualities: ['Maximal strength'],
   },
   {
     id: 'goblet-squat', name: 'Goblet Squat', classification: 'accessory',
@@ -158,6 +166,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads'], secondary: ['Glutes', 'Core'] },
     progression: DOUBLE_8_12,
+    qualities: ['Strength endurance'],
   },
   // A single-leg squat pattern (issue #1559): the lead knee and hip flex and extend, so it is
   // movement-`compound` and, like Goblet Squat, role-`accessory`. Muscles: Hoogenboom et al.
@@ -171,6 +180,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings'] },
     progression: DOUBLE_8_12,
+    qualities: ['Unilateral and stability'],
   },
   // The forward lunge with a dumbbell in each hand, alternating legs, which the built-in 10×10
   // program plans (issue #1824). Its own lift, not Reverse Lunge: the lead leg steps forward and
@@ -182,6 +192,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings'] },
     progression: DOUBLE_8_12,
+    qualities: ['Unilateral and stability', 'Strength endurance'],
   },
 
   // --- Hip hinge pattern ---
@@ -191,6 +202,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Lower Back'], secondary: ['Quads', 'Traps', 'Upper Back', 'Forearms'] },
     progression: LINEAR_5,
+    qualities: ['Maximal strength'],
     // Rogue's Movement Demo series, presented by Mark Bell (#2291).
     demo: { url: 'https://www.youtube.com/watch?v=1nvAUJVmFZY', source: 'Rogue Fitness', durationSec: 73 },
   },
@@ -201,6 +213,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back'] },
     progression: LINEAR_5,
+    qualities: ['Maximal strength'],
   },
   // A good morning hinges at the hip with the bar on the back, as an RDL does with the bar in the
   // hands, so it takes the RDL's profile and muscles. It's role-`accessory`: programs use it to
@@ -211,6 +224,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back', 'Core'] },
     progression: DOUBLE_8_12,
+    qualities: ['Maximal strength'],
   },
   // A power clean starts as a deadlift and finishes with a shrug and a catch at the shoulders, so it
   // is a hinge with the deadlift's prime movers and the traps added. Starting Strength programs it
@@ -221,6 +235,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Quads'], secondary: ['Traps', 'Upper Back', 'Lower Back', 'Calves'] },
     progression: LINEAR_5,
+    qualities: ['Power', 'Maximal strength'],
   },
   // A clean and press cleans the bar to the shoulders and then presses it overhead (issue #2117),
   // so it carries the clean's hinge and the press's vertical push. No primary source found
@@ -233,6 +248,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge', 'push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Quads', 'Front Delts'], secondary: ['Traps', 'Upper Back', 'Triceps', 'Side Delts', 'Lower Back', 'Calves'] },
     progression: LINEAR_5,
+    qualities: ['Power', 'Maximal strength'],
     aliases: ['Clean & Press', 'Barbell Clean and Press'],
   },
   // A high-pull snatch takes a snatch-grip bar from the floor or the hang to chest height with a
@@ -245,6 +261,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Traps'], secondary: ['Quads', 'Upper Back', 'Side Delts', 'Lower Back', 'Calves'] },
     progression: DOUBLE_8_12,
+    qualities: ['Power'],
   },
   {
     id: 'hip-thrust', name: 'Hip Thrust', classification: 'accessory', barbell: true,
@@ -252,6 +269,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Glutes'], secondary: ['Hamstrings'] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'kb-swing', name: 'Kettlebell Swing', classification: 'accessory',
@@ -259,6 +277,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings'], secondary: ['Lower Back', 'Core'] },
     progression: DOUBLE_8_12,
+    qualities: ['Power'],
   },
 
   // --- Vertical push pattern ---
@@ -269,6 +288,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Side Delts'] },
     progression: LINEAR_5,
+    qualities: ['Maximal strength'],
     // Rogue's Movement Demo series ("The Shoulder Press"), presented by Matt Chan (#2291).
     demo: { url: 'https://www.youtube.com/watch?v=VF-YjKlhph0', source: 'Rogue Fitness', durationSec: 45 },
   },
@@ -278,6 +298,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Side Delts', 'Quads'] },
     progression: LINEAR_5,
+    qualities: ['Power'],
   },
   // A front squat driven straight into an overhead press, in one movement (issue #2078), so it
   // carries the squat tag and the vertical push. No primary source found measures muscle activity
@@ -291,6 +312,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['squat', 'push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Front Delts'], secondary: ['Glutes', 'Triceps', 'Side Delts', 'Upper Back', 'Core'] },
     progression: DOUBLE_8_12,
+    qualities: [],
     aliases: ['Barbell Thruster'],
   },
   // A dip drives the hands down along the torso — a vertical push by the torso rule above,
@@ -303,6 +325,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     isBodyweightComponent: true,
     muscles: { primary: ['Chest', 'Triceps'], secondary: ['Front Delts'] },
     progression: LINEAR_5,
+    qualities: ['Maximal strength', 'Strength endurance'],
   },
 
   // --- Horizontal push pattern ---
@@ -313,6 +336,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Triceps', 'Front Delts'] },
     progression: LINEAR_5,
+    qualities: ['Maximal strength'],
     // Rogue's Movement Demo series, presented by Mark Bell (#2291).
     demo: { url: 'https://www.youtube.com/watch?v=wzq57DB5Ppg', source: 'Rogue Fitness', durationSec: 77 },
   },
@@ -322,6 +346,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Front Delts', 'Triceps'] },
     progression: LINEAR_5,
+    qualities: ['Maximal strength'],
     aliases: ['Incline Bench P.'], // LG_Modified sheet, as `Bench P.` is for Bench Press (#1559)
   },
   {
@@ -330,6 +355,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Front Delts', 'Triceps'] },
     progression: DOUBLE_8_12,
+    qualities: [],
     aliases: ['Incline DB Press'], // leangains
   },
   // The flat-bench dumbbell press, which the built-in 10×10 program plans (issue #1824). Its
@@ -340,6 +366,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest'], secondary: ['Triceps', 'Front Delts'] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
 
   // --- Vertical pull pattern ---
@@ -350,6 +377,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     isBodyweightComponent: true,
     muscles: { primary: ['Lats'], secondary: ['Biceps', 'Upper Back'] },
     progression: LINEAR_5,
+    qualities: ['Maximal strength', 'Strength endurance'],
   },
   {
     id: 'pull-up', name: 'Pull-up', classification: 'compound',
@@ -358,6 +386,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     isBodyweightComponent: true,
     muscles: { primary: ['Lats'], secondary: ['Biceps', 'Upper Back'] },
     progression: LINEAR_5,
+    qualities: ['Maximal strength', 'Strength endurance'],
     aliases: ['Weighted Pull-ups'], // leangains, rpt
   },
   {
@@ -366,6 +395,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Lats'], secondary: ['Biceps'] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   // The bar travels up along the torso — a vertical pull by the torso rule above.
   {
@@ -374,6 +404,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull', 'vertical'], jointActions: ['abduction'], complexity: 'compound' },
     muscles: { primary: ['Side Delts', 'Traps'], secondary: ['Biceps'] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
 
   // --- Horizontal pull pattern ---
@@ -383,6 +414,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Upper Back', 'Lats'], secondary: ['Biceps', 'Rear Delts', 'Lower Back'] },
     progression: LINEAR_5,
+    qualities: ['Maximal strength'],
     // A short demonstration with a standard bar; Rogue's own row video uses an axle bar (#2291).
     demo: { url: 'https://www.youtube.com/watch?v=6FZHJGzMFEc', source: 'Renaissance Periodization', durationSec: 15 },
   },
@@ -392,6 +424,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Lats', 'Upper Back'], secondary: ['Biceps', 'Rear Delts'] },
     progression: DOUBLE_8_12,
+    qualities: ['Unilateral and stability'],
   },
   {
     id: 'cable-row', name: 'Cable Row', classification: 'accessory',
@@ -399,6 +432,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Upper Back', 'Lats'], secondary: ['Biceps', 'Rear Delts'] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'face-pull', name: 'Face Pull', classification: 'accessory',
@@ -406,6 +440,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['external-rotation'], complexity: 'simple' },
     muscles: { primary: ['Rear Delts'], secondary: ['Upper Back'] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
 
   // --- Carry pattern ---
@@ -417,6 +452,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['carry'], jointActions: [], complexity: 'compound' },
     muscles: { primary: ['Forearms', 'Traps'], secondary: ['Core'] },
     progression: MANUAL,
+    qualities: ['Grip', 'Isometric strength', 'Strength endurance'],
   },
 
   // --- Conditioning ---
@@ -438,6 +474,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Core', 'Traps', 'Forearms'] },
     progression: MANUAL,
+    qualities: [],
   },
 
   // --- Common accessories ---
@@ -447,6 +484,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Biceps'], secondary: ['Forearms'] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   // Its own lift, not a Wide grip modification of Cable Curl, so it keeps its own training max
   // (issue #1499). The alias is the RPT-style sheet name a 2026 logbook uses, as `CBL Curls` is
@@ -464,6 +502,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Biceps'], secondary: ['Forearms'] },
     progression: DOUBLE_8_12,
+    qualities: [],
     aliases: ['Wide-Grip CBL Curls'], // Lifting_Logbook_2026
   },
   // A lateral raise abducts the arm; it presses nothing and pulls nothing, so it carries no tag.
@@ -473,6 +512,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['abduction'], complexity: 'simple' },
     muscles: { primary: ['Side Delts'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
     aliases: ['Lateral Raises'], // leangains
   },
   // A curl, like Cable Curl above: a lone `pull` (knee flexion toward the body), no direction.
@@ -482,6 +522,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Hamstrings'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'calf-raise', name: 'Calf Raise', classification: 'accessory',
@@ -489,6 +530,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Calves'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
     aliases: ['Calf Raises'], // leangains, rpt
   },
 
@@ -499,6 +541,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension', 'external-rotation', 'internal-rotation'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Side Delts', 'Triceps'] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'hammer-curl', name: 'Hammer Curl', classification: 'accessory',
@@ -506,6 +549,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Biceps'], secondary: ['Forearms'] },
     progression: DOUBLE_8_12,
+    qualities: ['Grip'],
   },
   {
     id: 'incline-db-curl', name: 'Incline Dumbbell Curl', classification: 'accessory',
@@ -513,6 +557,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Biceps'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   // Chest-down on an incline bench with the arms hanging (issue #1559), the reverse of the
   // Incline Dumbbell Curl's arms-behind position, so it is its own lift with its own training
@@ -526,6 +571,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Biceps'], secondary: ['Forearms'] },
     progression: DOUBLE_8_12,
+    qualities: [],
     aliases: ['Spider Curls'],
   },
   // Triceps extensions mirror the curl rule: a lone `push` (the elbow extends away from the
@@ -536,6 +582,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Triceps'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'overhead-extension', name: 'Overhead Extension', classification: 'accessory',
@@ -543,6 +590,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Triceps'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'skull-crusher', name: 'Skull Crusher', classification: 'accessory',
@@ -550,6 +598,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Triceps'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'chest-supported-row', name: 'Chest-Supported Row', classification: 'accessory',
@@ -557,6 +606,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Upper Back', 'Lats'], secondary: ['Biceps', 'Rear Delts'] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   // Single-joint shoulder extension: a lone `pull`, like a curl, with no direction row.
   {
@@ -565,6 +615,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Lats'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   // A fly adducts the arm across the body; like a raise, it carries no tag.
   {
@@ -573,6 +624,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['adduction'], complexity: 'simple' },
     muscles: { primary: ['Chest'], secondary: ['Front Delts'] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'seated-calf-raise', name: 'Seated Calf Raise', classification: 'accessory',
@@ -580,6 +632,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Calves'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'cable-pull-through', name: 'Cable Pull-Through', classification: 'accessory',
@@ -587,6 +640,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Glutes'], secondary: ['Hamstrings'] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'cable-crunch', name: 'Cable Crunch', classification: 'accessory',
@@ -594,6 +648,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Core'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'hanging-leg-raise', name: 'Hanging Leg Raise', classification: 'accessory',
@@ -601,6 +656,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Core'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
 
   // --- Strength qualities (issue #2298) ---
@@ -629,6 +685,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['internal-rotation', 'external-rotation'], complexity: 'compound' },
     muscles: { primary: ['Core'], secondary: ['Front Delts', 'Glutes'] },
     progression: DOUBLE_8_12,
+    qualities: ['Rotational'],
     aliases: ['Woodchop', 'Cable Chop'],
   },
   // Anti-rotation: standing side-on to the cable, the hands press out from the chest and the trunk
@@ -641,6 +698,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Core'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: ['Rotational', 'Isometric strength'],
   },
   // One end of a barbell in a corner or landmine, the other end swung side to side at arm's length.
   // Not `barbell`: the lifter holds one end, so the empty bar isn't the load the planner floors at.
@@ -651,6 +709,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['internal-rotation', 'external-rotation'], complexity: 'compound' },
     muscles: { primary: ['Core'], secondary: ['Front Delts', 'Glutes'] },
     progression: DOUBLE_8_12,
+    qualities: ['Rotational'],
   },
   // A press up and forward along the landmine's arc. The bar travels closer to parallel with the
   // torso than perpendicular, so by the torso rule above it is a vertical push. No primary source
@@ -661,6 +720,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'vertical'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Chest', 'Core'] },
     progression: DOUBLE_8_12,
+    qualities: ['Rotational'],
   },
   // A medicine ball thrown sideways into a wall. Szymanski et al. 2007,
   // https://doi.org/10.1519/R-18415.1, tested twelve weeks of medicine-ball training in baseball
@@ -672,6 +732,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['internal-rotation', 'external-rotation'], complexity: 'compound' },
     muscles: { primary: ['Core'], secondary: ['Glutes', 'Front Delts'] },
     progression: MANUAL,
+    qualities: ['Rotational', 'Power'],
     aliases: ['Med Ball Rotational Throw'],
   },
 
@@ -688,6 +749,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings', 'Calves'] },
     progression: MANUAL,
+    qualities: ['Power'],
     aliases: ['Squat Jump'],
   },
   // A standing jump for distance (Markovic 2007, https://doi.org/10.1136/bjsm.2007.035113, on
@@ -699,6 +761,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Quads'], secondary: ['Hamstrings', 'Calves'] },
     progression: MANUAL,
+    qualities: ['Power'],
     aliases: ['Standing Long Jump'],
   },
   // A weightlifting pulling derivative: from the hang, the hips extend explosively into a shrug and
@@ -712,6 +775,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Hamstrings', 'Traps'], secondary: ['Quads', 'Upper Back', 'Calves'] },
     progression: MANUAL,
+    qualities: ['Power'],
   },
   // A push-up driven hard enough that the hands leave the floor. Bodyweight, progressed by height
   // and variation rather than load, so `manual`. No primary source on its muscles was found; they
@@ -722,6 +786,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest', 'Triceps'], secondary: ['Front Delts', 'Core'] },
     progression: MANUAL,
+    qualities: ['Power'],
     aliases: ['Clap Push-up'],
   },
 
@@ -737,6 +802,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: [], complexity: 'compound' },
     muscles: { primary: ['Glutes', 'Quads', 'Hamstrings'], secondary: ['Traps', 'Lower Back', 'Forearms'] },
     progression: MANUAL,
+    qualities: ['Isometric strength'],
     aliases: ['IMTP'], // the standard abbreviation in the testing literature
   },
   // Kneeling with the ankles held, the body lowers forward as slowly as the hamstrings allow: an
@@ -749,6 +815,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull'], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Hamstrings'], secondary: [] },
     progression: MANUAL,
+    qualities: ['Eccentric strength'],
     aliases: ['Nordic Curl'],
   },
   // A side plank with the top leg on a bench, the adductors holding the body up: the core exercise
@@ -760,6 +827,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['adduction'], complexity: 'simple' },
     muscles: { primary: ['Adductors'], secondary: ['Core'] },
     progression: MANUAL,
+    qualities: ['Eccentric strength', 'Isometric strength', 'Unilateral and stability'],
     aliases: ['Copenhagen Plank'],
   },
   // A timed trunk hold. Like the carry, a whole-body stabilization task with no joint moved, so
@@ -770,6 +838,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: [], complexity: 'compound' },
     muscles: { primary: ['Core'], secondary: [] },
     progression: MANUAL,
+    qualities: ['Isometric strength'],
   },
 
   // Strength endurance. A bodyweight horizontal push, usually for high reps (ACSM 2009,
@@ -783,6 +852,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['push', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Chest', 'Triceps'], secondary: ['Front Delts', 'Core'] },
     progression: DOUBLE_8_12,
+    qualities: ['Strength endurance'],
     aliases: ['Push-ups'],
   },
   // Hanging under a bar set low in the rack, the chest pulled to the bar: a bodyweight horizontal
@@ -793,6 +863,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['pull', 'horizontal'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Upper Back', 'Lats'], secondary: ['Biceps', 'Rear Delts'] },
     progression: DOUBLE_8_12,
+    qualities: ['Strength endurance'],
   },
 
   // Grip. A timed hang from the chin-up bar. Grip strength predicts all-cause mortality (Leong et
@@ -804,6 +875,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: [], complexity: 'simple' },
     muscles: { primary: ['Forearms'], secondary: ['Lats'] },
     progression: MANUAL,
+    qualities: ['Grip', 'Isometric strength'],
   },
   // A barbell on the rack pins at deadlift lockout, held for time, usually above the lifter's
   // deadlift max. A static hold with no joint moved; timed, so `manual`. No primary source was
@@ -814,6 +886,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: [], complexity: 'simple' },
     muscles: { primary: ['Forearms'], secondary: ['Traps'] },
     progression: MANUAL,
+    qualities: ['Grip', 'Isometric strength'],
     aliases: ['Rack Hold'],
   },
 
@@ -828,6 +901,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['squat'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Quads', 'Glutes'], secondary: ['Hamstrings', 'Adductors'] },
     progression: DOUBLE_8_12,
+    qualities: ['Unilateral and stability'],
     aliases: ['Rear-Foot-Elevated Split Squat'],
   },
   // A Romanian deadlift on one leg, with a dumbbell. Its muscles follow Romanian Deadlift, with the
@@ -838,6 +912,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['hinge'], jointActions: ['flexion', 'extension'], complexity: 'compound' },
     muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back', 'Core'] },
     progression: DOUBLE_8_12,
+    qualities: ['Unilateral and stability'],
     aliases: ['Single-Leg RDL'],
   },
   // A carry with one dumbbell on one side: the trunk resists bending toward it. Carry pattern and
@@ -848,6 +923,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: ['carry'], jointActions: [], complexity: 'compound' },
     muscles: { primary: ['Core', 'Forearms'], secondary: ['Traps'] },
     progression: MANUAL,
+    qualities: ['Unilateral and stability', 'Grip', 'Isometric strength'],
   },
 
   // --- Forearm accessories (issue #2273) ---
@@ -864,6 +940,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['flexion'], complexity: 'simple' },
     muscles: { primary: ['Forearms'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
   {
     id: 'reverse-wrist-curl', name: 'Reverse Wrist Curl', classification: 'accessory',
@@ -871,5 +948,6 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     movementProfile: { patterns: [], jointActions: ['extension'], complexity: 'simple' },
     muscles: { primary: ['Forearms'], secondary: [] },
     progression: DOUBLE_8_12,
+    qualities: [],
   },
 ];

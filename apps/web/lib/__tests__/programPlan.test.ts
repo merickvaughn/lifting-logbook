@@ -341,9 +341,9 @@ describe('deriveProgramSummary', () => {
       makeSpec({ lift: 'Deadlift', week: 1 }),
     ];
     expect(deriveProgramSummary(specs, 'custom').exercises).toEqual([
-      'Squat',
-      'Bench Press',
-      'Deadlift',
+      { lift: 'Squat', name: 'Squat' },
+      { lift: 'Bench Press', name: 'Bench Press' },
+      { lift: 'Deadlift', name: 'Deadlift' },
     ]);
   });
 
@@ -354,9 +354,9 @@ describe('deriveProgramSummary', () => {
       makeSpec({ lift: 'complex:gone', week: 1 }),
     ];
     expect(deriveProgramSummary(specs, 'custom', [{ id: 'c-bear', name: 'Bear' }]).exercises).toEqual([
-      'Squat',
-      'Bear',
-      'Unknown complex',
+      { lift: 'Squat', name: 'Squat' },
+      { lift: 'complex:c-bear', name: 'Bear' },
+      { lift: 'complex:gone', name: 'Unknown complex' },
     ]);
   });
 

@@ -519,6 +519,58 @@ describe('HistoryTabs — Body weight', () => {
       .map((row) => within(row).getAllByRole('cell').slice(0, 2).map((cell) => cell.textContent ?? ''));
   }
 
+  describe('says what a save or delete did (#1972)', () => {
+    /** The live region: in the page, empty, before there is anything to say. */
+    const done = () => screen.getAllByRole('status').map((el) => el.textContent).filter(Boolean);
+
+    it('after adding, editing and deleting, without moving focus', async () => {
+      const user = await openTab();
+      await screen.findByRole('table', { name: 'Weigh-ins, newest first' });
+      const region = screen.getAllByRole('status').find((el) => el.textContent === '');
+      expect(region).toBeDefined();
+
+      const add = screen.getByRole('form', { name: 'Add a weigh-in' });
+      await user.clear(within(add).getByLabelText('Date'));
+      await user.type(within(add).getByLabelText('Date'), '2026-11-26');
+      await user.type(within(add).getByLabelText('Weight (lbs)'), '181.5');
+      await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+      await waitFor(() => expect(done()).toEqual(['Saved the weigh-in of 2026-11-26.']));
+      expect(region).toHaveTextContent('Saved the weigh-in of 2026-11-26.');
+      expect(within(add).getByLabelText('Weight (lbs)')).toHaveFocus();
+
+      await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }));
+      const field = screen.getByRole('spinbutton', { name: 'Weight on 2026-11-25 (lbs)' });
+      await user.clear(field);
+      await user.type(field, '179{Enter}');
+      await waitFor(() => expect(done()).toEqual(['Saved the weigh-in of 2026-11-25.']));
+      expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' })).toHaveFocus();
+
+      await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-11-25' }));
+      await waitFor(() => expect(done()).toEqual(['Deleted the weigh-in of 2026-11-25.']));
+      expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-20' })).toHaveFocus();
+    });
+
+    it('says nothing but the error after a failed save or delete, and drops the last message', async () => {
+      const user = await openTab();
+      await user.type(screen.getByLabelText('Weight (lbs)'), '181');
+      await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+      await waitFor(() => expect(done()).toHaveLength(1));
+
+      mockRecord.mockRejectedValue(new Error('offline'));
+      await user.type(screen.getByLabelText('Weight (lbs)'), '182');
+      await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Saving the weigh-in failed.');
+      expect(done()).toEqual([]);
+
+      mockDelete.mockRejectedValue(new Error('offline'));
+      await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
+      await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-11-25' }));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Deleting the weigh-in failed.'));
+      expect(done()).toEqual([]);
+    });
+  });
+
   describe('read when the tab opens (#1681)', () => {
     const mockFetch = fetchBodyWeights as jest.MockedFunction<typeof fetchBodyWeights>;
 
@@ -759,13 +811,13 @@ describe('HistoryTabs — Body weight', () => {
     render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
     await user.click(screen.getByRole('tab', { name: 'Measurements' }));
     // The status says "Loading" until the read settles (#2420).
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.'));
+    await waitFor(() => expect(screen.getByText(/^We couldn’t load your weigh-ins just now\./)).toHaveAttribute('role', 'status'));
 
     await user.click(screen.getByRole('tab', { name: 'Lift History' }));
     await user.click(screen.getByRole('tab', { name: 'Measurements' }));
 
     expect(await screen.findByRole('table', { name: 'Weigh-ins, newest first' })).toBeInTheDocument();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^We couldn’t load your weigh-ins/)).not.toBeInTheDocument();
     expect(rows()).toHaveLength(3);
   });
 
@@ -823,7 +875,7 @@ describe('HistoryTabs — Body weight', () => {
     (fetchBodyWeights as jest.MockedFunction<typeof fetchBodyWeights>).mockRejectedValueOnce(err);
     render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
     await user.click(screen.getByRole('tab', { name: 'Measurements' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('We couldn’t load your weigh-ins just now.'));
+    await waitFor(() => expect(screen.getByText(/^We couldn’t load your weigh-ins just now\./)).toHaveAttribute('role', 'status'));
     expect(screen.queryByText('No weigh-ins yet.')).not.toBeInTheDocument();
     expect(mockLog).toHaveBeenCalledWith('fetchBodyWeights', err);
   });

@@ -1,4 +1,4 @@
-import { blockStatus, expandRollovers, prescribe } from '@src/core';
+import { blockStatus, defaultFocusPool, expandRollovers, prescribe } from '@src/core';
 import { block, entry } from './focusFixtures';
 
 describe('expandRollovers', () => {
@@ -21,6 +21,19 @@ describe('expandRollovers', () => {
       },
     ]);
     expect(successors.map((s) => blockStatus(s, '2026-10-23'))).toEqual(['queued']);
+  });
+
+  it('gives a successor that moves to or from a strength quality its own selection and progression (#2306)', () => {
+    // Hammer Curl is in Grip's pool too.
+    const pool = [entry('Hammer Curl', { trainingMax: 50 })];
+    const toGrip = block({ onEnd: 'autoroll', nextArea: 'Grip', progression: 'percent_wave', pool });
+    const [grip] = expandRollovers([toGrip], '2026-10-23', defaultFocusPool, 2.5);
+    // Not raised as a percent_wave successor's would be: the block isn't on percent_wave now.
+    expect(grip).toMatchObject({ area: 'Grip', selection: 'rotate', progression: 'manual', pool: defaultFocusPool('Grip') });
+
+    const toBack = { ...toGrip, area: 'Grip', nextArea: 'Back', selection: 'rotate', progression: 'manual' } as const;
+    const [back] = expandRollovers([toBack], '2026-10-23', defaultFocusPool, 2.5);
+    expect(back).toMatchObject({ area: 'Back', selection: 'rules', progression: 'double', pool: defaultFocusPool('Back') });
   });
 
   it('still creates the successor once the block has ended', () => {

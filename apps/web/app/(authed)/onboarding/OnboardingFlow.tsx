@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useState, useTransition } from 'react';
 import { Wizard } from '@/components/wizard/Wizard';
 import styles from './onboarding.module.css';
@@ -11,22 +12,25 @@ import {
   type LiftRow,
 } from './lib';
 import { estimateOneRepMax, floorToIncrement, trainingMaxFromOneRepMax } from '@lifting-logbook/core';
+import type { EquipmentItem } from '@lifting-logbook/types';
 import { PROGRAMS, type Experience } from '@lifting-logbook/view-models';
+import { putEquipment } from '@/lib/client-api';
+import { logClientError } from '@/lib/log-client-error';
 import { StepMethod } from './steps/StepMethod';
 import { StepLifts } from './steps/StepLifts';
 import { StepImport } from './steps/StepImport';
 import { StepConfirm } from './steps/StepConfirm';
 import { StepProgram } from './steps/StepProgram';
 import { createFirstMacrocycle } from './actions';
+import { StepEquipment } from './steps/StepEquipment';
 
-const STEP_LABELS = [
-  'Choose Method',
-  'Choose Program',
-  'Enter Lifts',
-  'Confirm Maxes',
-];
-
-const STEP = { METHOD: 0, PROGRAM: 1, LIFTS: 2, CONFIRM: 3 } as const;
+const STEPS = [
+  { id: 'method', label: 'Choose Method' },
+  { id: 'equipment', label: 'Your Equipment' },
+  { id: 'program', label: 'Choose Program' },
+  { id: 'lifts', label: 'Enter Lifts' },
+  { id: 'confirm', label: 'Confirm Maxes' },
+] as const;
 
 /** The program step opens on the first tier with a program to pick, not an empty one (#1859). */
 export const FIRST_TIER: Experience =
@@ -34,8 +38,21 @@ export const FIRST_TIER: Experience =
     PROGRAMS.some((p) => p.experience === tier && p.available),
   ) ?? 'beginner';
 
-export function OnboardingFlow({ catalog }: { catalog: string[] }) {
+export function OnboardingFlow({
+  catalog,
+  equipment: savedEquipment,
+}: {
+  catalog: string[];
+  /** The saved equipment list, null for none; undefined leaves out the equipment step (#2287). */
+  equipment: EquipmentItem[] | null | undefined;
+}) {
+  const router = useRouter();
+  const [steps] = useState(() => STEPS.filter((s) => s.id !== 'equipment' || savedEquipment !== undefined));
   const [step, setStep] = useState(0);
+  const at = steps[step]?.id;
+  const [equipment, setEquipment] = useState<EquipmentItem[] | null>(savedEquipment ?? null);
+  const [savingEquipment, setSavingEquipment] = useState(false);
+  const [equipmentError, setEquipmentError] = useState<string | null>(null);
   const [method, setMethod] = useState<DiscoveryMethod>('estimate');
   const [lifts, setLifts] = useState<LiftRow[]>([]);
   const [experience, setExperience] = useState<Experience>(FIRST_TIER);
@@ -95,8 +112,24 @@ export function OnboardingFlow({ catalog }: { catalog: string[] }) {
     setLifts(rows);
   }
 
-  function goNext() {
-    setStep((s) => Math.min(s + 1, STEP_LABELS.length - 1));
+  const goNext = useCallback(() => {
+    setStep((s) => Math.min(s + 1, steps.length - 1));
+  }, [steps]);
+
+  async function saveEquipment() {
+    setEquipmentError(null);
+    setSavingEquipment(true);
+    try {
+      await putEquipment({ equipment });
+      // Back to this page later would otherwise reuse Next's copy of it, with the old list (#1773).
+      router.refresh();
+      goNext();
+    } catch (err) {
+      logClientError('putEquipment', err);
+      setEquipmentError('Couldn’t save your equipment. Try again, or skip this and set it later in Settings.');
+    } finally {
+      setSavingEquipment(false);
+    }
   }
 
   function goBack() {
@@ -111,8 +144,8 @@ export function OnboardingFlow({ catalog }: { catalog: string[] }) {
       const seeded = getSeedLiftsByProgramId(selectedProgramId);
       if (seeded.length > 0) setLifts(seeded);
     }
-    setStep((s) => Math.min(s + 1, STEP_LABELS.length - 1));
-  }, [selectedProgramId, lifts]);
+    goNext();
+  }, [selectedProgramId, lifts, goNext]);
 
   function handleConfirm() {
     if (!selectedProgramId) return;
@@ -132,26 +165,49 @@ export function OnboardingFlow({ catalog }: { catalog: string[] }) {
     <Wizard
       title="Get Started"
       progressLabel="Onboarding progress"
-      steps={STEP_LABELS}
+      steps={steps.map((s) => s.label)}
       current={step}
       actions={
         <>
-          {step > STEP.METHOD && (
+          {at !== 'method' && (
             <button
               type="button"
               className={styles.btnSecondary}
               onClick={goBack}
-              disabled={isPending}
+              disabled={isPending || savingEquipment}
             >
               Back
             </button>
           )}
-          {step === STEP.METHOD && (
+          {at === 'method' && (
             <button type="button" className={styles.btnPrimary} onClick={goNext}>
               Next
             </button>
           )}
-          {step === STEP.LIFTS && (
+          {at === 'equipment' && (
+            <>
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                onClick={() => {
+                  setEquipmentError(null);
+                  goNext();
+                }}
+                disabled={savingEquipment}
+              >
+                Skip
+              </button>
+              <button
+                type="button"
+                className={styles.btnPrimary}
+                onClick={saveEquipment}
+                disabled={savingEquipment}
+              >
+                {savingEquipment ? 'Saving…' : 'Save and continue'}
+              </button>
+            </>
+          )}
+          {at === 'lifts' && (
             <button
               type="button"
               className={styles.btnPrimary}
@@ -164,8 +220,16 @@ export function OnboardingFlow({ catalog }: { catalog: string[] }) {
         </>
       }
     >
-      {step === STEP.METHOD && <StepMethod method={method} onSelect={setMethod} />}
-      {step === STEP.PROGRAM && (
+      {at === 'method' && <StepMethod method={method} onSelect={setMethod} />}
+      {at === 'equipment' && (
+        <StepEquipment
+          value={equipment}
+          onChange={setEquipment}
+          saving={savingEquipment}
+          error={equipmentError}
+        />
+      )}
+      {at === 'program' && (
         <StepProgram
           experience={experience}
           selectedProgramId={selectedProgramId}
@@ -180,7 +244,7 @@ export function OnboardingFlow({ catalog }: { catalog: string[] }) {
           onAdvance={handleProgramAdvance}
         />
       )}
-      {step === STEP.LIFTS &&
+      {at === 'lifts' &&
         (method === 'import' ? (
           <StepImport onImported={handleImported} />
         ) : (
@@ -193,7 +257,7 @@ export function OnboardingFlow({ catalog }: { catalog: string[] }) {
             onRemove={removeLift}
           />
         ))}
-      {step === STEP.CONFIRM && (
+      {at === 'confirm' && (
         <StepConfirm
           maxes={computedMaxes}
           method={method}

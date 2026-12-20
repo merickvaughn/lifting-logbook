@@ -35,6 +35,14 @@ describe('FinishedNotice (#2198)', () => {
     expect(document.body).toHaveFocus();
   });
 
+  it('keeps the message when the page refreshes without the flag, so nothing under it moves (#2416)', () => {
+    window.history.replaceState(null, '', '/macrocycle/1/workout/1?saved=squat');
+    const { rerender } = render(<FinishedNotice flag="saved" message="Saved Squat’s settings." />);
+    expect(window.location.search).toBe('');
+    rerender(<FinishedNotice flag="saved" message={null} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Saved Squat’s settings.');
+  });
+
   it('takes the flag off the URL, keeping the rest, so a reload doesn’t say it again', () => {
     window.history.replaceState(null, '', '/history?program=p1&finished=4#lifts');
     render(<FinishedNotice message="Non-cycle workout 4 finished." />);

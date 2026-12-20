@@ -72,7 +72,7 @@ function canonicalList(labels: readonly string[]): string[] {
  * leaves a literal space — and nothing else is decoded: a real name like "Squat %40 RPE"
  * keeps its identity. A name that is not valid percent-encoding is left alone.
  */
-function legacyEncodedLiftName(lift: string): string | undefined {
+export function legacyEncodedLiftName(lift: string): string | undefined {
   if (!lift.includes('%') || /\s/.test(lift)) return undefined;
   try {
     const decoded = decodeURIComponent(lift);

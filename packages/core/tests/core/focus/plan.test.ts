@@ -1,4 +1,4 @@
-import { focusDurationSec, focusLiftCostSec, planFocusDay } from '@src/core';
+import { buildMuscleTargetResolver, focusDurationSec, focusLiftCostSec, planFocusDay } from '@src/core';
 import { block, entry, resolveMuscles } from './focusFixtures';
 
 describe('focus timing', () => {
@@ -17,7 +17,7 @@ describe('planFocusDay', () => {
   const biceps = block({ id: 'bi', area: 'Biceps', priority: 2, pool: [entry('Hammer Curl'), entry('Cable Curl')] });
   const queued = block({ id: 'q', area: 'Core', priority: 0, start: '2027-01-01' });
   const ended = block({ id: 'e', area: 'Chest', priority: 0, start: '2026-07-01' });
-  const base = { plannedLifts: [], rotationIndex: 0, today: '2026-10-23', resolveMuscles, deloadWeek: false };
+  const base = { plannedLifts: [], rotationIndex: 0, workoutsPerWeek: 4, today: '2026-10-23', resolveMuscles, deloadWeek: false };
 
   it('plans active blocks only, highest priority first, with totals', () => {
     const plan = planFocusDay({ ...base, blocks: [biceps, queued, shoulders, ended], budget: { sets: 20, minutes: 60 } });
@@ -66,4 +66,21 @@ describe('planFocusDay', () => {
     expect(plan.sets).toBe(9);
     expect(plan.over).toBe(false);
   });
+});
+
+// Against the catalog's own muscles (#2306).
+it("flags a Power block's Jump Squat on a Back Squat day", () => {
+  const power = block({ area: 'Power', overlap: 'reduce', pool: [entry('Jump Squat'), entry('Push Press')] });
+  const plan = planFocusDay({
+    blocks: [power],
+    plannedLifts: ['Back Squat'],
+    rotationIndex: 0,
+    workoutsPerWeek: 4,
+    today: '2026-10-23',
+    resolveMuscles: buildMuscleTargetResolver([]),
+    deloadWeek: false,
+    budget: { sets: 20, minutes: 60 },
+  });
+  expect(plan.groups[0]?.selection.overlap).toEqual({ lifts: ['Back Squat'], mode: 'reduce' });
+  expect(plan.groups[0]?.selection.items.map((item) => [item.lift, item.sets])).toEqual([['Jump Squat', 2], ['Push Press', 3]]);
 });
