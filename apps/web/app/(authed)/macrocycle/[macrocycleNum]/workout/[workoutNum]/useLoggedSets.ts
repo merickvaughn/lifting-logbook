@@ -25,6 +25,9 @@ export function useLoggedSets(lifts: readonly LiftData[]) {
   }, [lifts]);
   const [editingSet, setEditingSet] = useState<string | null>(null);
 
+  /** Closes `key`'s form, not one opened on another set while this write ran (#2483). */
+  const doneEditing = (key: string) => setEditingSet((open) => (open === key ? null : open));
+
   return {
     loggedSets,
     editingSet,
@@ -34,12 +37,12 @@ export function useLoggedSets(lifts: readonly LiftData[]) {
     logged(key: string, record: LoggedSet) {
       deletedKeys.current.delete(key);
       setLoggedSets((prev) => new Map(prev).set(key, record));
-      setEditingSet(null);
+      doneEditing(key);
     },
     /** An edit saved, or cancelled with the set as it was. */
     edited(key: string, record: LoggedSet) {
       setLoggedSets((prev) => withEditedSet(prev, key, record));
-      setEditingSet(null);
+      doneEditing(key);
     },
     /** A logged set deleted (#1996): the set reads as not logged again. */
     deleted(key: string) {
@@ -49,7 +52,7 @@ export function useLoggedSets(lifts: readonly LiftData[]) {
         next.delete(key);
         return next;
       });
-      setEditingSet(null);
+      doneEditing(key);
     },
   };
 }

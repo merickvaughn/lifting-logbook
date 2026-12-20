@@ -442,6 +442,8 @@ function createInitialState() {
     bodyFatFormula: null,
     // The mid-thigh distance in cm (#2272), null to use the default for the length unit.
     midThighDistanceCm: null,
+    // Days before a phase starts that the Focus page suggests its block (#2478), null for the default.
+    phaseSuggestionDays: null,
     // The physique explorer (#2276). With `physique` false the lifter has no measurements, so
     // GET /physique has no findings and every check lists what it is missing;
     // /__reset?withPhysique=true serves the measurements of PHYSIQUE_FIXTURE instead.
@@ -1928,7 +1930,7 @@ const server = createServer(async (req, res) => {
     }
     if (open) open.endDate = dayBefore(candidate.startDate);
     state.phaseSeq += 1;
-    const created = { id: `phase-${state.phaseSeq}`, ...candidate, createdAt: '2026-01-01T00:00:00.000Z' };
+    const created = { id: `phase-${state.phaseSeq}`, ...candidate, focusSuggestionDismissed: false, createdAt: '2026-01-01T00:00:00.000Z' };
     state.phaseStretches.push(created);
     json(res, created, 201);
     return;
@@ -1948,13 +1950,20 @@ const server = createServer(async (req, res) => {
     }
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
-    const candidate = { ...existing, ...body };
+    const { ifPhase, ...changes } = body;
+    if (ifPhase !== undefined && ifPhase !== existing.phase) {
+      json(res, { statusCode: 409, message: `This stretch is now a ${existing.phase} phase` }, 409);
+      return;
+    }
+    const candidate = { ...existing, ...changes };
     const { clash } = phaseClash(candidate, id);
     if (clash) {
       json(res, { statusCode: 409, message: overlapMessage(clash) }, 409);
       return;
     }
-    Object.assign(existing, body);
+    // Another phase suggests another focus block, so the API forgets a dismissal (#2478).
+    if (body.phase !== undefined && body.phase !== existing.phase) existing.focusSuggestionDismissed = false;
+    Object.assign(existing, changes);
     json(res, existing);
     return;
   }
@@ -2580,6 +2589,7 @@ const server = createServer(async (req, res) => {
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
+      phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
     });
     return;
   }
@@ -2596,6 +2606,7 @@ const server = createServer(async (req, res) => {
     if ('lengthUnit' in body) state.lengthUnit = body.lengthUnit;
     if ('bodyFatFormula' in body) state.bodyFatFormula = body.bodyFatFormula;
     if ('midThighDistanceCm' in body) state.midThighDistanceCm = body.midThighDistanceCm;
+    if ('phaseSuggestionDays' in body) state.phaseSuggestionDays = body.phaseSuggestionDays;
     // Replaced whole, an omitted increment or range end stored as null, as the real API does (#1210).
     if ('defaultProgression' in body) {
       const d = body.defaultProgression;
@@ -2615,6 +2626,7 @@ const server = createServer(async (req, res) => {
       defaultProgression: state.defaultProgression,
       bodyFatFormula: state.bodyFatFormula,
       midThighDistanceCm: midThighDistanceFor(state),
+      phaseSuggestionDays: state.phaseSuggestionDays ?? 14,
     });
     return;
   }

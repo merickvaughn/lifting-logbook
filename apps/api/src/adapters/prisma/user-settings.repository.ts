@@ -14,6 +14,7 @@ import {
   resolveLengthUnit,
   readStoredEquipment,
   resolveMidThighDistanceCm,
+  resolvePhaseSuggestionDays,
   isValidSchedule,
 } from '@lifting-logbook/types/values';
 import { parseIsoDate, toIsoDate } from '@lifting-logbook/core';
@@ -66,6 +67,7 @@ const SETTINGS_COLUMNS = {
   defaultProgressionRepsHigh: true,
   bodyFatFormula: true,
   midThighDistanceCm: true,
+  phaseSuggestionDays: true,
 } as const satisfies Prisma.UserSettingsSelect;
 
 function toResponse(row: Prisma.UserSettingsGetPayload<{ select: typeof SETTINGS_COLUMNS }> | null): UserSettingsResponse {
@@ -80,6 +82,7 @@ function toResponse(row: Prisma.UserSettingsGetPayload<{ select: typeof SETTINGS
     defaultProgression: parseDefaultProgression(row),
     bodyFatFormula: parseBodyFatFormula(row?.bodyFatFormula),
     midThighDistanceCm: resolveMidThighDistanceCm(row?.midThighDistanceCm, lengthUnit),
+    phaseSuggestionDays: resolvePhaseSuggestionDays(row?.phaseSuggestionDays),
   };
 }
 
@@ -144,6 +147,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     if (patch.lengthUnit !== undefined) update.lengthUnit = patch.lengthUnit;
     if (patch.bodyFatFormula !== undefined) update.bodyFatFormula = patch.bodyFatFormula;
     if (patch.midThighDistanceCm !== undefined) update.midThighDistanceCm = patch.midThighDistanceCm;
+    if (patch.phaseSuggestionDays !== undefined) update.phaseSuggestionDays = patch.phaseSuggestionDays;
     // The four columns are written together, so a new default never inherits a stale range
     // or increment from the one it replaces.
     const progression =
@@ -169,6 +173,7 @@ export class PrismaUserSettingsRepository implements IUserSettingsRepository {
     if (patch.lengthUnit != null) create.lengthUnit = patch.lengthUnit;
     if (patch.bodyFatFormula != null) create.bodyFatFormula = patch.bodyFatFormula;
     if (patch.midThighDistanceCm != null) create.midThighDistanceCm = patch.midThighDistanceCm;
+    if (patch.phaseSuggestionDays != null) create.phaseSuggestionDays = patch.phaseSuggestionDays;
     Object.assign(create, progression);
 
     const row = await this.prisma.userSettings.upsert({

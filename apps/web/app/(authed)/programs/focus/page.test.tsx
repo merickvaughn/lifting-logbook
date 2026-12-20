@@ -8,21 +8,26 @@ jest.mock('@/lib/api', () => ({
   fetchEquipment: jest.fn().mockResolvedValue({ equipment: null }),
 }));
 jest.mock('@/lib/active-program', () => ({ getActiveProgram: jest.fn().mockResolvedValue('custom-1') }));
-jest.mock('@/lib/preferences', () => ({ getPreferredUnit: jest.fn().mockResolvedValue('lbs') }));
+jest.mock('@/lib/preferences', () => ({
+  getPreferredUnit: jest.fn().mockResolvedValue('lbs'),
+  getPhaseSuggestionDays: jest.fn().mockResolvedValue(14),
+}));
 
 // Echo the lifts the page offers focus rules.
 jest.mock('./FocusSetup', () => ({
   __esModule: true,
-  default: ({ programLifts, prefillArea, owned }: { programLifts: string[]; prefillArea?: string; owned?: string[] }) => (
+  default: ({ programLifts, prefillArea, phaseSuggestionDays, owned }: { programLifts: string[]; prefillArea?: string; phaseSuggestionDays?: number; owned?: string[] }) => (
     <div
       data-lifts={JSON.stringify(programLifts)}
       data-prefill={prefillArea ?? 'none'}
+      data-days={phaseSuggestionDays}
       data-owned={owned === undefined ? 'none' : owned.join(' ')}
     />
   ),
 }));
 
 import { fetchCustomLifts, fetchEquipment, fetchProgramSpec } from '@/lib/api';
+import { getPhaseSuggestionDays } from '@/lib/preferences';
 import FocusPage from './page';
 
 const row = (lift: string) => ({ week: 1, offset: 0, lift, order: 1, increment: 5, sets: 3, reps: 5, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '' });
@@ -90,5 +95,15 @@ describe('FocusPage — the equipment new pools are picked from (#2289)', () => 
     expect(await owned()).toBe('none');
     expect(error).toHaveBeenCalledWith('[FocusPage] equipment read failed, using every lift', expect.any(Error));
     error.mockRestore();
+  });
+});
+
+describe('FocusPage — the phase suggestion look-ahead (#2478)', () => {
+  it('passes the lifter’s saved days to the setup', async () => {
+    jest.mocked(fetchProgramSpec).mockResolvedValue([]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
+    jest.mocked(getPhaseSuggestionDays).mockResolvedValueOnce(45);
+    const html = renderToStaticMarkup((await FocusPage({ searchParams: Promise.resolve({}) })) as ReactElement);
+    expect(html).toContain('data-days="45"');
   });
 });

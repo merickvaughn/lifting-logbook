@@ -141,6 +141,11 @@
   text-wrap: pretty;
 }
 
+.dialRow {
+  display: flex;
+  justify-content: center;
+}
+
 .liftLine {
   text-align: center;
   margin: var(--space-5) 0;
@@ -191,9 +196,16 @@
 
 .controls {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Two buttons, or three while paused (#2397), sharing the row equally. */
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: var(--space-3);
   margin-bottom: var(--space-3);
+}
+
+/* The skip icons sit on the text's middle, beside the words they go with. */
+.controls svg {
+  vertical-align: -0.125em;
 }
 
 .btnPrimary,

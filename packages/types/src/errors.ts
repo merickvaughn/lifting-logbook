@@ -33,6 +33,7 @@ export type ConflictErrorCode =
   | 'saved-group-exists'
   | 'program-day-group-overlap'
   | 'phase-stretch-overlap'
+  | 'phase-stretch-changed'
   | 'focus-block-exists'
   | 'focus-block-stale'
   | 'macrocycle-number-taken'

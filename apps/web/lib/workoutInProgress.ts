@@ -19,7 +19,7 @@ export const WORKOUT_IN_PROGRESS_KEY = 'll.workoutInProgress.v1';
 export interface WorkoutInProgress {
   /** The timer run's workout key: the record counts only while the run is this workout's. */
   workout: TimerWorkoutKey;
-  /** What the workout's page calls it: "Week 3 · Workout 7". */
+  /** What the workout's page calls it: "Workout 7 · Week 3". */
   title: string;
   /** The page to return to, path and query: the one the lifter left, or the timer page's countdown. */
   href: string;

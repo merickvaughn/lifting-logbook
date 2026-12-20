@@ -44,6 +44,32 @@ test('History keeps its tabs on screen and marks the link in its intro', async (
   );
 });
 
+test('a lift on the details page keeps its training max on one line (#2486)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1/detail', { timeout: 90_000 });
+  const max = page.getByText(/Training max: \d/).first();
+  await expect(max).toBeVisible();
+  const [box] = await textBoxes(max);
+  expect(box?.height).toBeLessThan(24);
+  expect(await pageWidth(page)).toBe(375);
+});
+
+for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
+  test(`the timer page centres its dial over the lift’s name at ${size.width} px (#2493)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/macrocycle/1/workout/1/timer', { timeout: 90_000 });
+    const live = page.getByRole('tabpanel', { name: 'Timer' });
+    const name = live.locator('p', { hasText: /^squat$/ });
+    const dial = live.locator('div').filter({ has: page.locator(':scope > svg') });
+    const centre = async (locator: Locator) => {
+      const box = await locator.boundingBox();
+      if (box === null) throw new Error('not on screen');
+      return box.x + box.width / 2;
+    };
+    await expect(name).toBeVisible();
+    expect(Math.abs((await centre(dial)) - (await centre(name)))).toBeLessThanOrEqual(1);
+  });
+}
+
 // 24px is the smallest target size (WCAG 2.2, 2.5.8).
 test('the workout and timer pages’ standalone links are at least 24px tall (#2143)', async ({ page }) => {
   const height = async (name: string | RegExp) =>
@@ -55,8 +81,8 @@ test('the workout and timer pages’ standalone links are at least 24px tall (#2
   expect(await height(/Back to macrocycle/)).toBeGreaterThanOrEqual(24);
 
   await page.goto('/macrocycle/1/workout/1/timer');
-  await expect(page.getByRole('link', { name: /Week \d+ · Workout \d+/ })).toBeVisible();
-  expect(await height(/Week \d+ · Workout \d+/)).toBeGreaterThanOrEqual(24);
+  await expect(page.getByRole('link', { name: /Workout \d+ · Week \d+/ })).toBeVisible();
+  expect(await height(/Workout \d+ · Week \d+/)).toBeGreaterThanOrEqual(24);
 });
 
 test('the header is one row while a long page scrolls, and Menu reaches every destination (#2191)', async ({

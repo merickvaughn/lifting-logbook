@@ -8,7 +8,7 @@ import {
 } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { loadOwnedEquipment } from '@/lib/loadOwnedEquipment';
-import { getPreferredUnit } from '@/lib/preferences';
+import { getPhaseSuggestionDays, getPreferredUnit } from '@/lib/preferences';
 import { buildWorkoutDays, workoutDateResolver, type FocusWeekWorkout } from '@lifting-logbook/view-models';
 import FocusSetup from './FocusSetup';
 import type { Metadata } from 'next';
@@ -30,11 +30,12 @@ export default async function FocusPage({
   const { block, area } = await searchParams;
   const prefillArea = FOCUS_AREAS.find((a): a is FocusArea => a === area);
   const program = await getActiveProgram();
-  const [dashboard, specs, customLifts, unit, owned] = await Promise.all([
+  const [dashboard, specs, customLifts, unit, phaseSuggestionDays, owned] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchCustomLifts(),
     getPreferredUnit(),
+    getPhaseSuggestionDays(),
     loadOwnedEquipment('FocusPage'),
   ]);
 
@@ -69,6 +70,7 @@ export default async function FocusPage({
       programLifts={programLifts}
       workouts={workouts}
       unit={unit}
+      phaseSuggestionDays={phaseSuggestionDays}
       requestedBlock={typeof block === 'string' ? block : undefined}
       prefillArea={prefillArea}
       owned={owned}

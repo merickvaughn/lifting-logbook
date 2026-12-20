@@ -10,6 +10,7 @@ export interface UpdatePhaseStretchPatch {
   phase?: DietPhase | TrainingPhase;
   startDate?: string;
   endDate?: string | null;
+  focusSuggestionDismissed?: boolean;
 }
 
 /**

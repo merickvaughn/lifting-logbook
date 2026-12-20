@@ -1,6 +1,6 @@
 # Proposal: Strength Qualities — Tag Lifts, Focus on a Quality, and Suggest a Focus Block from a Training Phase
 
-**Status:** `draft`
+**Status:** `shipped`
 **Date:** 2026-12-13
 **Issue:** [#2306](https://github.com/merickvaughn/lifting-logbook/issues/2306)
 
@@ -80,7 +80,8 @@ every block:
   rather than between two dates, so the offer prefills the phase's start date with `custom`
   alignment, and a quarter when the phase lasts at least ten weeks or has no end date, otherwise a
   month. Auto-roll can carry the block on if the phase runs longer. Declining saves only the phase.
-- **The Focus page.** While a mapped phase covers today, or starts within 14 days, and no focus
+- **The Focus page.** While a mapped phase covers today, or starts within the look-ahead (14 days
+  unless the lifter sets another, 0 to 60, in Settings → Phases), and no focus
   block for its quality overlaps it, the Focus page shows a card offering the same block. The card
   can be dismissed for that phase; the dismissal is stored with the phase stretch so it doesn't
   return.
@@ -105,7 +106,7 @@ the lifter chose the phase for, prefills it, and never creates it without a conf
 - [ ] A quality block whose default lifts include a `manual` lift defaults to the `manual` progression. Check: a core test on the Grip block's defaults.
 - [ ] Overlap detection for a quality block still uses muscles. Check: a `plan.test.ts` case where a Power block's Jump Squat flags overlap on a Back Squat day.
 - [ ] Saving a Power training phase offers a Power focus block starting on the phase's start date, a quarter for a phase of ten weeks or more (or open-ended) and a month otherwise, and declining saves only the phase. Check: a web component test for the phase form.
-- [ ] The Focus page shows the suggestion card while a mapped phase covers today or starts within 14 days and no block for its quality overlaps it, and not after it is dismissed. Check: view-model tests for each condition and a Playwright test for show, confirm and dismiss.
+- [ ] The Focus page shows the suggestion card while a mapped phase covers today or starts within the lifter's look-ahead (14 days by default) and no block for its quality overlaps it, and not after it is dismissed. Check: view-model tests for each condition and a Playwright test for show, confirm and dismiss.
 - [ ] Hypertrophy and Maintenance phases produce no suggestion. Check: view-model test.
 - [ ] `docs/glossary.md` and the in-app glossary define **Strength quality**. Check: both files contain the entry.
 - [ ] Export and restore carry a quality block. Check: the existing focus export/restore test gains a Power block.
@@ -121,7 +122,7 @@ the lifter chose the phase for, prefills it, and never creates it without a conf
 ## Open Questions
 
 1. Should a quality block's pool exclude lifts already planned that day as program lifts (a Power block offering Power Clean on a day the program already has it)? Today's area blocks rely on overlap detection rather than exclusion.
-2. Should the 14-day look-ahead for the Focus page card be a setting, or fixed?
+2. Should the 14-day look-ahead for the Focus page card be a setting, or fixed? Decided: a setting, 0 to 60 days, 14 by default (Settings → Phases, `user_settings.phaseSuggestionDays`).
 
 ## References
 

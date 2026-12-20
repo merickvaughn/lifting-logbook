@@ -164,4 +164,22 @@ describeOrSkip('Diet and training phases HTTP (e2e, PrismaRepositoryFactory, #15
     expect((await other('DELETE', `/phases/${cut.id}`)).statusCode).toBe(404);
     expect((await prisma.phaseStretch.findUniqueOrThrow({ where: { id: cut.id } })).phase).toBe('cut');
   });
+
+  it('keeps a turned-down focus block suggestion with the stretch, for its owner only (#2478)', async () => {
+    const power = await add({ setting: 'training', phase: 'power', startDate: '2026-12-16' });
+    expect(power.focusSuggestionDismissed).toBe(false);
+    const stored = async () =>
+      (await prisma.phaseStretch.findUniqueOrThrow({ where: { id: power.id } })).focusSuggestionDismissed;
+
+    expect((await other('PATCH', `/phases/${power.id}`, { focusSuggestionDismissed: true })).statusCode).toBe(404);
+    expect(await stored()).toBe(false);
+
+    expect((await owner('PATCH', `/phases/${power.id}`, { focusSuggestionDismissed: true })).statusCode).toBe(200);
+    expect(await stored()).toBe(true);
+    expect((await owner('GET', '/phases')).json()).toMatchObject([{ id: power.id, focusSuggestionDismissed: true }]);
+    expect((await other('GET', '/phases')).json()).toEqual([]);
+
+    expect((await owner('PATCH', `/phases/${power.id}`, { phase: 'strength' })).statusCode).toBe(200);
+    expect(await stored()).toBe(false);
+  });
 });
