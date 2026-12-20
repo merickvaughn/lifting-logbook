@@ -93,6 +93,16 @@ export default function LiftEditor({
   }, [toVideoLink]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Save Changes is disabled while it saves, so it loses focus. After a failed save, give focus
+  // back to it, unless the lifter has moved on to something else meanwhile (#2508).
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const refocusSave = useRef(false);
+  useEffect(() => {
+    if (saving || !refocusSave.current) return;
+    refocusSave.current = false;
+    const focused = document.activeElement;
+    if (focused === null || focused === document.body) saveButton.current?.focus();
+  }, [saving]);
 
   // Both lists empty is how a row says "use the defaults", so lists equal to the defaults are
   // saved that way: the lift then follows any later change to them (ADR-036).
@@ -143,6 +153,7 @@ export default function LiftEditor({
       );
     } catch (err) {
       logClientError('patchLiftMetadata', err, { lift: initialMetadata.lift });
+      refocusSave.current = true;
       // A 400 says what to fix, such as a how-to link that isn't https (#2293).
       setError(
         err instanceof ApiClientError && err.status === 400 ? err.message : 'Failed to save. Please try again.',
@@ -178,6 +189,7 @@ export default function LiftEditor({
           onChange={setPrimary}
           options={MUSCLE_GROUPS.filter((m) => !inSecondary.has(m.toLowerCase()))}
           placeholder="Search muscles…"
+          noMatchText="No muscle matches"
           disabled={saving}
         />
       </div>
@@ -192,6 +204,7 @@ export default function LiftEditor({
           onChange={setSecondary}
           options={MUSCLE_GROUPS.filter((m) => !inPrimary.has(m.toLowerCase()))}
           placeholder="Search muscles…"
+          noMatchText="No muscle matches"
           disabled={saving}
         />
       </div>
@@ -273,6 +286,7 @@ export default function LiftEditor({
 
       <div className={styles.actions}>
         <button
+          ref={saveButton}
           type="button"
           className={styles.btnPrimary}
           onClick={() => void handleSave()}

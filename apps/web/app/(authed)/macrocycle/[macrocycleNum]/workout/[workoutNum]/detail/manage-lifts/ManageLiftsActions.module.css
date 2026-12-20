@@ -7,10 +7,14 @@
   gap: 0.75rem;
 }
 
+/* The buttons go under the lift's name when both don't fit on one line, so a long name or a
+   320 px screen doesn't push Remove past the edge (#2507, WCAG 2.2 SC 1.4.10). */
 .liftItem {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.75rem 1rem;
   background: var(--color-surface, #f8f9fa);
   border-radius: 8px;
@@ -20,6 +24,8 @@
 .liftName {
   font-size: 0.9375rem;
   font-weight: 500;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -32,10 +38,14 @@
   background: var(--color-surface-alt);
   padding: 0.125rem 0.375rem;
   border-radius: 4px;
+  /* A long name wraps; the badge beside it stays one word (#2507). */
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
