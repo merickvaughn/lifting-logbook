@@ -1298,15 +1298,34 @@ DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 2026121605
 `20261220050000_custom_lift_archived_at` adds `custom_lift.archivedAt`, null for every stored lift,
 and rewrites no row. From the new API revision on, deleting a custom lift sets it instead of removing
 the row, so the lift's sets keep its name. The old API revision never reads or writes the column, so
-it keeps working while the new one starts; a lift deleted through it is still removed. It locks
-`custom_lift` briefly, waiting up to 40 seconds, and runs in one transaction, so a failure changes
-nothing: mark it rolled back as above, naming this migration, and re-run the failed deploy jobs.
+it runs without errors while the new one starts, and a lift deleted through it is still removed. It
+doesn't filter on the column, though: while it serves, a lift the new revision archived shows as live
+through it, in every list and picker, and can be added to a program or edited. A normal deploy limits
+that to the minutes the two revisions overlap. The migration locks `custom_lift` briefly, waiting up
+to 40 seconds, and runs in one transaction, so a failure changes nothing: mark it rolled back as
+above, naming this migration, and re-run the failed deploy jobs.
 
-To reverse it after it succeeded, deploy an API revision from before #1137 first, since the current
-one reads the column, then run its `down.sql` as the migrator (see
-[Connecting as the migrator](#connecting-as-the-migrator)) and delete the migration's row from
-`_prisma_migrations`, in one transaction, so a later deploy adds the column again. `down.sql` deletes
-the archived lifts, as a delete did before, so their sets show the lift's id in place of a name again.
+To reverse it after it succeeded, run these steps as the migrator (see
+[Connecting as the migrator](#connecting-as-the-migrator)), in this order:
+
+1. While the current API revision still serves, delete the archived lifts, as a delete did before
+   #1137, so the old revision never offers them. Their sets show the lift's id in place of a name
+   again.
+2. Deploy an API revision from before #1137, since the current one reads the column.
+3. Run `down.sql` and delete the migration's row from `_prisma_migrations`, in one transaction, so a
+   later deploy adds the column again. `down.sql` also deletes any lift archived between steps 1
+   and 2, which the old revision showed as live until then.
+
+Step 1:
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -c 'ALTER TABLE "custom_lift" NO FORCE ROW LEVEL SECURITY' \
+  -c 'DELETE FROM "custom_lift" WHERE "archivedAt" IS NOT NULL' \
+  -c 'ALTER TABLE "custom_lift" FORCE ROW LEVEL SECURITY'
+```
+
+Step 3:
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \

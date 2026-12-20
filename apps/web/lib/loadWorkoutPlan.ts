@@ -20,7 +20,7 @@ import {
   fetchTrainingMaxes,
   fetchWorkout,
 } from '@/lib/api';
-import { liftListing, type CustomLiftName } from '@/lib/liftNames';
+import { liftListing, toCustomLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { getPreferredUnit } from '@/lib/preferences';
 import { getUserToday } from '@/lib/userToday';
 import { CUSTOM_LIFTS_TIMEOUT_MS, toTimerLiftPlans } from '@/lib/timerPlan';
@@ -239,7 +239,8 @@ export async function readCustomLiftNames(
   caller: 'ManageLiftsPage' | 'EditLiftPage' | 'LiftPickerPage' | 'PageTitle',
 ): Promise<CustomLiftName[] | null> {
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const read = fetchCustomLifts().catch((err: unknown) => {
+  // Deleted lifts too: these only name lifts stored by id (#1293).
+  const read = fetchCustomLifts({ includeArchived: true }).catch((err: unknown) => {
     console.error(`[${caller}] custom lifts fetch failed, showing custom lifts by id`, err);
     return null;
   });
@@ -248,7 +249,7 @@ export async function readCustomLiftNames(
     console.warn(`[${caller}] custom lifts fetch slow, showing custom lifts by id`),
   );
   // Only the id and name, which is all naming needs and all that crosses to a client component.
-  return customLifts?.map(({ id, name }) => ({ id, name })) ?? null;
+  return customLifts?.map(toCustomLiftName) ?? null;
 }
 
 /**
@@ -280,7 +281,8 @@ export async function loadWorkoutPlan(
   // app's most-visited route, asserting a degradation that never reached a
   // rendered output.
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const customLiftsPromise = fetchCustomLifts().catch((err: unknown) => {
+  // Deleted lifts too, so a planned one keeps its name and classification (#1293).
+  const customLiftsPromise = fetchCustomLifts({ includeArchived: true }).catch((err: unknown) => {
     console.error(`[${caller}] custom lifts fetch failed, classifying built-ins only and showing custom lifts by id`, err);
     return [];
   });

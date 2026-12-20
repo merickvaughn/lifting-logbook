@@ -13,6 +13,7 @@ import { getPreferredUnit } from '@/lib/preferences';
 import NonCycleWorkout from '../NonCycleWorkout';
 import type { Metadata } from 'next';
 import { pageTitle, titleNumber } from '@/lib/page-title';
+import { toCustomLiftName } from '@/lib/liftNames';
 
 export async function generateMetadata({ params }: { params: Promise<{ workoutNum: string }> }): Promise<Metadata> {
   return { title: pageTitle(`Non-cycle workout ${titleNumber((await params).workoutNum)}`) };
@@ -36,9 +37,9 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
       return [];
     }),
     // Names for the custom lift ids an imported set is stored under (#1290); without them those
-    // sets show the id.
+    // sets show the id. Deleted lifts too, which name their sets but are never offered (#1293).
     // fallback-covered-by: apps/web/app/(authed)/non-cycle/page.test.tsx
-    fetchCustomLifts().catch((err: unknown) => {
+    fetchCustomLifts({ includeArchived: true }).catch((err: unknown) => {
       console.error('[NonCycleWorkoutPage] custom lifts fetch failed, their sets show ids', err);
       return [];
     }),
@@ -56,7 +57,7 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
       program={program}
       catalog={catalog}
       complexes={complexes}
-      customLifts={customLifts.map(({ id, name }) => ({ id, name }))}
+      customLifts={customLifts.map(toCustomLiftName)}
       demoLinks={demoLinks}
       unit={unit}
       workout={workout}

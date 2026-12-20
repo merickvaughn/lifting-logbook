@@ -313,7 +313,6 @@ const _customProgramRepo: ICustomProgramRepository = {
 
 const _customLiftRepo: ICustomLiftRepository = {
   list: () => Promise.resolve([]),
-  get: () => Promise.resolve(undefined),
   create: (input) =>
     Promise.resolve({
       id: '',

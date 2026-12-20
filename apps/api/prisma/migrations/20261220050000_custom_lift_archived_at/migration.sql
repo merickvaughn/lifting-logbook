@@ -10,10 +10,13 @@
 -- runs as one transaction.
 --
 -- Deploy ordering (ADR-027): the old API revision never reads or writes the column, so it runs
--- unchanged against the migrated schema; while it serves, a delete still removes the row.
+-- against the migrated schema without errors. It doesn't filter on it either: while it serves, a
+-- lift the new revision archived shows as live through it, in every list and picker, and it can edit
+-- one. A delete through it still removes the row.
 --
--- Rollback: down.sql in this directory deletes the archived lifts, as a delete did before, and drops
--- the column.
+-- Rollback: delete the archived lifts first, while the new revision serves, so the old one never
+-- offers them; then deploy the old revision; then down.sql in this directory, which deletes any
+-- archived since and drops the column. docs/deploy.md has the steps.
 
 SET LOCAL lock_timeout = '40s';
 

@@ -6,6 +6,8 @@ import { LIFT_CATALOG, lookupLift } from '@lifting-logbook/core';
 export interface CustomLiftOption {
   id: string;
   name: string;
+  /** A deleted lift (#1137): named when stored, never offered (#1293). */
+  archived?: true;
 }
 
 /**
@@ -37,7 +39,7 @@ export default function LiftSelect({
 }) {
   const options = [
     ...LIFT_CATALOG.map((l) => ({ value: l.name as string, label: l.name as string })),
-    ...customLifts.map((l) => ({ value: l.id, label: l.name })),
+    ...customLifts.filter((l) => !l.archived).map((l) => ({ value: l.id, label: l.name })),
   ];
   const offered = options.some((o) => o.value === value);
   const { builtIn, custom } = lookupLift(value, customLifts);
@@ -47,7 +49,7 @@ export default function LiftSelect({
       <option value="" disabled>
         Choose a lift…
       </option>
-      {value !== '' && !offered && <option value={value}>{stale ? `${storedName} (no longer a lift)` : storedName}</option>}
+      {value !== '' && !offered && <option value={value}>{stale ? `${storedName} (no longer a lift)` : (custom?.name ?? storedName)}</option>}
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}

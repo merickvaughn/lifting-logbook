@@ -117,6 +117,21 @@ describe('custom-lifts import (e2e, in-memory adapters)', () => {
     expect(body.preview).toMatchObject({ creates: 2, skips: 5, unresolved: 0 });
   });
 
+  it('skips a lift the lifter deleted, which stays deleted, rather than bring it back (#1293)', async () => {
+    const zercher = (await lifts()).find((l) => l.name === 'Zercher Hold');
+    expect((await inject({ method: 'DELETE', url: `/lifts/custom/${zercher?.id}`, headers: auth() })).statusCode).toBe(204);
+
+    const preview = (await upload('preview', FILE)).json<ImportPreviewResponse>();
+    expect(preview.preview?.deltas[0]).toMatchObject({
+      key: 'zercher hold',
+      kind: 'skip',
+      message: 'You deleted a custom lift named "Zercher Hold", which stays deleted',
+    });
+    const commit = (await upload('commit', FILE, 'custom-lifts')).json<ImportCommitResponse>();
+    expect(commit).toMatchObject({ created: 2, skipped: 5 });
+    expect((await lifts()).map((l) => l.name)).not.toContain('Zercher Hold');
+  });
+
   it('fails a row the file defines badly as a row error, not a skip', async () => {
     const res = await upload('preview', `${HEADER}\nOdd,isolation,,,,\n`, 'custom-lifts');
 

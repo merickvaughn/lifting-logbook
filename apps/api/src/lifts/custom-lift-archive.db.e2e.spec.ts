@@ -45,7 +45,7 @@ describeOrSkip('Archiving custom lifts (e2e, lifting_app role, #1137)', () => {
     await owner.customLift.deleteMany({ where: { userId: { in: USERS } } });
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
-  const send = (user: string, method: 'GET' | 'POST' | 'DELETE', url: string, body?: unknown) =>
+  const send = (user: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
     app.getHttpAdapter().getInstance().inject({
       method,
       url,
@@ -82,10 +82,30 @@ describeOrSkip('Archiving custom lifts (e2e, lifting_app role, #1137)', () => {
     const lift = await createLift(USER_ALICE, 'Zercher Hold');
     await send(USER_ALICE, 'DELETE', `/lifts/custom/${lift.id}`);
 
-    const mine = await send(USER_ALICE, 'GET', `/lifts/custom/${lift.id}`);
-    expect(mine.statusCode).toBe(200);
-    expect(mine.json()).toEqual(expect.objectContaining({ id: lift.id, name: 'Zercher Hold', archivedAt: expect.any(String) }));
-    expect((await send(USER_BOB, 'GET', `/lifts/custom/${lift.id}`)).statusCode).toBe(404);
+    const mine = (await send(USER_ALICE, 'GET', '/lifts/custom?includeArchived=true')).json() as CustomLiftResponse[];
+    expect(mine).toEqual([expect.objectContaining({ id: lift.id, name: 'Zercher Hold', archivedAt: expect.any(String) })]);
+    const bobs = (await send(USER_BOB, 'GET', '/lifts/custom?includeArchived=true')).json() as CustomLiftResponse[];
+    expect(bobs.some((l) => l.id === lift.id)).toBe(false);
+  });
+
+  it("refuses a rename to a deleted lift's name, saying so, and the deleted lift keeps it (#1293)", async () => {
+    const gone = await createLift(USER_ALICE, 'Zercher Hold');
+    await send(USER_ALICE, 'DELETE', `/lifts/custom/${gone.id}`);
+    const live = await createLift(USER_ALICE, 'Belt Squat');
+
+    const res = await send(USER_ALICE, 'PATCH', `/lifts/custom/${live.id}`, { name: 'Zercher Hold' });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toMatch(/you deleted/);
+    const row = await owner.customLift.findFirst({ where: { id: live.id } });
+    expect(row?.name).toBe('Belt Squat');
+  });
+
+  it('a rename of a deleted lift answers not found, and changes nothing', async () => {
+    const lift = await createLift(USER_ALICE, 'Zercher Hold');
+    await send(USER_ALICE, 'DELETE', `/lifts/custom/${lift.id}`);
+
+    expect((await send(USER_ALICE, 'PATCH', `/lifts/custom/${lift.id}`, { name: 'Zercher Carry' })).statusCode).toBe(404);
+    expect((await owner.customLift.findFirst({ where: { id: lift.id } }))?.name).toBe('Zercher Hold');
   });
 
   it("creating a lift with an archived lift's name restores that lift, keeping its id", async () => {

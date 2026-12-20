@@ -163,6 +163,22 @@ describe('non-cycle workout pages (#1184)', () => {
     errorSpy.mockRestore();
   });
 
+  it('names a deleted custom lift\'s sets, marking it so + Group doesn\'t offer it (#1293)', async () => {
+    (fetchLiftCatalog as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleWorkout as jest.Mock).mockResolvedValue(WORKOUT);
+    (fetchCustomLifts as jest.Mock).mockResolvedValue([
+      { id: 'custom-lift-7', name: 'Banded Pull-Apart', classification: 'accessory', isCustom: true },
+      { id: 'custom-lift-8', name: 'Zercher Hold', classification: 'accessory', isCustom: true, archivedAt: '2026-12-01T00:00:00.000Z' },
+    ]);
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({
+      customLifts: [
+        { id: 'custom-lift-7', name: 'Banded Pull-Apart' },
+        { id: 'custom-lift-8', name: 'Zercher Hold', archived: true },
+      ],
+    });
+    expect(fetchCustomLifts).toHaveBeenCalledWith({ includeArchived: true });
+  });
+
   it('reads the workout by its number, and is a 404 when there is none', async () => {
     (fetchLiftCatalog as jest.Mock).mockResolvedValue([]);
     (fetchNonCycleWorkout as jest.Mock).mockResolvedValue(WORKOUT);

@@ -65,7 +65,13 @@ function oneEditApart(a: string, b: string): boolean {
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }
 
-export type CustomLiftName = { id: string; name: string };
+/** `archived`: a deleted lift (#1137), named where its sets are shown but never offered to pick (#1293). */
+export type CustomLiftName = { id: string; name: string; archived?: true };
+
+/** A custom lift as a page names it: its id and name, and whether it was deleted (#1293). */
+export function toCustomLiftName(lift: { id: string; name: string; archivedAt?: string | null }): CustomLiftName {
+  return { id: lift.id, name: lift.name, ...(lift.archivedAt && { archived: true as const }) };
+}
 
 /**
  * What to list and show each stored `lift` as: a custom lift's name for its id, which import

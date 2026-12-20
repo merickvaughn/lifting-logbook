@@ -19,13 +19,11 @@ export class InMemoryCustomLiftRepository implements ICustomLiftRepository {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  async get(id: string): Promise<CustomLift | undefined> {
-    return this.store.get(id);
-  }
-
   async create(input: CreateCustomLiftInput): Promise<CustomLift> {
-    const archived = Array.from(this.store.values()).find((l) => l.name === input.name && l.archivedAt);
-    if (this.nameTaken(input.name) && !archived) {
+    // A name an archived lift holds is that lift coming back, with its id (#1137); any other
+    // holder of the name is a live lift, which conflicts.
+    const archived = this.archivedNamed(input.name);
+    if (!archived && this.nameTaken(input.name)) {
       throw new CustomLiftConflictError(input.name);
     }
     const lift: CustomLift = {
@@ -48,7 +46,8 @@ export class InMemoryCustomLiftRepository implements ICustomLiftRepository {
       throw new CustomLiftNotFoundError(id);
     }
     if (patch.name !== undefined && this.nameTaken(patch.name, id)) {
-      throw new CustomLiftConflictError(patch.name);
+      // A deleted lift keeps its name (#1137), so say so rather than report a lift no list shows (#1293).
+      throw new CustomLiftConflictError(patch.name, { archived: this.archivedNamed(patch.name) !== undefined });
     }
     const updated: CustomLift = {
       ...existing,
@@ -69,6 +68,10 @@ export class InMemoryCustomLiftRepository implements ICustomLiftRepository {
       throw new CustomLiftNotFoundError(id);
     }
     this.store.set(id, { ...existing, archivedAt: new Date() });
+  }
+
+  private archivedNamed(name: string): CustomLift | undefined {
+    return Array.from(this.store.values()).find((l) => l.name === name && l.archivedAt);
   }
 
   private nameTaken(name: string, exceptId?: string): boolean {

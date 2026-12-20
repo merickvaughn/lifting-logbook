@@ -196,9 +196,12 @@ describe('Download My Data HTTP (e2e, in-memory adapters)', () => {
     const { id } = created.json() as { id: string };
     expect((await inject({ method: 'DELETE', url: `/lifts/custom/${id}`, headers: auth(user) })).statusCode).toBe(204);
 
-    const logbook = JSON.parse(unzip((await exportFor(user)).rawPayload)['logbook.json']!);
+    const files = unzip((await exportFor(user)).rawPayload);
+    const logbook = JSON.parse(files['logbook.json']!);
 
-    expect(logbook.tables.customLifts).toEqual([expect.objectContaining({ id, name: 'Zercher Squat' })]);
+    expect(logbook.tables.customLifts).toEqual([expect.objectContaining({ id, name: 'Zercher Squat', archivedAt: expect.any(String) })]);
+    // The importable file leaves it out, so importing the export doesn't bring it back.
+    expect(files['custom-lifts.csv'] ?? '').not.toContain('Zercher Squat');
   });
 
   it('includes complexes in logbook.json, a custom component by its id (#1506)', async () => {

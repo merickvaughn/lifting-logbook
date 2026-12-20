@@ -18,7 +18,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { UpdateCustomLiftPatch } from '../ports/ICustomLiftRepository';
-import { CustomLiftNotFoundError, ReservedLiftNameConflictError } from '../ports/errors';
+import { ReservedLiftNameConflictError } from '../ports/errors';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { withBuiltInComplexes } from './barbell-complex.util';
 import { CreateCustomLiftDto } from './create-custom-lift.dto';
@@ -62,15 +62,6 @@ export class CustomLiftController {
     const { customLift } = await this.factory.forUser(user);
     const lifts = await customLift.list({ includeArchived: includeArchived === 'true' });
     return lifts.map(toCustomLiftResponse);
-  }
-
-  /** A lift by id, archived or not, so a name stored by id keeps resolving after a delete (#1137). */
-  @Get('custom/:id')
-  async get(@Param('id') id: string, @CurrentUser() user: AuthUser): Promise<CustomLiftResponse> {
-    const { customLift } = await this.factory.forUser(user);
-    const lift = await customLift.get(id);
-    if (!lift) throw new CustomLiftNotFoundError(id);
-    return toCustomLiftResponse(lift);
   }
 
   @Post('custom')

@@ -111,7 +111,12 @@ async function planCustomLifts(
   rows: readonly CustomLiftImportRow[],
   repos: RepositoryBundle,
 ): Promise<PlannedCreate<ImportedCustomLift>[]> {
-  const [stored, complexes] = await Promise.all([repos.customLift.list(), repos.barbellComplex.list().then(withBuiltInComplexes)]);
+  // Deleted (archived) lifts too: creating one's name would bring it back (#1137), which a file
+  // shouldn't do behind the lifter's back, and undo couldn't take back (#1293).
+  const [stored, complexes] = await Promise.all([
+    repos.customLift.list({ includeArchived: true }),
+    repos.barbellComplex.list().then(withBuiltInComplexes),
+  ]);
   // The same spelling first, since an account can hold `Press` and `press`.
   const byName = new Map(stored.map((l) => [l.name, l]));
   const byLowerName = new Map(stored.map((l) => [l.name.toLowerCase(), l]));
@@ -121,6 +126,11 @@ async function planCustomLifts(
     const base = { key: customLiftImportKey(row), label: lift.name, after: describe(lift) };
     const lower = lift.name.toLowerCase();
     const existing = byName.get(lift.name) ?? byLowerName.get(lower);
+    if (existing?.archivedAt) {
+      return {
+        delta: { ...base, kind: 'skip', message: `You deleted a custom lift named "${existing.name}", which stays deleted` },
+      };
+    }
     if (existing) {
       const before = describe(existing);
       return {

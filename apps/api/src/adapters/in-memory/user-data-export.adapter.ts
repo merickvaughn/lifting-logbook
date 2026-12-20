@@ -114,6 +114,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
         jointActions: lift.movementProfile.jointActions,
         complexity: lift.movementProfile.complexity,
         isBodyweightComponent: lift.isBodyweightComponent ?? false,
+        archivedAt: lift.archivedAt ?? null,
         createdAt: lift.createdAt,
       })),
       // The account's own only: the built-in complexes (#1818) come with the app, not the export.
