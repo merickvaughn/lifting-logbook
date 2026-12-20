@@ -78,6 +78,16 @@ jobs:
         timeout-minutes: 5
         run: npm ci
 
+      # apps/api's tests start Postgres and Testcontainers' Ryuk image through Testcontainers, which
+      # pulls each from Docker Hub once with no retry. On 2026-12-20 the Ryuk pull failed and took
+      # the PR out of the merge queue (#2571). This pulls both first, through the mirror.gcr.io cache
+      # image builds use (#2441), then from Docker Hub up to three times. It only warns on failure,
+      # and a stall here doesn't fail the job either: Testcontainers still tries the pull itself.
+      - name: Pull the Testcontainers images
+        timeout-minutes: 3
+        continue-on-error: true
+        run: node apps/api/scripts/pull-testcontainers-images.js
+
       # Turbo prints each task's output only when the task finishes, so if this step times out,
       # the task still running is the one whose output group is missing or has no summary (#1597).
       # --concurrency: Turbo's default runs 10 tasks at once, and each Jest starts 3 workers, so

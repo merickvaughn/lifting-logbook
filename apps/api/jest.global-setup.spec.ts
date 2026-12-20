@@ -1,12 +1,74 @@
 // The migrate-deploy retry in jest.global-setup.js (#2531): a lone P1001 from a container that has
-// just started is tried again; anything else fails at once with the migration message.
+// just started is tried again; anything else fails at once with the migration message. And the
+// message when the container doesn't start: a failed image pull is told apart from a Docker that
+// doesn't answer (#2571).
 // The module's export is a bare `module.exports = async function`, so it is required, not imported.
-const { runMigrateDeploy } = require('./jest.global-setup') as {
+const globalSetup = require('./jest.global-setup') as ((globalConfig: { maxWorkers: number }) => Promise<void>) & {
   runMigrateDeploy: (
     run: () => void,
     options?: { attempts?: number; delayMs?: number; sleep?: (ms: number) => Promise<void> },
   ) => Promise<void>;
 };
+const { runMigrateDeploy } = globalSetup;
+
+// The container whose start() each test below stubs (#2571). globalSetup requires the module only
+// on its Testcontainers path, so this mock touches nothing else in the file.
+const mockStart = jest.fn();
+jest.mock('@testcontainers/postgresql', () => ({
+  PostgreSqlContainer: jest.fn().mockImplementation(() => {
+    const builder = {
+      withDatabase: () => builder,
+      withUsername: () => builder,
+      withPassword: () => builder,
+      start: mockStart,
+    };
+    return builder;
+  }),
+}));
+
+describe('globalSetup when the container does not start (#2571)', () => {
+  let skipDbE2e: string | undefined;
+
+  beforeEach(() => {
+    // An empty DATABASE_URL (jest.env.setup.js blanks it) and no skip flag take the Testcontainers path.
+    skipDbE2e = process.env.LIFTING_SKIP_DB_E2E;
+    process.env.LIFTING_SKIP_DB_E2E = '';
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    mockStart.mockReset();
+  });
+  afterEach(() => {
+    process.env.LIFTING_SKIP_DB_E2E = skipDbE2e ?? '';
+    jest.restoreAllMocks();
+  });
+
+  it('says an image could not be pulled when Docker has no such image', async () => {
+    // The error CI's Lint & Test job got on 2026-12-20, when Docker Hub didn't deliver Ryuk.
+    mockStart.mockRejectedValue(new Error('(HTTP code 404) no such container - No such image: testcontainers/ryuk:0.14.0'));
+
+    const failure = globalSetup({ maxWorkers: 1 });
+
+    await expect(failure).rejects.toThrow(/an image it needs could not be pulled/);
+    await expect(failure).rejects.toThrow(/Docker is running/);
+    await expect(failure).rejects.toThrow(/pull-testcontainers-images\.js/);
+    await expect(failure).rejects.toThrow(/Underlying error: .*No such image: testcontainers\/ryuk:0\.14\.0/);
+    await expect(failure).rejects.not.toThrow(/Docker appears unreachable/);
+  });
+
+  it('says an image could not be pulled when Docker Hub rate-limits the pull', async () => {
+    mockStart.mockRejectedValue(new Error('toomanyrequests: You have reached your pull rate limit.'));
+
+    await expect(globalSetup({ maxWorkers: 1 })).rejects.toThrow(/an image it needs could not be pulled/);
+  });
+
+  it('still says Docker appears unreachable when the daemon does not answer', async () => {
+    mockStart.mockRejectedValue(new Error('connect ENOENT //./pipe/docker_engine'));
+
+    const failure = globalSetup({ maxWorkers: 1 });
+
+    await expect(failure).rejects.toThrow(/Docker appears unreachable/);
+    await expect(failure).rejects.not.toThrow(/could not be pulled/);
+  });
+});
 
 // What execSync throws with piped stdio: Prisma's text is on stderr, not in the message.
 function execError(stderr: string): Error {
