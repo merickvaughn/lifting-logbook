@@ -131,11 +131,16 @@ describe('lookupLift, with a deleted custom lift (#1137, #1293)', () => {
     expect(lookupLift('custom-9', [{ ...deleted, archivedAt: undefined, archived: true }]).custom?.name).toBe('Power Clean');
   });
 
-  it('never by its name, which goes back to the catalog lift it shares', () => {
+  it('not by a name it shares with a catalog lift, which goes back to the catalog lift', () => {
     const { builtIn, custom } = lookupLift('Power Clean', [deleted]);
     expect(custom).toBeUndefined();
     expect(builtIn?.name).toBe('Power Clean');
     expect(lookupLift('Power Clean', [{ id: 'custom-9', name: 'Power Clean', archived: true }]).custom).toBeUndefined();
+  });
+
+  it('still matches a deleted lift by a name no catalog lift has, keeping its settings', () => {
+    const dips = { id: 'custom-11', name: 'Weighted Ring Dip Hold', archivedAt: '2026-12-01T00:00:00.000Z', isBodyweightComponent: true };
+    expect(lookupLift('Weighted Ring Dip Hold', [dips])).toEqual({ builtIn: undefined, custom: dips });
   });
 
   it('still prefers a live custom lift of that name', () => {

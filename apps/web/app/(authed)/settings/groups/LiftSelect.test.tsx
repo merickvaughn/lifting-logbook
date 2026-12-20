@@ -15,13 +15,12 @@ describe('LiftSelect, with a deleted custom lift (#1293)', () => {
     expect(optionLabels()).not.toContain('Zercher Hold');
   });
 
-  it('names a stored deleted lift by its name, keeping it as stored, not as "no longer a lift"', () => {
+  it('names a stored deleted lift by its name, marked deleted, keeping it as stored', () => {
     render(
       <LiftSelect label="Lift" focusKey="lift" value={DELETED.id} storedName="" customLifts={[LIVE, DELETED]} onChange={() => {}} />,
     );
     const select = screen.getByRole('combobox', { name: 'Lift' }) as HTMLSelectElement;
     expect(select.value).toBe(DELETED.id);
-    expect(select.selectedOptions[0]?.textContent).toContain('Zercher Hold');
-    expect(select.selectedOptions[0]?.textContent).not.toContain('no longer a lift');
+    expect(select.selectedOptions[0]?.textContent).toBe('Zercher Hold (deleted)');
   });
 });

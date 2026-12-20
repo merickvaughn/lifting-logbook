@@ -49,7 +49,7 @@ export default function LiftSelect({
       <option value="" disabled>
         Choose a lift…
       </option>
-      {value !== '' && !offered && <option value={value}>{stale ? `${storedName} (no longer a lift)` : (custom?.name ?? storedName)}</option>}
+      {value !== '' && !offered && <option value={value}>{stale ? `${storedName} (no longer a lift)` : custom?.archived ? `${custom.name} (deleted)` : (custom?.name ?? storedName)}</option>}
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
