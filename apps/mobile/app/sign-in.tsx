@@ -164,7 +164,9 @@ function makeStyles(theme: Theme) {
     input: {
       minHeight: 48,
       borderWidth: 1,
-      borderColor: theme.colorBorderStrong,
+      // A field's edge is what shows it is there, so it needs 3:1 (SC 1.4.11); the web's fields
+      // use the same token (#2231, #2543).
+      borderColor: theme.colorBorderField,
       borderRadius: 8,
       paddingHorizontal: 12,
       fontSize: 16,

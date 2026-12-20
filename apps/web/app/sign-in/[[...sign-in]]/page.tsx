@@ -1,4 +1,8 @@
 import { GoogleOneTap, SignIn } from '@clerk/nextjs';
+import type { Metadata } from 'next';
+import { pageTitle } from '@/lib/page-title';
+
+export const metadata: Metadata = { title: pageTitle('Sign in') };
 
 // In dev-auth mode (DEV_AUTH_TOKEN set) the root layout intentionally does NOT mount
 // <ClerkProvider> (#834), so <SignIn/> — a Clerk client component that requires a

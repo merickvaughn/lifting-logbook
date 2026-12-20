@@ -28,6 +28,10 @@
 }
 
 .backLink {
+  /* At least 24px tall, the smallest target size (WCAG 2.2, 2.5.8; #2143). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   text-decoration: none;
@@ -137,6 +141,11 @@
   text-wrap: pretty;
 }
 
+.dialRow {
+  display: flex;
+  justify-content: center;
+}
+
 .liftLine {
   text-align: center;
   margin: var(--space-5) 0;
@@ -180,11 +189,23 @@
 
 /* --------------------------------------------------------------- controls */
 
+.liftLineName a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
 .controls {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Two buttons, or three while paused (#2397), sharing the row equally. */
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: var(--space-3);
   margin-bottom: var(--space-3);
+}
+
+/* The skip icons sit on the text's middle, beside the words they go with. */
+.controls svg {
+  vertical-align: -0.125em;
 }
 
 .btnPrimary,
@@ -600,6 +621,8 @@
 
 .volume {
   width: 9rem;
+  /* A 24px target (WCAG 2.2 SC 2.5.8). */
+  height: 24px;
   accent-color: var(--color-accent-mark);
 }
 

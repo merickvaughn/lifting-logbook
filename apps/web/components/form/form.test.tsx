@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Field } from './Field';
 import { Seg } from './Seg';
@@ -83,6 +83,25 @@ describe('Select', () => {
     expect(screen.getByRole('option', { name: 'Follows selection' })).toHaveValue('auto');
     await userEvent.selectOptions(select, 'off');
     expect(onChange).toHaveBeenCalledWith('off');
+  });
+
+  it('lists options under headings', async () => {
+    const onChange = jest.fn();
+    render(
+      <Select
+        label="Target"
+        value="Back"
+        options={[
+          { heading: 'Muscle areas', options: ['Back'] },
+          { heading: 'Strength qualities', options: [['Grip', 'Next: Grip']] },
+        ]}
+        onChange={onChange}
+      />,
+    );
+    const qualities = screen.getByRole('group', { name: 'Strength qualities' });
+    expect(within(qualities).getByRole('option')).toHaveTextContent('Next: Grip');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Target' }), 'Grip');
+    expect(onChange).toHaveBeenCalledWith('Grip');
   });
 });
 

@@ -106,8 +106,12 @@ export const {
   // settings, saved from Settings > Physique (#2276).
   fetchPhysiqueSettings,
   updatePhysiqueSettings,
+  // Settings > Equipment and onboarding (#2287).
+  putEquipment,
   upsertLiftOverride,
   patchLiftMetadata,
+  // Read back just before a swap is saved over a lift's list, as a stale page could erase an edit (#2288).
+  fetchAllLiftMetadata,
   deleteLiftOverride,
   importLiftRecords,
   previewImport,

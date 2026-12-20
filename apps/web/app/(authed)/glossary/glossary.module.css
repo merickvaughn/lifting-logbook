@@ -44,6 +44,15 @@
   padding-inline: 0.75rem;
 }
 
+.entry:focus {
+  outline: none; /* focus shown by: the .entry:focus-visible ring below, and the target highlight above */
+}
+
+.entry:focus-visible {
+  outline: 2px solid var(--color-accent-mark);
+  outline-offset: 2px;
+}
+
 .term {
   font-weight: 700;
   color: var(--color-text);
@@ -60,6 +69,12 @@
 
 .definition p {
   margin: 0 0 0.35rem;
+}
+
+.kinds {
+  margin: 0 0 0.35rem;
+  padding-left: 1.25rem;
+  list-style: disc;
 }
 
 .otherHeading {

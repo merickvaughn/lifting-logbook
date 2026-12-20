@@ -287,7 +287,7 @@ describe('FocusCalendar', () => {
     mockCreate.mockResolvedValue(makeBlock());
     renderCalendar();
     await user.click(await screen.findByRole('button', { name: 'Biceps focus block, October 2026, active' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Next focus area' }), 'Triceps');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Next focus area or quality' }), 'Triceps');
     await user.click(screen.getByRole('button', { name: 'Queue' }));
     const [body] = mockCreate.mock.calls[0] ?? [];
     expect(body?.area).toBe('Triceps');

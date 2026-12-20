@@ -1,4 +1,4 @@
-import { buildTimerQueue, defaultTimerSettings } from '@lifting-logbook/core';
+import { buildTimerQueue, defaultTimerSettings, flattenSets } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import type { WorkoutLiftResponse } from '@lifting-logbook/types';
@@ -24,8 +24,8 @@ describe('toTimerLiftPlans', () => {
     const [plan] = toTimerLiftPlans([detail('Bench Press')], 'lbs', [], null);
 
     expect(plan?.lift).toBe('Bench Press');
-    expect(plan?.tm).toBe('TM: 200 lbs');
-    expect(plan?.sets).toEqual([{ type: 'work', setLabel: 'Set 1', spec: '5 × 150 lbs' }]);
+    expect(plan?.tm).toBe('Training max: 200 lbs');
+    expect(plan?.sets).toEqual([{ type: 'work', setLabel: 'Set 1', spec: '150 lbs × 5' }]);
   });
 
   it('names a complex slot by the complex, not by its complex:<id> key (#1495)', () => {
@@ -106,11 +106,11 @@ describe('toTimerLiftPlans', () => {
     expect(plans[0]?.sets[0]).toEqual({
       type: 'work',
       setLabel: 'Set 1',
-      spec: '8 × 185 lbs',
+      spec: '185 lbs × 8',
       setStyle: 'rest_pause',
       stages: [
-        { spec: '3 × 185 lbs', restSeconds: 20 },
-        { spec: 'AMRAP × 185 lbs', restSeconds: 20 },
+        { spec: '185 lbs × 3', restSeconds: 20 },
+        { spec: '185 lbs × AMRAP', restSeconds: 20 },
       ],
     });
     const queue = buildTimerQueue(plans, defaultTimerSettings());
@@ -129,7 +129,7 @@ describe('toTimerLiftPlans', () => {
       },
     ];
     const plans = toTimerLiftPlans([detail('Bench Press', { plannedSets })], 'lbs', [], null);
-    expect(plans[0]?.sets[0]).toEqual({ type: 'work', setLabel: 'Set 1', spec: '8 × 185 lbs' });
+    expect(plans[0]?.sets[0]).toEqual({ type: 'work', setLabel: 'Set 1', spec: '185 lbs × 8' });
   });
 
   it('hands the queue a planned group, which it runs round by round (#1744)', () => {
@@ -334,6 +334,25 @@ describe('toTimerLiftPlans', () => {
         }),
       );
       expect(order(saved)).toEqual(['Face Pull', 'Squat', 'Lateral Raise', 'Bench Press']);
+    });
+
+    it('keeps a superset together when interleaving, in the plan and in the sets it runs (#2462)', () => {
+      const sets = [1, 2].map((n) => ({ type: 'work' as const, setLabel: `Set ${n}`, weight: 150, reps: 5 }));
+      const superset = ['Squat', 'Deadlift'].map((lift) => detail(lift, { group: 'A', plannedSets: sets }));
+      const plans = toTimerLiftPlans(
+        superset,
+        'lbs',
+        [],
+        focusPlan({ dayState: { ...emptyFocusDayState(), placement: 'interleave' } }),
+      );
+      expect(order(plans)).toEqual(['Squat', 'Deadlift', 'Lateral Raise', 'Face Pull']);
+      expect(flattenSets(plans, false).slice(0, 5).map((set) => set.lift)).toEqual([
+        'Squat',
+        'Deadlift',
+        'Squat',
+        'Deadlift',
+        'Lateral Raise',
+      ]);
     });
 
     it('keeps the order of each focus block and of its lifts', () => {

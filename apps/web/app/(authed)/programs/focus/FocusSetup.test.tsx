@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { defaultFocusPool, defaultPoolEntry } from '@lifting-logbook/core';
+import { defaultFocusPool, defaultPoolEntry, focusSettingsFor } from '@lifting-logbook/core';
 import type {
   FocusBlock,
   FocusBlockResponse,
@@ -9,7 +9,9 @@ import type {
 } from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_TIMER,
+  FOCUS_AREAS,
   FOCUS_BLOCK_STALE_CODE,
+  STRENGTH_QUALITIES,
   emptyFocusDayState,
 } from '@lifting-logbook/types/values';
 import {
@@ -249,7 +251,7 @@ describe('FocusSetup', () => {
       const user = userEvent.setup();
       renderPage(undefined, { area: 'Quads' });
       const section = await draft();
-      expect(within(section).getByRole('combobox', { name: 'Area' })).toHaveValue('Quads');
+      expect(within(section).getByRole('combobox', { name: 'Area or quality' })).toHaveValue('Quads');
       expect(within(section).getByRole('radio', { name: 'Today, Mon, Oct 26' })).toBeChecked();
       for (const entry of prefilledFocusBlock('Quads', TODAY, TODAY).pool) {
         expect(section).toHaveTextContent(entry.lift);
@@ -301,7 +303,7 @@ describe('FocusSetup', () => {
       expect(await within(section).findByRole('alert')).toHaveTextContent(
         'Couldn’t confirm the Quads focus block was saved. If it isn’t listed under Active focus blocks below',
       );
-      await user.selectOptions(within(section).getByRole('combobox', { name: 'Area' }), 'Hamstrings');
+      await user.selectOptions(within(section).getByRole('combobox', { name: 'Area or quality' }), 'Hamstrings');
       const moved = await screen.findByRole('region', { name: 'New Hamstrings focus block' });
       expect(within(moved).queryByRole('alert')).not.toBeInTheDocument();
     });
@@ -319,15 +321,15 @@ describe('FocusSetup', () => {
         ),
       ).toBeInTheDocument();
       expect(section).not.toHaveTextContent('press Save focus block again');
-      expect(within(section).getByRole('button', { name: 'Save focus block' })).toBeDisabled();
+      expect(within(section).getByRole('button', { name: 'Save focus block' })).toHaveAttribute('aria-disabled', 'true');
       // Another area and back would otherwise drop the failure and turn Save on (#2385 review 39).
-      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeDisabled();
+      expect(within(section).getByRole('combobox', { name: 'Area or quality' })).toBeDisabled();
 
       // Once the list is current, what it shows can be relied on.
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       await waitFor(() => expect(section).toHaveTextContent('If it isn’t listed under Active focus blocks below, press Save focus block again.'));
-      expect(within(section).getByRole('button', { name: 'Save focus block' })).toBeEnabled();
-      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeEnabled();
+      expect(within(section).getByRole('button', { name: 'Save focus block' })).not.toHaveAttribute('aria-disabled');
+      expect(within(section).getByRole('combobox', { name: 'Area or quality' })).toBeEnabled();
     });
 
     it('keeps Save off after a failed save until the blocks are re-read, so a stored block isn’t saved twice (#2385 review 38)', async () => {
@@ -340,15 +342,15 @@ describe('FocusSetup', () => {
       const saveButton = within(section).getByRole('button', { name: 'Save focus block' });
       await user.click(saveButton);
       expect(await within(section).findByText('Checking whether the Quads focus block was saved…')).toBeInTheDocument();
-      expect(saveButton).toBeDisabled();
+      expect(saveButton).toHaveAttribute('aria-disabled', 'true');
       // The message names the draft's area, so the area can't change under it (#2385 review 39).
-      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeDisabled();
+      expect(within(section).getByRole('combobox', { name: 'Area or quality' })).toBeDisabled();
       expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
 
       reread([]);
       expect(await within(section).findByRole('alert')).toHaveTextContent('press Save focus block again');
-      expect(saveButton).toBeEnabled();
-      expect(within(section).getByRole('combobox', { name: 'Area' })).toBeEnabled();
+      expect(saveButton).not.toHaveAttribute('aria-disabled');
+      expect(within(section).getByRole('combobox', { name: 'Area or quality' })).toBeEnabled();
       expect(section).not.toHaveTextContent('Checking whether');
       expect(mocks.create).toHaveBeenCalledTimes(1);
     });
@@ -362,10 +364,10 @@ describe('FocusSetup', () => {
       mocks.list.mockRejectedValueOnce(new Error('network'));
       await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
       const retry = await screen.findByRole('button', { name: 'Try again' });
-      expect(add).toBeDisabled();
+      expect(add).toHaveAttribute('aria-disabled', 'true');
 
       await user.click(retry);
-      await waitFor(() => expect(add).toBeEnabled());
+      await waitFor(() => expect(add).not.toHaveAttribute('aria-disabled'));
       expect(mocks.create).toHaveBeenCalledTimes(1);
     });
 
@@ -378,20 +380,20 @@ describe('FocusSetup', () => {
       mocks.create.mockRejectedValueOnce(new Error('network'));
       mocks.list.mockClear();
       mocks.list.mockImplementationOnce(() => new Promise((_resolve, reject) => (failReread = reject)));
-      await user.selectOptions(screen.getByRole('combobox', { name: 'Area for a new focus block' }), 'Quads');
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Area or quality for a new focus block' }), 'Quads');
       await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
       await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(1));
-      expect(saveButton).toBeDisabled();
+      expect(saveButton).toHaveAttribute('aria-disabled', 'true');
 
       // Still held once the re-read has failed: the list can't show whether it was stored.
       failReread(new Error('network'));
       const retry = await screen.findByRole('button', { name: 'Try again' });
-      expect(saveButton).toBeDisabled();
+      expect(saveButton).toHaveAttribute('aria-disabled', 'true');
       // The draft's own save didn't fail, so it shows no error of its own.
       expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
 
       await user.click(retry);
-      await waitFor(() => expect(saveButton).toBeEnabled());
+      await waitFor(() => expect(saveButton).not.toHaveAttribute('aria-disabled'));
       expect(mocks.create).toHaveBeenCalledTimes(1);
     });
 
@@ -448,7 +450,7 @@ describe('FocusSetup', () => {
       const user = userEvent.setup();
       renderPage(undefined, { area: 'Quads' });
       const section = await draft();
-      await user.selectOptions(within(section).getByRole('combobox', { name: 'Area' }), 'Calves');
+      await user.selectOptions(within(section).getByRole('combobox', { name: 'Area or quality' }), 'Calves');
       const calves = await screen.findByRole('region', { name: 'New Calves focus block' });
       for (const entry of prefilledFocusBlock('Calves', TODAY, TODAY).pool) {
         expect(calves).toHaveTextContent(entry.lift);
@@ -528,6 +530,24 @@ describe('FocusSetup', () => {
     ).toHaveAccessibleDescription(/This week, Overhead Press train shoulders\./);
   });
 
+  it('numbers the running blocks from 1, whatever numbers queued and ended blocks hold (#2454)', async () => {
+    stored = [
+      block({ id: 'old', series: 's8', area: 'Calves', start: '2026-09-01', priority: 1 }),
+      { ...SHOULDERS, priority: 2 },
+      { ...BACK, priority: 3 },
+      { ...BICEPS, priority: 4 },
+    ];
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('button', { name: 'Raise priority of Biceps' });
+    const shown = () => screen.getAllByText(/^P\d+$/).map((label) => label.textContent);
+    expect(shown()).toEqual(['P1', 'P2']);
+
+    await user.click(screen.getByRole('button', { name: 'Lower priority of Shoulders' }));
+    expect(await screen.findByText('Moved Shoulders to priority 2.')).toBeInTheDocument();
+    expect(shown()).toEqual(['P1', 'P2']);
+  });
+
   it('saves pool edits as the whole pool', async () => {
     const user = userEvent.setup();
     renderPage();
@@ -563,7 +583,7 @@ describe('FocusSetup', () => {
   it('adds a focus block for the first area without one, and opens it', async () => {
     const user = userEvent.setup();
     renderPage();
-    const area = await screen.findByRole('combobox', { name: 'Area for a new focus block' });
+    const area = await screen.findByRole('combobox', { name: 'Area or quality for a new focus block' });
     expect(area).toHaveValue('Triceps');
     await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(newFocusBlock('Triceps', TODAY), TODAY));
@@ -572,7 +592,7 @@ describe('FocusSetup', () => {
   it('offers the thigh and forearm areas for a new focus block, and adds one (#2273)', async () => {
     const user = userEvent.setup();
     renderPage();
-    const area = await screen.findByRole('combobox', { name: 'Area for a new focus block' });
+    const area = await screen.findByRole('combobox', { name: 'Area or quality for a new focus block' });
     for (const name of ['Quads', 'Hamstrings', 'Forearms']) {
       expect(within(area).getByRole('option', { name })).toBeInTheDocument();
     }
@@ -625,7 +645,7 @@ describe('FocusSetup', () => {
   it('says on each card when an area has two focus blocks running, until one goes', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Area for a new focus block' }), 'Biceps');
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Area or quality for a new focus block' }), 'Biceps');
     expect(screen.queryByText(/focus blocks are running/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
 
@@ -642,6 +662,69 @@ describe('FocusSetup', () => {
     await waitFor(() => expect(screen.queryByText(/focus blocks are running/)).not.toBeInTheDocument());
   });
 
+  describe('strength qualities (#2306)', () => {
+    const groups = (select: HTMLElement) =>
+      within(select).getAllByRole('group').map((group) => [group.getAttribute('label'), within(group).getAllByRole('option').length]);
+
+    it('lists areas and qualities under two headings in every picker', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      const both = [['Muscle areas', FOCUS_AREAS.length], ['Strength qualities', STRENGTH_QUALITIES.length]];
+      expect(groups(await screen.findByRole('combobox', { name: 'Area or quality for a new focus block' }))).toEqual(both);
+      // What follows a block leaves out its own area.
+      expect(groups(screen.getByRole('combobox', { name: 'Area or quality to follow Biceps' }))).toEqual([
+        ['Muscle areas', FOCUS_AREAS.length - 1],
+        ['Strength qualities', STRENGTH_QUALITIES.length],
+      ]);
+      await user.click(screen.getByRole('button', { name: /^›?\s*Shoulders/ }));
+      expect(groups(screen.getByRole('combobox', { name: 'Area or quality' }))).toEqual(both);
+      expect(groups(screen.getByRole('combobox', { name: 'Next area or quality' }))).toEqual(both);
+    });
+
+    it('adds a Grip block that rotates its lifts and progresses by hand', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.selectOptions(await screen.findByRole('combobox', { name: 'Area or quality for a new focus block' }), 'Grip');
+      await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(newFocusBlock('Grip', TODAY), TODAY));
+      expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ selection: 'rotate', progression: 'manual' });
+    });
+
+    it('says what one rep of a hold means under Fixed progression only', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      const progression = () => screen.getByRole('group', { name: 'Progression' });
+      expect(progression()).not.toHaveAccessibleDescription();
+      await user.click(within(progression()).getByRole('radio', { name: 'Fixed' }));
+      expect(progression()).toHaveAccessibleDescription(/For a hold or a carry, 1 rep is one timed effort/);
+    });
+
+    it('changes a block to a quality with its lifts, selection and progression, and words its overlap', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Area or quality' }), 'Grip');
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith('bi', { area: 'Grip', ...focusSettingsFor('Grip'), version: 1 }, TODAY),
+      );
+      expect(screen.getByRole('radiogroup', { name: 'When planned work trains the same muscles' })).toBeInTheDocument();
+      // Lifts tagged with the quality come first in "+ Add lift…".
+      const add = screen.getByRole('option', { name: 'Barbell Hold · Grip' }).closest('select');
+      expect(add?.options[0]?.text).toBe('+ Add lift…');
+    });
+
+    it('points the queued successor at a quality, on its own settings', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Shoulders/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Next area or quality' }), 'Power');
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith('roll', { area: 'Power', ...focusSettingsFor('Power') }, TODAY),
+      );
+    });
+  });
+
   // WCAG 2.2 SC 4.1.3 (#2337).
   describe('what a change did, in the status region', () => {
     // A stepper's value is a status too, so this looks through them all.
@@ -652,7 +735,7 @@ describe('FocusSetup', () => {
     it('says a focus block was added, and then removed', async () => {
       const user = userEvent.setup();
       renderPage();
-      await user.selectOptions(await screen.findByRole('combobox', { name: 'Area for a new focus block' }), 'Forearms');
+      await user.selectOptions(await screen.findByRole('combobox', { name: 'Area or quality for a new focus block' }), 'Forearms');
       nothing();
       await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
       await status('Added the Forearms focus block.');
@@ -675,6 +758,34 @@ describe('FocusSetup', () => {
       renderPage();
       await user.click(await screen.findByRole('button', { name: 'Raise priority of Biceps' }));
       await status('Moved Biceps to priority 1.');
+    });
+
+    it('says a lift was added to a pool (#2454)', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Add a lift to the Biceps pool' }), 'Hammer Curl');
+      await status('Added Hammer Curl to the Biceps pool.');
+    });
+
+    it('says a lift was removed from a pool, and keeps keyboard focus by the list (#2454)', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.click(screen.getByRole('button', { name: 'Remove Lateral Raise from the pool' }));
+      await status('Removed Lateral Raise from the Biceps pool.');
+      expect(screen.getByRole('heading', { name: 'Lift pool' })).toHaveFocus();
+    });
+
+    it('says nothing about lifts when a lift’s sets change, or a new area brings its own', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.click(screen.getByRole('button', { name: 'Increase Sets (Lateral Raise)' }));
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Area or quality' }), 'Calves');
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2));
+      expect(said().join()).not.toMatch(/pool/);
     });
 
     it('says nothing when the change did not save', async () => {
@@ -708,7 +819,7 @@ describe('FocusSetup', () => {
       const user = userEvent.setup();
       renderPage();
       const prompt = await screen.findByRole('region', { name: 'Biceps focus block ending' });
-      await user.selectOptions(within(prompt).getByRole('combobox', { name: 'Area to follow Biceps' }), 'Core');
+      await user.selectOptions(within(prompt).getByRole('combobox', { name: 'Area or quality to follow Biceps' }), 'Core');
       await user.click(within(prompt).getByRole('button', { name: 'Queue' }));
       await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(followOnBlock(BICEPS, 'Core'), TODAY));
     });
@@ -824,7 +935,7 @@ describe('FocusSetup', () => {
     await user.click(await screen.findByRole('button', { name: /^›?\s*Shoulders/ }));
     const successor = stored.find((b) => b.id === 'roll');
     stored = stored.map((b) => (b.id === 'sh' ? { ...b, version: 2 } : b));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Next area' }), 'Biceps');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Next area or quality' }), 'Biceps');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('A focus block changed after this page loaded it');
     expect(mocks.update).toHaveBeenCalledTimes(1);
@@ -896,11 +1007,75 @@ describe('FocusSetup', () => {
     renderPage();
     const add = await screen.findByRole('button', { name: '+ Add focus block' });
     await user.click(add);
-    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute('aria-disabled', 'true');
     await user.click(add);
+    expect(add).toHaveFocus();
     finish();
-    await waitFor(() => expect(add).toBeEnabled());
+    await waitFor(() => expect(add).not.toHaveAttribute('aria-disabled'));
     expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+
+  describe('keyboard focus after a button that goes away or waits (#2518)', () => {
+    const listHeading = () => screen.getByRole('heading', { name: /^Active focus blocks/ });
+
+    it.each(['Renew for November', 'Queue', 'Let it end'])('goes to the heading below the prompt after "%s"', async (name) => {
+      const user = userEvent.setup();
+      renderPage();
+      const prompt = await screen.findByRole('region', { name: 'Biceps focus block ending' });
+      await user.click(within(prompt).getByRole('button', { name }));
+      expect(prompt).not.toBeInTheDocument();
+      expect(listHeading()).toHaveFocus();
+    });
+
+    it('stays put when Renew is pressed while a create is unanswered, and queues nothing', async () => {
+      const user = userEvent.setup();
+      mocks.create.mockImplementationOnce(() => new Promise(() => undefined));
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: '+ Add focus block' }));
+      const renew = screen.getByRole('button', { name: 'Renew for November' });
+      await user.click(renew);
+      expect(renew).toHaveAttribute('aria-disabled', 'true');
+      expect(renew).toHaveFocus();
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays on Add after its save fails, and Add works again', async () => {
+      const user = userEvent.setup();
+      mocks.create.mockRejectedValueOnce(new Error('network'));
+      renderPage();
+      const add = await screen.findByRole('button', { name: '+ Add focus block' });
+      await user.click(add);
+      expect(await screen.findByText(/A change didn’t save/)).toBeInTheDocument();
+      expect(add).toHaveFocus();
+      await waitFor(() => expect(add).not.toHaveAttribute('aria-disabled'));
+      await user.click(add);
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    });
+
+    it.each(['Save focus block', 'Cancel'])('goes to the list’s heading when "%s" closes a new block’s form', async (name) => {
+      const user = userEvent.setup();
+      renderPage(undefined, { area: 'Quads' });
+      const section = await screen.findByRole('region', { name: 'New Quads focus block' });
+      await user.click(within(section).getByRole('button', { name }));
+      await waitFor(() => expect(section).not.toBeInTheDocument());
+      expect(listHeading()).toHaveFocus();
+    });
+
+    it('leaves focus where the lifter has moved on to while the form was saving', async () => {
+      const user = userEvent.setup();
+      let finish: () => void = () => undefined;
+      mocks.create.mockImplementationOnce(
+        (request) => new Promise((resolve) => (finish = () => resolve(block({ ...request, id: 'new', priority: 4 })))),
+      );
+      renderPage(undefined, { area: 'Quads' });
+      const section = await screen.findByRole('region', { name: 'New Quads focus block' });
+      await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
+      const area = screen.getByRole('combobox', { name: 'Area or quality for a new focus block' });
+      await user.click(area);
+      finish();
+      await waitFor(() => expect(section).not.toBeInTheDocument());
+      expect(area).toHaveFocus();
+    });
   });
 
   it('hides a renewal prompt as soon as it is answered', async () => {
@@ -926,10 +1101,11 @@ describe('FocusSetup', () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: /^›?\s*Shoulders/ }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Next area' }), 'Biceps');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Next area or quality' }), 'Biceps');
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('sh', { nextArea: 'Biceps', version: 1 }, TODAY));
     await waitFor(() =>
-      // No version: the successor's area and pool are replaced whatever they hold.
+      // No version: the successor's area and lifts are replaced whatever they hold. From one area to
+      // another, its own selection and progression aren't sent, so it keeps them.
       expect(mocks.update).toHaveBeenCalledWith('roll', { area: 'Biceps', pool: defaultFocusPool('Biceps') }, TODAY),
     );
   });

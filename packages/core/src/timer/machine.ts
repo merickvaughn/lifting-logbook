@@ -32,9 +32,12 @@ export type TimerEvent =
   | { type: 'start'; index: number; startedAt?: number; paused?: boolean }
   /** Starts at the first timed phase of a set. */
   | { type: 'startAtSet'; setIndex: number }
-  /** Advances one phase, ending the session past the last one. */
-  | { type: 'next' }
-  /** Steps back one phase. No-op at the start. */
+  /**
+   * Advances one phase, ending the session past the last one. A paused run stays
+   * paused unless `paused: false` asks for the next phase to start running (#2397).
+   */
+  | { type: 'next'; paused?: boolean }
+  /** Steps back one phase, keeping a pause (#2397). No-op at the start. */
   | { type: 'previous' }
   | { type: 'togglePause' }
   /** Adds or removes seconds from the current rest phase. */
@@ -135,11 +138,13 @@ export function reduceTimerRun(
       return startAt(run, ctx, index < 0 ? 0 : index);
     }
 
+    // A lifter who paused on purpose keeps the pause across Skip and Previous, as
+    // across Reset and a rebuilt plan; Skip can also ask to start running (#2397).
     case 'next':
-      return startAt(run, ctx, run ? run.idx + 1 : 0);
+      return startAt(run, ctx, run ? run.idx + 1 : 0, undefined, event.paused ?? run?.pausedAt != null);
 
     case 'previous':
-      return run && run.idx > 0 ? startAt(run, ctx, run.idx - 1) : run;
+      return run && run.idx > 0 ? startAt(run, ctx, run.idx - 1, undefined, run.pausedAt !== null) : run;
 
     case 'togglePause':
       if (!run) return run;

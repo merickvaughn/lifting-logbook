@@ -19,9 +19,9 @@ export const WORKOUT_IN_PROGRESS_KEY = 'll.workoutInProgress.v1';
 export interface WorkoutInProgress {
   /** The timer run's workout key: the record counts only while the run is this workout's. */
   workout: TimerWorkoutKey;
-  /** What the workout's page calls it: "Week 3 · Workout 7". */
+  /** What the workout's page calls it: "Workout 7 · Week 3". */
   title: string;
-  /** The page the lifter left, path and query. */
+  /** The page to return to, path and query: the one the lifter left, or the timer page's countdown. */
   href: string;
   /** Epoch ms the current phase reaches zero, or `null` while paused. */
   endsAt: number | null;
@@ -127,6 +127,8 @@ export function usePublishWorkoutInProgress(
   timer: Pick<UseWorkoutTimerResult, 'hydrated' | 'run' | 'phase'>,
   workout: TimerWorkoutKey,
   title: string,
+  /** The page to return to, when it isn't the address as it stands. */
+  href?: string,
 ): void {
   useEffect(() => {
     shown.push(workout);
@@ -150,9 +152,9 @@ export function usePublishWorkoutInProgress(
     writeWorkoutInProgress({
       workout: run.workout,
       title,
-      href: `${window.location.pathname}${window.location.search}`,
+      href: href ?? `${window.location.pathname}${window.location.search}`,
       endsAt: paused ? null : phaseEndedAt(phase, run),
       pausedLeft: paused ? phaseRemaining(phase, run, Date.now()) : null,
     });
-  }, [hydrated, run, phase, workout, title]);
+  }, [hydrated, run, phase, workout, title, href]);
 }

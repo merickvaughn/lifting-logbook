@@ -9,6 +9,7 @@ import {
   LIFTING_PROGRAM_SPEC_HEADER_MAP,
   SAVED_GROUP_HEADER_MAP,
   DAY_GROUP_HEADER_MAP,
+  EQUIPMENT_HEADER_MAP,
 } from '../../constants';
 import { ImportKind, type ColumnMapping } from '@lifting-logbook/types';
 import {
@@ -157,6 +158,7 @@ function getRequiredFields(kind: ImportKind, assign: boolean): Set<string> {
     ['groups', new Set(['group', 'position', 'lift'])],
     // A group has two members at least; occurrences default to 1.
     ['day-groups', new Set(['offset', 'lift1', 'lift2'])],
+    ['equipment', new Set(['equipment', 'have'])],
   ]);
 
   return required.get(kind) ?? new Set();
@@ -181,6 +183,8 @@ function getHeaderMapForKind(kind: ImportKind): Record<string, { key: string; ty
       return SAVED_GROUP_HEADER_MAP;
     case 'day-groups':
       return DAY_GROUP_HEADER_MAP;
+    case 'equipment':
+      return EQUIPMENT_HEADER_MAP;
     default:
       return {};
   }

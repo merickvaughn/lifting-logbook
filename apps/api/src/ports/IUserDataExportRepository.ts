@@ -49,7 +49,7 @@ export interface UserDataRows {
    */
   phaseStretches: StoredRow[];
   /** Null until the user changes a setting. */
-  userSettings: { activeProgram: string | null } | null;
+  userSettings: { activeProgram: string | null; equipment?: unknown } | null;
   /** Typed where the lift-record CSV reads each set's status (#1308). */
   macrocycles: (StoredRow & { program: string; macrocycleNum: number; status: string; statusChosen: boolean })[];
   macrocycleDashboards: StoredRow[];

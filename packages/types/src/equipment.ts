@@ -59,3 +59,25 @@ export const EQUIPMENT_IMPLIES: Readonly<Partial<Record<EquipmentItem, readonly 
   'adjustable-bench': ['flat-bench'],
   'cable-dual': ['cable-single'],
 };
+
+/**
+ * GET and PUT /equipment (#2287): the items the lifter has, in checklist order. Null means no saved
+ * list, which counts as having everything; an empty list means having none of it.
+ */
+export interface EquipmentResponse {
+  equipment: EquipmentItem[] | null;
+}
+
+/** PUT /equipment: replaces the list. Null clears it, so everything counts as available again. */
+export interface PutEquipmentRequest {
+  equipment: EquipmentItem[] | null;
+}
+
+/**
+ * A stored list as the app reads it: in checklist order, without an item that has since left the
+ * checklist. Anything but an array is no saved list.
+ */
+export function readStoredEquipment(stored: unknown): EquipmentItem[] | null {
+  if (!Array.isArray(stored)) return null;
+  return EQUIPMENT_ITEMS.map(({ id }) => id).filter((id) => stored.includes(id));
+}

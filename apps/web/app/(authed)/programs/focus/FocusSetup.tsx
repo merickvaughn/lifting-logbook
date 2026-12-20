@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { daysLeft, defaultFocusPool, rangeLabel } from '@lifting-logbook/core';
+import { daysLeft, defaultFocusPool, focusSettingsFor, keepsFocusMode, rangeLabel } from '@lifting-logbook/core';
 import type {
   CreateFocusBlockRequest,
   FocusArea,
   FocusBlock,
   FocusBudget,
   FocusDayPlanResponse,
+  FocusTarget,
   StoredFocusBlock,
   UpdateFocusBlockRequest,
   WeightUnit,
@@ -52,6 +53,7 @@ import {
   type FocusWeekWorkout,
 } from '@lifting-logbook/view-models';
 import { localToday } from '@/lib/calendarDay';
+import { focusTargetOptions } from '@/lib/focusDisplay';
 import { logClientError } from '@/lib/log-client-error';
 import ConfirmRemove from './ConfirmRemove';
 import FocusBlockCard, { AreaDot, focusBlockCardId } from './FocusBlockCard';
@@ -101,6 +103,20 @@ const NOTHING: Reread = { blocks: false, week: false, guide: false };
 const EVERYTHING: Reread = { blocks: true, week: true, guide: true };
 const BLOCKS_AND_WEEK: Reread = { blocks: true, week: true, guide: false };
 
+/**
+ * What an edit did to a block's lifts, for its announcement; null when it added or removed none.
+ * A new area replaces them all, which its own control already says.
+ */
+function poolChange(before: FocusBlock, patch: UpdateFocusBlockRequest): string | null {
+  if (!patch.pool || patch.area) return null;
+  const had = before.pool.map((entry) => entry.lift);
+  const has = patch.pool.map((entry) => entry.lift);
+  const added = has.find((lift) => !had.includes(lift));
+  if (added) return `Added ${added} to the ${before.area} pool.`;
+  const removed = had.find((lift) => !has.includes(lift));
+  return removed ? `Removed ${removed} from the ${before.area} pool.` : null;
+}
+
 /** Why the last saves failed: `stale` when one was refused because its block changed after the page read it. */
 type SaveFailure = 'failed' | 'stale';
 
@@ -135,10 +151,16 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const [saveFailed, setSaveFailed] = useState<SaveFailure | null>(null);
   const [week, setWeek] = useState<WeekPlans>({ status: 'loading' });
   const [openId, setOpenId] = useState<string | null>(null);
-  const [newArea, setNewArea] = useState<FocusArea | null>(null);
+  const [newArea, setNewArea] = useState<FocusTarget | null>(null);
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
-  /** Creates still in flight: the buttons that create are disabled until they land. */
+  /** Creates still in flight: the buttons that create are held until they land. */
   const [creating, setCreating] = useState(0);
+  /**
+   * A create is unanswered, or the blocks are out of date, so a create now could repeat a stored one.
+   * Its buttons are `aria-disabled`, not `disabled`, which would drop keyboard focus from the one
+   * just pressed to the top of the page (#2518).
+   */
+  const createHeld = creating > 0 || loadFailed;
   /** Renewal prompts already answered, hidden until the re-read shows what was queued. */
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -163,14 +185,15 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   /** The `?block=` focus block, until the first load of the blocks has opened it. */
   const arrival = useRef(requestedBlock);
   /** The new block a physique finding asked for, until it is saved or cancelled (#2276). */
-  const [draftArea, setDraftArea] = useState<FocusArea | null>(prefillArea ?? null);
+  const [draftArea, setDraftArea] = useState<FocusTarget | null>(prefillArea ?? null);
   const [draftSaved, setDraftSaved] = useState<string | null>(null);
   const [draftFailed, setDraftFailed] = useState(false);
   const draftSavedRef = useRef<HTMLDivElement>(null);
-  /** What the last add, queue, move, removal or new start date did, for a screen reader; the page itself shows it (#2337). */
+  /** What the last add, queue, move, removal, new start date or change of lifts did, for a screen reader; the page itself shows it (#2337). */
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const activeHeading = useRef<HTMLHeadingElement>(null);
   const queuedHeading = useRef<HTMLHeadingElement>(null);
+  const draftBox = useRef<HTMLDivElement>(null);
   /** A block whose new start date moved it to Up next, until its row there has been shown. */
   const movedToQueue = useRef<string | null>(null);
   /** The draft's last save failed and the blocks are being re-read, to see whether it was stored. */
@@ -363,6 +386,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     if (!blocks || !before || !today) return;
     const full = anchoredPatch(before, patch, today);
     const after = { ...before, ...full };
+    const lifts = poolChange(before, patch);
     const leaves =
       activeBlocks(blocks, today).some((block) => block.id === id) && upNext([after], today).length > 0;
     if (leaves) movedToQueue.current = id;
@@ -377,7 +401,16 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     const dropSuccessor = successor && full.onEnd === 'prompt' ? successor : undefined;
     const retarget =
       successor && !dropSuccessor && full.nextArea && full.nextArea !== successor.area ?
-        { id: successor.id, patch: { area: full.nextArea, pool: defaultFocusPool(full.nextArea) } }
+        {
+          id: successor.id,
+          patch: {
+            area: full.nextArea,
+            // Between two areas the successor keeps its own selection and progression.
+            ...(keepsFocusMode(successor.area, full.nextArea) ?
+              { pool: defaultFocusPool(full.nextArea) }
+            : focusSettingsFor(full.nextArea, after)),
+          },
+        }
       : undefined;
 
     setBlocks(
@@ -399,13 +432,14 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         const saved = await updateFocusBlock(id, version === undefined ? full : { ...full, version }, day);
         if (version !== undefined && Number.isInteger(saved.version)) savedVersions.current.set(id, saved.version);
         // The successor follows only a saved edit: one refused leaves the block's next area
-        // as it was. The retarget replaces the successor's area and pool whatever they hold,
+        // as it was. The retarget replaces the successor's area and lifts whatever they hold,
         // so it sends no version.
         if (retarget) await updateFocusBlock(retarget.id, retarget.patch, day);
         if (dropSuccessor) await deleteFocusBlock(dropSuccessor.id);
         if (patch.start) {
           announce(`Saved. ${after.area} now starts ${shortDate(after.start)}${leaves ? ', and is listed under Up next' : ''}.`);
         }
+        if (lifts) announce(lifts);
       },
       BLOCKS_AND_WEEK,
       { blockId: id, fields: Object.keys(full), ...(successor && { successorId: successor.id }) },
@@ -446,6 +480,9 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
 
   /** Leaves the draft, and drops `?area=` so a reload doesn't fill it in again. */
   function closeDraft() {
+    // Focus may have moved on while the save ran; only take it from what is going. The saved message
+    // brings itself into view, so this doesn't scroll.
+    if (draftBox.current?.contains(document.activeElement)) activeHeading.current?.focus({ preventScroll: true });
     setDraftArea(null);
     window.history.replaceState(null, '', '/programs/focus');
   }
@@ -456,7 +493,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
    * waits for the blocks to be re-read, since a lost answer can follow a stored block (#2385
    * review 38).
    */
-  function saveDraft(area: FocusArea, start: string) {
+  function saveDraft(area: FocusTarget, start: string) {
     if (!today) return;
     setDraftSaved(null);
     setDraftFailed(false);
@@ -498,7 +535,8 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     const ids = reorderedIds(blocks, today, id, delta);
     if (!ids) return;
     const moved = withPriorities(blocks, ids);
-    const now = moved.find((block) => block.id === id);
+    const rank = activeBlocks(moved, today).findIndex((block) => block.id === id) + 1;
+    const area = moved.find((block) => block.id === id)?.area;
     setBlocks(moved);
     // The order is worked out again when the save runs, from the API's own blocks: a save
     // ahead of it in the queue (a create, or an auto-roll the API adds on read) changes
@@ -509,7 +547,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         const latest = reorderedIds(await fetchFocusBlocks(day), day, id, delta);
         if (!latest) return;
         await reorderFocusBlocks(latest, day);
-        if (now) announce(`Moved ${now.area} to priority ${now.priority}.`);
+        if (area) announce(`Moved ${area} to priority ${rank}.`);
       },
       BLOCKS_AND_WEEK,
       { blockId: id },
@@ -522,7 +560,10 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     save('updateFocusSettings', () => updateFocusSettings(next).then(() => undefined), { ...NOTHING, week: true });
   }
 
-  function answer(block: FocusBlock, area: FocusArea) {
+  function answer(block: FocusBlock, area: FocusTarget) {
+    if (createHeld) return;
+    // The prompt goes with its buttons: move focus to the heading below it.
+    activeHeading.current?.focus();
     setAnswered((current) => new Set(current).add(block.id));
     createBlock(followOnBlock(block, area), false, {
       saved: (created) => announce(`Queued a focus block: ${created.area}, ${rangeLabel(created)}.`),
@@ -530,6 +571,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   }
 
   function letItEnd(id: string) {
+    activeHeading.current?.focus();
     const next = new Set(dismissed).add(id);
     setDismissed(next);
     writeDismissed(next);
@@ -590,8 +632,6 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
     );
   }
 
-  /** A create is unanswered, or the blocks are out of date, so a create now could repeat a stored one. */
-  const createHeld = creating > 0 || loadFailed;
   const active = activeBlocks(blocks, today);
   const queued = upNext(blocks, today);
   const prompts = renewalPrompts(blocks, today, dismissed).filter((block) => !answered.has(block.id));
@@ -599,7 +639,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
   const nextStart = nextMacrocycleStart(workouts, today);
 
   const plans = week.status === 'ready' ? week.plans : null;
-  /** This week's planned lifts that train a block's area, from the API's own overlap check. */
+  /** This week's planned lifts that overlap a block's work, from the API's own overlap check. */
   const detectedFor = (id: string): string[] | null =>
     plans &&
     [
@@ -634,37 +674,39 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
       }
 
       {draftArea && (
-        <NewFocusBlockForm
-          area={draftArea}
-          today={today}
-          starts={[
-            { label: 'Today', date: today },
-            ...(nextStart ? [{ label: 'Next macrocycle', date: nextStart }] : []),
-          ]}
-          startsNote={
-            nextStart
-              ? undefined
-              : 'There’s no next-macrocycle start to offer: no workouts are scheduled after today.'
-          }
-          intro="Filled in from your Physique page and not saved yet. Check it, then press Save focus block."
-          disabled={createHeld}
-          checking={draftChecking}
-          failure={
-            draftFailed
-              ? (triedStart) =>
-                  loadFailed
-                    ? `Couldn’t confirm the ${draftArea} focus block was saved, and your focus blocks couldn’t be reloaded. Press Try again at the top of the page first, to see whether it was.`
-                    : `Couldn’t confirm the ${draftArea} focus block was saved. If it isn’t listed under ${triedStart <= today ? 'Active focus blocks' : 'Up next'} below, press Save focus block again.`
-              : null
-          }
-          onArea={(next) => {
-            // The error names the draft's area, so a new area clears it (#2385 re-review 21).
-            setDraftArea(next);
-            setDraftFailed(false);
-          }}
-          onSave={saveDraft}
-          onCancel={closeDraft}
-        />
+        <div ref={draftBox}>
+          <NewFocusBlockForm
+            area={draftArea}
+            today={today}
+            starts={[
+              { label: 'Today', date: today },
+              ...(nextStart ? [{ label: 'Next macrocycle', date: nextStart }] : []),
+            ]}
+            startsNote={
+              nextStart
+                ? undefined
+                : 'There’s no next-macrocycle start to offer: no workouts are scheduled after today.'
+            }
+            intro="Filled in from your Physique page and not saved yet. Check it, then press Save focus block."
+            disabled={createHeld}
+            checking={draftChecking}
+            failure={
+              draftFailed
+                ? (triedStart) =>
+                    loadFailed
+                      ? `Couldn’t confirm the ${draftArea} focus block was saved, and your focus blocks couldn’t be reloaded. Press Try again at the top of the page first, to see whether it was.`
+                      : `Couldn’t confirm the ${draftArea} focus block was saved. If it isn’t listed under ${triedStart <= today ? 'Active focus blocks' : 'Up next'} below, press Save focus block again.`
+                : null
+            }
+            onArea={(next) => {
+              // The error names the draft's area, so a new area clears it (#2385 re-review 21).
+              setDraftArea(next);
+              setDraftFailed(false);
+            }}
+            onSave={saveDraft}
+            onCancel={closeDraft}
+          />
+        </div>
       )}
       <div role="status" ref={draftSavedRef} className={styles.savedStatus}>
         {draftSaved && <p className={styles.muted}>{draftSaved}</p>}
@@ -676,7 +718,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
           key={block.id}
           block={block}
           today={today}
-          disabled={createHeld}
+          held={createHeld}
           onQueue={(area) => answer(block, area)}
           onLetItEnd={() => letItEnd(block.id)}
         />
@@ -694,6 +736,7 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
               block={block}
               today={today}
               open={openId === block.id}
+              rank={index + 1}
               first={index === 0}
               last={index === active.length - 1}
               sameArea={active.filter((other) => other.area === block.area).length}
@@ -709,20 +752,26 @@ export default function FocusSetup({ program, macrocycleNum, programLifts, worko
         </ul>
       }
       <div className={`${styles.row} ${styles.addRow}`}>
-        <Select<FocusArea> label="Area for a new focus block" value={addArea} options={FOCUS_AREAS} onChange={setNewArea} />
+        <Select<FocusTarget>
+          label="Area or quality for a new focus block"
+          value={addArea}
+          options={focusTargetOptions()}
+          onChange={setNewArea}
+        />
         <button
           type="button"
           className={`${styles.btn} ${styles.btnPrimary} focus-ring`}
-          disabled={createHeld}
-          onClick={() =>
+          aria-disabled={createHeld || undefined}
+          onClick={() => {
+            if (createHeld) return;
             createBlock(newFocusBlock(addArea, today), true, {
               saved: (created) =>
                 announce(
                   `Added the ${created.area} focus block.` +
                     (active.some((block) => block.area === created.area) ? ` ${created.area} now has more than one running.` : ''),
                 ),
-            })
-          }
+            });
+          }}
         >
           + Add focus block
         </button>
@@ -808,20 +857,21 @@ function queuedRowId(id: string): string {
 function RenewPrompt({
   block,
   today,
-  disabled,
+  held,
   onQueue,
   onLetItEnd,
 }: {
   block: FocusBlock;
   today: string;
   /** While another create is unanswered or the blocks are out of date, so one click can't queue two blocks. */
-  disabled: boolean;
-  onQueue: (area: FocusArea) => void;
+  held: boolean;
+  onQueue: (area: FocusTarget) => void;
   onLetItEnd: () => void;
 }) {
-  const others = FOCUS_AREAS.filter((area) => area !== block.area);
-  const [pick, setPick] = useState<FocusArea>(
-    block.nextArea && block.nextArea !== block.area ? block.nextArea : (others[0] ?? block.area),
+  const [pick, setPick] = useState<FocusTarget>(
+    block.nextArea && block.nextArea !== block.area ?
+      block.nextArea
+    : (FOCUS_AREAS.find((area) => area !== block.area) ?? block.area),
   );
   return (
     <section className={styles.prompt} aria-label={`${block.area} focus block ending`}>
@@ -834,13 +884,18 @@ function RenewPrompt({
         <button
           type="button"
           className={`${styles.btn} ${styles.btnPrimary} focus-ring`}
-          disabled={disabled}
+          aria-disabled={held || undefined}
           onClick={() => onQueue(block.area)}
         >
           Renew for {block.period === 'quarterly' ? 'next quarter' : nextMonthName(block)}
         </button>
-        <Select<FocusArea> label={`Area to follow ${block.area}`} value={pick} options={others} onChange={setPick} />
-        <button type="button" className={`${styles.btn} focus-ring`} disabled={disabled} onClick={() => onQueue(pick)}>
+        <Select<FocusTarget>
+          label={`Area or quality to follow ${block.area}`}
+          value={pick}
+          options={focusTargetOptions(block.area)}
+          onChange={setPick}
+        />
+        <button type="button" className={`${styles.btn} focus-ring`} aria-disabled={held || undefined} onClick={() => onQueue(pick)}>
           Queue
         </button>
         <button type="button" className={`${styles.btn} ${styles.btnGhost} focus-ring`} onClick={onLetItEnd}>

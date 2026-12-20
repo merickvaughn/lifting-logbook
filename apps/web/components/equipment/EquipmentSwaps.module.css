@@ -1,0 +1,69 @@
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.text {
+  flex: 1 1 14rem;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-warn-text);
+}
+
+/* A swap is planned, so there is nothing left to warn about. */
+.settled {
+  color: var(--color-text-muted);
+}
+
+.panel {
+  flex-basis: 100%;
+  font-size: var(--font-size-sm);
+}
+
+.panel p {
+  margin: 0;
+}
+
+.panel > * + * {
+  margin-top: var(--space-3);
+}
+
+.text a,
+.panel a {
+  text-decoration: underline;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.more {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* The message under the lift a save changed; the same words are read out from .announced. */
+.saved {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.announced {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

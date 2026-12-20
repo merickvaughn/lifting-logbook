@@ -86,6 +86,70 @@ describe('WorkoutTimerDock', () => {
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 
+  describe('skipping while paused (#2397)', () => {
+    async function pausedOnPrep() {
+      const user = userEvent.setup();
+      await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      await user.click(screen.getByRole('button', { name: 'Pause' }));
+      return user;
+    }
+
+    it('shows the stay-paused button only while paused', async () => {
+      const user = userEvent.setup();
+      await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      expect(screen.queryByRole('button', { name: 'Skip, stay paused' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Pause' }));
+      expect(screen.getByRole('button', { name: 'Skip, stay paused' })).toHaveAttribute(
+        'title',
+        'Skip, stay paused',
+      );
+    });
+
+    it('on the bar, skips and stays paused: "Paused · <phase>" and Resume', async () => {
+      const user = await pausedOnPrep();
+      await user.click(screen.getByRole('button', { name: 'Skip, stay paused' }));
+      const bar = screen.getByRole('region', { name: 'Workout timer' });
+      expect(within(bar).getByText(/Paused · Working set/)).toBeInTheDocument();
+      expect(within(bar).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+      // Said, since the countdown it lands on doesn't move.
+      expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(
+        'Paused: Working set, Bench Press',
+      );
+    });
+
+    it('on the bar, the main button skips and starts', async () => {
+      const user = await pausedOnPrep();
+      await user.click(screen.getByRole('button', { name: 'Skip and start' }));
+      const bar = screen.getByRole('region', { name: 'Workout timer' });
+      expect(within(bar).queryByText(/Paused/)).not.toBeInTheDocument();
+      expect(within(bar).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    });
+
+    it('in the sheet, skips and stays paused, or skips and starts', async () => {
+      const user = await pausedOnPrep();
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+      await user.click(within(sheet).getByRole('button', { name: 'Skip, stay paused' }));
+      expect(within(sheet).getByText(/Paused · Working set/)).toBeInTheDocument();
+      expect(within(sheet).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+
+      await user.click(within(sheet).getByRole('button', { name: 'Skip and start' }));
+      expect(within(sheet).queryByText(/Paused/)).not.toBeInTheDocument();
+      expect(within(sheet).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    });
+
+    it('Previous keeps the pause', async () => {
+      const user = await pausedOnPrep();
+      await user.click(screen.getByRole('button', { name: 'Skip, stay paused' }));
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
+      await user.click(within(sheet).getByRole('button', { name: 'Previous' }));
+      expect(within(sheet).getByText(/Paused · Prepare/)).toBeInTheDocument();
+    });
+  });
+
   it('advances through phases when skipped', async () => {
     const user = userEvent.setup();
     await renderHarness();
@@ -378,7 +442,7 @@ describe('WorkoutTimerDock', () => {
       expect(document.activeElement).toBe(expand);
     });
 
-    // Named as the workout page names its link to the same page (#2313).
+    // Named as the workout page names its link to the same page (#2313), and opening its Settings tab (#2399).
     it('offers the timer page as Timer settings', async () => {
       const user = userEvent.setup();
       await renderHarness();
@@ -387,7 +451,7 @@ describe('WorkoutTimerDock', () => {
 
       expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Timer settings' })).toHaveAttribute(
         'href',
-        '/macrocycle/1/workout/1/timer',
+        '/macrocycle/1/workout/1/timer?tab=settings',
       );
     });
 

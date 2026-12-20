@@ -181,6 +181,7 @@ function WarmUpRow({
 export default function LiftView({
   lift,
   name,
+  standsInFor,
   edits,
   ownMaxNote,
   onToggleModification,
@@ -192,6 +193,8 @@ export default function LiftView({
   lift: LiftData;
   /** What to show the lift as; writes keep `lift.lift`, which can be an id (#1760). */
   name: string;
+  /** The lift whose place this one took in the workout, as shown (#2288). */
+  standsInFor?: string;
   /** The day's changes to this lift (#1579). Absent on a read-only workout. */
   edits?: LiftDayEdits;
   /** Which max an `own` toggle planned the lift from, when one is on (#1153). */
@@ -212,6 +215,7 @@ export default function LiftView({
       <Heading className={styles.liftName} tabIndex={-1} {...(!inGroup && { 'data-position-heading': '' })}>
         {name}
       </Heading>
+      {standsInFor !== undefined && <p className={loggerStyles.focusTag}>In place of {standsInFor}.</p>}
       <div className={styles.howTo}>
         <HowToLink liftName={name} lifterUrl={lift.demoUrl} />
         {/* Where the lifter sets their own link (#2293). Not on focus work: the page edits only the

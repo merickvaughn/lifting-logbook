@@ -157,6 +157,33 @@ describe('reduceTimerRun', () => {
     });
   });
 
+  describe('a pause across Skip and Previous (#2397)', () => {
+    const pausedAt = (index: number, ctx = context()) =>
+      reduce(started(index, ctx), [{ type: 'togglePause' }], context({ now: T0 + 20_000 }));
+
+    it('Skip keeps a paused run paused, with the next phase whole', () => {
+      const ctx = context();
+      const skipped = reduceTimerRun(pausedAt(1, ctx), { type: 'next' }, context({ now: T0 + 30_000 }));
+      expect(skipped).toMatchObject({ idx: 2, startedAt: T0 + 30_000, pausedAt: T0 + 30_000, pausedMs: 0 });
+      if (!skipped) throw new Error('skip ended the run');
+      expect(phaseRemaining(pick(ctx.queue, 2), skipped, T0 + 90_000)).toBe(pick(ctx.queue, 2).dur);
+    });
+
+    it('Skip and start runs the next phase', () => {
+      const skipped = reduceTimerRun(pausedAt(1), { type: 'next', paused: false }, context({ now: T0 + 30_000 }));
+      expect(skipped).toMatchObject({ idx: 2, startedAt: T0 + 30_000, pausedAt: null });
+    });
+
+    it('Skip on a running run keeps it running', () => {
+      expect(reduce(started(1), [{ type: 'next' }])).toMatchObject({ idx: 2, pausedAt: null });
+    });
+
+    it('Previous keeps a paused run paused', () => {
+      const back = reduceTimerRun(pausedAt(2), { type: 'previous' }, context({ now: T0 + 30_000 }));
+      expect(back).toMatchObject({ idx: 1, startedAt: T0 + 30_000, pausedAt: T0 + 30_000 });
+    });
+  });
+
   it('ends on end', () => {
     expect(reduce(started(0), [{ type: 'end' }])).toBeNull();
   });

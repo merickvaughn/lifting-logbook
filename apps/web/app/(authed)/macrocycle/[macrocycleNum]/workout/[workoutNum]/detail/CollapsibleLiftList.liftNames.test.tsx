@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
+import { moveRow, plannedRowIds } from '@/lib/focusWorkout';
 import CollapsibleLiftList, { type LiftDetail, type LiftListRow } from './CollapsibleLiftList';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -49,7 +50,7 @@ function renderList(rows?: LiftListRow[]) {
         workoutNum={1}
         unit="lbs"
         {...(rows && { rows })}
-        reorder={{ onMove: jest.fn() }}
+        reorder={{ onMove: (from, to) => moveRow(plannedRowIds(LIFT_DETAILS.map((d) => d.lift)), from, to) }}
       />
     </WorkoutTimerProvider>,
   );
@@ -72,9 +73,15 @@ describe('CollapsibleLiftList — a row header’s accessible name (#1835)', () 
 
     // jsdom puts a space before each hidden comma, where a browser may not; the parts are what count.
     expect(
-      screen.getByRole('button', { name: /^Landmine Press ?, TM: 100 lbs ?, 1 working$/ }),
+      screen.getByRole('button', { name: /^Landmine Press ?, Training max: 100 lbs ?, 1 working$/ }),
     ).toBeInTheDocument();
   });
+});
+
+it('writes a set as the logger does, its weight before its reps (#2486)', async () => {
+  renderList();
+  await userEvent.setup().click(screen.getByRole('button', { name: /^Landmine Press/ }));
+  expect(screen.getAllByText('80 lbs × 5').length).toBeGreaterThan(0);
 });
 
 describe('CollapsibleLiftList — a lift stored under an id (#1780)', () => {

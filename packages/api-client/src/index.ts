@@ -65,6 +65,8 @@ import type {
   UpdatePhysiqueSettingsRequest,
   PutModificationMaxRequest,
   PutTimerSettingsRequest,
+  EquipmentResponse,
+  PutEquipmentRequest,
   TimerSettingsResponse,
   RecordBodyMeasurementsRequest,
   RecordBodyWeightRequest,
@@ -1762,6 +1764,20 @@ export function createApiClient(config: ApiClientConfig) {
     /** Replaces the rest timer's settings; the server returns them as it normalized them. */
     putTimerSettings(body: PutTimerSettingsRequest): Promise<TimerSettingsResponse> {
       return request('/users/me/settings/timer', {
+        method: 'PUT',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+
+    /** The equipment the lifter has (#2287); null means no saved list, which counts as everything. */
+    fetchEquipment(): Promise<EquipmentResponse> {
+      return request('/equipment', { cache: 'no-store' });
+    },
+    /** Replaces the lifter's equipment; null clears the list. */
+    putEquipment(body: PutEquipmentRequest): Promise<EquipmentResponse> {
+      return request('/equipment', {
         method: 'PUT',
         headers: JSON_HEADERS,
         body: JSON.stringify(body),

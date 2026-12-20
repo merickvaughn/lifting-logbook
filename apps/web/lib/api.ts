@@ -107,6 +107,8 @@ export const {
   // The physique explorer (#2276).
   fetchPhysique,
   fetchPhysiqueSettings,
+  // The lifter's equipment (#2287).
+  fetchEquipment,
   fetchStrengthGoals,
   upsertStrengthGoal,
   deleteStrengthGoal,

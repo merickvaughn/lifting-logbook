@@ -1,5 +1,5 @@
-import type { ComplexInterval, GroupTiming } from '@lifting-logbook/types';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
+import type { ComplexInterval, EquipmentItem, GroupTiming } from '@lifting-logbook/types';
+import { EQUIPMENT_ITEMS, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
 import { formatGroupTiming, parseGroupTiming } from '../../services/sets/groupTiming';
 import { lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
@@ -9,6 +9,7 @@ import {
   COMPLEX_HEADER_MAP,
   CUSTOM_LIFT_HEADER_MAP,
   DAY_GROUP_HEADER_MAP,
+  EQUIPMENT_HEADER_MAP,
   LIFT_RECORD_HEADER_MAP,
   SAVED_GROUP_HEADER_MAP,
   TRAINING_MAX_HEADER_MAP,
@@ -460,6 +461,18 @@ export function serializeDayGroups(groups: readonly DayGroupExportRow[]): string
         return member === undefined ? ['', ''] : [escapeCsvFormula(member.lift), (member.occurrence ?? 0) + 1];
       }).flat(),
     ]),
+  ]);
+}
+
+/**
+ * `equipment.csv` (#2287): one row per checklist item, by its label, saying Yes or No, which the
+ * `equipment` import reads back (`parseEquipment`). Every item has a row, so a saved list with
+ * nothing on it still reads back as one.
+ */
+export function serializeEquipment(owned: readonly EquipmentItem[]): string {
+  return serializeCsvText([
+    Object.keys(EQUIPMENT_HEADER_MAP),
+    ...EQUIPMENT_ITEMS.map(({ id, label }) => [label, owned.includes(id) ? 'Yes' : 'No']),
   ]);
 }
 

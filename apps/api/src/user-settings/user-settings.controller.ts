@@ -1,13 +1,16 @@
 import { BadRequestException, Body, Controller, Get, Inject, Logger, Patch, Put, Query } from '@nestjs/common';
 import { normalizeTimerSettings, parsePhysiqueSettings } from '@lifting-logbook/core';
 import type {
+  EquipmentResponse,
   PhysiqueSettingsResponse,
   TimerSettingsResponse,
   UserSettingsResponse,
 } from '@lifting-logbook/types';
 import {
   MAX_TIMER_SETTINGS_BYTES,
+  readStoredEquipment,
 } from '@lifting-logbook/types/values';
+import { PutEquipmentDto } from './put-equipment.dto';
 import { PutTimerSettingsDto } from './put-timer-settings.dto';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { parseWriteToday } from '../iso-date-param';
@@ -107,6 +110,25 @@ export class PhysiqueSettingsController {
 
   private toResponse(stored: StoredPhysique): PhysiqueSettingsResponse {
     return { age: stored.age, ageSetOn: stored.ageSetOn, settings: readStoredPhysiqueSettings(stored.settings, this.logger) };
+  }
+}
+
+/** The equipment the lifter has (#2287). No saved list, null, counts as having everything. */
+@Controller('equipment')
+export class EquipmentController {
+  constructor(@Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory) {}
+
+  @Get()
+  async getEquipment(@CurrentUser() user: AuthUser): Promise<EquipmentResponse> {
+    const { userSettings } = await this.factory.forUser(user);
+    return { equipment: await userSettings.getEquipment() };
+  }
+
+  @Put()
+  async putEquipment(@CurrentUser() user: AuthUser, @Body() dto: PutEquipmentDto): Promise<EquipmentResponse> {
+    const { userSettings } = await this.factory.forUser(user);
+    await userSettings.setEquipment(dto.equipment);
+    return { equipment: readStoredEquipment(dto.equipment) };
   }
 }
 

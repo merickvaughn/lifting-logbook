@@ -17,7 +17,8 @@ function decodeHash(hash: string): string {
 }
 
 /**
- * Marks the glossary entry named by the URL hash so it can be highlighted.
+ * Marks the glossary entry named by the URL hash so it can be highlighted, and focuses it, so a
+ * keyboard or screen-reader user starts from the term rather than the top of the page (#2414).
  *
  * CSS `:target` alone is not enough: a `GlossaryLink` click is an App Router
  * soft navigation, which updates the URL with `history.pushState`, and
@@ -33,7 +34,10 @@ export default function TargetHighlight() {
         el.removeAttribute(TARGETED_ATTR);
       }
       const id = decodeHash(window.location.hash);
-      if (id) document.getElementById(id)?.setAttribute(TARGETED_ATTR, 'true');
+      const entry = id ? document.getElementById(id) : null;
+      entry?.setAttribute(TARGETED_ATTR, 'true');
+      // The router or the browser has scrolled to the entry, or back to where the page was left.
+      entry?.focus({ preventScroll: true });
     };
     apply();
     window.addEventListener('hashchange', apply);
