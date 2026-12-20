@@ -1,6 +1,6 @@
 # Proposal: Available Equipment
 
-**Status:** `draft`
+**Status:** `accepted`. Parts 1–4 have shipped (#2286, #2287, #2288, #2289). Part 5, the planning agent (#2290), is held until the owner decides.
 **Date:** 2026-12-13
 **Issue:** [#2285](https://github.com/merickvaughn/lifting-logbook/issues/2285)
 
