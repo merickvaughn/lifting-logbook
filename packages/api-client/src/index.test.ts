@@ -473,6 +473,14 @@ describe('createApiClient', () => {
       expect(lastCall()[0]).toBe('http://api.test/v1/measurements?excludeKind=weight');
     });
 
+    it('reads the live custom lifts, or the deleted ones too when asked (#1293)', async () => {
+      mockFetch.mockImplementation(async () => new Response('[]', { status: 200 }));
+      await makeClient().fetchCustomLifts();
+      expect(lastCall()[0]).toBe('http://api.test/v1/lifts/custom');
+      await makeClient().fetchCustomLifts({ includeArchived: true });
+      expect(lastCall()[0]).toBe('http://api.test/v1/lifts/custom?includeArchived=true');
+    });
+
     it('deletes a body-fat reading by its method, and reads the body-fat history of one method (#2072)', async () => {
       mockFetch.mockImplementation(async () => new Response(null, { status: 204 }));
       await makeClient().deleteMeasurement('2026-11-02', 'body_fat', 'none', 'dexa');

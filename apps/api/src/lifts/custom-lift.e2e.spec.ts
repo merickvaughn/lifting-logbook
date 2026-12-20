@@ -225,6 +225,15 @@ describe('Custom Lifts HTTP (e2e, in-memory adapters)', () => {
     expect((list.json() as CustomLiftResponse[]).some((l) => l.id === id)).toBe(false);
   });
 
+  it('lists a deleted lift only when asked to include archived ones (#1293)', async () => {
+    const id = ((await create({ name: 'Hack Squat', classification: 'accessory' })).json() as CustomLiftResponse).id;
+    await inject('DELETE', `/lifts/custom/${id}`);
+    const live = (await inject('GET', '/lifts/custom')).json() as CustomLiftResponse[];
+    expect(live.some((l) => l.id === id)).toBe(false);
+    const all = (await inject('GET', '/lifts/custom?includeArchived=true')).json() as CustomLiftResponse[];
+    expect(all.find((l) => l.id === id)).toEqual(expect.objectContaining({ name: 'Hack Squat', archivedAt: expect.any(String) }));
+  });
+
   it('archives on delete: GET by id still names it, and the name can be created again (#1137)', async () => {
     const id = ((await create({ name: 'Hack Squat', classification: 'accessory' })).json() as CustomLiftResponse).id;
     await inject('DELETE', `/lifts/custom/${id}`);
