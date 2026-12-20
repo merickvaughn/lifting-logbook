@@ -51,6 +51,18 @@ test('shows focus work after the planned lifts, with the summary against the gui
   await expect(focus.getByRole('button', { name: /Arnold Press/ })).toBeVisible();
 });
 
+// A rule lift whose lift is planned does its substitute, and the note says what it stands in for
+// (#2539).
+test('a rule lift sitting out shows its substitute, noted as instead of it', async ({ page }) => {
+  await page.request.get(`${MOCK_API}/__reset?withFocus=true&withFocusSubstitute=true`);
+  await page.goto(DETAIL);
+
+  const focus = page.getByRole('region', { name: 'Focus work' });
+  await expect(focus.getByRole('button', { name: /Cable Lateral Raise/ })).toBeVisible();
+  await expect(focus.getByRole('button', { name: /^Lateral Raise/ })).toHaveCount(0);
+  await expect(focus.getByText(/^Instead of Lateral Raise: .+ is planned$/)).toBeVisible();
+});
+
 // WCAG 2.2 SC 1.4.1: the Programs link differed from its sentence by color alone (#2460).
 test('a link inside a sentence is underlined', async ({ page }) => {
   await page.goto(DETAIL);

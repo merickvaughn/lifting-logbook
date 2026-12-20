@@ -35,6 +35,13 @@ describe('focus JSON read guards', () => {
     });
   });
 
+  it('keeps a rule substitute that is a string, and reads any other value as absent without dropping the entry (#2539)', () => {
+    const rule = { ...poolEntry(), include: 'rule', ruleLift: 'Bench Press' };
+    expect(parseFocusPool([{ ...rule, ruleInstead: 'Incline DB Curl' }])).toEqual([{ ...rule, ruleInstead: 'Incline DB Curl' }]);
+    expect(parseFocusPool([{ ...rule, ruleInstead: 7 }])).toEqual([rule]);
+    expect(parseFocusPool([rule])).toEqual([rule]);
+  });
+
   it('reads a non-object as the empty state, a fresh one each time', () => {
     const first = parseFocusDayState('garbage');
     expect(first).toEqual(emptyFocusDayState());

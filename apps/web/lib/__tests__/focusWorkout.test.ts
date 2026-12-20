@@ -1,6 +1,6 @@
 import { STANDARD_DURATIONS } from '@lifting-logbook/core';
 import type { FocusPlacement, FocusPlanGroupResponse } from '@lifting-logbook/types';
-import { focusBlock, planGroup, planItem } from './focusPlanFixture';
+import { focusBlock, planGroup, planItem, poolEntry } from './focusPlanFixture';
 import {
   deloadGroupNote,
   deloadNote,
@@ -11,6 +11,7 @@ import {
   interleavedOrder,
   moveRow,
   plannedRowGroups,
+  insteadNote,
   overlapNote,
   plannedRowIds,
   plannedSeconds,
@@ -149,6 +150,25 @@ describe('skipReason and overlapNote', () => {
     );
     expect(overlapNote(item, group(), asStored)).toBeNull();
     expect(overlapNote({ ...item, reducedFrom: 3 }, group({ overlap: null }), asStored)).toBeNull();
+  });
+
+  it('says "Instead of" for a rule substitute, with or without an overlap (#2539)', () => {
+    const block = focusBlock({
+      pool: [poolEntry('Back Squat', { include: 'rule', ruleLift: 'Overhead Press', ruleInstead: 'Lateral Raise' }), poolEntry('Lateral Raise')],
+    });
+    const item = planItem('Lateral Raise', 2, { insteadOf: 'Back Squat' });
+    expect(insteadNote(item, group({ block, overlap: null }), asStored)).toBe('Instead of Back Squat: Overhead Press is planned');
+    expect(insteadNote(item, group({ block }), asStored)).toBe('Instead of Back Squat: Overhead Press is planned');
+    expect(insteadNote({ insteadOf: 'Gone' }, group({ block }), asStored)).toBe('Instead of Gone: your rule');
+    expect(insteadNote(planItem('Lateral Raise'), group({ block }), asStored)).toBeNull();
+  });
+
+  it('says why a rule lift has no stand-in when its substitute is already on the list (#2539)', () => {
+    const skip = { lift: 'Back Squat', reason: 'rule' as const, detail: 'Overhead Press' };
+    expect(skipReason({ ...skip, standIn: 'Lateral Raise' }, 'Shoulders', asStored)).toBe(
+      'your rule: Overhead Press is planned, and Lateral Raise is already in today’s focus work',
+    );
+    expect(skipReason(skip, 'Shoulders', asStored)).toBe('your rule: Overhead Press is planned');
   });
 
   it('names every lift it words through `name` (#1780)', () => {

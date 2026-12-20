@@ -608,6 +608,16 @@ about blocks.
 | 4 | Compute the suggestion in the API | It depends on the lifter's calendar day, which only the browser knows. The cost is one more read on each screen |
 | 5 | Remove or convert the block when its phase changes | It may hold edits or logged sessions, and nothing records which phase it came from |
 
+## Amendment 14 — a rule lift can do another lift instead of skipping (#2539)
+
+A pool entry gains an optional `ruleInstead`: on the days its `ruleLift` is planned, a `rule` lift
+does that other pool lift rather than being skipped. The pool is JSON, so there is no migration; an
+entry saved without the field reads as Skip. The write is refused with a 400 when `ruleInstead`
+names a lift outside the same pool or the entry itself. At plan time the substitute is chosen after
+the block's selection mode, so the rotation turn is unchanged; it falls back to Skip when it is off,
+kept out by its own rule, or already on the day's list, and it uses its own prescription. The plan
+item carries `insteadOf`, the lift it replaced.
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.

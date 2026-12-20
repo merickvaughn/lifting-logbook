@@ -136,6 +136,11 @@ export interface FocusPoolEntry {
   include: FocusInclude;
   /** For `include: 'rule'`: skip this lift on days this lift is planned. */
   ruleLift: string;
+  /**
+   * For `include: 'rule'`: the pool lift to do instead on days `ruleLift` is planned. Empty or
+   * absent skips this lift, as before.
+   */
+  ruleInstead?: string;
   /** On overlap with `overlap: 'swap'`: the pool lift to do instead. Empty keeps this lift. */
   swapTo: string;
   sets: number;
@@ -347,6 +352,8 @@ export interface FocusPlanItemResponse {
   reducedFrom?: number;
   /** The pool lift an overlap Swap replaced. */
   swappedFrom?: string;
+  /** The pool lift a rule's substitute (`ruleInstead`) replaced. */
+  insteadOf?: string;
   /** Set count before a deload week's Reduce halved it. */
   deloadFrom?: number;
   entry: FocusPoolEntry;
@@ -358,8 +365,16 @@ export interface FocusPlanGroupResponse {
   /** The selection mode used today: the day's override, or the block's own. */
   mode: FocusSelection;
   items: FocusPlanItemResponse[];
-  /** `deload`: a deload week's Skip; its `detail` is empty. */
-  skipped: { lift: string; reason: 'rule' | 'rotation' | 'fixed' | 'overlap' | 'deload'; detail: string }[];
+  /**
+   * `deload`: a deload week's Skip; its `detail` is empty. `standIn`, on a `rule` skip: the lift
+   * that would have stood in, when it is already on today's list (#2539).
+   */
+  skipped: {
+    lift: string;
+    reason: 'rule' | 'rotation' | 'fixed' | 'overlap' | 'deload';
+    detail: string;
+    standIn?: string;
+  }[];
   /** The block's deload choice when the workout is in a deload week; null in any other week. */
   deload: FocusDeload | null;
   /** In `pick` mode, the lifts offered to choose from. Empty otherwise. */

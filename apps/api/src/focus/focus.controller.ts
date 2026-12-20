@@ -371,6 +371,7 @@ function toGroupResponse(group: FocusGroup<StoredFocusBlock>, today: string, inc
       sets: item.sets,
       ...(item.reducedFrom !== undefined ? { reducedFrom: item.reducedFrom } : {}),
       ...(item.swappedFrom !== undefined ? { swappedFrom: item.swappedFrom } : {}),
+      ...(item.insteadOf !== undefined ? { insteadOf: item.insteadOf } : {}),
       ...(item.deloadFrom !== undefined ? { deloadFrom: item.deloadFrom } : {}),
       entry: item.entry,
       prescription: prescribe(block, item.entry, item.sets, increment),

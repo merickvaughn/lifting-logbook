@@ -40,18 +40,22 @@ export function Select<T extends string>({
   value,
   options,
   disabled,
+  describedBy,
   onChange,
 }: {
   label: string;
   value: T;
   options: readonly (SelectOption<T> | SelectGroup<T>)[];
   disabled?: boolean;
+  /** The id of a hint that explains the current choice. */
+  describedBy?: string;
   onChange: (next: T) => void;
 }) {
   return (
     <select
       className={`${styles.select} focus-ring`}
       aria-label={label}
+      aria-describedby={describedBy}
       value={value}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value as T)}

@@ -158,7 +158,8 @@ export function plannedSeconds(sets: readonly Pick<PlannedSet, 'type'>[]): numbe
 
 /**
  * Why a pool lift is not on today's list, completing "<lift> skipped: …". `name` is what to show
- * a stored lift as (#1780).
+ * a stored lift as (#1780). A rule lift whose substitute didn't stand in because it is already on
+ * today's list says so (#2539).
  */
 export function skipReason(
   skip: FocusPlanGroupResponse['skipped'][number],
@@ -166,8 +167,10 @@ export function skipReason(
   name: (lift: string) => string,
 ): string {
   switch (skip.reason) {
-    case 'rule':
-      return `your rule: ${name(skip.detail)} is planned`;
+    case 'rule': {
+      const why = `your rule: ${name(skip.detail)} is planned`;
+      return skip.standIn === undefined ? why : `${why}, and ${name(skip.standIn)} is already in today’s focus work`;
+    }
     case 'rotation':
       return 'rotation, up on another day';
     case 'fixed':
@@ -204,6 +207,20 @@ export function overlapNote(
   if (item.reducedFrom !== undefined) return `Reduced ${item.reducedFrom} → ${item.sets} sets: ${why}`;
   if (item.swappedFrom !== undefined) return `Swapped from ${name(item.swappedFrom)}: ${why}`;
   return null;
+}
+
+/**
+ * The note under a focus lift that stands in for a rule lift (#2539): "Instead of Lateral Raise:
+ * Overhead Press is planned", or null for a lift that replaced nothing. Needs no overlap.
+ */
+export function insteadNote(
+  item: Pick<FocusPlanItemResponse, 'insteadOf'>,
+  group: Pick<FocusPlanGroupResponse, 'block'>,
+  name: (lift: string) => string,
+): string | null {
+  if (item.insteadOf === undefined) return null;
+  const ruleLift = group.block.pool.find((entry) => entry.lift === item.insteadOf)?.ruleLift;
+  return `Instead of ${name(item.insteadOf)}: ${ruleLift ? `${name(ruleLift)} is planned` : 'your rule'}`;
 }
 
 /**

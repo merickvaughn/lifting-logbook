@@ -399,9 +399,19 @@
 .mini {
   display: flex;
   flex-direction: column;
+  /* A select sized by a long option shrinks to the row instead of widening the page at 320 px. */
+  min-width: 0;
+  max-width: 100%;
+  /* A hint under a select doesn't stretch the select to its width. */
+  align-items: flex-start;
   gap: var(--space-1);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+}
+
+/* The note under a pool lift's choice: kept narrow so it wraps rather than widening its column. */
+.miniHint {
+  max-width: 34ch;
 }
 
 .pair {

@@ -115,7 +115,7 @@ export const INCLUDE_LABELS: Readonly<Record<FocusInclude, string>> = {
   auto: 'Follows selection',
   always: 'Always',
   rule: 'Only when a lift isn’t planned',
-  swap: 'Swap target only',
+  swap: 'Only to stand in for another lift',
   off: 'Off',
 };
 

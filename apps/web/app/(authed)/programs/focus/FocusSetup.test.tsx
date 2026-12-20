@@ -793,6 +793,18 @@ describe('FocusSetup', () => {
       expect(screen.getByRole('heading', { name: 'Lift pool' })).toHaveFocus();
     });
 
+    it('sends a rule lift that did the removed lift instead back to skipping (#2539)', async () => {
+      const rule = { ...defaultPoolEntry('Hammer Curl'), include: 'rule' as const, ruleLift: 'Squat', ruleInstead: 'Lateral Raise' };
+      stored = stored.map((b) => (b.id === 'bi' ? { ...b, pool: [defaultPoolEntry('Lateral Raise'), rule] } : b));
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.click(screen.getByRole('button', { name: 'Remove Lateral Raise from the pool' }));
+      const { ruleInstead: _gone, ...skipping } = rule;
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { pool: [skipping], version: 1 }, TODAY));
+      expect(mocks.update.mock.calls[0]?.[1].pool?.[0]).not.toHaveProperty('ruleInstead');
+    });
+
     it('says nothing about lifts when a lift’s sets change, or a new area brings its own', async () => {
       const user = userEvent.setup();
       renderPage();

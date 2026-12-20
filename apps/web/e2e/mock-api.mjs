@@ -427,6 +427,9 @@ function createInitialState() {
     // withFocusError=true makes the plan endpoint fail.
     focus: false,
     focusError: false,
+    // /__reset?withFocusSubstitute=true (#2539): the focus block's Lateral Raise is on the rule
+    // for the workout's first planned lift, and does Cable Lateral Raise instead.
+    focusSubstitute: false,
     // Saved focus day state, by workout number.
     focusDayStates: new Map(),
     // Non-cycle workouts (#1184): their sets, as the API's lift records under 'non-cycle'.
@@ -1064,7 +1067,8 @@ function doublePrescription(entry) {
 
 /**
  * A workout's focus plan from the stored focus blocks (#1057). Simplified: every active
- * block's auto/always lifts, with no overlap handling or trims.
+ * block's auto/always lifts and its rule lifts (#2539), with no selection mode, overlap
+ * handling or trims.
  */
 // Core's `applyDeload` for the mock's plan (#2234): Reduce halves each lift's sets, rounded up,
 // never below 1; Skip plans none and lists each as skipped.
@@ -1092,11 +1096,40 @@ function planFromFocusBlocks(program, workoutNum, today) {
     .filter((b) => focusStatus(b, today) === 'active')
     .sort((a, b) => a.priority - b.priority)
     .map((b) => {
-      const planned = b.pool
-        .filter((entry) => entry.include === 'auto' || entry.include === 'always')
-        .map((stored) => withLastSession(b, stored, today, workoutNum))
-        .map((entry) => ({ lift: entry.lift, sets: entry.sets, entry, prescription: doublePrescription(entry) }));
-      const { items, skipped } = deloadWeek ? applyMockDeload(planned, b.deload) : { items: planned, skipped: [] };
+      // A rule lift sits out when its lift is planned, or does its substitute instead (#2539),
+      // as core's selection does. Every mock workout plans WORKOUT's lifts.
+      const plannedLifts = WORKOUT.lifts.map((l) => l.lift);
+      const ruleSkipped = [];
+      const chosen = b.pool.flatMap((entry) => {
+        if (entry.include === 'auto' || entry.include === 'always') return [{ entry }];
+        if (entry.include !== 'rule') return [];
+        if (!plannedLifts.includes(entry.ruleLift)) return [{ entry }];
+        const target = b.pool.find((other) => other.lift === entry.ruleInstead);
+        const usable = target && target !== entry && target.include !== 'off' &&
+          !(target.include === 'rule' && plannedLifts.includes(target.ruleLift));
+        if (usable) return [{ entry: target, insteadOf: entry.lift }];
+        ruleSkipped.push({ lift: entry.lift, reason: 'rule', detail: entry.ruleLift });
+        return [];
+      });
+      // A substitute already on today's list falls back to skipping.
+      const own = new Set(chosen.filter((c) => !c.insteadOf).map((c) => c.entry.lift));
+      const deduped = chosen.filter((c) => {
+        if (!c.insteadOf) return true;
+        const keep = !own.has(c.entry.lift);
+        own.add(c.entry.lift);
+        if (!keep) {
+          const original = b.pool.find((other) => other.lift === c.insteadOf);
+          ruleSkipped.push({ lift: c.insteadOf, reason: 'rule', detail: original?.ruleLift ?? '', standIn: c.entry.lift });
+        }
+        return keep;
+      });
+      const planned = deduped.map(({ entry: stored, insteadOf }) => {
+        const entry = withLastSession(b, stored, today, workoutNum);
+        return { lift: entry.lift, sets: entry.sets, ...(insteadOf ? { insteadOf } : {}), entry, prescription: doublePrescription(entry) };
+      });
+      const deloaded = deloadWeek ? applyMockDeload(planned, b.deload) : { items: planned, skipped: [] };
+      const { items } = deloaded;
+      const skipped = [...ruleSkipped, ...deloaded.skipped];
       return {
         block: focusResponse(b, today),
         mode: b.selection,
@@ -1240,6 +1273,20 @@ const FOCUS_BLOCK = {
   rangeEnd: '2026-12-31',
 };
 
+// FOCUS_BLOCK under /__reset?withFocusSubstitute=true (#2539): Lateral Raise sits out on days
+// the workout's first lift is planned and does Cable Lateral Raise instead, a swap-only lift.
+function focusSubstituteBlock() {
+  const [rule, ...rest] = FOCUS_BLOCK.pool;
+  return {
+    ...FOCUS_BLOCK,
+    pool: [
+      { ...rule, include: 'rule', ruleLift: WORKOUT.lifts[0].lift, ruleInstead: 'Cable Lateral Raise' },
+      ...rest,
+      { ...focusPoolEntry('Cable Lateral Raise'), include: 'swap' },
+    ],
+  };
+}
+
 function emptyFocusDayState() {
   return { modes: {}, picks: {}, trims: {}, placement: 'after', order: null, dismissed: false };
 }
@@ -1296,15 +1343,27 @@ function buildFocusPlan(workoutNum, today, dayState) {
   };
   if (!state.focus) return base;
 
-  const trims = dayState.trims[FOCUS_BLOCK.id] ?? [];
-  const all = FOCUS_BLOCK.pool.map((entry) => ({
+  const block = state.focusSubstitute ? focusSubstituteBlock() : FOCUS_BLOCK;
+  const trims = dayState.trims[block.id] ?? [];
+  const asItem = (entry) => ({
     lift: entry.lift,
     sets: entry.sets,
     entry,
     prescription: { progression: 'double', sets: entry.sets, repsLow: entry.repsLow, repsHigh: entry.repsHigh, weight: entry.weight, lastReps: null, progressed: false },
-  }));
-  const mode = dayState.modes[FOCUS_BLOCK.id] ?? FOCUS_BLOCK.selection;
-  const picks = dayState.picks[FOCUS_BLOCK.id] ?? [];
+  });
+  // A rule lift whose lift is planned does its substitute, as core's selection does (#2539). Only
+  // the fixture's case: a swap-only substitute, so none of core's fallbacks apply. Blocks saved
+  // through /focus/* plan in planFromFocusBlocks, which has them.
+  const all = block.pool
+    .filter((entry) => entry.include !== 'swap')
+    .map((entry) => {
+      const target = entry.include === 'rule' && base.plannedLifts.includes(entry.ruleLift)
+        ? block.pool.find((other) => other.lift === entry.ruleInstead)
+        : undefined;
+      return target ? { ...asItem(target), insteadOf: entry.lift } : asItem(entry);
+    });
+  const mode = dayState.modes[block.id] ?? block.selection;
+  const picks = dayState.picks[block.id] ?? [];
   const chosen =
     mode === 'pick' ? all.filter((item) => picks.includes(item.lift))
     : mode === 'fixed' ? all.slice(0, 1)
@@ -1321,11 +1380,11 @@ function buildFocusPlan(workoutNum, today, dayState) {
     ...base,
     groups: [
       {
-        block: { ...FOCUS_BLOCK, status: 'active' },
+        block: { ...block, status: 'active' },
         mode,
         items,
         skipped,
-        suggestions: mode === 'pick' ? FOCUS_BLOCK.pool : [],
+        suggestions: mode === 'pick' ? block.pool : [],
         overlap: null,
         trimmed: chosen.filter((item) => trims.includes(item.lift)).map((item) => item.lift),
         // The mock has no deload weeks.
@@ -1335,7 +1394,7 @@ function buildFocusPlan(workoutNum, today, dayState) {
     sets,
     seconds,
     over,
-    suggestion: over && last ? { blockId: FOCUS_BLOCK.id, lift: last.lift, sets: sets - last.sets, seconds: seconds - cost(last.sets) } : null,
+    suggestion: over && last ? { blockId: block.id, lift: last.lift, sets: sets - last.sets, seconds: seconds - cost(last.sets) } : null,
   };
 }
 
@@ -1431,6 +1490,9 @@ const server = createServer(async (req, res) => {
     }
     if (url.searchParams.get('withFocus') === 'true') {
       state.focus = true;
+    }
+    if (url.searchParams.get('withFocusSubstitute') === 'true') {
+      state.focusSubstitute = true;
     }
     if (url.searchParams.get('withFocusError') === 'true') {
       state.focusError = true;
