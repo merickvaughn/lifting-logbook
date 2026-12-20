@@ -218,6 +218,10 @@ test('Manage Lifts fits a 320 px screen with every button on it (#2507)', async 
   await page.goto('/macrocycle/1/workout/1/detail/manage-lifts', { timeout: 90_000 });
   await expect(page.getByText('Morning Barbell Complex With a Rather Long Name')).toBeVisible();
   expect(await pageWidth(page)).toBeLessThanOrEqual(320);
+  // The long name wraps, but its "planned" badge stays on one line.
+  const badge = page.getByRole('listitem').filter({ hasText: 'Morning Barbell' }).getByText('planned', { exact: true });
+  const badgeBox = await badge.boundingBox();
+  expect(badgeBox!.height).toBeLessThan(24);
 
   const buttons = page.getByRole('listitem').getByRole('link', { name: /^(Edit|Replace) / }).or(
     page.getByRole('listitem').getByRole('button', { name: /^Remove / }),
