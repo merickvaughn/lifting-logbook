@@ -287,6 +287,20 @@ describe('mock-api JSON body fidelity (#699)', () => {
       expect(plan).toMatchObject({ workoutNum: 2, sets: 3, seconds: 345, over: false });
     });
 
+    it("plans a wave lift's week for the workout's own date, as the API does (#2581)", async () => {
+      await create({
+        ...NEW_BLOCK,
+        period: 'quarterly',
+        pool: [{ lift: 'Rope Pushdown', include: 'auto', ruleLift: '', swapTo: '', sets: 3, repsLow: 5, repsHigh: 5, weight: 25, trainingMax: 100, percent: 65, rpe: 8, style: 'wave_531' }],
+      });
+      // The wave starts on TODAY, so 2026-11-09 is week 3 and the day before it week 2.
+      const week = async (query: string) =>
+        (await (await fetch(`${API}/programs/5-3-1/workouts/1/focus?${query}`)).json()).groups[0].items[0].prescription.waveWeek;
+      expect(await week('today=2026-11-09')).toBe(3);
+      expect(await week('today=2026-11-09&date=2026-11-08')).toBe(2);
+      expect((await fetch(`${API}/programs/5-3-1/workouts/1/focus?today=2026-11-09&date=nope`)).status).toBe(400);
+    });
+
     // Core's recordLastSessions and prescribe, which focus.spec.ts's progression test relies on (#2236).
     it('plans a double-progression lift from its last session before today', async () => {
       await create({

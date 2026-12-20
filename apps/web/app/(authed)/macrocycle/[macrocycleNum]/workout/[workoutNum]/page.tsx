@@ -381,7 +381,8 @@ export default async function WorkoutLoggingPage({
     };
   });
 
-  // The focus plan is today's, so it joins the workouts the details page offers it on (not
+  // The focus plan is today's (only a wave lift's week follows the workout's date, #2581), so it
+  // joins the workouts the details page offers it on (not
   // logged yet, not skipped), the workout being logged today, and one whose focus work is
   // already under way. An older workout, logged on its own day, stays as it was: today's
   // focus lifts logged against its date would fall outside the focus block's range.
