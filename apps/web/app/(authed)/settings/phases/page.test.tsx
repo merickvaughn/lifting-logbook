@@ -1,7 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
 
-jest.mock('@/lib/api', () => ({ fetchPhaseStretches: jest.fn() }));
+jest.mock('@/lib/api', () => ({ fetchPhaseStretches: jest.fn(), fetchUserSettings: jest.fn() }));
+
+// Echo the lead time the page passes on.
+jest.mock('./PhaseSuggestionDaysForm', () => ({
+  __esModule: true,
+  default: ({ initialDays }: { initialDays: number }) => <div data-days={initialDays}>lead time</div>,
+}));
 
 // Echo what the page passes to each section.
 jest.mock('./PhaseStretchesEditor', () => ({
@@ -13,10 +19,14 @@ jest.mock('./PhaseStretchesEditor', () => ({
   ),
 }));
 
-import { fetchPhaseStretches } from '@/lib/api';
+import { fetchPhaseStretches, fetchUserSettings } from '@/lib/api';
 import PhasesPage from './page';
 
 const mockedFetch = fetchPhaseStretches as unknown as jest.Mock;
+
+const mockedSettings = fetchUserSettings as unknown as jest.Mock;
+
+beforeEach(() => mockedSettings.mockResolvedValue({ phaseSuggestionDays: 14 }));
 
 const stretch = (id: string, setting: 'diet' | 'training', phase: string) => ({
   id,
@@ -33,6 +43,24 @@ describe('PhasesPage (#1563)', () => {
     const html = renderToStaticMarkup((await PhasesPage()) as ReactElement);
     expect(html).toContain('<div data-setting="diet" data-ids="d1,d2">');
     expect(html).toContain('<div data-setting="training" data-ids="t1">');
+  });
+
+  it('gives the lead time form the lifter’s saved days', async () => {
+    mockedFetch.mockResolvedValue([]);
+    mockedSettings.mockResolvedValue({ phaseSuggestionDays: 30 });
+    const html = renderToStaticMarkup((await PhasesPage()) as ReactElement);
+    expect(html).toContain('<div data-days="30">lead time</div>');
+  });
+
+  it('keeps the phases and says the lead time didn’t load, when only the settings read fails', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedFetch.mockResolvedValue([stretch('t1', 'training', 'strength')]);
+    mockedSettings.mockRejectedValue(new Error('API down'));
+    const html = renderToStaticMarkup((await PhasesPage()) as ReactElement);
+    expect(html).toContain('<div data-setting="training" data-ids="t1">');
+    expect(html).not.toContain('lead time');
+    expect(html).toContain('role="alert"');
+    error.mockRestore();
   });
 
   it('says the phases didn’t load, instead of showing empty lists, when the read fails', async () => {

@@ -18,6 +18,7 @@ const settings = (midThighDistanceCm: number): UserSettingsResponse => ({
   defaultProgression: null,
   bodyFatFormula: null,
   midThighDistanceCm,
+  phaseSuggestionDays: 14,
 });
 
 describe('MidThighDistanceForm (#2272)', () => {

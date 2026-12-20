@@ -225,6 +225,16 @@ export class PhaseStretchOverlapError extends Error {
   }
 }
 
+/** A change meant for a stretch's phase arrived after the stretch was given another one (#2478). */
+export class PhaseStretchChangedError extends Error {
+  readonly code = 'phase-stretch-changed';
+
+  constructor(public readonly phase: string) {
+    super(`This stretch is now a ${phase} phase`);
+    this.name = 'PhaseStretchChangedError';
+  }
+}
+
 export class ProgramDayGroupNotFoundError extends Error {
   readonly code = 'program-day-group-not-found';
 

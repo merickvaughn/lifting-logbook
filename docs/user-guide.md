@@ -170,6 +170,8 @@ The phases then show where you read your training:
 - **History** — each Lift History row carries the tag for its date.
 - **Calendar** (`/calendar`) — a Diet phase row and a Training phase row draw each stretch as a band. Tap a band to see its dates and a link back to this page.
 
+A Strength, Power or Peaking phase also suggests a focus block for the matching strength quality (Maximal strength or Power). Settings offers it as you save the phase, and the Focus work page (`/programs/focus`) offers it while the phase is running or starts within two weeks. Nothing is added unless you say so, and **Don’t suggest for this phase** on the Focus work page turns the suggestion off for good.
+
 ---
 
 ## Equipment
