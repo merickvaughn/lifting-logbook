@@ -10,12 +10,14 @@ function focusLift(
   logged: LiftData | undefined,
   unit: WeightUnit,
 ): LiftData {
-  const { weight, reps } = prescribedSet(item.prescription);
   const existing = new Map((logged?.workingSets ?? []).map((set) => [set.setNum, set]));
   const workingSets: WorkingSetData[] = Array.from({ length: item.sets }, (_, k) => {
     const setNum = k + 1;
     const record = existing.get(setNum)?.existing;
-    return { setNum, totalLoad: weight, reps, amrap: false, ...(record && { existing: record }) };
+    const { weight, reps } = prescribedSet(item.prescription, setNum);
+    // A program's style marks its all-out set (#2540).
+    const amrap = item.prescription.progression === 'style' && item.prescription.amrapSet === setNum;
+    return { setNum, totalLoad: weight, reps, amrap, ...(record && { existing: record }) };
   });
   // A set logged before the focus block was reduced or trimmed for today stays visible.
   for (const set of logged?.workingSets ?? []) if (set.setNum > item.sets) workingSets.push(set);

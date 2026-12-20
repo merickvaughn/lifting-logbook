@@ -42,6 +42,13 @@ describe('focus JSON read guards', () => {
     expect(parseFocusPool([rule])).toEqual([rule]);
   });
 
+  it('keeps a known style, and reads an unknown one as none without dropping the entry (#2540)', () => {
+    const lift = poolEntry();
+    expect(parseFocusPool([{ ...lift, style: 'reverse_pyramid' }])).toEqual([{ ...lift, style: 'reverse_pyramid' }]);
+    expect(parseFocusPool([{ ...lift, style: 'wave_531' }])).toEqual([lift]);
+    expect(parseFocusPool([lift])).toEqual([lift]);
+  });
+
   it('reads a non-object as the empty state, a fresh one each time', () => {
     const first = parseFocusDayState('garbage');
     expect(first).toEqual(emptyFocusDayState());

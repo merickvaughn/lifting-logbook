@@ -31,6 +31,7 @@ import {
   FOCUS_PERIODS,
   FOCUS_PROGRESSION_TYPES,
   FOCUS_SELECTIONS,
+  FOCUS_STYLES,
 } from '@lifting-logbook/types/values';
 import type {
   CreateFocusBlockRequest,
@@ -43,6 +44,7 @@ import type {
   FocusPeriod,
   FocusPoolEntry,
   FocusProgression,
+  FocusStyle,
   FocusSelection,
   FocusTimer,
   ReorderFocusBlocksRequest,
@@ -126,6 +128,8 @@ export class FocusPoolEntryDto implements FocusPoolEntry {
   // Directly known weights: any value the user enters, never rounded.
   @IsNumber() @Min(0) @Max(FOCUS_LIMITS.MAX_WEIGHT) weight!: number;
   @IsNumber() @Min(0) @Max(FOCUS_LIMITS.MAX_WEIGHT) trainingMax!: number;
+  // A program's progression style the lift runs instead of the block's (#2540). Omitted follows the block.
+  @IsOptional() @IsIn(FOCUS_STYLES) style?: FocusStyle;
   @IsNumber() @Min(0) @Max(100) percent!: number;
   @IsNumber() @Min(1) @Max(10) rpe!: number;
 

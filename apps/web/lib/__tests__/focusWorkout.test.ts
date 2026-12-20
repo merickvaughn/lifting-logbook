@@ -311,6 +311,63 @@ describe('workoutOrder (#1060)', () => {
   });
 });
 
+// #2540: a lift running a program's style plans each set's weight.
+const rpt = {
+  progression: 'style',
+  style: 'reverse_pyramid',
+  sets: 3,
+  reps: [6, 6, 6],
+  weights: [100, 90, 80],
+  amrapSet: 1,
+  trainingMax: 100,
+  lastReps: null,
+  progressed: false,
+} as const;
+
+describe('describePrescription for a style', () => {
+  it('words a reverse pyramid with each set’s weight and the all-out top set', () => {
+    expect(describePrescription(rpt, 'lbs')).toEqual({
+      summary: '3 × 6, top set all-out',
+      perSet: '6 reps @ 100 lbs, 90 lbs, 80 lbs',
+      hint:
+        'Reverse pyramid (RPT, Leangains): 3 sets of 6: the top set first and all-out, then each set 10% lighter. ' +
+        'Hit 6 on the top set and the weight goes up next time.',
+    });
+  });
+
+  it('says the weight is up after a top set that reached the target', () => {
+    const up = { ...rpt, weights: [105, 95, 85], lastReps: [7, 8, 9], progressed: true };
+    expect(describePrescription(up, 'lbs').hint).toMatch(/Last time: 7, 8, 9\. The top set hit 6, so the weight is up\.$/);
+  });
+
+  it('words 10x10 with one weight and the all-sets rule', () => {
+    const gvt = {
+      ...rpt,
+      style: 'ten_by_ten',
+      sets: 10,
+      reps: Array(10).fill(10),
+      weights: Array(10).fill(100),
+      amrapSet: null,
+    } as const;
+    expect(describePrescription(gvt, 'lbs')).toMatchObject({
+      summary: '10 × 10',
+      perSet: '10 reps @ 100 lbs',
+    });
+    expect(describePrescription(gvt, 'lbs').hint).toMatch(/Hit 10 on all 10 sets and the weight goes up next time\.$/);
+  });
+});
+
+describe('prescribedSet for a style', () => {
+  it('starts each set from its own weight, and a set past the plan from the last one', () => {
+    expect([1, 2, 3, 4].map((setNum) => prescribedSet(rpt, setNum))).toEqual([
+      { weight: 100, reps: 6 },
+      { weight: 90, reps: 6 },
+      { weight: 80, reps: 6 },
+      { weight: 80, reps: 6 },
+    ]);
+  });
+});
+
 describe('prescribedSet', () => {
   it('starts each set from the prescription’s target', () => {
     expect(

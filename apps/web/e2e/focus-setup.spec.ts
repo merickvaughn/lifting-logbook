@@ -220,6 +220,25 @@ test.describe('the lift pool', () => {
     await expect(focus.getByRole('button', { name: /^Lateral Raise/ })).toHaveCount(0);
     await expect(focus.getByText('Instead of Lateral Raise: squat is planned')).toBeVisible();
   });
+
+  // #2540: a lift can run a catalog program's style, which the workout plans set by set.
+  test("a lift's style and training max save, and the workout plans the style", async ({ page }) => {
+    const style = page.getByRole('combobox', { name: 'Style (Lateral Raise)' });
+    const chosen = await patchFrom(page, () => style.selectOption('Reverse pyramid (RPT, Leangains)'));
+    expect(chosen.pool?.[0]).toMatchObject({ style: 'reverse_pyramid', sets: 3, repsLow: 6, repsHigh: 6 });
+    // Seeded at a training max of 40.
+    const max = await patchFrom(page, () => page.getByRole('button', { name: 'Increase Training max (Lateral Raise)' }).click());
+    expect(max.pool?.[0]).toMatchObject({ trainingMax: 45 });
+
+    await page.reload();
+    await openShoulders(page);
+    await expect(style).toHaveValue('reverse_pyramid');
+    await expect(page.getByRole('status', { name: 'Training max (Lateral Raise)' })).toHaveText(/45/);
+
+    await page.goto('/macrocycle/1/workout/1/detail');
+    const focus = page.getByRole('region', { name: 'Focus work' });
+    await expect(focus.getByRole('button', { name: /^Lateral Raise.*3 × 6, top set all-out/ })).toBeVisible();
+  });
 });
 
 // What a deload week does to a block's focus work (#2234).

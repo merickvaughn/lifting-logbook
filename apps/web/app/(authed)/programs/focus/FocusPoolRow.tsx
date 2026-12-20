@@ -1,20 +1,27 @@
 'use client';
 
 import { useId } from 'react';
-import { builtInLiftFor } from '@lifting-logbook/core';
+import { FOCUS_STYLE_SPECS, builtInLiftFor } from '@lifting-logbook/core';
 import type {
   FocusBlock,
   FocusInclude,
   FocusPoolEntry,
+  FocusStyle,
   WeightUnit,
 } from '@lifting-logbook/types';
 import {
   FOCUS_INCLUDES,
   FOCUS_LIMITS,
+  FOCUS_STYLES,
 } from '@lifting-logbook/types/values';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
-import { INCLUDE_LABELS } from '@lifting-logbook/view-models';
+import {
+  FOCUS_PROGRESSION_LABELS,
+  FOCUS_STYLE_LABELS,
+  FOCUS_STYLE_SHAPES,
+  INCLUDE_LABELS,
+} from '@lifting-logbook/view-models';
 import styles from './focus.module.css';
 
 const { MAX_SETS, MAX_REPS, MAX_WEIGHT } = FOCUS_LIMITS;
@@ -24,6 +31,19 @@ function muscleTags(lift: string): string {
   const entry = builtInLiftFor(lift);
   if (!entry) return '';
   return [...entry.muscles.primary, ...entry.muscles.secondary.map((muscle) => `${muscle} (2°)`)].join(', ');
+}
+
+/**
+ * `entry` running `style`, or its block's progression for `''` (#2540). A style sets the lift's
+ * sets and rep range to its own, so the day's time budget and the deload suggestion read them.
+ * Leaving a style leaves the key out: an API from before #2540 rejects a field it doesn't know.
+ */
+function withStyle(entry: FocusPoolEntry, style: FocusStyle | ''): FocusPoolEntry {
+  const next = { ...entry };
+  delete next.style;
+  if (style === '') return next;
+  const { row } = FOCUS_STYLE_SPECS[style];
+  return { ...next, style, sets: row.sets, repsLow: row.reps, repsHigh: row.reps };
 }
 
 /** One lift in a focus block's pool: when it is used, and its prescription inputs. */
@@ -49,6 +69,7 @@ export default function FocusPoolRow({
     onChange({ ...entry, [key]: value });
   const weight = (value: number) => `${value} ${unit}`;
   const insteadHintId = useId();
+  const styleHintId = useId();
   // A substitute the block can also plan on its own is skipped instead on a day it is already
   // in the focus work, so the lift isn't done twice (#2539).
   const substitute = block.pool.find((other) => other.lift === entry.ruleInstead);
@@ -140,6 +161,38 @@ export default function FocusPoolRow({
           </div>
         )}
         <div className={styles.mini}>
+          <span aria-hidden="true">Style</span>
+          <Select<FocusStyle | ''>
+            label={`Style (${lift})`}
+            value={entry.style ?? ''}
+            // Only the styles core can plan; the 5/3/1 wave waits on #2570.
+            options={[
+              ['', `Block’s progression: ${FOCUS_PROGRESSION_LABELS[progression]}`] as const,
+              ...FOCUS_STYLES.map((style) => [style, FOCUS_STYLE_LABELS[style]] as const),
+            ]}
+            describedBy={entry.style ? styleHintId : undefined}
+            onChange={(value) => onChange(withStyle(entry, value))}
+          />
+          {entry.style && (
+            <span id={styleHintId} className={styles.miniHint}>
+              {FOCUS_STYLE_SHAPES[entry.style]}.
+            </span>
+          )}
+        </div>
+        {entry.style ?
+          <div className={styles.mini}>
+            <span aria-hidden="true">Training max</span>
+            <Stepper
+              name={`Training max (${lift})`}
+              value={entry.trainingMax}
+              step={5}
+              max={MAX_WEIGHT}
+              format={weight}
+              onChange={(v) => set('trainingMax', v)}
+            />
+          </div>
+        : <>
+        <div className={styles.mini}>
           <span aria-hidden="true">Sets</span>
           <Stepper name={`Sets (${lift})`} value={entry.sets} min={1} max={MAX_SETS} onChange={(v) => set('sets', v)} />
         </div>
@@ -217,6 +270,8 @@ export default function FocusPoolRow({
             <Stepper name={`RPE (${lift})`} value={entry.rpe} step={0.5} min={5} max={10} onChange={(v) => set('rpe', v)} />
           </div>
         )}
+        </>
+        }
       </div>
     </li>
   );

@@ -19,6 +19,7 @@ import type {
   FocusOverlap,
   FocusProgression,
   FocusSelection,
+  FocusStyle,
   FocusTarget,
   UpdateFocusBlockRequest,
 } from '@lifting-logbook/types';
@@ -84,7 +85,8 @@ const REDUCE_BASIS = 'Coaches cut accessory work in a deload rather than drop it
  * so Skip gives the week to recovery. Otherwise Reduce, which a Delphi consensus of coaches and
  * Wendler's deload both follow. No change is never suggested: no source supports full volume in
  * a deload, though the lifter can still choose it. Sessions are recorded for double progression
- * only, so a block on another progression has nothing to judge from and gets Reduce.
+ * and for a lift running a program's style, whose rep range the pool row sets to the style's
+ * reps (#2540), so a block with neither has nothing to judge from and gets Reduce.
  */
 export function suggestDeload(block: Pick<FocusBlock, 'pool'>): DeloadSuggestion {
   const recorded = block.pool.filter((entry) => entry.include !== 'off' && (entry.lastReps?.length ?? 0) > 0);
@@ -109,6 +111,18 @@ export const FOCUS_PROGRESSION_LABELS: Readonly<Record<FocusProgression, string>
   manual: 'Fixed',
   percent_wave: '% of TM',
   rpe: 'RPE',
+};
+
+/** A program's progression style a pool lift can run (#2540), named with the programs it comes from. */
+export const FOCUS_STYLE_LABELS: Readonly<Record<FocusStyle, string>> = {
+  reverse_pyramid: 'Reverse pyramid (RPT, Leangains)',
+  ten_by_ten: '10×10 (German Volume Training)',
+};
+
+/** What a style plans, for the pool row and the workout's hint. */
+export const FOCUS_STYLE_SHAPES: Readonly<Record<FocusStyle, string>> = {
+  reverse_pyramid: '3 sets of 6: the top set first and all-out, then each set 10% lighter',
+  ten_by_ten: '10 sets of 10 at 2/3 of the training max',
 };
 
 export const INCLUDE_LABELS: Readonly<Record<FocusInclude, string>> = {

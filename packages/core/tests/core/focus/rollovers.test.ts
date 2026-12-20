@@ -78,6 +78,12 @@ describe('expandRollovers', () => {
       expect(prescribe(biceps, carried, 3, 2.5)).toMatchObject({ weight: 50 });
     });
 
+    it("carries a style lift's max unchanged, as it rises by the style's own rule (#2540)", () => {
+      const styled = { ...curl, style: 'reverse_pyramid' as const };
+      const [successor] = expandRollovers([{ ...biceps, pool: [styled] }], '2026-10-23', freshPool, 2.5);
+      expect(successor?.pool).toEqual([styled, entry('Spider Curl')]);
+    });
+
     it('leaves the successor pool alone under any other progression', () => {
       const [successor] = expandRollovers([{ ...biceps, progression: 'manual' }], '2026-10-23', freshPool, 2.5);
       expect(successor?.pool).toEqual(freshPool());

@@ -279,6 +279,10 @@ function trainingMaxChanges(before: FocusBlock, after: FocusBlock): Map<string, 
   return changes;
 }
 
+/** Whether a block has lifts whose last session `recordLastSessions` records. */
+const recordsSessions = (block: Pick<StoredFocusBlock, 'progression' | 'pool'>): boolean =>
+  block.progression === 'double' || block.pool.some((entry) => entry.style !== undefined);
+
 /**
  * Records each active `double` block's last session per pool lift (`recordLastSessions`)
  * and stores the blocks that changed, so their prescriptions progress from what was
@@ -291,6 +295,9 @@ function trainingMaxChanges(before: FocusBlock, after: FocusBlock): Map<string, 
  * records them (Amendment 9). A deload-week session a block's Reduce choice cut isn't
  * recorded either (Amendment 10), nor, in a strength quality's block, is the program's own
  * work on one of its lifts (Amendment 12).
+ *
+ * A block of another progression is recorded too when one of its lifts runs a program's
+ * `style`, which progresses from its last session the same way (Amendment 15).
  */
 export async function recordFocusSessions(
   repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec' | 'workoutLiftOverride'>,
@@ -298,7 +305,7 @@ export async function recordFocusSessions(
   today: string,
   workout: Pick<LiftRecord, 'program' | 'macrocycleNum' | 'workoutNum'>,
 ): Promise<StoredFocusBlock[]> {
-  const doubles = blocks.filter((block) => block.progression === 'double' && blockStatus(block, today) === 'active');
+  const doubles = blocks.filter((block) => recordsSessions(block) && blockStatus(block, today) === 'active');
   if (doubles.length === 0) return blocks;
 
   // Records can store a custom lift by its uuid; recordLastSessions matches by name.
@@ -317,7 +324,7 @@ export async function recordFocusSessions(
   const own = all.filter(isOwn);
   const records = all.filter((record) => !isOwn(record));
   const planned = (block: StoredFocusBlock): StoredFocusBlock =>
-    block.progression === 'double' ? { ...block, pool: withoutOwnSession(block.pool, own) } : block;
+    recordsSessions(block) ? { ...block, pool: withoutOwnSession(block.pool, own) } : block;
 
   const deloadWeek = await deloadWeekLookup(repos, doubles, records);
   const plannedByProgram = await plannedByProgramLookup(repos, doubles, records, customs);
@@ -333,7 +340,7 @@ export async function recordFocusSessions(
   const current = new Map<string, StoredFocusBlock>();
   for (const block of await repos.focus.lockBlocks(due.map((block) => block.id))) {
     const pool =
-      block.progression === 'double' && blockStatus(block, today) === 'active'
+      recordsSessions(block) && blockStatus(block, today) === 'active'
         ? recordLastSessions(block, records, today, deloadWeek, plannedByProgram)
         : null;
     current.set(block.id, pool ? await repos.focus.updateBlock(block.id, { pool }) : block);
@@ -355,7 +362,9 @@ async function deloadWeekLookup(
   blocks: readonly StoredFocusBlock[],
   records: readonly LiftRecord[],
 ): Promise<(record: LiftRecord) => boolean> {
-  if (!blocks.some((block) => block.deload === 'reduce')) return () => false;
+  if (!blocks.some((block) => block.deload === 'reduce' || block.pool.some((entry) => entry.style !== undefined))) {
+    return () => false;
+  }
   const specs = await specsOf(repos, records);
   return ({ program, workoutNum }) => isDeloadDay(workoutDayRows(program, workoutNum, specs.get(program) ?? []).dayRows);
 }

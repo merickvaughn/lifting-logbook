@@ -5,10 +5,15 @@ import type { LiftRecord } from '../models/LiftRecord';
 import { toIsoDate } from '../utils/dates';
 import { blockRange } from './dates';
 import { deloadSets } from './deload';
+import { styleMaxFromSession } from './styles';
 
 /**
  * A `double` block's pool with each lift's last session recorded on its entry (#1221), or
  * null when nothing changes. `prescribe` progresses from these.
+ *
+ * A lift running a program's `style` is recorded in any block (#2540): its `lastReps`, and as
+ * its `trainingMax` the max the session was done at (`styleMaxFromSession`), leaving `weight`
+ * alone. None of its sets logged in a deload week count, so a deload week leaves its max.
  *
  * A lift's last session is its sets on the latest day inside the block's range and before
  * `today`. Today's sets wait for a later day, so a session in progress never changes its
@@ -42,9 +47,11 @@ export function recordLastSessions(
   inDeloadWeek: (record: LiftRecord) => boolean = () => false,
   plannedByProgram: (record: LiftRecord) => boolean = () => false,
 ): FocusPoolEntry[] | null {
-  if (block.progression !== 'double') return null;
+  const recorded = block.pool.filter((entry) => block.progression === 'double' || entry.style !== undefined);
+  if (recorded.length === 0) return null;
   const { start } = blockRange(block);
-  const poolLiftFor = lookupByStoredId(block.pool.map((entry) => [entry.lift, entry.lift] as const));
+  const poolLiftFor = lookupByStoredId(recorded.map((entry) => [entry.lift, entry.lift] as const));
+  const styled = new Set(recorded.filter((entry) => entry.style !== undefined).map((entry) => entry.lift));
   const cutLifts = new Set(
     block.deload === 'reduce'
       ? block.pool.filter((entry) => deloadSets(entry.sets) < entry.sets).map((entry) => entry.lift)
@@ -60,7 +67,7 @@ export function recordLastSessions(
     const day = toIsoDate(record.date);
     // ISO dates compare correctly as strings.
     if (day < start || day >= today) continue;
-    if (cutLifts.has(lift) && inDeloadWeek(record)) continue;
+    if ((cutLifts.has(lift) || styled.has(lift)) && inDeloadWeek(record)) continue;
     if (isQuality && plannedByProgram(record)) continue;
     const current = latest.get(lift);
     if (!current || day > current.day) latest.set(lift, { day, sets: [record] });
@@ -78,10 +85,15 @@ export function recordLastSessions(
       session.day === entry.lastDate && entry.lastReps !== undefined && sets.length > entry.lastReps.length;
     if (entry.lastDate !== undefined && session.day <= entry.lastDate && !gainedSets) return entry;
     changed = true;
+    const lastReps = sets.map((set) => Math.min(FOCUS_LIMITS.MAX_REPS, set.reps));
+    if (entry.style !== undefined) {
+      const done = styleMaxFromSession(entry.style, sets.map((set) => set.weight));
+      return { ...entry, trainingMax: Math.min(FOCUS_LIMITS.MAX_WEIGHT, done), lastReps, lastDate: session.day };
+    }
     return {
       ...entry,
       weight: Math.min(FOCUS_LIMITS.MAX_WEIGHT, ...sets.map((set) => set.weight)),
-      lastReps: sets.map((set) => Math.min(FOCUS_LIMITS.MAX_REPS, set.reps)),
+      lastReps,
       lastDate: session.day,
     };
   });
@@ -113,12 +125,19 @@ export function withoutOwnSession(pool: readonly FocusPoolEntry[], own: readonly
  * for the same lift while its `lastReps` came back unchanged, as the setup page sends them:
  * those reps were done at the old weight, and would otherwise bump the new one. `lastDate`
  * stays, so the same session isn't recorded again (#1221).
+ *
+ * For a lift with a `style` the same holds for its training max, which its sets are worked out
+ * from; and a lift whose style changed drops them too, as they were done to the old style (#2540).
  */
 export function withoutStaleLastReps(prior: readonly FocusPoolEntry[], next: FocusPoolEntry[]): FocusPoolEntry[] {
   const before = new Map(prior.map((entry) => [entry.lift, entry] as const));
   return next.map((entry) => {
     const old = before.get(entry.lift);
-    if (!old?.lastReps || entry.lastReps === undefined || entry.weight === old.weight) return entry;
+    if (!old?.lastReps || entry.lastReps === undefined) return entry;
+    const edited =
+      entry.style !== old.style ||
+      (entry.style === undefined ? entry.weight !== old.weight : entry.trainingMax !== old.trainingMax);
+    if (!edited) return entry;
     if (entry.lastReps.join() !== old.lastReps.join()) return entry;
     const { lastReps: _dropped, ...rest } = entry;
     return rest;

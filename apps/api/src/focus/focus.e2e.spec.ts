@@ -388,6 +388,19 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect((await user.inject('PATCH', url, { pool: [stale, ...others] })).statusCode).toBe(200);
     });
 
+    it('stores a pool lift’s style and rejects one core cannot plan (#2540)', async () => {
+      const made = (await user.create(blockBody({ series: 'style' }))).json() as FocusBlockResponse;
+      const url = `/focus/blocks/${made.id}?today=${TODAY}`;
+      const unknownStyle: Record<string, unknown> = { ...entry('Hammer Curl'), style: 'wave_531' };
+      const bad = await user.inject('PATCH', url, { pool: [unknownStyle] });
+      expect(bad.statusCode).toBe(400);
+      expect(JSON.stringify(bad.json())).toContain('style');
+
+      expect((await user.inject('PATCH', url, { pool: [entry('Hammer Curl', { style: 'ten_by_ten' })] })).statusCode).toBe(200);
+      const read = (await user.list()).find((block) => block.id === made.id);
+      expect(read?.pool[0]?.style).toBe('ten_by_ten');
+    });
+
     it('rejects a null on an update field that takes no null', async () => {
       const created = (await user.create(blockBody())).json() as FocusBlockResponse;
       const res = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { area: null });
@@ -857,6 +870,31 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
         trainingMax: 251,
       });
       expect(MROUND(150.6, increment)).not.toBe(150.6);
+    });
+
+    it("plans a style lift's sets from its training max, whatever the block's progression (#2540)", async () => {
+      await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, {
+        progression: 'manual',
+        pool: [entry('Standing Calf Raise', { style: 'reverse_pyramid', sets: 3, trainingMax: 200 })],
+      });
+      const spec = (await user.inject('GET', `/programs/${PROGRAM}/spec`)).json() as {
+        week: number;
+        offset: number;
+        increment: number;
+      }[];
+      const increment = spec.find((row) => row.week === 1 && row.offset === 0)?.increment ?? NaN;
+      const [group] = (await user.plan()).groups;
+      expect(group?.items[0]?.prescription).toEqual({
+        progression: 'style',
+        style: 'reverse_pyramid',
+        sets: 3,
+        reps: [6, 6, 6],
+        weights: [MROUND(200, increment), MROUND(180, increment), MROUND(160, increment)],
+        amrapSet: 1,
+        trainingMax: 200,
+        lastReps: null,
+        progressed: false,
+      });
     });
 
     it('rotates by workout number, so a large pool cycles across weeks', async () => {

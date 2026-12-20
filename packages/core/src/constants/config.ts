@@ -33,7 +33,7 @@ export const floorToIncrement = (value: number, increment = ESTIMATE_FLOOR_INCRE
 };
 
 /** What a row's set order and set targets are read from (#1819). */
-type SetPlanRow = {
+export type SetPlanRow = {
   sets: number;
   reps: number;
   wtDecrementPct: number;
