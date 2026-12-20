@@ -278,6 +278,21 @@ async function expectTappableSchedule(page: Page) {
   expect(collisions).toEqual([]);
 }
 
+test('at 320px the logger fits its link to the details page, on a lift and in the overview (#2514)', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/macrocycle/1/workout/1');
+  const link = page.getByRole('link', { name: '‹ Workout details' });
+  for (const view of ['lift', 'overview']) {
+    if (view === 'overview') await page.getByRole('button', { name: /^Overview/ }).click();
+    await expect(link).toBeInViewport({ ratio: 1 });
+    // 24px is the smallest target size (WCAG 2.2, 2.5.8).
+    expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(24);
+    expect(await pageWidth(page)).toBe(320);
+  }
+  await link.click();
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\/detail$/);
+});
+
 for (const size of [
   { width: 375, height: 812 },
   { width: 320, height: 640 },

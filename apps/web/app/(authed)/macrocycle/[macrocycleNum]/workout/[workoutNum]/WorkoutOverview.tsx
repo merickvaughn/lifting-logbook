@@ -74,6 +74,7 @@ export default function WorkoutOverview({
   unit,
   onClose,
   onGoTo,
+  backLink,
   children,
 }: {
   workoutNum: number;
@@ -87,6 +88,8 @@ export default function WorkoutOverview({
   unit: WeightUnit;
   onClose: () => void;
   onGoTo: (liftIdx: number) => void;
+  /** The way back to the workout's details page, above the title (#2514). */
+  backLink: React.ReactNode;
   children?: React.ReactNode;
 }) {
   // The button that opened this is gone, and focus with it (#2512).
@@ -95,6 +98,7 @@ export default function WorkoutOverview({
 
   return (
     <div className={styles.container}>
+      {backLink}
       <header className={styles.header}>
         <h1 className={styles.screenTitle}>
           Workout {workoutNum}

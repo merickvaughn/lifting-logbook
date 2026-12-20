@@ -2453,3 +2453,24 @@ describe('WorkoutLogger — ending a workout with sets left (#2051)', () => {
     expect(screen.queryByRole('button', { name: 'End workout' })).not.toBeInTheDocument();
   });
 });
+
+describe("WorkoutLogger — a way back to the workout's details page (#2514)", () => {
+  it('links to the details page above the title, on a lift and in the overview', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ macrocycleNum: 3, workoutNum: 7 })} />);
+
+    const onLift = screen.getByRole('link', { name: '‹ Workout details' });
+    expect(onLift).toHaveAttribute('href', '/macrocycle/3/workout/7/detail');
+    // Before the title, so it is the page's first stop after the site's menu.
+    expect(onLift.compareDocumentPosition(screen.getByRole('heading', { level: 1 }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+    await user.click(screen.getByRole('button', { name: /^Overview/ }));
+    expect(screen.getByRole('button', { name: 'Switch to per-lift view' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '‹ Workout details' })).toHaveAttribute(
+      'href',
+      '/macrocycle/3/workout/7/detail',
+    );
+  });
+});
