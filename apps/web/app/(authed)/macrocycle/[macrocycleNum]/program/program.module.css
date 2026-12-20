@@ -134,3 +134,21 @@
   font-size: var(--font-size-sm);
   background: var(--color-surface);
 }
+
+/* LiftRecordsImportForm's capped lists and their "…and N more" note (#927). Each takes its color
+   from the success or error block around it. */
+.importSkippedList {
+  font-family: monospace;
+  font-size: 0.85rem;
+}
+
+.importErrorList {
+  font-family: monospace;
+  font-size: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+.importOverflowNote {
+  margin-top: 0.5rem;
+  font-style: italic;
+}

@@ -1,5 +1,6 @@
 import type { ImportBreakdown, ImportClassification } from '@lifting-logbook/types';
 import type { SpreadsheetCell } from '@lifting-logbook/core';
+import { IMPORT_LIST_LIMIT } from '@lifting-logbook/types/values';
 import { parseCsvText } from '@lifting-logbook/core/csv';
 import { InMemoryRepositoryFactory } from '../../adapters/factory/in-memory-repository-factory';
 import { GoogleSheetFetchError } from '../../adapters/google-sheets/google-sheet-export.client';
@@ -127,6 +128,25 @@ describe('previewImport', () => {
   });
 });
 
+describe('previewImport errors (#928)', () => {
+  it('sends the first errors with how many there were', async () => {
+    const rows = Array.from({ length: IMPORT_LIST_LIMIT + 2 }, (_, i) => `Zorblax ${i + 1},not-a-class,,,simple,no`);
+    const result = await previewImport(await repositories(), {
+      program: PROGRAM,
+      table: table('Custom Lift,Classification,Patterns,Joint Actions,Complexity,Bodyweight', ...rows),
+      destination: 'custom-lifts',
+      columnOverrides: null,
+      assignEnabled: false,
+      liftOverridesField: undefined,
+      today: undefined,
+    });
+    expect(result.preview).toBeNull();
+    expect(result.errors).toHaveLength(IMPORT_LIST_LIMIT);
+    expect(result.errorTotal).toBe(IMPORT_LIST_LIMIT + 2);
+    expect(result.errorCodes).toEqual([result.errors[0]?.code]);
+  });
+});
+
 describe('dryRunImport', () => {
   it('counts what the commit would write, and writes nothing', async () => {
     const repos = await repositories();
@@ -168,7 +188,23 @@ describe('dryRunImport', () => {
     const { body } = err as ImportFileRejectedError;
     expect(body.message).toBe('Validation failed');
     expect(body.errors?.[0]?.row).toBe(1);
-    expect(Object.keys(body).sort()).toEqual(['errors', 'message']);
+    expect(Object.keys(body).sort()).toEqual(['errorCodes', 'errorTotal', 'errors', 'message']);
+  });
+
+  // #928: a 5,000-row file can have an error on every row.
+  it('sends the first errors, how many there were and the codes of all of them', async () => {
+    const rows = Array.from({ length: IMPORT_LIST_LIMIT + 3 }, (_, i) => `5-3-1,1,1,2026-01-01,Zorblax Press,${i + 1},180,5,`);
+    const bad = table(LIFT_HEADER, ...rows, '5-3-1,1,1,2026-01-01,Bench P.,1,heavy,5,');
+    const err = await dryRunImport(
+      await repositories(),
+      writeInput({ destination: 'lift-records', table: bad }),
+    ).catch((e: unknown) => e);
+    const { body } = err as ImportFileRejectedError;
+    expect(body.errors).toHaveLength(IMPORT_LIST_LIMIT);
+    expect(body.errorTotal).toBe(IMPORT_LIST_LIMIT + 4);
+    // The weight error is on the last row, past the errors sent.
+    expect(body.errors?.map((e) => e.code)).not.toContain('weight-invalid');
+    expect(body.errorCodes).toEqual(expect.arrayContaining(['unrecognized-lift', 'weight-invalid']));
   });
 
   it('numbers an error by the file’s row after an excluded row', async () => {
@@ -199,6 +235,19 @@ describe('commitImport and undoImport', () => {
     expect(undone).toEqual({ batchId: committed.batchId, restored: 1, skipped: 0, flagged: [] });
     expect(await repos.trainingMax.getTrainingMaxes(PROGRAM)).toEqual([]);
     expect(await listTrainingMaxImportBatches(repos, PROGRAM)).toEqual([]);
+  });
+
+  // #928: a re-upload of a file already imported skips every row.
+  it('sends the first skipped rows of a lift-records commit with how many there were', async () => {
+    const repos = await repositories();
+    const rows = Array.from({ length: IMPORT_LIST_LIMIT + 5 }, (_, i) => `5-3-1,1,1,2026-01-01,Bench P.,${i + 1},180,5,`);
+    const input = { ...writeInput({ destination: 'lift-records', table: table(LIFT_HEADER, ...rows) }), userId: USER.id, rememberLifts: {} };
+    await commitImport(repos, input);
+
+    const again = await commitImport(repos, input);
+    expect(again.skipped).toBe(IMPORT_LIST_LIMIT + 5);
+    expect(again.skippedDetail).toHaveLength(IMPORT_LIST_LIMIT);
+    expect(again.skippedDetailTotal).toBe(IMPORT_LIST_LIMIT + 5);
   });
 
   it('undoes a lift-records import and lists it until then', async () => {

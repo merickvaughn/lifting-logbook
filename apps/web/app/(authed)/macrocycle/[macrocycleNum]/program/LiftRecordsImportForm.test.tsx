@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import type { ImportError } from '@lifting-logbook/types';
 import LiftRecordsImportForm from './LiftRecordsImportForm';
 import { importLiftRecords } from '@/lib/client-api';
-import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
+import { importErrorList } from '@lifting-logbook/core';
+import { IMPORT_LIST_LIMIT } from '@lifting-logbook/types/values';
 
 // #911: this form has no interactive remap step of its own, so an unrecognized
 // lift name must never leak the strict validator's internal "slot map" wording,
@@ -67,7 +68,7 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
           "'Drag Curls' isn't a recognized lift. Map it to an existing lift or create a new one before importing.",
       },
     ];
-    mockImport.mockResolvedValue({ ok: false, errors });
+    mockImport.mockResolvedValue({ ok: false, ...importErrorList(errors) });
 
     await uploadAndSubmit();
 
@@ -79,7 +80,7 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
     const errors: ImportError[] = [
       { row: 5, field: 'lift', code: 'unrecognized-lift', message: "'X' isn't a recognized lift." },
     ];
-    mockImport.mockResolvedValue({ ok: false, errors });
+    mockImport.mockResolvedValue({ ok: false, ...importErrorList(errors) });
 
     await uploadAndSubmit();
 
@@ -87,12 +88,33 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
     expect(link).toHaveAttribute('href', '/import');
   });
 
+  // #928: the server sends the first IMPORT_LIST_LIMIT errors, so the link reads the codes of all of them.
+  it('shows the wizard link when the only lift-field error is past the errors sent', async () => {
+    const errors: ImportError[] = Array.from({ length: IMPORT_LIST_LIMIT }, (_, i) => ({
+      row: i + 1,
+      field: 'weight',
+      code: 'weight-invalid',
+      message: `Row ${i + 1} weight is not a number`,
+    }));
+    mockImport.mockResolvedValue({
+      ok: false,
+      errors,
+      errorTotal: IMPORT_LIST_LIMIT + 1,
+      errorCodes: ['weight-invalid', 'unrecognized-lift'],
+    });
+
+    await uploadAndSubmit();
+
+    expect(await screen.findByRole('link', { name: /smart import wizard/i })).toHaveAttribute('href', '/import');
+    expect(screen.getByText('…and 1 more error(s) not shown.')).toBeInTheDocument();
+  });
+
   it('does not show the wizard link when every error is a non-lift field', async () => {
     const errors: ImportError[] = [
       { row: 2, field: 'weight', code: 'weight-invalid', message: 'weight is not a number' },
       { row: 3, field: 'date', code: 'date-invalid', message: 'date is invalid' },
     ];
-    mockImport.mockResolvedValue({ ok: false, errors });
+    mockImport.mockResolvedValue({ ok: false, ...importErrorList(errors) });
 
     await uploadAndSubmit();
 
@@ -107,23 +129,23 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
   it('caps the rendered error list rather than rendering every row', async () => {
     // Fixture size and the expected overflow count are both derived from the
     // shared constant, not hardcoded — a raw `25`/`toHaveLength(20)` would
-    // silently stop testing the real cap the moment MAX_RENDERED_IMPORT_ERRORS
+    // silently stop testing the real cap the moment IMPORT_LIST_LIMIT
     // changes, recreating the exact drift the constant was extracted to
     // prevent (#911 review, ninth pass).
     const overflowCount = 5;
-    const totalErrors = MAX_RENDERED_IMPORT_ERRORS + overflowCount;
+    const totalErrors = IMPORT_LIST_LIMIT + overflowCount;
     const errors: ImportError[] = Array.from({ length: totalErrors }, (_, i) => ({
       row: i + 1,
       field: 'lift',
       code: 'unrecognized-lift',
       message: `'Row ${i + 1} Lift' isn't a recognized lift.`,
     }));
-    mockImport.mockResolvedValue({ ok: false, errors });
+    mockImport.mockResolvedValue({ ok: false, ...importErrorList(errors) });
 
     await uploadAndSubmit();
 
     await screen.findByText(/Row 1 Lift/);
-    expect(screen.getAllByRole('listitem')).toHaveLength(MAX_RENDERED_IMPORT_ERRORS);
+    expect(screen.getAllByRole('listitem')).toHaveLength(IMPORT_LIST_LIMIT);
     expect(screen.queryByText(new RegExp(`Row ${totalErrors} Lift`))).not.toBeInTheDocument();
     // #911 review, eighth pass: the cap must be visible, not silent — a user
     // who fixes only the visible rows and re-uploads should not be surprised
@@ -143,7 +165,7 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
       code: 'unrecognized-lift',
       message: `'Row ${i + 1} Lift' isn't a recognized lift.`,
     }));
-    mockImport.mockResolvedValue({ ok: false, errors });
+    mockImport.mockResolvedValue({ ok: false, ...importErrorList(errors) });
 
     await uploadAndSubmit();
 
@@ -158,21 +180,25 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
   // before this fix, and never previously covered by any test in this file.
   it('caps the rendered skipped-rows list and shows a "more" indicator', async () => {
     const overflowCount = 5;
-    const totalSkipped = MAX_RENDERED_IMPORT_SKIPS + overflowCount;
+    const totalSkipped = IMPORT_LIST_LIMIT + overflowCount;
     const skipped = Array.from({ length: totalSkipped }, (_, i) => ({
       row: i + 1,
       naturalKey: `5-3-1-4-1-20260420-Bench Press-${i + 1}`,
       label: `Bench Press · set ${i + 1}`,
     }));
-    mockImport.mockResolvedValue({ ok: true, data: { written: 1, skipped } });
+    // As the server sends it since #928: the first rows, and how many there were.
+    mockImport.mockResolvedValue({
+      ok: true,
+      data: { written: 1, skipped: skipped.slice(0, IMPORT_LIST_LIMIT), skippedTotal: totalSkipped },
+    });
 
     const user = userEvent.setup();
     await uploadAndSubmit();
 
-    await screen.findByText(/Skipped rows/);
+    expect(await screen.findByText(`Imported 1 record. Skipped ${totalSkipped} duplicates.`)).toBeInTheDocument();
     await user.click(screen.getByText('Skipped rows'));
 
-    expect(screen.getAllByRole('listitem')).toHaveLength(MAX_RENDERED_IMPORT_SKIPS);
+    expect(screen.getAllByRole('listitem')).toHaveLength(IMPORT_LIST_LIMIT);
     expect(screen.queryByText(new RegExp(`Row ${totalSkipped}:`))).not.toBeInTheDocument();
     expect(
       screen.getByText(new RegExp(`…and ${overflowCount} more skipped row\\(s\\) not shown\\.`)),
@@ -188,7 +214,7 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
         label: 'Zottman Curl · macrocycle 1 workout 1 set 1 (20260101)',
       },
     ];
-    mockImport.mockResolvedValue({ ok: true, data: { written: 1, skipped } });
+    mockImport.mockResolvedValue({ ok: true, data: { written: 1, skipped, skippedTotal: skipped.length } });
 
     const user = userEvent.setup();
     await uploadAndSubmit();
@@ -213,7 +239,7 @@ describe('LiftRecordsImportForm — error rendering (#911)', () => {
       naturalKey: `5-3-1-4-1-20260420-Bench Press-${i + 1}`,
       label: `Bench Press · set ${i + 1}`,
     }));
-    mockImport.mockResolvedValue({ ok: true, data: { written: 1, skipped } });
+    mockImport.mockResolvedValue({ ok: true, data: { written: 1, skipped, skippedTotal: skipped.length } });
 
     const user = userEvent.setup();
     await uploadAndSubmit();

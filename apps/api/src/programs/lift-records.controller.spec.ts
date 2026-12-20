@@ -3,7 +3,8 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Test, TestingModule } from '@nestjs/testing';
 import { FastifyRequest } from 'fastify';
 import { LiftRecord } from '@lifting-logbook/core';
-import { CustomLift, LiftModification, LiftModificationMaxMode, MacrocycleOrigin } from '@lifting-logbook/types';
+import { CustomLift, ImportRejectionBody, LiftModification, LiftModificationMaxMode, MacrocycleOrigin } from '@lifting-logbook/types';
+import { IMPORT_LIST_LIMIT } from '@lifting-logbook/types/values';
 import { InMemoryImportBatchRepository } from '../adapters/in-memory/import-batch.adapter';
 import { InMemoryLiftAliasRepository } from '../adapters/in-memory/lift-alias.adapter';
 import { InMemoryMacrocycleRepository, macrocycleRowFixture } from '../adapters/in-memory/macrocycle.adapter';
@@ -455,6 +456,38 @@ describe('LiftRecordsController', () => {
           label: 'Wide-Grip CBL Curls · macrocycle 1 workout 1 set 1 (20260101)',
         },
       ]);
+    });
+
+    // #928: a re-upload of a file already imported skips every row, up to MAX_IMPORT_ROWS.
+    it('sends the first skipped rows and how many were skipped', async () => {
+      liftRecordRepo.findStoredSets.mockImplementation(async (slots) => slots as LiftRecord[]);
+      liftRecordRepo.appendLiftRecords.mockResolvedValue(0);
+      const rows = Array.from({ length: IMPORT_LIST_LIMIT + 5 }, (_, i) => `5-3-1,1,1,2026-01-01,Bench P.,${i + 1},180,5,`);
+      const csv = [IMPORT_CSV_HEADER, ...rows].join('\n');
+
+      const result = await controller.importLiftRecords('5-3-1', csvUploadRequest(csv), MOCK_USER);
+
+      expect(result.skipped).toHaveLength(IMPORT_LIST_LIMIT);
+      expect(result.skipped[0]).toMatchObject({ row: 1 });
+      expect(result.skippedTotal).toBe(IMPORT_LIST_LIMIT + 5);
+    });
+
+    // #928: a file whose lift column isn't named "Lift" has an error on every row.
+    it('rejects with the first errors, how many there were and their codes', async () => {
+      const rows = Array.from({ length: IMPORT_LIST_LIMIT + 3 }, (_, i) => `5-3-1,1,1,2026-01-01,Zorblax Press,${i + 1},180,5,`);
+      const csv = [IMPORT_CSV_HEADER, ...rows, '5-3-1,1,1,2026-01-01,Bench P.,1,heavy,5,'].join('\n');
+
+      const err = await controller
+        .importLiftRecords('5-3-1', csvUploadRequest(csv), MOCK_USER)
+        .catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(BadRequestException);
+      const body = (err as BadRequestException).getResponse() as ImportRejectionBody;
+      expect(body.errors).toHaveLength(IMPORT_LIST_LIMIT);
+      expect(body.errorTotal).toBe(IMPORT_LIST_LIMIT + 4);
+      // The weight error is on the last row, past the errors sent.
+      expect(body.errors?.some((e) => e.code === 'weight-invalid')).toBe(false);
+      expect(body.errorCodes).toEqual(expect.arrayContaining(['unrecognized-lift', 'weight-invalid']));
     });
 
     // #1162: the same for a built-in lift, which is stored under its catalog id.

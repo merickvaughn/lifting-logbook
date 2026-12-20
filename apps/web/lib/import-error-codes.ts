@@ -11,6 +11,6 @@ import type { ImportError } from '@lifting-logbook/types';
  * still sets it, while `code` is a required, closed union — a renamed or removed code
  * fails to compile here instead of silently stopping the branch from ever matching. See #913.
  */
-export function isLiftNameError(err: ImportError): boolean {
+export function isLiftNameError(err: Pick<ImportError, 'code'>): boolean {
   return err.code === 'unrecognized-lift' || err.code === 'lift-empty';
 }

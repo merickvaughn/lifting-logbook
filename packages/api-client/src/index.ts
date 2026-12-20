@@ -38,6 +38,7 @@ import type {
   ImportCommitResponse,
   ImportDryRunResponse,
   ImportError,
+  ImportErrorList,
   ImportKind,
   ImportLiftRecordsResponse,
   GoogleSheetImportRequest,
@@ -322,8 +323,11 @@ function importForm(file: UploadFile, opts?: CommitImportOpts): FormData {
   return form;
 }
 
-/** The server's answer to a commit or dry run: its response, or validation errors as data. */
-export type ImportCommitResult<T> = { ok: true; data: T } | { ok: false; errors: ImportError[] };
+/**
+ * The server's answer to a commit or dry run: its response, or validation errors as data. The
+ * errors are the first `IMPORT_LIST_LIMIT`, with their total and codes (#928).
+ */
+export type ImportCommitResult<T> = { ok: true; data: T } | ({ ok: false } & ImportErrorList);
 
 /** Phase 3 options for commitImport. */
 export interface CommitImportOpts {
@@ -433,11 +437,26 @@ async function readError(res: Response, path: string): Promise<ApiClientError> {
  * The errors a failed import shows. A 409 `macrocycle-busy` (#1198) has no `errors`, but its
  * message asks the importer to try again, so it's shown rather than a bare HTTP status.
  */
-function importFailureErrors(status: number, body: { errors?: ImportError[]; code?: ApiErrorCode; message?: unknown }): ImportError[] {
-  if (body.errors) return body.errors;
+function importFailure(status: number, body: ImportFailureBody): ImportErrorList {
+  if (body.errors) return errorListOf({ ...body, errors: body.errors });
   const shown = body.code === 'macrocycle-busy' || body.code === 'overwrite-backup-failed';
   const message = shown && typeof body.message === 'string' ? body.message : `Unexpected error (HTTP ${status})`;
-  return [{ row: 0, code: 'unexpected-error', message }];
+  return { errors: [{ row: 0, code: 'unexpected-error', message }], errorTotal: 1, errorCodes: ['unexpected-error'] };
+}
+
+type ImportFailureBody = Partial<ImportErrorList> & { code?: ApiErrorCode; message?: unknown };
+
+/**
+ * A refused file's errors as the server sent them. A server from before #928 sent every error with
+ * no total or codes, so those are counted from the list (only after an API rollback: the API
+ * deploys before the web).
+ */
+function errorListOf(body: Partial<ImportErrorList> & { errors: ImportError[] }): ImportErrorList {
+  return {
+    errors: body.errors,
+    errorTotal: body.errorTotal ?? body.errors.length,
+    errorCodes: body.errorCodes ?? [...new Set(body.errors.map((e) => e.code))],
+  };
 }
 
 async function extractErrorMessage(res: Response, path: string): Promise<string> {
@@ -846,7 +865,7 @@ export function createApiClient(config: ApiClientConfig) {
       program: string,
       file: UploadFile,
     ): Promise<
-      { ok: true; data: ImportLiftRecordsResponse } | { ok: false; errors: ImportError[] }
+      { ok: true; data: ImportLiftRecordsResponse } | ({ ok: false } & ImportErrorList)
     > {
       const form = new FormData();
       appendFile(form, file);
@@ -858,8 +877,8 @@ export function createApiClient(config: ApiClientConfig) {
       if (res.status === 201) {
         return { ok: true, data: (await res.json()) as ImportLiftRecordsResponse };
       }
-      const body = (await res.json()) as { errors?: ImportError[]; code?: ApiErrorCode; message?: unknown };
-      return { ok: false, errors: importFailureErrors(res.status, body) };
+      const body = (await res.json()) as ImportFailureBody;
+      return { ok: false, ...importFailure(res.status, body) };
     },
 
     // -- Smart import (classify → preview → commit any CSV) ----------------
@@ -909,13 +928,13 @@ export function createApiClient(config: ApiClientConfig) {
       if (res.ok) {
         return { ok: true, data: (await res.json()) as ImportCommitResponse };
       }
-      const body = (await res.clone().json().catch(() => ({}))) as { errors?: ImportError[]; code?: ApiErrorCode; message?: unknown };
+      const body = (await res.clone().json().catch(() => ({}))) as ImportFailureBody;
       // A request the server refused with a code, such as a breakdown that no longer matches the
       // file (#1256), or overwrite counts the stored history no longer matches (#1182), isn't a
       // problem with the file: it's thrown with its code, as `dryRunImport` throws it.
       const refused = res.status === 400 || body.code === 'overwrite-counts-changed';
       if (refused && !body.errors && typeof body.code === 'string') throw await readError(res, path);
-      return { ok: false, errors: importFailureErrors(res.status, body) };
+      return { ok: false, ...importFailure(res.status, body) };
     },
     /**
      * Smart Import — the rules' grouping of a lift-records file into suggested macrocycles, for
@@ -983,8 +1002,8 @@ export function createApiClient(config: ApiClientConfig) {
       if (res.ok) {
         return { ok: true, data: (await res.json()) as ImportDryRunResponse };
       }
-      const body = (await res.clone().json().catch(() => ({}))) as { errors?: ImportError[] };
-      if (body.errors) return { ok: false, errors: body.errors };
+      const body = (await res.clone().json().catch(() => ({}))) as Partial<ImportErrorList>;
+      if (body.errors) return { ok: false, ...errorListOf({ ...body, errors: body.errors }) };
       throw await readError(res, path);
     },
 

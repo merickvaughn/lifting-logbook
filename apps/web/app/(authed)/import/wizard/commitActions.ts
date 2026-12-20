@@ -1,11 +1,12 @@
 import type { CommitImportOpts } from '@lifting-logbook/api-client';
+import { importErrorList } from '@lifting-logbook/core';
 import { ImportStep, buildBreakdown } from '@lifting-logbook/view-models/import';
 import { commitImport, dryRunImport, fetchCustomLifts, undoImport } from '@/lib/client-api';
 import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import type { AssignActions } from './assignActions';
 import { reviewRequest } from './commitRequest';
-import { changedCounts, regroupFor } from './importErrors';
+import { changedCounts, errorListOf, regroupFor } from './importErrors';
 import type { WizardContext } from './types';
 
 /** The Preview and Done steps' handlers: the dry run, the commit and its undo. */
@@ -58,11 +59,11 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
         type: 'set',
         patch: {
           plannedCommit: result.ok ? { file: request.file, opts: commitOpts, counts: result.data } : null,
-          ...(result.ok ? {} : { commitErrors: result.errors }),
+          ...(result.ok ? {} : { commitErrors: errorListOf(result) }),
         },
       });
       dispatch({ type: 'stepSet', step: ImportStep.PREVIEW });
-      if (!result.ok && result.errors.some((e) => e.code === 'unrecognized-lift')) {
+      if (!result.ok && result.errorCodes.includes('unrecognized-lift')) {
         await refreshCustomLiftsAfterRejection();
       }
     } catch (e) {
@@ -92,8 +93,8 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
       if (result.ok) {
         dispatch({ type: 'committed', result: result.data });
       } else {
-        dispatch({ type: 'set', patch: { commitErrors: result.errors } });
-        if (result.errors.some((e) => e.code === 'unrecognized-lift')) {
+        dispatch({ type: 'set', patch: { commitErrors: errorListOf(result) } });
+        if (result.errorCodes.includes('unrecognized-lift')) {
           await refreshCustomLiftsAfterRejection();
         }
       }
@@ -112,7 +113,9 @@ export function createCommitActions(ctx: WizardContext, assign: AssignActions) {
       dispatch({
         type: 'set',
         patch: {
-          commitErrors: [{ row: 0, code: 'unexpected-error', message: e instanceof Error ? e.message : 'Import failed' }],
+          commitErrors: importErrorList([
+            { row: 0, code: 'unexpected-error', message: e instanceof Error ? e.message : 'Import failed' },
+          ]),
         },
       });
     } finally {

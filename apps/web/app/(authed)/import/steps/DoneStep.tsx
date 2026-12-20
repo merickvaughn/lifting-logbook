@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import type { ImportCommitResponse, ImportKind } from '@lifting-logbook/types';
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
-import { MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
+import { CappedList } from '@/components/CappedList';
 import { flaggedReasons, undoSummary } from '@/lib/importUndo';
 import ImportMissingMaxes from '../ImportMissingMaxes';
 import type { ImportWizardController } from '../wizard/useImportWizard';
@@ -88,26 +88,24 @@ export function DoneStep({ w, commitResult }: { w: ImportWizardController; commi
         </p>
       )}
 
-      {/* Per-row skip detail (lift-records only, see ImportCommitResponse.skippedDetail). Capped
-          like the error lists: up to MAX_IMPORT_ROWS rows can be reported as skipped, and
-          <details> only hides this via UA styling, not by deferring React from creating every
-          <li> on render (#911 review, ninth pass). */}
+      {/* Per-row skip detail (lift-records only, see ImportCommitResponse.skippedDetail). The
+          server sends the first rows with their total (#928). */}
       {commitResult.skippedDetail && commitResult.skippedDetail.length > 0 && (
         <details className={styles.skippedDetailBox}>
           <summary>Skipped rows</summary>
-          <ul className={styles.skippedDetailList}>
-            {commitResult.skippedDetail.slice(0, MAX_RENDERED_IMPORT_SKIPS).map((s) => (
+          <CappedList
+            items={commitResult.skippedDetail}
+            // The total comes with the list; only a server from before #928 sent the list alone.
+            total={commitResult.skippedDetailTotal ?? commitResult.skippedDetail.length}
+            kind="skip"
+            listClassName={styles.skippedDetailList}
+            noteClassName={styles.skippedOverflowNote}
+            renderItem={(s) => (
               <li key={`${s.row}-${s.naturalKey}`}>
                 Row {s.row}: {s.label}
               </li>
-            ))}
-          </ul>
-          {commitResult.skippedDetail.length > MAX_RENDERED_IMPORT_SKIPS && (
-            <p className={styles.skippedOverflowNote}>
-              …and {commitResult.skippedDetail.length - MAX_RENDERED_IMPORT_SKIPS} more
-              skipped row(s) not shown.
-            </p>
-          )}
+            )}
+          />
         </details>
       )}
 

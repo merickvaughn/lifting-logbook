@@ -28,6 +28,8 @@ import {
   LiftRecord,
   buildLiftRecordId,
   buildSkippedDetail,
+  cappedImportList,
+  importErrorList,
   formatStages,
   liftRecordLabel,
   liftRecordNaturalKey,
@@ -330,7 +332,7 @@ export class LiftRecordsController {
 
     const { valid, errors } = validateLiftImport(parsed, await effectiveSlotMapFor(repos));
     if (errors.length > 0) {
-      throw new BadRequestException({ message: 'Validation failed', errors });
+      throw new BadRequestException({ message: 'Validation failed', ...importErrorList(errors) });
     }
 
     // After validation, so an invalid file gets its errors without waiting for the lock, and a
@@ -350,7 +352,8 @@ export class LiftRecordsController {
     const liftNames = await liftNamesFor(repos);
     const skipped = buildSkippedDetail(classified, (r) => liftRecordLabel(r, liftNames));
 
-    return { written, skipped };
+    const { items, total } = cappedImportList(skipped);
+    return { written, skipped: items, skippedTotal: total };
   }
 
   /**

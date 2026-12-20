@@ -1,4 +1,4 @@
-import type { ImportError, ImportOverwriteCounts } from '@lifting-logbook/types';
+import type { ImportError, ImportErrorCode, ImportErrorList, ImportOverwriteCounts } from '@lifting-logbook/types';
 import { ApiClientError } from '@lifting-logbook/api-client';
 
 // The code a dry run or commit returns when its Assign breakdown no longer fits the file's rows (#1254).
@@ -48,9 +48,11 @@ export function changedCounts(e: unknown): ImportOverwriteCounts | null {
  * uploaded file. Showing only the top-level message leaves the lifter a bare "Validation failed"
  * with no row, field or reason to act on (#1402).
  */
-export function rowErrorsFrom(e: unknown): ImportError[] | null {
+export function rowErrorsFrom(e: unknown): ImportErrorList | null {
   if (!(e instanceof ApiClientError)) return null;
   const errors: unknown = e.body?.['errors'];
+  const total: unknown = e.body?.['errorTotal'];
+  const codes: unknown = e.body?.['errorCodes'];
   if (!Array.isArray(errors)) return null;
   const rows = errors.filter(
     (r): r is ImportError =>
@@ -59,5 +61,18 @@ export function rowErrorsFrom(e: unknown): ImportError[] | null {
       typeof (r as ImportError).row === 'number' &&
       typeof (r as ImportError).message === 'string',
   );
-  return rows.length > 0 ? rows : null;
+  if (rows.length === 0) return null;
+  // A server from before #928 sent every error with no total or codes (only after an API rollback).
+  return {
+    errors: rows,
+    errorTotal: typeof total === 'number' ? total : rows.length,
+    errorCodes: Array.isArray(codes)
+      ? codes.filter((c): c is ImportErrorCode => typeof c === 'string')
+      : [...new Set(rows.map((r) => r.code))],
+  };
+}
+
+/** The error list of a refused commit or dry run, without its `ok`. */
+export function errorListOf({ errors, errorTotal, errorCodes }: ImportErrorList): ImportErrorList {
+  return { errors, errorTotal, errorCodes };
 }

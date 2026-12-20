@@ -1023,15 +1023,28 @@ describe('createApiClient', () => {
       expect((init.headers as Record<string, string>)['Content-Type']).toBeUndefined();
     });
 
-    it('returns ok:false with the server-reported row errors', async () => {
-      mockFetch.mockResolvedValue(
-        new Response(JSON.stringify({ errors: [{ row: 3, message: 'bad weight' }] }), {
-          status: 400,
-        }),
-      );
+    it('returns ok:false with the server-reported row errors, their total and codes (#928)', async () => {
+      const body = {
+        errors: [{ row: 3, code: 'weight-invalid', message: 'bad weight' }],
+        errorTotal: 30,
+        errorCodes: ['weight-invalid', 'unrecognized-lift'],
+      };
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(body), { status: 400 }));
       const client = makeClient();
       const result = await client.importLiftRecords('5-3-1', file);
-      expect(result).toEqual({ ok: false, errors: [{ row: 3, message: 'bad weight' }] });
+      expect(result).toEqual({ ok: false, ...body });
+    });
+
+    // A server from before #928 sent every error with no total or codes.
+    it('counts the total and codes from the list when the server sends neither', async () => {
+      const errors = [
+        { row: 3, code: 'weight-invalid', message: 'bad weight' },
+        { row: 4, code: 'weight-invalid', message: 'bad weight' },
+        { row: 5, code: 'lift-empty', message: 'no lift' },
+      ];
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ errors }), { status: 400 }));
+      const result = await makeClient().importLiftRecords('5-3-1', file);
+      expect(result).toEqual({ ok: false, errors, errorTotal: 3, errorCodes: ['weight-invalid', 'lift-empty'] });
     });
 
     it('synthesizes a fallback error when the body omits errors', async () => {
@@ -1041,6 +1054,8 @@ describe('createApiClient', () => {
       expect(result).toEqual({
         ok: false,
         errors: [{ row: 0, code: 'unexpected-error', message: 'Unexpected error (HTTP 500)' }],
+        errorTotal: 1,
+        errorCodes: ['unexpected-error'],
       });
     });
   });
@@ -1056,18 +1071,22 @@ describe('createApiClient', () => {
         }),
         { status: 409 },
       );
-    const retry = [
-      { row: 0, code: 'unexpected-error', message: 'Your workouts are being saved. Try the import again in a moment.' },
-    ];
+    const retry = {
+      errors: [
+        { row: 0, code: 'unexpected-error', message: 'Your workouts are being saved. Try the import again in a moment.' },
+      ],
+      errorTotal: 1,
+      errorCodes: ['unexpected-error'],
+    };
 
     it('importLiftRecords shows the retry message of a 409 macrocycle-busy', async () => {
       mockFetch.mockResolvedValue(busy('import'));
-      await expect(makeClient().importLiftRecords('5-3-1', file)).resolves.toEqual({ ok: false, errors: retry });
+      await expect(makeClient().importLiftRecords('5-3-1', file)).resolves.toEqual({ ok: false, ...retry });
     });
 
     it('commitImport shows the retry message of a 409 macrocycle-busy', async () => {
       mockFetch.mockResolvedValue(busy('import'));
-      await expect(makeClient().commitImport('5-3-1', file, 'lift-records')).resolves.toEqual({ ok: false, errors: retry });
+      await expect(makeClient().commitImport('5-3-1', file, 'lift-records')).resolves.toEqual({ ok: false, ...retry });
     });
 
     it('commitImport keeps the generic message for a 409 with another code', async () => {
@@ -1075,6 +1094,8 @@ describe('createApiClient', () => {
       await expect(makeClient().commitImport('5-3-1', file, 'lift-records')).resolves.toEqual({
         ok: false,
         errors: [{ row: 0, code: 'unexpected-error', message: 'Unexpected error (HTTP 409)' }],
+        errorTotal: 1,
+        errorCodes: ['unexpected-error'],
       });
     });
 
@@ -1242,9 +1263,11 @@ describe('createApiClient', () => {
 
     it('dryRunImport returns validation errors as data, like commitImport (#1123)', async () => {
       const errors = [{ row: 2, code: 'lift-empty', message: 'Lift is empty' }];
-      mockFetch.mockResolvedValue(new Response(JSON.stringify({ errors }), { status: 400 }));
+      mockFetch.mockResolvedValue(
+        new Response(JSON.stringify({ errors, errorTotal: 40, errorCodes: ['lift-empty'] }), { status: 400 }),
+      );
       const result = await makeClient().dryRunImport('5-3-1', file, 'lift-records');
-      expect(result).toEqual({ ok: false, errors });
+      expect(result).toEqual({ ok: false, errors, errorTotal: 40, errorCodes: ['lift-empty'] });
     });
 
     it('dryRunImport throws on a failure that is not about the file (#1123)', async () => {
@@ -1428,6 +1451,8 @@ describe('createApiClient', () => {
       await expect(makeClient().commitImport('5-3-1', file, 'lift-records')).resolves.toEqual({
         ok: false,
         errors: [{ row: 0, code: 'unexpected-error', message }],
+        errorTotal: 1,
+        errorCodes: ['unexpected-error'],
       });
     });
 
@@ -1480,11 +1505,19 @@ describe('createApiClient', () => {
 
     it('commitImport returns ok:false with row errors on validation failure', async () => {
       mockFetch.mockResolvedValue(
-        new Response(JSON.stringify({ errors: [{ row: 5, message: 'bad row' }] }), { status: 400 }),
+        new Response(
+          JSON.stringify({ errors: [{ row: 5, code: 'weight-invalid', message: 'bad row' }], errorTotal: 21, errorCodes: ['weight-invalid'] }),
+          { status: 400 },
+        ),
       );
       const client = makeClient();
       const result = await client.commitImport('5-3-1', file, 'lift-records');
-      expect(result).toEqual({ ok: false, errors: [{ row: 5, message: 'bad row' }] });
+      expect(result).toEqual({
+        ok: false,
+        errors: [{ row: 5, code: 'weight-invalid', message: 'bad row' }],
+        errorTotal: 21,
+        errorCodes: ['weight-invalid'],
+      });
     });
 
     it('commitImport synthesizes a fallback error when the body is unparseable', async () => {
@@ -1494,6 +1527,8 @@ describe('createApiClient', () => {
       expect(result).toEqual({
         ok: false,
         errors: [{ row: 0, code: 'unexpected-error', message: 'Unexpected error (HTTP 500)' }],
+        errorTotal: 1,
+        errorCodes: ['unexpected-error'],
       });
     });
   });

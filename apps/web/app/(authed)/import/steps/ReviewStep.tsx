@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { ImportPreviewResponse } from '@lifting-logbook/types';
 import { ALL_SLOT_MAP_ALIASES, LIFT_CATALOG } from '@lifting-logbook/core';
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
-import { MAX_RENDERED_IMPORT_ERRORS } from '@/lib/import-constants';
+import { CappedList } from '@/components/CappedList';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
 import { RowReview } from './review/RowReview';
@@ -41,24 +41,20 @@ export function ReviewStep({ w, preview }: { w: ImportWizardController; preview:
 
       {preview.errors.length > 0 ? (
         <div className={styles.errorBox}>
-          <strong>This file has {preview.errors.length} problem(s):</strong>
-          <ul className={styles.errorList}>
-            {preview.errors.slice(0, MAX_RENDERED_IMPORT_ERRORS).map((e, i) => (
+          <strong>This file has {preview.errorTotal} problem(s):</strong>
+          <CappedList
+            items={preview.errors}
+            total={preview.errorTotal}
+            kind="error"
+            listClassName={styles.errorList}
+            noteClassName={styles.errorOverflowNote}
+            renderItem={(e, i) => (
               <li key={`${e.row}-${e.field}-${i}`}>
                 Row {e.row}
                 {e.field ? ` · ${e.field}` : ''}: {e.message}
               </li>
-            ))}
-          </ul>
-          {/* The heading above already shows the true total, so this line is belt-and-suspenders
-              here, kept for consistency with the other capped lists, all driven by the one
-              shared constant. */}
-          {preview.errors.length > MAX_RENDERED_IMPORT_ERRORS && (
-            <p className={styles.errorOverflowNote}>
-              …and {preview.errors.length - MAX_RENDERED_IMPORT_ERRORS} more error(s) not
-              shown.
-            </p>
-          )}
+            )}
+          />
         </div>
       ) : previewBody ? (
         <>
@@ -91,19 +87,18 @@ export function ReviewStep({ w, preview }: { w: ImportWizardController; preview:
             These rows can&apos;t be grouped into macrocycles. Exclude them above, or fix
             the file and upload it again:
           </strong>
-          <ul className={styles.errorList}>
-            {assignErrors.slice(0, MAX_RENDERED_IMPORT_ERRORS).map((e, i) => (
+          <CappedList
+            items={assignErrors.errors}
+            total={assignErrors.errorTotal}
+            kind="error"
+            listClassName={styles.errorList}
+            noteClassName={styles.errorOverflowNote}
+            renderItem={(e, i) => (
               <li key={`${e.row}-${i}`}>
                 Row {e.row}: {e.message}
               </li>
-            ))}
-          </ul>
-          {assignErrors.length > MAX_RENDERED_IMPORT_ERRORS && (
-            <p className={styles.errorOverflowNote}>
-              …and {assignErrors.length - MAX_RENDERED_IMPORT_ERRORS} more error(s) not
-              shown.
-            </p>
-          )}
+            )}
+          />
         </div>
       )}
       {state.error && <p role="alert" className={styles.errorNote}>{state.error}</p>}

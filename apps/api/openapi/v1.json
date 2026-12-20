@@ -10956,6 +10956,9 @@
               "$ref": "#/components/schemas/SkippedRecord"
             }
           },
+          "skippedDetailTotal": {
+            "type": "number"
+          },
           "changed": {
             "type": "number"
           },
@@ -11243,11 +11246,15 @@
             "items": {
               "$ref": "#/components/schemas/SkippedRecord"
             }
+          },
+          "skippedTotal": {
+            "type": "number"
           }
         },
         "required": [
           "written",
-          "skipped"
+          "skipped",
+          "skippedTotal"
         ]
       },
       "ImportOverwriteCounts": {
@@ -11410,6 +11417,15 @@
           },
           "assignEnabled": {
             "type": "boolean"
+          },
+          "errorTotal": {
+            "type": "number"
+          },
+          "errorCodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportErrorCode"
+            }
           }
         },
         "required": [
@@ -11417,7 +11433,9 @@
           "destination",
           "columnMappings",
           "preview",
-          "errors"
+          "errors",
+          "errorTotal",
+          "errorCodes"
         ]
       },
       "ImportRowDto": {

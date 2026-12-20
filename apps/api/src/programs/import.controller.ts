@@ -26,7 +26,7 @@ import {
   ImportUndoResponse,
   TrainingMaxImportBatchSummary,
 } from '@lifting-logbook/types';
-import { applyColumnOverrides } from '@lifting-logbook/core';
+import { applyColumnOverrides, importErrorList } from '@lifting-logbook/core';
 import { FastifyRequest } from 'fastify';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
@@ -129,13 +129,13 @@ export class ImportController {
       if (legacyExcludeKeys !== undefined || legacyLiftOverrides !== undefined) {
         throw new BadRequestException({
           message: 'Stale client',
-          errors: [
+          ...importErrorList([
             {
               row: 0,
               code: 'unexpected-error',
               message: 'This page is out of date. Reload it and try the import again.',
             },
-          ],
+          ]),
         });
       }
       if (columnOverrides) {
