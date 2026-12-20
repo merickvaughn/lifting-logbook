@@ -93,12 +93,15 @@ export function setSpec(text: FocusPrescriptionText, setNum: number): string {
 function describeStyle(rx: FocusStylePrescriptionResponse, unit: WeightUnit): FocusPrescriptionText {
   const reps = rx.reps[0] ?? 0;
   const setSpecs = rx.weights.map(
-    (weight, i) =>
-      `${rx.reps[i] ?? reps} reps @ ${formatWeight(weight, 'lbs', unit)}${rx.amrapSet === i + 1 ? ', all-out' : ''}`,
+    (weight, i) => {
+      const count = rx.reps[i] ?? reps;
+      return `${count} ${count === 1 ? 'rep' : 'reps'} @ ${formatWeight(weight, 'lbs', unit)}${rx.amrapSet === i + 1 ? ', all-out' : ''}`;
+    },
   );
-  // Both styles plan their all-out set first.
-  const allOut = rx.amrapSet === null ? '' : ', top set all-out';
   const last = rx.lastReps && rx.lastReps.length > 0 ? `Last time: ${rx.lastReps.join(', ')}. ` : '';
+  if (rx.waveWeek !== undefined) return describeWave(rx, rx.waveWeek, setSpecs, last);
+  // Both single-row styles plan their all-out set first.
+  const allOut = rx.amrapSet === null ? '' : ', top set all-out';
   const target =
     rx.amrapSet === null ?
       rx.progressed ? `Every set hit ${reps}, so the weight is up.` : `Hit ${reps} on all ${rx.sets} sets and the weight goes up next time.`
@@ -109,6 +112,30 @@ function describeStyle(rx: FocusStylePrescriptionResponse, unit: WeightUnit): Fo
     perSet: setSpecs[0] ?? `${reps} reps`,
     setSpecs,
     hint: `${FOCUS_STYLE_LABELS[rx.style]}: ${FOCUS_STYLE_SHAPES[rx.style]}. ${last}${target}`,
+  };
+}
+
+/**
+ * The 5/3/1 wave (#2570): which week of the four it is, its sets (heaviest last, the last
+ * all-out but in the deload), and when the max rises: once week 3, the 5/3/1 week, is logged.
+ */
+function describeWave(
+  rx: FocusStylePrescriptionResponse,
+  week: number,
+  setSpecs: string[],
+  last: string,
+): FocusPrescriptionText {
+  const deload = rx.amrapSet === null;
+  const shape = rx.reps.every((reps) => reps === rx.reps[0]) ? `${rx.sets} × ${rx.reps[0] ?? 0}` : rx.reps.join('/');
+  const next =
+    week === 3 ? 'Logging this week raises the max for the next wave.'
+    : week < 3 ? 'The max goes up once week 3, the 5/3/1 week, is logged.'
+    : 'The next wave starts after this week.';
+  return {
+    summary: `Week ${week} of 4${deload ? ', deload' : ''}: ${shape}${deload ? '' : ', last set all-out'}`,
+    perSet: setSpecs[0] ?? shape,
+    setSpecs,
+    hint: `${FOCUS_STYLE_LABELS[rx.style]}: ${FOCUS_STYLE_SHAPES[rx.style]}. ${last}${next}`,
   };
 }
 

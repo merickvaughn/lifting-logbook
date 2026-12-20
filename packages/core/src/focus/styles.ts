@@ -12,10 +12,28 @@ export interface FocusStyleSpec {
   share: number;
   /**
    * How the max rises: `amrap_gated` when the top set reaches its target, `linear` when every
-   * set does (`updateMaxes.ts`, `proposedMax`).
+   * set does (`updateMaxes.ts`, `proposedMax`); `wave` by the increment once per wave whose
+   * 5/3/1 week was logged, as `percent_wave` does (#2570).
    */
-  rule: 'amrap_gated' | 'linear';
+  rule: 'amrap_gated' | 'linear' | 'wave';
+  /**
+   * A wave's weeks in order, each with its own row and share (#2570). `row` and `share` above are
+   * week 1's, which set the lift's stored sets and rep range.
+   */
+  weeks?: readonly { row: SetPlanRow & { amrap: boolean }; share: number }[];
 }
+
+/**
+ * 5/3/1's weeks as the catalog's 5/3/1 program plans its main lift (`bbbRows`, order 1): three
+ * ascending sets up to 85%, 90% and 95% of the max, each 10 points of the max under the next, the
+ * last set all-out; then a deload at 40, 50 and 60%.
+ */
+const waveWeekSpec = (top: number, reps: number, setReps?: readonly number[], deload = false) => ({
+  row: { sets: 3, reps, wtDecrementPct: 0.1 / top, ascending: true, amrap: !deload, ...(setReps ? { setReps } : {}) },
+  share: top,
+});
+const WAVE_531_WEEK_1 = waveWeekSpec(0.85, 5);
+const WAVE_531_WEEKS = [WAVE_531_WEEK_1, waveWeekSpec(0.9, 3), waveWeekSpec(0.95, 1, [5, 3, 1]), waveWeekSpec(0.6, 5, undefined, true)];
 
 export const FOCUS_STYLE_SPECS: Readonly<Record<FocusStyle, FocusStyleSpec>> = {
   // The RPT program's rows (and Leangains' main lifts): 3 x 6, each set 10% lighter, the top
@@ -31,7 +49,22 @@ export const FOCUS_STYLE_SPECS: Readonly<Record<FocusStyle, FocusStyleSpec>> = {
     share: 2 / 3,
     rule: 'linear',
   },
+  wave_531: { ...WAVE_531_WEEK_1, rule: 'wave', weeks: WAVE_531_WEEKS },
 };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Whole days from `start` to `day` (ISO dates), or 0 when `day` is before `start`. */
+const daysSince = (start: string, day: string): number => Math.max(0, Math.round((Date.parse(day) - Date.parse(start)) / DAY_MS));
+
+/** The week of the wave (1-4) a day falls in, counted in whole weeks from `waveStart` (#2570). */
+export const waveWeek = (waveStart: string, day: string): number => (Math.floor(daysSince(waveStart, day) / 7) % 4) + 1;
+
+/** Which wave (0 for the first) a day falls in, counted from `waveStart`. */
+export const waveIndex = (waveStart: string, day: string): number => Math.floor(daysSince(waveStart, day) / 28);
+
+/** The week of the wave 5/3/1's 95% week is, which raises the max once logged. */
+export const WAVE_RAISE_WEEK = 3;
 
 /** A pool entry that runs a program's style. */
 export type StyledPoolEntry = FocusPoolEntry & { style: FocusStyle };
@@ -51,10 +84,26 @@ export function withStyleShape(entry: FocusPoolEntry): FocusPoolEntry {
   return { ...entry, sets: row.sets, repsLow: row.reps, repsHigh: row.reps };
 }
 
+/**
+ * `next` with each wave lift's `waveStart` set (#2570): kept from `prior` when the same lift was
+ * already on a wave there, else `today`, since the lift starts its wave now. Any other lift has
+ * none. What a client sent is ignored, so the wave can't be moved by editing the pool.
+ */
+export function withWaveStarts(prior: readonly FocusPoolEntry[], next: FocusPoolEntry[], today: string): FocusPoolEntry[] {
+  const isWave = (entry: FocusPoolEntry | undefined) => entry?.style !== undefined && FOCUS_STYLE_SPECS[entry.style].rule === 'wave';
+  return next.map((entry) => {
+    const { waveStart: _sent, ...rest } = entry;
+    if (!isWave(entry)) return rest;
+    const old = prior.find((candidate) => candidate.lift === entry.lift);
+    return { ...rest, waveStart: (isWave(old) ? old?.waveStart : undefined) ?? today };
+  });
+}
+
 /** Whether `lastReps` met the style's rule for raising the max. */
 function styleProgressed(style: FocusStyle, lastReps: readonly number[] | undefined): boolean {
   const { row, rule } = FOCUS_STYLE_SPECS[style];
-  if (lastReps === undefined || lastReps.length === 0) return false;
+  // The wave's max moves once per wave, when the plan is read (`recordLastSessions`).
+  if (rule === 'wave' || lastReps === undefined || lastReps.length === 0) return false;
   const reached = (reps: number, setNum: number) => reps >= setRepsTarget(row, setNum);
   if (rule === 'amrap_gated') {
     const top = topSetNum(row);
@@ -72,6 +121,8 @@ export interface StyleSets {
   /** The set done all-out (1-based), or null when none is. */
   amrapSet: number | null;
   progressed: boolean;
+  /** For a wave, the week of the wave planned. */
+  waveWeek?: number;
 }
 
 /**
@@ -79,9 +130,14 @@ export interface StyleSets {
  * max, rounded to `increment`, plus the increment when the last session met the style's rule;
  * each set is its percent of that, rounded the same way. A plan trimmed to fewer sets keeps the
  * first ones, which for a reverse pyramid start with the top set.
+ *
+ * A wave plans the week `day` falls in, counted from the entry's `waveStart`; with either missing
+ * it plans week 1.
  */
-export function styleSets(entry: StyledPoolEntry, sets: number, increment: number): StyleSets {
-  const { row, share } = FOCUS_STYLE_SPECS[entry.style];
+export function styleSets(entry: StyledPoolEntry, sets: number, increment: number, day?: string): StyleSets {
+  const spec = FOCUS_STYLE_SPECS[entry.style];
+  const week = spec.weeks && entry.waveStart !== undefined && day !== undefined ? waveWeek(entry.waveStart, day) : 1;
+  const { row, share } = spec.weeks?.[week - 1] ?? spec;
   const progressed = styleProgressed(entry.style, entry.lastReps);
   const top = MROUND(entry.trainingMax * share, increment) + (progressed ? increment : 0);
   const pcts = rowWorkPcts(row).slice(0, Math.min(sets, row.sets));
@@ -91,6 +147,7 @@ export function styleSets(entry: StyledPoolEntry, sets: number, increment: numbe
     weights: pcts.map((pct) => MROUND(top * pct, increment)),
     amrapSet: row.amrap && topSet <= pcts.length ? topSet : null,
     progressed,
+    ...(spec.weeks ? { waveWeek: week } : {}),
   };
 }
 

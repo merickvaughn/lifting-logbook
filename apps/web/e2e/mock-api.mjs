@@ -1048,6 +1048,8 @@ function withLastSession(block, entry, today, workoutNum) {
   const lastDate = sets.map((r) => r.date).sort().at(-1);
   const session = sets.filter((r) => r.date === lastDate).sort((a, b) => a.workoutNum - b.workoutNum || a.setNum - b.setNum);
   const lastReps = session.map((r) => r.reps);
+  // A wave lift's max moves once per wave, which the mock leaves out (#2570).
+  if (entry.style === 'wave_531') return { ...entry, lastReps, lastDate };
   // A style lift records the max its session was done at (#2540).
   if (entry.style) {
     const trainingMax = Math.round((Math.max(...session.map((r) => r.weight)) / MOCK_STYLE_SPECS[entry.style].share) * 100) / 100;
@@ -1058,22 +1060,68 @@ function withLastSession(block, entry, today, workoutNum) {
 
 /**
  * A copy of core's `FOCUS_STYLE_SPECS` (#2540): the set shape, the top set's share of the max, and
- * the rule. It leaves out what neither style uses: ascending sets, and per-set reps.
+ * the rule. The two single-row styles leave out ascending sets and per-set reps; the 5/3/1 wave
+ * (#2570) is its four weeks, each three ascending sets 10 points of the max apart.
  */
 const MOCK_STYLE_SPECS = {
   reverse_pyramid: { sets: 3, reps: 6, decrement: 0.1, share: 1, amrap: true },
   ten_by_ten: { sets: 10, reps: 10, decrement: 0, share: 2 / 3, amrap: false },
+  wave_531: {
+    sets: 3,
+    reps: 5,
+    share: 0.85,
+    weeks: [
+      { top: 0.85, reps: [5, 5, 5], amrap: true },
+      { top: 0.9, reps: [3, 3, 3], amrap: true },
+      { top: 0.95, reps: [5, 3, 1], amrap: true },
+      { top: 0.6, reps: [5, 5, 5], amrap: false },
+    ],
+  },
 };
+
+/** As core's `waveWeek`: whole weeks from the wave's start, four to a wave; 1 before it starts. */
+function mockWaveWeek(waveStart, day) {
+  if (!waveStart || !day) return 1;
+  const days = Math.max(0, Math.round((Date.parse(day) - Date.parse(waveStart)) / 86400000));
+  return (Math.floor(days / 7) % 4) + 1;
+}
+
+/** As core's `withWaveStarts`: a wave lift keeps the start it had on the wave, else starts `today`. */
+function withMockWaveStarts(prior, pool, today) {
+  return pool.map(({ waveStart: _sent, ...entry }) => {
+    if (entry.style !== 'wave_531') return entry;
+    const old = prior.find((p) => p.lift === entry.lift && p.style === 'wave_531');
+    return { ...entry, waveStart: old?.waveStart ?? today };
+  });
+}
 
 /** The sets a pool lift plans: its style's, as core's `withStyleShape` sets them, else its own. */
 const focusSets = (entry) => (entry.style ? MOCK_STYLE_SPECS[entry.style].sets : entry.sets);
 
 /** As core's `prescribe`: a style lift's first `sets` sets, else double progression. */
-function focusPrescription(entry, sets) {
+function focusPrescription(entry, sets, today) {
   if (!entry.style) return { ...doublePrescription(entry), sets };
   const spec = MOCK_STYLE_SPECS[entry.style];
   const increment = PROGRAM_SPEC[0].increment;
   const round = (value) => Math.round(value / increment) * increment;
+  if (spec.weeks) {
+    const waveWeek = mockWaveWeek(entry.waveStart, today);
+    const week = spec.weeks[waveWeek - 1];
+    const top = round(entry.trainingMax * week.top);
+    const count = Math.min(sets, spec.sets);
+    return {
+      progression: 'style',
+      style: entry.style,
+      sets: count,
+      reps: week.reps.slice(0, count),
+      weights: Array.from({ length: count }, (_, i) => round(top * (1 - (spec.sets - 1 - i) * (0.1 / week.top)))),
+      amrapSet: week.amrap && count === spec.sets ? spec.sets : null,
+      trainingMax: entry.trainingMax,
+      lastReps: entry.lastReps ?? null,
+      progressed: false,
+      waveWeek,
+    };
+  }
   const last = entry.lastReps ?? [];
   const progressed = spec.amrap ? (last[0] ?? 0) >= spec.reps : last.length >= spec.sets && last.every((reps) => reps >= spec.reps);
   const top = round(entry.trainingMax * spec.share) + (progressed ? increment : 0);
@@ -1113,13 +1161,13 @@ function doublePrescription(entry) {
  */
 // Core's `applyDeload` for the mock's plan (#2234): Reduce halves each lift's sets, rounded up,
 // never below 1; Skip plans none and lists each as skipped.
-function applyMockDeload(items, deload) {
+function applyMockDeload(items, deload, today) {
   if (deload === 'reduce') {
     return {
       items: items.map((item) => {
         const sets = Math.max(1, Math.ceil(item.sets / 2));
         return sets < item.sets ?
-            { ...item, sets, deloadFrom: item.sets, prescription: focusPrescription(item.entry, sets) }
+            { ...item, sets, deloadFrom: item.sets, prescription: focusPrescription(item.entry, sets, today) }
           : item;
       }),
       skipped: [],
@@ -1167,10 +1215,10 @@ function planFromFocusBlocks(program, workoutNum, today) {
       const planned = deduped.map(({ entry: stored, insteadOf }) => {
         const entry = withLastSession(b, stored, today, workoutNum);
         const sets = focusSets(entry);
-        const prescription = focusPrescription(entry, sets);
+        const prescription = focusPrescription(entry, sets, today);
         return { lift: entry.lift, sets, ...(insteadOf ? { insteadOf } : {}), entry, prescription };
       });
-      const deloaded = deloadWeek ? applyMockDeload(planned, b.deload) : { items: planned, skipped: [] };
+      const deloaded = deloadWeek ? applyMockDeload(planned, b.deload, today) : { items: planned, skipped: [] };
       const { items } = deloaded;
       const skipped = [...ruleSkipped, ...deloaded.skipped];
       return {
@@ -1683,6 +1731,7 @@ const server = createServer(async (req, res) => {
       }
       // An omitted deload choice is 'none', as the API's DEFAULT_FOCUS_DELOAD.
       const created = { deload: 'none', ...body, id, series: body.series ?? id, priority, version: 1 };
+      if (created.pool) created.pool = withMockWaveStarts([], created.pool, today);
       state.focusBlocks.push(created);
       json(res, focusResponse(created, today), 201);
       return;
@@ -1721,6 +1770,7 @@ const server = createServer(async (req, res) => {
         json(res, { statusCode: 409, message: 'Focus block changed since it was read', error: 'Conflict', code: 'focus-block-stale' }, 409);
         return;
       }
+      if (patch.pool) patch.pool = withMockWaveStarts(existing.pool, patch.pool, today);
       Object.assign(existing, patch, { version: focusVersion(existing) + 1 });
       json(res, focusResponse(existing, today));
       return;

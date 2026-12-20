@@ -4,6 +4,7 @@ import { InMemoryCustomLiftRepository } from '../adapters/in-memory/custom-lift.
 import { InMemoryFocusRepository } from '../adapters/in-memory/focus.adapter';
 import { InMemoryLiftRecordRepository } from '../adapters/in-memory/lift-record.adapter';
 import { InMemoryLiftingProgramSpecRepository } from '../adapters/in-memory/lifting-program-spec.adapter';
+import { InMemoryUserSettingsRepository } from '../adapters/in-memory/user-settings.adapter';
 import { InMemoryWorkoutLiftOverrideRepository } from '../adapters/in-memory/workout-lift-override.adapter';
 import { FocusBlockConflictError, FocusBlockNotFoundError } from '../ports/errors';
 import type { RepositoryBundle } from '../ports/factory';
@@ -227,6 +228,7 @@ describe('recordFocusSessions', () => {
       customLift: new InMemoryCustomLiftRepository('u'),
       liftingProgramSpec: new InMemoryLiftingProgramSpecRepository(),
       workoutLiftOverride: new InMemoryWorkoutLiftOverrideRepository(),
+      userSettings: new InMemoryUserSettingsRepository(),
     };
   });
 
@@ -285,6 +287,19 @@ describe('recordFocusSessions', () => {
     const [block] = await recordFocusSessions(repos, read, TODAY, NEXT);
     expect((await focus.getBlock('curls'))?.pool).toEqual([recorded, { ...hammer, weight: 30 }]);
     expect(block?.pool).toEqual([recorded, { ...hammer, weight: 30 }]);
+  });
+
+  // #2570: the read has no program increment, so a wave lift's max rises by the user's default.
+  it("raises a 5/3/1 wave lift's max by the user's default increment once its 5/3/1 week is logged", async () => {
+    const wave = { ...hammer, style: 'wave_531' as const, trainingMax: 100, waveStart: '2026-10-05' };
+    await focus.updateBlock('curls', { pool: [cable, wave] });
+    // 2026-10-21 is in week 3 of the wave that began on 2026-10-05.
+    const logged = [1, 2, 3].map((setNum) => ({ ...set(setNum), lift: 'Hammer Curl', date: new Date('2026-10-21T00:00:00.000Z') }));
+    const userSettings = new InMemoryUserSettingsRepository();
+    await userSettings.upsertSettings({ defaultWeightIncrement: 10 });
+    const liftRecord = new InMemoryLiftRecordRepository(new Map([['5-3-1', logged]]));
+    await recordFocusSessions({ ...repos, liftRecord, userSettings }, await focus.listBlocks(), TODAY, NEXT);
+    expect((await focus.getBlock('curls'))?.pool[1]).toMatchObject({ trainingMax: 110, lastDate: '2026-10-21' });
   });
 
   it('writes nothing to a block that stopped being double since it was read', async () => {

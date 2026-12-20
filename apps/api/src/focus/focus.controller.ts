@@ -27,6 +27,7 @@ import {
   prescribe,
   summarizeBlock,
   withStyleShape,
+  withWaveStarts,
   type FocusGroup,
 } from '@lifting-logbook/core';
 import type {
@@ -121,7 +122,7 @@ export class FocusController {
       timer: { ...dto.timer },
       onEnd: dto.onEnd,
       nextArea: dto.nextArea,
-      pool: dto.pool.map((entry) => withStyleShape({ ...entry })),
+      pool: withWaveStarts([], dto.pool.map((entry) => withStyleShape({ ...entry })), today),
     });
     return toFocusBlockResponse(created, today);
   }
@@ -379,7 +380,7 @@ function toGroupResponse(group: FocusGroup<StoredFocusBlock>, today: string, inc
       ...(item.insteadOf !== undefined ? { insteadOf: item.insteadOf } : {}),
       ...(item.deloadFrom !== undefined ? { deloadFrom: item.deloadFrom } : {}),
       entry: item.entry,
-      prescription: prescribe(block, item.entry, item.sets, increment),
+      prescription: prescribe(block, item.entry, item.sets, increment, today),
     })),
     skipped: selection.skipped,
     suggestions: selection.suggestions,

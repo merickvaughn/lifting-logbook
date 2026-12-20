@@ -146,6 +146,13 @@ export class FocusPoolEntryDto implements FocusPoolEntry {
   @IsString()
   @Matches(ISO_DATE_PATTERN, { message: 'lastDate must be an ISO date (YYYY-MM-DD)' })
   lastDate?: string;
+
+  // Set by the API when the lift is put on the 5/3/1 wave (#2570); the setup page sends it back,
+  // and a value sent is replaced by the stored one.
+  @IsOptional()
+  @IsString()
+  @Matches(ISO_DATE_PATTERN, { message: 'waveStart must be an ISO date (YYYY-MM-DD)' })
+  waveStart?: string;
 }
 
 /** The fields a focus block's create and update share. */

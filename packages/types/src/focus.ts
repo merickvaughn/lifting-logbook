@@ -107,10 +107,11 @@ export type FocusProgression = (typeof FOCUS_PROGRESSION_TYPES)[number];
 
 /**
  * A catalog program's progression style a pool lift can run in place of its block's progression
- * (#2540): a reverse pyramid (RPT, Leangains) or 10x10 (German Volume Training). Each sets the
- * lift's sets, reps and set weights, and how its training max rises; core holds the numbers.
+ * (#2540): a reverse pyramid (RPT, Leangains), 10x10 (German Volume Training), or the 5/3/1
+ * wave (Wendler, #2570). Each sets the lift's sets, reps and set weights, and how its training
+ * max rises; core holds the numbers.
  */
-export const FOCUS_STYLES = ['reverse_pyramid', 'ten_by_ten'] as const;
+export const FOCUS_STYLES = ['reverse_pyramid', 'ten_by_ten', 'wave_531'] as const;
 export type FocusStyle = (typeof FOCUS_STYLES)[number];
 
 /** What happens when a block ends: prompt the user, or roll into `nextArea` automatically. */
@@ -172,6 +173,11 @@ export interface FocusPoolEntry {
    * Absent follows the block.
    */
   style?: FocusStyle;
+  /**
+   * The day (ISO date) week 1 of a `wave_531` lift's wave began (#2570). The API sets it when the
+   * lift is put on the wave and keeps it after, so the wave runs on across rollovers.
+   */
+  waveStart?: string;
   /** Percent of `trainingMax` for `percent_wave` progression (0–100). */
   percent: number;
   /** Target RPE for `rpe` progression. */
@@ -375,6 +381,8 @@ export interface FocusStylePrescriptionResponse {
   lastReps: readonly number[] | null;
   /** The last session met the style's rule, so the weights are up by the increment. */
   progressed: boolean;
+  /** For the 5/3/1 wave, the week of the wave planned (1-4, 4 the deload; #2570). */
+  waveWeek?: number;
 }
 
 export interface FocusPlanItemResponse {

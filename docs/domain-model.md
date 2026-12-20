@@ -894,7 +894,11 @@ of its block's progression: a reverse pyramid (RPT, Leangains) or 10x10 (German 
 ([#2540](https://github.com/merickvaughn/lifting-logbook/issues/2540), ADR-039 Amendment 15). Its
 sets' weights are **derived** in `prescribe` from its `trainingMax` and `lastReps`, and the plan
 read records its last session, in a block of any progression, with `trainingMax` set to the max that
-session was done at. A deload week's sets never count.
+session was done at. A deload week's sets never count. The third style, the 5/3/1 wave
+([#2570](https://github.com/merickvaughn/lifting-logbook/issues/2570), Amendment 16), also
+**stores** a `waveStart`, from which `prescribe` **derives** the week of the wave for the plan's
+day; its `trainingMax` rises by the increment once per wave whose 5/3/1 week was logged, rather than
+from the session's weights.
 
 **A deload week and focus work** ([#2234](https://github.com/merickvaughn/lifting-logbook/issues/2234),
 ADR-039 Amendment 8). Each focus block **stores** a `deload` choice, `none`, `reduce` or `skip`

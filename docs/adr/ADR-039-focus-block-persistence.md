@@ -663,6 +663,47 @@ block onto the style and need a migration of the database check; reading the pro
 which the owner declined (#2540 decision 2); a stored week or top-set counter, which the owner also
 declined (decision 3). The 5/3/1 wave, which needs a week counter, is #2570.
 
+## Amendment 16 — a pool lift can run the 5/3/1 wave (#2570)
+
+**Decision.** `FOCUS_STYLES` gains `wave_531`, Wendler's 5/3/1 wave, as a third style. It is a
+pool-entry style like the two in Amendment 15, so a block can mix it with plain lifts, and there
+is no migration.
+
+- **Its four weeks are copied from the catalog's 5/3/1 program** (`bbbRows`, the main lift's row),
+  and a core test pins each week to its row:
+  - each week is three ascending sets, each 10 points of the max under the next;
+  - week 1 is 5s up to 85% of the max, week 2 is 3s up to 90%, and week 3 is 5, 3 and 1 up to 95%;
+  - in weeks 1 to 3 the last set is all-out;
+  - week 4 is the deload, 5s at 40, 50 and 60%, with no set all-out.
+
+  The style's spec (`FOCUS_STYLE_SPECS`) holds the weeks; week 1's row sets the stored sets and rep
+  range.
+- **The week comes from the calendar** (the owner's decision 1): whole weeks since the entry's
+  `waveStart`, modulo 4, for the plan's `today`. A missed week still moves the wave on.
+  - The API sets `waveStart` to `today` when a lift is put on the wave (`withWaveStarts`) and keeps
+    it on later saves; a value a client sends is replaced.
+  - A rollover successor copies the entry, so the wave runs on across blocks.
+  - A plan with no date, or an entry with no `waveStart`, plans week 1.
+- **The max rises once per wave** (the owner's decision 2), as the app's 5/3/1 program's
+  `percent_wave` rule does. On the plan read, `recordLastSessions` raises `trainingMax` by the
+  increment once for each wave with a session in its 5/3/1 week (week 3) after the entry's
+  `lastDate`, and doesn't count again a wave already counted at `lastDate`.
+  - The max is not worked out from the session's weights, unlike the other styles.
+  - The sessions that count are the same as for the other styles: no program deload-week sets,
+    and none of the program's own sets of the lift.
+  - The increment is the user's default weight increment, as for a `percent_wave` successor,
+    since the read has no program increment.
+- **The plan response's** style prescription gains `waveWeek`. The workout names the week ("Week 3
+  of 4: 5/3/1, last set all-out") and says when the max rises.
+
+**Alternatives rejected.**
+- Counting the week from logged sessions, which would run a wave in about 10 days for a lift picked
+  2 or 3 times a week.
+- Counting from the block's start, which repeats week 1 at each new block of 4 to 5 weeks.
+- Raising the max only when the 5/3/1 week's top set made its reps.
+- Raising it on every top set, as the reverse pyramid does.
+- A block-level wave.
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.

@@ -10083,8 +10083,12 @@
             "type": "string",
             "enum": [
               "reverse_pyramid",
-              "ten_by_ten"
+              "ten_by_ten",
+              "wave_531"
             ]
+          },
+          "waveStart": {
+            "type": "string"
           },
           "percent": {
             "type": "number"
@@ -10160,7 +10164,8 @@
             "type": "string",
             "enum": [
               "reverse_pyramid",
-              "ten_by_ten"
+              "ten_by_ten",
+              "wave_531"
             ]
           },
           "percent": {
@@ -10176,6 +10181,9 @@
             }
           },
           "lastDate": {
+            "type": "string"
+          },
+          "waveStart": {
             "type": "string"
           }
         },
@@ -10360,7 +10368,8 @@
             "type": "string",
             "enum": [
               "reverse_pyramid",
-              "ten_by_ten"
+              "ten_by_ten",
+              "wave_531"
             ]
           },
           "sets": {
@@ -10394,6 +10403,9 @@
           },
           "progressed": {
             "type": "boolean"
+          },
+          "waveWeek": {
+            "type": "number"
           }
         },
         "required": [

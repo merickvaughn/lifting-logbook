@@ -122,10 +122,12 @@ export const FOCUS_PROGRESSION_LABELS: Readonly<Record<FocusProgression, string>
 export const FOCUS_STYLE_LABELS: Readonly<Record<FocusStyle, string>> = {
   reverse_pyramid: 'Reverse pyramid (RPT, Leangains)',
   ten_by_ten: '10×10 (German Volume Training)',
+  wave_531: '5/3/1 wave (Wendler)',
 };
 
 /** What a style plans, read from core's copy of its program row, so the two can't differ. */
-function styleShape({ row, share }: FocusStyleSpec): string {
+function styleShape({ row, share, weeks }: FocusStyleSpec): string {
+  if (weeks) return waveShape(weeks);
   const sets = `${row.sets} sets of ${row.reps}`;
   const load = share === 1 ? 'the training max' : `${Math.round(share * 100)}% of the training max`;
   if (row.wtDecrementPct === 0) return `${sets}, every set at ${load}`;
@@ -133,10 +135,27 @@ function styleShape({ row, share }: FocusStyleSpec): string {
   return `${sets}: the top set first${row.amrap ? ' and all-out' : ''}, at ${load}, then ${lighter}`;
 }
 
+/** A wave's weeks (#2570), as "5s up to 85%" and "5, 3 and 1 up to 95%". */
+function waveShape(weeks: NonNullable<FocusStyleSpec['weeks']>): string {
+  const week = ({ row, share }: (typeof weeks)[number]) => {
+    const reps = row.setReps ? `${row.setReps.slice(0, -1).join(', ')} and ${row.setReps.slice(-1).join('')}` : `${row.reps}s`;
+    return `${reps} up to ${Math.round(share * 100)}%`;
+  };
+  const training = weeks.filter(({ row }) => row.amrap).map(week);
+  const deloads = weeks.filter(({ row }) => !row.amrap).map(week);
+  const sets = weeks[0]?.row.sets ?? 0;
+  return (
+    `${weeks.length} weeks of ${sets} sets, heaviest last: ${training.slice(0, -1).join(', ')}, then ${training.slice(-1).join('')} ` +
+    `of the training max, the last set all-out; then a deload week of ${deloads.join(', ')}. ` +
+    "The max rises by your weight increment after each wave's 5/3/1 week"
+  );
+}
+
 /** What a style plans, for the pool row and the workout's hint. */
 export const FOCUS_STYLE_SHAPES: Readonly<Record<FocusStyle, string>> = {
   reverse_pyramid: styleShape(FOCUS_STYLE_SPECS.reverse_pyramid),
   ten_by_ten: styleShape(FOCUS_STYLE_SPECS.ten_by_ten),
+  wave_531: styleShape(FOCUS_STYLE_SPECS.wave_531),
 };
 
 export const INCLUDE_LABELS: Readonly<Record<FocusInclude, string>> = {

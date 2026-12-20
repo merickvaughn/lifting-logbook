@@ -325,6 +325,34 @@ const rpt = {
   progressed: false,
 } as const;
 
+// #2570: the 5/3/1 wave plans its week of the wave, heaviest set last.
+const wave = (waveWeek: number, reps: number[], weights: number[], amrapSet: number | null) =>
+  ({ ...rpt, style: 'wave_531', reps, weights, amrapSet, waveWeek }) as const;
+
+describe('describePrescription for the 5/3/1 wave', () => {
+  it('names the week, each set with its weight, and the last set all-out', () => {
+    const text = describePrescription(wave(1, [5, 5, 5], [65, 75, 85], 3), 'lbs');
+    expect(text.summary).toBe('Week 1 of 4: 3 × 5, last set all-out');
+    expect(text.setSpecs).toEqual(['5 reps @ 65 lbs', '5 reps @ 75 lbs', '5 reps @ 85 lbs, all-out']);
+    expect(text.hint).toMatch(/^5\/3\/1 wave \(Wendler\): 4 weeks of 3 sets/);
+    expect(text.hint).toMatch(/The max goes up once week 3, the 5\/3\/1 week, is logged\.$/);
+  });
+
+  it('words the 5/3/1 week by its reps, and says logging it raises the max', () => {
+    const text = describePrescription(wave(3, [5, 3, 1], [75, 85, 95], 3), 'lbs');
+    expect(text.summary).toBe('Week 3 of 4: 5/3/1, last set all-out');
+    expect(text.setSpecs).toEqual(['5 reps @ 75 lbs', '3 reps @ 85 lbs', '1 rep @ 95 lbs, all-out']);
+    expect(text.hint).toMatch(/Logging this week raises the max for the next wave\.$/);
+  });
+
+  it('calls week 4 the deload, with no set all-out', () => {
+    const text = describePrescription(wave(4, [5, 5, 5], [40, 50, 60], null), 'lbs');
+    expect(text.summary).toBe('Week 4 of 4, deload: 3 × 5');
+    expect(text.setSpecs).toEqual(['5 reps @ 40 lbs', '5 reps @ 50 lbs', '5 reps @ 60 lbs']);
+    expect(text.hint).toMatch(/The next wave starts after this week\.$/);
+  });
+});
+
 describe('describePrescription for a style', () => {
   it('words a reverse pyramid with each set’s weight and the all-out top set', () => {
     expect(describePrescription(rpt, 'lbs')).toEqual({

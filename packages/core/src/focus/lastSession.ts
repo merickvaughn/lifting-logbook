@@ -5,7 +5,7 @@ import type { LiftRecord } from '../models/LiftRecord';
 import { toIsoDate } from '../utils/dates';
 import { blockRange } from './dates';
 import { deloadSets } from './deload';
-import { FOCUS_STYLE_SPECS, styleMaxFromSession } from './styles';
+import { FOCUS_STYLE_SPECS, styleMaxFromSession, WAVE_RAISE_WEEK, waveIndex, waveWeek } from './styles';
 
 /** Whether `recordLastSessions` records `entry`'s last session: every lift of a `double` block, and a lift with a `style` in any block. */
 export const recordsLastSession = (block: Pick<FocusBlock, 'progression'>, entry: FocusPoolEntry): boolean =>
@@ -23,6 +23,11 @@ export const recordsLastSession = (block: Pick<FocusBlock, 'progression'>, entry
  * time budget, which can't show whether every set was reached. Its sessions are read from its own
  * `lastDate` when that is before the block's start, so a successor that copied the entry at
  * rollover still sees the sessions its predecessor logged after that.
+ *
+ * The 5/3/1 wave (#2570) is recorded the same way, but its max isn't worked out from the session:
+ * it rises by `increment` once for each wave, counted from the entry's `waveStart`, with a session
+ * in its 5/3/1 week after the entry's `lastDate`. A wave already counted at `lastDate`, a day in
+ * that week, isn't counted again.
  *
  * A lift's last session is its sets on the latest day inside the block's range and before
  * `today`. Today's sets wait for a later day, so a session in progress never changes its
@@ -55,6 +60,7 @@ export function recordLastSessions(
   today: string,
   inDeloadWeek: (record: LiftRecord) => boolean = () => false,
   plannedByProgram: (record: LiftRecord) => boolean = () => false,
+  increment = 0,
 ): FocusPoolEntry[] | null {
   const recorded = block.pool.filter((entry) => recordsLastSession(block, entry));
   if (recorded.length === 0) return null;
@@ -74,6 +80,13 @@ export function recordLastSessions(
       : [],
   );
   const isQuality = isStrengthQuality(block.area);
+  const waves = new Map(
+    recorded
+      .filter((entry) => entry.style !== undefined && FOCUS_STYLE_SPECS[entry.style].rule === 'wave')
+      .map((entry) => [entry.lift, entry] as const),
+  );
+  // Each wave lift's waves with a session in their 5/3/1 week since its last recorded one.
+  const raises = new Map<string, Set<number>>();
   const latest = new Map<string, { day: string; sets: LiftRecord[] }>();
   for (const record of records) {
     const lift = poolLiftFor(record.lift);
@@ -84,6 +97,12 @@ export function recordLastSessions(
     if (day < (from.get(lift) ?? start) || day >= today) continue;
     if ((cutLifts.has(lift) || styled.has(lift)) && inDeloadWeek(record)) continue;
     if ((isQuality || styled.has(lift)) && plannedByProgram(record)) continue;
+    const wave = waves.get(lift);
+    if (wave?.waveStart && day >= wave.waveStart && (wave.lastDate === undefined || day > wave.lastDate)) {
+      if (waveWeek(wave.waveStart, day) === WAVE_RAISE_WEEK) {
+        raises.set(lift, (raises.get(lift) ?? new Set()).add(waveIndex(wave.waveStart, day)));
+      }
+    }
     const current = latest.get(lift);
     if (!current || day > current.day) latest.set(lift, { day, sets: [record] });
     else if (day === current.day) current.sets.push(record);
@@ -105,6 +124,15 @@ export function recordLastSessions(
     }
     changed = true;
     const lastReps = sets.map((set) => Math.min(FOCUS_LIMITS.MAX_REPS, set.reps));
+    if (waves.has(entry.lift)) {
+      const counted = raises.get(entry.lift) ?? new Set<number>();
+      const { lastDate, waveStart } = entry;
+      if (waveStart !== undefined && lastDate !== undefined && waveWeek(waveStart, lastDate) === WAVE_RAISE_WEEK) {
+        counted.delete(waveIndex(waveStart, lastDate));
+      }
+      const trainingMax = Math.min(FOCUS_LIMITS.MAX_WEIGHT, entry.trainingMax + counted.size * increment);
+      return { ...entry, trainingMax, lastReps, lastDate: session.day };
+    }
     if (entry.style !== undefined) {
       const done = styleMaxFromSession(entry.style, sets.map((set) => set.weight));
       return { ...entry, trainingMax: Math.min(FOCUS_LIMITS.MAX_WEIGHT, done), lastReps, lastDate: session.day };

@@ -15,6 +15,7 @@ import {
   resolveDayPrescriptions,
   withoutOwnSession,
   withoutStaleLastReps,
+  withWaveStarts,
   type LiftingProgramSpec,
 } from '@lifting-logbook/core';
 import type { FocusBlock, FocusBlockResponse, FocusTarget, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
@@ -123,7 +124,9 @@ export async function saveBlockEdit(
   const [before] = await focus.lockBlocks([id]);
   if (!before) throw new FocusBlockNotFoundError(id);
   if (version !== undefined && version !== before.version) throw new FocusBlockStaleError(id, version, before.version);
-  const edit = patch.pool ? { ...patch, pool: withoutStaleLastReps(before.pool, patch.pool) } : patch;
+  const edit = patch.pool
+    ? { ...patch, pool: withWaveStarts(before.pool, withoutStaleLastReps(before.pool, patch.pool), today) }
+    : patch;
   const after: FocusBlock = { ...before, ...edit };
 
   const blocks = await focus.listBlocks();
@@ -303,7 +306,10 @@ const recordsSessions = (block: Pick<StoredFocusBlock, 'progression' | 'pool'>):
  * `style`, which progresses from its last session the same way (Amendment 15).
  */
 export async function recordFocusSessions(
-  repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec' | 'workoutLiftOverride'>,
+  repos: Pick<
+    RepositoryBundle,
+    'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec' | 'workoutLiftOverride' | 'userSettings'
+  >,
   blocks: StoredFocusBlock[],
   today: string,
   workout: Pick<LiftRecord, 'program' | 'macrocycleNum' | 'workoutNum'>,
@@ -339,10 +345,13 @@ export async function recordFocusSessions(
 
   const deloadWeek = await deloadWeekLookup(repos, recording, records);
   const plannedByProgram = await plannedByProgramLookup(repos, recording, records, customs);
+  const increment = await waveIncrement(repos, recording);
 
   // Only blocks with a session to record are written, and only those are locked, so a plan
   // read with nothing new doesn't wait on other requests.
-  const due = recording.filter((block) => recordLastSessions(block, records, today, deloadWeek, plannedByProgram) !== null);
+  const due = recording.filter(
+    (block) => recordLastSessions(block, records, today, deloadWeek, plannedByProgram, increment) !== null,
+  );
 
   // The pool written is computed from the block's current pool, so it's read again under the
   // row lock: a setup edit saved since `blocks` was read lands first and is kept (ADR-039,
@@ -352,11 +361,26 @@ export async function recordFocusSessions(
   for (const block of await repos.focus.lockBlocks(due.map((block) => block.id))) {
     const pool =
       recordsSessions(block) && blockStatus(block, today) === 'active'
-        ? recordLastSessions(block, records, today, deloadWeek, plannedByProgram)
+        ? recordLastSessions(block, records, today, deloadWeek, plannedByProgram, increment)
         : null;
     current.set(block.id, pool ? await repos.focus.updateBlock(block.id, { pool }) : block);
   }
   return blocks.map((block) => planned(current.get(block.id) ?? block));
+}
+
+/**
+ * The increment a 5/3/1 wave lift's max rises by once per wave (#2570): the user's default, as
+ * for a `percent_wave` successor, since the read has no program increment. Settings are read only
+ * when a block has a wave lift.
+ */
+async function waveIncrement(
+  repos: Pick<RepositoryBundle, 'userSettings'>,
+  blocks: readonly StoredFocusBlock[],
+): Promise<number> {
+  const hasWave = blocks.some((block) => block.pool.some((entry) => entry.style === 'wave_531'));
+  if (!hasWave) return 0;
+  const settings = await repos.userSettings.getSettings();
+  return settings?.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
 }
 
 /** True when one of a workout's program rows is in a deload week (#2234). */
