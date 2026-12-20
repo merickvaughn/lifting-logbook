@@ -39,6 +39,7 @@ import {
   CustomLiftImportRow,
   SavedGroupImportRow,
   DayGroupImportRow,
+  EquipmentImportRow,
   complexIdOf,
   complexLift,
 } from '@lifting-logbook/core';
@@ -47,6 +48,7 @@ import { complexesHandler } from './complex-import';
 import { customLiftsHandler } from './custom-lift-import';
 import { savedGroupsHandler } from './saved-group-import';
 import { dayGroupsHandler } from './day-group-import';
+import { equipmentHandler } from './equipment-import';
 import { liftNamesFor } from './effective-slot-map.util';
 import { legacyRowsPreImage, lockForImport, nonCycleRowsPreImage, placeFileRows } from './macrocycle-history.util';
 import {
@@ -340,7 +342,7 @@ const programSpecHandler: ImportHandler<LiftingProgramSpec> = {
 export const IMPORT_HANDLERS: Record<
   ImportKind,
   ImportHandler<
-    LiftRecord | TrainingMax | StrengthGoalEntry | LiftingProgramSpec | ComplexImportRow | CustomLiftImportRow | SavedGroupImportRow | DayGroupImportRow
+    LiftRecord | TrainingMax | StrengthGoalEntry | LiftingProgramSpec | ComplexImportRow | CustomLiftImportRow | SavedGroupImportRow | DayGroupImportRow | EquipmentImportRow
   >
 > = {
   'lift-records': liftRecordsHandler,
@@ -351,4 +353,5 @@ export const IMPORT_HANDLERS: Record<
   'custom-lifts': customLiftsHandler,
   groups: savedGroupsHandler,
   'day-groups': dayGroupsHandler,
+  equipment: equipmentHandler,
 };

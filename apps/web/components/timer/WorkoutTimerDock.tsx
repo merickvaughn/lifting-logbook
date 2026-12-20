@@ -18,6 +18,7 @@ import {
 import LiveStatus from '@/components/LiveStatus';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import type { UseWorkoutTimerResult } from '@/lib/useWorkoutTimer';
+import { SkipAndStartIcon, SkipStayPausedIcon, skipAndStartName, skipStayPausedName } from './SkipIcons';
 import TimerDial from './TimerDial';
 import styles from './WorkoutTimerDock.module.css';
 
@@ -26,7 +27,7 @@ interface Props {
   macrocycleNum: number;
   workoutNum: number;
   /**
-   * Where **Timer settings** goes: the workout's timer page by default. `null` leaves the
+   * Where **Timer settings** goes: the Settings tab of the workout's timer page by default. `null` leaves the
    * link out, for a page with no timer page of its own, such as a non-cycle workout (#1571).
    */
   timerHref?: string | null;
@@ -42,7 +43,7 @@ export default function WorkoutTimerDock({
   timer,
   macrocycleNum,
   workoutNum,
-  timerHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`,
+  timerHref = `/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer?tab=settings`,
 }: Props) {
   const { phase, running, paused, remaining, progress, overrun, setOrdinal } = timer;
   const [expanded, setExpanded] = useState(false);
@@ -138,6 +139,7 @@ export default function WorkoutTimerDock({
   const label = phaseLabel(phase, paused);
   const sub = phaseSubLabel(phase);
   const nextLabel = primaryActionLabel(true, phase, overrun);
+  const stayPausedName = skipStayPausedName(phase.kind === 'rest');
 
   return (
     <>
@@ -198,12 +200,26 @@ export default function WorkoutTimerDock({
             >
               {paused ? 'Resume' : 'Pause'}
             </button>
+            {/* While paused, skipping can keep the pause too (#2397). The bar has no room for words
+                on a phone, so the icon alone, named and with a tooltip. */}
+            {paused && (
+              <button
+                type="button"
+                className={`${styles.dockBtn} ${styles.dockBtnIcon} focus-ring`}
+                onClick={timer.skipStayPaused}
+                aria-label={stayPausedName}
+                title={stayPausedName}
+              >
+                <SkipStayPausedIcon />
+              </button>
+            )}
             <button
               type="button"
               className={`${styles.dockBtn} ${styles.dockBtnPrimary} focus-ring`}
               onClick={timer.next}
+              aria-label={paused ? skipAndStartName(nextLabel) : undefined}
             >
-              {nextLabel}
+              {paused && <><SkipAndStartIcon />{' '}</>}{nextLabel}
             </button>
           </div>
         </div>
@@ -263,12 +279,23 @@ export default function WorkoutTimerDock({
               >
                 {paused ? 'Resume' : 'Pause'}
               </button>
+              {paused && (
+                <button
+                  type="button"
+                  className={`${styles.btnSecondary} focus-ring`}
+                  onClick={timer.skipStayPaused}
+                  aria-label={stayPausedName}
+                >
+                  <SkipStayPausedIcon /> Stay paused
+                </button>
+              )}
               <button
                 type="button"
                 className={`${styles.btnPrimary} focus-ring`}
                 onClick={timer.next}
+                aria-label={paused ? skipAndStartName(nextLabel) : undefined}
               >
-                {nextLabel}
+                {paused && <><SkipAndStartIcon />{' '}</>}{nextLabel}
               </button>
             </div>
 

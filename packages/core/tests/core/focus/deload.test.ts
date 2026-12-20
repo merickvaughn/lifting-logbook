@@ -18,6 +18,7 @@ describe('planFocusDay in a deload week (#2234)', () => {
   const base = {
     plannedLifts: [],
     rotationIndex: 0,
+    workoutsPerWeek: 4,
     today: '2026-10-23',
     resolveMuscles,
     budget: { sets: 20, minutes: 60 },

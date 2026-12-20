@@ -515,6 +515,19 @@ describe('createApiClient', () => {
       await expect(makeClient().updatePhysiqueSettings({}, '2026-12-14')).rejects.toThrow('Send age, settings or both');
     });
 
+    it('reads and replaces the equipment, null for no saved list (#2287)', async () => {
+      mockFetch.mockImplementation(async () => new Response(JSON.stringify({ equipment: null }), { status: 200 }));
+      await expect(makeClient().fetchEquipment()).resolves.toEqual({ equipment: null });
+      expect(lastCall()[0]).toBe('http://api.test/v1/equipment');
+      expect(lastCall()[1].cache).toBe('no-store');
+
+      await makeClient().putEquipment({ equipment: null });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/equipment');
+      expect(init.method).toBe('PUT');
+      expect(JSON.parse(String(init.body))).toEqual({ equipment: null });
+    });
+
     it('reads the latest weigh-in, null when there is none', async () => {
       mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
       await expect(makeClient().fetchLatestBodyWeight()).resolves.toBeNull();

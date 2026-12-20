@@ -205,7 +205,7 @@ describe('NonCycleWorkout (#1184)', () => {
 
     expect(await screen.findByText(/^Logged Squat, set 2:/)).toBeInTheDocument();
     expect(screen.getByLabelText('Lift')).toHaveValue('Bench Press');
-    expect(screen.getByLabelText('Reps')).toHaveValue(38);
+    expect(screen.getByLabelText('Reps')).toHaveValue(8);
     expect(screen.getByLabelText('Lift')).toHaveFocus();
     // The weight belonged to the Squat set, so it doesn't go on to Bench Press.
     expect(screen.getByLabelText('Weight (lbs)')).toHaveValue(null);

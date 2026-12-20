@@ -1,6 +1,7 @@
 import { localToday } from '@lifting-logbook/core';
 import type { PhysiqueResponse } from '@lifting-logbook/types';
 import {
+  PHYSIQUE_NO_SIZE,
   PHYSIQUE_NOT_A_HEALTH_ASSESSMENT,
   PHYSIQUE_PROFESSIONAL_NOTE,
   physiqueView,
@@ -170,6 +171,27 @@ describe('the Physique screen (#2277)', () => {
     expect(findings[0]?.summary).toContain('10.6 in');
   });
 
+  it('says where a frame area is measured differently from the formula (#2438)', async () => {
+    const forearm: PhysiqueResponse['checks']['frame']['findings'][number] = {
+      kind: 'forearm',
+      date: '2026-12-01',
+      measuredCm: 28.8,
+      referenceCm: 34.6,
+      sharePercent: 83.2,
+      thresholdSharePercent: 90,
+      heightCm: 180,
+      wristCm: 17.5,
+      ankleCm: 22.5,
+      focus: [{ area: 'Forearms', block: null }],
+      reference: 'At least 90% of the size your frame predicts',
+      source: 'Butt',
+    };
+    res.checks.frame = { ...res.checks.frame, findings: [forearm], missing: [] };
+    await show();
+    expect(screen.getByText(/^The formula was made for a forearm measured with the fist clenched\..*may come out too low\.$/)).toBeTruthy();
+    expect(screen.queryAllByText(/^The formula was made for/)).toHaveLength(1);
+  });
+
   it('always shows the not-a-health-assessment line, and the professional line only above a 10% gap', async () => {
     await show();
     expect(screen.getByText(PHYSIQUE_NOT_A_HEALTH_ASSESSMENT)).toBeTruthy();
@@ -211,6 +233,26 @@ describe('the Physique screen (#2277)', () => {
     expect(screen.getByText('Calf, left: not measured yet')).toBeTruthy();
     const count = within(screen.getByTestId('map-front-waist', { includeHiddenElements: true }));
     expect(count.getByText('1', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('shows a chosen area’s size and date, or says none is recorded (#2522)', async () => {
+    await show();
+    const tap = (id: string) => fireEvent.press(screen.getByTestId(id, { includeHiddenElements: true }));
+    expect(screen.queryByText('Upper arm: 14.2 in on 2026-12-01')).toBeNull();
+    // With a finding: its own side's size, not the 14.7 in mean.
+    tap('map-front-upper_arm_left');
+    expect(screen.getByText('Upper arm: 14.2 in on 2026-12-01')).toBeTruthy();
+    // Measured, without a finding.
+    tap('map-back-back');
+    expect(screen.getByText('Back: no findings')).toBeTruthy();
+    expect(screen.getByText('Back width: 17.7 in on 2026-12-01')).toBeTruthy();
+    // Never measured.
+    tap('map-front-neck');
+    expect(screen.getByText('Neck: not measured yet')).toBeTruthy();
+    expect(screen.queryByText(/ in on 2026-12-01$/)).toBeNull();
+    // A finding whose area has no size of its own: here the ratio's waist, which the table has no row for.
+    tap('map-front-waist');
+    expect(screen.getByText(PHYSIQUE_NO_SIZE)).toBeTruthy();
   });
 
   it('opens focus setup on the web for an area, pre-filled, and the block an area already has', async () => {

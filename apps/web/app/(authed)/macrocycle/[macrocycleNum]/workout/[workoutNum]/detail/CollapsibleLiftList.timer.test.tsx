@@ -295,7 +295,7 @@ describe('CollapsibleLiftList with the timer', () => {
         perSet: '10–12 reps @ 25 lbs',
         hint: 'Hit 12 on every set.',
         note: null,
-        area: 'Shoulders',
+        area: 'Shoulders' as const,
       };
     }
 

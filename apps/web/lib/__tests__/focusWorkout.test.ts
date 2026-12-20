@@ -6,9 +6,11 @@ import {
   deloadNote,
   describePrescription,
   focusRowIds,
+  groupOverlapNote,
   formatClock,
   interleavedOrder,
   moveRow,
+  plannedRowGroups,
   overlapNote,
   plannedRowIds,
   plannedSeconds,
@@ -67,6 +69,15 @@ describe('describePrescription', () => {
 
   it('shows weights in the lifter’s unit', () => {
     expect(describePrescription({ progression: 'manual', sets: 1, reps: 10, weight: 22.05, }, 'kg').perSet).toBe('10 reps @ 10 kg');
+    // A hold has no weight until the lifter sets one (#2306).
+    expect(describePrescription({ progression: 'manual', sets: 3, reps: 1, weight: 0 }, 'lbs')).toEqual({
+      summary: '3 × 1 rep',
+      perSet: '1 rep',
+      hint: 'Fixed prescription. For a hold or a carry, 1 rep is one timed effort.',
+    });
+    expect(describePrescription({ progression: 'manual', sets: 3, reps: 8, weight: 0 }, 'lbs')).toMatchObject({ summary: '3 × 8', perSet: '8 reps' });
+    const pushUps = { progression: 'double', sets: 3, repsLow: 15, repsHigh: 20, weight: 0, lastReps: null, progressed: false } as const;
+    expect(describePrescription(pushUps, 'lbs')).toMatchObject({ summary: '3 × 15–20', perSet: '15–20 reps' });
   });
 });
 
@@ -131,10 +142,10 @@ describe('skipReason and overlapNote', () => {
   it('notes a reduced or swapped lift, and nothing for one run as planned', () => {
     const item = planItem('Lateral Raise', 2);
     expect(overlapNote({ ...item, reducedFrom: 3 }, group(), asStored)).toBe(
-      'Reduced 3 → 2 sets: Overhead Press & Dips trains shoulders today',
+      'Reduced 3 → 2 sets: Overhead Press & Dips train shoulders today',
     );
     expect(overlapNote({ ...item, swappedFrom: 'Arnold Press' }, group(), asStored)).toBe(
-      'Swapped from Arnold Press: Overhead Press & Dips trains shoulders today',
+      'Swapped from Arnold Press: Overhead Press & Dips train shoulders today',
     );
     expect(overlapNote(item, group(), asStored)).toBeNull();
     expect(overlapNote({ ...item, reducedFrom: 3 }, group({ overlap: null }), asStored)).toBeNull();
@@ -148,7 +159,7 @@ describe('skipReason and overlapNote', () => {
       '<p3> already trains shoulders',
     );
     expect(overlapNote({ ...planItem('Lateral Raise', 2), swappedFrom: 'p4' }, group(), name)).toBe(
-      'Swapped from <p4>: <Overhead Press> & <Dips> trains shoulders today',
+      'Swapped from <p4>: <Overhead Press> & <Dips> train shoulders today',
     );
   });
 });
@@ -194,12 +205,53 @@ describe('row ids and order', () => {
     expect(moveRow(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
     expect(moveRow(['a', 'b'], 1, 2)).toEqual(['a', 'b']);
   });
+
+  describe('with a superset of p1 and p2 (#2462)', () => {
+    const groupOf = new Map([
+      ['p1', 'A'],
+      ['p2', 'A'],
+    ]);
+
+    it('puts a focus lift after the whole group, not between its lifts', () => {
+      expect(interleavedOrder(['p1', 'p2', 'p3'], ['f1', 'f2'], null, groupOf)).toEqual(['p1', 'p2', 'f1', 'p3', 'f2']);
+    });
+
+    it('closes up a group a saved order split, where its first lift is', () => {
+      expect(interleavedOrder(['p1', 'p2', 'p3'], ['f1'], ['p3', 'p2', 'f1', 'p1'], groupOf)).toEqual([
+        'p3',
+        'p2',
+        'p1',
+        'f1',
+      ]);
+    });
+
+    it('moves the whole group when a lift leaves it, and past it when a lift moves onto it', () => {
+      const order = ['f1', 'p1', 'p2', 'p3'];
+      expect(moveRow(order, 1, 0, groupOf)).toEqual(['p1', 'p2', 'f1', 'p3']);
+      expect(moveRow(order, 2, 3, groupOf)).toEqual(['f1', 'p3', 'p1', 'p2']);
+      expect(moveRow(order, 3, 2, groupOf)).toEqual(['f1', 'p3', 'p1', 'p2']);
+      expect(moveRow(order, 0, 1, groupOf)).toEqual(['p1', 'p2', 'f1', 'p3']);
+    });
+
+    it('changes places inside the group', () => {
+      expect(moveRow(['f1', 'p1', 'p2', 'p3'], 1, 2, groupOf)).toEqual(['f1', 'p2', 'p1', 'p3']);
+    });
+  });
+
+  it('groups only the lifts whose letter another lift shares (#2462)', () => {
+    const lifts = [{ lift: 'Squat', group: 'A' }, { lift: 'Deadlift', group: 'A' }, { lift: 'Dip', group: 'B' }, { lift: 'Row' }];
+    const [squat, deadlift] = plannedRowIds(lifts.map((l) => l.lift));
+    expect([...plannedRowGroups(lifts)]).toEqual([
+      [squat, 'A'],
+      [deadlift, 'A'],
+    ]);
+  });
 });
 
 describe('workoutOrder (#1060)', () => {
   const groups = [planGroup({ items: [planItem('Lateral Raise'), planItem('Face Pull')] })];
   const describeOrder = (placement: FocusPlacement, order: string[] | null = null) =>
-    workoutOrder(['Squat', 'Bench Press'], groups, { placement, order }).map((entry) =>
+    workoutOrder([{ lift: 'Squat' }, { lift: 'Bench Press' }], groups, { placement, order }).map((entry) =>
       entry.kind === 'planned' ? `p${entry.liftIndex}` : entry.item.lift,
     );
 
@@ -227,14 +279,14 @@ describe('workoutOrder (#1060)', () => {
       planGroup({ items: [planItem('Face Pull'), planItem('Lateral Raise')] }),
       planGroup({ block: focusBlock({ id: 'b-back', area: 'Back' }), items: [planItem('Lateral Raise'), planItem('Lat Pulldown')] }),
     ];
-    const lifts = workoutOrder(['Face Pull'], shared, { placement: 'after', order: null }).map((entry) =>
+    const lifts = workoutOrder([{ lift: 'Face Pull' }], shared, { placement: 'after', order: null }).map((entry) =>
       entry.kind === 'planned' ? `p:${entry.liftIndex}` : `${entry.group.block.id}:${entry.item.lift}`,
     );
     expect(lifts).toEqual(['p:0', 'b-shoulders:Lateral Raise', 'b-back:Lat Pulldown']);
   });
 
   it('carries the row ids the details page renders', () => {
-    const ids = workoutOrder(['Squat'], groups, { placement: 'after', order: null }).map((entry) => entry.id);
+    const ids = workoutOrder([{ lift: 'Squat' }], groups, { placement: 'after', order: null }).map((entry) => entry.id);
     expect(ids).toEqual([...plannedRowIds(['Squat']), ...focusRowIds('b-shoulders', ['Lateral Raise', 'Face Pull'])]);
   });
 });
@@ -255,5 +307,38 @@ describe('prescribedSet', () => {
       weight: 0,
       reps: 12,
     });
+  });
+});
+
+describe("a strength quality's overlap wording (#2306)", () => {
+  const asStored = (lift: string) => lift;
+  const quality = (mode: 'reduce' | 'skip' | 'swap' | 'anyway') => {
+    const base = group({ overlap: { lifts: ['Back Squat'], mode } });
+    return { ...base, block: { ...base.block, area: 'Power' as const } };
+  };
+
+  it('says which lifts change, since only the ones that overlap do', () => {
+    expect(groupOverlapNote(quality('reduce'), asStored)).toBe(
+      'Back Squat trains the same muscles today, so one set fewer for a lift that overlaps.',
+    );
+    expect(groupOverlapNote(quality('skip'), asStored)).toBe(
+      'Back Squat trains the same muscles today, so a lift that overlaps is skipped.',
+    );
+    expect(groupOverlapNote({ ...quality('anyway'), overlap: { lifts: ['Back Squat', 'Deadlift'], mode: 'anyway' } }, asStored)).toBe(
+      'Back Squat & Deadlift train the same muscles today, so doing the full prescription anyway.',
+    );
+    expect(groupOverlapNote({ ...quality('skip'), overlap: null }, asStored)).toBeNull();
+  });
+
+  it('words a lift it reduced or left out', () => {
+    expect(overlapNote({ ...planItem('Jump Squat', 2), reducedFrom: 3 }, quality('reduce'), asStored)).toBe(
+      'Reduced 3 → 2 sets: planned work trains the same muscles today',
+    );
+    expect(skipReason({ lift: 'A', reason: 'overlap', detail: 'Back Squat' }, 'Power', asStored)).toBe(
+      'Back Squat already trains the same muscles',
+    );
+    expect(skipReason({ lift: 'A', reason: 'overlap', detail: 'Back Squat & Deadlift' }, 'Power', asStored)).toBe(
+      'Back Squat & Deadlift already train the same muscles',
+    );
   });
 });

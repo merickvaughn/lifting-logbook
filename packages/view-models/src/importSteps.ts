@@ -9,6 +9,7 @@ export const IMPORT_KIND_LABEL: Record<ImportKind, string> = {
   groups: 'Supersets and circuits',
   'custom-lifts': 'Custom Lifts',
   'day-groups': 'Day supersets and circuits',
+  equipment: 'Equipment',
 };
 
 export const ALL_IMPORT_KINDS: ImportKind[] = [
@@ -20,6 +21,7 @@ export const ALL_IMPORT_KINDS: ImportKind[] = [
   'complexes',
   'groups',
   'custom-lifts',
+  'equipment',
 ];
 
 /** A program the wizard can import into. */

@@ -1,6 +1,6 @@
-import type { FocusSelection } from '@lifting-logbook/types';
+import type { FocusPoolEntry, FocusSelection } from '@lifting-logbook/types';
 import { FOCUS_AREAS, FOCUS_AREA_MUSCLES, MUSCLE_GROUPS } from '@lifting-logbook/types/values';
-import { buildMuscleTargetResolver, selectForDay } from '@src/core';
+import { buildMuscleTargetResolver, defaultFocusPool, selectForDay } from '@src/core';
 import { block, entry, resolveMuscles } from './focusFixtures';
 
 const lifts = (items: { lift: string }[]) => items.map((item) => item.lift);
@@ -55,6 +55,42 @@ describe('selectForDay', () => {
     // Three workouts a week: workouts 0–5 of the block.
     const picked = [0, 1, 2, 3, 4, 5].map((index) => lifts(selectForDay(b, [], index, undefined, resolveMuscles).items));
     expect(picked).toEqual([['A'], ['B'], ['C'], ['D'], ['A'], ['B']]);
+  });
+
+  it('Rotate takes the next lift when the one whose turn it is sits out, and keeps the others even (#2477)', () => {
+    const b = block({ area: 'Maximal strength', selection: 'rotate', pool: defaultFocusPool('Maximal strength') });
+    const week = ['Back Squat', 'Bench Press', 'Deadlift', 'Overhead Press'];
+    const picked = Array.from({ length: 12 }, (_, index) =>
+      lifts(selectForDay(b, [week[index % 4] as string], index, undefined, buildMuscleTargetResolver([]), 4).items),
+    );
+    // Back Squat's turn, which the program plans; then Deadlift's, Overhead Press's and so on. Four
+    // workouts and three lifts don't line up until the twelfth, so the order is plain until then.
+    expect(picked.slice(0, 6)).toEqual(
+      [['Deadlift'], ['Deadlift'], ['Overhead Press'], ['Back Squat'], ['Deadlift'], ['Overhead Press']],
+    );
+    for (const { lift } of b.pool) expect(picked.filter(([pick]) => pick === lift)).toHaveLength(4);
+  });
+
+  it('Rotate reaches a lift whose turn would always fall on the day that plans it (#2477)', () => {
+    const week = ['Back Squat', 'Bench Press', 'Overhead Press'];
+    const times = (pool: FocusPoolEntry[], perWeek: number) => {
+      const b = block({ area: 'Maximal strength', selection: 'rotate', pool });
+      const picked = Array.from({ length: 36 }, (_, index) =>
+        lifts(selectForDay(b, [week[index % 3] as string], index, undefined, buildMuscleTargetResolver([]), perWeek).items)[0],
+      );
+      return pool.map(({ lift }) => picked.filter((pick) => pick === lift).length);
+    };
+    const ruled = defaultFocusPool('Maximal strength');
+    // Without the shift, Overhead Press's turn is always the third day, which plans it.
+    expect(times(ruled, 0)[2]).toBe(0);
+    for (const count of times(ruled, 3)) expect(count).toBeGreaterThanOrEqual(8);
+    // Two lifts over a four-day week line up every week too.
+    const two = [entry('A', { include: 'rule', ruleLift: 'Squat' }), entry('B')];
+    const onDay = (index: number) => lifts(selectForDay(block({ selection: 'rotate', pool: two }), [], index, undefined, resolveMuscles, 4).items);
+    expect([0, 4, 8].map(onDay)).toEqual([['A'], ['B'], ['A']]);
+    // A pool with no rule keeps its plain order.
+    const plain = block({ selection: 'rotate', pool: [entry('A'), entry('B'), entry('C')] });
+    expect(lifts(selectForDay(plain, [], 3, undefined, resolveMuscles, 3).items)).toEqual(['A']);
   });
 
   it('Rotate with only Always lifts selects just those', () => {
@@ -178,5 +214,46 @@ describe('selectForDay', () => {
     const result = selectForDay(b, ['Fixture Overhead Press'], 0, undefined, resolveMuscles);
     expect(result.items).toEqual([{ entry: entry('A'), lift: 'A', sets: 3 }]);
     expect(result.overlap).toEqual({ lifts: ['Fixture Overhead Press'], mode: 'anyway' });
+  });
+});
+
+// A quality isn't a muscle, so each lift is judged by the muscles it shares with planned ones (#2306).
+describe("a strength quality's overlap", () => {
+  // Dips shares Chest with the planned bench; Chin-up shares nothing with it.
+  const quality = (overrides: Parameters<typeof block>[0]) =>
+    block({
+      area: 'Unilateral and stability',
+      pool: [entry('Fixture Dips', { swapTo: 'Fixture Overhead Press' }), entry('Fixture Chin-up', { swapTo: 'Fixture Dips' }), entry('Fixture Overhead Press', { include: 'swap' })],
+      ...overrides,
+    });
+  const on = (overrides: Parameters<typeof block>[0], planned = ['Fixture Bench']) =>
+    selectForDay(quality(overrides), planned, 0, undefined, resolveMuscles);
+
+  it('reduces only the lifts that overlap', () => {
+    const result = on({ overlap: 'reduce' });
+    expect(result.overlap).toEqual({ lifts: ['Fixture Bench'], mode: 'reduce' });
+    expect(result.items.map((item) => [item.lift, item.sets, item.reducedFrom])).toEqual([
+      ['Fixture Dips', 2, 3],
+      ['Fixture Chin-up', 3, undefined],
+    ]);
+  });
+
+  it('skips only the lifts that overlap, each naming the planned lifts it shares muscles with', () => {
+    const result = on({ overlap: 'skip' }, ['Fixture Bench', 'Fixture Squat']);
+    expect(lifts(result.items)).toEqual(['Fixture Chin-up']);
+    expect(result.skipped).toEqual([{ lift: 'Fixture Dips', reason: 'overlap', detail: 'Fixture Bench' }]);
+    expect(result.overlap?.lifts).toEqual(['Fixture Bench']);
+  });
+
+  it('swaps only the lifts that overlap', () => {
+    expect(lifts(on({ overlap: 'swap' }).items)).toEqual(['Fixture Overhead Press', 'Fixture Chin-up']);
+  });
+
+  it('has no overlap when no lift in today’s work shares a muscle', () => {
+    expect(on({}, ['Fixture Squat']).overlap).toBeNull();
+    // Rotated to Chin-up today, so the bench overlaps nothing.
+    const rotated = selectForDay(quality({ selection: 'rotate' }), ['Fixture Bench'], 1, undefined, resolveMuscles);
+    expect(lifts(rotated.items)).toEqual(['Fixture Chin-up']);
+    expect(rotated.overlap).toBeNull();
   });
 });

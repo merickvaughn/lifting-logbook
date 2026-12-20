@@ -3,10 +3,29 @@ import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
 import { TIMER_STORAGE_KEY } from '@lifting-logbook/core';
+import { readWorkoutInProgress } from '@/lib/workoutInProgress';
 import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import { toTimerLiftPlans } from '@/lib/timerPlan';
 import WorkoutTimerView from './WorkoutTimerView';
+
+// The address names the tab (#2399), and Next's `useSearchParams` follows `replaceState`.
+jest.mock('next/navigation', () => {
+  const { useSyncExternalStore } = jest.requireActual<typeof import('react')>('react');
+  const listeners = new Set<() => void>();
+  const replaceState = window.history.replaceState.bind(window.history);
+  window.history.replaceState = (...args) => {
+    replaceState(...args);
+    listeners.forEach((listener) => listener());
+  };
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  return {
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
+  };
+});
 
 jest.mock('@/lib/timerAlerts', () => ({
   playSound: jest.fn(),
@@ -28,7 +47,8 @@ const LIFTS: TimerLiftPlan[] = [
 ];
 
 /** Renders, then settles the timer's async read of storage after mount, inside `act`. */
-async function renderView(lifts: TimerLiftPlan[] = LIFTS) {
+async function renderView(lifts: TimerLiftPlan[] = LIFTS, query = '') {
+  window.history.replaceState(null, '', `/?${query}`);
   const rendered = render(
     <WorkoutTimerView lifts={lifts} program="531" macrocycleNum={1} workoutNum={2} week={3} />,
   );
@@ -38,6 +58,7 @@ async function renderView(lifts: TimerLiftPlan[] = LIFTS) {
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.history.replaceState(null, '', '/');
 });
 
 describe('WorkoutTimerView', () => {
@@ -49,6 +70,65 @@ describe('WorkoutTimerView', () => {
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
   });
 
+  it('opens on the Settings tab when the address asks for it (#2399)', async () => {
+    await renderView(LIFTS, 'tab=settings');
+
+    expect(screen.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: 'Timer settings' })).toBeVisible();
+  });
+
+  // The server renders default settings, so showing them before the saved ones load would be wrong.
+  it('shows no durations until the saved ones have loaded (#2399)', async () => {
+    window.history.replaceState(null, '', '/?tab=settings');
+    render(<WorkoutTimerView lifts={LIFTS} program="531" macrocycleNum={1} workoutNum={2} week={3} />);
+    expect(screen.queryByRole('textbox', { name: 'Between working sets' })).not.toBeInTheDocument();
+    await settleTimerStorage();
+    expect(screen.getByRole('textbox', { name: 'Between working sets' })).toBeInTheDocument();
+  });
+
+  it('opens on the Timer tab for a tab it does not know', async () => {
+    await renderView(LIFTS, 'tab=other');
+    expect(screen.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('follows the address when it changes while the page is open', async () => {
+    await renderView(LIFTS, 'tab=settings');
+    act(() => window.history.replaceState(null, '', '/'));
+    expect(screen.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('gives the in-progress bar the countdown to return to, not the Settings tab (#2399)', async () => {
+    const user = userEvent.setup();
+    const { unmount } = await renderView();
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+    unmount();
+    await renderView(LIFTS, 'tab=settings');
+    expect(readWorkoutInProgress()?.href).toBe('/macrocycle/1/workout/2/timer');
+  });
+
+  it('stops the + button at the longest duration it can keep', async () => {
+    const user = userEvent.setup();
+    await renderView(LIFTS, 'tab=settings');
+    const rest = screen.getByRole('textbox', { name: 'Between working sets' });
+    await user.clear(rest);
+    await user.type(rest, '60:00{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Increase Between working sets' }));
+    expect(rest).toHaveValue('60:00');
+  });
+
+  // Start before a stored run has loaded would replace it.
+  it('is not ready to start until it knows whether a workout is running', async () => {
+    const user = userEvent.setup();
+    const { unmount } = await renderView();
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+    unmount();
+    render(<WorkoutTimerView lifts={LIFTS} program="531" macrocycleNum={1} workoutNum={2} week={3} />);
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    expect(screen.queryByText('Tap start to begin')).not.toBeInTheDocument();
+    await settleTimerStorage();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled();
+  });
+
   it('summarises the timed plan before starting', async () => {
     await renderView();
     // 2 sets: prep 10 + warm-up 30 + rest 90 + prep 10 + work 60 = 200s.
@@ -57,7 +137,7 @@ describe('WorkoutTimerView', () => {
 
   it('links back to the workout detail page', async () => {
     await renderView();
-    expect(screen.getByRole('link', { name: /Week 3 · Workout 2/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Workout 2 · Week 3/ })).toHaveAttribute(
       'href',
       '/macrocycle/1/workout/2/detail',
     );
@@ -75,6 +155,23 @@ describe('WorkoutTimerView', () => {
 
     await user.click(screen.getByRole('button', { name: 'Resume' }));
     expect(screen.queryByText(/^Paused ·/)).not.toBeInTheDocument();
+  });
+
+  it('while paused, skips and stays paused, or skips and starts (#2397)', async () => {
+    const user = userEvent.setup();
+    await renderView();
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.queryByRole('button', { name: 'Skip, stay paused' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Pause' }));
+
+    const before = screen.getByText(/^Paused ·/).textContent;
+    await user.click(screen.getByRole('button', { name: 'Skip, stay paused' }));
+    // A new phase, still paused.
+    expect(screen.getByText(/^Paused ·/).textContent).not.toBe(before);
+
+    await user.click(screen.getByRole('button', { name: 'Skip and start' }));
+    expect(screen.queryByText(/^Paused ·/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 
   describe('rough edges (#1882)', () => {
@@ -124,17 +221,54 @@ describe('WorkoutTimerView', () => {
       expect(within(row).getByText(before === 'On' ? 'Off' : 'On')).toBeInTheDocument();
     });
 
-    it('says a change was saved, through a polite live region', async () => {
-      const user = userEvent.setup();
-      const { container } = await renderView();
-      await user.click(screen.getByRole('tab', { name: 'Settings' }));
-      const live = () => [...container.querySelectorAll('[aria-live="polite"]')].map((el) => el.textContent);
-      expect(live()).not.toContain('Saved');
+    const savedMessage = (container: HTMLElement) =>
+      [...container.querySelectorAll('[aria-live="polite"]')].map((el) => el.textContent).find((text) => text?.includes('saved'));
 
+    it('says which setting was saved and to what, through a polite live region (#2188)', async () => {
+      const user = userEvent.setup();
+      const { container } = await renderView(LIFTS, 'tab=settings');
+      expect(savedMessage(container)).toBeUndefined();
+
+      // A trailing full stop makes every second save a new message.
       await user.click(screen.getByRole('switch', { name: 'Count up past zero' }));
-      expect(live()).toContain('Saved');
+      expect(savedMessage(container)).toBe('Count up past zero: off, saved');
       await user.click(screen.getByRole('switch', { name: 'Count up past zero' }));
-      expect(live()).toContain('Saved.');
+      expect(savedMessage(container)).toBe('Count up past zero: on, saved.');
+
+      await user.click(screen.getByRole('button', { name: 'Increase Between working sets' }));
+      expect(savedMessage(container)).toBe('Between working sets: 4:15, saved');
+      await user.click(screen.getByRole('button', { name: 'Increase Working set (Deload)' }));
+      expect(savedMessage(container)).toMatch(/^Working set \(Deload\): \d+:\d\d, saved\.$/);
+      await user.click(screen.getByRole('radio', { name: 'Vibrate' }));
+      expect(savedMessage(container)).toBe('Alert: Vibrate, saved');
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Rest end sound' }), 'Chime');
+      expect(savedMessage(container)).toBe('Rest end sound: Chime, saved.');
+    });
+
+    it('announces the same change made twice in a row as two messages (#2188)', async () => {
+      const user = userEvent.setup();
+      const { container } = await renderView(LIFTS, 'tab=settings');
+      const field = screen.getByRole('textbox', { name: 'Between working sets' });
+
+      await user.clear(field);
+      await user.type(field, '2:30{Enter}');
+      expect(savedMessage(container)).toBe('Between working sets: 2:30, saved');
+      await user.clear(field);
+      await user.type(field, '2:30{Enter}');
+      expect(savedMessage(container)).toBe('Between working sets: 2:30, saved.');
+    });
+
+    // Leaving a field used to save it, so tabbing through a lift's fields overrode every one.
+    it('saves nothing when a duration field is left as it was', async () => {
+      const user = userEvent.setup();
+      const { container } = await renderView(LIFTS, 'tab=settings');
+      await user.click(screen.getByRole('button', { name: /^Bench Press/ }));
+
+      await user.click(screen.getByRole('textbox', { name: 'Working set (Bench Press)' }));
+      await user.tab();
+
+      expect(savedMessage(container)).toBeUndefined();
+      expect(screen.getByRole('button', { name: /^Bench Press/ })).toHaveTextContent(/Rest follows/);
     });
 
     it('describes a duration field as minutes and seconds', async () => {
@@ -183,15 +317,30 @@ describe('WorkoutTimerView', () => {
       const user = userEvent.setup();
       await renderView();
       await user.click(screen.getByRole('button', { name: 'Start' }));
+      const running = window.localStorage.getItem(TIMER_STORAGE_KEY);
       for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: /^Skip/ }));
 
       expect(screen.getByText('Done')).toBeInTheDocument();
-      // It says the timer recorded nothing, and where to log the sets (#1977).
-      expect(
-        screen.getByText("Every timed set is done · The timer logs nothing: record your sets with Start Logging"),
-      ).toBeInTheDocument();
+      expect(within(screen.getByRole('tabpanel')).getByText('Every timed set is done')).toBeInTheDocument();
+      // No countdown or lift to come, since none is (#2146).
+      expect(screen.getByRole('timer')).toHaveTextContent('0:00');
+      expect(screen.queryByText('TM: 285 lbs')).not.toBeInTheDocument();
+      // It says the timer recorded nothing, and links to where the sets are logged (#1977, #2146).
+      const log = screen.getByRole('link', { name: 'Start Logging' });
+      expect(log).toHaveAttribute('href', '/macrocycle/1/workout/2');
+      expect(screen.getByText('The timer logs nothing: record your sets with')).toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Start' }));
+      // Another tab starts the workout again: this one shows that run, not the finished screen.
+      const finishedBlob = window.localStorage.getItem(TIMER_STORAGE_KEY);
+      window.localStorage.setItem(TIMER_STORAGE_KEY, running ?? '');
+      window.dispatchEvent(new StorageEvent('storage', { key: TIMER_STORAGE_KEY }));
+      expect(await screen.findByRole('button', { name: 'Skip' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Start Logging' })).not.toBeInTheDocument();
+      window.localStorage.setItem(TIMER_STORAGE_KEY, finishedBlob ?? '');
+      window.dispatchEvent(new StorageEvent('storage', { key: TIMER_STORAGE_KEY }));
+
+      await user.click(await screen.findByRole('button', { name: /^Start/ }));
+      expect(screen.queryByRole('link', { name: 'Start Logging' })).not.toBeInTheDocument();
       expect(screen.queryByText('Done')).not.toBeInTheDocument();
     });
   });
@@ -714,7 +863,7 @@ describe('WorkoutTimerView', () => {
       // Prepare, then the set, then its rest, which says what comes next.
       await user.click(screen.getByRole('button', { name: 'Skip' }));
       await user.click(screen.getByRole('button', { name: 'Skip' }));
-      expect(screen.getByText(`Up next: ${name} · Set 2 · 3 × 160 lbs`)).toBeInTheDocument();
+      expect(screen.getByText(`Up next: ${name} · Set 2 · 160 lbs × 3`)).toBeInTheDocument();
 
       expect(container).not.toHaveTextContent(stored);
     });

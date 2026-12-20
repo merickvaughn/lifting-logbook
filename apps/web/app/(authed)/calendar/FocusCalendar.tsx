@@ -5,23 +5,24 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import {
   convertWeight,
   daysLeft,
-  defaultFocusPool,
+  focusSettingsFor,
   formatWeight,
   nextStart,
   rangeLabel,
 } from '@lifting-logbook/core';
 import type {
   BodyWeightResponse,
-  FocusArea,
   FocusBlockResponse,
   FocusBlockStatus,
   FocusBlockSummaryResponse,
+  FocusTarget,
   PhaseSetting,
   PhaseStretchResponse,
   WeightUnit,
 } from '@lifting-logbook/types';
 import {
   FOCUS_AREAS,
+  FOCUS_TARGETS,
 } from '@lifting-logbook/types/values';
 import { PHASE_SETTING_LABELS, stretchLabel } from '@/lib/phases';
 import { formatDay } from '@/lib/supplementHistory';
@@ -37,7 +38,8 @@ import {
   type CalendarWindow,
   type DatedPhase,
 } from '@/lib/focusCalendar';
-import { focusAreaColor } from '@/lib/focusDisplay';
+import { SelectOptions } from '@/components/form/Select';
+import { focusAreaColor, focusTargetOptions } from '@/lib/focusDisplay';
 import { localToday } from '@/lib/calendarDay';
 import {
   FOCUS_PROGRESSION_LABELS,
@@ -84,7 +86,7 @@ function placementStyle(start: string, end: string, view: CalendarWindow): CSSPr
   return placement && { left: `${placement.left}%`, width: `${placement.width}%` };
 }
 
-function Dot({ area }: { area: FocusArea }) {
+function Dot({ area }: { area: FocusTarget }) {
   return <span className={styles.dot} style={{ background: focusAreaColor(area) }} aria-hidden="true" />;
 }
 
@@ -686,9 +688,11 @@ function ActiveDetail({
 }
 
 function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block' | 'today' | 'onChanged'>) {
-  const others = FOCUS_AREAS.filter((a) => a !== block.area);
-  const [pick, setPick] = useState<FocusArea>(
-    block.nextArea && block.nextArea !== block.area ? block.nextArea : (others[0] ?? block.area),
+  const others = focusTargetOptions(block.area);
+  const [pick, setPick] = useState<FocusTarget>(
+    block.nextArea && block.nextArea !== block.area ?
+      block.nextArea
+    : (FOCUS_AREAS.find((a) => a !== block.area) ?? block.area),
   );
   const [dismissed, setDismissed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -698,7 +702,7 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
   const start = nextStart(block);
   const left = daysLeft(block, today);
 
-  async function queue(area: FocusArea) {
+  async function queue(area: FocusTarget) {
     setBusy(true);
     setError(null);
     try {
@@ -712,14 +716,14 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
           period: block.period,
           align: block.align,
           start,
-          selection: block.selection,
           overlap: block.overlap,
           deload: block.deload,
-          progression: block.progression,
           timer: block.timer,
           onEnd: block.onEnd,
           nextArea: block.nextArea,
-          pool: area === block.area ? block.pool : defaultFocusPool(area),
+          ...(area === block.area ?
+            { selection: block.selection, progression: block.progression, pool: block.pool }
+          : focusSettingsFor(area, block)),
         },
         today,
       );
@@ -746,16 +750,12 @@ function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block'
         <span className={styles.pickNext}>
           <select
             className={styles.select}
-            aria-label="Next focus area"
+            aria-label="Next focus area or quality"
             value={pick}
-            onChange={(e) => setPick(others.find((a) => a === e.target.value) ?? pick)}
+            onChange={(e) => setPick(FOCUS_TARGETS.find((a) => a === e.target.value) ?? pick)}
             disabled={busy}
           >
-            {others.map((area) => (
-              <option key={area} value={area}>
-                {area}
-              </option>
-            ))}
+            <SelectOptions options={others} />
           </select>
           <button type="button" className={styles.button} onClick={() => queue(pick)} disabled={busy}>
             Queue

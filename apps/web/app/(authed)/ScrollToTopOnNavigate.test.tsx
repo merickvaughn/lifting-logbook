@@ -1,4 +1,5 @@
-import { render } from '@testing-library/react';
+import { useLayoutEffect, useRef } from 'react';
+import { render, screen } from '@testing-library/react';
 import { onRouterTransitionStart } from '@/instrumentation-client';
 import ScrollToTopOnNavigate from './ScrollToTopOnNavigate';
 
@@ -54,6 +55,71 @@ describe('ScrollToTopOnNavigate', () => {
     mockPathname = '/non-cycle/7';
     view.rerender(<ScrollToTopOnNavigate />);
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  describe('keyboard focus (#2513)', () => {
+    /** The page changes from one whose link has focus to one with `next` in its `<main>`. */
+    function follow(to: string, type: 'push' | 'traverse', next: React.ReactNode, header?: React.ReactNode) {
+      const page = (content: React.ReactNode) => (
+        <>
+          {header}
+          <ScrollToTopOnNavigate />
+          {content}
+        </>
+      );
+      const view = render(page(<main key="old"><a href="/glossary">Old page link</a></main>));
+      screen.getByRole('link', { name: header ? 'Header link' : 'Old page link' }).focus();
+      onRouterTransitionStart(to, type);
+      mockPathname = to.split('#')[0];
+      window.history.replaceState(null, '', to);
+      view.rerender(page(<main key="new">{next}</main>));
+    }
+
+    it.each(['push', 'traverse'] as const)('moves to <main> when the link went with the old page (%s)', (type) => {
+      follow('/glossary', type, 'Glossary');
+      expect(screen.getByRole('main')).toHaveFocus();
+      expect(screen.getByRole('main')).toHaveTextContent('Glossary');
+    });
+
+    it('is left to the new page when the link has a hash', () => {
+      follow('/glossary#macrocycle', 'push', <h2 id="macrocycle">Macrocycle</h2>);
+      expect(document.body).toHaveFocus();
+    });
+
+    it('stays on a link that is still there', () => {
+      follow('/glossary', 'push', 'Glossary', <a href="/glossary">Header link</a>);
+      expect(screen.getByRole('link', { name: 'Header link' })).toHaveFocus();
+    });
+
+    it('stays on a field the new page focused itself', () => {
+      follow('/glossary', 'push', <input aria-label="Search" autoFocus />);
+      expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus();
+    });
+
+    it('leaves <main> unfocusable when the new page focuses its own message', () => {
+      function Message() {
+        const ref = useRef<HTMLParagraphElement>(null);
+        useLayoutEffect(() => ref.current?.focus(), []);
+        return (
+          <p ref={ref} tabIndex={-1} role="status">
+            Finished
+          </p>
+        );
+      }
+      follow('/history', 'push', <Message />);
+      expect(screen.getByRole('status')).toHaveFocus();
+      // With a tabindex, Next.js's focus call on the new page would take focus from the message.
+      expect(screen.getByRole('main')).not.toHaveAttribute('tabindex');
+    });
+
+    it('moves nothing when a page first loads', () => {
+      render(
+        <main>
+          <ScrollToTopOnNavigate />
+        </main>,
+      );
+      expect(document.body).toHaveFocus();
+    });
   });
 
   it('leaves a change that keeps the path alone', () => {

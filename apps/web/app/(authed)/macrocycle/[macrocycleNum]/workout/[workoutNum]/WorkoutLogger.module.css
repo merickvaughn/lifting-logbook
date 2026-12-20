@@ -28,6 +28,17 @@
   color: var(--color-text);
 }
 
+/* Above the logger, on arriving from a lift's settings (#2416). In line with .container. */
+.savedNotice {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+}
+
+.savedNotice > p {
+  margin: var(--space-4) 0 0;
+}
+
 .header {
   display: flex;
   align-items: center;

@@ -7,7 +7,7 @@ import {
   Param,
 } from '@nestjs/common';
 import { LiftRecord, applyDayGroups, complexIdOf, liftIdFor, liftOccurrenceKey, toIsoDate } from '@lifting-logbook/core';
-import type { WorkoutResponse } from '@lifting-logbook/types';
+import type { CustomLift, WorkoutResponse } from '@lifting-logbook/types';
 import { rowGroupOptOut } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { modificationNamesFor } from '../lifts/lift-modification.util';
@@ -18,6 +18,7 @@ import { ILiftRecordRepository } from '../ports/ILiftRecordRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { isValidWorkoutNum, toWorkoutResponse } from './mappers';
 import { currentMacrocycleOrFirst, resolveWorkoutDay } from './workout-day.util';
+import { dayLiftsOf, loadStandingSwaps, plannedOverrides, standingSwapStates } from './standing-swaps.util';
 import { dayGroupLiftKey } from './program-day-group.util';
 import { macrocycleIdFor } from './macrocycle-history.util';
 import { withBuiltInComplexes } from '../lifts/barbell-complex.util';
@@ -51,7 +52,10 @@ export class WorkoutsController {
       currentMacrocycleOrFirst(repos, program),
       liftingProgramSpec.getProgramSpec(program),
     ]);
-    const [records, overrideDate, liftOverrides, scheduledWorkouts, skippedNums, programDayGroups] = await Promise.all([
+    // Read at most once, when the standing swaps or a day group's members need them (#2288).
+    let customLiftsRead: Promise<CustomLift[]> | undefined;
+    const readCustomLifts = () => (customLiftsRead ??= repos.customLift.list());
+    const [records, overrideDate, storedOverrides, scheduledWorkouts, skipReasons, programDayGroups, swapFor] = await Promise.all([
       // fallback-covered-by: apps/api/src/programs/workouts.controller.spec.ts
       workout
         .getWorkout(program, dashboard.macrocycleNum, workoutNum)
@@ -68,9 +72,17 @@ export class WorkoutsController {
       // statement aborts, so the request can't carry on past it. Every later query would fail,
       // or the commit would roll back a macrocycle row `macrocycleIdFor` created. A savepoint
       // could keep the fallback, but only for this read; failing matches the request's others.
-      workoutSkipOverride.getSkipsForMacrocycle(program, dashboard.macrocycleNum),
+      workoutSkipOverride.getSkipReasonsForMacrocycle(program, dashboard.macrocycleNum),
       repos.programDayGroup.list(program),
+      loadStandingSwaps(repos, { customLifts: readCustomLifts }),
     ]);
+    // The lifter's standing swaps count as the workout's own until a set is logged (#2288).
+    const { overrides: liftOverrides, swaps: standingSwaps } = plannedOverrides(
+      dayLiftsOf(program, workoutNum, spec),
+      storedOverrides,
+      swapFor,
+      records.length > 0,
+    );
     const scheduledWorkout = scheduledWorkouts.find((s) => s.workoutNum === workoutNum);
     const scheduledDate = scheduledWorkout?.scheduledDate;
 
@@ -101,7 +113,7 @@ export class WorkoutsController {
     const dayGroups = workoutKey
       ? programDayGroups.filter((g) => g.offset === workoutKey.offset && !optedOut.has(g.id))
       : [];
-    const customLifts = dayGroups.length > 0 ? await repos.customLift.list() : [];
+    const customLifts = dayGroups.length > 0 ? await readCustomLifts() : [];
     const planned =
       dayGroups.length > 0 ? applyDayGroups(rowPlanned, dayGroups, (lift) => dayGroupLiftKey(lift, customLifts)) : rowPlanned;
     if (!workoutKey) {
@@ -148,7 +160,7 @@ export class WorkoutsController {
       overrideDate: overrideDate ?? undefined,
       plannedLifts: planned,
       scheduledDate,
-      skipped: skippedNums.has(workoutNum),
+      skipped: skipReasons.has(workoutNum),
       macrocycleStartDate,
       // The day's offset, or null: no key means the program has no day for it.
       offset: workoutKey ? workoutKey.offset : null,
@@ -159,7 +171,17 @@ export class WorkoutsController {
       complexNames,
     });
     const response = await this.withLastSessions(repos.liftRecord, program, dashboard.macrocycleNum, grouped);
-    return macrocycleId ? { ...response, macrocycleId } : response;
+    // Which lifts the page may offer a swap for, and which have one (#2288). None once a set is
+    // logged, or for a lifter with no equipment saved.
+    if (swapFor !== undefined && records.length === 0) {
+      const states = standingSwapStates(planned, storedOverrides, standingSwaps);
+      response.lifts = response.lifts.map((l) => {
+        const standingSwap = states.get(liftOccurrenceKey(l.lift, l.occurrence));
+        return standingSwap ? { ...l, standingSwap } : l;
+      });
+    }
+    const skipReason = skipReasons.get(workoutNum);
+    return { ...response, ...(macrocycleId && { macrocycleId }), ...(skipReason && { skipReason }) };
   }
 
   /**

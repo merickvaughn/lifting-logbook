@@ -56,7 +56,7 @@ export default function StartTimedWorkout({ macrocycleNum, workoutNum }: Props) 
       )}
       <p className={styles.timerHint}>
         <span>Timed plan: {timer.planSummary}</span>
-        <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`}>Timer settings</Link>
+        <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer?tab=settings`}>Timer settings</Link>
       </p>
     </>
   );

@@ -281,6 +281,14 @@ export interface WorkoutLiftResponse {
    */
   replacesOccurrence?: number;
   /**
+   * How a swap the lifter keeps for a lift their equipment can't do (#2288) applies to this slot:
+   * `applied` when it put this lift here, in place of `replaces`; `open` when the slot is the
+   * day's own plan, so one saved in the lift's `substitutions` would apply. Absent on a slot the
+   * lifter added or swapped in this workout, once the workout has a logged set, and for a lifter
+   * with no equipment saved.
+   */
+  standingSwap?: 'applied' | 'open';
+  /**
    * Present, and true, on a lift a Manage Lifts `add` put in this workout (#1578), and on a lift
    * swapped into such a lift's slot: the day's plan has no slot of its own for it. Its sets are
    * logged with `holdsMax`.
@@ -382,6 +390,8 @@ export interface WorkoutResponse {
   date: string; // ISO 8601 date string
   overrideDate?: string; // ISO 8601 date string; present when the user has rescheduled
   skipped: boolean;
+  /** Why the lifter skipped it, in their own words (#2492). Absent when it isn't skipped or no reason was given. */
+  skipReason?: string;
   lifts: WorkoutLiftResponse[];
   /**
    * Lifts the workout lists more than once although the program doesn't plan them so, which the
@@ -1393,6 +1403,8 @@ export type ImportErrorCode =
   | 'saved-group-lifts-invalid'
   /** A `day-groups.csv` row whose day offset or a member's occurrence isn't a whole number, or a member with no lift (#1845). */
   | 'day-group-invalid'
+  /** An `equipment.csv` row naming no checklist item, or one twice, or with no yes or no (#2287). */
+  | 'equipment-invalid'
   | 'lift-name-invalid'
   | 'classification-invalid'
   | 'movement-profile-invalid'
@@ -1481,7 +1493,8 @@ export interface ImportLiftRecordsResponse {
  * barbell complexes (#1514), custom lifts (#1531) and saved supersets and circuits (`groups`,
  * #1742). Those three belong to the lifter, not a program, so their imports ignore the program
  * they're made in. A program's day groups (`day-groups`, #1845) belong to the program the import is
- * made in, as its spec does.
+ * made in, as its spec does. The lifter's equipment list (`equipment`, #2287) belongs to the lifter
+ * too, and is the one kind that updates a single stored value.
  */
 export type ImportKind =
   | 'lift-records'
@@ -1491,7 +1504,8 @@ export type ImportKind =
   | 'complexes'
   | 'custom-lifts'
   | 'groups'
-  | 'day-groups';
+  | 'day-groups'
+  | 'equipment';
 
 /** Confidence bucket for a classification, derived from per-type thresholds. */
 export type ImportConfidenceBucket = 'high' | 'medium' | 'low';

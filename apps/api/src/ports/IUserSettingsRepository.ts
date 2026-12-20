@@ -1,6 +1,7 @@
 import {
   BodyFatFormula,
   LengthUnit,
+  EquipmentItem,
   LiftProgressionType,
   UserSettingsResponse,
   UserWorkoutSchedule,
@@ -75,4 +76,8 @@ export interface IUserSettingsRepository {
   /** {@link getSettings} and {@link getPhysique} in one read of the row, for a route that needs both. */
   getSettingsWithPhysique(): Promise<{ settings: UserSettingsResponse; physique: StoredPhysique }>;
   updatePhysique(patch: PhysiquePatch): Promise<StoredPhysique>;
+  /** The equipment the lifter has (#2287), in checklist order; null when no list is saved. */
+  getEquipment(): Promise<EquipmentItem[] | null>;
+  /** Replaces the list; null clears it. The caller has already checked the items. */
+  setEquipment(equipment: readonly EquipmentItem[] | null): Promise<void>;
 }

@@ -8,6 +8,7 @@ import { ApiClientError } from '@lifting-logbook/api-client';
 import { deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
+import { selectOnFocus } from '@/lib/selectOnFocus';
 import type { EnrichedRecord } from './page';
 import styles from './history.module.css';
 
@@ -171,6 +172,7 @@ export default function EditSetForm({
           step="any"
           min={0}
           value={weight}
+          onFocus={selectOnFocus}
           onChange={(e) => setWeight(e.target.value)}
           readOnly={weightLocked}
           aria-invalid={invalid === 'weight' || undefined}
@@ -187,6 +189,7 @@ export default function EditSetForm({
           step={1}
           min={1}
           value={reps}
+          onFocus={selectOnFocus}
           onChange={(e) => setReps(e.target.value)}
           aria-invalid={invalid === 'reps' || undefined}
           aria-describedby={error ? `${ids}-error` : undefined}

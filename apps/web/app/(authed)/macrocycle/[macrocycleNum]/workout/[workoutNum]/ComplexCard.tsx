@@ -10,6 +10,7 @@ import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { createLiftRecord, deleteLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
+import { selectOnFocus } from '@/lib/selectOnFocus';
 import GroupCard, { COMPLEX_MAXES_NOTE } from './GroupCard';
 import type { ComplexSlot, LoggedComplexSet } from './types';
 import { clearDraft, readComplexDraft, writeComplexDraft } from './workoutDraftStorage';
@@ -432,6 +433,7 @@ export default function ComplexCard({
               aria-label={`Weight (lbs) for ${name}`}
               value={weight}
               disabled={weightLocked}
+              onFocus={selectOnFocus}
               onChange={(e) => setWeight(e.target.value)}
             />
           </label>
@@ -512,6 +514,7 @@ export default function ComplexCard({
                     aria-label={`${name} round ${p.round} ${c.name} reps`}
                     value={p.reps[j] ?? ''}
                     disabled={p.saved[j] !== undefined}
+                    onFocus={selectOnFocus}
                     onChange={(e) => setReps(p.round, j, e.target.value)}
                   />
                 </label>

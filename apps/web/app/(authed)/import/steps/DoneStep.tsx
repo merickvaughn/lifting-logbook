@@ -43,6 +43,8 @@ function recordsAt(kind: ImportKind, programId: string): { href?: string; text: 
     case 'custom-lifts':
       // No page lists custom lifts; Training Maxes shows one only once it has a max.
       return { text: 'Custom lifts have no page of their own: they appear in the lift choices when you add a lift to a workout or a group' };
+    case 'equipment':
+      return { href: '/settings/equipment', text: 'See it in Settings → Equipment' };
     case 'day-groups':
       return {
         href: '/macrocycle',

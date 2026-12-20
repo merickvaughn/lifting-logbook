@@ -13,6 +13,7 @@ import {
 } from '@lifting-logbook/core';
 import type {
   FocusArea,
+  FocusTarget,
   PhysiqueCheckResponse,
   PhysiqueFocusBlockRef,
   PhysiqueFocusOffer,
@@ -121,8 +122,8 @@ export class PhysiqueController {
 }
 
 /** Each focus area's active block, else its soonest queued one. */
-function focusBlocksByArea(blocks: readonly StoredFocusBlock[], today: string): Map<FocusArea, PhysiqueFocusBlockRef> {
-  const byArea = new Map<FocusArea, PhysiqueFocusBlockRef>();
+function focusBlocksByArea(blocks: readonly StoredFocusBlock[], today: string): Map<FocusTarget, PhysiqueFocusBlockRef> {
+  const byArea = new Map<FocusTarget, PhysiqueFocusBlockRef>();
   for (const block of blocks) {
     const status = blockStatus(block, today);
     if (status === 'ended') continue;
@@ -141,7 +142,7 @@ function focusBlocksByArea(blocks: readonly StoredFocusBlock[], today: string): 
 /** A check's result as the API sends it: findings only, each with its focus offers. */
 function toCheck<C extends { flagged: boolean; focusAreas: readonly FocusArea[] }, F extends C>(
   result: CheckResult<C, F>,
-  blocks: ReadonlyMap<FocusArea, PhysiqueFocusBlockRef>,
+  blocks: ReadonlyMap<FocusTarget, PhysiqueFocusBlockRef>,
 ): PhysiqueCheckResponse<Omit<F, 'flagged' | 'focusAreas'> & { focus: PhysiqueFocusOffer[] }> {
   return {
     status: result.status,
