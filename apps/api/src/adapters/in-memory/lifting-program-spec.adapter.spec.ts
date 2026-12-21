@@ -174,6 +174,12 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec warm-up basis (#2
     ]);
     expect((await repo.getProgramSpec(PROGRAM)).map((r) => r.warmUpBasis)).toEqual([undefined, undefined]);
   });
+
+  it('gives a row a file without the column adds the program basis', async () => {
+    const { repo, PROGRAM } = await seeded([spec('Squat', 5, { warmUpBasis: 'training_max' })]);
+    await repo.saveProgramSpec(PROGRAM, [spec('Squat', 5), spec('Bench Press', 5)]);
+    expect((await repo.getProgramSpec(PROGRAM)).map((r) => r.warmUpBasis)).toEqual(['training_max', 'training_max']);
+  });
 });
 
 // The same for a slot's start-on modifications and the `Modifications` column (#1539). Bench changes

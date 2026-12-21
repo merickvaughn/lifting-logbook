@@ -102,6 +102,10 @@ describe('readWarmUp: no stored program changes its plan', () => {
   it('plans text parseWarmUp refuses as it always did', () => {
     expect(warmUpSets(readWarmUp('0.4,abc,0.6'))).toEqual(legacySets('0.4,abc,0.6'));
     expect(warmUpSets(readWarmUp('garbage'))).toEqual([]);
+    // A stored fraction above 1 was a share above the top set; it is refused as new text rather
+    // than read as a percentage, so stored text keeps its plan.
+    expect(parseWarmUp('0.5,0.8,1.05')).toEqual({ problem: expect.stringContaining('1.05') });
+    expect(warmUpSets(readWarmUp('0.5,0.8,1.05'))).toEqual(legacySets('0.5,0.8,1.05'));
   });
 
   // Every built-in program except 5/3/1 Boring But Big, whose warm-ups #2697 rewrote (next test).

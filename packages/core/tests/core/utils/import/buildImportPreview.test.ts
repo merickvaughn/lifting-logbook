@@ -438,6 +438,14 @@ describe("buildProgramSpecPreview", () => {
       before: "3×5, warm-up 40%×5, 50%×4",
       after: "3×5, warm-up 40%×5, 50%×4 of the training max",
     });
+    // A row with no warm-up whose basis alone changes still reads differently on each side.
+    const noWarmUp = after({ warmUpPct: "", warmUpBasis: "top_set" }, [{ warmUpPct: "", warmUpBasis: "training_max" }]);
+    expect(noWarmUp).toMatchObject({ kind: "update" });
+    expect(noWarmUp?.before).not.toBe(noWarmUp?.after);
+    // A new row from a file with no Warm-Up Of column takes the program's basis, as the commit stores it.
+    expect(
+      after({ offset: 2, warmUpPct: "Light" }, [{ warmUpPct: "Light", warmUpBasis: "training_max" }])?.after,
+    ).toBe("3×5, warm-up Light (50%×5, 70%×3) of the training max");
   });
 
   // #1948: rows arrive in day order; the preview keeps each week's rows together.

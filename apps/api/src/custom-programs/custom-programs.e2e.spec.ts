@@ -175,6 +175,12 @@ describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
       expect(kept.statusCode).toBe(200);
       expect(bases(kept.json().specs)).toEqual(['training_max', 'training_max']);
 
+      // A row added without a basis takes the program's, so leaving it out stays a keep, not a 400.
+      const added = { ...ROW, lift: 'Deadlift', order: 3, warmUpPct: 'Light' };
+      const grown = await request('PUT', `/programs/custom/${id}`, { specs: [...rows, added] });
+      expect(grown.statusCode).toBe(200);
+      expect(bases(grown.json().specs)).toEqual(['training_max', 'training_max', 'training_max']);
+
       // The top set is the default, so a response leaves it out.
       const topSet = await request('PUT', `/programs/custom/${id}`, { specs: rows.map((r) => ({ ...r, warmUpBasis: 'top_set' })) });
       expect(bases(topSet.json().specs)).toEqual([undefined, undefined]);

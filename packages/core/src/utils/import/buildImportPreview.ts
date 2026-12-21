@@ -2,7 +2,7 @@ import { ImportDelta, ImportPreview } from '@lifting-logbook/types';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
 import { keptSetReps } from '../../constants/config';
 import { formatGroupTiming, keptGroupTiming } from '../../services/sets/groupTiming';
-import { formatWarmUp, formatWarmUpPct, readWarmUp, warmUpBasisOf, warmUpLabel, warmUpSets } from '../../services/sets/warmUp';
+import { formatWarmUp, formatWarmUpBasis, formatWarmUpPct, readWarmUp, warmUpBasisOf, warmUpLabel, warmUpSets } from '../../services/sets/warmUp';
 import {
   LiftRecord,
   LiftingProgramSpec,
@@ -386,8 +386,8 @@ export function programSpecRowKind(
 /**
  * A file's row as the commit would store it: a column the file leaves out keeps the stored value,
  * so the row can't differ on it. That is so for `Load %` (#1526), `Holds Max?` (#1527), `Group`
- * (#1739), `Group Timing` (#2064), `Last Set` (#1740), `Modifications` (#1539), `Ascending?` and
- * `Set Reps` (#1819). A kept group timing is kept only on a row still in a group
+ * (#1739), `Group Timing` (#2064), `Last Set` (#1740), `Modifications` (#1539), `Ascending?`,
+ * `Set Reps` (#1819) and `Warm-Up Of` (#2697). A kept group timing is kept only on a row still in a group
  * ({@link keptGroupTiming}).
  */
 function withStoredColumns(
@@ -424,6 +424,9 @@ const UNSUMMARIZED_COLUMNS: ReadonlyArray<
   ['Modifications', (r) => r.modifications?.join(';')],
   ['Ascending?', (r) => (r.ascending === true ? 'TRUE' : 'FALSE')],
   ['Set Reps', (r) => r.setReps?.join(',')],
+  // A warm-up says what it is of in the summary (#2697); a row with none says it here, so a basis
+  // change alone never reads alike on both sides.
+  ['Warm-Up Of', (r) => (readWarmUp(r.warmUpPct).kind === 'none' ? formatWarmUpBasis(warmUpBasisOf(r)) : undefined)],
   ...LAST_SET_FIELDS.map(
     (field) => [LAST_SET_HEADERS[field], (r: LiftingProgramSpec) => r.lastSet?.[field]] as const,
   ),
@@ -455,6 +458,15 @@ function updateValues(
     now.unshift(afterSummary);
   }
   return { before: was.join(', '), after: now.join(', ') };
+}
+
+/**
+ * A new row from a file with no `Warm-Up Of` column, with the program's basis (#2697): the commit
+ * stores it so, as every row of a program has one basis.
+ */
+function withProgramBasis(r: LiftingProgramSpec, existing: LiftingProgramSpec[]): LiftingProgramSpec {
+  const first = existing[0];
+  return r.warmUpBasis === undefined && first ? { ...r, warmUpBasis: first.warmUpBasis ?? null } : r;
 }
 
 /**
@@ -491,7 +503,7 @@ export function buildProgramSpecPreview(
     deltas.push(
       prior
         ? { key: displayKey, label, kind, ...updateValues(r, prior), rowIndex, week }
-        : { key: displayKey, label, kind, after: specValue(r), rowIndex, week },
+        : { key: displayKey, label, kind, after: specValue(withProgramBasis(r, existing)), rowIndex, week },
     );
   }
   // Rows parse in day order, so a week's rows were split across the list; a stable sort by week

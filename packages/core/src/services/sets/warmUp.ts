@@ -1,5 +1,5 @@
 import type { WarmUpBasis } from '@lifting-logbook/types';
-import { WARMUP_BASE_REPS } from '../../constants/config';
+import { PROG_SPEC_WARMUP_PCTS, WARMUP_BASE_REPS } from '../../constants/config';
 
 /**
  * A program row's warm-up (#2697, design on #2691): none, a named ramp, or a custom list of sets.
@@ -23,7 +23,7 @@ export interface WarmUpSet {
 }
 
 /** The named ramps' keys, in the order a picker lists them. */
-export const WARM_UP_RAMP_NAMES = ['light', 'medium', 'heavy'] as const;
+const WARM_UP_RAMP_NAMES = ['light', 'medium', 'heavy'] as const;
 export type WarmUpRampName = (typeof WARM_UP_RAMP_NAMES)[number];
 
 /** A row's warm-up, read. */
@@ -33,7 +33,7 @@ export type WarmUp =
   | { kind: 'custom'; sets: WarmUpSet[] };
 
 /** The named ramps (#2691 decision 1), fewer and heavier sets as the top set nears a max. */
-export const WARM_UP_RAMPS: Readonly<Record<WarmUpRampName, { label: string; sets: readonly WarmUpSet[] }>> = {
+const WARM_UP_RAMPS: Readonly<Record<WarmUpRampName, { label: string; sets: readonly WarmUpSet[] }>> = {
   light: { label: 'Light', sets: [{ pct: 0.5, reps: 5 }, { pct: 0.7, reps: 3 }] },
   medium: { label: 'Medium', sets: [{ pct: 0.4, reps: 5 }, { pct: 0.6, reps: 3 }, { pct: 0.8, reps: 2 }] },
   heavy: {
@@ -43,7 +43,7 @@ export const WARM_UP_RAMPS: Readonly<Record<WarmUpRampName, { label: string; set
 };
 
 /** The reps of a warm-up set that names none, by its place: 5, 4, 3, ..., at least 1. */
-export const positionalWarmUpReps = (index: number): number => Math.max(1, WARMUP_BASE_REPS - index);
+const positionalWarmUpReps = (index: number): number => Math.max(1, WARMUP_BASE_REPS - index);
 
 /** The bounds a custom warm-up is held to: a share above 0 and at most 100%, whole reps 1 to 20, up to 8 sets. */
 const WARM_UP_LIMITS = { MAX_SETS: 8, MAX_REPS: 20, MAX_PCT: 1 } as const;
@@ -76,6 +76,11 @@ export function parseWarmUp(text: string | null | undefined): WarmUpRead {
     if (!m) return { problem: FORMAT_MESSAGE };
     const [, number = '', percent, reps] = m;
     const value = Number(number);
+    // A number above 1 and below 10 with no `%` is refused, not read: before #2697 it was a
+    // fraction (1.05 planned 105%), now it would be a percentage, and no warm-up is either. Stored
+    // text so refused keeps its old reading through readWarmUp.
+    if (percent !== '%' && value > 1 && value < 10)
+      return { problem: `Warm-Up % can't tell whether ${number} is a fraction or a percentage: write a percentage such as 40, or a fraction such as 0.4` };
     // A number at most 1 with no `%` is a fraction, as every warm-up stored before #2697 is;
     // anything else is a percentage, rounded so its text reads back as the same fraction.
     const fraction = percent !== '%' && value <= 1;
@@ -129,9 +134,7 @@ export function warmUpSets(warmUp: WarmUp): readonly WarmUpSet[] {
 export function readWarmUp(text: string | null | undefined): WarmUp {
   const read = parseWarmUp(text);
   if ('warmUp' in read) return read.warmUp;
-  const sets = String(text ?? '')
-    .split(',')
-    .map((p) => parseFloat(p))
+  const sets = PROG_SPEC_WARMUP_PCTS(String(text ?? ''))
     .filter((p) => !isNaN(p) && p > 0)
     .map((pct, i) => ({ pct, reps: positionalWarmUpReps(i) }));
   return sets.length === 0 ? { kind: 'none' } : { kind: 'custom', sets };

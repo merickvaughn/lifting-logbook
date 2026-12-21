@@ -260,6 +260,16 @@ describe('custom-program-rows', () => {
       ).toEqual([]);
       // A file with no Warm-Up Of column keeps every stored row's basis.
       expect(storedGroupErrors(stored, [spec(3)])).toEqual([]);
+      // And a row it adds takes the program's, so it can't split a training-max program.
+      const tm = [spec(1, { warmUpBasis: 'training_max' }), spec(2, { warmUpBasis: 'training_max' })];
+      expect(storedGroupErrors(tm, [spec(3)])).toEqual([]);
+    });
+
+    it('gives a row written without a basis the program basis when it has no stored row', () => {
+      expect(warmUpBasisColumn(ROW, undefined, 'training_max')).toBe('training_max');
+      expect(warmUpBasisColumn(ROW, STORED, 'training_max')).toBeNull();
+      expect(warmUpBasisColumn({ ...ROW, warmUpBasis: 'top_set' }, undefined, 'training_max')).toBeNull();
+      expect(storedRow(ROW, undefined, 'training_max').warmUpBasis).toBe('training_max');
     });
   });
 

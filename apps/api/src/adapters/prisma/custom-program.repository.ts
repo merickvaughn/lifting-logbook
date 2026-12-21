@@ -20,6 +20,7 @@ import {
   StoredSpecRow,
   assertGroupsHaveMembers,
   assertOneWarmUpBasis,
+  programWarmUpBasis,
   assertLengthCoversBlock,
   readStoredGroupTiming,
   readStoredLastSet,
@@ -182,7 +183,8 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
   ): Promise<CustomProgramResponse> {
     const specPayload = (stored: Map<string, StoredColumns>) => {
       if (data.specs === undefined) return undefined;
-      const rows = data.specs.map((s) => storedRow(s, stored.get(specKey(s))));
+      const basis = programWarmUpBasis(stored.values());
+      const rows = data.specs.map((s) => storedRow(s, stored.get(specKey(s)), basis));
       assertGroupsHaveMembers(rows);
       assertOneWarmUpBasis(rows);
       return { deleteMany: {}, create: rows.map(prismaRow) };
