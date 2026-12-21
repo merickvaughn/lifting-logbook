@@ -101,8 +101,34 @@ describe('LiftPicker — mutation failure logging (#783)', () => {
     renderPicker();
     await user.click(screen.getByRole('button', { name: 'Bench Press' }));
 
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/back'));
+    // With the lift named, so Manage Lifts says it was added (#2555).
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/back?added=Bench%20Press'));
     expect(errorSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('LiftPicker — naming the lift on the way back (#2555)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('names a swapped-in lift as swapped', async () => {
+    const user = userEvent.setup();
+    mockUpsert.mockResolvedValue({} as unknown as LiftOverrideResponse);
+    render(
+      <LiftPicker
+        program="5-3-1"
+        macrocycleNum={1}
+        workoutNum={2}
+        action="replace"
+        replacing="Back Squat"
+        catalog={['Back Squat', 'Bench Press']}
+        backHref="/macrocycle/1/workout/2/detail/manage-lifts"
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Bench Press' }));
+
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith('/macrocycle/1/workout/2/detail/manage-lifts?swapped=Bench%20Press'),
+    );
   });
 });
 

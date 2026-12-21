@@ -263,3 +263,50 @@ describe('WorkoutLogger — Change, beside the how-to link (#2293)', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Back Squat' })).toBeInTheDocument();
   });
 });
+
+// A set says which slot its page showed the lift swapped into, so the workout's first set keeps a
+// standing swap taken away since the page loaded (#2533).
+describe('the slot a set is logged in', () => {
+  const record = (lift: string): LiftRecordResponse => ({
+    id: 'rec-1',
+    program: '5-3-1',
+    macrocycleNum: 1,
+    workoutNum: 1,
+    date: '2026-12-06',
+    lift,
+    setNum: 1,
+    weight: 135,
+    reps: 5,
+    notes: '',
+  });
+
+  it.each([
+    ['a swapped-in lift sends the slot it took', { replaces: 'Back Squat' }],
+    ["a lift in a second occurrence's slot sends that occurrence", { replaces: 'Back Squat', replacesOccurrence: 1 }],
+  ])('%s', async (_name, swap) => {
+    const user = userEvent.setup();
+    jest.mocked(createLiftRecord).mockResolvedValue(record('Goblet Squat'));
+    render(<WorkoutLogger {...makeProps({ lifts: [{ ...makeLift('Goblet Squat'), ...swap }] })} />);
+
+    await user.click(await screen.findByRole('button', { name: /^Log set 1/ }));
+    await waitFor(() =>
+      expect(createLiftRecord).toHaveBeenCalledWith(
+        '5-3-1',
+        expect.objectContaining({ lift: 'Goblet Squat', setNum: 1, ...swap }),
+        undefined,
+      ),
+    );
+  });
+
+  it('a lift in its own slot sends none', async () => {
+    const user = userEvent.setup();
+    jest.mocked(createLiftRecord).mockResolvedValue(record('Back Squat'));
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(await screen.findByRole('button', { name: /^Log set 1/ }));
+    await waitFor(() => expect(createLiftRecord).toHaveBeenCalled());
+    const request = jest.mocked(createLiftRecord).mock.calls[0]?.[1];
+    expect(request).not.toHaveProperty('replaces');
+    expect(request).not.toHaveProperty('replacesOccurrence');
+  });
+});

@@ -10,7 +10,7 @@ import { withEquipmentFallback } from '@/lib/equipment-timeout';
  * pools and the list are then as they were before equipment, which the lifter can still change.
  */
 export async function loadOwnedEquipment(
-  caller: 'FocusPage' | 'CalendarPage' | 'LiftPickerPage',
+  caller: 'FocusPage' | 'LiftPickerPage',
 ): Promise<EquipmentItem[] | undefined> {
   const read = async () => (await fetchEquipment()).equipment ?? undefined;
   return withEquipmentFallback(

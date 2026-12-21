@@ -107,3 +107,45 @@ describe('StartTimedWorkout restart', () => {
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 });
+
+// #2541: the bar's controls are the rest of the page away by keyboard, so starting moves focus there.
+describe('StartTimedWorkout focus', () => {
+  let confirm: jest.SpyInstance;
+  beforeEach(() => {
+    confirm = jest.spyOn(window, 'confirm');
+  });
+  afterEach(() => confirm.mockRestore());
+
+  async function renderStart() {
+    const user = userEvent.setup();
+    render(
+      <WorkoutTimerProvider lifts={LIFTS} program="531" macrocycleNum={1} workoutNum={1}>
+        <StartTimedWorkout macrocycleNum={1} workoutNum={1} />
+      </WorkoutTimerProvider>,
+    );
+    await settleTimerStorage();
+    return user;
+  }
+
+  it('moves focus to the bar’s Pause when the lifter starts the timer', async () => {
+    const user = await renderStart();
+    await user.click(screen.getByRole('button', { name: /Start timed workout/ }));
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus();
+  });
+
+  it('moves focus to Pause from the keyboard too, so one press reaches the bar', async () => {
+    const user = await renderStart();
+    screen.getByRole('button', { name: /Start timed workout/ }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus();
+  });
+
+  it('leaves focus on the button when a restart is cancelled', async () => {
+    const user = await renderStart();
+    await user.click(screen.getByRole('button', { name: /Start timed workout/ }));
+    const restart = screen.getByRole('button', { name: /Restart timed workout/ });
+    confirm.mockReturnValue(false);
+    await user.click(restart);
+    expect(restart).toHaveFocus();
+  });
+});

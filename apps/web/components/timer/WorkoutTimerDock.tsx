@@ -54,18 +54,37 @@ export default function WorkoutTimerDock({
 
   // The dock is fixed over the bottom of the page, so the page makes room for it: the body is
   // padded by the dock's height, which grows when its sub-label wraps, so the last of the page
-  // scrolls clear of it (#1923). Without a session the page has no padding, as before the timer.
+  // scrolls clear of it (#1923). The page's scroll padding matches, so a control the keyboard
+  // focuses is scrolled into view above the dock, not under it (WCAG 2.2 SC 2.4.11). Without a
+  // session the page has neither, as before the timer.
   useEffect(() => {
     const dock = dockRef.current;
     if (!shown || !dock) return;
     const body = document.body;
-    const pad = () => body.style.setProperty('padding-bottom', `${dock.offsetHeight}px`);
+    const root = document.documentElement;
+    const pad = () => {
+      body.style.setProperty('padding-bottom', `${dock.offsetHeight}px`);
+      // Plus room for the focus ring, drawn 4px outside a control (`.focus-ring`), and a little air.
+      root.style.setProperty('scroll-padding-bottom', `${dock.offsetHeight + 8}px`);
+      // The dock can appear (or grow) over the control that has focus, such as a set's ▶ that
+      // started the timer, so that control is scrolled clear. Measured against where the dock
+      // settles, since it slides in. A control wholly below the screen isn't covered, so the page
+      // isn't pulled back to it when a lifter has scrolled away and the dock grows.
+      const focused = document.activeElement;
+      if (!(focused instanceof HTMLElement) || focused === body || dock.contains(focused)) return;
+      if (sheetRef.current?.contains(focused)) return;
+      const rect = focused.getBoundingClientRect();
+      if (rect.top < window.innerHeight && rect.bottom + 8 > window.innerHeight - dock.offsetHeight) {
+        focused.scrollIntoView?.({ block: 'nearest' });
+      }
+    };
     pad();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(pad);
     observer?.observe(dock);
     return () => {
       observer?.disconnect();
       body.style.removeProperty('padding-bottom');
+      root.style.removeProperty('scroll-padding-bottom');
     };
   }, [shown]);
 
@@ -193,9 +212,12 @@ export default function WorkoutTimerDock({
             >
               {END_SESSION_LABEL}
             </button>
+            {/* `data-timer-pause`: where Start timed workout sends focus, so the bar is a key press
+                away rather than the rest of the page (#2541). */}
             <button
               type="button"
               className={`${styles.dockBtn} focus-ring`}
+              data-timer-pause
               onClick={timer.togglePause}
             >
               {paused ? 'Resume' : 'Pause'}

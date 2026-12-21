@@ -114,6 +114,7 @@ export default function FocusBlockCard({
   unit,
   waveIncrements,
   owned,
+  poolSaved = null,
   onToggle,
   onMove,
   onPatch,
@@ -138,6 +139,8 @@ export default function FocusBlockCard({
   waveIncrements: WaveIncrements;
   /** The lifter's equipment, which a new target's pool is picked from (#2289); undefined with no saved list. */
   owned: readonly EquipmentItem[] | undefined;
+  /** A stored change to one of its pool lifts' settings, confirmed under the pool's heading (#2559). */
+  poolSaved?: string | null;
   onToggle: () => void;
   onMove: (delta: -1 | 1) => void;
   onPatch: (patch: UpdateFocusBlockRequest) => void;
@@ -410,6 +413,12 @@ export default function FocusBlockCard({
                 />
               </div>
             )}
+            {/* Always rendered, so a screen reader announces the text when it appears. It sticks to
+                the bottom of the screen while the pool is in view, so it shows beside whichever
+                control a lifter changed, even on a phone (#2559). */}
+            <p role="status" className={styles.poolSaved}>
+              {poolSaved}
+            </p>
 
             <h3 className={styles.subTitle}>Timer</h3>
             <div className={styles.timerGrid}>

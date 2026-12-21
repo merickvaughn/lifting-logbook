@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import type { LiftEquipmentMark } from '@lifting-logbook/view-models';
 import { fetchAllLiftMetadata, patchLiftMetadata } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -69,7 +70,11 @@ describe('EquipmentNote (#2288)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Goblet Squat' }));
     expect(read).toHaveBeenCalledTimes(1);
-    expect(patch).toHaveBeenCalledWith('Back Squat', { substitutions: ['Goblet Squat', 'Front Squat'] });
+    // The list the page showed goes with it, so the API saves nothing over a changed one (#2536).
+    expect(patch).toHaveBeenCalledWith('Back Squat', {
+      substitutions: ['Goblet Squat', 'Front Squat'],
+      expectedSubstitutions: ['Front Squat'],
+    });
     expect(refresh).toHaveBeenCalledTimes(1);
     await expectSaved('Saved: Goblet Squat takes Squat’s place.');
 
@@ -88,7 +93,10 @@ describe('EquipmentNote (#2288)', () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Change swap for Squat' }));
     await user.click(screen.getByRole('button', { name: 'Go back to Squat' }));
-    expect(patch).toHaveBeenCalledWith('Back Squat', { substitutions: ['Front Squat'] });
+    expect(patch).toHaveBeenCalledWith('Back Squat', {
+      substitutions: ['Front Squat'],
+      expectedSubstitutions: ['Goblet Squat', 'Front Squat'],
+    });
     await expectSaved('Saved: Squat is back in your workouts.');
   });
 
@@ -123,6 +131,20 @@ describe('EquipmentNote (#2288)', () => {
     await user.click(screen.getByRole('button', { name: 'Goblet Squat' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('This lift’s substitutions changed since the page loaded.');
     expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('shows a list changed between the read and the save as saved, when the API refuses it (#2536)', async () => {
+    patch.mockRejectedValue(new ApiClientError('changed', 409, 'lift-substitutions-changed'));
+    const user = userEvent.setup();
+    render(ui(OPEN));
+    await user.click(screen.getByRole('button', { name: 'Choose a swap for Squat' }));
+    await user.click(screen.getByRole('button', { name: 'Goblet Squat' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This lift’s substitutions changed since the page loaded. They now show as saved; please choose again.',
+    );
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(logClientError).not.toHaveBeenCalled();
+    expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent('');
   });
 
   it('says what going back takes off, besides the swap', async () => {

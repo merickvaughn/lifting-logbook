@@ -1,5 +1,6 @@
 import { auth } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
+import { SkipTarget } from '@/components/SkipLink';
 import TimeZoneCookie from '@/components/TimeZoneCookie';
 import AppNav from './AppNav';
 import ScrollToTopOnNavigate from './ScrollToTopOnNavigate';
@@ -34,7 +35,7 @@ export default async function AuthedLayout({
         <WorkoutInProgressBar />
         <ScrollToTopOnNavigate />
         <TimeZoneCookie />
-        {children}
+        <SkipTarget>{children}</SkipTarget>
       </>
     );
   }
@@ -46,7 +47,7 @@ export default async function AuthedLayout({
       <WorkoutInProgressBar />
       <ScrollToTopOnNavigate />
       <TimeZoneCookie />
-      {children}
+      <SkipTarget>{children}</SkipTarget>
     </>
   );
 }
