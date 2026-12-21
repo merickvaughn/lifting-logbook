@@ -7,9 +7,10 @@ import type { FullConfig } from '@playwright/test';
 export default function requireOneWorker(config: FullConfig) {
   if (config.workers > 1) {
     throw new Error(
-      `This suite runs on one worker, not ${config.workers}: its specs share one mock API, and one ` +
-        "worker's /__reset would replace the state another worker's test set up (#2607). " +
-        'Run it without --workers.',
+      `No test ran: this suite runs on one worker, not ${config.workers}. All its specs share one ` +
+        "mock API, and one worker's /__reset would replace the state another worker's test had set " +
+        'up (#2607). Run it again without --workers, or with --workers=1; to finish sooner, run ' +
+        'fewer specs.',
     );
   }
 }

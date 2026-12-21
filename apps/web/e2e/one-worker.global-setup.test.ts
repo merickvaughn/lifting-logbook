@@ -11,5 +11,5 @@ test('lets a one-worker run start', () => {
 });
 
 test('refuses more than one worker, saying why', () => {
-  expect(() => requireOneWorker(withWorkers(2))).toThrow(/one worker, not 2: its specs share one mock API/);
+  expect(() => requireOneWorker(withWorkers(2))).toThrow(/^No test ran: this suite runs on one worker, not 2\. All its specs share one mock API/);
 });
