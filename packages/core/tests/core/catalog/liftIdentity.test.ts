@@ -92,6 +92,18 @@ describe("liftIdFor (#1118)", () => {
     // #2273: the Forearms focus area's accessories.
     ["Wrist Curl", "wrist-curl"],
     ["Reverse Wrist Curl", "reverse-wrist-curl"],
+    // #2678: the rotational lifts for sport-specific focus, by name and by every alias.
+    ["Cable Woodchopper", "cable-woodchop"],
+    ["Woodchopper", "cable-woodchop"],
+    ["Low-to-High Cable Lift", "low-to-high-cable-lift"],
+    ["Cable Lift", "low-to-high-cable-lift"],
+    ["Low-to-High Woodchop", "low-to-high-cable-lift"],
+    ["Low-to-High Cable Woodchop", "low-to-high-cable-lift"],
+    ["Landmine Rotational Press", "landmine-rotational-press"],
+    ["Landmine Rotational Push Press", "landmine-rotational-press"],
+    ["Rotational Landmine Press", "landmine-rotational-press"],
+    ["Landmine Anti-Rotation Press", "landmine-anti-rotation-press"],
+    ["Landmine Pallof Press", "landmine-anti-rotation-press"],
   ])("resolves %s to %s", (name, id) => {
     expect(liftIdFor(name)).toBe(id);
   });
