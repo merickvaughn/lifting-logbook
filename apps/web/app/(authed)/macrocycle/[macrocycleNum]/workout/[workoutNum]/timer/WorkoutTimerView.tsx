@@ -74,9 +74,13 @@ export default function WorkoutTimerView({
     // Next's `useSearchParams` follows this, so a reload or Back returns to the tab (#2399).
     window.history.replaceState(null, '', next === 'settings' ? '?tab=settings' : window.location.pathname);
   };
+  const shownTab = useRef(tab);
   useLayoutEffect(() => {
-    const saved = tabScroll.current[tab];
-    if (saved !== undefined) window.scrollTo(0, saved);
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    // A tab not yet scrolled opens at its top, so the Settings tab's run line, low on the page,
+    // leads back to the countdown rather than to the queue at the same depth (#2496).
+    window.scrollTo(0, tabScroll.current[tab] ?? 0);
   }, [tab]);
 
   // Stable identity so the hook's mount effect does not re-run every render.
@@ -116,6 +120,9 @@ export default function WorkoutTimerView({
   // Derived in @lifting-logbook/core (`timer/labels`) so this and the detail-page dock cannot drift.
   const timeLabel =
     running ? signedTime(remaining, overrun) : formatDuration(firstPhase?.dur ?? 0);
+
+  // The Settings tab's line, worded as the in-progress bar's time (#2496).
+  const liveTimeLabel = paused ? 'Paused' : `${timeLabel} ${overrun ? 'over' : 'left'}`;
 
   const subLabel =
     phase == null ?
@@ -416,6 +423,26 @@ export default function WorkoutTimerView({
         */}
         {/* Not before the saved settings load, or the defaults would show first (#2399). */}
         {tab === 'settings' && timer.hydrated && settingsPanel}
+        {/* The run's phase and time left, as the bar on other pages shows them (#2496). Outside
+            `settingsPanel`, so each tick redraws this line, not the panel. After it, and pinned
+            to the bottom of the screen, so it stays in view beside the field being changed. */}
+        {tab === 'settings' && running && phase && (
+          <button
+            type="button"
+            className={`${styles.settingsLive} focus-ring`}
+            onClick={() => switchTab('live')}
+            aria-label={`Back to the timer, ${phase.label} · ${phaseSubject(phase)}, ${liveTimeLabel}`}
+          >
+            <span className={styles.settingsLiveLabel}>In progress</span>
+            <span className={styles.settingsLivePhase}>
+              {phase.label} · {phaseSubject(phase)}
+            </span>
+            <span className={styles.settingsLiveTime}>{liveTimeLabel}</span>
+            <span className={styles.settingsLiveBack} aria-hidden="true">
+              →
+            </span>
+          </button>
+        )}
       </section>
     </div>
   );

@@ -176,6 +176,71 @@
   text-decoration-thickness: 2px;
 }
 
+/* The run's phase and time left, on the Settings tab (#2496): one line, styled as the
+   "in progress" bar other pages show, and a way back to the Timer tab. Pinned to the bottom of
+   the screen, clear of the sticky site header, so it stays in view while the panel scrolls. */
+.settingsLive {
+  position: sticky;
+  bottom: var(--space-2);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  margin: var(--space-3) 0;
+  padding: var(--space-1) var(--space-3);
+  background: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.settingsLive:hover .settingsLivePhase {
+  text-decoration: underline;
+}
+
+.settingsLiveLabel {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.settingsLivePhase {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--font-weight-semibold);
+}
+
+.settingsLiveTime {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.settingsLiveBack {
+  flex-shrink: 0;
+  color: var(--color-accent-text);
+}
+
+/* While the line is pinned, a field scrolled or tabbed into view stops above it, not under it
+   (WCAG 2.4.11, Focus Not Obscured). */
+:global(html):has(.settingsLive) {
+  scroll-padding-bottom: 5rem;
+}
+
+/* On a phone the label goes, as on the in-progress bar, so the phase keeps what room there is. */
+@media (max-width: 480px) {
+  .settingsLiveLabel {
+    display: none;
+  }
+}
+
 /* Clears the sticky site header, two rows tall on a phone, when the intro's link jumps here. */
 .linkTarget {
   scroll-margin-top: 12rem;
@@ -566,16 +631,18 @@
 }
 
 .overrideName {
-  flex: 1;
+  /* Keeps its words' width at 320 px; the status beside it wraps instead (#2497). */
+  flex: 1 1 auto;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold, 600);
-  min-width: 0;
 }
 
 .overrideState {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: right;
 }
 
 .overrideStateSet {
