@@ -241,6 +241,17 @@ describe('LiftEditor — keyboard focus after a failed save (#2508)', () => {
     expect(screen.getByRole('button', { name: 'Save Changes' })).toHaveFocus();
   });
 
+  it('takes focus to the link field when the API refuses the link (#2565)', async () => {
+    const fail = saveFailingLater();
+    renderEditor();
+    const link = screen.getByLabelText('Your how-to video link (optional)');
+    fireEvent.change(link, { target: { value: 'http://example.com/squat' } });
+    await saveByKeyboard();
+    await fail(new ApiClientError('Your how-to video link must be a web address starting with https://', 400));
+    await screen.findByRole('alert');
+    expect(link).toHaveFocus();
+  });
+
   it('leaves focus where the lifter moved it while the save ran', async () => {
     const fail = saveFailingLater();
     render(

@@ -100,15 +100,16 @@ export default function LiftEditor({
   // reason until the link changes (#2565).
   const [linkRefused, setLinkRefused] = useState(false);
   // Save Changes is disabled while it saves, so it loses focus. After a failed save, give focus
-  // back to it, unless the lifter has moved on to something else meanwhile (#2508).
+  // back to it, unless the lifter has moved on to something else meanwhile (#2508). A refused link
+  // takes focus to its field instead, which then reads out why (#2565).
   const saveButton = useRef<HTMLButtonElement>(null);
   const refocusSave = useRef(false);
   useEffect(() => {
     if (saving || !refocusSave.current) return;
     refocusSave.current = false;
     const focused = document.activeElement;
-    if (focused === null || focused === document.body) saveButton.current?.focus();
-  }, [saving]);
+    if (focused === null || focused === document.body) (linkRefused ? demoUrlInput : saveButton).current?.focus();
+  }, [saving, linkRefused]);
 
   // Both lists empty is how a row says "use the defaults", so lists equal to the defaults are
   // saved that way: the lift then follows any later change to them (ADR-036).
