@@ -24,7 +24,9 @@ import {
   FOCUS_STYLE_LABELS,
   FOCUS_STYLE_SHAPES,
   INCLUDE_LABELS,
+  catalogOffTarget,
   focusWavePreview,
+  offTargetText,
 } from '@lifting-logbook/view-models';
 import styles from './focus.module.css';
 
@@ -131,6 +133,8 @@ export default function FocusPoolRow({
           ×
         </button>
       </div>
+      {/* Any lift can join the pool; one that doesn't suit the block is said, not refused (#2702). */}
+      {catalogOffTarget(lift, block.area) && <p className={styles.miniHint}>{offTargetText(lift, block.area)}.</p>}
       <div className={styles.poolGrid}>
         <div className={styles.mini}>
           <span aria-hidden="true">Include</span>

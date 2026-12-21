@@ -11,7 +11,6 @@ import type {
 } from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_DELOAD,
-  FOCUS_AREA_MUSCLES,
   FOCUS_AREAS,
   FOCUS_DELOADS,
   FOCUS_LIMITS,
@@ -21,8 +20,6 @@ import {
   isStrengthQuality,
 } from '@lifting-logbook/types/values';
 import {
-  type CatalogLift,
-  LIFT_CATALOG,
   blockRange,
   blockStatus,
   defaultFocusPool,
@@ -43,8 +40,8 @@ import {
   OVERLAP_LABELS,
   SELECTION_HINTS,
   SELECTION_LABELS,
+  focusLiftOptions,
   isUsableStart,
-  missingEquipmentText,
   runLabel,
   suggestDeload,
 } from '@lifting-logbook/view-models';
@@ -69,37 +66,6 @@ export function focusBlockCardId(id: string): string {
   return `focus-block-card-${id}`;
 }
 
-/**
- * The "+ Add lift…" choices: catalog lifts not in the pool, those training the area or quality first.
- * With a saved equipment list, each of those two groups lists the lifts it can do first, and each
- * other lift says what it needs, as the workout's Add Lift list does (#2550); nothing is hidden.
- * The value is the lift's name; the empty value is the placeholder.
- */
-function addLiftOptions(block: FocusBlock, owned: readonly EquipmentItem[] | undefined): (readonly [string, string])[] {
-  const target = block.area;
-  const groups: readonly string[] = isStrengthQuality(target) ? [] : FOCUS_AREA_MUSCLES[target];
-  const available = LIFT_CATALOG.filter((lift) => !block.pool.some((entry) => entry.lift === lift.name));
-  const near = available.filter((lift) =>
-    isStrengthQuality(target) ?
-      lift.qualities.includes(target)
-    : lift.muscles.primary.some((muscle) => groups.includes(muscle)),
-  );
-  const rest = available.filter((lift) => !near.includes(lift));
-  // Each group lists what the equipment allows first; the area's own lifts stay on top.
-  const doableFirst = (lifts: readonly CatalogLift[], tag: string) => {
-    const options = lifts.map((lift) => ({
-      lift: lift.name,
-      label: lift.name + tag,
-      needs: owned === undefined ? '' : missingEquipmentText(lift.name, owned),
-    }));
-    return [
-      ...options.filter(({ needs }) => needs === '').map(({ lift, label }) => [lift, label] as const),
-      ...options.filter(({ needs }) => needs !== '').map(({ lift, label, needs }) => [lift, `${label} · needs ${needs}`] as const),
-    ];
-  };
-  return [['', '+ Add lift…'], ...doableFirst(near, ` · ${block.area}`), ...doableFirst(rest, '')];
-}
-
 /** One active focus block: its header with priority controls, and its editor when open. */
 export default function FocusBlockCard({
   block,
@@ -114,6 +80,7 @@ export default function FocusBlockCard({
   unit,
   waveIncrements,
   owned,
+  customLifts,
   poolSaved = null,
   onToggle,
   onMove,
@@ -139,6 +106,8 @@ export default function FocusBlockCard({
   waveIncrements: WaveIncrements;
   /** The lifter's equipment, which a new target's pool is picked from (#2289); undefined with no saved list. */
   owned: readonly EquipmentItem[] | undefined;
+  /** The lifter's own lifts, by name, offered after the catalog's (#2702). */
+  customLifts?: readonly string[] | undefined;
   /** A stored change to one of its pool lifts' settings, confirmed under the pool's heading (#2559). */
   poolSaved?: string | null;
   onToggle: () => void;
@@ -406,7 +375,11 @@ export default function FocusBlockCard({
                 <Select
                   label={`Add a lift to the ${area} pool`}
                   value=""
-                  options={addLiftOptions(block, owned)}
+                  // Every lift, the area's or quality's first, then the lifter's own (#2702).
+                  options={[
+                    ['', '+ Add lift…'] as const,
+                    ...focusLiftOptions(area, { exclude: block.pool.map((entry) => entry.lift), owned, customLifts }),
+                  ]}
                   onChange={(lift) => {
                     if (lift) setPool([...block.pool, defaultPoolEntry(lift)]);
                   }}

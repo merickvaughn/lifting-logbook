@@ -81,6 +81,8 @@ export default async function FocusPage({
       requestedBlock={typeof block === 'string' ? block : undefined}
       prefillArea={prefillArea}
       owned={owned}
+      // A deleted custom lift isn't offered for a new pool lift (#2702).
+      customLifts={customLifts.filter((lift) => !lift.archivedAt).map((lift) => lift.name)}
     />
   );
 }

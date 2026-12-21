@@ -147,6 +147,7 @@ function renderPage(
   prefill?: { area: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] },
   owned?: readonly EquipmentItem[],
   phaseSuggestionDays?: number,
+  customLifts?: readonly string[],
 ) {
   return render(
     <FocusSetup
@@ -160,6 +161,7 @@ function renderPage(
       requestedBlock={requestedBlock}
       prefillArea={prefill?.area}
       owned={owned}
+      customLifts={customLifts}
     />,
   );
 }
@@ -631,6 +633,25 @@ describe('FocusSetup', () => {
       expect(rest[0]).toBe('Reverse Lunge');
       expect(rest.indexOf('Push-up')).toBeLessThan(rest.findIndex(needs));
     });
+  });
+
+  // #2702: any lift can join a pool, the lifter's own after the catalog's.
+  it('offers the lifter’s own lifts after the catalog’s, and adds one', async () => {
+    const user = userEvent.setup();
+    renderPage(undefined, undefined, undefined, undefined, ['Band Curl']);
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    const add = screen.getByRole('combobox', { name: 'Add a lift to the Biceps pool' });
+    const options = within(add).getAllByRole('option');
+    expect(options.at(-1)?.textContent).toBe('Band Curl · your lift');
+    expect(options).toHaveLength(LIFT_CATALOG.length + 1);
+    await user.selectOptions(add, 'Band Curl');
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith(
+        'bi',
+        { pool: [defaultPoolEntry('Lateral Raise'), defaultPoolEntry('Band Curl')], version: 1 },
+        TODAY,
+      ),
+    );
   });
 
   // #2559: a pool lift's settings save with no Save button, so the block says when one is stored.

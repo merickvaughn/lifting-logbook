@@ -156,6 +156,8 @@ interface Props {
   prefillArea?: FocusArea;
   /** The lifter's equipment, which new pools are picked from (#2289); undefined with no saved list. */
   owned?: readonly EquipmentItem[];
+  /** The lifter's own lifts, by name, which "+ Add lift…" offers after the catalog's (#2702). */
+  customLifts?: readonly string[];
 }
 
 /**
@@ -177,6 +179,7 @@ export default function FocusSetup({
   requestedBlock,
   prefillArea,
   owned,
+  customLifts,
 }: Props) {
   const [today, setToday] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<StoredFocusBlock[] | null>(null);
@@ -856,6 +859,7 @@ export default function FocusSetup({
               unit={unit}
               waveIncrements={waveIncrements}
               owned={owned}
+              customLifts={customLifts}
               poolSaved={poolSaved?.blockId === block.id ? poolSaved.text : null}
               onToggle={() => setOpenId(openId === block.id ? null : block.id)}
               onMove={(delta) => moveBlock(block.id, delta)}

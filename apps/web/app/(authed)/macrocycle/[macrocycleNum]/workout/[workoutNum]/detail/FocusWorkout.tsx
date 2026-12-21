@@ -15,7 +15,7 @@ import {
   FOCUS_SELECTIONS,
 } from '@lifting-logbook/types/values';
 import { GROUP_KIND_LABELS, groupKindOf, rangeLabel } from '@lifting-logbook/core';
-import { FOCUS_STYLE_LABELS } from '@lifting-logbook/view-models';
+import { FOCUS_STYLE_LABELS, focusLiftOptions, offTargetText } from '@lifting-logbook/view-models';
 import { saveFocusDayState } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -99,7 +99,13 @@ function focusRows(
       // `workoutOrder` leaves out a focus lift already on the day's list under the same
       // name, so it has no place in the timer's queue and isn't logged separately.
       note:
-        [insteadNote(item, group, liftName), overlapNote(item, group, liftName), deloadNote(item)]
+        [
+          insteadNote(item, group, liftName),
+          overlapNote(item, group, liftName),
+          deloadNote(item),
+          // Any lift can be picked; one that doesn't suit the block is said, not refused (#2702).
+          item.offTarget ? offTargetText(liftName(item.lift), block.area) : null,
+        ]
           .filter((n) => n !== null)
           .join('. ') ||
         (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
@@ -201,6 +207,8 @@ export default function FocusWorkout({
   // What to show a stored `lift` as (#1780), as `CollapsibleLiftList` lists it. Saves keep the
   // stored `lift`, which the plan matches picks and trims on.
   const liftName = useMemo(() => plannedLiftName(liftDetails, customLifts), [liftDetails, customLifts]);
+  // The lifter's own lifts, by name, which "Another lift…" offers after the catalog's (#2702).
+  const ownLifts = useMemo(() => (customLifts ?? []).filter((lift) => !lift.archived).map((lift) => lift.name), [customLifts]);
 
   const allPlannedSets = liftDetails.flatMap((d) => d.plannedSets);
   const plannedSetCount = allPlannedSets.length;
@@ -300,6 +308,7 @@ export default function FocusWorkout({
     const { block } = group;
     const override = state.modes[block.id] ?? '';
     const picks = state.picks[block.id] ?? [];
+    const suggested = group.suggestions.map((entry) => entry.lift);
     const overlapText = groupOverlapNote(group, liftName);
     const deloadText = deloadGroupNote(group);
     return (
@@ -331,8 +340,9 @@ export default function FocusWorkout({
         {group.mode === 'pick' && group.deload !== 'skip' && (
           <div className={styles.pickRow}>
             <span className={styles.fieldHint}>Today:</span>
-            {group.suggestions.map((entry, index) => {
-              const on = picks.includes(entry.lift);
+            {/* The pool's lifts, then any other lift picked today (#2702). */}
+            {[...suggested, ...picks.filter((lift) => !suggested.includes(lift))].map((lift, index) => {
+              const on = picks.includes(lift);
               return (
                 <button
                   key={index}
@@ -340,13 +350,33 @@ export default function FocusWorkout({
                   className={`${styles.chip} ${on ? styles.chipOn : ''} focus-ring`}
                   aria-pressed={on}
                   disabled={locked}
-                  onClick={() => togglePick(block.id, entry.lift)}
+                  onClick={() => togglePick(block.id, lift)}
                 >
                   {on ? '✓ ' : '+ '}
-                  {liftName(entry.lift)}
+                  {liftName(lift)}
                 </button>
               );
             })}
+            {/* Any lift can be picked, not just the pool's (#2702): the area's first, then the rest. */}
+            <select
+              className={styles.sel}
+              aria-label={`Pick another lift for ${block.area} today`}
+              value=""
+              disabled={locked}
+              onChange={(e) => {
+                if (e.target.value) togglePick(block.id, e.target.value);
+              }}
+            >
+              <option value="">Another lift…</option>
+              {focusLiftOptions(block.area, {
+                exclude: [...suggested, ...picks, ...group.items.map((item) => item.lift)],
+                customLifts: ownLifts,
+              }).map(([lift, label]) => (
+                <option key={lift} value={lift}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </div>
         )}
         {group.skipped.map((skip, index) => (

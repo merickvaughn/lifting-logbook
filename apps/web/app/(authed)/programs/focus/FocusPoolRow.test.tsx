@@ -35,6 +35,19 @@ describe('FocusPoolRow muscle tags', () => {
   });
 });
 
+// #2702: any lift can join a pool, and one that doesn't suit the block says so.
+describe('FocusPoolRow off-area note', () => {
+  it('says a lift doesn’t train the area', () => {
+    renderRow('Bench Press');
+    expect(screen.getByText('Bench Press doesn’t train Shoulders.')).toBeInTheDocument();
+  });
+
+  it.each(['Lateral Raise', 'Some Custom Lift'])('says nothing for %s', (lift) => {
+    renderRow(lift);
+    expect(screen.queryByText(/doesn’t train/)).not.toBeInTheDocument();
+  });
+});
+
 // #2539: a rule lift can do another pool lift on the days it would be skipped.
 describe('FocusPoolRow rule substitute', () => {
   const pooled = {
