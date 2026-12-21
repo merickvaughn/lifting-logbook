@@ -6,6 +6,7 @@ import FocusCalendar from './FocusCalendar';
 import {
   createFocusBlock,
   deleteFocusBlock,
+  fetchEquipment,
   fetchFocusBlocks,
   fetchFocusBlockSummary,
 } from '@/lib/client-api';
@@ -16,6 +17,7 @@ import { makeBlock } from '@/lib/__tests__/focusBlockFixture';
 jest.mock('@/lib/client-api', () => ({
   createFocusBlock: jest.fn(),
   deleteFocusBlock: jest.fn(),
+  fetchEquipment: jest.fn(),
   fetchFocusBlocks: jest.fn(),
   fetchFocusBlockSummary: jest.fn(),
 }));
@@ -28,6 +30,7 @@ const mockSummary = fetchFocusBlockSummary as jest.MockedFunction<typeof fetchFo
 const mockDelete = deleteFocusBlock as jest.MockedFunction<typeof deleteFocusBlock>;
 const mockCreate = createFocusBlock as jest.MockedFunction<typeof createFocusBlock>;
 const mockLog = logClientError as jest.MockedFunction<typeof logClientError>;
+const mockEquipment = fetchEquipment as jest.MockedFunction<typeof fetchEquipment>;
 
 const pct = (days: number) => (days / 212) * 100;
 
@@ -115,6 +118,7 @@ describe('FocusCalendar', () => {
     // The prototype's "today", so the window is Sep 1 2026 – Mar 31 2027 (212 days).
     mockToday.mockReturnValue('2026-10-23');
     mockFetchBlocks.mockResolvedValue([SHOULDERS, BACK_ROLL, BICEPS, BICEPS_SEP]);
+    mockEquipment.mockResolvedValue({ equipment: null });
   });
 
   it('fetches focus blocks for the browser’s calendar day', async () => {
@@ -295,18 +299,68 @@ describe('FocusCalendar', () => {
     expect(body?.pool.length).toBeGreaterThan(0);
   });
 
-  // #2289: the new area's lifts come from the saved equipment.
+  // #2289: the new area's lifts come from the saved equipment, which the prompt reads (#2552).
   it('queues a different area with lifts the saved equipment can do', async () => {
     const owned = ['barbell', 'rack', 'pull-up-bar'] as const;
     const user = userEvent.setup();
+    mockEquipment.mockResolvedValue({ equipment: [...owned] });
     mockCreate.mockResolvedValue(makeBlock());
-    render(<FocusCalendar phases={PHASES} unit="lbs" owned={owned} />);
+    renderCalendar();
     await user.click(await screen.findByRole('button', { name: 'Biceps focus block, October 2026, active' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Next focus area or quality' }), 'Chest');
     await user.click(screen.getByRole('button', { name: 'Queue' }));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
     const [body] = mockCreate.mock.calls[0] ?? [];
     expect(body?.pool).toEqual(defaultFocusPool('Chest', owned));
     expect(body?.pool).not.toEqual(defaultFocusPool('Chest'));
+  });
+
+  // #2552: only a visit that shows the renewal prompt reads the equipment.
+  it('reads the equipment when the renewal prompt shows, not before', async () => {
+    const user = userEvent.setup();
+    renderCalendar();
+    const biceps = await screen.findByRole('button', { name: 'Biceps focus block, October 2026, active' });
+    expect(mockEquipment).not.toHaveBeenCalled();
+    await user.click(biceps);
+    await waitFor(() => expect(mockEquipment).toHaveBeenCalledTimes(1));
+  });
+
+  it('queues a new area with every lift when the equipment read fails, and reports it', async () => {
+    const user = userEvent.setup();
+    const err = new Error('down');
+    mockEquipment.mockRejectedValue(err);
+    mockCreate.mockResolvedValue(makeBlock());
+    renderCalendar();
+    await user.click(await screen.findByRole('button', { name: 'Biceps focus block, October 2026, active' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Next focus area or quality' }), 'Chest');
+    await user.click(screen.getByRole('button', { name: 'Queue' }));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(mockCreate.mock.calls[0]?.[0]?.pool).toEqual(defaultFocusPool('Chest'));
+    expect(mockLog).toHaveBeenCalledWith('fetchEquipment', err, { series: BICEPS.series });
+  });
+
+  it('queues a new area with every lift when the equipment read is slow', async () => {
+    jest.useFakeTimers();
+    try {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      mockEquipment.mockReturnValue(new Promise(() => {}));
+      mockCreate.mockResolvedValue(makeBlock());
+      renderCalendar();
+      await user.click(await screen.findByRole('button', { name: 'Biceps focus block, October 2026, active' }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Next focus area or quality' }), 'Chest');
+      await user.click(screen.getByRole('button', { name: 'Queue' }));
+      expect(mockCreate).not.toHaveBeenCalled();
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(mockCreate.mock.calls[0]?.[0]?.pool).toEqual(defaultFocusPool('Chest'));
+      expect(warn).toHaveBeenCalledWith('[RenewPrompt] equipment read slow, using every lift');
+      warn.mockRestore();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('hides the renew prompt when the user lets the focus block end', async () => {

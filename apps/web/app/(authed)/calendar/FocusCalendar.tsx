@@ -27,7 +27,14 @@ import {
 } from '@lifting-logbook/types/values';
 import { PHASE_SETTING_LABELS, stretchLabel } from '@/lib/phases';
 import { formatDay } from '@/lib/supplementHistory';
-import { createFocusBlock, deleteFocusBlock, fetchFocusBlocks, fetchFocusBlockSummary } from '@/lib/client-api';
+import {
+  createFocusBlock,
+  deleteFocusBlock,
+  fetchEquipment,
+  fetchFocusBlocks,
+  fetchFocusBlockSummary,
+} from '@/lib/client-api';
+import { withEquipmentFallback } from '@/lib/equipment-timeout';
 import {
   autoRollSource,
   barPlacement,
@@ -77,8 +84,6 @@ interface Props {
    * the failure, never both, so one prop can't disagree with itself. Left out, it means none.)
    */
   phaseStretches?: readonly PhaseStretchResponse[] | null;
-  /** The lifter's equipment, which a renewal's new pool is picked from (#2289); undefined with no saved list. */
-  owned?: readonly EquipmentItem[];
 }
 
 const NO_BODY_WEIGHTS: BodyWeightResponse[] = [];
@@ -99,7 +104,6 @@ export default function FocusCalendar({
   bodyWeights = NO_BODY_WEIGHTS,
   bodyWeightsFailed = false,
   phaseStretches = NO_PHASE_STRETCHES,
-  owned,
 }: Props) {
   // Set after mount: the server doesn't know the user's calendar day (ADR-039 §5), and
   // rendering it on the server would mismatch on hydration.
@@ -346,7 +350,6 @@ export default function FocusCalendar({
           blocks={blocks}
           today={today}
           unit={unit}
-          owned={owned}
           onChanged={async (apply, gone) => {
             // Shown at once, so the result doesn't depend on the refetch succeeding.
             setBlocks((current) => current && apply(current));
@@ -561,7 +564,6 @@ interface BlockDetailProps {
   blocks: FocusBlockResponse[];
   today: string;
   unit: WeightUnit;
-  owned: readonly EquipmentItem[] | undefined;
   /**
    * Called after a change is saved with how it changes the list, which is applied before the
    * refetch; `gone` is the selected focus block when the change removed it.
@@ -572,7 +574,7 @@ interface BlockDetailProps {
   ) => Promise<void>;
 }
 
-function BlockDetail({ block, blocks, today, unit, owned, onChanged }: BlockDetailProps) {
+function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -615,7 +617,7 @@ function BlockDetail({ block, blocks, today, unit, owned, onChanged }: BlockDeta
       {block.status === 'ended' && <BlockSummary blockId={block.id} unit={unit} />}
 
       {block.status === 'active' && (
-        <ActiveDetail block={block} blocks={blocks} today={today} owned={owned} onChanged={onChanged} />
+        <ActiveDetail block={block} blocks={blocks} today={today} onChanged={onChanged} />
       )}
 
       {block.status === 'queued' && (
@@ -648,9 +650,8 @@ function ActiveDetail({
   block,
   blocks,
   today,
-  owned,
   onChanged,
-}: Pick<BlockDetailProps, 'block' | 'blocks' | 'today' | 'owned' | 'onChanged'>) {
+}: Pick<BlockDetailProps, 'block' | 'blocks' | 'today' | 'onChanged'>) {
   const { week, weeks } = blockWeek(block, today);
   // Core's expandRollovers skips an auto-roll with no next area, so that one prompts too.
   const rolls = block.onEnd === 'autoroll' && block.nextArea !== null;
@@ -686,7 +687,7 @@ function ActiveDetail({
           {rolls ? `Auto-roll to ${block.nextArea}` : 'Prompt me'}
         </dd>
       </dl>
-      {showRenew && <RenewPrompt block={block} today={today} owned={owned} onChanged={onChanged} />}
+      {showRenew && <RenewPrompt block={block} today={today} onChanged={onChanged} />}
       <Link className={styles.button} href={`/programs/focus?block=${encodeURIComponent(block.id)}`}>
         Edit in Programs
       </Link>
@@ -694,7 +695,27 @@ function ActiveDetail({
   );
 }
 
-function RenewPrompt({ block, today, owned, onChanged }: Pick<BlockDetailProps, 'block' | 'today' | 'owned' | 'onChanged'>) {
+/**
+ * The lifter's equipment, which a renewal into a new area picks its lifts from (#2289); undefined
+ * with no saved list. A failed or slow read gives undefined too, so the new pool is every lift, as
+ * on the other screens that read it.
+ */
+function readOwnedEquipment(series: string): Promise<readonly EquipmentItem[] | undefined> {
+  return withEquipmentFallback(
+    fetchEquipment().then((r) => r.equipment ?? undefined),
+    undefined,
+    (err) => logClientError('fetchEquipment', err, { series }),
+    () => console.warn('[RenewPrompt] equipment read slow, using every lift'),
+  );
+}
+
+function RenewPrompt({ block, today, onChanged }: Pick<BlockDetailProps, 'block' | 'today' | 'onChanged'>) {
+  // Read when the prompt shows, not by the page, which most visits never open this on (#2552). By
+  // the time the lifter picks an area and presses Queue it has usually landed.
+  const ownedRead = useRef<Promise<readonly EquipmentItem[] | undefined> | null>(null);
+  useEffect(() => {
+    ownedRead.current ??= readOwnedEquipment(block.series);
+  }, [block.series]);
   const others = focusTargetOptions(block.area);
   const [pick, setPick] = useState<FocusTarget>(
     block.nextArea && block.nextArea !== block.area ?
@@ -713,6 +734,8 @@ function RenewPrompt({ block, today, owned, onChanged }: Pick<BlockDetailProps, 
     setBusy(true);
     setError(null);
     try {
+      // Only a new area picks lifts; the same area keeps this block's.
+      const owned = area === block.area ? undefined : await (ownedRead.current ??= readOwnedEquipment(block.series));
       // The successor joins this series and keeps its priority, as an auto-roll successor
       // does, so it takes over this lane when this one ends.
       const created = await createFocusBlock(
