@@ -184,7 +184,7 @@ describe('WorkoutTimerView', () => {
     expect(
       screen.getByRole('group', {
         name: 'Deload week',
-        description: /When off, they use the times under Set durations and Rest/,
+        description: /While on, every lift uses the times below; while off, they aren’t used/,
       }),
     ).toBeInTheDocument();
   });
