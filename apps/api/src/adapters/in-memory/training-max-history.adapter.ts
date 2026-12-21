@@ -44,7 +44,12 @@ export class InMemoryTrainingMaxHistoryRepository implements ITrainingMaxHistory
     }
     if (filters?.source !== undefined) entries = entries.filter((e) => e.source === filters.source);
     if (filters?.isPR !== undefined) entries = entries.filter((e) => e.isPR === filters.isPR);
-    return entries.sort((a, b) => b.date.getTime() - a.date.getTime());
+    // Newest first; on one date, the entry recorded last first, as the Prisma adapter orders by
+    // its insertion sequence (#908). Entries are stored in the order they were recorded.
+    return entries
+      .map((entry, recorded) => ({ entry, recorded }))
+      .sort((a, b) => b.entry.date.getTime() - a.entry.date.getTime() || b.recorded - a.recorded)
+      .map(({ entry }) => entry);
   }
 
   async appendHistoryEntries(

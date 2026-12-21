@@ -178,6 +178,8 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   ],
   MacrocycleScheduledWorkout: ['id', 'macrocycleNum', 'program', 'scheduledDate', 'userId', 'weekNum', 'workoutNum'],
   TrainingMax: ['dateUpdated', 'id', 'lift', 'program', 'userId', 'weight'],
+  // `seq` is a sequence (#908), so a snapshot taken before it restores its entries with new values,
+  // in the order it holds them.
   TrainingMaxHistory: [
     'createdAt',
     'date',
@@ -188,6 +190,7 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'modificationId',
     'program',
     'reps',
+    'seq',
     'source',
     'userId',
     'weight',
