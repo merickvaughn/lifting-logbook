@@ -4,6 +4,7 @@ import { END_SESSION_LABEL } from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { timerStorage } from '@/lib/timerSettings';
+import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import CollapsibleLiftList from './CollapsibleLiftList';
 import StartTimedWorkout from './StartTimedWorkout';
 import SetPlayHint, { SET_PLAY_HINT } from './SetPlayHint';
@@ -122,6 +123,22 @@ describe('CollapsibleLiftList with the timer', () => {
     // The dock opens on that set's prep phase and names the set it is preparing for.
     expect(screen.getByRole('button', { name: 'Expand timer' })).toBeInTheDocument();
     expect(screen.getByText(/Bench Press — Get ready: Set 2 · 3 × 230 lbs/)).toBeInTheDocument();
+  });
+
+  // #2575: both ways of starting leave focus on the bar's Pause, so a keyboard user can predict it.
+  it('moves focus to the timer bar’s Pause after a set’s ▶ starts the timer, by click or by Enter', async () => {
+    const user = userEvent.setup();
+    renderList({ withTimer: true });
+
+    await user.click(liftHeader());
+    await user.click(screen.getByRole('button', { name: 'Start timer at Bench Press Set 2' }));
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus();
+
+    // A set's ▶ while a session runs jumps to that set, and focus goes to Pause again.
+    screen.getByRole('button', { name: 'Start timer at Bench Press Set 1' }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByText(/Bench Press — Get ready: Set 1 · 5 × 200 lbs/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus();
   });
 
   it('starts and marks the second occurrence of a repeated lift, not the first (#971)', async () => {
@@ -400,7 +417,8 @@ describe('SetPlayHint', () => {
         <SetPlayHint />
       </WorkoutTimerProvider>,
     );
-    expect(await screen.findByText(SET_PLAY_HINT)).toBeVisible();
+    await settleTimerStorage();
+    expect(screen.getByText(SET_PLAY_HINT)).toBeVisible();
   });
 
   it('says nothing outside a timer, where no set has a ▶', () => {
@@ -408,12 +426,13 @@ describe('SetPlayHint', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('says nothing when the timer has no sets to time', () => {
+  it('says nothing when the timer has no sets to time', async () => {
     render(
       <WorkoutTimerProvider lifts={[]} program="531" macrocycleNum={1} workoutNum={1}>
         <SetPlayHint />
       </WorkoutTimerProvider>,
     );
+    await settleTimerStorage();
     expect(screen.queryByText(SET_PLAY_HINT)).not.toBeInTheDocument();
   });
 });

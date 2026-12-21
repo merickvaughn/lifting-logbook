@@ -83,9 +83,9 @@ test('with the timer running, each set timer Tab reaches is above the timer bar,
   }
 });
 
-// Round 3 of the same test: a set's ▶ that starts the timer keeps focus, and the bar then slid in
-// over it. The bar now scrolls the focused control clear when it appears.
-test('a set timer that starts the timer near the bottom of the screen is scrolled clear of the bar', async ({ page }) => {
+// #2575: a set's ▶ sends focus to the bar's Pause, as Start timed workout does, so the two starts
+// leave focus in the same place. Before, the ▶ kept focus and the bar slid in over it (#2541).
+test('a set timer near the bottom of the screen puts focus on the timer bar’s Pause', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(DETAILS);
   const lift = page.locator('button[aria-expanded]').filter({ hasText: 'Training max' }).first();
@@ -104,17 +104,7 @@ test('a set timer that starts the timer near the bottom of the screen is scrolle
   await target.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Expand timer' })).toBeVisible();
-  await expect(target).toBeFocused();
-
-  const region = page.getByRole('region', { name: 'Workout timer' });
-  await expect(async () => {
-    const first = await region.evaluate((el) => el.getBoundingClientRect().top);
-    await page.waitForTimeout(250);
-    const top = await region.evaluate((el) => el.getBoundingClientRect().top);
-    expect(top).toBe(first);
-    const bottom = await target.evaluate((el) => el.getBoundingClientRect().bottom);
-    expect(bottom + 4).toBeLessThanOrEqual(top);
-  }).toPass();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeFocused();
 });
 
 // #2541: starting the timer sends focus to the bar, which is otherwise the whole page away.
