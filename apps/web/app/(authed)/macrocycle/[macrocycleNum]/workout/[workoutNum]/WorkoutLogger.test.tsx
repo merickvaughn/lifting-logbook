@@ -495,10 +495,10 @@ describe('WorkoutLogger — each set’s fields and buttons say their set (#2413
     await user.click(screen.getByRole('button', { name: 'Add a drop to set 1' }));
     await user.click(screen.getByRole('button', { name: 'Add a drop to set 2' }));
 
-    expect(screen.getByRole('spinbutton', { name: 'Set 1 stage 2 weight in lbs' })).toBeInTheDocument();
-    expect(screen.getByRole('spinbutton', { name: 'Set 2 stage 2 weight in lbs' })).toBeInTheDocument();
-    expect(screen.getByRole('spinbutton', { name: 'Set 2 stage 2 reps' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Remove stage 2 of set 2' })).toHaveTextContent('Remove stage 2');
+    expect(screen.getByRole('spinbutton', { name: 'Set 1 drop 1 weight in lbs' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Set 2 drop 1 weight in lbs' })).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Set 2 drop 1 reps' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove drop 1 of set 2' })).toHaveTextContent('Remove drop 1');
   });
 
   it('says a saved edit on the status line, and nothing for a cancelled one', async () => {
@@ -805,11 +805,11 @@ describe('WorkoutLogger — deleting a logged set (#1996)', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Edit set 1' }));
-    expect(screen.getByLabelText(/^Set 1 stage 2 weight in lbs$/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Set 1 drop 1 weight in lbs$/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
     await screen.findByRole('button', { name: 'Log set 1' });
 
-    expect(screen.queryByLabelText(/^Set 1 stage 2 weight in lbs$/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Set 1 drop 1 weight in lbs$/)).not.toBeInTheDocument();
   });
 
   it('sends nothing when the lifter cancels', async () => {

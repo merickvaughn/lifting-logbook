@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { stageNumber, stageRestText } from '@lifting-logbook/core';
+import { stageName, stageRestText } from '@lifting-logbook/core';
 import type { SetStyle } from '@lifting-logbook/types';
 import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
 import {
@@ -17,12 +17,11 @@ import styles from './SetRows.module.css';
 type FocusTarget = { stageId: number } | { add: SetStyle };
 
 /**
- * A working set's later stages in its form (#1741): a row per stage, numbered from 2 (the set
- * itself is stage 1), each with **Remove stage N**, and **Add a drop** / **Add a rest-pause** to add
- * one. A drop stage has its own weight input; a rest-pause stage shows the set's weight, which it
- * is always at. Once the set has stages only its own style's button shows: a set is a drop set or a
- * rest-pause set, not both. The buttons never say "drop set", which names the **Drop** control that
- * takes a set off today's list.
+ * A working set's later stages in its form (#1741): a row per stage, named by its style and
+ * numbered from 1 (**Drop 1**, **Rest-pause 1**, #2637), each with **Remove drop 1** and so on, and
+ * **Add a drop** / **Add a rest-pause** to add one. A drop stage has its own weight input; a
+ * rest-pause stage shows the set's weight, which it is always at. Once the set has stages only its
+ * own style's button shows: a set is a drop set or a rest-pause set, not both.
  *
  * Adding a stage moves focus to its reps input. Removing one moves it to the stage before's reps
  * input, else the next stage's, else the add button for the style the set had, since the focused
@@ -88,7 +87,8 @@ export default function StageRows({
 
   // Two sets can each have stages, so every control says whose it is (#1945, #2413).
   const named = setName !== `Set ${setNum}`;
-  const stageName = (n: number) => `${setName} stage ${n}`;
+  // A row is a drop unless the set is rest-pause, as the weight input below decides.
+  const rowName = (i: number) => stageName(setStyle === 'rest_pause' ? 'rest_pause' : 'drop', i);
   const offers: { style: SetStyle; label: string }[] = [
     { style: 'drop', label: 'Add a drop' },
     { style: 'rest_pause', label: 'Add a rest-pause' },
@@ -96,11 +96,13 @@ export default function StageRows({
   return (
     <div className={styles.stages} role="group" aria-label={`${setName} stages`} aria-describedby={describedBy}>
       {stages.map((stage, i) => {
-        const n = stageNumber(i);
+        // "Drop 1": its label; "drop 1": in a control's name, after the set's ("Set 1 drop 1 reps").
+        const label = rowName(i);
+        const n = label.toLowerCase();
         const isInvalid = (field: InvalidStageInput['field']) => invalid?.index === i && invalid.field === field;
         return (
           <div key={stage.id} className={styles.stageRow}>
-            <span className={styles.stageLabel}>Stage {n}</span>
+            <span className={styles.stageLabel}>{label}</span>
             {setStyle === 'rest_pause' ? (
               <span className={styles.inputSep}>{setWeight} lbs ×</span>
             ) : (
@@ -114,7 +116,7 @@ export default function StageRows({
                   onFocus={selectOnFocus}
                   onChange={(e) => change(i, { weight: e.target.value })}
                   disabled={disabled}
-                  aria-label={`${stageName(n)} weight in lbs`}
+                  aria-label={`${setName} ${n} weight in lbs`}
                   aria-invalid={isInvalid('weight') || undefined}
                 />
                 <span className={styles.inputSep}>lbs ×</span>
@@ -130,7 +132,7 @@ export default function StageRows({
               onFocus={selectOnFocus}
               onChange={(e) => change(i, { reps: e.target.value })}
               disabled={disabled}
-              aria-label={`${stageName(n)} reps`}
+              aria-label={`${setName} ${n} reps`}
               aria-invalid={isInvalid('reps') || undefined}
               ref={(el) => {
                 if (el) repsInputs.current.set(stage.id, el);
@@ -145,9 +147,9 @@ export default function StageRows({
               type="button"
               onClick={() => remove(i)}
               disabled={disabled}
-              aria-label={named ? `Remove ${stageName(n)}` : `Remove stage ${n} of set ${setNum}`}
+              aria-label={named ? `Remove ${setName} ${n}` : `Remove ${n} of set ${setNum}`}
             >
-              Remove stage {n}
+              Remove {n}
             </button>
           </div>
         );
