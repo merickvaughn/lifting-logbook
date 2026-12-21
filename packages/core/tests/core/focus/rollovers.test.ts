@@ -65,7 +65,8 @@ describe('expandRollovers', () => {
       area: 'Biceps',
       progression: 'percent_wave',
       onEnd: 'autoroll',
-      nextArea: 'Biceps',
+      // Another area, whose pool `poolFor` picks; the same one copies the block's (#2580).
+      nextArea: 'Forearms',
       pool: [curl, entry('Hammer Curl', { trainingMax: 50 })],
     });
     const freshPool = () => [entry('Cable Curl'), entry('Spider Curl')];
@@ -87,6 +88,26 @@ describe('expandRollovers', () => {
     it('leaves the successor pool alone under any other progression', () => {
       const [successor] = expandRollovers([{ ...biceps, progression: 'manual' }], '2026-10-23', freshPool, 2.5);
       expect(successor?.pool).toEqual(freshPool());
+    });
+  });
+
+  // #2580: the same target again keeps the block's lifts, styles and 5/3/1 wave.
+  describe('rolling into the same target', () => {
+    const waved = entry('Hammer Curl', { trainingMax: 50, style: 'wave_531', waveStart: '2026-10-05' });
+    const added = entry('Spider Curl', { sets: 4 });
+    const same = block({ id: 'bi', area: 'Biceps', onEnd: 'autoroll', nextArea: 'Biceps', pool: [waved, added] });
+    const poolFor = jest.fn(() => [entry('Cable Curl')]);
+
+    it("copies the block's pool, not the area's default one", () => {
+      const [successor] = expandRollovers([same], '2026-10-23', poolFor, 2.5);
+      expect(successor?.pool).toEqual([waved, added]);
+      expect(poolFor).not.toHaveBeenCalled();
+    });
+
+    it('raises a copied percent_wave max by the increment, and leaves a style lift its own', () => {
+      const curl = entry('Cable Curl', { trainingMax: 60 });
+      const [successor] = expandRollovers([{ ...same, progression: 'percent_wave', pool: [curl, waved] }], '2026-10-23', poolFor, 2.5);
+      expect(successor?.pool).toEqual([{ ...curl, trainingMax: 62.5 }, waved]);
     });
   });
 

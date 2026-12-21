@@ -1018,7 +1018,8 @@ function materializeFocusRollovers(today) {
       onEnd: 'prompt',
       nextArea: null,
       priority: state.focusBlocks.reduce((max, b) => Math.max(max, b.priority), 0) + 1,
-      pool: [seedPoolEntry(FOCUS_AREA_LIFT[block.nextArea])],
+      // The same target again copies the block's pool, as core does (#2580).
+      pool: block.nextArea === block.area ? block.pool : [seedPoolEntry(FOCUS_AREA_LIFT[block.nextArea])],
       version: 1,
     });
   }

@@ -14,9 +14,10 @@ import { focusModeFor } from './pool';
  * successor alone would let it be created again.
  *
  * The successor keeps the block's settings, targets `nextArea`, starts the day after the
- * block ends, and prompts when it ends rather than rolling again. Its pool comes from
- * `poolFor`, since a new area needs new lifts. A move to or from a strength quality also changes
- * how the pool is used (`focusModeFor`).
+ * block ends, and prompts when it ends rather than rolling again. Rolling into the same target,
+ * it copies the block's pool, so the lifts the lifter added, their styles and a 5/3/1 wave carry
+ * on (#2580). Into a new one its pool comes from `poolFor`, since a new area needs new lifts. A
+ * move to or from a strength quality also changes how the pool is used (`focusModeFor`).
  *
  * Under `percent_wave` progression a block is one wave, so its training maxes move by
  * `increment` into the successor (#1213): a successor lift the block also had keeps that
@@ -36,7 +37,10 @@ export function expandRollovers(
     // ISO dates compare correctly as strings.
     const covered = blocks.some((other) => other.series === block.series && blockRange(other).end >= start);
     if (covered) continue;
-    const pool = poolFor(block.nextArea);
+    // The same target again keeps the block's lifts and how each runs (#2580); a new one needs
+    // new lifts.
+    const sameTarget = block.nextArea === block.area;
+    const pool = sameTarget ? block.pool : poolFor(block.nextArea);
     const mode = focusModeFor(block.nextArea, pool, block);
     successors.push({
       ...block,

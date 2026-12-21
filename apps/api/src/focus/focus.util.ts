@@ -19,7 +19,7 @@ import {
   withWaveStarts,
   type LiftingProgramSpec,
 } from '@lifting-logbook/core';
-import type { FocusBlock, FocusBlockResponse, FocusTarget, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
+import type { FocusBlock, FocusBlockResponse, FocusPoolEntry, FocusTarget, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT, isStrengthQuality } from '@lifting-logbook/types/values';
 import { RepositoryBundle } from '../ports/factory';
 import { FocusBlockConflictError, FocusBlockNotFoundError, FocusBlockStaleError, InvalidRequestError } from '../ports/errors';
@@ -262,16 +262,86 @@ function successorPatch(before: FocusBlock, after: FocusBlock, successor: FocusB
   }
   if (TIMER_FIELDS.some((key) => timer[key] !== successor.timer[key])) patch.timer = timer;
 
-  if (after.progression === 'percent_wave') {
-    const changes = trainingMaxChanges(before, after);
-    if (changes.size > 0) {
-      patch.pool = successor.pool.map((entry) => {
-        const change = changes.get(entry.lift);
-        return change === undefined ? entry : { ...entry, trainingMax: entry.trainingMax + change };
-      });
+  const pool = poolCarry(before, after, successor);
+  if (pool) patch.pool = pool;
+  return patch;
+}
+
+/** Fields `recordLastSessions` writes on the block alone, which its copy never follows. */
+const RECORDED_FIELDS: ReadonlySet<string> = new Set(['lastReps', 'lastDate']);
+
+const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The fields of a pool entry the lifter can change, as `[key, value]`, less the recorded ones and,
+ * when `raised` (a `percent_wave` lift without a style, whose copy's max went up at rollover), the
+ * training max, which moves by the block's change instead (`trainingMaxChanges`).
+ */
+function editableFields(entry: FocusPoolEntry, raised: boolean): Map<string, unknown> {
+  return new Map(
+    Object.entries(entry).filter(([key]) => !RECORDED_FIELDS.has(key) && !(raised && key === 'trainingMax')),
+  );
+}
+
+/**
+ * The successor's pool after the block's pool edit, or null when nothing in it changes.
+ *
+ * Under `percent_wave`, each shared lift's max moves by as much as the block's did (Amendment 2).
+ * A successor in the block's own target copied its pool at rollover (#2580), so the edit follows
+ * it there by the rule the settings follow: each field of a lift's entry the edit changed takes
+ * the new value where the successor still holds the old one; a lift the edit added is added
+ * unless the successor already has it; and a lift the edit removed goes where the successor's
+ * entry is unchanged from the block's. An entry the lifter edited on the successor keeps that
+ * edit. A carried weight drops the copy's `lastReps`, done at the old weight (#1221).
+ */
+function poolCarry(before: FocusBlock, after: FocusBlock, successor: FocusBlock): FocusPoolEntry[] | null {
+  const percent = after.progression === 'percent_wave';
+  const changes = percent ? trainingMaxChanges(before, after) : new Map<string, number>();
+  // A block moved to another target has another area's lifts, which aren't the successor's.
+  const copied = successor.area === before.area && after.area === before.area;
+  const find = (pool: readonly FocusPoolEntry[], lift: string) => pool.find((entry) => entry.lift === lift);
+  const raised = (entry: FocusPoolEntry) => percent && entry.style === undefined;
+
+  let changed = false;
+  const pool: FocusPoolEntry[] = [];
+  for (const entry of successor.pool) {
+    const change = changes.get(entry.lift);
+    let carried = change === undefined ? entry : { ...entry, trainingMax: entry.trainingMax + change };
+    const prior = copied ? find(before.pool, entry.lift) : undefined;
+    if (prior) {
+      const next = find(after.pool, entry.lift);
+      const priorFields = editableFields(prior, raised(prior));
+      if (!next) {
+        // Removed from the block: gone from the successor too, unless the lifter edited it there.
+        if (sameValue([...priorFields].sort(), [...editableFields(entry, raised(prior))].sort())) {
+          changed = true;
+          continue;
+        }
+      } else {
+        const nextFields = editableFields(next, raised(next));
+        const updated: Record<string, unknown> = { ...carried };
+        for (const key of new Set([...priorFields.keys(), ...nextFields.keys()])) {
+          const old = priorFields.get(key);
+          const now = nextFields.get(key);
+          if (sameValue(old, now) || !sameValue(updated[key], old)) continue;
+          if (now === undefined) delete updated[key];
+          else updated[key] = now;
+          if (key === 'weight') delete updated.lastReps;
+        }
+        if (!sameValue(updated, carried)) carried = updated as unknown as FocusPoolEntry;
+      }
+    }
+    if (carried !== entry) changed = true;
+    pool.push(carried);
+  }
+  if (copied) {
+    for (const next of after.pool) {
+      if (find(before.pool, next.lift) || find(successor.pool, next.lift)) continue;
+      pool.push(next);
+      changed = true;
     }
   }
-  return patch;
+  return changed ? pool : null;
 }
 
 /** How far each lift's training max moved in the edit, for the lifts whose max did. */

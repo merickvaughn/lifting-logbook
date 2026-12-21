@@ -71,6 +71,46 @@ describe('saveBlockEdit', () => {
     expect((await block('november'))?.pool.map((entry) => entry.trainingMax)).toEqual([65, 100]);
   });
 
+  // #2580: a successor in the block's own area copied its pool at rollover, so pool edits follow it.
+  describe('a pool edit, into a successor in the same area', () => {
+    const curl = { ...defaultPoolEntry('Cable Curl'), trainingMax: 60 };
+    const hammer = { ...defaultPoolEntry('Hammer Curl'), trainingMax: 50 };
+    const pool = async () => (await block('november'))?.pool;
+    beforeEach(async () => {
+      focus = new InMemoryFocusRepository();
+      await focus.createBlock({ ...october, nextArea: 'Biceps', pool: [curl, hammer] });
+      await focus.createBlock({ ...november, area: 'Biceps', pool: [curl, hammer] });
+    });
+
+    it('carries a lift added, a style and a max set by hand, after the successor was stored', async () => {
+      const spider = defaultPoolEntry('Spider Curl');
+      const waved = { ...curl, style: 'wave_531' as const, waveStart: TODAY, trainingMax: 70 };
+      await saveBlockEdit(focus, 'october', { pool: [waved, hammer, spider] }, TODAY);
+      expect(await pool()).toEqual([waved, hammer, spider]);
+    });
+
+    it('removes a lift the block dropped', async () => {
+      await saveBlockEdit(focus, 'october', { pool: [curl] }, TODAY);
+      expect(await pool()).toEqual([curl]);
+    });
+
+    it("keeps the successor's own edits", async () => {
+      await focus.updateBlock('november', { pool: [{ ...curl, sets: 5 }, { ...hammer, repsHigh: 15 }] });
+      await saveBlockEdit(focus, 'october', { pool: [{ ...curl, sets: 4, trainingMax: 65 }] }, TODAY);
+      // Sets stay the successor's 5; the max follows; Hammer Curl, edited there, stays.
+      expect(await pool()).toEqual([{ ...curl, sets: 5, trainingMax: 65 }, { ...hammer, repsHigh: 15 }]);
+    });
+
+    it('drops the copy’s reps when a carried weight replaces the weight they were done at', async () => {
+      const logged = { ...curl, weight: 25, lastReps: [12, 12, 12], lastDate: '2026-10-10' };
+      focus = new InMemoryFocusRepository();
+      await focus.createBlock({ ...october, nextArea: 'Biceps', pool: [logged] });
+      await focus.createBlock({ ...november, area: 'Biceps', pool: [logged] });
+      await saveBlockEdit(focus, 'october', { pool: [{ ...logged, weight: 30 }] }, TODAY);
+      expect(await pool()).toEqual([{ ...curl, weight: 30, lastDate: '2026-10-10' }]);
+    });
+  });
+
   it("throws FocusBlockNotFoundError for a block the user doesn't have", async () => {
     await expect(saveBlockEdit(focus, 'nope', { overlap: 'skip' }, TODAY)).rejects.toBeInstanceOf(FocusBlockNotFoundError);
   });
