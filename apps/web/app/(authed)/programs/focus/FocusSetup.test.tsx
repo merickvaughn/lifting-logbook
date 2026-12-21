@@ -929,6 +929,23 @@ describe('FocusSetup', () => {
       expect(mocks.update.mock.calls[0]?.[1].pool?.[0]).not.toHaveProperty('ruleInstead');
     });
 
+    // #2606: a collapsed card names its rules, and the rule lift's row sets its substitute's Include.
+    it('lists a collapsed block’s rules, and makes the substitute stand in only from the rule lift’s row', async () => {
+      const rule = { ...defaultPoolEntry('Hammer Curl'), include: 'rule' as const, ruleLift: 'Squat', ruleInstead: 'Lateral Raise' };
+      stored = stored.map((b) => (b.id === 'bi' ? { ...b, pool: [defaultPoolEntry('Lateral Raise'), rule] } : b));
+      const user = userEvent.setup();
+      renderPage();
+      expect(await screen.findByRole('list', { name: 'Biceps sit-out rules' })).toHaveTextContent(
+        'Hammer Curl sits out on Squat days (Lateral Raise instead)',
+      );
+      await user.click(screen.getByRole('button', { name: /^›?\s*Biceps/ }));
+      expect(screen.queryByRole('list', { name: 'Biceps sit-out rules' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('checkbox', { name: 'Do Lateral Raise only in Hammer Curl’s place' }));
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith('bi', { pool: [{ ...defaultPoolEntry('Lateral Raise'), include: 'swap' }, rule], version: 1 }, TODAY),
+      );
+    });
+
     it('says nothing about lifts when a lift’s sets change, or a new area brings its own', async () => {
       const user = userEvent.setup();
       renderPage();

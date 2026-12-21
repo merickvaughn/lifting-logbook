@@ -17,6 +17,7 @@ function renderRow(lift: string) {
       unit="lbs"
       waveIncrements={{ plate: 5, plateVaries: false }}
       onChange={jest.fn()}
+      onChangeLift={jest.fn()}
       onRemove={jest.fn()}
     />,
   );
@@ -60,31 +61,31 @@ describe('FocusPoolRow rule substitute', () => {
   };
   const ruleEntry = { ...defaultPoolEntry('Upright Row'), include: 'rule' as const, ruleLift: 'Squat' };
 
-  function renderRule(entry: FocusPoolEntry, onChange = jest.fn()) {
-    render(<FocusPoolRow block={pooled} entry={entry} programLifts={['Squat']} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={onChange} onRemove={jest.fn()} />);
+  function renderRule(entry: FocusPoolEntry, onChange = jest.fn(), onChangeLift = jest.fn()) {
+    render(<FocusPoolRow block={pooled} entry={entry} programLifts={['Squat']} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={onChange} onChangeLift={onChangeLift} onRemove={jest.fn()} />);
     return onChange;
   }
 
   // #2563: program rows store a catalog lift under its id; the list names it and saves the id.
   describe('a program lift stored under its catalog id', () => {
     const stored = { ...defaultPoolEntry('Upright Row'), include: 'rule' as const, ruleLift: '' };
-    const renderStored = (entry: FocusPoolEntry, onChange = jest.fn()) => {
+    const renderStored = (entry: FocusPoolEntry, onChange = jest.fn(), onChangeLift = jest.fn()) => {
       render(
-        <FocusPoolRow block={pooled} entry={entry} programLifts={['bench-press', 'Zercher Squat']} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={onChange} onRemove={jest.fn()} />,
+        <FocusPoolRow block={pooled} entry={entry} programLifts={['bench-press', 'Zercher Squat']} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={onChange} onChangeLift={onChangeLift} onRemove={jest.fn()} />,
       );
       return onChange;
     };
-    const skipList = () => screen.getByRole('combobox', { name: /^Skip when planned/ });
+    const skipList = () => screen.getByRole('combobox', { name: /^Sit out on days with/ });
 
     it('shows the catalog name and saves the stored id', async () => {
       const onChange = renderStored(stored);
       expect(within(skipList()).getAllByRole('option').map((o) => o.textContent)).toEqual([
-        'Choose lift…',
+        'No lift: never sits out',
         'Bench Press',
         'Zercher Squat',
       ]);
       await userEvent.selectOptions(skipList(), 'Bench Press');
-      expect(onChange).toHaveBeenCalledWith({ ...stored, ruleLift: 'bench-press' });
+      expect(onChange).toHaveBeenCalledWith({ ...stored, include: 'rule', ruleLift: 'bench-press' });
     });
 
     it('shows a rule saved before the change as selected, by name', () => {
@@ -104,7 +105,7 @@ describe('FocusPoolRow rule substitute', () => {
     const onChange = renderRule(ruleEntry);
     // The name starts with the visible label, "Instead, do" (WCAG 2.5.3 Label in Name).
     const picker = screen.getByRole('combobox', { name: 'Instead, do (in place of Upright Row when Squat is planned)' });
-    expect(screen.getByRole('combobox', { name: /^Skip when planned \(Upright Row sits out/ })).toHaveValue('Squat');
+    expect(screen.getByRole('combobox', { name: /^Sit out on days with \(Upright Row sits out/ })).toHaveValue('Squat');
     expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Nothing: skip it',
       'Face Pull',
@@ -118,16 +119,45 @@ describe('FocusPoolRow rule substitute', () => {
   // skipping; Arnold Press stands in only, so it is always done and needs no hint.
   it('explains the fallback for a substitute the block can also plan on its own', () => {
     renderRule({ ...ruleEntry, ruleInstead: 'Face Pull' });
-    expect(screen.getByRole('combobox', { name: /^Instead, do/ })).toHaveAccessibleDescription(
-      'On a day Face Pull is already in the focus work, Upright Row is skipped instead. ' +
-        'To do Face Pull only in its place, set Face Pull’s Include to “Only to stand in for another lift”.',
+    const only = screen.getByRole('checkbox', { name: 'Do Face Pull only in Upright Row’s place' });
+    expect(only).not.toBeChecked();
+    expect(only).toHaveAccessibleDescription(
+      'Unticked, Face Pull is also planned on its own, and on a day it already is, Upright Row is skipped instead.',
     );
   });
 
   it('gives no hint for a substitute that only stands in', () => {
     renderRule({ ...ruleEntry, ruleInstead: 'Arnold Press' });
-    expect(screen.getByRole('combobox', { name: /^Instead, do/ })).not.toHaveAccessibleDescription();
+    const only = screen.getByRole('checkbox', { name: 'Do Arnold Press only in Upright Row’s place' });
+    expect(only).toBeChecked();
+    expect(only).not.toHaveAccessibleDescription();
     expect(screen.queryByText(/is already in the focus work/)).not.toBeInTheDocument();
+  });
+
+  // #2606: the substitute's own Include is set from the rule lift's row, in one step.
+  it('makes the substitute stand in only, or be planned on its own again, from the rule lift’s row', async () => {
+    const onChangeLift = jest.fn();
+    renderRule({ ...ruleEntry, ruleInstead: 'Face Pull' }, jest.fn(), onChangeLift);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Do Face Pull only in Upright Row’s place' }));
+    expect(onChangeLift).toHaveBeenCalledWith({ ...defaultPoolEntry('Face Pull'), include: 'swap' });
+    cleanup();
+    const onChangeBack = jest.fn();
+    renderRule({ ...ruleEntry, ruleInstead: 'Arnold Press' }, jest.fn(), onChangeBack);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Do Arnold Press only in Upright Row’s place' }));
+    expect(onChangeBack).toHaveBeenCalledWith({ ...defaultPoolEntry('Arnold Press'), include: 'auto' });
+  });
+
+  it('says an Off substitute does nothing until it is ticked to stand in', () => {
+    const offPool = { ...pooled, pool: [defaultPoolEntry('Upright Row'), { ...defaultPoolEntry('Face Pull'), include: 'off' as const }] };
+    render(<FocusPoolRow block={offPool} entry={{ ...ruleEntry, ruleInstead: 'Face Pull' }} programLifts={['Squat']} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={jest.fn()} onChangeLift={jest.fn()} onRemove={jest.fn()} />);
+    expect(screen.getByRole('checkbox', { name: 'Do Face Pull only in Upright Row’s place' })).toHaveAccessibleDescription(
+      'Face Pull is Off, so Upright Row is skipped instead. Tick to have Face Pull stand in.',
+    );
+  });
+
+  it('offers no checkbox for a substitute no longer in the pool', () => {
+    renderRule({ ...ruleEntry, ruleInstead: 'Gone Raise' });
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
   it('shows a substitute no longer in the pool, so the lifter can change it', async () => {
@@ -149,10 +179,65 @@ describe('FocusPoolRow rule substitute', () => {
   });
 });
 
+// #2606: the rule has its own picker, beside Include, rather than an Include choice.
+describe('FocusPoolRow sit out on days with', () => {
+  function renderEntry(entry: FocusPoolEntry, onChange = jest.fn()) {
+    render(<FocusPoolRow block={block} entry={entry} programLifts={['Squat', 'Bench Press']} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={onChange} onChangeLift={jest.fn()} onRemove={jest.fn()} />);
+    return onChange;
+  }
+  const sitOut = () => screen.getByRole('combobox', { name: 'Sit out on days with (Lateral Raise sits out on days this lift is planned)' });
+  const include = () => screen.getByRole('combobox', { name: 'Include Lateral Raise' });
+  const entry = defaultPoolEntry('Lateral Raise');
+  const rule = { ...entry, include: 'rule' as const, ruleLift: 'Bench Press', ruleInstead: 'Face Pull' };
+
+  it('is shown beside Include for a lift that follows the selection, and turns the rule on', async () => {
+    const onChange = renderEntry(entry);
+    expect(sitOut()).toHaveValue('');
+    expect(screen.queryByRole('combobox', { name: /^Instead, do/ })).not.toBeInTheDocument();
+    await userEvent.selectOptions(sitOut(), 'Bench Press');
+    expect(onChange).toHaveBeenCalledWith({ ...entry, include: 'rule', ruleLift: 'Bench Press' });
+  });
+
+  it('turns the rule off, and the lift done instead with it', async () => {
+    const onChange = renderEntry(rule);
+    expect(sitOut()).toHaveValue('Bench Press');
+    await userEvent.selectOptions(sitOut(), 'No lift: never sits out');
+    expect(onChange).toHaveBeenCalledWith({ ...entry, include: 'auto', ruleLift: '' });
+    expect(onChange.mock.calls[0]?.[0]).not.toHaveProperty('ruleInstead');
+  });
+
+  it('no longer offers the rule as an Include choice, and shows a rule lift as following the selection', () => {
+    renderEntry(rule);
+    expect(include()).toHaveValue('auto');
+    expect(within(include()).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Follows selection',
+      'Always',
+      'Only to stand in for another lift',
+      'Off',
+    ]);
+  });
+
+  it.each(['always', 'swap', 'off'] as const)('is not offered to a lift whose Include is %s, which plans no rule', (value) => {
+    renderEntry({ ...entry, include: value, ruleLift: 'Bench Press' });
+    expect(screen.queryByRole('combobox', { name: /^Sit out on days with/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps a lift the program no longer plans selectable, so the lifter can see it', () => {
+    renderEntry({ ...rule, ruleLift: 'Gone Press' });
+    expect(sitOut()).toHaveValue('Gone Press');
+  });
+
+  it('shows a rule with no lift chosen as off, with nothing to do instead', () => {
+    renderEntry({ ...rule, ruleLift: '' });
+    expect(sitOut()).toHaveValue('');
+    expect(screen.queryByRole('combobox', { name: /^Instead, do/ })).not.toBeInTheDocument();
+  });
+});
+
 // #2540: a pool lift can run a catalog program's progression style.
 describe('FocusPoolRow style', () => {
-  function renderStyle(entry: FocusPoolEntry, onChange = jest.fn()) {
-    render(<FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={onChange} onRemove={jest.fn()} />);
+  function renderStyle(entry: FocusPoolEntry, onChange = jest.fn(), onChangeLift = jest.fn()) {
+    render(<FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={onChange} onChangeLift={onChangeLift} onRemove={jest.fn()} />);
     return onChange;
   }
   const picker = () => screen.getByRole('combobox', { name: 'Style (Lateral Raise)' });
@@ -222,11 +307,11 @@ describe('FocusPoolRow style', () => {
   it("says the weights can differ when the program's rows round to different increments", () => {
     const entry = { ...defaultPoolEntry('Lateral Raise'), style: 'wave_531' as const, trainingMax: 200, sets: 3, repsLow: 5, repsHigh: 5 };
     const { rerender } = render(
-      <FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={jest.fn()} onRemove={jest.fn()} />,
+      <FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={jest.fn()} onChangeLift={jest.fn()} onRemove={jest.fn()} />,
     );
     expect(screen.queryByText(WAVE_PLATE_NOTE)).not.toBeInTheDocument();
     rerender(
-      <FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: true }} onChange={jest.fn()} onRemove={jest.fn()} />,
+      <FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: true }} onChange={jest.fn()} onChangeLift={jest.fn()} onRemove={jest.fn()} />,
     );
     expect(screen.getByText(WAVE_PLATE_NOTE)).toBeVisible();
   });
@@ -241,7 +326,7 @@ describe('FocusPoolRow style', () => {
       renderStyle(wave('Lateral Raise'));
       expect(screen.getByLabelText('Raise per wave (Lateral Raise)')).toHaveTextContent('5 lbs');
       cleanup();
-      render(<FocusPoolRow block={block} entry={wave('Squat')} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={jest.fn()} onRemove={jest.fn()} />);
+      render(<FocusPoolRow block={block} entry={wave('Squat')} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={jest.fn()} onChangeLift={jest.fn()} onRemove={jest.fn()} />);
       expect(screen.getByLabelText('Raise per wave (Squat)')).toHaveTextContent('10 lbs');
       expect(screen.getByText(/the max rises by 10 lbs, to 110 lbs/)).toBeInTheDocument();
     });
@@ -253,7 +338,7 @@ describe('FocusPoolRow style', () => {
     });
 
     it('shows the raise and the training max in the lifter’s unit, as the line under them does', () => {
-      render(<FocusPoolRow block={block} entry={wave('Squat')} programLifts={[]} unit="kg" waveIncrements={{ plate: 5, plateVaries: false }} onChange={jest.fn()} onRemove={jest.fn()} />);
+      render(<FocusPoolRow block={block} entry={wave('Squat')} programLifts={[]} unit="kg" waveIncrements={{ plate: 5, plateVaries: false }} onChange={jest.fn()} onChangeLift={jest.fn()} onRemove={jest.fn()} />);
       expect(screen.getByLabelText('Raise per wave (Squat)')).toHaveTextContent('4.54 kg');
       expect(screen.getByLabelText('Training max (Squat)')).toHaveTextContent('45.36 kg');
       expect(screen.getByText(/the max rises by 4\.54 kg/)).toBeInTheDocument();

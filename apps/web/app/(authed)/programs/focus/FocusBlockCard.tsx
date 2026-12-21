@@ -27,6 +27,7 @@ import {
   focusSettingsFor,
   formatDuration,
   rangeLabel,
+  storedIdListing,
 } from '@lifting-logbook/core';
 import Link from 'next/link';
 import { Field } from '@/components/form/Field';
@@ -41,6 +42,7 @@ import {
   SELECTION_HINTS,
   SELECTION_LABELS,
   focusLiftOptions,
+  focusRuleLines,
   isUsableStart,
   runLabel,
   suggestDeload,
@@ -153,6 +155,8 @@ export default function FocusBlockCard({
   // send no choice. It plans as No change, so show that rather than an empty control.
   const deload = block.deload ?? DEFAULT_FOCUS_DELOAD;
   const setPool = (pool: FocusPoolEntry[]) => onPatch({ pool });
+  // A collapsed card still says which lifts sit out when (#2606).
+  const ruleLines = open ? [] : focusRuleLines(block, storedIdListing(programLifts));
   const setTimer = (key: keyof FocusBlock['timer'], value: number) =>
     onPatch({ timer: { ...block.timer, [key]: value } });
 
@@ -214,6 +218,13 @@ export default function FocusBlockCard({
           {block.pool.length > 0 ? block.pool.map((entry) => entry.lift).join(', ') : 'none yet'}. The sets of each block
           count, so a workout can list the same lift more than once.
         </p>
+      )}
+      {ruleLines.length > 0 && (
+        <ul className={styles.ruleLines} aria-label={`${area} sit-out rules`}>
+          {ruleLines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
       )}
 
       <div id={bodyId} className={styles.blockBody} hidden={!open}>
@@ -339,6 +350,7 @@ export default function FocusBlockCard({
                   unit={unit}
                   waveIncrements={waveIncrements}
                   onChange={(next) => setPool(block.pool.map((other, i) => (i === index ? next : other)))}
+                  onChangeLift={(next) => setPool(block.pool.map((other) => (other.lift === next.lift ? next : other)))}
                   onRemove={() => {
                     // Focus was on the lift's own button, which goes with it.
                     poolHeading.current?.focus();

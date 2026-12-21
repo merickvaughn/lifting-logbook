@@ -92,15 +92,18 @@ export default function FocusPoolRow({
   unit,
   waveIncrements,
   onChange,
+  onChangeLift,
   onRemove,
 }: {
   block: FocusBlock;
   entry: FocusPoolEntry;
-  /** The program's lifts, for "Skip when planned". */
+  /** The program's lifts, for "Sit out on days with". */
   programLifts: readonly string[];
   unit: WeightUnit;
   waveIncrements: WaveIncrements;
   onChange: (next: FocusPoolEntry) => void;
+  /** Saves another lift in the pool, by its lift: the substitute's "only in its place" (#2606). */
+  onChangeLift: (next: FocusPoolEntry) => void;
   onRemove: () => void;
 }) {
   const { lift } = entry;
@@ -109,7 +112,7 @@ export default function FocusPoolRow({
     onChange({ ...entry, [key]: value });
   // Focus weights are stored in lbs; shown in the lifter's unit, as the wave's preview shows them.
   const weight = (value: number) => formatWeight(value, 'lbs', unit);
-  const insteadHintId = useId();
+  const onlyHintId = useId();
   const styleHintId = useId();
   // A substitute the block can also plan on its own is skipped instead on a day it is already
   // in the focus work, so the lift isn't done twice (#2539).
@@ -118,6 +121,17 @@ export default function FocusPoolRow({
   const programLiftName = storedIdListing(programLifts);
   const programLiftOption = (stored: string) => [stored, programLiftName(stored)] as const;
   const plannedOnItsOwn = substitute !== undefined && substitute.include !== 'swap' && substitute.include !== 'off';
+  // The rule has its own picker (#2606), so Include shows a rule lift as following the selection,
+  // which it does on the days its lift isn't planned. Always, Off and stand-in lifts have no rule.
+  const canSitOut = entry.include === 'auto' || entry.include === 'rule';
+  const ruleOn = entry.include === 'rule' && entry.ruleLift !== '';
+  const sitOutOn = (value: string) => {
+    if (value) return onChange({ ...entry, include: 'rule', ruleLift: value });
+    // No lift drops the substitute too, leaving its key out: an API from before #2539 rejects a field it doesn't know.
+    const next: FocusPoolEntry = { ...entry, include: 'auto', ruleLift: '' };
+    delete next.ruleInstead;
+    onChange(next);
+  };
 
   return (
     <li className={styles.poolRow}>
@@ -140,34 +154,36 @@ export default function FocusPoolRow({
           <span aria-hidden="true">Include</span>
           <Select<FocusInclude>
             label={`Include ${lift}`}
-            value={entry.include}
-            options={FOCUS_INCLUDES.map((include) => [include, INCLUDE_LABELS[include]] as const)}
+            value={entry.include === 'rule' ? 'auto' : entry.include}
+            options={FOCUS_INCLUDES.filter((include) => include !== 'rule').map(
+              (include) => [include, INCLUDE_LABELS[include]] as const,
+            )}
             onChange={(value) => set('include', value)}
           />
         </div>
-        {entry.include === 'rule' && (
+        {canSitOut && (
           <div className={styles.mini}>
-            <span aria-hidden="true">Skip when planned</span>
+            <span aria-hidden="true">Sit out on days with</span>
             <Select
               // Starts with the visible label, so a voice user can say it (WCAG 2.5.3).
-              label={`Skip when planned (${lift} sits out on days this lift is planned)`}
-              value={entry.ruleLift}
+              label={`Sit out on days with (${lift} sits out on days this lift is planned)`}
+              value={ruleOn ? entry.ruleLift : ''}
               options={[
-                ['', 'Choose lift…'] as const,
+                ['', 'No lift: never sits out'] as const,
                 // A rule saved against a lift the program no longer has stays selectable.
-                ...(entry.ruleLift && !programLifts.includes(entry.ruleLift) ? [programLiftOption(entry.ruleLift)] : []),
+                ...(ruleOn && !programLifts.includes(entry.ruleLift) ? [programLiftOption(entry.ruleLift)] : []),
                 ...programLifts.map(programLiftOption),
               ]}
-              onChange={(value) => set('ruleLift', value)}
+              onChange={sitOutOn}
             />
           </div>
         )}
-        {entry.include === 'rule' && (
+        {ruleOn && (
           <div className={styles.mini}>
             <span aria-hidden="true">Instead, do</span>
             <Select
               // Starts with the visible label, so a voice user can say it (WCAG 2.5.3).
-              label={`Instead, do (in place of ${lift} when ${entry.ruleLift ? programLiftName(entry.ruleLift) : 'that lift'} is planned)`}
+              label={`Instead, do (in place of ${lift} when ${programLiftName(entry.ruleLift)} is planned)`}
               value={entry.ruleInstead ?? ''}
               options={[
                 ['', 'Nothing: skip it'] as const,
@@ -175,7 +191,6 @@ export default function FocusPoolRow({
                 ...(entry.ruleInstead && !substitute ? [entry.ruleInstead] : []),
                 ...block.pool.filter((other) => other.lift !== lift).map((other) => other.lift),
               ]}
-              describedBy={plannedOnItsOwn ? insteadHintId : undefined}
               onChange={(value) => {
                 // Skip leaves the key out: an API from before #2539 rejects a field it doesn't know.
                 const next = { ...entry };
@@ -183,11 +198,28 @@ export default function FocusPoolRow({
                 onChange(value ? { ...next, ruleInstead: value } : next);
               }}
             />
+            {substitute && (
+              // Sets the substitute's own Include from here, so one row says it all (#2606).
+              <label className={styles.onlyInPlace}>
+                <input
+                  type="checkbox"
+                  checked={substitute.include === 'swap'}
+                  aria-describedby={plannedOnItsOwn || substitute.include === 'off' ? onlyHintId : undefined}
+                  onChange={(e) => onChangeLift({ ...substitute, include: e.target.checked ? 'swap' : 'auto' })}
+                />
+                Do {substitute.lift} only in {lift}’s place
+              </label>
+            )}
             {plannedOnItsOwn && (
-              <span id={insteadHintId} className={styles.miniHint}>
-                On a day {substitute.lift} is already in the focus work, {lift} is skipped instead.
-                To do {substitute.lift} only in its place, set {substitute.lift}’s Include to “
-                {INCLUDE_LABELS.swap}”.
+              <span id={onlyHintId} className={styles.miniHint}>
+                Unticked, {substitute.lift} is also planned on its own, and on a day it already is, {lift} is
+                skipped instead.
+              </span>
+            )}
+            {substitute?.include === 'off' && (
+              // Core never plans an Off lift, even in another's place (`selectForDay`).
+              <span id={onlyHintId} className={styles.miniHint}>
+                {substitute.lift} is Off, so {lift} is skipped instead. Tick to have {substitute.lift} stand in.
               </span>
             )}
           </div>
