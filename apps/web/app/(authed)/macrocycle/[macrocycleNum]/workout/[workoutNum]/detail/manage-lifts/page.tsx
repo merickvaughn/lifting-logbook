@@ -4,7 +4,13 @@ import { fetchWorkout } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { loadComplexes, loadCustomLiftNames } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath, withMacrocycleId } from '@/lib/macrocycleUrl';
-import { SAVED_LIFT_PARAM, savedLiftMessage } from '@/lib/savedLiftFlag';
+import {
+  ADDED_LIFT_PARAM,
+  SAVED_LIFT_PARAM,
+  SWAPPED_LIFT_PARAM,
+  pickedLiftMessage,
+  savedLiftMessage,
+} from '@/lib/savedLiftFlag';
 import FinishedNotice from '@/components/FinishedNotice';
 import ManageLiftsActions from './ManageLiftsActions';
 import styles from './manage-lifts.module.css';
@@ -20,12 +26,16 @@ export default async function ManageLiftsPage({
   searchParams,
 }: {
   params: Promise<{ macrocycleNum: string; workoutNum: string }>;
-  searchParams: Promise<{ [SAVED_LIFT_PARAM]?: string | string[] }>;
+  searchParams: Promise<{
+    [SAVED_LIFT_PARAM]?: string | string[];
+    [ADDED_LIFT_PARAM]?: string | string[];
+    [SWAPPED_LIFT_PARAM]?: string | string[];
+  }>;
 }) {
   const { macrocycleNum: macrocycleNumParam, workoutNum: workoutNumParam } = await params;
   const macrocycleNum = Number(macrocycleNumParam);
   const workoutNum = Number(workoutNumParam);
-  const { [SAVED_LIFT_PARAM]: saved } = await searchParams;
+  const { [SAVED_LIFT_PARAM]: saved, [ADDED_LIFT_PARAM]: added, [SWAPPED_LIFT_PARAM]: swapped } = await searchParams;
 
   if (!Number.isInteger(macrocycleNum) || !Number.isInteger(workoutNum) || workoutNum < 1) {
     notFound();
@@ -63,6 +73,15 @@ export default async function ManageLiftsPage({
       </Link>
 
       <FinishedNotice flag={SAVED_LIFT_PARAM} message={savedLiftMessage(saved, workout.lifts, customLifts)} />
+      {/* Add Lift and a swap come back here naming the lift, said the same way (#2555). */}
+      <FinishedNotice
+        flag={ADDED_LIFT_PARAM}
+        message={pickedLiftMessage(ADDED_LIFT_PARAM, added, workout.lifts, customLifts)}
+      />
+      <FinishedNotice
+        flag={SWAPPED_LIFT_PARAM}
+        message={pickedLiftMessage(SWAPPED_LIFT_PARAM, swapped, workout.lifts, customLifts)}
+      />
 
       <header className={styles.header}>
         <h1 className={styles.title}>Manage Lifts</h1>
