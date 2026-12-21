@@ -180,6 +180,13 @@ describe('WorkoutTimerView', () => {
     expect(note).toBeVisible();
     // What a switched-off rule does, which a lifter otherwise has to flip the switch to learn.
     expect(note).toHaveTextContent(/with a switch off, its lifts use the times here/);
+    // The switch says it too, where the deload times are (usability round 2 on #2630).
+    expect(
+      screen.getByRole('group', {
+        name: 'Deload week',
+        description: /When off, they use the times under Set durations and Rest/,
+      }),
+    ).toBeInTheDocument();
   });
 
   it('stops the + button at the longest duration it can keep', async () => {
