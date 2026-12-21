@@ -405,7 +405,7 @@ export default function WorkoutLogger({
       isDropped: (setNum) => isDropped(lift, setNum, state),
       onDrop: (setNum) => {
         day.drop(setKey(lift, setNum));
-        focus.announce(`Dropped ${liftName(lift.lift)}, set ${setNum}.`);
+        focus.announce(`Skipped ${liftName(lift.lift)}, set ${setNum}, for today.`);
       },
       onUndoDrop: (setNum) => {
         day.undoDrop(setKey(lift, setNum));

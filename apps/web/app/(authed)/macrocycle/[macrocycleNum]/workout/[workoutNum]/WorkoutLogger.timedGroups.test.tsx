@@ -204,7 +204,7 @@ describe('WorkoutLogger — a capped group (#2066)', () => {
     await within(card).findByRole('timer');
     expect(within(card).getByText('Next: Barbell Row set 1')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Drop Barbell Row set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Skip Barbell Row set 1 today' }));
 
     expect(within(card).queryByText(/^Next:/)).not.toBeInTheDocument();
     expect(within(card).getByRole('button', { name: 'Add a round' })).toBeInTheDocument();

@@ -117,13 +117,13 @@ describe('WorkoutLogger — keyboard focus after a set’s button is pressed (#2
     expect(screen.getByRole('heading', { name: 'Back Squat' })).toHaveFocus();
   });
 
-  it('goes to Undo after Drop, and back to Drop after Undo', async () => {
+  it('goes to Undo after Skip, and back to Skip after Undo', async () => {
     render(<WorkoutLogger {...props([planned(1), planned(2)])} />);
 
-    await press('Drop set 2');
-    expect(screen.getByRole('button', { name: 'Undo dropping set 2' })).toHaveFocus();
-    await press('Undo dropping set 2');
-    expect(screen.getByRole('button', { name: 'Drop set 2' })).toHaveFocus();
+    await press('Skip set 2 today');
+    expect(screen.getByRole('button', { name: 'Undo skipping set 2' })).toHaveFocus();
+    await press('Undo skipping set 2');
+    expect(screen.getByRole('button', { name: 'Skip set 2 today' })).toHaveFocus();
   });
 
   it.each([
@@ -168,11 +168,11 @@ describe('WorkoutLogger — keyboard focus after a set’s button is pressed (#2
     const lift = (name: string) => ({ lift: name, isBodyweightComponent: false, warmUpSets: [], workingSets: [planned(1)] });
     render(<WorkoutLogger {...props([])} lifts={['Squat', 'Bench Press', 'Deadlift'].map(lift)} />);
 
-    await press('Drop set 1');
-    expect(screen.getByText('Dropped Squat, set 1.')).toBeInTheDocument();
+    await press('Skip set 1 today');
+    expect(screen.getByText('Skipped Squat, set 1, for today.')).toBeInTheDocument();
 
     await press('Next: Bench Press');
-    expect(screen.queryByText('Dropped Squat, set 1.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Skipped Squat, set 1, for today.')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Bench Press' })).toHaveFocus();
 
     await press('Next: Deadlift');
@@ -286,13 +286,13 @@ describe('WorkoutLogger — keyboard focus after a set’s button is pressed (#2
     });
   });
 
-  it('says a set was dropped, and brought back', async () => {
+  it('says a set was skipped, and brought back', async () => {
     render(<WorkoutLogger {...props([planned(1), planned(2)])} />);
 
-    await press('Drop set 2');
-    expect(screen.getByText('Dropped Back Squat, set 2.').closest('[aria-live]')).not.toBeNull();
+    await press('Skip set 2 today');
+    expect(screen.getByText('Skipped Back Squat, set 2, for today.').closest('[aria-live]')).not.toBeNull();
 
-    await press('Undo dropping set 2');
+    await press('Undo skipping set 2');
     expect(screen.getByText('Brought back Back Squat, set 2.').closest('[aria-live]')).not.toBeNull();
   });
 
