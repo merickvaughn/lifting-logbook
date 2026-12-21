@@ -125,7 +125,7 @@ Evidence, from [#2422](https://github.com/merickvaughn/lifting-logbook/issues/24
 
 ## Running on more than one worker (`--workers=N`)
 
-The suite runs on one worker by default. `--workers=N` is safe and nothing refuses it, because each worker has a mock API of its own: `npx playwright test e2e/calendar.spec.ts e2e/focus.spec.ts --workers=2` from `apps/web`. More workers than spec files gains little (`fullyParallel` splits a file's tests, but the workers share one `next dev`), and two is the count that was tested.
+The suite runs on one worker by default. `--workers=N` is safe and nothing refuses it, because each worker has a mock API of its own: `npx playwright test e2e/calendar.spec.ts e2e/focus.spec.ts --workers=2` from `apps/web`. Two workers is the count that was tested; more can still help, since `fullyParallel` spreads a file's tests across workers, but all workers share one `next dev`, so gains shrink as you add them.
 
 **In a spec**, reach the mock through the test's own `request`, `page` or `context`, at the URL the config gives every spec:
 
@@ -139,9 +139,9 @@ test('…', async ({ page, request }) => {
 });
 ```
 
-Those carry the header that names the worker's mock. A plain `fetch`, or a page from `browser.newPage()` (the `beforeAll` warm-ups), carries none and reaches the unnamed mock instead, which every caller without the header shares: fine for a warm-up that only loads a page, wrong for anything that resets or changes state.
+The test's `request`, `page` and `context` carry the header that names the worker's mock. A plain `fetch`, or a page from `browser.newPage()` (the `beforeAll` warm-ups), carries none and reaches the *unnamed mock*, a separate mock shared by every caller without the header, so seeing it in the log is expected: fine for a warm-up that only loads a page, wrong for anything that resets or changes state.
 
-**If a two-worker run shows another test's data,** check, in order: the spec imports `test` from `./fixtures`; the call goes through `request`, `page` or `context`, not `fetch` or `browser.newPage()`; and the page's data doesn't come from a server-side cached call (below). To see which mock served what, rerun with `DEBUG=pw:webserver`, which prints the servers' output; each mock's lines start `[mock-api <worker>]`, or `[mock-api unnamed]`.
+**If a two-worker run shows another test's data,** check, in order: the spec imports `test` from `./fixtures`; the call goes through `request`, `page` or `context`, not `fetch` or `browser.newPage()`; and the page's data doesn't come from a server-side cached call (below). To see which mock served what, rerun with the servers' output shown, `DEBUG=pw:webserver npx playwright test <spec> --workers=2`; each mock's lines start `[mock-api <worker>]`, or `[mock-api unnamed]`, and a reset or write on the unnamed mock means a missing header.
 
 **How it works** ([#2657](https://github.com/merickvaughn/lifting-logbook/issues/2657)): `e2e/mock-router.mjs` listens at `PLAYWRIGHT_MOCK_API_URL` and starts one unchanged `mock-api.mjs` per worker, on the worker's first request. `e2e/fixtures.ts` puts an `X-E2E-Mock-State` header on every request the test's page, context and `request` make, carrying Playwright's `parallelIndex`, the worker's slot from 0 to N - 1. A worker that restarts after a failure takes the same slot and so the same mock; each test resets it anyway. `lib/api.ts` passes the header on from the web server to the API, in local dev auth only. All workers share one `next dev`, so a server-side cache of an API answer is shared too. The only one today is a built-in program's spec (`revalidate: 3600` in `packages/api-client`), which the mock serves the same whatever `/__reset` asked for; a new cached call that depends on the mock's state would leak between workers (`docs/standards/fetch-cache-semantics.md`).
 
