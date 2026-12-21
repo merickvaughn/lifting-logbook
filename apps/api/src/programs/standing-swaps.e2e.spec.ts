@@ -28,14 +28,14 @@ describe('Standing swaps (e2e, in-memory adapters, #2288)', () => {
   });
 
   /** `user` on `program`, started, with the writes these tests make. */
-  const start = async (user: string, program = '5-3-1') => {
+  const start = async (user: string, program = '5-3-1', macrocycleDate = '2026-01-05') => {
     const client = programClient(app, user, program);
     const send = async (method: string, url: string, body?: unknown, status = 200) => {
       const res = await client.inject(method, url, body);
       if (res.statusCode !== status) throw new Error(`${method} ${url}: ${res.statusCode} ${res.body}`);
       return res.body ? res.json() : undefined;
     };
-    await send('POST', `${client.base}/macrocycles/initialize`, { macrocycleDate: '2026-01-05' }, 201);
+    await send('POST', `${client.base}/macrocycles/initialize`, { macrocycleDate }, 201);
     await client.holdMacrocycleId();
     return {
       ...client,
@@ -66,8 +66,8 @@ describe('Standing swaps (e2e, in-memory adapters, #2288)', () => {
   };
 
   /** A lifter whose Squat is swapped. */
-  const swapped = async (user: string) => {
-    const lifter = await start(user);
+  const swapped = async (user: string, macrocycleDate?: string) => {
+    const lifter = await start(user, '5-3-1', macrocycleDate);
     const days = await squatDays(lifter);
     await lifter.equip(['dumbbells', 'adjustable-bench']);
     await lifter.substitute('Squat', [SWAP]);
@@ -157,6 +157,118 @@ describe('Standing swaps (e2e, in-memory adapters, #2288)', () => {
     await lifter.log(lifter.first, 'Squat');
     const squat = (await lifter.workout(lifter.first)).lifts.find((l) => l.lift === 'Squat');
     expect(squat?.sets).toHaveLength(1);
+  });
+
+  it.each<[string, (lifter: Lifter) => Promise<unknown>, string]>([
+    ['the swap is taken off the lift', (l) => l.substitute('Squat', []), 'Squat'],
+    ['the lifter clears their equipment list', (l) => l.equip(null), 'Squat'],
+    ['the swap is taken off, the slot sent by its catalog id', (l) => l.substitute('Squat', []), 'back-squat'],
+  ])('keeps a set in the slot its page showed it swapped into, though %s since (#2533)', async (name, stop, slot) => {
+    const lifter = await swapped(`standing-shown-${name}`);
+    const shown = (await lifter.workout(lifter.first)).lifts.find((l) => l.lift === SWAP);
+    expect(shown).toMatchObject({ replaces: 'Squat', standingSwap: 'applied' });
+    await stop(lifter);
+    await lifter.send(
+      'POST',
+      `${lifter.base}/lift-records`,
+      {
+        macrocycleNum: 1,
+        workoutNum: lifter.first,
+        lift: SWAP,
+        ...(shown?.occurrence && { occurrence: shown.occurrence }),
+        replaces: slot,
+        setNum: 1,
+        weight: 50,
+        reps: 5,
+        date: '2026-01-05',
+      },
+      201,
+    );
+
+    const w = await lifter.workout(lifter.first);
+    expect(names(w)).not.toContain('Squat');
+    const kept = w.lifts.find((l) => l.lift === SWAP);
+    expect(kept).toMatchObject({ replaces: 'Squat', planned: false });
+    expect(kept?.sets).toHaveLength(1);
+    const dashboard: MacrocycleDashboardResponse = await lifter.send('GET', `${lifter.base}/macrocycles/current`);
+    expect(dashboard.liftOverrides[lifter.first]).toEqual([
+      expect.objectContaining({ lift: 'Squat', action: 'replace', replacedBy: SWAP }),
+    ]);
+    // The other workouts follow the change.
+    expect(names(await lifter.workout(lifter.second))).toContain('Squat');
+  });
+
+  it('leaves a slot changed by hand since the page showed its swap', async () => {
+    const lifter = await swapped('standing-shown-by-hand');
+    await lifter.send(
+      'POST',
+      `${lifter.base}/macrocycles/1/workouts/${lifter.first}/lift-overrides`,
+      { action: 'replace', lift: SWAP, replacedBy: 'Squat' },
+      201,
+    );
+    const overrides = async () =>
+      ((await lifter.send('GET', `${lifter.base}/macrocycles/current`)) as MacrocycleDashboardResponse).liftOverrides[
+        lifter.first
+      ];
+    const before = await overrides();
+    await lifter.send(
+      'POST',
+      `${lifter.base}/lift-records`,
+      { macrocycleNum: 1, workoutNum: lifter.first, lift: SWAP, replaces: 'Squat', setNum: 1, weight: 50, reps: 5, date: '2026-01-05' },
+      201,
+    );
+    expect(await overrides()).toEqual(before);
+  });
+
+  describe('an import of a workout\'s first sets in the current macrocycle (#2535)', () => {
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    const importCsv = async (user: string, rows: string[]) => {
+      const boundary = '----StandingSwapsBoundary';
+      const csv = ['Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes', ...rows].join('\n');
+      const res = await app
+        .getHttpAdapter()
+        .getInstance()
+        .inject({
+          method: 'POST',
+          url: '/programs/5-3-1/lift-records/import',
+          headers: { 'content-type': `multipart/form-data; boundary=${boundary}`, authorization: `Bearer ${user}` },
+          payload: [
+            `--${boundary}`,
+            'Content-Disposition: form-data; name="file"; filename="upload.csv"',
+            'Content-Type: text/csv',
+            '',
+            csv,
+            `--${boundary}--`,
+          ].join('\r\n'),
+        });
+      if (res.statusCode !== 201) throw new Error(`import: ${res.statusCode} ${res.body}`);
+      return res.json<{ written: number }>();
+    };
+
+    it('keeps the swap planned, with the imported set in its slot', async () => {
+      const user = 'standing-import-swap';
+      const lifter = await swapped(user, daysAgo(3));
+      expect((await importCsv(user, [`5-3-1,1,${lifter.first},${daysAgo(2)},${SWAP},1,50,5,`])).written).toBe(1);
+
+      const w = await lifter.workout(lifter.first);
+      expect(names(w)).not.toContain('Squat');
+      const kept = w.lifts.find((l) => l.lift === SWAP);
+      expect(kept).toMatchObject({ replaces: 'Squat', planned: false });
+      expect(kept?.sets).toHaveLength(1);
+      // The workout is logged, so the swap stays when the equipment changes.
+      await lifter.equip(['barbell', 'rack', 'dumbbells']);
+      expect(names(await lifter.workout(lifter.first))).toContain(SWAP);
+    });
+
+    it('leaves an imported set of the swapped lift in its own slot', async () => {
+      const user = 'standing-import-own';
+      const lifter = await swapped(user, daysAgo(3));
+      expect((await importCsv(user, [`5-3-1,1,${lifter.first},${daysAgo(2)},Squat,1,50,5,`])).written).toBe(1);
+
+      const w = await lifter.workout(lifter.first);
+      expect(names(w)).not.toContain(SWAP);
+      expect(w.lifts.find((l) => l.lift === 'Squat')?.sets).toHaveLength(1);
+    });
   });
 
   it("stores the swap when the first set is a complex round's, though it names the swapped lift", async () => {

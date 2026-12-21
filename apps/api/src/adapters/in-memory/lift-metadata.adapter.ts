@@ -11,6 +11,9 @@ export class InMemoryLiftMetadataRepository implements ILiftMetadataRepository {
     return [...this.store.values()];
   }
 
+  /** No lock: this adapter runs no transactions, and dev and tests accept the race. */
+  async lockSubstitutions(): Promise<void> {}
+
   // Mirrors PrismaLiftMetadataRepository: `undefined` leaves a field unchanged and `null`
   // clears a progression field.
   async upsertMetadata(lift: string, patch: LiftMetadataPatch): Promise<LiftMetadata> {

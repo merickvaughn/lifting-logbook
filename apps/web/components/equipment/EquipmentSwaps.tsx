@@ -12,6 +12,7 @@ import {
 } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import { acceptedSubstitutions, markIsCurrent, type LiftEquipmentMark } from '@lifting-logbook/view-models';
 import LiveStatus from '@/components/LiveStatus';
 import { fetchAllLiftMetadata, patchLiftMetadata } from '@/lib/client-api';
@@ -85,21 +86,29 @@ export function EquipmentSwapsProvider({ children }: { children: ReactNode }) {
     setSaving(true);
     setError(null);
     setStatus(null);
+    const changed = () => {
+      setError('This lift’s substitutions changed since the page loaded. They now show as saved; please choose again.');
+      startRefresh(() => router.refresh());
+    };
     try {
       // The list is saved whole, so one changed since the page loaded would be overwritten: show
-      // it instead, and save nothing.
+      // it instead, and save nothing. The read catches the lift now reading another row; the save
+      // names the list it replaces, which the API checks as it writes (#2536).
       if (!markIsCurrent(mark, await fetchAllLiftMetadata())) {
-        setError('This lift’s substitutions changed since the page loaded. They now show as saved; please choose again.');
-        startRefresh(() => router.refresh());
+        changed();
         return;
       }
-      await patchLiftMetadata(mark.metadataLift, { substitutions });
+      await patchLiftMetadata(mark.metadataLift, { substitutions, expectedSubstitutions: mark.substitutions });
       savedSlot.current = slot;
       savedStatus.current = saved;
       setOpenSlot(null);
       setSaves((n) => n + 1);
       startRefresh(() => router.refresh());
     } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'lift-substitutions-changed') {
+        changed();
+        return;
+      }
       logClientError('saveEquipmentSwap', err, { lift: mark.metadataLift });
       setError('Couldn’t save the swap. Please try again.');
     } finally {
