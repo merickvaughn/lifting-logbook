@@ -187,6 +187,8 @@ test.describe('the lift pool', () => {
     expect((await step('Most reps')).pool?.[0]).toMatchObject({ repsHigh: 13 });
     expect((await step('Fewest reps')).pool?.[0]).toMatchObject({ repsLow: 11 });
     expect((await step('Weight')).pool?.[0]).toMatchObject({ weight: 27.5 });
+    // The block confirms each stored change, with no Save button to press (#2559).
+    await expect(page.getByRole('status').filter({ hasText: 'Saved Lateral Raise’s settings.' })).toBeVisible();
 
     await page.reload();
     await openShoulders(page);

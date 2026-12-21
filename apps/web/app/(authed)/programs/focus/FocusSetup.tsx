@@ -125,6 +125,17 @@ function poolChange(before: FocusBlock, patch: UpdateFocusBlockRequest): string 
   return removed ? `Removed ${removed} from the ${before.area} pool.` : null;
 }
 
+/**
+ * The lift whose settings an edit changed, for the block's saved confirmation (#2559); undefined
+ * when it changed no lift's settings, or added or removed one, which `poolChange` announces.
+ */
+function settingsChangedLift(before: FocusBlock, patch: UpdateFocusBlockRequest): string | undefined {
+  if (!patch.pool || patch.area || patch.pool.length !== before.pool.length) return undefined;
+  const pool = patch.pool;
+  const changed = before.pool.find((entry, i) => entry.lift === pool[i]?.lift && JSON.stringify(entry) !== JSON.stringify(pool[i]));
+  return changed?.lift;
+}
+
 /** Why the last saves failed: `stale` when one was refused because its block changed after the page read it. */
 type SaveFailure = 'failed' | 'stale';
 
@@ -219,6 +230,8 @@ export default function FocusSetup({
   const draftSavedRef = useRef<HTMLDivElement>(null);
   /** What the last add, queue, move, removal, new start date or change of lifts did, for a screen reader; the page itself shows it (#2337). */
   const [announcement, setAnnouncement] = useState<string | null>(null);
+  /** A stored change to a pool lift's settings, shown and announced in its block (#2559). */
+  const [poolSaved, setPoolSaved] = useState<{ blockId: string; text: string } | null>(null);
   const activeHeading = useRef<HTMLHeadingElement>(null);
   const queuedHeading = useRef<HTMLHeadingElement>(null);
   const draftBox = useRef<HTMLDivElement>(null);
@@ -350,6 +363,7 @@ export default function FocusSetup({
     const day = today;
     // Cleared first, so doing the same thing twice is announced twice.
     setAnnouncement(null);
+    setPoolSaved(null);
     generation.current += 1;
     pending.current += 1;
     stale.current = {
@@ -418,6 +432,7 @@ export default function FocusSetup({
     const full = anchoredPatch(before, patch, today);
     const after = { ...before, ...full };
     const lifts = poolChange(before, patch);
+    const settingsOf = settingsChangedLift(before, patch);
     const leaves =
       activeBlocks(blocks, today).some((block) => block.id === id) && upNext([after], today).length > 0;
     if (leaves) movedToQueue.current = id;
@@ -471,6 +486,7 @@ export default function FocusSetup({
           announce(`Saved. ${after.area} now starts ${shortDate(after.start)}${leaves ? ', and is listed under Up next' : ''}.`);
         }
         if (lifts) announce(lifts);
+        if (settingsOf) setPoolSaved({ blockId: id, text: `Saved ${settingsOf}’s settings.` });
       },
       BLOCKS_AND_WEEK,
       { blockId: id, fields: Object.keys(full), ...(successor && { successorId: successor.id }) },
@@ -835,6 +851,7 @@ export default function FocusSetup({
               unit={unit}
               waveIncrements={waveIncrements}
               owned={owned}
+              poolSaved={poolSaved?.blockId === block.id ? poolSaved.text : null}
               onToggle={() => setOpenId(openId === block.id ? null : block.id)}
               onMove={(delta) => moveBlock(block.id, delta)}
               onPatch={(patch) => patchBlock(block.id, patch)}

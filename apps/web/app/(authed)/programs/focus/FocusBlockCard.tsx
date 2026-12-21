@@ -102,6 +102,7 @@ export default function FocusBlockCard({
   unit,
   waveIncrements,
   owned,
+  poolSaved = null,
   onToggle,
   onMove,
   onPatch,
@@ -126,6 +127,8 @@ export default function FocusBlockCard({
   waveIncrements: WaveIncrements;
   /** The lifter's equipment, which a new target's pool is picked from (#2289); undefined with no saved list. */
   owned: readonly EquipmentItem[] | undefined;
+  /** A stored change to one of its pool lifts' settings, confirmed under the pool's heading (#2559). */
+  poolSaved?: string | null;
   onToggle: () => void;
   onMove: (delta: -1 | 1) => void;
   onPatch: (patch: UpdateFocusBlockRequest) => void;
@@ -345,6 +348,10 @@ export default function FocusBlockCard({
             <h3 ref={poolHeading} tabIndex={-1} className={styles.subTitle}>
               Lift pool
             </h3>
+            {/* Always rendered, so a screen reader announces the text when it appears. */}
+            <p role="status" className={styles.muted}>
+              {poolSaved}
+            </p>
             <ul className={styles.poolList}>
               {block.pool.map((entry, index) => (
                 <FocusPoolRow
