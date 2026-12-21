@@ -376,6 +376,8 @@ export default function FocusSetup({
         await task(day);
       } catch (error) {
         logClientError(operation, error, context);
+        // An earlier save's confirmation would sit beside the alert that this one failed (#2559).
+        setPoolSaved(null);
         failedSinceReread.current = true;
         if (error instanceof ApiClientError && error.code === FOCUS_BLOCK_STALE_CODE) staleSinceReread.current = true;
         stale.current = { ...EVERYTHING };

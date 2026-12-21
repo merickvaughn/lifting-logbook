@@ -596,6 +596,29 @@ describe('FocusSetup', () => {
     expect(screen.queryByText('Saved Lateral Raise’s settings.')).not.toBeInTheDocument();
   });
 
+  it('drops an earlier change’s confirmation when a later queued change fails', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const update = mocks.update.getMockImplementation();
+    if (!update) throw new Error('beforeEach stores updates through mocks.update');
+    // The first save waits until the second is queued; the second fails.
+    mocks.update.mockImplementationOnce(async (...args) => {
+      await held;
+      return update(...args);
+    });
+    mocks.update.mockRejectedValueOnce(new Error('down'));
+    await user.click(screen.getByRole('button', { name: 'Increase Sets (Lateral Raise)' }));
+    await user.click(screen.getByRole('button', { name: 'Increase Sets (Lateral Raise)' }));
+    release();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('Saved Lateral Raise’s settings.')).not.toBeInTheDocument();
+  });
+
   it('offers only lifts not already in the pool to add, so a pool never lists a lift twice (#1076)', async () => {
     const user = userEvent.setup();
     renderPage();
