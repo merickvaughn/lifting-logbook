@@ -17,6 +17,17 @@ const PAGES = [
   { path: '/supplements', ready: '+ Add a pending item' },
 ];
 
+// Before the script measures the header, as on a slow connection, the page still keeps room for it.
+test.describe('before the page script runs', () => {
+  test.use({ javaScriptEnabled: false });
+  test('the page keeps room at the top for the header (#2692)', async ({ page }) => {
+    await page.goto('/supplements');
+    await expect(page.locator('header').first()).toBeVisible();
+    const padding = await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop);
+    expect(parseFloat(padding)).toBeGreaterThanOrEqual(77);
+  });
+});
+
 for (const viewport of [{ width: 1280, height: 800 }, { width: 768, height: 1024 }, { width: 375, height: 812 }]) {
   for (const { path, ready } of PAGES) {
     test(`a control reached with Shift+Tab is not hidden behind the header, on ${path} at ${viewport.width}px (WCAG 2.4.11, #2692)`, async ({ page }) => {
