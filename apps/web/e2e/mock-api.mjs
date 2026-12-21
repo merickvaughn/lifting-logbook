@@ -395,8 +395,8 @@ function createInitialState() {
     // =workrest:20:10:8 (#2150) times it work/rest, and with rowGroupLone=true only squat is in it.
     rowGroupTiming: undefined,
     rowGroupLifts: ['squat', 'deadlift'],
-    // Complex slots (`complex:<id>`) `add` overrides put on a workout, by workout number.
-    addedComplexes: {},
+    // Lifts and complex slots (`complex:<id>`) `add` overrides put on a workout, by workout number.
+    addedLifts: {},
     // /__reset?withGroups=true (#1744): the sets logged in workout 1's lifts are kept, with their
     // `setGroup`, and listed in the workout response as the API lists them, so a reload shows them.
     keepSets: false,
@@ -3335,8 +3335,8 @@ const server = createServer(async (req, res) => {
       const overrideDate = state.dateOverrides[workoutNum];
       const moved = overrideDate !== undefined && planned.some((l) => !l.planned);
       const date = keptDate(workoutNum) ?? (moved ? overrideDate : state.journey && day ? day : WORKOUT.date);
-      // A complex added to the workout is planned for it, as the API plans an `add` of its slot.
-      const added = (state.addedComplexes[workoutNum] ?? []).map((lift) => ({ lift, planned: true, sets: [] }));
+      // A lift or complex added to the workout is planned for it, as the API plans an `add`.
+      const added = (state.addedLifts[workoutNum] ?? []).map((lift) => ({ lift, planned: true, sets: [] }));
       const lifts = state.complexSlot
         ? [...planned, { lift: COMPLEX_SLOT, planned: true, sets: state.complexSets }, ...added]
         : [...planned, ...added];
@@ -3619,8 +3619,8 @@ const server = createServer(async (req, res) => {
     }
 
     // POST /programs/:p/macrocycles/:m/workouts/:w/lift-overrides (#1579, #1744): an `ungroup`
-    // takes a program-day group apart for the workout, and an `add` of a complex slot plans the
-    // complex in it. The mock applies no other override.
+    // takes a program-day group apart for the workout, and an `add` of a lift or a complex slot plans
+    // it in the workout (#2555). The mock applies no other override.
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'lift-overrides' && rest.length === 5) {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
@@ -3642,8 +3642,8 @@ const server = createServer(async (req, res) => {
         const out = state.ungrouped[workoutNum] ?? [];
         if (!out.includes(body.lift)) state.ungrouped[workoutNum] = [...out, body.lift];
       }
-      if (body.action === 'add' && typeof body.lift === 'string' && body.lift.startsWith('complex:')) {
-        state.addedComplexes[workoutNum] = [...(state.addedComplexes[workoutNum] ?? []), body.lift];
+      if (body.action === 'add' && typeof body.lift === 'string') {
+        state.addedLifts[workoutNum] = [...(state.addedLifts[workoutNum] ?? []), body.lift];
       }
       json(res, body, 201);
       return;
