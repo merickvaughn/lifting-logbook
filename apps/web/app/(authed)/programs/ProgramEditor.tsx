@@ -234,6 +234,15 @@ function slotGroup(inst: LiftInstance): string {
 }
 
 /**
+ * The slot's one activation movement, '' for none, or null when its weeks name different ones,
+ * which a spec file can give (#973).
+ */
+function slotActivation(inst: LiftInstance): string | null {
+  const [first = '', ...rest] = WEEKS.map((w) => inst.weeks[w].activation);
+  return rest.every((a) => a === first) ? first : null;
+}
+
+/**
  * A week's params with `group` set, or unset for '' (#1739). The slot takes the timing of the group
  * it joins, from `timing`, the timing its other members have that week (#2064): a timing kept from
  * its old group would make the group's rows disagree, and the API refuses that.
@@ -549,6 +558,11 @@ export default function ProgramEditor({
     );
   }
 
+  // A slot's activation movement (#973): one name, or none, on all three weeks.
+  function setInstanceActivation(dayId: string, instId: string, activation: string) {
+    for (const week of WEEKS) updateInstanceWeek(dayId, instId, week, 'activation', activation);
+  }
+
   // A slot's group on its day (#1739): one letter, or none, on all three weeks.
   function setInstanceGroup(dayId: string, instId: string, group: string) {
     setDays((prev) =>
@@ -860,6 +874,17 @@ export default function ProgramEditor({
                           </option>
                         ))}
                       </select>
+                    </label>
+                    <label className={styles.groupField}>
+                      Activation{' '}
+                      <input
+                        type="text"
+                        value={slotActivation(inst) ?? ''}
+                        placeholder={slotActivation(inst) === null ? 'Varies by week' : 'None'}
+                        title="A movement done before this lift's first set, such as a glute bridge. The rest timer gives it a phase of its own."
+                        aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} activation`}
+                        onChange={(e) => setInstanceActivation(day.id, inst.id, e.target.value)}
+                      />
                     </label>
                     {(modificationsByLift.get(inst.lift) ?? []).length > 0 && (
                       <fieldset className={styles.startOn}>
