@@ -348,10 +348,6 @@ export default function FocusBlockCard({
             <h3 ref={poolHeading} tabIndex={-1} className={styles.subTitle}>
               Lift pool
             </h3>
-            {/* Always rendered, so a screen reader announces the text when it appears. */}
-            <p role="status" className={styles.muted}>
-              {poolSaved}
-            </p>
             <ul className={styles.poolList}>
               {block.pool.map((entry, index) => (
                 <FocusPoolRow
@@ -405,6 +401,12 @@ export default function FocusBlockCard({
                 />
               </div>
             )}
+            {/* Always rendered, so a screen reader announces the text when it appears. It sticks to
+                the bottom of the screen while the pool is in view, so it shows beside whichever
+                control a lifter changed, even on a phone (#2559). */}
+            <p role="status" className={styles.poolSaved}>
+              {poolSaved}
+            </p>
 
             <h3 className={styles.subTitle}>Timer</h3>
             <div className={styles.timerGrid}>
