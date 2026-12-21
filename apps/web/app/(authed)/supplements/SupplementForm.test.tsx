@@ -366,6 +366,22 @@ describe('saving', () => {
     expect(screen.getByText('(from its parts)')).toBeInTheDocument();
   });
 
+  it('a mix’s edit form lists its parts and says where Split is (#2341)', () => {
+    const glycine = STACK.items.find((i) => i.id === 'glycine') as SupplementItem;
+    const parts = ['Quest protein', 'Creatine'].map((name) => ({ itemId: name, name, ingredients: [] }));
+    setup({ kind: 'edit', item: { ...glycine, name: 'Shake', parts } });
+    const inMix = screen.getByRole('heading', { name: 'In this mix' }).closest('section') as HTMLElement;
+    expect(within(inMix).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Quest protein', 'Creatine']);
+    expect(inMix).toHaveTextContent(
+      'Split into 2 items, on Shake’s details, gets them back as separate items. To open the details, tap Shake when you’re not editing the stack.',
+    );
+  });
+
+  it('a plain item’s edit form has no In this mix', () => {
+    setup({ kind: 'edit', item: STACK.items.find((i) => i.id === 'glycine') as SupplementItem });
+    expect(screen.queryByRole('heading', { name: 'In this mix' })).toBeNull();
+  });
+
   it('on an add, a blank protein keeps the catalog entry’s ingredients', async () => {
     const whey = { ...CREATINE, key: 'whey', name: 'Whey', aliases: [], ingredients: [{ key: 'protein', amount: 25, unit: 'g' as const }] };
     (fetchSupplementCatalog as jest.Mock).mockResolvedValue([whey]);

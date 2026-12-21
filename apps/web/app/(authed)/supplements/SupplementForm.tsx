@@ -495,6 +495,21 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
       ) : (
         <form className={styles.form} onSubmit={submit}>
           {editing?.unverified && <p className={styles.aiBanner}>AI suggestion, not counted until you confirm it in the details.</p>}
+          {/* A mix's parts, and where Split is: Edit stack mode opens this form, not the detail panel that has it (#2341). */}
+          {editing?.parts && (
+            <section>
+              <h3 className={styles.sectionHeading}>In this mix</h3>
+              <ul className={styles.mixParts}>
+                {editing.parts.map((p) => (
+                  <li key={p.itemId}>{p.name}</li>
+                ))}
+              </ul>
+              <p className={styles.muted}>
+                Split into {editing.parts.length} items, on {editing.name}’s details, gets them back as separate items. To open the details,
+                tap {editing.name} when you’re not editing the stack.
+              </p>
+            </section>
+          )}
           <div className={styles.lookup}>
             <label>
               Name

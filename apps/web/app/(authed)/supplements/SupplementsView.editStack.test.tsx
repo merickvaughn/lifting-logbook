@@ -216,6 +216,20 @@ describe('bulk actions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('Combine into mix… lets the lifter choose whose doses and place the mix takes, and sends that item first (#2345)', async () => {
+    await user.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Combine into a mix' });
+    const place = within(dialog).getByRole('group', { name: 'Takes the doses and place of' });
+    // The first in page order is chosen to start with.
+    expect(within(place).getByRole('radio', { name: 'Nutricost Pre-X' })).toBeChecked();
+    await user.click(within(place).getByRole('radio', { name: 'Quest protein (vanilla milkshake)' }));
+    expect(dialog).toHaveTextContent('The mix takes the doses and place of Quest protein (vanilla milkshake).');
+    await user.type(within(dialog).getByLabelText('Mix name'), 'Shake');
+    await user.click(within(dialog).getByRole('button', { name: 'Combine' }));
+    expect(createSupplementMix).toHaveBeenCalledWith('Shake', ['quest', 'pre-x'], DATE);
+    await announced('Combined 2 items into a mix.');
+  });
+
   it('Combine into mix… refuses a name that is only spaces, without calling the API', async () => {
     await user.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
     const dialog = screen.getByRole('dialog');

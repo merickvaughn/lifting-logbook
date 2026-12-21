@@ -183,8 +183,8 @@ const listNames = (names: string[]) =>
 
 /**
  * `Combine into mix…`: a Composite, after the pattern — the API makes one new item holding the
- * selected ones as parts, so totals and overlaps still count each part. Takes the name only; the
- * mix takes the first part's doses.
+ * selected ones as parts, so totals and overlaps still count each part. Takes the name, and which
+ * part's doses and place the mix takes (#2345).
  *
  * With a mix among the selection, the others join that mix instead (#2314): no name, and it keeps
  * its name, doses and place. Any other mix selected is merged in: its parts join, and it goes.
@@ -211,6 +211,10 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
    */
   const mode = mixes.length > 1 && !target ? 'pick' : target && joining.length > 0 ? 'add' : !target && items.length > 1 ? 'create' : 'needSecond';
   const [name, setName] = useState('');
+  // A new mix takes the doses and place of the item chosen here, the first in page order until the
+  // lifter picks another (#2345). The API takes them from the first id it's given.
+  const [anchorId, setAnchorId] = useState<string | undefined>();
+  const anchor = items.find((i) => i.id === anchorId) ?? items[0];
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   // Where focus starts: the name to type, or with one mix to add to, the button that adds.
@@ -230,7 +234,8 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
         router.refresh();
         onDone(`Added ${joining.length === 1 ? listNames(joining.map((i) => i.name)) : `${joining.length} items`} to ${target.name}.`);
       } else {
-        await createSupplementMix(name.trim(), items.map((i) => i.id), localToday());
+        // The chosen item first: the mix takes its doses and place.
+        await createSupplementMix(name.trim(), [...items].sort((a, b) => Number(b === anchor) - Number(a === anchor)).map((i) => i.id), localToday());
         router.refresh();
         onDone(`Combined ${items.length} items into a mix.`);
       }
@@ -302,8 +307,16 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
+            <fieldset>
+              <legend>Takes the doses and place of</legend>
+              {items.map((i) => (
+                <label key={i.id} className={styles.check}>
+                  <input type="radio" name="supp-combine-anchor" checked={i === anchor} onChange={() => setAnchorId(i.id)} /> {i.name}
+                </label>
+              ))}
+            </fieldset>
             <p className={styles.muted}>
-              The mix takes the doses and place of {items[0]?.name}. Open the mix and choose Split to get them back as separate items.
+              The mix takes the doses and place of {anchor?.name}. Open the mix and choose Split to get them back as separate items.
             </p>
           </>
         )}

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { localToday } from '@/lib/calendarDay';
 import { removeSupplementItems, setSupplementStatus } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { SLOT_LABEL, buildView, type RowModel, type Stack } from '@/lib/supplementsView';
+import { SLOT_LABEL, buildView, mixLine, type RowModel, type Stack } from '@/lib/supplementsView';
 import SelectAllCheckbox from '@/components/SelectAllCheckbox';
 import { CombineDialog, MoveDialog } from './BulkDialogs';
 import { DayTypesDialog, type DaySettings } from './DayTypesDialog';
@@ -48,6 +48,8 @@ function Row({ row, onOpen, edit }: { row: RowModel; onOpen: (row: RowModel, ope
               {row.protein && <span className={styles.protein}>{row.protein}</span>}
             </span>
           </span>
+          {/* A mix says so and names its parts, so the lifter needn't open it to check (#2341). */}
+          {row.item.parts && <span className={styles.line2}>{mixLine(row.item)}</span>}
           {row.detail && <span className={styles.line2}>{row.detail}</span>}
           {/* The lifter's own words, kept visibly apart from the reference text above. */}
           {row.note && <span className={styles.line3}>{row.note}</span>}

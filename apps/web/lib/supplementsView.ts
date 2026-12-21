@@ -128,6 +128,18 @@ export function placementDays(dose: Dose, dayTypes: readonly SupplementDayType[]
   return names.length > 0 ? ` (${names.join(', ')})` : '';
 }
 
+/**
+ * A mix's row line (#2341): `Mix of 3: A, B and C`; past three parts, the first three and
+ * `and 2 more`. Undefined for a plain item.
+ */
+export function mixLine(item: SupplementItem): string | undefined {
+  const names = item.parts?.map((p) => p.name);
+  if (!names) return undefined;
+  const shown = names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+  const list = shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
+  return `Mix of ${names.length}: ${list}`;
+}
+
 /** Line 2 without the placement: the compound is left out when it only repeats the name. */
 function detailLine(item: SupplementItem): string[] {
   const compound = item.keyCompound.trim();

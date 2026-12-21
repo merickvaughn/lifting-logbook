@@ -253,6 +253,17 @@ describe('SupplementsView for a new stack', () => {
     expect(screen.getByRole('region', { name: 'Every day' })).toHaveTextContent('1 item');
   });
 
+  it('a mix’s row says it is a mix and names its parts, the first three and how many more (#2341)', () => {
+    const part = (name: string) => ({ itemId: name, name, ingredients: [] });
+    const shake = item('shake', 'Shake', { parts: ['Quest protein', 'Creatine', 'Glutamine'].map(part), doses: [dose('am', '1 scoop')] });
+    const stack = item('stack', 'Night stack', { parts: ['Zinc', 'Magnesium', 'Glycine', 'Theanine', 'Iron'].map(part), doses: [dose('pm', '1 cup')] });
+    render(<SupplementsView stack={{ ...STACK, items: [shake, stack, ...STACK.items] }} />);
+    expect(row(/^Shake/)).toHaveTextContent('Mix of 3: Quest protein, Creatine and Glutamine');
+    expect(row(/^Night stack/)).toHaveTextContent('Mix of 5: Zinc, Magnesium, Glycine and 2 more');
+    // A plain item's row doesn't say so.
+    expect(row(/Fish oil/)).not.toHaveTextContent('Mix of');
+  });
+
   it('marks an unverified item as not counted', () => {
     const items = STACK.items.map((i) => (i.id === 'fish-oil' ? { ...i, unverified: true } : i));
     render(<SupplementsView stack={{ ...STACK, items }} />);
