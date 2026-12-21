@@ -316,7 +316,7 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
               {/* Each with its times, so the choice says where the mix will go (#2345 usability). */}
               {items.map((i) => (
                 <label key={i.id} className={styles.check}>
-                  <input type="radio" name="supp-combine-anchor" checked={i === anchor} onChange={() => setAnchorId(i.id)} /> {i.name} ·{' '}
+                  <input type="radio" name="supp-combine-anchor" checked={i === anchor} onChange={() => setAnchorId(i.id)} /> {i.name} —{' '}
                   {timesOf(i)}
                 </label>
               ))}
