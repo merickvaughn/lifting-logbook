@@ -48,6 +48,30 @@ test('runs the timer in the logger: start at a set, pause, skip, log the reps do
   await expect(dock).toBeHidden();
 });
 
+// The app counts a workout done once a set is logged, and the details page stops timing it then; the
+// logger keeps its timer, so logging a set mid-run neither ends it nor resets the logger.
+test('the timer keeps running after a set is logged, on a workout that then counts as done (#2709)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withJourney=true`);
+  await page.goto('/macrocycle/1/workout/1');
+  // The journey's workouts plan chin-ups, so the day asks for body weight first.
+  await page.getByLabel('Body weight (lbs)').fill('180');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  const dock = page.getByRole('region', { name: 'Workout timer' });
+  await sets.getByRole('button', { name: 'Start timer at set 1' }).click();
+  await expect(dock).toBeVisible();
+
+  await sets.getByRole('button', { name: 'Log set 1' }).click();
+  await expect(sets.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
+  // The page as the server now renders it, with a set logged: the run is still here.
+  await page.reload();
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
+  await expect(dock).toBeVisible();
+  await expect(sets.getByRole('button', { name: 'Start timer at set 2' })).toBeVisible();
+  await expect(sets.locator('li[aria-current="step"]')).toContainText('Set 1');
+});
+
 test('a run started on the details page carries over to the logger, and back (#2709)', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/detail');
   await page.getByRole('button', { name: /warm-up/ }).first().click();
