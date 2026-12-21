@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { STACK } from '@/lib/__tests__/supplementsTestStack';
+import { STACK, dose, item } from '@/lib/__tests__/supplementsTestStack';
 import SupplementsView from './SupplementsView';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
@@ -243,6 +243,14 @@ describe('SupplementsView for a new stack', () => {
     render(<SupplementsView stack={{ ...STACK, items: [fresh] }} />);
     const unscheduled = screen.getByRole('region', { name: 'Not scheduled' });
     expect(within(unscheduled).getByRole('button', { name: /New powder/ })).toHaveTextContent('dose?No dose yet');
+  });
+
+  it('counts things taken in its summary: a mix of three reads 3 active, while its card counts one row (#2344)', () => {
+    const part = (itemId: string) => ({ itemId, name: itemId, ingredients: [] });
+    const shake = item('shake', 'Shake', { parts: [part('a'), part('b'), part('c')], doses: [dose('am', '1 scoop')] });
+    render(<SupplementsView stack={{ ...STACK, items: [shake] }} />);
+    expect(screen.getByText(/^3 active · /)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Every day' })).toHaveTextContent('1 item');
   });
 
   it('marks an unverified item as not counted', () => {

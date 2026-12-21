@@ -111,6 +111,14 @@ describe('buildView', () => {
     expect(v.protein.total).toBe('0 g');
   });
 
+  it('counts the things taken: an active mix counts each of its parts, a pending item none (#2344)', () => {
+    const part = (itemId: string) => ({ itemId, name: itemId, ingredients: [] });
+    const shake = item('shake', 'Shake', { parts: [part('a'), part('b'), part('c')], doses: [dose('am', '1 scoop')] });
+    const fish = item('fish', 'Fish oil', { doses: [dose('am', '1,000 mg')] });
+    const later = item('later', 'Later mix', { status: 'pending', parts: [part('d'), part('e')], doses: [dose('am', '1 cup')] });
+    expect(buildView(stackOf({ items: [shake, fish, later] }), 'lift').activeCount).toBe(4);
+  });
+
   it('shows the stack without advisories when a stored time is malformed', () => {
     const v = buildView(stackOf({ caffeineCutoff: '3pm' }), 'lift');
     expect(v.advisoryError).toBeInstanceOf(RangeError);

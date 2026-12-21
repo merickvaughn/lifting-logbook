@@ -164,6 +164,8 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
   const latestName = useRef('');
   const [focusRow, setFocusRow] = useState<number | undefined>();
   const [error, setError] = useState<string | undefined>();
+  // Set when a save was refused for a blank name, so the field says so and the message is tied to it (#2344).
+  const [nameMissing, setNameMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
@@ -383,7 +385,12 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const invalid = validate(values);
-    if (invalid) return setError(invalid);
+    const blankName = values.name.trim() === '';
+    setNameMissing(blankName);
+    if (invalid) {
+      if (blankName) nameRef.current?.focus();
+      return setError(invalid);
+    }
     setBusy(true);
     setError(undefined);
     const op = editing ? 'supplements.editItem' : 'supplements.addItem';
@@ -477,7 +484,7 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
             can try again.
           </p>
           <div className={styles.formButtons}>
-            <button ref={tryAgainRef} type="button" disabled={busy} onClick={() => void replaceThem(added.ids, added.how)}>
+            <button ref={tryAgainRef} type="button" className={styles.primary} disabled={busy} onClick={() => void replaceThem(added.ids, added.how)}>
               Try again
             </button>
             <button type="button" disabled={busy} onClick={() => onDismiss()}>
@@ -491,8 +498,17 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
           <div className={styles.lookup}>
             <label>
               Name
-              <input ref={nameRef} required maxLength={SUPPLEMENT_TEXT_MAX.name} placeholder="e.g. Creatine monohydrate" value={values.name} onChange={(e) => {
+              <input ref={nameRef} required aria-invalid={nameMissing || undefined} aria-describedby={nameMissing ? 'supp-form-error' : undefined} maxLength={SUPPLEMENT_TEXT_MAX.name} placeholder="e.g. Creatine monohydrate" value={values.name} onInvalid={(e) => {
+                // The browser's own bubble names no field, so a blank name gets the footer's message
+                // instead, tied to the field. The browser still checks the rest, such as a number
+                // field holding text, which reads as blank to the page (#2344).
+                e.preventDefault();
+                setNameMissing(true);
+                setError(validate(values));
+                nameRef.current?.focus();
+              }} onChange={(e) => {
                 const next = e.target.value;
+                if (next.trim() !== '') setNameMissing(false);
                 // A name away from the one the AI answered for takes back what the AI filled.
                 setForm((f) => {
                   const g = f.ai && next.trim() !== f.ai.name ? withoutAiFill(f) : f;
@@ -748,9 +764,9 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
           {/* Kept in view at the dialog's foot, so a phone needn't scroll the long form to save (#2224),
               with the save's error beside the button that will try again. */}
           <div className={styles.formFooter}>
-          {error && <p role="alert">{error}</p>}
+          {error && <p id="supp-form-error" role="alert">{error}</p>}
           <div className={styles.formButtons}>
-            <button type="submit" disabled={busy}>
+            <button type="submit" className={styles.primary} disabled={busy}>
               {editing ? 'Save' : 'Add'}
             </button>
             <button type="button" disabled={busy} onClick={() => ref.current?.close()}>

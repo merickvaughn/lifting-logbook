@@ -457,6 +457,28 @@ test('an edit saves the manufacturer and purpose, and the detail panel shows the
   await expect(detail.getByText('Energy before training')).toBeVisible();
 });
 
+test('an edit with text in Protein per serving isn’t saved: the browser refuses it (#2344)', async ({ page }) => {
+  const writes: string[] = [];
+  page.on('request', (r) => {
+    if (['PATCH', 'PUT'].includes(r.method()) && new URL(r.url()).pathname.startsWith('/v1/supplements/items/')) writes.push(r.url());
+  });
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: /^Quest protein/ }).click();
+  await page.getByRole('dialog', { name: /^Quest protein/ }).getByRole('button', { name: 'Edit', exact: true }).click();
+  const form = page.getByRole('dialog', { name: /^Edit Quest protein/ });
+  const protein = form.getByLabel(/^Protein per serving/);
+  // fill() refuses text in a number field; typed, it leaves the field holding something that isn't a number,
+  // which the page reads as blank, and an edit would save as 0.
+  await protein.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('-');
+  await form.getByRole('button', { name: 'Save' }).click();
+
+  await expect(form).toBeVisible();
+  await expect(protein).toBeFocused();
+  expect(writes).toEqual([]);
+});
+
 test('Export downloads a dated CSV of the ticked columns, one row per item (#2215)', async ({ page }) => {
   await page.goto('/supplements');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
@@ -664,3 +686,161 @@ for (const viewport of [{ width: 1280, height: 800 }, PHONE]) {
     expect(await padding()).toBe('auto');
   });
 }
+
+/** The page's message after a change: in view, with `text`, until the next tap clears it (#2340). */
+async function expectShownUntilNextTap(page: Page, text: string) {
+  const message = page.getByTestId('supp-announcement');
+  await expect(message).toHaveText(text);
+  await expect(message).toBeVisible();
+  // Visible text, not the 1px box a screen reader's text sits in.
+  expect((await message.boundingBox())?.height).toBeGreaterThan(20);
+  await page.getByRole('heading', { name: 'Supplemental protein' }).click();
+  await expect(message).toHaveText('');
+}
+
+test('after Combine, Add to a mix, Move, Remove and Split, focus is on Edit stack / Done and the result shows (#2333, #2340)', async ({ page }) => {
+  await page.goto('/supplements');
+  await enterEditStack(page);
+  const bar = page.getByRole('region', { name: 'Selected items' });
+  const done = page.getByRole('button', { name: 'Done' });
+
+  await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+  await page.getByRole('checkbox', { name: /^Select Quest protein/ }).check();
+  await bar.getByRole('button', { name: 'Combine into mix…' }).click();
+  const combine = page.getByRole('dialog', { name: 'Combine into a mix' });
+  await combine.getByLabel('Mix name').fill('Shake');
+  await combine.getByRole('button', { name: 'Combine' }).click();
+  await expect(combine).toBeHidden();
+  await expect(done).toBeFocused();
+  await expectShownUntilNextTap(page, 'Combined 2 items into a mix.');
+
+  await page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ }).check();
+  await bar.getByRole('button', { name: 'Combine into mix…' }).click();
+  const add = page.getByRole('dialog', { name: 'Add to Shake' });
+  await add.getByRole('button', { name: 'Add to Shake' }).click();
+  await expect(add).toBeHidden();
+  await expect(done).toBeFocused();
+  await expectShownUntilNextTap(page, 'Added Nutricost Pre-X to Shake.');
+
+  await page.getByRole('checkbox', { name: /^Select Shake/ }).first().check();
+  await bar.getByRole('button', { name: 'Move to…' }).click();
+  const move = page.getByRole('dialog', { name: 'Move 1 row' });
+  await move.getByRole('button', { name: 'Move' }).click();
+  await expect(move).toBeHidden();
+  await expect(done).toBeFocused();
+  await expectShownUntilNextTap(page, 'Moved 1 row.');
+
+  await page.getByRole('checkbox', { name: /^Select Hydrolyzed collagen peptides/ }).check();
+  await bar.getByRole('button', { name: 'Remove' }).click();
+  await bar.getByRole('button', { name: 'Tap again to remove 1 item' }).click();
+  await expect(bar).toBeHidden();
+  await expect(done).toBeFocused();
+  await expectShownUntilNextTap(page, 'Removed 1 item.');
+
+  await done.click();
+  await page.getByRole('button', { name: /^Shake/ }).first().click();
+  const panel = page.getByRole('dialog', { name: 'Shake' });
+  await panel.getByRole('button', { name: 'Split into 3 items' }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Edit stack' })).toBeFocused();
+  await expectShownUntilNextTap(page, 'Split Shake into 3 items.');
+});
+
+test('Tab and Shift+Tab stay inside the Combine dialog (#2344)', async ({ page }) => {
+  await page.goto('/supplements');
+  await enterEditStack(page);
+  await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+  await page.getByRole('checkbox', { name: /^Select Quest protein/ }).check();
+  await page.getByRole('region', { name: 'Selected items' }).getByRole('button', { name: 'Combine into mix…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Combine into a mix' });
+  // It opens on the field to fill, not on the × that showModal would pick.
+  await expect(dialog.getByLabel('Mix name')).toBeFocused();
+  const where = () =>
+    page.evaluate(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body) return 'none';
+      return document.querySelector('dialog[open]')?.contains(active) ? active.getAttribute('aria-label') || active.textContent || active.tagName : 'outside';
+    });
+  // Four stops (×, Mix name, Combine, Cancel): two full rounds each way, so each end is crossed twice.
+  for (const key of ['Tab', 'Shift+Tab']) {
+    const stops: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press(key);
+      stops.push(await where());
+    }
+    expect(stops).not.toContain('none');
+    expect(stops).not.toContain('outside');
+    expect(new Set(stops)).toEqual(new Set(['Close', 'INPUT', 'Combine', 'Cancel']));
+  }
+  // Past Cancel, Tab comes back to ×; before ×, Shift+Tab goes to Cancel.
+  await dialog.getByRole('button', { name: 'Cancel' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+});
+
+for (const viewport of [{ width: 1280, height: 800 }, PHONE]) {
+  test(`Edit stack: row tick-boxes and the pick-a-mix radios are 24px targets, at ${viewport.width}px (#2344)`, async ({ page, request }) => {
+    // Two mixes and a plain item left over, so ticking that item asks which mix it joins.
+    const post = (path: string, data: object) => request.post(`${MOCK_API}/v1/supplements/${path}?today=2026-12-01`, { data });
+    const dose = { slot: 'pm', amount: '1 g', servings: 1, dayTypes: [] };
+    const parts: string[] = [];
+    for (const name of ['Zinc', 'Iron']) {
+      const created = await post('items', { name, doses: [dose] });
+      expect(created.ok()).toBe(true);
+      parts.push(((await created.json()) as { id: string }).id);
+    }
+    expect((await post('mixes', { name: 'Shake', itemIds: ['glycine', 'quest'] })).ok()).toBe(true);
+    expect((await post('mixes', { name: 'Night mix', itemIds: parts })).ok()).toBe(true);
+
+    await page.setViewportSize(viewport);
+    await page.goto('/supplements');
+    await enterEditStack(page);
+    const tick = page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ });
+    const box = await page.locator('label', { has: tick }).boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(24);
+    expect(box?.height).toBeGreaterThanOrEqual(24);
+
+    await tick.check();
+    await page.getByRole('region', { name: 'Selected items' }).getByRole('button', { name: 'Combine into mix…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add to a mix' });
+    for (const name of ['Shake', 'Night mix']) {
+      const row = await dialog.locator('label', { has: page.getByRole('radio', { name }) }).boundingBox();
+      expect(row?.height).toBeGreaterThanOrEqual(24);
+    }
+  });
+}
+
+test('on a phone the last row scrolls clear of the selection bar and its message (#2344)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await enterEditStack(page);
+  await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+  const bar = page.getByRole('region', { name: 'Selected items' });
+  const message = page.getByTestId('supp-announcement');
+  // The last row of the last card's list.
+  const lastRow = page.getByRole('main').getByRole('list').last().getByRole('listitem').last();
+  const clear = async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(lastRow).toBeVisible();
+    await expect(bar).toBeVisible();
+    // Measured in one go, so a re-render between two reads can't mix old and new boxes.
+    const { rowBottom, pinnedTop } = await page.evaluate(
+      ([row, ...pinned]) => ({
+        rowBottom: row.getBoundingClientRect().bottom,
+        // The smaller top of the bar and the message; an empty message is a 1px screen-reader box, not shown.
+        pinnedTop: Math.min(...pinned.map((el) => el.getBoundingClientRect()).filter((r) => r.height > 1).map((r) => r.top)),
+      }),
+      [await lastRow.elementHandle(), await bar.elementHandle(), await message.elementHandle()],
+    );
+    expect(rowBottom).toBeLessThanOrEqual(pinnedTop);
+  };
+  await clear();
+  // Start keeps the selection, so the bar stays and the message shows above it: the pinned area at its tallest.
+  await page.getByRole('button', { name: 'Start Hydrolyzed collagen peptides' }).click();
+  await expect(page.getByTestId('supp-announcement')).toHaveText('Started Hydrolyzed collagen peptides.');
+  // Once the refresh has moved it out of Pending, so the rows have stopped changing.
+  await expect(page.getByRole('button', { name: 'Start Hydrolyzed collagen peptides' })).toHaveCount(0);
+  await clear();
+});

@@ -84,6 +84,7 @@ export interface RowModel {
 export interface SupplementsView {
   /** The selected day type, or `NO_DAY_TYPE` when the lifter has none yet. */
   dayType: SupplementDayType;
+  /** Things taken among the active items, not rows: a mix counts each of its parts (the owner's choice in #2344). */
   activeCount: number;
   flaggedCount: number;
   protein: { total: string; contributors: string; others: string[] };
@@ -261,7 +262,8 @@ export function buildView(stack: Stack, dayTypeId: string): SupplementsView {
 
   return {
     dayType,
-    activeCount: stack.items.filter((i) => i.status === 'active').length,
+    // Things taken, not rows: a mix counts each of its parts (#2344).
+    activeCount: stack.items.filter((i) => i.status === 'active').reduce((n, i) => n + (i.parts?.length ?? 1), 0),
     flaggedCount: notesByItem.size,
     protein: {
       total: `${num(totalOf(totals, 'protein', 'g'))} g`,
