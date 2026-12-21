@@ -20,6 +20,11 @@ Import `test` and `expect` from [`./fixtures`](fixtures.ts), not from `@playwrig
 test then also names any of the app's own scripts or stylesheets its page couldn't load
 ([#2422](https://github.com/merickvaughn/lifting-logbook/issues/2422)). `fixtures.test.ts` checks it.
 
+The first click after a page load or reload can land before React hydrates the page, and is then
+lost. Make that click with `clickOnceHydrated(button, landed)` from `./fixtures`, which clicks until
+`landed` shows. Use it only for a click that does no harm if it lands twice
+([#2656](https://github.com/merickvaughn/lifting-logbook/issues/2656)).
+
 ## How to run the staging suite locally
 
 Prerequisites:
