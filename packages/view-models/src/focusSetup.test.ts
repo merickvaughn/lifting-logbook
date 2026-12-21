@@ -4,6 +4,7 @@ import { DEFAULT_FOCUS_TIMER } from '@lifting-logbook/types/values';
 import {
   RENEW_WINDOW_DAYS,
   activeBlocks,
+  focusWavePreview,
   anchoredPatch,
   autoRollSuccessor,
   currentWeek,
@@ -18,6 +19,8 @@ import {
   reorderedIds,
   runLabel,
   shortDate,
+  FOCUS_PROGRESSION_LABELS,
+  FOCUS_PROGRESSION_SHAPES,
   FOCUS_STYLE_SHAPES,
   suggestDeload,
   suggestedArea,
@@ -324,8 +327,9 @@ describe('suggestDeload (#2234)', () => {
         '3 sets of 6: the top set first and all-out, at the training max, then each set about 10% lighter, rounded to your plates',
       ten_by_ten: '10 sets of 10, every set at 67% of the training max',
       wave_531:
-        '4 weeks of 3 sets, heaviest last: 5s up to 85%, 3s up to 90%, then 5, 3 and 1 up to 95% of the training max, ' +
-        "the last set all-out; then a deload week of 5s up to 60%. The max rises by your weight increment after each wave's 5/3/1 week",
+        '4 weeks of 3 sets, heaviest last: sets of 5 up to 85%, sets of 3 up to 90%, then 5, 3 and 1 reps up to 95% of the ' +
+        'training max, the last set all-out; then a deload week, sets of 5 up to 60%; each set rounded to your plates. The max rises by your weight increment ' +
+        'after week 3 of each wave',
     });
   });
 
@@ -380,5 +384,55 @@ describe('labels', () => {
     expect(endsIn(0)).toBe('today');
     expect(endsIn(1)).toBe('in 1 day');
     expect(endsIn(6)).toBe('in 6 days');
+  });
+});
+
+describe('FOCUS_PROGRESSION_SHAPES (#2582)', () => {
+  it('says what each block progression does, for every progression', () => {
+    for (const progression of Object.keys(FOCUS_PROGRESSION_LABELS) as (keyof typeof FOCUS_PROGRESSION_LABELS)[]) {
+      expect(FOCUS_PROGRESSION_SHAPES[progression]).toMatch(/^The sets/);
+    }
+    expect(FOCUS_PROGRESSION_SHAPES.double).toContain('once every set reaches the top of the range');
+  });
+});
+
+describe('focusWavePreview (#2582)', () => {
+  const TODAY = '2026-10-14';
+  const wave = { ...defaultPoolEntry('Lateral Raise'), style: 'wave_531' as const, trainingMax: 200 };
+
+  it("lists each week's sets from the training max, as 5/3/1 plans them", () => {
+    expect(focusWavePreview(wave, 5, 5, 'lbs', TODAY).weeks).toEqual([
+      'Week 1: 5 reps @ 130 lbs, 5 reps @ 150 lbs, 5 reps @ 170 lbs, last set all-out',
+      'Week 2: 3 reps @ 140 lbs, 3 reps @ 160 lbs, 3 reps @ 180 lbs, last set all-out',
+      'Week 3: 5 reps @ 150 lbs, 3 reps @ 170 lbs, 1 rep @ 190 lbs, last set all-out',
+      'Week 4, deload: 5 reps @ 80 lbs, 5 reps @ 100 lbs, 5 reps @ 120 lbs',
+    ]);
+  });
+
+  it('says what the max rises by, and to what, in the unit shown', () => {
+    expect(focusWavePreview(wave, 5, 5, 'lbs', TODAY).raise).toBe(
+      'Once week 3 is logged, the max rises by 5 lbs, to 205 lbs, for the next wave.',
+    );
+    expect(focusWavePreview({ ...wave, trainingMax: 40 }, 2.5, 2.5, 'lbs', TODAY).raise).toBe(
+      'Once week 3 is logged, the max rises by 2.5 lbs, to 42.5 lbs, for the next wave.',
+    );
+  });
+
+  // The review of #2582: once week 3 is logged, the stored max already holds the next wave's
+  // raise, and the rest of this wave still plans from the max before it, as the workout does.
+  describe('after week 3 of the wave is logged, raising the stored max to 205', () => {
+    const raised = { ...wave, trainingMax: 205, waveStart: '2026-10-05', lastDate: '2026-10-21', lastReps: [5, 3, 1] };
+
+    it('plans the rest of this wave from the max before the raise, and says it is in', () => {
+      const preview = focusWavePreview(raised, 5, 5, 'lbs', '2026-10-28');
+      expect(preview.weeks).toEqual(focusWavePreview(wave, 5, 5, 'lbs', TODAY).weeks);
+      expect(preview.raise).toBe('Week 3 is logged, so the max rises by 5 lbs, to 205 lbs, for the next wave.');
+    });
+
+    it('plans the next wave from the raised max', () => {
+      const preview = focusWavePreview(raised, 5, 5, 'lbs', '2026-11-02');
+      expect(preview.weeks[0]).toBe('Week 1: 5 reps @ 135 lbs, 5 reps @ 155 lbs, 5 reps @ 175 lbs, last set all-out');
+      expect(preview.raise).toBe('Once week 3 is logged, the max rises by 5 lbs, to 210 lbs, for the next wave.');
+    });
   });
 });

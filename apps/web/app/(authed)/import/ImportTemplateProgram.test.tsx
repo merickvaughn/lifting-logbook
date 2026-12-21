@@ -1,3 +1,4 @@
+import { importErrorList } from '@lifting-logbook/core';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { GoogleSheetTab, ImportKind, ImportPreviewResponse } from '@lifting-logbook/types';
@@ -35,7 +36,7 @@ function previewAs(destination: ImportKind | null): ImportPreviewResponse {
     destination,
     columnMappings: [],
     preview: destination ? { creates: 1, updates: 0, skips: 0, unresolved: 0, deltas: [] } : null,
-    errors: [],
+    ...importErrorList([]),
   };
 }
 

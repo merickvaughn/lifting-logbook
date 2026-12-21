@@ -111,7 +111,7 @@ export function withWaveStarts(prior: readonly FocusPoolEntry[], next: FocusPool
  * is logged, but it is for the next wave: the rest of the wave, the deload week and a workout
  * still being logged included, plans from the max before it, `waveRaise` less.
  */
-function waveMax(entry: StyledPoolEntry, day: string, waveRaise: number): number {
+export function waveMax(entry: StyledPoolEntry, day: string, waveRaise: number): number {
   const { waveStart, lastDate } = entry;
   if (waveStart === undefined || lastDate === undefined || lastDate < waveStart) return entry.trainingMax;
   const raisedThisWave =
@@ -143,6 +143,8 @@ export interface StyleSets {
   progressed: boolean;
   /** For a wave, the week of the wave planned. */
   waveWeek?: number;
+  /** For a wave, the training max its weeks plan from, before any raise this wave earned. */
+  waveMax?: number;
 }
 
 /**
@@ -166,10 +168,13 @@ export function styleSets(entry: StyledPoolEntry, sets: number, increment: numbe
   const topSet = topSetNum(row);
   return {
     reps: pcts.map((_, i) => setRepsTarget(row, i + 1)),
-    weights: pcts.map((pct) => MROUND(top * pct, increment)),
+    // A wave's sets are each their own share of the max, rounded once, as the program plans its
+    // main lift (docs/standards/training-max-precision.md); rounding them from the rounded top
+    // set put week 3's 75% set a plate under week 1's (#2582).
+    weights: pcts.map((pct) => MROUND((spec.weeks ? max * share : top) * pct, increment)),
     amrapSet: row.amrap && topSet <= pcts.length ? topSet : null,
     progressed,
-    ...(spec.weeks ? { waveWeek: week } : {}),
+    ...(spec.weeks ? { waveWeek: week, waveMax: max } : {}),
   };
 }
 

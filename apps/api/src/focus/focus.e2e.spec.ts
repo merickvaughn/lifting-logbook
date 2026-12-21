@@ -960,6 +960,20 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect(bad.statusCode).toBe(400);
     });
 
+    it("says what a 5/3/1 wave lift's max plans from and rises by: the user's default increment (#2582)", async () => {
+      const before = (await user.inject('GET', '/users/me/settings')).json() as { defaultWeightIncrement: number | null };
+      expect((await user.inject('PATCH', '/users/me/settings', { defaultWeightIncrement: 5 })).statusCode).toBe(200);
+      try {
+        await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, {
+          pool: [entry('Standing Calf Raise', { style: 'wave_531', trainingMax: 200 })],
+        });
+        expect((await user.plan(1, TODAY)).groups[0]?.items[0]?.prescription).toMatchObject({ waveMax: 200, waveRaise: 5 });
+      } finally {
+        // The rest of this describe block plans with the user's increment as it was.
+        await user.inject('PATCH', '/users/me/settings', { defaultWeightIncrement: before.defaultWeightIncrement });
+      }
+    });
+
     it('rotates by workout number, so a large pool cycles across weeks', async () => {
       await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, {
         selection: 'rotate',

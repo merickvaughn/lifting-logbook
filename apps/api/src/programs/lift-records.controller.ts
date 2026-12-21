@@ -28,6 +28,8 @@ import {
   LiftRecord,
   buildLiftRecordId,
   buildSkippedDetail,
+  cappedImportList,
+  importErrorList,
   formatStages,
   liftRecordLabel,
   liftRecordNaturalKey,
@@ -213,9 +215,21 @@ export class LiftRecordsController {
     };
     // A workout keeps the standing swaps it was planned with from its first set on (#2288). A
     // complex round's set is a component's, stored under its catalog name, not a planned slot's, so
-    // it can't have come from a page showing that slot's lift: every swap is stored.
+    // it can't have come from a page showing that slot's lift: every swap is stored. A plain set
+    // names the slot its page showed it swapped into, if any, whose swap it keeps (#2533).
     if (!nonCycle) {
-      const logging = record.complex === undefined ? { lift: record.lift, occurrence: record.occurrence ?? 0 } : undefined;
+      const logging =
+        record.complex === undefined
+          ? [
+              {
+                lift: record.lift,
+                occurrence: record.occurrence ?? 0,
+                ...(body.replaces !== undefined && {
+                  replaces: { lift: body.replaces, occurrence: body.replacesOccurrence ?? 0 },
+                }),
+              },
+            ]
+          : [];
       await storeStandingSwaps(repos, program, record.macrocycleNum, record.workoutNum, logging);
     }
     const written = await liftRecord.appendLiftRecords(program, [record]);
@@ -330,7 +344,7 @@ export class LiftRecordsController {
 
     const { valid, errors } = validateLiftImport(parsed, await effectiveSlotMapFor(repos));
     if (errors.length > 0) {
-      throw new BadRequestException({ message: 'Validation failed', errors });
+      throw new BadRequestException({ message: 'Validation failed', ...importErrorList(errors) });
     }
 
     // After validation, so an invalid file gets its errors without waiting for the lock, and a
@@ -350,7 +364,8 @@ export class LiftRecordsController {
     const liftNames = await liftNamesFor(repos);
     const skipped = buildSkippedDetail(classified, (r) => liftRecordLabel(r, liftNames));
 
-    return { written, skipped };
+    const { items, total } = cappedImportList(skipped);
+    return { written, skipped: items, skippedTotal: total };
   }
 
   /**

@@ -414,6 +414,55 @@
   max-width: 34ch;
 }
 
+/* A wave lift's weeks (#2582): one line each, so a week reads at a glance. */
+.waveWeeks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+
+.waveRaise {
+  margin: var(--space-1) 0 0;
+}
+
+/* Every style's explanation, before one is chosen (#2582). */
+.styleHelp {
+  max-width: 34ch;
+}
+
+/* The glossary links: the app's links take their text's colour, so these say they are links. */
+.styleHelp a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
+.styleHelp summary {
+  cursor: pointer;
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  /* A touch target of at least 24 px (WCAG 2.5.8). */
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.styleHelp dl {
+  margin: var(--space-1) 0 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.styleHelp dt {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.styleHelp dd {
+  margin: 0;
+}
+
 .pair {
   display: flex;
   gap: var(--space-2);

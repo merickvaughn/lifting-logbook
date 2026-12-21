@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { isLiftProgressionType } from '@lifting-logbook/types/values';
 import { ILiftMetadataRepository, LiftMetadata, LiftMetadataPatch } from '../../ports/ILiftMetadataRepository';
 
@@ -31,6 +32,14 @@ function toMetadata(row: LiftMetadataRow): LiftMetadata {
     demoUrl: row.demoUrl,
   };
 }
+
+/**
+ * The seed of the substitutions lock's key, `hashtextextended(userId, 2536)`, so it's a different
+ * lock from another feature's on the same user (see MACROCYCLE_LOCK_NAMESPACE). Arbitrary, but fixed.
+ */
+export const LIFT_SUBSTITUTIONS_LOCK_NAMESPACE = 2536;
+
+const tracer = trace.getTracer('prisma-lift-metadata-repository');
 
 export class PrismaLiftMetadataRepository implements ILiftMetadataRepository {
   constructor(
@@ -70,6 +79,22 @@ export class PrismaLiftMetadataRepository implements ILiftMetadataRepository {
       create: { userId: this.userId, lift, muscleGroups: [], substitutions: [], foundational: false, ...update },
     });
     return toMetadata(row);
+  }
+
+  // Raw SQL isn't traced (ADR-024), so the lock has a span of its own.
+  async lockSubstitutions(): Promise<void> {
+    await tracer.startActiveSpan('lift_metadata.lock_substitutions', async (span) => {
+      try {
+        // void doesn't deserialize, hence the cast to text.
+        await this.prisma.$queryRaw`
+          SELECT pg_advisory_xact_lock(hashtextextended(${this.userId}, ${LIFT_SUBSTITUTIONS_LOCK_NAMESPACE}))::text`;
+      } catch (err) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: err instanceof Error ? err.message : String(err) });
+        throw err;
+      } finally {
+        span.end();
+      }
+    });
   }
 
   async deleteMetadata(lift: string): Promise<void> {

@@ -4,7 +4,7 @@ import type {
   ImportAssignResponse,
   ImportCommitResponse,
   ImportDryRunResponse,
-  ImportError,
+  ImportErrorList,
   ImportKind,
   ImportPreviewResponse,
   ImportSuggestionsResponse,
@@ -95,9 +95,9 @@ export interface ImportWizardState<F, O> {
   file: F | null;
   preview: ImportPreviewResponse | null;
   commitResult: ImportCommitResponse | null;
-  commitErrors: ImportError[] | null;
+  commitErrors: ImportErrorList | null;
   /** Rows the Assign step refused, shown on Review so they can be excluded there (#1402). */
-  assignErrors: ImportError[] | null;
+  assignErrors: ImportErrorList | null;
   error: string | null;
   busy: boolean;
 
