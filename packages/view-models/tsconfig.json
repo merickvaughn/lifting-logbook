@@ -4,6 +4,9 @@
     "rootDir": "src",
     "outDir": "dist",
     "composite": true,
+    // Inside dist, so the build info and the declarations it describes are cached, replayed and
+    // deleted together; at the package root it could say stale declarations were current (#2356).
+    "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
     // No DOM lib and no @types (Node's included): these functions also run on React Native, so a
     // browser or Node global used here must be a type error (#1633, ADR-050 decision 6).
     "lib": ["ES2020"],

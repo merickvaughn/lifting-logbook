@@ -4,6 +4,9 @@
     "rootDir": "src",
     "outDir": "dist",
     "composite": true,
+    // Inside dist, so the build info and the declarations it describes are cached, replayed and
+    // deleted together; at the package root it could say stale declarations were current (#2356).
+    "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
     // No DOM lib and no @types (Node's included): the client also runs on React Native, so the
     // platform globals it may use are declared in src/platform-globals.d.ts (#1619).
     "lib": ["ES2020"],

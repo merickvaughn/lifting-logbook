@@ -124,6 +124,14 @@ Register-ScheduledTask -TaskName 'lifting-logbook turbo cache prune' -Action $ac
 
 The variable reaches only programs started after it is set: restart the terminal, the editor and the Claude desktop app. Check with `echo $TURBO_CACHE_DIR` in Git Bash. To undo, remove the variable (`[Environment]::SetEnvironmentVariable('TURBO_CACHE_DIR', $null, 'User')`), unregister the task, and delete `%USERPROFILE%\.cache\turbo`; each worktree then falls back to its own `.turbo`. Once the variable is set, a checkout's old `.turbo/cache` is no longer read and can be deleted.
 
+**A shared cache shares a bad build too.** A cached entry is replayed in every worktree, so a build
+whose output doesn't match its source spreads. One did: `@lifting-logbook/types` was cached with
+declarations older than its source, because its build info sat at the package root, outside the
+`dist/**` turbo caches, and told `tsc` the stale declarations were current (#2356). Each workspace
+library now keeps its build info in `dist/` (see [Library build info inside dist](repo-guards.md#library-build-info-inside-dist-packagestsconfigjson)).
+If a replay still looks wrong, delete the package's `dist/` and run its build with `--force`, which
+rebuilds and overwrites the cache entry.
+
 **Concurrent runs** in several worktrees write to the same directory. Two runs that produce the same hash write the same content, so either copy is correct. The prune runs at 03:00 on Sunday to stay clear of turbo runs; if one fails while restoring an entry the prune removed at that moment, run it again.
 
 ## Orphaned `.claude/worktrees/` directories (local only)

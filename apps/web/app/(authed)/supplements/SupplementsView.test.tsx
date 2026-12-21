@@ -47,8 +47,11 @@ function dialogsWhenFocused(el: HTMLElement): number[] {
 
 afterEach(() => focusSpy?.mockRestore());
 
-const replaceState = jest.spyOn(window.history, 'replaceState');
-beforeEach(() => replaceState.mockClear());
+// Made before each test: restoreMocks (jest.config.js) restores every spy before a test (#926).
+let replaceState: jest.SpyInstance;
+beforeEach(() => {
+  replaceState = jest.spyOn(window.history, 'replaceState');
+});
 
 describe('SupplementsView opened from a Lift History link', () => {
   it('opens History at the date, and drops the date from the address when it closes', async () => {

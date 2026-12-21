@@ -9,6 +9,9 @@
     "rootDir": "src",
     "outDir": "dist",
     "composite": true,
+    // Inside dist, so the build info and the declarations it describes are cached, replayed and
+    // deleted together; at the package root it could say stale declarations were current (#2356).
+    "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
     // No @types, so Node's globals and built-ins are type errors in non-test source: the root
     // barrel also runs on React Native's Hermes engine. tsconfig.base.json's "lib": ["ES2020"]
     // already rules out the DOM. The tests use Node and Jest, so tsconfig.spec.json adds those
