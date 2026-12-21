@@ -66,6 +66,67 @@ describe('FocusPoolRow rule substitute', () => {
     return onChange;
   }
 
+  // #2702: a substitute can be any lift; one from outside the pool joins it, only in its place.
+  describe('a substitute from outside the pool', () => {
+    function renderAdding(entry: FocusPoolEntry, poolFull = false) {
+      const onChange = jest.fn();
+      const onAddLift = jest.fn();
+      render(
+        <FocusPoolRow
+          block={{ ...pooled, overlap: 'swap' }}
+          entry={entry}
+          programLifts={['Squat']}
+          unit="lbs"
+          waveIncrements={{ plate: 5, plateVaries: false }}
+          onChange={onChange}
+          onChangeLift={jest.fn()}
+          onAddLift={onAddLift}
+          poolFull={poolFull}
+          customLifts={['Band Pull-Apart']}
+          onRemove={jest.fn()}
+        />,
+      );
+      return { onChange, onAddLift };
+    }
+    const instead = () => screen.getByRole('combobox', { name: /^Instead, do/ });
+
+    it('lists the pool’s lifts first, then every other lift, saying it joins the pool', () => {
+      renderAdding(ruleEntry);
+      const options = within(instead()).getAllByRole('option').map((o) => o.textContent);
+      expect(options.slice(0, 3)).toEqual(['Nothing: skip it', 'Face Pull', 'Arnold Press']);
+      expect(options).toContain('Lateral Raise · Shoulders · joins the pool');
+      expect(options).toContain('Bench Press · joins the pool');
+      expect(options.at(-1)).toBe('Band Pull-Apart · your lift · joins the pool');
+    });
+
+    it('adds the chosen lift to the pool as Only in its place, and sets it as the substitute', async () => {
+      const { onChange, onAddLift } = renderAdding(ruleEntry);
+      await userEvent.selectOptions(instead(), 'Lateral Raise');
+      expect(onAddLift).toHaveBeenCalledWith(
+        { ...ruleEntry, ruleInstead: 'Lateral Raise' },
+        { ...defaultPoolEntry('Lateral Raise'), include: 'swap' },
+      );
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('does the same for On overlap, swap to, and keeps a pool lift a plain change', async () => {
+      const { onChange, onAddLift } = renderAdding(defaultPoolEntry('Upright Row'));
+      const swap = screen.getByRole('combobox', { name: 'On overlap, swap Upright Row to' });
+      await userEvent.selectOptions(swap, 'Bench Press');
+      expect(onAddLift).toHaveBeenCalledWith(
+        { ...defaultPoolEntry('Upright Row'), swapTo: 'Bench Press' },
+        { ...defaultPoolEntry('Bench Press'), include: 'swap' },
+      );
+      await userEvent.selectOptions(swap, 'Face Pull');
+      expect(onChange).toHaveBeenCalledWith({ ...defaultPoolEntry('Upright Row'), swapTo: 'Face Pull' });
+    });
+
+    it('offers only the pool’s lifts once the pool is full', () => {
+      renderAdding(ruleEntry, true);
+      expect(within(instead()).getAllByRole('option').map((o) => o.textContent)).toEqual(['Nothing: skip it', 'Face Pull', 'Arnold Press']);
+    });
+  });
+
   // #2563: program rows store a catalog lift under its id; the list names it and saves the id.
   describe('a program lift stored under its catalog id', () => {
     const stored = { ...defaultPoolEntry('Upright Row'), include: 'rule' as const, ruleLift: '' };

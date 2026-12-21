@@ -946,6 +946,27 @@ describe('FocusSetup', () => {
       );
     });
 
+    // #2702: a substitute from outside the pool joins it, only in the rule lift's place, in one save.
+    it('adds a substitute chosen from outside the pool, and makes it the rule lift’s substitute', async () => {
+      const rule = { ...defaultPoolEntry('Hammer Curl'), include: 'rule' as const, ruleLift: 'Squat' };
+      stored = stored.map((b) => (b.id === 'bi' ? { ...b, pool: [defaultPoolEntry('Lateral Raise'), rule] } : b));
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: /^Instead, do \(in place of Hammer Curl/ }), 'Cable Curl');
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith(
+          'bi',
+          {
+            pool: [defaultPoolEntry('Lateral Raise'), { ...rule, ruleInstead: 'Cable Curl' }, { ...defaultPoolEntry('Cable Curl'), include: 'swap' }],
+            version: 1,
+          },
+          TODAY,
+        ),
+      );
+      expect(mocks.update).toHaveBeenCalledTimes(1);
+    });
+
     it('says nothing about lifts when a lift’s sets change, or a new area brings its own', async () => {
       const user = userEvent.setup();
       renderPage();

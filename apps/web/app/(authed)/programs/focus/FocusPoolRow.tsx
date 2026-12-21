@@ -5,6 +5,7 @@ import { useId } from 'react';
 import { localToday } from '@/lib/calendarDay';
 import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, formatWeight, isWaveEntry, storedIdListing, waveRaiseOf, withStyleShape } from '@lifting-logbook/core';
 import type {
+  EquipmentItem,
   FocusBlock,
   FocusInclude,
   FocusPoolEntry,
@@ -25,6 +26,7 @@ import {
   FOCUS_STYLE_SHAPES,
   INCLUDE_LABELS,
   catalogOffTarget,
+  focusLiftOptions,
   focusWavePreview,
   offTargetText,
 } from '@lifting-logbook/view-models';
@@ -93,6 +95,10 @@ export default function FocusPoolRow({
   waveIncrements,
   onChange,
   onChangeLift,
+  onAddLift,
+  poolFull = false,
+  owned,
+  customLifts,
   onRemove,
 }: {
   block: FocusBlock;
@@ -104,6 +110,17 @@ export default function FocusPoolRow({
   onChange: (next: FocusPoolEntry) => void;
   /** Saves another lift in the pool, by its lift: the substitute's "only in its place" (#2606). */
   onChangeLift: (next: FocusPoolEntry) => void;
+  /**
+   * Saves this lift with `added` joining the pool, in one change (#2702): a substitute chosen from
+   * outside the pool. Without it, only the pool's lifts are offered.
+   */
+  onAddLift?: (next: FocusPoolEntry, added: FocusPoolEntry) => void;
+  /** True when the pool can take no more lifts, so a substitute comes from the pool. */
+  poolFull?: boolean;
+  /** The lifter's equipment, so a lift from outside the pool says what it needs (#2550). */
+  owned?: readonly EquipmentItem[] | undefined;
+  /** The lifter's own lifts, by name, offered after the catalog's (#2702). */
+  customLifts?: readonly string[] | undefined;
   onRemove: () => void;
 }) {
   const { lift } = entry;
@@ -125,6 +142,21 @@ export default function FocusPoolRow({
   // which it does on the days its lift isn't planned. Always, Off and stand-in lifts have no rule.
   const canSitOut = entry.include === 'auto' || entry.include === 'rule';
   const ruleOn = entry.include === 'rule' && entry.ruleLift !== '';
+  // A substitute can be any lift (#2702): the pool's first, then every other, which joins the pool
+  // as "Only in its place" so it has sets and reps and is done only as the substitute.
+  const others = block.pool.filter((other) => other.lift !== lift).map((other) => other.lift);
+  const outside =
+    onAddLift === undefined || poolFull ? []
+    : focusLiftOptions(block.area, { exclude: block.pool.map((other) => other.lift), owned, customLifts }).map(
+        ([value, label]) => [value, `${label} · joins the pool`] as const,
+      );
+  const substituteWith = (value: string, next: FocusPoolEntry) => {
+    if (value && onAddLift && !block.pool.some((other) => other.lift === value)) {
+      onAddLift(next, { ...defaultPoolEntry(value), include: 'swap' });
+    } else {
+      onChange(next);
+    }
+  };
   const sitOutOn = (value: string) => {
     if (value) return onChange({ ...entry, include: 'rule', ruleLift: value });
     // No lift drops the substitute too, leaving its key out: an API from before #2539 rejects a field it doesn't know.
@@ -189,13 +221,14 @@ export default function FocusPoolRow({
                 ['', 'Nothing: skip it'] as const,
                 // A substitute no longer in the pool stays visible, so the lifter can see it and change it.
                 ...(entry.ruleInstead && !substitute ? [entry.ruleInstead] : []),
-                ...block.pool.filter((other) => other.lift !== lift).map((other) => other.lift),
+                ...others,
+                ...outside,
               ]}
               onChange={(value) => {
                 // Skip leaves the key out: an API from before #2539 rejects a field it doesn't know.
                 const next = { ...entry };
                 delete next.ruleInstead;
-                onChange(value ? { ...next, ruleInstead: value } : next);
+                substituteWith(value, value ? { ...next, ruleInstead: value } : next);
               }}
             />
             {substitute && (
@@ -232,9 +265,10 @@ export default function FocusPoolRow({
               value={entry.swapTo}
               options={[
                 ['', 'Keep this lift'] as const,
-                ...block.pool.filter((other) => other.lift !== lift).map((other) => other.lift),
+                ...others,
+                ...outside,
               ]}
-              onChange={(value) => set('swapTo', value)}
+              onChange={(value) => substituteWith(value, { ...entry, swapTo: value })}
             />
           </div>
         )}

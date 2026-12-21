@@ -351,6 +351,10 @@ export default function FocusBlockCard({
                   waveIncrements={waveIncrements}
                   onChange={(next) => setPool(block.pool.map((other, i) => (i === index ? next : other)))}
                   onChangeLift={(next) => setPool(block.pool.map((other) => (other.lift === next.lift ? next : other)))}
+                  onAddLift={(next, added) => setPool([...block.pool.map((other, i) => (i === index ? next : other)), added])}
+                  poolFull={block.pool.length >= MAX_POOL}
+                  owned={owned}
+                  customLifts={customLifts}
                   onRemove={() => {
                     // Focus was on the lift's own button, which goes with it.
                     poolHeading.current?.focus();
