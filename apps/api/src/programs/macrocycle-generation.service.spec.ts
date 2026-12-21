@@ -841,10 +841,9 @@ describe('MacrocycleGenerationService', () => {
     });
 
     it('deletes sequentially, in a fixed order, ending with the numbered tables', async () => {
-      // The deletes share one request-scoped Prisma transaction client, which
-      // serializes queries on a single connection — asserting a real, deterministic
-      // order here (rather than Promise.all's unordered settling) is itself the
-      // regression guard for that constraint.
+      // The deletes share one request-scoped Prisma transaction client and run one
+      // after another (see deleteCurrentMacrocycle's comment, #1335); this asserts
+      // their order, the numbered tables last.
       const order: string[] = [];
       macrocycleDashboardRepo.getMacrocycleDashboard.mockResolvedValue(stubDashboard());
       trainingMaxHistoryRepo.deleteAllHistory.mockImplementation(async () => {
