@@ -86,7 +86,11 @@ export default defineConfig({
   // Local runs compile every page before the first test, so a cold Next dev compile on
   // Windows can't fail a test on timing (#1049). Skipped in CI, which is unchanged, and
   // with E2E_SKIP_WARMUP=1 for a quick local run of one spec against a warm .next.
-  globalSetup: process.env.CI || process.env.E2E_SKIP_WARMUP ? undefined : './e2e/warmup.global-setup.ts',
+  // The one-worker check runs first, everywhere, so a refused run doesn't warm up first (#2607).
+  globalSetup: [
+    './e2e/one-worker.global-setup.ts',
+    ...(process.env.CI || process.env.E2E_SKIP_WARMUP ? [] : ['./e2e/warmup.global-setup.ts']),
+  ],
   // Even with every page compiled, a dev-server render on Windows under the full suite's
   // load can outlast expect's 5 s default: a link click from the timer page to the
   // compiled workout detail page took more than 5 s once in a 92-test run (#1049), and
@@ -96,6 +100,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // One worker: the specs share one mock API (e2e/one-worker.global-setup.ts refuses more).
   workers: 1,
   reporter: 'html',
   use: {
