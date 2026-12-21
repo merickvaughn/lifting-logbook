@@ -192,8 +192,8 @@ describe('loadWorkoutPlan', () => {
     expect((await plan.timerLifts(null)).map((l) => [l.lift, l.sets.length])).toEqual([['Squat', 6]]);
   });
 
-  it('narrows the activation column once, keeping a movement and dropping a legacy marker', async () => {
-    seedWorkout(['Squat', 'Bench Press'], { Squat: 'Hip Airplane', 'Bench Press': 'compound' });
+  it('narrows the activation column once, keeping a movement and dropping a "none" placeholder', async () => {
+    seedWorkout(['Squat', 'Bench Press'], { Squat: 'Hip Airplane', 'Bench Press': 'n/a' });
 
     const plan = await loadWorkoutPlan('5-3-1', 1, 'WorkoutTimerPage');
     if (!plan) throw new Error('expected a plan');
