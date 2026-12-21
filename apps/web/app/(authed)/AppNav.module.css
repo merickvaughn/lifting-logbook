@@ -13,6 +13,22 @@
   padding-right: calc(var(--space-4) + 3rem);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
+  /* The scroll room the page keeps at the top for this header; AppNav sets it to the header's
+     height. Not a design token: it is measured at runtime, so it lives on the header itself. */
+  --app-header-scroll-room: 0px;
+}
+
+/* Room for the header before AppNav's script measures it, as on a slow phone connection, where the
+   page can show for seconds first. 5rem clears the one-row header (65-69px plus the focus ring);
+   AppNav's measured value, set inline once it runs, replaces it. */
+html:has(.appHeader) {
+  scroll-padding-top: 5rem;
+}
+
+/* The page keeps scroll room at the top for the header (AppNav, #2692). The header's own controls
+   are always inside that room, so they give it back: focusing one never scrolls the page. */
+.appHeader * {
+  scroll-margin-top: calc(-1 * var(--app-header-scroll-room));
 }
 
 .brand {
