@@ -153,6 +153,13 @@ export class FocusPoolEntryDto implements FocusPoolEntry {
   @IsString()
   @Matches(ISO_DATE_PATTERN, { message: 'waveStart must be an ISO date (YYYY-MM-DD)' })
   waveStart?: string;
+
+  // What a wave lift's max rises by once per wave (#2595). Omitted uses core's defaultWaveRaise.
+  @IsOptional() @IsNumber() @Min(FOCUS_LIMITS.MIN_WAVE_RAISE) @Max(FOCUS_LIMITS.MAX_WAVE_RAISE) waveRaise?: number;
+
+  // What the max rose by when its wave was last raised (#2595), recorded by the focus plan read;
+  // the setup page sends it back unchanged.
+  @IsOptional() @IsNumber() @Min(0) @Max(FOCUS_LIMITS.MAX_WAVE_RAISE) lastRaise?: number;
 }
 
 /** The fields a focus block's create and update share. */

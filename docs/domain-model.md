@@ -862,7 +862,7 @@ when the program switches or a new macrocycle starts. The one tie to a macrocycl
 lasts one ([#2672](https://github.com/merickvaughn/lifting-logbook/issues/2672)): period
 `macrocycle`, naming the macrocycle by its start date (`macrocycleStart`). Its end is that
 macrocycle's last scheduled workout, looked up on every read, so it follows a macrocycle that is
-ended early or lengthened ([ADR-039](adr/ADR-039-focus-block-persistence.md) Amendment 19). It is always "focus block" in docs and
+ended early or lengthened ([ADR-039](adr/ADR-039-focus-block-persistence.md) Amendment 20). It is always "focus block" in docs and
 code; the bare word "block" is a mesocycle.
 
 | Concept | Represented as | Stored? |
@@ -901,8 +901,9 @@ read records its last session, in a block of any progression, with `trainingMax`
 session was done at. A deload week's sets never count. The third style, the 5/3/1 wave
 ([#2570](https://github.com/merickvaughn/lifting-logbook/issues/2570), Amendment 16), also
 **stores** a `waveStart`, from which `prescribe` **derives** the week of the wave for the plan's
-day; its `trainingMax` rises by the increment once per wave whose 5/3/1 week was logged, rather than
-from the session's weights, and the raise is **derived** away again for the rest of that wave, so
+day; its `trainingMax` rises once per wave whose 5/3/1 week was logged, rather than from the
+session's weights, by the `waveRaise` the entry **stores**, or with none by a default **derived**
+from the lift (5 upper-body, 10 lower-body; [#2595](https://github.com/merickvaughn/lifting-logbook/issues/2595), Amendment 19), and the raise is **derived** away again for the rest of that wave, so
 it applies from the next one.
 
 **A deload week and focus work** ([#2234](https://github.com/merickvaughn/lifting-logbook/issues/2234),

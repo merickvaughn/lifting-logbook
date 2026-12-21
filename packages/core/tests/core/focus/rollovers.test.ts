@@ -91,8 +91,8 @@ describe('expandRollovers', () => {
       const [successor] = expandRollovers([biceps], '2026-10-23', freshPool, 2.5);
       const carried = { ...curl, trainingMax: 62.5 };
       expect(successor?.pool).toEqual([carried, entry('Spider Curl')]);
-      expect(prescribe(biceps, curl, 3, 2.5, '2026-10-20', 0)).toMatchObject({ weight: 47.5 });
-      expect(prescribe(biceps, carried, 3, 2.5, '2026-10-20', 0)).toMatchObject({ weight: 50 });
+      expect(prescribe(biceps, curl, 3, 2.5, '2026-10-20')).toMatchObject({ weight: 47.5 });
+      expect(prescribe(biceps, carried, 3, 2.5, '2026-10-20')).toMatchObject({ weight: 50 });
     });
 
     it("carries a style lift's max unchanged, as it rises by the style's own rule (#2540)", () => {

@@ -28,8 +28,8 @@ export async function getPreferredUnit(): Promise<WeightUnit> {
 }
 
 /**
- * The user's default weight increment, what a 5/3/1 wave lift's max rises by (#2582), as the API
- * reads it; the default when unset or when the API is unreachable, and never throws.
+ * The user's default weight increment, which the Focus page rounds a wave's weights to when the
+ * program sets none, as the API reads it; the default when unset or when the API is unreachable, and never throws.
  */
 export async function getDefaultWeightIncrement(): Promise<number> {
   // fallback-covered-by: apps/web/lib/__tests__/preferences.test.ts
