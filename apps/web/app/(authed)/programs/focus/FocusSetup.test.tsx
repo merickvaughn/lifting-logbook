@@ -575,6 +575,45 @@ describe('FocusSetup', () => {
     );
   });
 
+  describe('the + Add lift… order with saved equipment (#2550)', () => {
+    async function addLabels(owned?: readonly EquipmentItem[]) {
+      const user = userEvent.setup();
+      renderPage(undefined, undefined, owned);
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      return within(screen.getByRole('combobox', { name: 'Add a lift to the Biceps pool' }))
+        .getAllByRole('option')
+        .slice(1)
+        .map((option) => option.textContent ?? '');
+    }
+    /** Every label the equipment allows comes before every label saying what a lift needs. */
+    function doableFirst(labels: readonly string[]) {
+      const firstNeeds = labels.findIndex((label) => label.includes(' · needs '));
+      expect(firstNeeds).toBeGreaterThan(0);
+      expect(labels.slice(firstNeeds).every((label) => label.includes(' · needs '))).toBe(true);
+    }
+
+    it('lists what the saved list can do first, and says what each other lift needs', async () => {
+      const labels = await addLabels(['dumbbells']);
+      doableFirst(labels);
+      expect(labels.indexOf('Hammer Curl · Biceps')).toBeLessThan(labels.indexOf('Cable Curl · Biceps · needs a cable stack'));
+      expect(labels).toContain('Cable Curl · Biceps · needs a cable stack');
+    });
+
+    it('is unchanged with no saved list', async () => {
+      const labels = await addLabels();
+      expect(labels.some((label) => label.includes('needs'))).toBe(false);
+      expect(labels[0]).toBe('Cable Curl · Biceps');
+    });
+
+    it('lists bodyweight lifts first for a saved empty list', async () => {
+      const labels = await addLabels([]);
+      doableFirst(labels);
+      expect(labels[0]).toBe('Reverse Lunge');
+      expect(labels).toContain('Push-up');
+      expect(labels.indexOf('Push-up')).toBeLessThan(labels.findIndex((label) => label.includes(' · needs ')));
+    });
+  });
+
   it('offers only lifts not already in the pool to add, so a pool never lists a lift twice (#1076)', async () => {
     const user = userEvent.setup();
     renderPage();
