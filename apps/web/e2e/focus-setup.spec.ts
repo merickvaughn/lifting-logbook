@@ -149,6 +149,20 @@ test.describe('the lift pool', () => {
     await openShoulders(page);
   });
 
+  // #2558: at 320 px the rep-range steppers wrap inside their row instead of running past it.
+  test('every button of a pool row stays inside the row at 320 px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    const rows = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Remove .+ from the pool$/ }) });
+    await expect(rows.first()).toBeVisible();
+    for (const row of await rows.all()) {
+      const box = await row.boundingBox();
+      for (const button of await row.getByRole('button').all()) {
+        const edge = await button.boundingBox();
+        expect(edge && box && edge.x + edge.width <= box.x + box.width + 0.5).toBe(true);
+      }
+    }
+  });
+
   test('adds a lift from the catalog', async ({ page }) => {
     const body = await patchFrom(page, () =>
       page.getByRole('combobox', { name: 'Add a lift to the Shoulders pool' }).selectOption('Overhead Press'),
@@ -203,9 +217,10 @@ test.describe('the lift pool', () => {
     await patchFrom(page, () => page.getByRole('combobox', { name: 'Include Face Pull' }).selectOption('swap'));
     await patchFrom(page, () => page.getByRole('combobox', { name: 'Include Lateral Raise' }).selectOption('rule'));
     // Workout 1 of the mock plans squat.
-    await patchFrom(page, () =>
-      page.getByRole('combobox', { name: 'Skip when planned (Lateral Raise sits out on days this lift is planned)' }).selectOption('squat'),
-    );
+    const skip = page.getByRole('combobox', { name: 'Skip when planned (Lateral Raise sits out on days this lift is planned)' });
+    // Program rows store a catalog lift under its id; the list shows its name (#2563).
+    await expect(skip.getByRole('option', { name: 'Bench Press' })).toHaveAttribute('value', 'bench-press');
+    await patchFrom(page, () => skip.selectOption('squat'));
     const instead = page.getByRole('combobox', { name: 'Instead, do (in place of Lateral Raise when squat is planned)' });
     const body = await patchFrom(page, () => instead.selectOption('Face Pull'));
     expect(body.pool?.[0]).toMatchObject({ include: 'rule', ruleLift: 'squat', ruleInstead: 'Face Pull' });

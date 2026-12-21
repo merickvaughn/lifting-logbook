@@ -51,6 +51,36 @@ describe('FocusPoolRow rule substitute', () => {
     return onChange;
   }
 
+  // #2563: program rows store a catalog lift under its id; the list names it and saves the id.
+  describe('a program lift stored under its catalog id', () => {
+    const stored = { ...defaultPoolEntry('Upright Row'), include: 'rule' as const, ruleLift: '' };
+    const renderStored = (entry: FocusPoolEntry, onChange = jest.fn()) => {
+      render(
+        <FocusPoolRow block={pooled} entry={entry} programLifts={['bench-press', 'Zercher Squat']} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }} onChange={onChange} onRemove={jest.fn()} />,
+      );
+      return onChange;
+    };
+    const skipList = () => screen.getByRole('combobox', { name: /^Skip when planned/ });
+
+    it('shows the catalog name and saves the stored id', async () => {
+      const onChange = renderStored(stored);
+      expect(within(skipList()).getAllByRole('option').map((o) => o.textContent)).toEqual([
+        'Choose lift…',
+        'Bench Press',
+        'Zercher Squat',
+      ]);
+      await userEvent.selectOptions(skipList(), 'Bench Press');
+      expect(onChange).toHaveBeenCalledWith({ ...stored, ruleLift: 'bench-press' });
+    });
+
+    it('shows a rule saved before the change as selected, by name', () => {
+      renderStored({ ...stored, ruleLift: 'bench-press' });
+      expect(skipList()).toHaveValue('bench-press');
+      expect(within(skipList()).getByRole('option', { selected: true })).toHaveTextContent('Bench Press');
+      expect(screen.getByRole('combobox', { name: 'Instead, do (in place of Upright Row when Bench Press is planned)' })).toBeInTheDocument();
+    });
+  });
+
   it('is shown only for a rule lift', () => {
     renderRule(defaultPoolEntry('Upright Row'));
     expect(screen.queryByRole('combobox', { name: /^Instead, do/ })).not.toBeInTheDocument();

@@ -465,6 +465,8 @@
 
 .pair {
   display: flex;
+  /* Two steppers don't fit side by side in a row at 320 px (#2558). */
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
