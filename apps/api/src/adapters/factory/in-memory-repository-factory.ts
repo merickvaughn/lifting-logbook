@@ -37,6 +37,7 @@ import { SEED_PROGRAM, seedLiftRecords, seedMacrocycleRow } from '../in-memory/f
 import { numberedStoresIn } from '../in-memory/renumber';
 import { InMemoryDataSnapshotRepository } from '../in-memory/data-snapshot.adapter';
 import { InMemoryTrainingDataRepository, trainingStoresIn } from '../in-memory/training-data.adapter';
+import { withMacrocycleFocusEnds } from './macrocycle-focus-ends';
 
 // The dev seed user gets pre-populated training maxes so existing tests that
 // rely on seeded data continue to work without additional setup.
@@ -121,7 +122,8 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
       macrocycle.attachNumbered(numberedStoresIn(bundle));
       // Every store holding a table Clear data removes (#1309).
       trainingData.attach(trainingStoresIn(bundle));
-      this.bundles.set(user.id, bundle);
+      // Wrapped after the stores are attached, which find the focus store by its own class.
+      this.bundles.set(user.id, withMacrocycleFocusEnds(bundle));
     }
     return this.bundles.get(user.id)!;
   }

@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { rangeLabel } from '@lifting-logbook/core';
-import type { EquipmentResponse, FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
+import type { CreateFocusBlockRequest, EquipmentResponse, FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
 import { focusBlocksBetween, prefilledFocusBlock, suggestedArea } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
-import NewFocusBlockForm, { type FocusStartOption } from '@/app/(authed)/programs/focus/NewFocusBlockForm';
+import NewFocusBlockForm, { type FocusLength, type FocusStartOption } from '@/app/(authed)/programs/focus/NewFocusBlockForm';
 import { createFocusBlock, fetchFocusBlocks } from '@/lib/client-api';
 import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
 import { formatDay } from '@/lib/formatSchedule';
@@ -159,12 +159,19 @@ export default function FocusStep({
     }
   }
 
-  async function save(blocks: FocusBlockResponse[], chosen: FocusTarget, start: string) {
+  async function save(blocks: FocusBlockResponse[], chosen: FocusTarget, start: string, length: FocusLength) {
     setSaving(true);
     setNotSaved(false);
     setStatus('');
+    const prefilled = prefilledFocusBlock(chosen, start, today, owned);
+    // A macrocycle block lasts for the macrocycle starting on `startDate`; the API keeps its end
+    // in step with that macrocycle once it starts (#2672).
+    const request: CreateFocusBlockRequest =
+      length.period === 'macrocycle'
+        ? { ...prefilled, period: 'macrocycle', macrocycleStart: startDate, end: length.end }
+        : { ...prefilled, period: length.period };
     try {
-      const created = await createFocusBlock(prefilledFocusBlock(chosen, start, today, owned), today);
+      const created = await createFocusBlock(request, today);
       // A repeat of a create that was stored without an answer returns the block already listed (#2404).
       read.setData([...blocks.filter((b) => b.id !== created.id), created]);
       setStatus(savedText(chosen, start));
@@ -226,6 +233,7 @@ export default function FocusStep({
                     today={today}
                     owned={owned}
                     starts={starts}
+                    lengths={{ macrocycleEnd: lastDay }}
                     intro="Filled in for this macrocycle and not saved yet. Check it, then press Save focus block."
                     headingLevel={headingLevel === 'h2' ? 'h3' : 'h4'}
                     focusOnOpen
@@ -239,7 +247,7 @@ export default function FocusStep({
                       setArea(next);
                       setNotSaved(false);
                     }}
-                    onSave={(chosen, start) => void save(blocks, chosen, start)}
+                    onSave={(chosen, start, length) => void save(blocks, chosen, start, length)}
                     onCancel={close}
                   />
                 )}

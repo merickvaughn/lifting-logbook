@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
 import type {
+  CreateFocusBlockRequest,
   FocusBlockResponse,
   LiftingProgramSpecResponse,
   NextMacrocycleResponse,
@@ -112,6 +113,11 @@ function block(id: string, area: 'Quads' | 'Calves' | 'Chest', rangeStart: strin
     rangeStart,
     rangeEnd,
   } as FocusBlockResponse;
+}
+
+/** A new block as the wizard saves it unless the lifter picks another length: a quarter (#2672). */
+function quarterly(request: CreateFocusBlockRequest): CreateFocusBlockRequest {
+  return { ...request, period: 'quarterly' };
 }
 
 // Two weeks of Monday, Wednesday, Friday: from Monday Dec 14 the last workout is Friday Dec 25.
@@ -555,10 +561,90 @@ describe('the focus blocks step (#2318)', () => {
     await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
 
     expect(await screen.findByText('Saved the Quads focus block, starting Mon, Dec 21.')).toBeInTheDocument();
-    expect(mocks.addBlock).toHaveBeenCalledWith(prefilledFocusBlock('Quads', LATER, TODAY), TODAY);
+    expect(mocks.addBlock).toHaveBeenCalledWith(quarterly(prefilledFocusBlock('Quads', LATER, TODAY)), TODAY);
     expect(screen.getByRole('button', { name: 'Add a focus block' })).toHaveFocus();
     await user.click(back());
     expect(row('Focus blocks')).toHaveTextContent(/^Quads/);
+  });
+
+  // #2672: the wizard offers a month, a quarter (chosen to begin with) or the program's duration.
+  describe('the new block’s length', () => {
+    const openForm = async (user: ReturnType<typeof userEvent.setup>) => {
+      renderForm();
+      await changeStartDate(user, LATER);
+      await openStep(user, 'focus blocks');
+      await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
+      const form = screen.getByRole('region', { name: /^New .* focus block$/ });
+      await user.selectOptions(within(form).getByRole('combobox', { name: 'Area or quality' }), 'Quads');
+      return form;
+    };
+    const length = (form: HTMLElement) => within(within(form).getByRole('group', { name: 'Length' }));
+
+    it('preselects a quarter, and saves a month or a quarter as picked, listing its range', async () => {
+      const user = userEvent.setup();
+      mocks.addBlock.mockResolvedValue({ ...block('new', 'Quads', LATER, '2027-03-20'), period: 'quarterly' });
+      const form = await openForm(user);
+      // Each length names its last day from the chosen start (#2672).
+      expect(length(form).getByRole('radio', { name: 'A quarter, to Sat, Mar 20' })).toBeChecked();
+      expect(length(form).getByRole('radio', { name: 'A month, to Wed, Jan 20' })).not.toBeChecked();
+      expect(form).toHaveTextContent(
+        'Runs three months from its start, on a calendar of its own. That is past the macrocycle’s last workout, Fri, Jan 1.',
+      );
+      await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
+      await screen.findByText('Saved the Quads focus block, starting Mon, Dec 21.');
+      expect(mocks.addBlock).toHaveBeenLastCalledWith({ ...prefilledFocusBlock('Quads', LATER, TODAY), period: 'quarterly' }, TODAY);
+      expect(screen.getByText(/^Quads, Dec 21 – Mar 20/)).toBeInTheDocument();
+
+      mocks.addBlock.mockResolvedValue(block('month', 'Chest', LATER, '2027-01-20'));
+      await user.click(screen.getByRole('button', { name: 'Add a focus block' }));
+      const next = screen.getByRole('region', { name: /^New .* focus block$/ });
+      await user.selectOptions(within(next).getByRole('combobox', { name: 'Area or quality' }), 'Chest');
+      await user.click(length(next).getByRole('radio', { name: /^A month, to / }));
+      expect(next).toHaveTextContent('Runs a month from its start, on a calendar of its own.');
+      await user.click(within(next).getByRole('button', { name: 'Save focus block' }));
+      await screen.findByText('Saved the Chest focus block, starting Mon, Dec 21.');
+      expect(mocks.addBlock).toHaveBeenLastCalledWith({ ...prefilledFocusBlock('Chest', LATER, TODAY), period: 'monthly' }, TODAY);
+    });
+
+    it('saves a block for the program’s duration, to the macrocycle’s last workout, and lists that range', async () => {
+      const user = userEvent.setup();
+      // Two weeks of Monday, Wednesday, Friday from Monday Dec 21 end on Friday Jan 1.
+      const saved = {
+        ...block('new', 'Quads', LATER, '2027-01-01'),
+        period: 'macrocycle',
+        macrocycleStart: LATER,
+        end: '2027-01-01',
+      } as FocusBlockResponse;
+      mocks.addBlock.mockResolvedValue(saved);
+      const form = await openForm(user);
+      await user.click(length(form).getByRole('radio', { name: 'For the program’s duration, to Fri, Jan 1' }));
+      expect(form).toHaveTextContent(
+        'Runs from its start to the macrocycle’s last workout, and follows the macrocycle if it ends sooner or runs longer.',
+      );
+      await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
+
+      await screen.findByText('Saved the Quads focus block, starting Mon, Dec 21.');
+      expect(mocks.addBlock).toHaveBeenLastCalledWith(
+        { ...prefilledFocusBlock('Quads', LATER, TODAY), period: 'macrocycle', macrocycleStart: LATER, end: '2027-01-01' },
+        TODAY,
+      );
+      expect(screen.getByText(/^Quads, Dec 21 – Jan 1/)).toBeInTheDocument();
+    });
+
+    it('refuses a program-duration block starting after the macrocycle’s last workout', async () => {
+      const user = userEvent.setup();
+      const form = await openForm(user);
+      await user.click(length(form).getByRole('radio', { name: /^For the program’s duration/ }));
+      await user.click(within(form).getByRole('radio', { name: 'Another date' }));
+      const date = within(form).getByLabelText('Start date');
+      await user.clear(date);
+      await user.type(date, '2027-01-04');
+      await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
+      expect(within(form).getByRole('alert')).toHaveTextContent(
+        'Choose a start on or before the macrocycle’s last workout, Fri, Jan 1.',
+      );
+      expect(mocks.addBlock).not.toHaveBeenCalled();
+    });
   });
 
   // #2289: a new block's lifts come from the lifter's equipment.
@@ -578,8 +664,8 @@ describe('the focus blocks step (#2318)', () => {
     await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
 
     await screen.findByText('Saved the Chest focus block, starting Mon, Dec 21.');
-    expect(mocks.addBlock).toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY, owned), TODAY);
-    expect(mocks.addBlock).not.toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY), TODAY);
+    expect(mocks.addBlock).toHaveBeenCalledWith(quarterly(prefilledFocusBlock('Chest', LATER, TODAY, owned)), TODAY);
+    expect(mocks.addBlock).not.toHaveBeenCalledWith(quarterly(prefilledFocusBlock('Chest', LATER, TODAY)), TODAY);
   });
 
   it('reads the equipment again when the lifter comes back, and picks a new block’s lifts from it', async () => {
@@ -602,7 +688,7 @@ describe('the focus blocks step (#2318)', () => {
     await waitFor(() => expect(form).toHaveTextContent('Picked from the lifts your equipment allows.'));
     await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
     await screen.findByText('Saved the Chest focus block, starting Mon, Dec 21.');
-    expect(mocks.addBlock).toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY, owned), TODAY);
+    expect(mocks.addBlock).toHaveBeenCalledWith(quarterly(prefilledFocusBlock('Chest', LATER, TODAY, owned)), TODAY);
   });
 
   it('picks from every lift, and logs it, when the equipment can’t be read', async () => {
@@ -620,7 +706,7 @@ describe('the focus blocks step (#2318)', () => {
     expect(form).not.toHaveTextContent('Picked from the lifts your equipment allows.');
     await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
     await screen.findByText('Saved the Chest focus block, starting Mon, Dec 21.');
-    expect(mocks.addBlock).toHaveBeenCalledWith(prefilledFocusBlock('Chest', LATER, TODAY), TODAY);
+    expect(mocks.addBlock).toHaveBeenCalledWith(quarterly(prefilledFocusBlock('Chest', LATER, TODAY)), TODAY);
     expect(mocks.log).toHaveBeenCalledWith('fetchEquipment', expect.any(Error), expect.anything());
   });
 
@@ -661,7 +747,9 @@ describe('the focus blocks step (#2318)', () => {
     renderForm();
     await openStep(user, 'focus blocks');
     await user.click(await screen.findByRole('button', { name: 'Add a focus block' }));
-    expect(screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual([
+    // The Starts group's radios; the Length group has its own (#2672).
+    const starts = within(screen.getByRole('group', { name: 'Starts' }));
+    expect(starts.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual([
       'Today, Mon, Dec 14',
       'Another date',
     ]);

@@ -508,6 +508,52 @@ describe('FocusSetup', () => {
     expect(within(period).getByRole('radio', { name: 'Quarterly' })).toHaveAttribute('aria-checked', 'true');
   });
 
+  it('shows a macrocycle block’s length, offers no renewal for it, and switches it to a quarter (#2672)', async () => {
+    const macro = { period: 'macrocycle', align: 'custom', start: '2026-10-05', macrocycleStart: '2026-10-05', end: '2026-10-31' } as const;
+    stored = stored.map((b) => (b.id === 'bi' ? { ...b, ...macro, rangeStart: '2026-10-05', rangeEnd: '2026-10-31' } : b));
+    const user = userEvent.setup();
+    renderPage();
+    const toggle = await screen.findByRole('button', { name: /^›?\s*Biceps/ });
+    expect(toggle).toHaveTextContent('For the macrocycle · Oct 5 – Oct 31');
+    // It ends in 5 days, which would prompt for a month's block.
+    expect(screen.queryByRole('region', { name: 'Biceps focus block ending' })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    const period = screen.getByRole('radiogroup', { name: 'Period' });
+    expect(within(period).getByRole('radio', { name: 'For the macrocycle' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Any day up to the macrocycle’s last workout, Sat, Oct 31')).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Starts' })).not.toBeInTheDocument();
+    // Its start can't pass its end (#2672 review).
+    expect(screen.getByLabelText('Start date')).toHaveAttribute('max', '2026-10-31');
+    // It gets no renewal prompt, so the choice that leads to one is named for what happens.
+    const onEnd = screen.getByRole('radiogroup', { name: 'When it ends' });
+    expect(within(onEnd).getByRole('radio', { name: 'Let it end' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(onEnd).queryByRole('radio', { name: 'Prompt me' })).not.toBeInTheDocument();
+    expect(screen.getByText(/^Let it end: the next macrocycle’s setup is where you add what follows\./)).toBeInTheDocument();
+
+    // A start past its end isn't saved, and says why rather than silently snapping back (#2672 usability).
+    const startDate = screen.getByLabelText('Start date');
+    fireEvent.change(startDate, { target: { value: '2026-11-01' } });
+    fireEvent.blur(startDate);
+    const refused = screen.getByRole('alert');
+    expect(refused).toHaveTextContent('Not saved: Sun, Nov 1 is after the macrocycle’s last workout, Sat, Oct 31. Choose a day up to then.');
+    expect(startDate).toHaveAttribute('aria-invalid', 'true');
+    expect(startDate).toHaveAccessibleDescription(refused.textContent ?? '');
+    expect(startDate).toHaveValue('2026-10-05');
+    expect(mocks.update).not.toHaveBeenCalled();
+    fireEvent.change(startDate, { target: { value: '2026-10-06' } });
+    expect(screen.queryByText(/^Not saved: /)).not.toBeInTheDocument();
+    fireEvent.change(startDate, { target: { value: '2026-10-05' } });
+
+    // A block switched away from the macrocycle no longer has that end, so the notice goes with it.
+    fireEvent.change(startDate, { target: { value: '2026-11-01' } });
+    fireEvent.blur(startDate);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    await user.click(within(period).getByRole('radio', { name: 'Quarterly' }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { period: 'quarterly', version: 1 }, TODAY));
+    await waitFor(() => expect(screen.queryByText(/^Not saved: /)).not.toBeInTheDocument());
+  });
+
   it('saves a deload choice, and suggests one from the last session with its reason (#2234)', async () => {
     const user = userEvent.setup();
     const missed = { ...defaultPoolEntry('Lateral Raise'), repsLow: 10, lastReps: [10, 9, 8] };

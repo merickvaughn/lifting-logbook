@@ -69,6 +69,7 @@ import { InMemoryTrainingDataRepository, trainingStoresIn } from '../in-memory/t
 import { PrismaDataSnapshotRepository } from '../prisma/data-snapshot.repository';
 import { PrismaTrainingDataRepository } from '../prisma/training-data.repository';
 import { PrismaUserSettingsRepository } from '../prisma/user-settings.repository';
+import { withMacrocycleFocusEnds } from './macrocycle-focus-ends';
 
 interface UserDataSourceRow {
   adapter_type: string;
@@ -113,7 +114,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
     );
 
     const row = result.rows[0];
-    const bundle = this.makeBundle(userId, row?.adapter_type ?? 'in-memory', row?.adapter_config);
+    const bundle = withMacrocycleFocusEnds(this.makeBundle(userId, row?.adapter_type ?? 'in-memory', row?.adapter_config));
     this.bundles.set(userId, bundle);
     return bundle;
   }

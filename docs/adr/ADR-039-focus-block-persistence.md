@@ -858,6 +858,53 @@ wrong beside weights that move in 5s. Wendler's 5/3/1, and the catalog's 5/3/1 p
   which workout recorded the wave first.
 - Keeping the default increment and rewording the raise line: a raise that moves no weight stays.
 
+## Amendment 20 — a focus block can last a macrocycle (#2672)
+
+**Date:** 2026-12-21. **Status:** Accepted (the owner's decision on
+[#2672](https://github.com/merickvaughn/lifting-logbook/issues/2672), through the session's
+question).
+
+**Context.** A block ran a month or a quarter, derived from its start. A lifter setting up the
+next macrocycle who wanted a block to last that macrocycle had to pick a quarter and edit it
+afterwards, and nothing kept it in step with the macrocycle.
+
+**Decision.**
+- `period` gains `'macrocycle'`. Such a block stores `macrocycleStart`, the start date of the
+  macrocycle it lasts for, and `end`, the last day it was saved with. A CHECK keeps both set
+  exactly when the period is `'macrocycle'`.
+- **The end is looked up live.** `MacrocycleEndFocusRepository`, wrapped around each repository
+  factory's focus repository, sets `end` on every read to the day of the last workout of the
+  lifter's macrocycle starting on `macrocycleStart` (its scheduled day, or the day it was moved to,
+  leaving out skipped workouts), or that macrocycle's end date when it ended sooner. Until that
+  macrocycle exists, the saved `end` stands: the wizard saves the block before the lifter presses
+  Start. If the lookup's reads fail, the saved `end` stands too and a warning is logged, so a
+  failed macrocycle read never fails a focus read. Core's `blockRange` reads `end`, so status,
+  days left, the label, the calendar band and the successor logic all follow.
+- **The macrocycle is named by its start date, not its id,** since the block exists before the
+  macrocycle does. Two macrocycles start on one day only when the lifter switched program that
+  day; the one still running, else the one that ended last, is the block's.
+- **No renewal prompt.** The block ends with the program; the next macrocycle's setup is where
+  the lifter chooses what follows. Programs → Focus says so under "When it ends".
+- **Nothing is placed after it until it has ended,** because its end can still move. An auto-roll
+  successor is created only once the block has ended, and runs a month from the day after, since
+  it belongs to no macrocycle. The API refuses a block queued in its series before then, and a
+  macrocycle block always starts its own series. A follow-on placed after an end that later moved
+  would overlap the block, doubling the focus work, or leave a gap nothing fills.
+- A PATCH can switch a macrocycle block to a month or a quarter, which drops its dates, but can't
+  make another block a macrocycle one, or move its start past its end. Both are checked under the
+  block's row lock.
+
+**Alternatives rejected.**
+- A fixed end saved with the block: it would not follow a macrocycle ended early or lengthened.
+- An optional end date on any block with no new period: nothing would mark the block as the
+  program's, so it would prompt for renewal like a month's block.
+- Resolving the end in each reader rather than in the repository: every reader (list, day plan,
+  summaries, physique suggestions, roll-overs, the successor logic of a PATCH) would have to
+  remember to ask.
+- Moving a queued follow-on whenever the looked-up end changes: a read would then have to write,
+  carrying the series logic of an edit into every read path, for a case that waiting until the
+  block has ended avoids.
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.

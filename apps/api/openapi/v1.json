@@ -8289,6 +8289,12 @@
       "CreateFocusBlockDto": {
         "type": "object",
         "properties": {
+          "macrocycleStart": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
           "deload": {
             "type": "string",
             "enum": [
@@ -8330,6 +8336,7 @@
           "period": {
             "type": "string",
             "enum": [
+              "macrocycle",
               "monthly",
               "quarterly"
             ]
@@ -9501,6 +9508,7 @@
           "period": {
             "type": "string",
             "enum": [
+              "macrocycle",
               "monthly",
               "quarterly"
             ]
@@ -9513,6 +9521,12 @@
             ]
           },
           "start": {
+            "type": "string"
+          },
+          "macrocycleStart": {
+            "type": "string"
+          },
+          "end": {
             "type": "string"
           },
           "selection": {
@@ -16565,6 +16579,7 @@
           "period": {
             "type": "string",
             "enum": [
+              "macrocycle",
               "monthly",
               "quarterly"
             ]

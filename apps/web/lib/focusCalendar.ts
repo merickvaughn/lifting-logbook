@@ -1,4 +1,5 @@
 import { nextStart, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
+import { focusPeriodName } from './focusDisplay';
 import type { FocusBlockResponse } from '@lifting-logbook/types';
 import type { ProgramPhase } from './programPlan';
 import type { WorkoutDay } from '@lifting-logbook/view-models';
@@ -127,9 +128,11 @@ export function focusLanes(blocks: readonly FocusBlockResponse[], window: Calend
       const sorted = [...members].sort((a, b) => a.rangeStart.localeCompare(b.rangeStart));
       const current = sorted.find((b) => b.status === 'active') ?? sorted.at(-1);
       if (!current) return [];
-      const period = current.period === 'quarterly' ? 'Quarterly' : 'Monthly';
+      const period = focusPeriodName(current.period);
       const label =
-        current.align === 'custom' ? `${period} · from the ${ordinal(parseIsoDate(current.start).getUTCDate())}` : period;
+        current.align === 'custom' && current.period !== 'macrocycle'
+          ? `${period} · from the ${ordinal(parseIsoDate(current.start).getUTCDate())}`
+          : period;
       return [{ series, blocks: sorted, label }];
     })
     .filter((lane) => lane.blocks.some((b) => barPlacement(b.rangeStart, b.rangeEnd, window)))

@@ -292,7 +292,8 @@ export function upNext(blocks: readonly FocusBlock[], today: string): UpNextRow[
 /**
  * Active blocks that ask what follows them: set to prompt, ending within
  * {@link RENEW_WINDOW_DAYS}, not dismissed with "Let it end", and with nothing queued in
- * their series yet.
+ * their series yet. A `macrocycle` block never asks: it ends with the program, and the next
+ * macrocycle's setup is where its successor is chosen (#2672).
  */
 export function renewalPrompts(
   blocks: readonly FocusBlock[],
@@ -302,6 +303,7 @@ export function renewalPrompts(
   return activeBlocks(blocks, today).filter(
     (block) =>
       block.onEnd === 'prompt' &&
+      block.period !== 'macrocycle' &&
       daysLeft(block, today) <= RENEW_WINDOW_DAYS &&
       !dismissed.has(block.id) &&
       !blocks.some((other) => other.series === block.series && blockStatus(other, today) === 'queued'),
@@ -369,7 +371,8 @@ export function autoRollSuccessor(blocks: readonly FocusBlock[], block: FocusBlo
 /**
  * True for a start date the page can save: a real ISO date from 2000 on (a date input
  * reports "0002-10-26" partway through typing a year), on which the block has not
- * already ended. An ended block leaves this page, so the user could not undo it here.
+ * already ended. An ended block leaves this page, so the user could not undo it here. A
+ * macrocycle block's start can't pass its end, the macrocycle's last workout (#2672).
  */
 export function isUsableStart(block: FocusBlock, start: string, today: string): boolean {
   try {
@@ -377,6 +380,7 @@ export function isUsableStart(block: FocusBlock, start: string, today: string): 
   } catch {
     return false;
   }
+  if (block.period === 'macrocycle' && block.end !== undefined && start > block.end) return false;
   return start >= '2000-01-01' && blockStatus({ ...block, start }, today) !== 'ended';
 }
 
@@ -435,7 +439,7 @@ export function nextMacrocycleStart(workouts: readonly FocusWeekWorkout[], today
 
 /**
  * The block that follows `block` in its series, from the renewal prompt: the same
- * settings from the day after it ends. Renewing the same area keeps its pool; a new area
+ * settings from the day after it ends, a month long after a `macrocycle` block. Renewing the same area keeps its pool; a new area
  * starts from that area's default pool, of the lifts `owned` can do. A move to or from a strength
  * quality also takes the new target's selection and progression.
  */
@@ -451,8 +455,8 @@ export function followOnBlock(
   return {
     series: block.series,
     area,
-    period: block.period,
-    align: block.align,
+    // A macrocycle block's successor belongs to no macrocycle, so it runs a month (#2672).
+    ...(block.period === 'macrocycle' ? { period: 'monthly', align: 'custom' } : { period: block.period, align: block.align }),
     start: nextStart(block),
     overlap: block.overlap,
     deload: block.deload,

@@ -23,6 +23,25 @@ describe('expandRollovers', () => {
     expect(successors.map((s) => blockStatus(s, '2026-10-23'))).toEqual(['queued']);
   });
 
+  it('gives a macrocycle block a successor of one month from the day after its end, once it has ended (#2672)', () => {
+    const macro = block({
+      onEnd: 'autoroll',
+      nextArea: 'Back',
+      period: 'macrocycle',
+      align: 'custom',
+      start: '2026-10-05',
+      macrocycleStart: '2026-10-05',
+      end: '2026-12-25',
+    });
+    // Active: its end may still move with the macrocycle, so no successor is placed yet.
+    expect(expandRollovers([macro], '2026-10-23', () => [entry('Lat Pulldown')], 2.5)).toEqual([]);
+    expect(expandRollovers([macro], '2026-12-25', () => [entry('Lat Pulldown')], 2.5)).toEqual([]);
+    const [successor] = expandRollovers([macro], '2026-12-26', () => [entry('Lat Pulldown')], 2.5);
+    expect(successor).toMatchObject({ period: 'monthly', align: 'custom', start: '2026-12-26', area: 'Back' });
+    expect(successor).not.toHaveProperty('end');
+    expect(successor).not.toHaveProperty('macrocycleStart');
+  });
+
   it('gives a successor that moves to or from a strength quality its own selection and progression (#2306)', () => {
     // Hammer Curl is in Grip's pool too.
     const pool = [entry('Hammer Curl', { trainingMax: 50 })];
