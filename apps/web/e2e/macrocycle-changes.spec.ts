@@ -85,9 +85,10 @@ test.describe('rescheduling a workout', () => {
     await page.goto('/macrocycle/1/workout/1');
     const date = page.getByLabel('Date', { exact: true });
     await expect(date).toHaveValue('2025-01-09');
-    // A date filled in before the page hydrates is never sent, so change lift first.
-    const squat = page.getByRole('button', { name: 'Go to Squat' });
-    await clickOnceHydrated(squat, squat.and(page.locator('[aria-current="true"]')));
+    // A date filled in before the page hydrates is never sent, so change lift first. Not to Squat:
+    // the logger opens on it, so it is current before hydration and the wait would prove nothing (#2598).
+    const deadlift = page.getByRole('button', { name: 'Go to deadlift' });
+    await clickOnceHydrated(deadlift, deadlift.and(page.locator('[aria-current="true"]')));
     await date.fill('2025-01-10');
     const saved = page.waitForResponse((res) => res.request().method() === 'POST' && res.url().endsWith('/lift-records'));
     await page.getByRole('region', { name: 'Working sets' }).getByRole('button', { name: 'Log' }).first().click();
