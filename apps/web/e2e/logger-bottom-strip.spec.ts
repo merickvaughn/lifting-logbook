@@ -31,7 +31,9 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
       // scroll to unless room is kept for the strip. Put it there, then Tab to it from the control
       // before it in the page's order.
       await target.evaluate((el) => {
-        const stripBox = [...document.querySelectorAll('footer')].find((f) => f.textContent?.includes('Next:'))!.getBoundingClientRect();
+        const stripEl = [...document.querySelectorAll('footer')].find((f) => f.textContent?.includes('Next:'));
+        if (!stripEl) throw new Error('no bottom strip on the page');
+        const stripBox = stripEl.getBoundingClientRect();
         const box = el.getBoundingClientRect();
         window.scrollBy(0, box.bottom - (stripBox.top + box.height / 2));
         const all = [...document.querySelectorAll<HTMLElement>('button, input, a[href], select, textarea, [tabindex]:not([tabindex="-1"])')];
