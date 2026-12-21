@@ -1,6 +1,6 @@
 import type { FocusBlock, FocusPoolEntry, FocusStyle } from '@lifting-logbook/types';
 import { MROUND } from '../constants/config';
-import { isStyled, styleSets } from './styles';
+import { isStyled, styleSets, waveRaiseOn } from './styles';
 
 export type FocusPrescription =
   | {
@@ -31,7 +31,10 @@ export type FocusPrescription =
       waveWeek?: number;
       /** For the 5/3/1 wave, the max its weeks plan from, before a raise it earned (#2582). */
       waveMax?: number;
-      /** For the 5/3/1 wave, what the max rises by once its week 3 is logged (#2582). */
+      /**
+       * For the 5/3/1 wave, what the max rises by for this wave: the entry's raise, or once week 3
+       * is logged, what it rose by (`waveRaiseOn`, #2582, #2595).
+       */
       waveRaise?: number;
     };
 
@@ -50,8 +53,8 @@ export type FocusPrescription =
  *
  * A lift with a `style` runs that program's style whatever its block's progression (#2540):
  * `styleSets` works its sets out from its training max and its last session, and for the 5/3/1
- * wave from the week of the wave `day` falls in, less `waveRaise` while the raise its 5/3/1 week
- * earned waits for the next wave (#2570).
+ * wave from the week of the wave `day` falls in, less what its 5/3/1 week raised the max by while
+ * that raise waits for the next wave (#2570, #2595).
  */
 export function prescribe(
   block: Pick<FocusBlock, 'progression'>,
@@ -59,10 +62,9 @@ export function prescribe(
   sets: number,
   increment: number,
   day: string,
-  waveRaise: number,
 ): FocusPrescription {
   if (isStyled(entry)) {
-    const planned = styleSets(entry, sets, increment, day, waveRaise);
+    const planned = styleSets(entry, sets, increment, day);
     return {
       progression: 'style',
       style: entry.style,
@@ -73,7 +75,7 @@ export function prescribe(
       trainingMax: entry.trainingMax,
       lastReps: entry.lastReps ?? null,
       progressed: planned.progressed,
-      ...(planned.waveWeek !== undefined ? { waveWeek: planned.waveWeek, waveMax: planned.waveMax, waveRaise } : {}),
+      ...(planned.waveWeek !== undefined ? { waveWeek: planned.waveWeek, waveMax: planned.waveMax, waveRaise: waveRaiseOn(entry, day) } : {}),
     };
   }
   const progression = block.progression;

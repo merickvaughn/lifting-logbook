@@ -60,7 +60,7 @@ afterEach(() => {
 
 function renderPage(prefillArea?: 'Quads') {
   render(
-    <FocusSetup program="5-3-1" macrocycleNum={1} programLifts={[]} workouts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }} prefillArea={prefillArea} />,
+    <FocusSetup program="5-3-1" macrocycleNum={1} programLifts={[]} workouts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} prefillArea={prefillArea} />,
   );
 }
 

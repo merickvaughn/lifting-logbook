@@ -59,6 +59,18 @@ describe('focus JSON read guards', () => {
     expect(parseFocusPool([{ ...wave, waveStart: 'soon' }])).toEqual([wave]);
   });
 
+  it("keeps a wave lift's raise, and drops one the DTO would refuse (#2595)", () => {
+    const wave = { ...poolEntry(), style: 'wave_531', sets: 3, repsLow: 5, repsHigh: 5 };
+    expect(parseFocusPool([{ ...wave, waveRaise: 7.5 }])).toEqual([{ ...wave, waveRaise: 7.5 }]);
+    for (const waveRaise of [0, 1.25, -5, 51, '10']) expect(parseFocusPool([{ ...wave, waveRaise }])).toEqual([wave]);
+  });
+
+  it('keeps what a wave raised the max by, and drops a value outside the raise limit (#2595)', () => {
+    const wave = { ...poolEntry(), style: 'wave_531', sets: 3, repsLow: 5, repsHigh: 5 };
+    for (const lastRaise of [0, 1.25, 10]) expect(parseFocusPool([{ ...wave, lastRaise }])).toEqual([{ ...wave, lastRaise }]);
+    for (const lastRaise of [-1, 51, '5']) expect(parseFocusPool([{ ...wave, lastRaise }])).toEqual([wave]);
+  });
+
   it('reads a non-object as the empty state, a fresh one each time', () => {
     const first = parseFocusDayState('garbage');
     expect(first).toEqual(emptyFocusDayState());
