@@ -545,8 +545,13 @@ describe('FocusSetup', () => {
     expect(screen.queryByText(/^Not saved: /)).not.toBeInTheDocument();
     fireEvent.change(startDate, { target: { value: '2026-10-05' } });
 
+    // A block switched away from the macrocycle no longer has that end, so the notice goes with it.
+    fireEvent.change(startDate, { target: { value: '2026-11-01' } });
+    fireEvent.blur(startDate);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
     await user.click(within(period).getByRole('radio', { name: 'Quarterly' }));
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { period: 'quarterly', version: 1 }, TODAY));
+    await waitFor(() => expect(screen.queryByText(/^Not saved: /)).not.toBeInTheDocument());
   });
 
   it('saves a deload choice, and suggests one from the last session with its reason (#2234)', async () => {

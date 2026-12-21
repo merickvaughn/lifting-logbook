@@ -161,13 +161,15 @@ export default function FocusBlockCard({
 
   const [startDraft, setStartDraft] = useState<string | null>(null);
   // A macrocycle block's start past its end, which wasn't saved: said, not silently undone (#2672).
-  const [pastEnd, setPastEnd] = useState<string | null>(null);
+  const [refusedStart, setRefusedStart] = useState<string | null>(null);
+  // Only while it is still a macrocycle block whose end the date is past.
+  const pastEnd = forMacrocycle && refusedStart !== null && refusedStart > range.end ? refusedStart : null;
   function commitStart() {
     if (startDraft !== null && startDraft !== block.start && isUsableStart(block, startDraft, today)) {
       onPatch({ start: startDraft });
     }
-    // ISO dates compare correctly as strings.
-    setPastEnd(forMacrocycle && startDraft !== null && isIsoDate(startDraft) && startDraft > range.end ? startDraft : null);
+    // ISO dates compare correctly as strings; `pastEnd` checks it is still past the end.
+    setRefusedStart(startDraft !== null && isIsoDate(startDraft) ? startDraft : null);
     setStartDraft(null);
   }
   const usableDraft = startDraft !== null && startDraft !== block.start && isUsableStart(block, startDraft, today);
@@ -318,7 +320,7 @@ export default function FocusBlockCard({
                     value={startDraft ?? block.start}
                     onChange={(e) => {
                       setStartDraft(e.target.value);
-                      setPastEnd(null);
+                      setRefusedStart(null);
                     }}
                     onBlur={commitStart}
                     onKeyDown={(e) => {
