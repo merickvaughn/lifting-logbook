@@ -168,6 +168,16 @@ async function navigateToReview(user: ReturnType<typeof userEvent.setup>, file: 
   await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
 }
 
+/**
+ * Review → Preview, waiting for Preview. Next awaits the dry run before it sets the step, and
+ * user-event's click can return before React has rendered that step: on a loaded machine React's
+ * scheduler runs out of its 5 ms slice and finishes the render in a later task (#2618).
+ */
+async function nextToPreview(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await screen.findByRole('heading', { name: 'Preview changes' });
+}
+
 // Same walkthrough for a lift-records preview, whose CLASSIFY step shows
 // "Lift History" rather than "Training Maxes".
 async function navigateToLiftRecordsReview(user: ReturnType<typeof userEvent.setup>, file: File) {
@@ -184,7 +194,7 @@ async function navigateToLiftRecordsReview(user: ReturnType<typeof userEvent.set
 // (#911 review, tenth pass).
 async function commitLiftRecordsImport(user: ReturnType<typeof userEvent.setup>, file: File) {
   await navigateToLiftRecordsReview(user, file);
-  await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+  await nextToPreview(user); // Review → Preview
   await user.click(screen.getByRole('button', { name: 'Commit import' }));
   await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument());
 }
@@ -631,7 +641,7 @@ describe('ImportWizard', () => {
     expect(screen.getByLabelText('Weight for squat')).toBeInTheDocument();
     expect(screen.getByLabelText('Weight for pin press')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
 
     // PREVIEW step shows count pills.
     expect(screen.getByText('Preview changes')).toBeInTheDocument();
@@ -701,7 +711,7 @@ describe('ImportWizard', () => {
     const KEPT_LIFT = { id: 'custom-1', name: 'Squat (custom)', classification: 'compound' };
 
     async function committedCsv(user: ReturnType<typeof userEvent.setup>): Promise<string> {
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalled());
       const committed = mockCommit.mock.calls[0]?.[1] as File;
@@ -1121,7 +1131,7 @@ describe('ImportWizard', () => {
       );
       expect(screen.getByRole('button', { name: 'Exclude Squat (custom)' })).toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalled());
       const [, committed, destination, opts] = mockCommit.mock.calls[0]!;
@@ -1135,7 +1145,7 @@ describe('ImportWizard', () => {
       const user = userEvent.setup();
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await toReview(user);
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalled());
       expect(mockCommit.mock.calls[0]?.[3]?.liftOverrides).toBeUndefined();
@@ -1203,7 +1213,7 @@ describe('ImportWizard', () => {
       await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
 
       await screen.findByRole('button', { name: 'Re-include Overhead Press' });
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await waitFor(() => expect(mockDryRun).toHaveBeenCalled());
       expect(mockDryRun.mock.calls[0]?.[3]?.excludeKeys).toEqual(['__row_2']);
     });
@@ -1218,7 +1228,7 @@ describe('ImportWizard', () => {
 
       expect(await screen.findByText('Could not update the preview. Try again.')).toBeInTheDocument();
       expect(screen.getByRole('status')).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await waitFor(() => expect(mockDryRun).toHaveBeenCalled());
       expect(mockDryRun.mock.calls[0]?.[3]?.liftOverrides).toBeUndefined();
     });
@@ -1241,7 +1251,7 @@ describe('ImportWizard', () => {
 
       await user.click(within(screen.getByRole('status')).getByRole('button', { name: 'Keep Squat as a custom lift' }));
       await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await waitFor(() => expect(mockDryRun).toHaveBeenCalled());
       expect(mockDryRun.mock.calls[0]?.[3]?.liftOverrides).toEqual({ 1: 'custom-1' });
     });
@@ -1278,7 +1288,7 @@ describe('ImportWizard', () => {
       expect(
         await screen.findByText('Squat (custom) already has a goal in this import. Try another name.'),
       ).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await waitFor(() => expect(mockDryRun).toHaveBeenCalled());
       expect(mockDryRun.mock.calls[0]?.[3]?.liftOverrides).toBeUndefined();
     });
@@ -1326,7 +1336,7 @@ describe('ImportWizard', () => {
       await toReview(user);
       await keep(user, 'Squat', 0);
       await user.click(await screen.findByRole('button', { name: 'Exclude Squat (custom)' }));
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await waitFor(() => expect(mockDryRun).toHaveBeenCalled());
       expect(mockDryRun.mock.calls[0]?.[3]?.liftOverrides).toBeUndefined();
       expect(mockDryRun.mock.calls[0]?.[3]?.excludeKeys).toEqual(['__row_1']);
@@ -1430,7 +1440,7 @@ describe('ImportWizard', () => {
       type: 'text/csv',
     });
     await navigateToReview(user, file);
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
 
     await waitFor(() => expect(screen.getByText('Commit failed:')).toBeInTheDocument());
@@ -1461,7 +1471,7 @@ describe('ImportWizard', () => {
     await user.clear(weightInput);
     await user.type(weightInput, '325');
 
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
     await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -1492,7 +1502,7 @@ describe('ImportWizard', () => {
     await user.clear(weightInput);
     await user.type(weightInput, '316.25');
 
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
     await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -1523,7 +1533,7 @@ describe('ImportWizard', () => {
     expect(screen.queryByLabelText('Weight for pin press')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Weight for squat')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
     await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -1568,7 +1578,7 @@ describe('ImportWizard', () => {
       await user.paste('Incline Bench Press');
       expect(screen.queryByText('No lift matches')).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -1611,7 +1621,7 @@ describe('ImportWizard', () => {
       expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
 
       await user.clear(input);
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -1652,7 +1662,7 @@ describe('ImportWizard', () => {
 
       await user.click(screen.getByRole('button', { name: 'Remove Incline Bench Press' }));
       expect(input).not.toHaveAccessibleDescription(/also in this file/);
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -1711,7 +1721,7 @@ describe('ImportWizard', () => {
       expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveValue('Incline Bench Press');
       expect(screen.getByLabelText('Lift for Incl. Bench P.')).toHaveAccessibleDescription('Suggested');
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
@@ -1812,7 +1822,7 @@ describe('ImportWizard', () => {
       await user.clear(screen.getByLabelText('Lift for Incl. Bench P.'));
       expect(screen.queryByText('Suggested')).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
@@ -1848,7 +1858,7 @@ describe('ImportWizard', () => {
       const remember = screen.getByRole('checkbox', { name: `Remember "${spelling}" for future imports` });
       expect(remember).toBeChecked();
       expect(screen.getByLabelText(`Lift for ${spelling}`)).toHaveValue('Incline Bench Press');
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toEqual({ [spelling]: 'Incline Bench Press' });
@@ -1866,7 +1876,7 @@ describe('ImportWizard', () => {
       await navigateToReview(user, MAPPING_FILE());
       await user.click(screen.getByRole('checkbox', { name: `Remember "${UNKNOWN_MAX.key}" for future imports` }));
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toBeUndefined();
@@ -1916,7 +1926,7 @@ describe('ImportWizard', () => {
       expect(screen.getByLabelText('Lift name for row 1')).toHaveAccessibleDescription('Suggested for "DB Row"');
       expect(screen.getAllByText('Suggested for "DB Row"')).toHaveLength(2);
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       expect(mockCommit.mock.calls[0]?.[3]?.liftOverrides).toEqual({ 1: 'Dumbbell Row', 2: 'Dumbbell Row' });
@@ -2015,7 +2025,7 @@ describe('ImportWizard', () => {
       expect(remember).toHaveLength(1);
       expect(remember[0]).toBeChecked();
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toEqual({ 'DB Row': 'Dumbbell Row' });
@@ -2035,7 +2045,7 @@ describe('ImportWizard', () => {
       await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
       await user.click(screen.getByRole('checkbox', { name: 'Remember "DB Row" for future imports' }));
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       expect(mockCommit.mock.calls[0]?.[3]?.rememberLifts).toBeUndefined();
@@ -2062,7 +2072,7 @@ describe('ImportWizard', () => {
     await user.clear(weightInput);
     await user.type(weightInput, '350');
 
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
     // Navigate back to REVIEW — edits must survive.
     await user.click(screen.getByRole('button', { name: 'Back' }));
 
@@ -2088,14 +2098,14 @@ describe('ImportWizard', () => {
       type: 'text/csv',
     });
     await navigateToReview(user, file);
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
 
     await waitFor(() => expect(screen.getByText('Commit failed:')).toBeInTheDocument());
     expect(screen.getByText(/First attempt failed/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Back' })); // Preview → Review
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
 
     // Positive anchor first — without it, the two negatives below would also
     // pass if the second "Next" silently failed to leave REVIEW at all
@@ -2492,7 +2502,7 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
 
       expect(tileValue('Create')).toBe('0');
       expect(tileValue('Unresolved')).toBe('2');
@@ -2537,7 +2547,7 @@ describe('ImportWizard', () => {
 
       await user.clear(screen.getByLabelText('Lift name for row 1'));
       await user.type(screen.getByLabelText('Lift name for row 1'), 'Still Not A Lift');
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
 
       expect(tileValue('Unresolved')).toBe('2');
       expect(screen.getByRole('button', { name: 'Commit import' })).toBeDisabled();
@@ -2556,7 +2566,7 @@ describe('ImportWizard', () => {
 
       await user.clear(screen.getByLabelText('Lift name for row 1'));
       await user.type(screen.getByLabelText('Lift name for row 1'), 'Squat');
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
 
       expect(tileValue('Create')).toBe('1');
       expect(tileValue('Unresolved')).toBe('1');
@@ -2583,7 +2593,7 @@ describe('ImportWizard', () => {
       await user.click(screen.getByRole('button', { name: 'Exclude Row 1: Drag Curls' }));
       await user.click(screen.getByRole('button', { name: 'Exclude Row 2: Drag Curls' }));
       expect(screen.queryByText(/needs? a lift/)).not.toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
 
       expect(tileValue('Create')).toBe('0');
       expect(screen.queryByText('Unresolved')).not.toBeInTheDocument();
@@ -2622,7 +2632,7 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
 
       expect(tileValue('Create')).toBe('1');
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
@@ -2652,13 +2662,13 @@ describe('ImportWizard', () => {
       await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
 
       expect(screen.getByText(/1 row can't be imported as it stands/)).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       expect(tileValue('Unresolved')).toBe('1');
       expect(screen.getByRole('button', { name: 'Commit import' })).toBeDisabled();
 
       await user.click(screen.getByRole('button', { name: 'Back' }));
       await user.click(screen.getByRole('button', { name: 'Exclude Row 1 (incomplete)' }));
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
     });
@@ -2744,7 +2754,7 @@ describe('ImportWizard', () => {
       await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
       await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
       await user.click(screen.getByRole('button', { name: 'Exclude Complex #2' }));
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
 
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
@@ -2788,7 +2798,7 @@ describe('ImportWizard', () => {
       await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
       await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
       await user.click(screen.getByRole('button', { name: 'Exclude Press #2' }));
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
 
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
@@ -2834,7 +2844,7 @@ describe('ImportWizard', () => {
       await user.click(await screen.findByRole('button', { name: 'Next' })); // Classify → Map
       await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
       await user.click(screen.getByRole('button', { name: 'Exclude Kettlebells' }));
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
 
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
@@ -2882,7 +2892,7 @@ describe('ImportWizard', () => {
       await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
       await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
       await user.click(screen.getByRole('button', { name: 'Exclude Arms #2' }));
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
 
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
@@ -2925,7 +2935,7 @@ describe('ImportWizard', () => {
       await user.click(screen.getByRole('button', { name: 'Next' })); // Classify → Map
       await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
       await user.click(screen.getByRole('button', { name: 'Exclude Day 1: Dip, Press #2' }));
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
 
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
@@ -2957,7 +2967,7 @@ describe('ImportWizard', () => {
       expect(screen.getByLabelText('Lift name for row 1')).toHaveValue('Drag Curls');
       expect(screen.getByLabelText('Lift name for row 2')).toHaveValue('Drag Curls');
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       expect(tileValue('Create')).toBe('2');
       expect(screen.queryByText('Unresolved')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Commit import' })).toBeEnabled();
@@ -3131,7 +3141,7 @@ describe('ImportWizard', () => {
       await user.click(screen.getByRole('button', { name: 'Next' }));
       expect(mockPreview).toHaveBeenCalledTimes(2);
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
     });
@@ -3222,7 +3232,7 @@ describe('ImportWizard', () => {
         });
         await user.click(screen.getByRole('button', { name: 'Next' })); // Map → Review
         await screen.findByRole('heading', { name: 'Review' });
-        await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+        await nextToPreview(user); // Review → Preview
         await user.click(screen.getByRole('button', { name: 'Commit import' }));
         await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
         return mockCommit.mock.calls[0]?.[3]?.overrides;
@@ -3367,7 +3377,7 @@ describe('ImportWizard', () => {
       expect(mockPreview.mock.calls[1]?.[3]).toEqual({ overrides: { Lift: 'weight', Weight: 'lift' }, today: localToday() });
       await screen.findByRole('heading', { name: 'Review' });
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       expect(mockCommit.mock.calls[0]?.[3]).toBeUndefined();
@@ -3423,7 +3433,7 @@ describe('ImportWizard', () => {
       expect(within(list).queryByText('custom-cbl-curls')).not.toBeInTheDocument();
       expect(screen.getByLabelText('Weight for Drag Curls')).toHaveValue(90);
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
       const [, commitFile] = mockCommit.mock.calls[0] as [string, File, string];
@@ -3470,7 +3480,7 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToLiftRecordsReview(user, CSV);
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
 
       expect(tiles()).toEqual({ Create: '3', Update: '0', Skip: '2' });
       expect(tiles(screen.getByTestId('import-split-counts'))).toEqual({
@@ -3523,7 +3533,7 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToLiftRecordsReview(user, CSV);
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await screen.findByTestId('import-counts');
 
       if (text === null) {
@@ -3545,7 +3555,7 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToLiftRecordsReview(user, CSV);
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
 
       expect(screen.queryByTestId('import-split-counts')).not.toBeInTheDocument();
     });
@@ -3566,7 +3576,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToLiftRecordsReview(user, CSV);
       await user.click(screen.getByRole('button', { name: 'Exclude Bench second' }));
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -3586,7 +3596,7 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToLiftRecordsReview(user, CSV);
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -3608,10 +3618,10 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToLiftRecordsReview(user, CSV);
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Back' }));
       await user.click(screen.getByRole('button', { name: 'Exclude Squat first' }));
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
 
       expect(mockDryRun).toHaveBeenCalledTimes(2);
       expect(mockDryRun.mock.calls[0]?.[3]).toMatchObject({ excludeKeys: undefined });
@@ -3662,7 +3672,7 @@ describe('ImportWizard', () => {
       it('keeps an unchanged lift in the file, so the server reports it as skipped', async () => {
         const user = userEvent.setup();
         await renderToReview(user);
-        await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+        await nextToPreview(user); // Review → Preview
 
         // The older rows go in too, behind the newest, for the server to skip (#1128).
         expect(await previewedRows()).toEqual([
@@ -3679,7 +3689,7 @@ describe('ImportWizard', () => {
         const user = userEvent.setup();
         await renderToReview(user);
         await user.clear(screen.getByLabelText('Weight for pin press'));
-        await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+        await nextToPreview(user); // Review → Preview
 
         expect(await previewedRows()).toEqual(['"squat",300', '"deadlift",400', '"deadlift",350']);
       });
@@ -3701,7 +3711,7 @@ describe('ImportWizard', () => {
           },
         });
         await renderToReview(user);
-        await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+        await nextToPreview(user); // Review → Preview
 
         expect(await previewedRows()).toEqual(['"pin press",210']);
       });
@@ -3725,7 +3735,7 @@ describe('ImportWizard', () => {
         await renderToReview(user);
         await user.clear(screen.getByLabelText('Weight for pin press'));
         await user.type(screen.getByLabelText('Weight for pin press'), '200');
-        await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+        await nextToPreview(user); // Review → Preview
 
         expect(await previewedRows()).toEqual([
           '"squat",300',
@@ -3762,7 +3772,7 @@ describe('ImportWizard', () => {
         it('keeps an older row of a lift, after the newest, so the server reports it as skipped', async () => {
           const user = userEvent.setup();
           await renderToReview(user);
-          await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+          await nextToPreview(user); // Review → Preview
 
           expect(await sentLines()).toEqual([
             'Date Updated,Lift,Weight',
@@ -3778,7 +3788,7 @@ describe('ImportWizard', () => {
           await renderToReview(user);
           await user.clear(screen.getByLabelText('Weight for squat'));
           await user.type(screen.getByLabelText('Weight for squat'), '310');
-          await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+          await nextToPreview(user); // Review → Preview
 
           const today = localToday();
           expect(await sentLines()).toEqual([
@@ -3793,7 +3803,7 @@ describe('ImportWizard', () => {
           const user = userEvent.setup();
           await renderToReview(user);
           await user.click(screen.getByRole('button', { name: 'Remove squat' }));
-          await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+          await nextToPreview(user); // Review → Preview
 
           expect(await sentLines()).toEqual(['Date Updated,Lift,Weight', '2026-09-27,"pin press",200']);
         });
@@ -3843,7 +3853,7 @@ describe('ImportWizard', () => {
           const { unmount } = render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
           await navigateToReview(user, new File([FILE_TEXT], 'tm.csv', { type: 'text/csv' }));
           const note = screen.queryByText(/matches your stored maxes/)?.textContent;
-          await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+          await nextToPreview(user); // Review → Preview
           await screen.findByText('Preview changes');
           const previewed = tiles();
           await user.click(screen.getByRole('button', { name: 'Commit import' }));
@@ -3896,7 +3906,7 @@ describe('ImportWizard', () => {
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await navigateToLiftRecordsReview(user, CSV);
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
 
       expect(screen.getByText("This file can't be imported yet:")).toBeInTheDocument();
       expect(screen.getByText('Row 4: Not a lift')).toBeInTheDocument();
@@ -3958,7 +3968,7 @@ describe('ImportWizard', () => {
     const CREATE_CBL_CURLS = 'Create "Drag Curls" as a new lift';
 
     async function commitFromReview(user: ReturnType<typeof userEvent.setup>) {
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(screen.getByText('Commit failed:')).toBeInTheDocument());
     }
@@ -4014,7 +4024,7 @@ describe('ImportWizard', () => {
         ok: true,
         data: { destination: 'lift-records', created: 2, updated: 0, skipped: 0, batchId: 'batch-cbl-2' },
       });
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument());
       expect(mockCommit.mock.lastCall?.[3]?.liftOverrides).toEqual({
@@ -4063,7 +4073,7 @@ describe('ImportWizard', () => {
       render(<ImportWizard programs={PROGRAMS} customLifts={[CUSTOM_LIFT]} />);
       await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await waitFor(() => expect(mockFetchCustomLifts).toHaveBeenCalledTimes(1));
       expect(screen.getByText(/isn't a recognized lift/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Commit import' })).toBeDisabled();
@@ -4258,7 +4268,7 @@ describe('ImportWizard', () => {
       expect(mockCreateCustomLift).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(screen.queryByText(/No match — create/i)).not.toBeInTheDocument());
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -4647,7 +4657,7 @@ describe('ImportWizard', () => {
       expect(screen.getByText(/1 row needs a lift/)).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Exclude Row 2' }));
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -4686,7 +4696,7 @@ describe('ImportWizard', () => {
       await user.click(createButtons[0]!);
       await waitFor(() => expect(mockCreateCustomLift).toHaveBeenCalledTimes(1));
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -4766,7 +4776,7 @@ describe('ImportWizard', () => {
         expect(within(input.closest('tr')!).queryByText(/No match — create/i)).not.toBeInTheDocument();
       }
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -4799,7 +4809,7 @@ describe('ImportWizard', () => {
       // either as the custom lift itself or case-insensitively as 'Squat'.
       expect(screen.queryByText(/No match — create/i)).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+      await nextToPreview(user); // Review → Preview
       await user.click(screen.getByRole('button', { name: 'Commit import' }));
       await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
 
@@ -5094,7 +5104,7 @@ describe('ImportWizard', () => {
       type: 'text/csv',
     });
     await navigateToReview(user, file);
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
 
     await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument());
@@ -6588,7 +6598,7 @@ describe('ImportWizard Done: why an undo flagged rows (#1795)', () => {
     await user.click(await screen.findByRole('button', { name: 'Next' })); // Classify → Map columns
     await user.click(screen.getByRole('button', { name: 'Next' })); // Map columns → Review
     await screen.findByRole('heading', { name: 'Review' });
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
     await user.click(await screen.findByRole('button', { name: 'Commit import' }));
     await user.click(await screen.findByRole('button', { name: 'Undo this import' }));
 
@@ -6848,7 +6858,7 @@ describe('ImportWizard: names a program, complex or goal file uses that the app 
   }
 
   async function commit(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
     await user.click(await screen.findByRole('button', { name: 'Commit import' }));
     await waitFor(() => expect(mockCommit).toHaveBeenCalledTimes(1));
   }
@@ -7145,7 +7155,7 @@ describe('ImportWizard program-spec Review readability (#1948)', () => {
     expect(excludedRow).toHaveTextContent('excluded');
     expect(screen.getByTestId('review-excluded-note')).toHaveTextContent('1 row is left out of this import.');
 
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
     await screen.findByRole('heading', { name: 'Preview changes' });
     const counts = screen.getByTestId('import-counts');
     await waitFor(() => expect(counts).toHaveTextContent('1Excluded'));
@@ -7191,7 +7201,7 @@ describe('ImportWizard reachability and wording (#1964)', () => {
     });
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
     await navigateToReview(user, new File(['Date Updated,Lift,Weight\n1/1/2026,Squat,300'], 'tm.csv', { type: 'text/csv' }));
-    await user.click(screen.getByRole('button', { name: 'Next' })); // Review → Preview
+    await nextToPreview(user); // Review → Preview
     await user.click(screen.getByRole('button', { name: 'Commit import' }));
     await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument());
     expect(screen.getByRole('link', { name: 'See them in Settings → Training Maxes' })).toHaveAttribute(
