@@ -157,7 +157,7 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
                 </pre>
                 {unfilled.length > 0 && (
                   <p className={styles.muted}>
-                    No item has {listWords(unfilled)} filled in, so the copy leaves {unfilled.length === 1 ? 'it' : 'them'} out.
+                    No item has {listWords(unfilled)} filled in, so Copy as text leaves {unfilled.length === 1 ? 'it' : 'them'} out.
                   </p>
                 )}
               </>
