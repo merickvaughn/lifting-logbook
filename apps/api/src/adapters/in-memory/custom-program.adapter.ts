@@ -16,6 +16,8 @@ import {
 import {
   StoredSpecRow,
   assertGroupsHaveMembers,
+  assertOneWarmUpBasis,
+  programWarmUpBasis,
   assertLengthCoversBlock,
   specKey,
   storedRow,
@@ -60,6 +62,7 @@ function fromLiftingSpec(r: LiftingProgramSpec): StoredSpecRow {
     modifications: [...(r.modifications ?? [])],
     ascending: r.ascending === true ? true : null,
     setReps: [...(r.setReps ?? [])],
+    warmUpBasis: r.warmUpBasis === 'training_max' ? 'training_max' : null,
   };
 }
 
@@ -105,6 +108,7 @@ export class InMemoryCustomProgramRepository implements ICustomProgramRepository
     assertLengthCoversBlock(input.lengthWeeks ?? null, input.specs);
     const specs = input.specs.map((s) => storedRow(s));
     assertGroupsHaveMembers(specs);
+    assertOneWarmUpBasis(specs);
     const program: StoredProgram = {
       id: randomUUID(),
       name: input.name,
@@ -125,8 +129,10 @@ export class InMemoryCustomProgramRepository implements ICustomProgramRepository
       assertLengthCoversBlock(lengthWeeks, patch.specs ?? existing.specs);
     }
     const stored = new Map(existing.specs.map((s) => [specKey(s), s]));
-    const specs = patch.specs?.map((s) => storedRow(s, stored.get(specKey(s))));
+    const basis = programWarmUpBasis(stored.values());
+    const specs = patch.specs?.map((s) => storedRow(s, stored.get(specKey(s)), basis));
     if (specs) assertGroupsHaveMembers(specs);
+    if (specs) assertOneWarmUpBasis(specs);
     const updated: StoredProgram = {
       ...existing,
       ...(patch.name !== undefined && { name: patch.name }),

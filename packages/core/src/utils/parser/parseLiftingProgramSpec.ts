@@ -3,6 +3,7 @@ import { LAST_SET_COLUMN_KEYS, LAST_SET_HEADERS, LIFTING_PROGRAM_SPEC_HEADER_MAP
 import { LiftingProgramSpec, SpreadsheetCell } from "@src/core/models";
 import { readLastSetCells } from "../../services/sets/lastSetPlan";
 import { parseGroupTiming } from "../../services/sets/groupTiming";
+import { formatWarmUp, parseWarmUp, parseWarmUpBasis } from "../../services/sets/warmUp";
 import { PROGRAM_GROUP_PATTERN } from "../../services/sets/programGroups";
 import { LIFT_RECORD_MODIFICATION_SEPARATOR, unescapeCsvFormula } from "../export/serializeExportCsv";
 import { tableToObjects } from "./tableToObjects";
@@ -50,6 +51,7 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
   const hasModificationsColumn = headers.includes("Modifications");
   const hasAscendingColumn = headers.includes("Ascending?");
   const hasSetRepsColumn = headers.includes("Set Reps");
+  const hasWarmUpOfColumn = headers.includes("Warm-Up Of");
   const hasLastSetColumn = headers.includes(LAST_SET_HEADERS.style);
   const useWeightPct = !headers.includes("WT Decrement %") && headers.includes("Weight %");
   const parsed = rawObjects.map((obj) => {
@@ -61,7 +63,7 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
       // sheet carrying both columns keeps `WT Decrement %` as its decrement, and an
       // always-set `weightPct` would re-point that column's validation error at
       // `weightPct` (validateProgramSpecImport).
-      if (key === "weightPct" || key === "loadPct" || key === "holdsMax" || key === "group" || key === "groupTiming" || key === "modifications" || key === "ascending" || key === "setReps" || LAST_SET_KEYS.has(key)) {
+      if (key === "weightPct" || key === "warmUpBasis" || key === "loadPct" || key === "holdsMax" || key === "group" || key === "groupTiming" || key === "modifications" || key === "ascending" || key === "setReps" || LAST_SET_KEYS.has(key)) {
         continue;
       }
       let value: unknown = key === "week" && !hasWeekColumn ? 1 : obj[header];
@@ -164,6 +166,26 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
       });
       if ("plan" in read) result.lastSet = read.plan;
       else result.lastSetProblem = read.problem;
+    }
+    // `Warm-Up %` (#2697), written as the database stores it (core formatWarmUp), so `40%×5` and
+    // `40x5` are one value. Text that isn't a warm-up stays as written, with `warmUpProblem` for
+    // the validator to name.
+    {
+      const raw = String(result.warmUpPct ?? "");
+      const read = parseWarmUp(raw);
+      if ("warmUp" in read) result.warmUpPct = formatWarmUp(read.warmUp);
+      else {
+        result.warmUpPct = raw;
+        result.warmUpProblem = read.problem;
+      }
+    }
+    // `Warm-Up Of` (#2697): no column keeps the stored value; a blank cell is the top set. Anything
+    // else leaves `warmUpBasisProblem` for the validator to name.
+    if (hasWarmUpOfColumn) {
+      const raw = String(obj["Warm-Up Of"] ?? "");
+      const basis = parseWarmUpBasis(raw);
+      if (basis) result.warmUpBasis = basis;
+      else result.warmUpBasisProblem = `Warm-Up Of must be top set, training max, or blank, not "${raw.trim()}"`;
     }
     if (useWeightPct) {
       result.weightPct = String(obj["Weight %"] ?? "");

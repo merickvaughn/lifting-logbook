@@ -49,7 +49,7 @@ still holds the original column headers verbatim:
 |---|---|
 | `LiftRecord` | `Program`, `Macrocycle #` (legacy `Cycle #` accepted), `Workout #`, `Date`, `Lift`, `Set #`, `Weight`, `Reps`, `Notes` |
 | `TrainingMax` | `Date Updated`, `Lift`, `Weight` |
-| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %`, `Holds Max?`, `Group`, `Ascending?`, `Set Reps` |
+| `LiftingProgramSpec` | `Week`, `Offset`, `Lift`, `Increment`, `Order`, `Sets`, `Reps`, `AMRAP?`, `Warm-Up %`, `WT Decrement %`, `Weight %`, `Activation`, `Week Type`, `Load %`, `Holds Max?`, `Group`, `Ascending?`, `Set Reps`, `Warm-Up Of` |
 
 A sheet states its per-set drop as **either** `WT Decrement %` (one number) or `Weight %`
 (a per-set list like `1,.95,.9`, which the parser reads as the decrement it implies); `Week`
@@ -65,6 +65,14 @@ twice, only its first slot's sets move the max anyway (#1027), so the setting ma
 whose sets climb: the same weights, lightest first, so the top set is the last. `Set Reps` gives
 each working set its own rep target in the order done (`5,3,1`), one per set. A blank cell is a
 descending row, or `Reps` on every set.
+`Warm-Up %` plans the row's warm-up sets (#2697). It reads `None` (or a blank cell), a named
+ramp — `Light` (50%×5, 70%×3), `Medium` (40%×5, 60%×3, 80%×2) or `Heavy` (40%×5, 55%×3, 70%×2,
+85%×1) — or a list of sets like `40x5, 50x4, 60x3`: a percentage and its reps, where a set without
+reps gets 5, 4, 3 … by position. A number of 1 or less without `%` is read as a fraction, so the
+older `.4,.5,.6` still reads as 40%, 50%, 60%. Anything else is a row error, and an export writes
+the readable form. The percentages are of the row's top working set unless `Warm-Up Of` says
+`training max`; it is one value for the whole program, so rows that disagree are a row error, and a
+sheet without the column keeps the program's stored setting.
 `Group` is optional the same way: one letter, `A` to `Z`, for a row done together with the
 other rows of its day that have the same letter (#1739, see [groups](#a-day-can-group-its-lifts)).
 It is read in either case and stored uppercase. A blank cell is no group, a sheet without the

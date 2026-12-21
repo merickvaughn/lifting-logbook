@@ -396,13 +396,13 @@ describe("buildProgramSpecPreview", () => {
     });
     // A sets change alone reads as before; a column the file leaves out isn't named.
     expect(delta({ sets: 5 }, { loadPct: 0.85 })).toMatchObject({
-      before: "3×5, warm-up 50%",
-      after: "5×5, warm-up 50%",
+      before: "3×5, warm-up 50%×5",
+      after: "5×5, warm-up 50%×5",
     });
     // A changed summary stays on both sides beside a changed column.
     expect(delta({ sets: 5, loadPct: 0.7 }, { loadPct: 0.85 })).toMatchObject({
-      before: "3×5, warm-up 50%, Load % 0.85",
-      after: "5×5, warm-up 50%, Load % 0.7",
+      before: "3×5, warm-up 50%×5, Load % 0.85",
+      after: "5×5, warm-up 50%×5, Load % 0.7",
     });
   });
 
@@ -417,10 +417,35 @@ describe("buildProgramSpecPreview", () => {
       [],
     );
     const [first, second, third] = preview.deltas;
-    expect(first).toMatchObject({ label: "Week 1, Day 1 · back-squat (#1)", after: "3×5, warm-up 40/50/60%", week: 1 });
+    expect(first).toMatchObject({ label: "Week 1, Day 1 · back-squat (#1)", after: "3×5, warm-up 40%×5, 50%×4, 60%×3", week: 1 });
     expect(second).toMatchObject({ label: "Week 1, Day 3 · back-squat (#1)", after: "3×5" });
     expect(third?.after).toBe("3×5");
     expect(first?.label).not.toBe(second?.label);
+  });
+
+  // #2697: a ramp is named with its sets, and a warm-up of the training max says so, on a create
+  // as on an update, where a basis change alone shows in the summary.
+  it("names a ramp with its sets and says when a warm-up is of the training max", () => {
+    const after = (incoming: Partial<LiftingProgramSpec>, stored: Partial<LiftingProgramSpec>[] = []) =>
+      buildProgramSpecPreview([spec(incoming)], stored.map(spec)).deltas[0];
+
+    expect(after({ warmUpPct: "Medium" })?.after).toBe("3×5, warm-up Medium (40%×5, 60%×3, 80%×2)");
+    expect(after({ warmUpPct: "40x5, 50x4", warmUpBasis: "training_max" })?.after).toBe(
+      "3×5, warm-up 40%×5, 50%×4 of the training max",
+    );
+    expect(after({ warmUpPct: "0.4,0.5", warmUpBasis: "training_max" }, [{ warmUpPct: "0.4,0.5" }])).toMatchObject({
+      kind: "update",
+      before: "3×5, warm-up 40%×5, 50%×4",
+      after: "3×5, warm-up 40%×5, 50%×4 of the training max",
+    });
+    // A row with no warm-up whose basis alone changes still reads differently on each side.
+    const noWarmUp = after({ warmUpPct: "", warmUpBasis: "top_set" }, [{ warmUpPct: "", warmUpBasis: "training_max" }]);
+    expect(noWarmUp).toMatchObject({ kind: "update" });
+    expect(noWarmUp?.before).not.toBe(noWarmUp?.after);
+    // A new row from a file with no Warm-Up Of column takes the program's basis, as the commit stores it.
+    expect(
+      after({ offset: 2, warmUpPct: "Light" }, [{ warmUpPct: "Light", warmUpBasis: "training_max" }])?.after,
+    ).toBe("3×5, warm-up Light (50%×5, 70%×3) of the training max");
   });
 
   // #1948: rows arrive in day order; the preview keeps each week's rows together.
@@ -451,7 +476,7 @@ describe("buildProgramSpecPreview", () => {
       skips: 0,
     });
     const update = buildProgramSpecPreview([spec({ weekType: "deload", sets: 5 })], [spec()]).deltas[0];
-    expect(update).toMatchObject({ before: "3×5, warm-up 50%, Week Type training", after: "5×5, warm-up 50%, Week Type deload" });
+    expect(update).toMatchObject({ before: "3×5, warm-up 50%×5, Week Type training", after: "5×5, warm-up 50%×5, Week Type deload" });
   });
 
   // #1526: a file with no `Load %` column keeps the stored value, so only a stated one can differ.

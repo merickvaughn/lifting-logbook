@@ -1,9 +1,10 @@
 import {
   MROUND,
-  PROG_SPEC_WARMUP_PCTS,
+  readWarmUp,
   rowWorkPcts,
   setRepsTarget,
-  WARMUP_BASE_REPS,
+  warmUpBasisOf,
+  warmUpSets,
   activationExercise,
   atLeastEmptyBar,
   isBarbellLift,
@@ -187,9 +188,9 @@ export function workoutDateResolver(
 /**
  * Computes planned warmup and work sets for a lift given a training max.
  *
- * Uses PROG_SPEC_WARMUP_PCTS / PROG_SPEC_WORK_PCTS / MROUND from
- * @lifting-logbook/core — the same math as the spreadsheet layer, without
- * the SpreadsheetCell[][] wrapper.
+ * Uses readWarmUp / PROG_SPEC_WORK_PCTS / MROUND from @lifting-logbook/core — the same math as
+ * the spreadsheet layer, without the SpreadsheetCell[][] wrapper. Warm-ups are the row's ramp or
+ * custom sets (#2697), each a share of the program's warm-up basis.
  *
  * A row with a load percentage (#1526) plans from that share of the max: each warm-up and work
  * set is its percentage of the scaled max, rounded once to the row's increment, as a computed
@@ -207,17 +208,17 @@ export function computePlannedSets(
   unit: WeightUnit = 'lbs',
 ): PlannedSet[] {
   const trainingMax = liftMax * loadShare(spec);
-  const warmupPcts = PROG_SPEC_WARMUP_PCTS(spec.warmUpPct).filter(
-    (p) => !isNaN(p) && p > 0,
-  );
   // In the order the sets are done: an ascending row's lightest first (#1819).
   const workPcts = rowWorkPcts(spec);
 
-  const warmupSets: PlannedSet[] = warmupPcts.map((pct, i) => ({
+  // Each warm-up set is its share of the program's basis (#2697): the row's load, which is its top
+  // set, or the whole max.
+  const warmUpBase = warmUpBasisOf(spec) === 'training_max' ? liftMax : trainingMax;
+  const warmupSets: PlannedSet[] = warmUpSets(readWarmUp(spec.warmUpPct)).map((set, i) => ({
     type: 'warmup',
     setLabel: `Warm-up ${i + 1}`,
-    weight: rowWeight(spec, trainingMax * pct, unit),
-    reps: Math.max(1, WARMUP_BASE_REPS - i),
+    weight: rowWeight(spec, warmUpBase * set.pct, unit),
+    reps: set.reps,
   }));
 
   const workSets: PlannedSet[] = workPcts.map((pct, i) => ({

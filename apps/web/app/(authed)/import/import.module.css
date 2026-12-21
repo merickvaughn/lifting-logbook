@@ -238,6 +238,9 @@
 .deltaChange {
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
+  /* A row's value can hold long warm-up text (#2697); let only it break, so the table fits 320 px
+     and the kind badge and lift name keep their words whole. */
+  overflow-wrap: anywhere;
 }
 
 /* A note under a row's change, such as a program row naming a complex the account lacks (#1514). */

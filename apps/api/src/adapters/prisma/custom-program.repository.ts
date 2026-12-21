@@ -19,6 +19,8 @@ import {
   StoredColumns,
   StoredSpecRow,
   assertGroupsHaveMembers,
+  assertOneWarmUpBasis,
+  programWarmUpBasis,
   assertLengthCoversBlock,
   readStoredGroupTiming,
   readStoredLastSet,
@@ -150,6 +152,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
     assertLengthCoversBlock(data.lengthWeeks ?? null, data.specs);
     const specs = data.specs.map((s) => storedRow(s));
     assertGroupsHaveMembers(specs);
+    assertOneWarmUpBasis(specs);
     const row = await this.prisma.customProgram.create({
       data: {
         userId: this.userId,
@@ -180,8 +183,10 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
   ): Promise<CustomProgramResponse> {
     const specPayload = (stored: Map<string, StoredColumns>) => {
       if (data.specs === undefined) return undefined;
-      const rows = data.specs.map((s) => storedRow(s, stored.get(specKey(s))));
+      const basis = programWarmUpBasis(stored.values());
+      const rows = data.specs.map((s) => storedRow(s, stored.get(specKey(s)), basis));
       assertGroupsHaveMembers(rows);
+      assertOneWarmUpBasis(rows);
       return { deleteMany: {}, create: rows.map(prismaRow) };
     };
 
@@ -220,6 +225,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
               modifications: true,
               ascending: true,
               setReps: true,
+              warmUpBasis: true,
             },
           });
       const stored = new Map(
@@ -236,6 +242,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
             modifications: s.modifications,
             ascending: s.ascending,
             setReps: s.setReps,
+            warmUpBasis: s.warmUpBasis,
           },
         ]),
       );

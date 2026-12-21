@@ -1799,6 +1799,44 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(dryRun.json().errors).toEqual([error]);
     });
 
+    // #2697: a file's Warm-Up Of column stores what every row's warm-ups are of, and its Warm-Up %
+    // reads named ramps and sets with reps. A file without the column keeps the stored basis, and a
+    // partial file that would leave the program's rows on two bases is refused.
+    it('stores Warm-Up Of from a file, keeps it without the column, and refuses a file that would split it', async () => {
+      const program = UUID_PROGRAM;
+      const header = 'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation';
+      const stored = await importCsv(
+        program,
+        [
+          `${header},Warm-Up Of`,
+          '1,0,Squat,5,1,3,8,TRUE,"40x5, 50x4, 60x3",0.05,,training max',
+          '1,0,Bench P.,2.5,2,3,8,TRUE,Medium,0.05,,training max',
+        ].join('\n'),
+        '?mode=commit&destination=program-spec',
+      );
+      expect(stored.statusCode).toBe(200);
+      const spec = async () =>
+        (
+          await app.getHttpAdapter().getInstance().inject({ method: 'GET', url: `/programs/${program}/spec`, headers: AUTH })
+        ).json() as Array<{ lift: string; warmUpPct: string; warmUpBasis?: string }>;
+      expect((await spec()).map((r) => [r.lift, r.warmUpPct, r.warmUpBasis])).toEqual([
+        ['Squat', '40x5, 50x4, 60x3', 'training_max'],
+        ['Bench P.', 'Medium', 'training_max'],
+      ]);
+
+      const kept = await importCsv(program, [header, '1,0,Squat,5,1,4,8,TRUE,Heavy,0.05,'].join('\n'), '?mode=commit&destination=program-spec');
+      expect(kept.statusCode).toBe(200);
+      expect((await spec()).map((r) => r.warmUpBasis)).toEqual(['training_max', 'training_max']);
+
+      const split = await importCsv(
+        program,
+        [`${header},Warm-Up Of`, '1,0,Squat,5,1,4,8,TRUE,Heavy,0.05,,top set'].join('\n'),
+        '?mode=commit&destination=program-spec',
+      );
+      expect(split.statusCode).toBe(400);
+      expect(split.json().errors).toEqual([expect.objectContaining({ row: 1, field: 'warmUpBasis', code: 'warm-up-of-mismatch' })]);
+    });
+
     it('undoes an updated training max by restoring the prior weight', async () => {
       const program = 'p3-undo-tm';
       await importCsv(program, TM_CSV, '?mode=commit&destination=training-maxes');

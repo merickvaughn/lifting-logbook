@@ -1,4 +1,4 @@
-import { GroupTiming, LastSetPlan, LiftName, LiftProgressionType, WeekNumber, WeekType } from '@lifting-logbook/types';
+import { GroupTiming, LastSetPlan, LiftName, LiftProgressionType, WarmUpBasis, WeekNumber, WeekType } from '@lifting-logbook/types';
 import type { LastSetField } from '../constants/schema';
 
 // RptProgramSpec interface for RPT program specification objects
@@ -11,7 +11,25 @@ export interface LiftingProgramSpec {
   sets: number;
   reps: number;
   amrap: string | boolean;
+  /**
+   * The row's warm-up as text (#2697): blank for none, a ramp name (`Medium`), or sets
+   * (`40x5, 50x4, 60x3`); a row stored before #2697 may hold fractions (`0.4,0.5,0.6`). Read it
+   * with `readWarmUp`.
+   */
   warmUpPct: string;
+  /**
+   * Why a spec file's `Warm-Up %` cell isn't a warm-up (#2697), set by the parser so the validator
+   * can report it against the row, as `groupTimingProblem` is. Never stored.
+   */
+  warmUpProblem?: string;
+  /**
+   * What the row's warm-up percentages are of (#2697), the same on every row of a program. Absent
+   * or null is the top set. From a spec file, absent is a file without a `Warm-Up Of` column, which
+   * an import reads as "keep the stored value".
+   */
+  warmUpBasis?: WarmUpBasis | null;
+  /** A spec file's `Warm-Up Of` cell that isn't a basis (#2697), kept for the validator. Never stored. */
+  warmUpBasisProblem?: string;
   wtDecrementPct: number;
   /**
    * The raw `Weight %` list (`1,.95,.9`) of a spec that has that column instead of

@@ -162,7 +162,13 @@ export const LIFTING_PROGRAM_SPEC_HEADER_MAP: Record<
   Sets: { key: "sets", type: "number" },
   Reps: { key: "reps", type: "number" },
   "AMRAP?": { key: "amrap", type: "boolean|string" },
+  // A ramp name (`Medium`), sets (`40x5, 50x4, 60x3`), or the fractions stored before #2697
+  // (`.4,.6,.8`); blank or `None` is no warm-up. The parser reads and checks it (core parseWarmUp).
   "Warm-Up %": { key: "warmUpPct", type: "string" },
+  // Optional (#2697), read by the parser itself: `top set` or `training max`, what the warm-up
+  // percentages are of, the same on every row. A blank cell is the top set, and no column keeps what
+  // is stored.
+  "Warm-Up Of": { key: "warmUpBasis", type: "string" },
   "WT Decrement %": { key: "wtDecrementPct", type: "number" },
   // A per-set list like `1,.95,.9`, not a single number — the parser reads it into
   // `wtDecrementPct` itself (#1401). Here so the column mapper can match it and

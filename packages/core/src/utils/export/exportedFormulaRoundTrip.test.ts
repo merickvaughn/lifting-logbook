@@ -23,12 +23,14 @@ describe.each(NAMES)('round trip of lift %j', (lift) => {
     expect(out.map((g) => g.lift)).toEqual([lift]);
   });
 
+  // The warm-up isn't free text since #2697: the export writes it as a ramp or sets, which never
+  // looks like a formula, so it isn't one of the round-tripped names.
   it('program specs', () => {
     const row = {
       week: 1, offset: 0, lift, increment: 5, order: 1, sets: 3, reps: 5, amrap: false,
-      warmUpPct: lift, wtDecrementPct: 0, activation: lift, weekType: lift,
+      warmUpPct: '', wtDecrementPct: 0, activation: lift, weekType: lift,
     };
     const [out] = parseLiftingProgramSpec(parseCsvText(serializeProgramSpec([row])));
-    expect([out?.lift, out?.warmUpPct, out?.activation, out?.weekType]).toEqual([lift, lift, lift, lift]);
+    expect([out?.lift, out?.activation, out?.weekType]).toEqual([lift, lift, lift]);
   });
 });

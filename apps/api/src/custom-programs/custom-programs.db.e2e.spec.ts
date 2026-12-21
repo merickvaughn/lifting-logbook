@@ -147,6 +147,40 @@ describeOrSkip('Custom program weekType (#1187, DB e2e)', () => {
     expect((await owner.customProgramSpec.findFirst({ where: { programId: id } }))?.holdsMax).toBeNull();
   });
 
+  // #2697: what a program's warm-ups are of is stored, read back by the editor and by planning, kept
+  // by a save that leaves it out, and cleared by one that sends the top set.
+  it('stores a warm-up basis and a readable warm-up, returns them, and clears the basis on top_set', async () => {
+    const created = await post('warm-up basis', { warmUpBasis: 'training_max', warmUpPct: '40x5, 50x4, 60x3' });
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json() as { id: string };
+    const auth = { authorization: `Bearer ${USER}` };
+
+    const read = await server().inject({ method: 'GET', url: `/programs/custom/${id}`, headers: auth });
+    expect((read.json() as { specs: Array<{ warmUpBasis?: string; warmUpPct: string }> }).specs[0]).toMatchObject({
+      warmUpBasis: 'training_max',
+      warmUpPct: '40x5, 50x4, 60x3',
+    });
+    const plan = await server().inject({ method: 'GET', url: `/programs/${id}/spec`, headers: auth });
+    expect(plan.statusCode).toBe(200);
+    expect((plan.json() as Array<{ warmUpBasis?: string }>)[0]?.warmUpBasis).toBe('training_max');
+
+    const put = (row: Record<string, unknown>) =>
+      server().inject({
+        method: 'PUT',
+        url: `/programs/custom/${id}`,
+        headers: { ...auth, 'content-type': 'application/json' },
+        payload: JSON.stringify({ specs: [{ ...SPEC_ROW, ...row }] }),
+      });
+    const kept = await put({});
+    expect(kept.statusCode).toBe(200);
+    expect((kept.json() as { specs: Array<{ warmUpBasis?: string }> }).specs[0]?.warmUpBasis).toBe('training_max');
+
+    const cleared = await put({ warmUpBasis: 'top_set' });
+    expect(cleared.statusCode).toBe(200);
+    expect((cleared.json() as { specs: Array<Record<string, unknown>> }).specs[0]).not.toHaveProperty('warmUpBasis');
+    expect((await owner.customProgramSpec.findFirst({ where: { programId: id } }))?.warmUpBasis).toBeNull();
+  });
+
   // #1819: a row's set order and per-set reps are stored, read back by the editor and by planning,
   // kept by a save that leaves them out, and cleared by one that sends null.
   it('stores an ascending row and its per-set reps, returns them, and clears them on null', async () => {
