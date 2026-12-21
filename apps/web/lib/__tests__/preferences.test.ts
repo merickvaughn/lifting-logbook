@@ -3,7 +3,14 @@ jest.mock('@/lib/active-program', () => ({
 }));
 
 import { getUserSettings } from '@/lib/active-program';
-import { getMidThighDistanceCm, getPhaseSuggestionDays, getPreferredLengthUnit, getPreferredUnit } from '@/lib/preferences';
+import {
+  getDefaultWeightIncrement,
+  getMidThighDistanceCm,
+  getPhaseSuggestionDays,
+  getPreferredLengthUnit,
+  getPreferredUnit,
+} from '@/lib/preferences';
+import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 
 const mockedSettings = getUserSettings as unknown as jest.Mock;
 
@@ -66,5 +73,19 @@ describe('getPhaseSuggestionDays (#2478)', () => {
   it('falls back to 14, without throwing, when the settings fetch fails', async () => {
     mockedSettings.mockRejectedValue(new Error('API down'));
     await expect(getPhaseSuggestionDays()).resolves.toBe(14);
+  });
+});
+
+describe('getDefaultWeightIncrement (#2582)', () => {
+  it("returns the lifter's default increment", async () => {
+    mockedSettings.mockResolvedValue({ defaultWeightIncrement: 2.5 });
+    await expect(getDefaultWeightIncrement()).resolves.toBe(2.5);
+  });
+
+  it('falls back to the default when none is set, or the settings read fails', async () => {
+    mockedSettings.mockResolvedValue({ defaultWeightIncrement: null });
+    await expect(getDefaultWeightIncrement()).resolves.toBe(DEFAULT_WEIGHT_INCREMENT);
+    mockedSettings.mockRejectedValue(new Error('API down'));
+    await expect(getDefaultWeightIncrement()).resolves.toBe(DEFAULT_WEIGHT_INCREMENT);
   });
 });

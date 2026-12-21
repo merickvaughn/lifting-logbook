@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { defaultPoolEntry } from '@lifting-logbook/core';
 import type { FocusBlock, FocusPoolEntry } from '@lifting-logbook/types';
 import { newFocusBlock } from '@lifting-logbook/view-models';
-import FocusPoolRow from './FocusPoolRow';
+import FocusPoolRow, { WAVE_PLATE_NOTE } from './FocusPoolRow';
 
 const block = newFocusBlock('Shoulders', '2026-10-01') as FocusBlock;
 
@@ -14,6 +14,7 @@ function renderRow(lift: string) {
       entry={defaultPoolEntry(lift)}
       programLifts={[]}
       unit="lbs"
+      waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }}
       onChange={jest.fn()}
       onRemove={jest.fn()}
     />,
@@ -46,7 +47,7 @@ describe('FocusPoolRow rule substitute', () => {
   const ruleEntry = { ...defaultPoolEntry('Upright Row'), include: 'rule' as const, ruleLift: 'Squat' };
 
   function renderRule(entry: FocusPoolEntry, onChange = jest.fn()) {
-    render(<FocusPoolRow block={pooled} entry={entry} programLifts={['Squat']} unit="lbs" onChange={onChange} onRemove={jest.fn()} />);
+    render(<FocusPoolRow block={pooled} entry={entry} programLifts={['Squat']} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }} onChange={onChange} onRemove={jest.fn()} />);
     return onChange;
   }
 
@@ -107,7 +108,7 @@ describe('FocusPoolRow rule substitute', () => {
 // #2540: a pool lift can run a catalog program's progression style.
 describe('FocusPoolRow style', () => {
   function renderStyle(entry: FocusPoolEntry, onChange = jest.fn()) {
-    render(<FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" onChange={onChange} onRemove={jest.fn()} />);
+    render(<FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }} onChange={onChange} onRemove={jest.fn()} />);
     return onChange;
   }
   const picker = () => screen.getByRole('combobox', { name: 'Style (Lateral Raise)' });
@@ -155,6 +156,55 @@ describe('FocusPoolRow style', () => {
     for (const name of [/^Increase Sets/, /^Increase Most reps/, /^Increase Reps/, /^Increase Weight/]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
+  });
+
+  // #2582: both usability testers of the wave couldn't see what it would have them lift.
+  it("lists a wave lift's weeks from its training max, and what the max rises by", () => {
+    renderStyle({ ...defaultPoolEntry('Lateral Raise'), style: 'wave_531', trainingMax: 200, sets: 3, repsLow: 5, repsHigh: 5 });
+    const list = screen.getByRole('list', { name: 'The wave’s weeks' });
+    const weeks = within(list).getAllByRole('listitem').map((item) => item.textContent);
+    expect(weeks).toEqual([
+      'Week 1: 5 reps @ 130 lbs, 5 reps @ 150 lbs, 5 reps @ 170 lbs, last set all-out',
+      'Week 2: 3 reps @ 140 lbs, 3 reps @ 160 lbs, 3 reps @ 180 lbs, last set all-out',
+      'Week 3: 5 reps @ 150 lbs, 3 reps @ 170 lbs, 1 rep @ 190 lbs, last set all-out',
+      'Week 4, deload: 5 reps @ 80 lbs, 5 reps @ 100 lbs, 5 reps @ 120 lbs',
+    ]);
+    expect(picker()).toHaveAccessibleDescription(
+      expect.stringContaining('Once week 3 is logged, the max rises by 5 lbs, to 205 lbs, for the next wave.'),
+    );
+    expect(picker()).toHaveAccessibleDescription(expect.stringContaining('Week 1: 5 reps @ 130 lbs'));
+  });
+
+  it("says the weights can differ when the program's rows round to different increments", () => {
+    const entry = { ...defaultPoolEntry('Lateral Raise'), style: 'wave_531' as const, trainingMax: 200, sets: 3, repsLow: 5, repsHigh: 5 };
+    const { rerender } = render(
+      <FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }} onChange={jest.fn()} onRemove={jest.fn()} />,
+    );
+    expect(screen.queryByText(WAVE_PLATE_NOTE)).not.toBeInTheDocument();
+    rerender(
+      <FocusPoolRow block={block} entry={entry} programLifts={[]} unit="lbs" waveIncrements={{ plate: 5, plateVaries: true, raise: 5 }} onChange={jest.fn()} onRemove={jest.fn()} />,
+    );
+    expect(screen.getByText(WAVE_PLATE_NOTE)).toBeVisible();
+  });
+
+  it('explains every style before one is chosen, behind "What the styles do"', async () => {
+    renderStyle(defaultPoolEntry('Lateral Raise'));
+    const help = screen.getByText('What the styles do');
+    expect(help.closest('details')).not.toHaveAttribute('open');
+    await userEvent.click(help);
+    expect(help.closest('details')).toHaveAttribute('open');
+    expect(screen.getByText('10 sets of 10, every set at 67% of the training max.')).toBeVisible();
+    expect(screen.getByText('5/3/1 wave (Wendler)', { selector: 'dt' })).toBeVisible();
+    // #2582's usability test: the block's own progression, and the words the styles use.
+    expect(screen.getByText('Block’s progression: Double progression', { selector: 'dt' })).toBeVisible();
+    expect(
+      screen.getByText(
+        'The sets, rep range and weight set for this lift; the weight goes up by your increment once every set reaches the top of the range.',
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: 'training max' })).toHaveAttribute('href', '/glossary#training-max');
+    expect(screen.getByRole('link', { name: 'deload' })).toHaveAttribute('href', '/glossary#deload');
+    expect(screen.getByRole('link', { name: 'all-out sets' })).toHaveAttribute('href', '/glossary#amrap');
   });
 
   it('leaves the key out when the block’s progression is chosen again', async () => {

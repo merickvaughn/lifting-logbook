@@ -384,6 +384,13 @@ export interface FocusStylePrescriptionResponse {
   progressed: boolean;
   /** For the 5/3/1 wave, the week of the wave planned (1-4, 4 the deload; #2570). */
   waveWeek?: number;
+  /**
+   * For the 5/3/1 wave, the training max this wave's weeks plan from: `trainingMax`, less a raise
+   * this wave already earned, which waits for the next wave (#2582).
+   */
+  waveMax?: number;
+  /** For the 5/3/1 wave, what the max rises by once week 3 is logged: the user's default increment (#2582). */
+  waveRaise?: number;
 }
 
 export interface FocusPlanItemResponse {

@@ -715,6 +715,24 @@ is no migration.
 - **The plan response's** style prescription gains `waveWeek`. The workout names the week ("Week 3
   of 4: 5/3/1, last set all-out") and says when the max rises. In a program deload week the 5/3/1
   week's hint says its sets don't count.
+- **What the lifter sees of a wave
+  ([#2582](https://github.com/merickvaughn/lifting-logbook/issues/2582)).**
+  - The style prescription also gains `waveMax`, the max the wave's weeks plan from (less a raise
+    that waits for the next wave), and `waveRaise`, the user's default increment. The workout's
+    hint uses them to name the raise and the max it gives. An older API sends neither, and the hint
+    then says only when the max rises.
+  - The Focus page lists the wave's four weeks with their sets, worked out by core's `styleSets` at
+    each week from the max the lift's wave plans from today (core's `waveMax`). Once week 3 is
+    logged, it says the raise is in and names the max it rose to.
+  - The week list's weights round to the program's first row's increment. The API rounds each
+    day's focus weights to that day's first row's, so when the program's rows use more than one
+    increment the list says a day's weights can differ a little.
+  - A "What the styles do" disclosure explains every style before one is chosen, the block's own
+    progression too, and links the glossary's training max, deload and all-out set.
+  - Each of a wave's sets is its own percentage of the max, rounded once, as the program plans its
+    main lift ([`docs/standards/training-max-precision.md`](../standards/training-max-precision.md)).
+    Before, each set was rounded from its week's rounded top set, so at a max of 65 week 3's 75%
+    set planned 45 while week 1's planned 50.
 
 **Alternatives rejected.**
 - Counting the week from logged sessions, which would run a wave in about 10 days for a lift picked

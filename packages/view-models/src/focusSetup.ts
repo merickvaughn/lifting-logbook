@@ -5,12 +5,16 @@
 import {
   FOCUS_STYLE_SPECS,
   blockStatus,
+  formatWeight,
+  styleSets,
+  waveMax,
   daysLeft,
   focusSettingsFor,
   nextStart,
   parseIsoDate,
   WAVE_RAISE_WEEK,
   type FocusStyleSpec,
+  type StyledPoolEntry,
 } from '@lifting-logbook/core';
 import type {
   CreateFocusBlockRequest,
@@ -25,6 +29,7 @@ import type {
   FocusStyle,
   FocusTarget,
   UpdateFocusBlockRequest,
+  WeightUnit,
 } from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_TIMER,
@@ -119,6 +124,17 @@ export const FOCUS_PROGRESSION_LABELS: Readonly<Record<FocusProgression, string>
   rpe: 'RPE',
 };
 
+/**
+ * What a block's progression does to a pool lift that runs no style, as core's `prescribe` plans
+ * it: said in "What the styles do", since a usability tester of #2582 couldn't tell.
+ */
+export const FOCUS_PROGRESSION_SHAPES: Readonly<Record<FocusProgression, string>> = {
+  double: 'The sets, rep range and weight set for this lift; the weight goes up by your increment once every set reaches the top of the range',
+  manual: 'The sets, reps and weight set for this lift, the same every time',
+  percent_wave: 'The sets and reps set for this lift, at a percentage of its training max, which rises when the block rolls over',
+  rpe: 'The sets and reps set for this lift, at a weight chosen by how hard the sets should feel',
+};
+
 /** A program's progression style a pool lift can run (#2540), named with the programs it comes from. */
 export const FOCUS_STYLE_LABELS: Readonly<Record<FocusStyle, string>> = {
   reverse_pyramid: 'Reverse pyramid (RPT, Leangains)',
@@ -136,20 +152,22 @@ function styleShape({ row, share, weeks }: FocusStyleSpec): string {
   return `${sets}: the top set first${row.amrap ? ' and all-out' : ''}, at ${load}, then ${lighter}`;
 }
 
-/** A wave's weeks (#2570), as "5s up to 85%" and "5, 3 and 1 up to 95%". */
+/**
+ * A wave's weeks (#2570), as "sets of 5 up to 85%" and "5, 3 and 1 reps up to 95%", in plain
+ * words: "5/3/1 week" read as jargon to both usability testers (#2582).
+ */
 function waveShape(weeks: NonNullable<FocusStyleSpec['weeks']>): string {
   const week = ({ row, share }: (typeof weeks)[number]) => {
-    const reps = row.setReps ? `${row.setReps.slice(0, -1).join(', ')} and ${row.setReps.slice(-1).join('')}` : `${row.reps}s`;
+    const reps = row.setReps ? `${row.setReps.slice(0, -1).join(', ')} and ${row.setReps.slice(-1).join('')} reps` : `sets of ${row.reps}`;
     return `${reps} up to ${Math.round(share * 100)}%`;
   };
   const training = weeks.filter(({ row }) => row.amrap).map(week);
   const deloads = weeks.filter(({ row }) => !row.amrap).map(week);
   const sets = weeks[0]?.row.sets ?? 0;
-  const raise = weeks[WAVE_RAISE_WEEK - 1]?.row.setReps?.join('/') ?? `week ${WAVE_RAISE_WEEK}`;
   return (
     `${weeks.length} weeks of ${sets} sets, heaviest last: ${training.slice(0, -1).join(', ')}, then ${training.slice(-1).join('')} ` +
-    `of the training max, the last set all-out; then a deload week of ${deloads.join(', ')}. ` +
-    `The max rises by your weight increment after each wave's ${raise} week`
+    `of the training max, the last set all-out; then a deload week, ${deloads.join(', ')}; each set rounded to your plates. ` +
+    `The max rises by your weight increment after week ${WAVE_RAISE_WEEK} of each wave`
   );
 }
 
@@ -159,6 +177,57 @@ export const FOCUS_STYLE_SHAPES: Readonly<Record<FocusStyle, string>> = {
   ten_by_ten: styleShape(FOCUS_STYLE_SPECS.ten_by_ten),
   wave_531: styleShape(FOCUS_STYLE_SPECS.wave_531),
 };
+
+/** A wave's preview on the Focus page (#2582): one line per week, then when the max rises. */
+export interface FocusWavePreview {
+  weeks: string[];
+  raise: string;
+}
+
+/** Any date: the preview counts only whole weeks from it to reach each week of the wave. */
+const PREVIEW_START = '2026-01-05';
+
+/**
+ * Each week of a wave lift's wave, planned by core's own `styleSets` at that week, so the
+ * preview shows the weights the workout plans (#2582). They plan from the max the lift's wave
+ * plans from `today` (core's `waveMax`): the training max, less a raise its week 3 already
+ * earned for the next wave. Weights are shown as the workout shows them. `increment` rounds
+ * them, as the program's does; `raise` is what the max rises by after week 3: the user's
+ * default weight increment.
+ */
+export function focusWavePreview(
+  entry: StyledPoolEntry,
+  increment: number,
+  raise: number,
+  unit: WeightUnit,
+  today: string,
+): FocusWavePreview {
+  const weeks = FOCUS_STYLE_SPECS[entry.style].weeks ?? [];
+  const max = waveMax(entry, today, raise);
+  // A fresh wave from that max, with no session yet, walked one week at a time.
+  const fresh: StyledPoolEntry = { ...entry, trainingMax: max, waveStart: PREVIEW_START };
+  delete fresh.lastDate;
+  delete fresh.lastReps;
+  const lines = weeks.map((_, i) => {
+    const day = new Date(Date.parse(PREVIEW_START) + i * 7 * 86_400_000).toISOString().slice(0, 10);
+    const planned = styleSets(fresh, weeks[i]?.row.sets ?? 0, increment, day, raise);
+    // Worded as the workout words a set, so the two read alike (#2582's usability test).
+    const sets = planned.weights.map((weight, set) => {
+      const reps = planned.reps[set] ?? 0;
+      return `${reps} ${reps === 1 ? 'rep' : 'reps'} @ ${formatWeight(weight, 'lbs', unit)}`;
+    });
+    const label = i === weeks.length - 1 ? `Week ${i + 1}, deload` : `Week ${i + 1}`;
+    return `${label}: ${sets.join(', ')}${planned.amrapSet === null ? '' : ', last set all-out'}`;
+  });
+  const by = formatWeight(raise, 'lbs', unit);
+  return {
+    weeks: lines,
+    raise:
+      max < entry.trainingMax ?
+        `Week ${WAVE_RAISE_WEEK} is logged, so the max rises by ${by}, to ${formatWeight(entry.trainingMax, 'lbs', unit)}, for the next wave.`
+      : `Once week ${WAVE_RAISE_WEEK} is logged, the max rises by ${by}, to ${formatWeight(max + raise, 'lbs', unit)}, for the next wave.`,
+  };
+}
 
 export const INCLUDE_LABELS: Readonly<Record<FocusInclude, string>> = {
   auto: 'Follows selection',
