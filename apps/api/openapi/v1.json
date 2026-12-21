@@ -10108,6 +10108,9 @@
           "waveRaise": {
             "type": "number"
           },
+          "lastRaise": {
+            "type": "number"
+          },
           "percent": {
             "type": "number"
           },
@@ -10205,6 +10208,9 @@
             "type": "string"
           },
           "waveRaise": {
+            "type": "number"
+          },
+          "lastRaise": {
             "type": "number"
           }
         },

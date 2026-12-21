@@ -127,14 +127,23 @@ export const waveRaiseOf = (entry: FocusPoolEntry): number => entry.waveRaise ??
 /**
  * The training max a wave lift plans `day` from. A raise is recorded once the wave's 5/3/1 week
  * is logged, but it is for the next wave: the rest of the wave, the deload week and a workout
- * still being logged included, plans from the max before it, the entry's raise less.
+ * still being logged included, plans from the max before it, less what it rose by (`lastRaise`).
  */
 export function waveMax(entry: StyledPoolEntry, day: string): number {
   const { waveStart, lastDate } = entry;
   if (waveStart === undefined || lastDate === undefined || lastDate < waveStart) return entry.trainingMax;
   const raisedThisWave =
     waveWeek(waveStart, lastDate) === WAVE_RAISE_WEEK && waveIndex(waveStart, lastDate) === waveIndex(waveStart, day);
-  return raisedThisWave ? Math.max(0, entry.trainingMax - waveRaiseOf(entry)) : entry.trainingMax;
+  return raisedThisWave ? Math.max(0, entry.trainingMax - (entry.lastRaise ?? waveRaiseOf(entry))) : entry.trainingMax;
+}
+
+/**
+ * What a wave lift's max rises by for the wave `day` falls in: what it rose by, once this wave's
+ * week 3 is logged, else the entry's raise. So a raise changed mid-wave is named only for the next.
+ */
+export function waveRaiseOn(entry: StyledPoolEntry, day: string): number {
+  const max = waveMax(entry, day);
+  return max < entry.trainingMax ? entry.trainingMax - max : waveRaiseOf(entry);
 }
 
 /** Whether `lastReps` met the style's rule for raising the max. */

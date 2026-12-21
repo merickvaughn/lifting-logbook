@@ -703,7 +703,8 @@ is no migration.
     workout's plan recorded it (Amendment 9). `prescribe` takes the raise back while the entry's
     `lastDate` is in the 5/3/1 week of the wave being planned. It takes back the user's default
     increment as it is at the plan read, so changing that setting during a raising wave moves the
-    rest of that wave by the difference, and nothing after it.
+    rest of that wave by the difference, and nothing after it (Amendment 19 takes back the amount
+    recorded instead).
   - The increment is the user's default weight increment, as for a `percent_wave` successor
     (Amendment 19 replaces it with an amount set per lift). It
     isn't the program's increment, because a session is recorded by whichever workout's plan is
@@ -719,7 +720,8 @@ is no migration.
 - **What the lifter sees of a wave
   ([#2582](https://github.com/merickvaughn/lifting-logbook/issues/2582)).**
   - The style prescription also gains `waveMax`, the max the wave's weeks plan from (less a raise
-    that waits for the next wave), and `waveRaise`, the user's default increment. The workout's
+    that waits for the next wave), and `waveRaise`, the user's default increment (Amendment 19: the
+    lift's raise). The workout's
     hint uses them to name the raise and the max it gives. An older API sends neither, and the hint
     then says only when the max rises.
   - The Focus page lists the wave's four weeks with their sets, worked out by core's `styleSets` at
@@ -827,17 +829,24 @@ wrong beside weights that move in 5s. Wendler's 5/3/1, and the catalog's 5/3/1 p
 **Decision.**
 - **A pool entry stores `waveRaise`**, what its max rises by once per wave. The Focus setup page
   shows it as a **Raise per wave** stepper on a wave lift's row, next to its training max, in steps
-  of 2.5 up to `FOCUS_LIMITS.MAX_WAVE_RAISE` (50). The DTO accepts a positive number up to that
-  limit, and the JSON reader drops a stored value outside it.
+  of 2.5 from `FOCUS_LIMITS.MIN_WAVE_RAISE` (2.5) to `MAX_WAVE_RAISE` (50). The DTO accepts a
+  number in that range, and the JSON reader drops a stored value outside it. A lift taken off the
+  wave keeps its `waveRaise`, so the lifter's choice is back if it returns to the wave.
 - **Without one, the raise is Wendler's for the lift** (core's `defaultWaveRaise`): 10 when one of
   the catalog lift's primary muscles is a leg or hip muscle (quads, hamstrings, glutes, adductors,
   calves), else 5. A custom lift, which the catalog can't place, gets 5. Nothing is stored until
   the lifter changes it, so no migration is needed, and an entry saved before this amendment gets
   its lift's default.
 - **Everything that used the user's default increment uses the entry's raise** (`waveRaiseOf`):
-  the raise `recordLastSessions` adds, the amount `waveMax` takes back for the rest of a raising
-  wave, the prescription's `waveRaise`, and the Focus page's preview. Changing the raise during a
-  raising wave moves the rest of that wave by the difference, as changing the setting did.
+  the raise `recordLastSessions` adds, the prescription's `waveRaise`, and the Focus page's
+  preview.
+- **The rest of a raising wave takes back what was added, not the current raise.**
+  `recordLastSessions` stores the amount as `lastRaise`, and `waveMax` takes that back, so
+  changing the raise mid-wave moves only the next wave. Once week 3 is logged, the prescription's
+  `waveRaise` and the preview name that amount (core's `waveRaiseOn`). A max raised before this
+  amendment has no `lastRaise` and takes back the lift's raise for the rest of that one wave; the
+  next wave plans from the stored max, which is right. That affects at most the two weeks after
+  week 3 of a wave in progress at the release, so no migration was written.
 - It is still independent of the program's increment, so Amendment 16's reason holds: the raise
   doesn't depend on which workout's plan records the session first.
 

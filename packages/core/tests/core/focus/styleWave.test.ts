@@ -228,6 +228,28 @@ describe("a wave lift's raise (#2595)", () => {
     const raised = wave({ waveRaise: 7.5, trainingMax: 107.5, lastDate: WEEK_3, lastReps: [5, 3, 3] });
     expect(prescribe(block(), raised, 3, 5, '2026-10-28')).toMatchObject({ waveWeek: 4, waveMax: 100, weights: [40, 50, 60] });
   });
+
+  it('records what it added, and takes that back for the rest of the wave if the raise changes', () => {
+    const raised = raisedFrom(wave({ waveRaise: 7.5 }));
+    expect(raised).toMatchObject({ trainingMax: 107.5, lastRaise: 7.5 });
+    // The lifter changes the raise during the deload week: this wave still plans from 100.
+    const changed = raised && { ...raised, waveRaise: 10 };
+    expect(changed && prescribe(block(), changed, 3, 5, '2026-10-28')).toMatchObject({ waveMax: 100, waveRaise: 7.5, weights: [40, 50, 60] });
+    // The next wave rises by the new amount once its week 3 is logged.
+    expect(changed && prescribe(block(), changed, 3, 5, NEXT_WAVE)).toMatchObject({ waveMax: 107.5, waveRaise: 10 });
+  });
+
+  it('records no raise for a session that earned none', () => {
+    const logged = session('2026-10-07', [[65, 5], [75, 5], [85, 5]]).map((set) => ({ ...set, lift: 'Lateral Raise' }));
+    const [recorded] = recordLastSessions(block({ pool: [wave()] }), logged, TODAY) ?? [];
+    expect(recorded).toMatchObject({ trainingMax: 100 });
+    expect(recorded).not.toHaveProperty('lastRaise');
+  });
+
+  it('takes back the lift’s raise for a max raised before the amount was recorded', () => {
+    const legacy = wave({ trainingMax: 101.25, lastDate: WEEK_3, lastReps: [5, 3, 3] });
+    expect(prescribe(block(), legacy, 3, 5, '2026-10-28')).toMatchObject({ waveMax: 96.25, waveRaise: 5 });
+  });
 });
 
 describe('withWaveStarts (#2570)', () => {

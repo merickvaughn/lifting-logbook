@@ -239,6 +239,13 @@ describe('FocusPoolRow style', () => {
       expect(onChange).toHaveBeenCalledWith(wave('Lateral Raise', { waveRaise: 7.5 }));
     });
 
+    it('shows the raise and the training max in the lifter’s unit, as the line under them does', () => {
+      render(<FocusPoolRow block={block} entry={wave('Squat')} programLifts={[]} unit="kg" waveIncrements={{ plate: 5, plateVaries: false }} onChange={jest.fn()} onRemove={jest.fn()} />);
+      expect(screen.getByLabelText('Raise per wave (Squat)')).toHaveTextContent('4.54 kg');
+      expect(screen.getByLabelText('Training max (Squat)')).toHaveTextContent('45.36 kg');
+      expect(screen.getByText(/the max rises by 4\.54 kg/)).toBeInTheDocument();
+    });
+
     it('is offered only for the wave', () => {
       renderStyle({ ...wave('Lateral Raise'), style: 'reverse_pyramid' });
       expect(screen.queryByRole('button', { name: /Raise per wave/ })).not.toBeInTheDocument();

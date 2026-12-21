@@ -328,7 +328,7 @@ describe('suggestDeload (#2234)', () => {
       ten_by_ten: '10 sets of 10, every set at 67% of the training max',
       wave_531:
         '4 weeks of 3 sets, heaviest last: sets of 5 up to 85%, sets of 3 up to 90%, then 5, 3 and 1 reps up to 95% of the ' +
-        'training max, the last set all-out; then a deload week, sets of 5 up to 60%; each set rounded to your plates. The max rises by your weight increment ' +
+        'training max, the last set all-out; then a deload week, sets of 5 up to 60%; each set rounded to your plates. The max rises by the lift’s raise per wave ' +
         'after week 3 of each wave',
     });
   });

@@ -8,7 +8,7 @@ import {
   formatWeight,
   styleSets,
   waveMax,
-  waveRaiseOf,
+  waveRaiseOn,
   daysLeft,
   focusSettingsFor,
   nextStart,
@@ -168,7 +168,7 @@ function waveShape(weeks: NonNullable<FocusStyleSpec['weeks']>): string {
   return (
     `${weeks.length} weeks of ${sets} sets, heaviest last: ${training.slice(0, -1).join(', ')}, then ${training.slice(-1).join('')} ` +
     `of the training max, the last set all-out; then a deload week, ${deloads.join(', ')}; each set rounded to your plates. ` +
-    `The max rises by your weight increment after week ${WAVE_RAISE_WEEK} of each wave`
+    `The max rises by the lift’s raise per wave after week ${WAVE_RAISE_WEEK} of each wave`
   );
 }
 
@@ -193,8 +193,8 @@ const PREVIEW_START = '2026-01-05';
  * preview shows the weights the workout plans (#2582). They plan from the max the lift's wave
  * plans from `today` (core's `waveMax`): the training max, less a raise its week 3 already
  * earned for the next wave. Weights are shown as the workout shows them. `increment` rounds
- * them, as the program's does. The max rises after week 3 by the lift's raise (core's
- * `waveRaiseOf`, #2595).
+ * them, as the program's does. The max rises after week 3 by the lift's raise, or once week 3 is
+ * logged, by what it rose (core's `waveRaiseOn`, #2595).
  */
 export function focusWavePreview(
   entry: StyledPoolEntry,
@@ -203,7 +203,7 @@ export function focusWavePreview(
   today: string,
 ): FocusWavePreview {
   const weeks = FOCUS_STYLE_SPECS[entry.style].weeks ?? [];
-  const raise = waveRaiseOf(entry);
+  const raise = waveRaiseOn(entry, today);
   const max = waveMax(entry, today);
   // A fresh wave from that max, with no session yet, walked one week at a time.
   const fresh: StyledPoolEntry = { ...entry, trainingMax: max, waveStart: PREVIEW_START };

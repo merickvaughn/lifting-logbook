@@ -122,8 +122,11 @@ export function recordLastSessions(
       if (waveStart !== undefined && lastDate !== undefined && waveWeek(waveStart, lastDate) === WAVE_RAISE_WEEK) {
         counted.delete(waveIndex(waveStart, lastDate));
       }
-      const trainingMax = Math.min(FOCUS_LIMITS.MAX_WEIGHT, entry.trainingMax + counted.size * waveRaiseOf(entry));
-      return { ...entry, trainingMax, lastReps, lastDate: session.day };
+      if (counted.size === 0) return { ...entry, lastReps, lastDate: session.day };
+      const raise = waveRaiseOf(entry);
+      const trainingMax = Math.min(FOCUS_LIMITS.MAX_WEIGHT, entry.trainingMax + counted.size * raise);
+      // The rest of the wave takes back what this raise added, even if the raise changes (#2595).
+      return { ...entry, trainingMax, lastReps, lastDate: session.day, lastRaise: Math.min(raise, trainingMax - entry.trainingMax) };
     }
     if (entry.style !== undefined) {
       const done = styleMaxFromSession(entry.style, sets.map((set) => set.weight));

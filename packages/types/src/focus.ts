@@ -184,6 +184,12 @@ export interface FocusPoolEntry {
    * page. Absent uses core's `defaultWaveRaise`: 5 for an upper-body lift, 10 for a lower-body one.
    */
   waveRaise?: number;
+  /**
+   * What the max rose by when a wave's week 3 was last recorded (#2595): the raise in force then.
+   * The rest of that wave takes this back, so changing `waveRaise` mid-wave moves only the next
+   * one. Absent on a max raised before #2595, which takes back the current raise instead.
+   */
+  lastRaise?: number;
   /** Percent of `trainingMax` for `percent_wave` progression (0–100). */
   percent: number;
   /** Target RPE for `rpe` progression. */
@@ -265,6 +271,7 @@ export const FOCUS_LIMITS = {
   MAX_REPS: 100,
   MAX_WEIGHT: 5000,
   // A wave lift's raise per wave (#2595): Wendler's are 5 and 10.
+  MIN_WAVE_RAISE: 2.5,
   MAX_WAVE_RAISE: 50,
   MAX_TIMER_SEC: 3600,
   // Priorities count down from 1 among the blocks that are not ended (FocusController).
@@ -396,7 +403,10 @@ export interface FocusStylePrescriptionResponse {
    * this wave already earned, which waits for the next wave (#2582).
    */
   waveMax?: number;
-  /** For the 5/3/1 wave, what the max rises by once week 3 is logged: the entry's raise (#2582, #2595). */
+  /**
+   * For the 5/3/1 wave, what the max rises by once week 3 is logged: the entry's raise, or once it
+   * is logged, what it rose by (#2582, #2595).
+   */
   waveRaise?: number;
 }
 

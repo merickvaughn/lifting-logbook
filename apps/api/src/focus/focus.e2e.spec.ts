@@ -1013,8 +1013,8 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       }
     });
 
-    it('refuses a wave raise that is not above zero or is over the limit (#2595)', async () => {
-      for (const waveRaise of [0, -5, 51]) {
+    it('refuses a wave raise below 2.5 or over the limit (#2595)', async () => {
+      for (const waveRaise of [0, 1.25, -5, 51]) {
         const res = await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, {
           pool: [entry('Standing Calf Raise', { style: 'wave_531', trainingMax: 200, waveRaise })],
         });

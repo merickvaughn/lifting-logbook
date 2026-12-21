@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useId } from 'react';
 import { localToday } from '@/lib/calendarDay';
-import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, isWaveEntry, storedIdListing, waveRaiseOf, withStyleShape } from '@lifting-logbook/core';
+import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, formatWeight, isWaveEntry, storedIdListing, waveRaiseOf, withStyleShape } from '@lifting-logbook/core';
 import type {
   FocusBlock,
   FocusInclude,
@@ -28,7 +28,7 @@ import {
 } from '@lifting-logbook/view-models';
 import styles from './focus.module.css';
 
-const { MAX_SETS, MAX_REPS, MAX_WEIGHT, MAX_WAVE_RAISE } = FOCUS_LIMITS;
+const { MAX_SETS, MAX_REPS, MAX_WEIGHT, MIN_WAVE_RAISE, MAX_WAVE_RAISE } = FOCUS_LIMITS;
 
 /**
  * What a wave lift's preview works out with (#2582): `plate`, the increment its weights round to,
@@ -105,7 +105,8 @@ export default function FocusPoolRow({
   const progression = block.progression;
   const set = <K extends keyof FocusPoolEntry>(key: K, value: FocusPoolEntry[K]) =>
     onChange({ ...entry, [key]: value });
-  const weight = (value: number) => `${value} ${unit}`;
+  // Focus weights are stored in lbs; shown in the lifter's unit, as the wave's preview shows them.
+  const weight = (value: number) => formatWeight(value, 'lbs', unit);
   const insteadHintId = useId();
   const styleHintId = useId();
   // A substitute the block can also plan on its own is skipped instead on a day it is already
@@ -267,7 +268,7 @@ export default function FocusPoolRow({
                   // The lift's own raise, else Wendler's for it: 5 upper-body, 10 lower-body (#2595).
                   name={`Raise per wave (${lift})`}
                   value={waveRaiseOf(entry)}
-                  min={2.5}
+                  min={MIN_WAVE_RAISE}
                   step={2.5}
                   max={MAX_WAVE_RAISE}
                   format={weight}
