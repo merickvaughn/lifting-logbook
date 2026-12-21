@@ -417,8 +417,11 @@ export default function WorkoutTimerView({
           this panel disagree with the queue/dial above about a lift a live
           run has pinned differently (issue #966).
         */}
+        {/* Not before the saved settings load, or the defaults would show first (#2399). */}
+        {tab === 'settings' && timer.hydrated && settingsPanel}
         {/* The run's phase and time left, as the bar on other pages shows them (#2496). Outside
-            `settingsPanel`, so each tick redraws this line, not the panel. */}
+            `settingsPanel`, so each tick redraws this line, not the panel. After it, and pinned
+            to the bottom of the screen, so it stays in view beside the field being changed. */}
         {tab === 'settings' && running && phase && (
           <button
             type="button"
@@ -436,8 +439,6 @@ export default function WorkoutTimerView({
             </span>
           </button>
         )}
-        {/* Not before the saved settings load, or the defaults would show first (#2399). */}
-        {tab === 'settings' && timer.hydrated && settingsPanel}
       </section>
     </div>
   );

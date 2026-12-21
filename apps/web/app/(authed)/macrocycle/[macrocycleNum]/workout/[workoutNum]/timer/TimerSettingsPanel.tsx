@@ -438,7 +438,8 @@ export default function TimerSettingsPanel({
       </div>
       <p className={styles.footNote}>
         Deload weeks and accessory lifts set their own working-set and rest times, under Deload
-        defaults and Accessory lifts below, so a change here doesn’t reach them while those are on.
+        defaults and Accessory lifts below. A change here doesn’t reach them while those switches
+        are on; with a switch off, its lifts use the times here.
       </p>
 
       <h2 className={styles.sectionTitle}>Supersets and circuits</h2>
