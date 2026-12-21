@@ -374,7 +374,10 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    // The button says the removal is for today only, in the group that names the lift (#2636).
+    const actions = screen.getByRole('group', { name: 'Change Back Squat today' });
+    expect(within(actions).getByRole('button', { name: 'Remove from today' })).toHaveTextContent(/^Remove from today$/);
+    await user.click(within(actions).getByRole('button', { name: 'Remove from today' }));
 
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
     expect(mockUpsertLiftOverride).toHaveBeenCalledWith(
@@ -408,7 +411,7 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
     );
 
     await goToSecond();
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Remove from today' }));
     await waitFor(() =>
       expect(mockUpsertLiftOverride).toHaveBeenLastCalledWith(
         '5-3-1',
@@ -426,7 +429,7 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
     writeDraft(draftKey, { weight: '225', reps: '5', notes: '' });
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Remove from today' }));
 
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
     expect(readDraft(draftKey)).toBeNull();
@@ -437,7 +440,7 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
     mockUpsertLiftOverride.mockRejectedValue(new Error('network'));
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Remove from today' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to remove Back Squat. Try again.');
     expect(mockRefresh).not.toHaveBeenCalled();
@@ -527,7 +530,7 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Swap' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove from today' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '+ Set' })).toBeInTheDocument();
   });
 });
@@ -628,7 +631,7 @@ describe('WorkoutLogger — a read-only workout (#1579)', () => {
       />,
     );
 
-    for (const name of ['+ Set', 'Swap', 'Remove', '+ Lift', '+ Group', 'Superset with…']) {
+    for (const name of ['+ Set', 'Swap', 'Remove from today', '+ Lift', '+ Group', 'Superset with…']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
   });

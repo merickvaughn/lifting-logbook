@@ -1,4 +1,4 @@
-import { roundToDisplay, setStructureProblem, stageNumber, stageRestText } from '@lifting-logbook/core';
+import { roundToDisplay, setStructureProblem, stageName, stageRestText } from '@lifting-logbook/core';
 import type { SetStage, SetStyle } from '@lifting-logbook/types';
 import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
 import type { StagePlan } from '../workoutPlan';
@@ -7,8 +7,9 @@ import type { LoggedSet } from './types';
 
 // A drop set's or rest-pause set's later stages in the logger (#1741). See
 // docs/proposals/2026-12-06-grouped-and-staged-sets.md, "Entry". A set's own weight and reps are
-// its first stage; these are the stages after it, numbered from 2 as `setStructureProblem` numbers
-// them. Weights are in the terms the set's weight input takes: lbs, and a bodyweight lift's added load.
+// its first stage; these are the stages after it, named "Drop 1" or "Rest-pause 1" as
+// `setStructureProblem` names them (`stageName`, #2637). Weights are in the terms the set's weight
+// input takes: lbs, and a bodyweight lift's added load.
 
 /** One stage row of a set's form, as typed. */
 export interface StageEntry {
@@ -149,11 +150,11 @@ export function parseStageEntries(
   if (setStyle === null || entries.stages.length === 0) return { setStyle: null };
   const stages: SetStage[] = [];
   for (const [index, entry] of entries.stages.entries()) {
-    const n = stageNumber(index);
+    const n = stageName(setStyle, index).toLowerCase();
     const stageWeight = setStyle === 'rest_pause' ? weight : readWeight(entry.weight, STAGE_ENTRY_RULES);
-    if (stageWeight === null) return { message: `Enter a weight for stage ${n}.`, invalid: { index, field: 'weight' } };
+    if (stageWeight === null) return { message: `Enter a weight for ${n}.`, invalid: { index, field: 'weight' } };
     const reps = readReps(entry.reps, STAGE_ENTRY_RULES);
-    if (reps === null) return { message: `Enter reps for stage ${n}.`, invalid: { index, field: 'reps' } };
+    if (reps === null) return { message: `Enter reps for ${n}.`, invalid: { index, field: 'reps' } };
     stages.push({
       weight: stageWeight,
       reps,

@@ -288,9 +288,9 @@ describe('a superset on a non-cycle workout', () => {
     expect(screen.getByRole('button', { name: 'Add a rest-pause to Barbell Row, set 1' })).toBeInTheDocument();
     // A stage's inputs and Remove are named for the lift and set too.
     await user.click(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' }));
-    expect(screen.getByLabelText('Bench Press, set 1 stage 2 weight in lbs')).toBeInTheDocument();
-    expect(screen.getByLabelText('Bench Press, set 1 stage 2 reps')).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Remove Bench Press, set 1 stage 2' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Bench Press, set 1 drop 1 weight in lbs')).toBeInTheDocument();
+    expect(screen.getByLabelText('Bench Press, set 1 drop 1 reps')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Remove Bench Press, set 1 drop 1' })).toBeInTheDocument();
     expect(
       screen.getByText('For a lift outside your groups. Log a group’s sets on its card below.'),
     ).toBeInTheDocument();
@@ -381,11 +381,11 @@ describe('staged sets from the set form', () => {
     await user.click(screen.getByRole('button', { name: 'Add a drop to Bench Press, set 1' }));
     // Nothing plans the lift here, so a drop starts a pair of 2.5s under the set, a weight one can
     // load, not the 1.25 default's 223.75 (#1894).
-    const stageWeight = screen.getByLabelText('Bench Press, set 1 stage 2 weight in lbs');
+    const stageWeight = screen.getByLabelText('Bench Press, set 1 drop 1 weight in lbs');
     expect(stageWeight).toHaveValue(220);
     await user.clear(stageWeight);
     await user.type(stageWeight, '185');
-    await user.type(screen.getByLabelText('Bench Press, set 1 stage 2 reps'), '6');
+    await user.type(screen.getByLabelText('Bench Press, set 1 drop 1 reps'), '6');
     await user.click(screen.getByRole('button', { name: 'Save set' }));
 
     await waitFor(() =>
@@ -401,7 +401,7 @@ describe('staged sets from the set form', () => {
     );
     expect(await screen.findByText('Bench Press set 1: 225 lbs × 8, then 185 lbs × 6')).toBeInTheDocument();
     // The next set starts with no stages.
-    expect(screen.queryByLabelText(/stage 2 reps$/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/drop 1 reps$/i)).not.toBeInTheDocument();
   });
 
   it('logs a rest-pause set with its stages at the set’s weight', async () => {
@@ -410,7 +410,7 @@ describe('staged sets from the set form', () => {
     await fillForm(user, '185', '8');
 
     await user.click(screen.getByRole('button', { name: 'Add a rest-pause to Bench Press, set 1' }));
-    await user.type(screen.getByLabelText('Bench Press, set 1 stage 2 reps'), '3');
+    await user.type(screen.getByLabelText('Bench Press, set 1 rest-pause 1 reps'), '3');
     await user.click(screen.getByRole('button', { name: 'Save set' }));
 
     await waitFor(() =>
@@ -428,7 +428,7 @@ describe('staged sets from the set form', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save set' }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter reps for stage 2.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter reps for drop 1.');
     expect(createNonCycleWorkout).not.toHaveBeenCalled();
   });
 

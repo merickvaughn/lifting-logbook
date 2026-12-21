@@ -247,7 +247,8 @@ export default function LiftView({
           )}
           {edits.onRemove && (
             <button className={styles.editBtn} type="button" onClick={edits.onRemove} disabled={edits.busy}>
-              {edits.removing ? '…' : 'Remove'}
+              {/* "from today": it takes the lift off this workout only, not the program (#2636). */}
+              {edits.removing ? '…' : 'Remove from today'}
             </button>
           )}
           {edits.onSupersetWith && (

@@ -1,7 +1,7 @@
 import type { LiftClassification } from '@lifting-logbook/types';
 import { SET_STRUCTURE_LIMITS } from '@lifting-logbook/types/values';
 import { GROUP_KIND_LABELS, groupKindOf } from '../services/sets/programGroups';
-import { stageNumber } from '../services/sets/setStages';
+import { stageName } from '../services/sets/setStages';
 import { liftLabel } from './labels';
 import { resolveDuration } from './settings';
 import type {
@@ -289,7 +289,7 @@ export function buildTimerQueue(
           kind: 'set',
           label: setLabelFor(set),
           dur: resolve('workSet'),
-          set: { type: set.type, setLabel: `${set.setLabel}, stage ${stageNumber(i)}`, spec: stage.spec },
+          set: { type: set.type, setLabel: `${set.setLabel}, ${stageName('rest_pause', i).toLowerCase()}`, spec: stage.spec },
         });
       });
 
