@@ -9,6 +9,7 @@ import {
 import { getActiveProgram } from '@/lib/active-program';
 import { loadOwnedEquipment } from '@/lib/loadOwnedEquipment';
 import { getDefaultWeightIncrement, getPhaseSuggestionDays, getPreferredUnit } from '@/lib/preferences';
+import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import { buildWorkoutDays, workoutDateResolver, type FocusWeekWorkout } from '@lifting-logbook/view-models';
 import FocusSetup from './FocusSetup';
 import type { Metadata } from 'next';
@@ -30,7 +31,7 @@ export default async function FocusPage({
   const { block, area } = await searchParams;
   const prefillArea = FOCUS_AREAS.find((a): a is FocusArea => a === area);
   const program = await getActiveProgram();
-  const [dashboard, specs, customLifts, unit, phaseSuggestionDays, owned, defaultIncrement] = await Promise.all([
+  const [dashboard, specs, customLifts, unit, phaseSuggestionDays, owned, defaultIncrement, muscles] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchCustomLifts(),
@@ -38,6 +39,9 @@ export default async function FocusPage({
     getPhaseSuggestionDays(),
     loadOwnedEquipment('FocusPage'),
     getDefaultWeightIncrement(),
+    // The lifter's muscles, so a pool lift is judged as the workout's planner judges it (#2702).
+    // Without them the catalog's muscles are used, and the loader logs why.
+    loadVolumeResolvers('FocusPage'),
   ]);
 
   // A spec row can name a custom lift by its uuid; focus pools and rules name lifts.
@@ -81,8 +85,8 @@ export default async function FocusPage({
       requestedBlock={typeof block === 'string' ? block : undefined}
       prefillArea={prefillArea}
       owned={owned}
-      // A deleted custom lift isn't offered for a new pool lift (#2702).
-      customLifts={customLifts.filter((lift) => !lift.archivedAt).map((lift) => lift.name)}
+      customLifts={customLifts}
+      muscleOverrides={muscles.overrides}
     />
   );
 }

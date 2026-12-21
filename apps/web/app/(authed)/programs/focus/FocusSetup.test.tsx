@@ -147,7 +147,7 @@ function renderPage(
   prefill?: { area: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] },
   owned?: readonly EquipmentItem[],
   phaseSuggestionDays?: number,
-  customLifts?: readonly string[],
+  customLifts?: readonly { name: string; archivedAt?: string }[],
 ) {
   return render(
     <FocusSetup
@@ -636,9 +636,9 @@ describe('FocusSetup', () => {
   });
 
   // #2702: any lift can join a pool, the lifter's own after the catalog's.
-  it('offers the lifter’s own lifts after the catalog’s, and adds one', async () => {
+  it('offers the lifter’s own lifts after the catalog’s, not an archived one, and adds one', async () => {
     const user = userEvent.setup();
-    renderPage(undefined, undefined, undefined, undefined, ['Band Curl']);
+    renderPage(undefined, undefined, undefined, undefined, [{ name: 'Band Curl' }, { name: 'Old Curl', archivedAt: '2026-01-01T00:00:00Z' }]);
     await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
     const add = screen.getByRole('combobox', { name: 'Add a lift to the Biceps pool' });
     const options = within(add).getAllByRole('option');
@@ -856,6 +856,23 @@ describe('FocusSetup', () => {
       expect(within(add).getByRole('option', { name: 'Barbell Hold · Grip' })).toBe(add.options[1]);
     });
 
+    // #2702: a lift added to a quality's pool starts at the quality's reps, as its own lifts do.
+    it('adds a lift to a quality’s pool at the quality’s reps', async () => {
+      const endurance = focusSettingsFor('Strength endurance');
+      stored = stored.map((b) => (b.id === 'bi' ? { ...b, area: 'Strength endurance', ...endurance } : b));
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Strength endurance/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Add a lift to the Strength endurance pool' }), 'Cable Curl');
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith(
+          'bi',
+          { pool: [...endurance.pool, { ...defaultPoolEntry('Cable Curl'), repsLow: 15, repsHigh: 20 }], version: 1 },
+          TODAY,
+        ),
+      );
+    });
+
     it('points the queued successor at a quality, on its own settings', async () => {
       const user = userEvent.setup();
       renderPage();
@@ -967,6 +984,23 @@ describe('FocusSetup', () => {
         ),
       );
       expect(mocks.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the stand-in it added once the substitute moves to another lift', async () => {
+      const rule = { ...defaultPoolEntry('Hammer Curl'), include: 'rule' as const, ruleLift: 'Squat' };
+      const standIn = { ...defaultPoolEntry('Cable Curl'), include: 'swap' as const };
+      stored = stored.map((b) => (b.id === 'bi' ? { ...b, pool: [defaultPoolEntry('Lateral Raise'), { ...rule, ruleInstead: 'Cable Curl' }, standIn] } : b));
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: /^Instead, do \(in place of Hammer Curl/ }), 'Lateral Raise');
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith(
+          'bi',
+          { pool: [defaultPoolEntry('Lateral Raise'), { ...rule, ruleInstead: 'Lateral Raise' }], version: 1 },
+          TODAY,
+        ),
+      );
     });
 
     it('says nothing about lifts when a lift’s sets change, or a new area brings its own', async () => {

@@ -134,7 +134,9 @@ test('picks a lift outside the pool, which is planned and named as off the area'
   await another.selectOption('Bench Press');
   expect((await picked).request().postDataJSON()).toMatchObject({ picks: { 'fb-shoulders': ['Bench Press'] } });
   await expect(focus.getByRole('button', { name: '✓ Bench Press', pressed: true })).toBeVisible();
-  await expect(focus.getByText('Bench Press doesn’t train Shoulders')).toBeVisible();
+  await expect(
+    focus.getByText('Bench Press doesn’t train Shoulders. Bench Press isn’t in the pool, so the block doesn’t track or progress it'),
+  ).toBeVisible();
   await expect(page.getByText('3 sets / 6 guide')).toBeVisible();
 });
 

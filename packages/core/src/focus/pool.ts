@@ -1,5 +1,6 @@
 import type { EquipmentItem, FocusArea, FocusBlock, FocusPoolEntry, FocusTarget, StrengthQuality } from '@lifting-logbook/types';
 import { FOCUS_AREA_MUSCLES, isStrengthQuality } from '@lifting-logbook/types/values';
+import { builtInLiftFor } from '../catalog/builtInLift';
 import { isLiftDoable } from '../catalog/equipment';
 import { LIFT_CATALOG, type CatalogLift } from '../catalog/lifts';
 
@@ -115,21 +116,26 @@ function qualityPool(quality: StrengthQuality, doable: (lift: CatalogLift) => bo
   }
   return [...varied, ...tagged.filter((lift) => !varied.includes(lift))]
     .slice(0, DEFAULT_FOCUS_POOL_SIZE)
-    .map((lift) => {
-      const entry = defaultPoolEntry(lift.name);
-      const byHand = lift.progression.type === 'manual';
-      const [repsLow, repsHigh] =
-        byHand && HELD_QUALITIES.includes(quality) ? [1, 1] : (QUALITY_REPS[quality] ?? [entry.repsLow, entry.repsHigh]);
-      return {
-        ...entry,
-        include: 'rule',
-        ruleLift: lift.name,
-        repsLow,
-        repsHigh,
-        // A hold, a carry or a bodyweight lift: a starting weight would be made up.
-        ...((byHand || UNLOADED_LIFTS.includes(lift.id)) && { weight: 0 }),
-      };
-    });
+    .map((lift) => ({ ...focusPoolEntryFor(lift.name, quality), include: 'rule', ruleLift: lift.name }));
+}
+
+/**
+ * A new pool entry for `lift` in a block for `target`: {@link defaultPoolEntry}, with a strength
+ * quality's starting reps (#2306), and no starting weight for a hold, a carry or a bodyweight
+ * catalog lift, where one would be made up. Used for a quality's own pool and for any lift a lifter
+ * adds or picks (#2702), so a lift chosen for a Maximal strength block starts at 3–5 reps.
+ */
+export function focusPoolEntryFor(lift: string, target: FocusTarget): FocusPoolEntry {
+  const entry = defaultPoolEntry(lift);
+  const catalog = builtInLiftFor(lift);
+  const byHand = catalog?.progression.type === 'manual';
+  const [repsLow, repsHigh] = !isStrengthQuality(target)
+    ? [entry.repsLow, entry.repsHigh]
+    : byHand && HELD_QUALITIES.includes(target)
+      ? [1, 1]
+      : (QUALITY_REPS[target] ?? [entry.repsLow, entry.repsHigh]);
+  const unloaded = byHand || (catalog !== undefined && UNLOADED_LIFTS.includes(catalog.id));
+  return { ...entry, repsLow, repsHigh, ...(unloaded && { weight: 0 }) };
 }
 
 /**

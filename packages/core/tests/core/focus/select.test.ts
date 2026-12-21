@@ -256,6 +256,11 @@ describe('selectForDay', () => {
       expect(lifts(result.suggestions)).toEqual(['A']);
     });
 
+    it('plans it with a strength quality’s reps in a quality block', () => {
+      const result = pick(['Bench Press'], { area: 'Maximal strength' });
+      expect(result.items.map((item) => [item.lift, item.entry.repsLow, item.entry.repsHigh])).toEqual([['Bench Press', 3, 5]]);
+    });
+
     it('plans an Off or “Only in its place” pool lift with its own entry', () => {
       const result = pick(['B', 'C', 'A']);
       expect(result.items.map((item) => [item.lift, item.sets])).toEqual([

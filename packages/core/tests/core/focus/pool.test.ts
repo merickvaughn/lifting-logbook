@@ -4,6 +4,7 @@ import {
   LIFT_CATALOG,
   defaultFocusPool,
   defaultPoolEntry,
+  focusPoolEntryFor,
   focusSettingsFor,
   isLiftDoable,
 } from '@src/core';
@@ -111,6 +112,29 @@ it.each([
   ['Rotational', [25, 25, 25]],
 ] as const)('starts %s with no weight on a hold, a carry or a bodyweight lift', (quality, weights) => {
   expect(defaultFocusPool(quality).map((e) => e.weight)).toEqual(weights);
+});
+
+// A lift a lifter adds or picks (#2702) starts as the block's own lifts would.
+describe('focusPoolEntryFor', () => {
+  it('is the default entry for an area', () => {
+    expect(focusPoolEntryFor('Bench Press', 'Chest')).toEqual(defaultPoolEntry('Bench Press'));
+  });
+
+  it('takes a strength quality’s starting reps', () => {
+    expect(focusPoolEntryFor('Bench Press', 'Maximal strength')).toMatchObject({ repsLow: 3, repsHigh: 5, weight: 25 });
+    expect(focusPoolEntryFor('Bench Press', 'Strength endurance')).toMatchObject({ repsLow: 15, repsHigh: 20 });
+  });
+
+  it('holds a carry for one rep with no made-up weight in a held quality', () => {
+    expect(focusPoolEntryFor("Farmer's Carry", 'Grip')).toMatchObject({ repsLow: 1, repsHigh: 1, weight: 0 });
+  });
+
+  it('gives a bodyweight lift no starting weight, and keeps a quality’s own pool entries as before', () => {
+    expect(focusPoolEntryFor('Push-up', 'Chest')).toMatchObject({ weight: 0 });
+    for (const entry of defaultFocusPool('Maximal strength')) {
+      expect(entry).toEqual({ ...focusPoolEntryFor(entry.lift, 'Maximal strength'), include: 'rule', ruleLift: entry.lift });
+    }
+  });
 });
 
 // Equipment (#2289): the owner's worked example in the Available Equipment proposal. A barbell and

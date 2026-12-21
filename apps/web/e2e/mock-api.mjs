@@ -1422,7 +1422,9 @@ function isFocusDayState(body) {
   );
 }
 
-// Lifts the mock says don't train the Shoulders block, for a pick outside its pool (#2702).
+// Lifts the mock says don't train the Shoulders block, for a pick outside its pool (#2702). It
+// stands in for core's `suitsFocusTarget`, since this file has no muscle data: a spec that picks
+// another lift and checks its note must add it here.
 const MOCK_OFF_AREA = new Set(['Bench Press', 'Squat', 'Deadlift']);
 
 // A canned stand-in for the API's planFocusDay: the day's trims are applied and

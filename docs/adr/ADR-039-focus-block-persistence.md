@@ -870,19 +870,28 @@ lift's substitute (`ruleInstead`) and an overlap swap target (`swapTo`) had to b
 **Decision.**
 - **A day's `picks` may name any lift.** In `pick` mode core plans a pick that names no offered
   pool lift: an Off or "Only in its place" pool lift with its own entry, and a lift the pool doesn't
-  have with `defaultPoolEntry`'s prescription. A rule lift its rule keeps out today stays out. The
-  pool is unchanged, so the block's rotation and rules on other days are too. The day-state
-  format is unchanged: `picks` already held any string.
+  have with `focusPoolEntryFor`'s prescription (a strength quality's starting reps, no made-up
+  weight for a hold or a bodyweight lift). A rule lift its rule keeps out today stays out, so the
+  workout's list doesn't offer pool lifts the planner chooses by their own setting. The pool is
+  unchanged, so the block's rotation and rules on other days are too. The day-state format is
+  unchanged: `picks` already held any string.
+- **A lift picked from outside the pool isn't tracked.** Sessions are recorded and summed only for
+  pool lifts, so it starts at the same prescription each time and doesn't count in the block's
+  summary. The workout says so under it. To have it progress, the lifter adds it to the pool.
 - **A planned item carries `offTarget`** when its lift doesn't train the block's area (none of its
   primary muscles, with the lifter's overrides, is in the area) or, in a strength-quality block,
   is a catalog lift not tagged with the quality (core's `suitsFocusTarget`). A lift whose muscles or
   qualities aren't known isn't flagged. The workout says so under the lift; it is never refused.
+  Programs → Focus loads the lifter's muscle settings and says the same of a pool lift by the same
+  function, so the two screens agree.
 - **A substitute chosen from outside the pool joins it** as `include: 'swap'` ("Only in its place")
-  with `defaultPoolEntry`'s prescription, in the same save that sets `ruleInstead` or `swapTo`, so
-  the DTO's rule that they name a pool lift still holds. A full pool (`MAX_POOL`) offers only its
-  own lifts.
-- **The pickers share one list** (view-models' `focusLiftOptions`): the catalog lifts that suit
-  the target first, tagged with it, then every other catalog lift, then the lifter's own lifts.
+  with `focusPoolEntryFor`'s prescription, in the same save that sets `ruleInstead` or `swapTo`, so
+  the DTO's rule that they name a pool lift still holds. When the substitute moves to another lift,
+  a stand-in left as it was added and used by no lift is dropped in that save, so trying
+  substitutes doesn't fill the pool. A full pool (`MAX_POOL`) offers only its own lifts.
+- **The pickers share one list** (view-models' `focusLiftOptions`): the lifts that suit the target
+  by `suitsFocusTarget` first, tagged with it, then every other catalog lift, then the lifter's own
+  lifts, archived ones left out.
 
 **Alternatives rejected.**
 - Adding a lift picked in a workout to the pool: it would join the block's rotation on every later

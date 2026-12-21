@@ -15,7 +15,7 @@ import {
   FOCUS_SELECTIONS,
 } from '@lifting-logbook/types/values';
 import { GROUP_KIND_LABELS, groupKindOf, rangeLabel } from '@lifting-logbook/core';
-import { FOCUS_STYLE_LABELS, focusLiftOptions, offTargetText } from '@lifting-logbook/view-models';
+import { FOCUS_STYLE_LABELS, focusLiftOptions, offTargetText, outsidePoolText } from '@lifting-logbook/view-models';
 import { saveFocusDayState } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -105,6 +105,8 @@ function focusRows(
           deloadNote(item),
           // Any lift can be picked; one that doesn't suit the block is said, not refused (#2702).
           item.offTarget ? offTargetText(liftName(item.lift), block.area) : null,
+          // A lift picked from outside the pool is planned today, but nothing records it (#2702).
+          block.pool.some((entry) => entry.lift === item.lift) ? null : outsidePoolText(liftName(item.lift)),
         ]
           .filter((n) => n !== null)
           .join('. ') ||
@@ -207,8 +209,6 @@ export default function FocusWorkout({
   // What to show a stored `lift` as (#1780), as `CollapsibleLiftList` lists it. Saves keep the
   // stored `lift`, which the plan matches picks and trims on.
   const liftName = useMemo(() => plannedLiftName(liftDetails, customLifts), [liftDetails, customLifts]);
-  // The lifter's own lifts, by name, which "Another lift…" offers after the catalog's (#2702).
-  const ownLifts = useMemo(() => (customLifts ?? []).filter((lift) => !lift.archived).map((lift) => lift.name), [customLifts]);
 
   const allPlannedSets = liftDetails.flatMap((d) => d.plannedSets);
   const plannedSetCount = allPlannedSets.length;
@@ -344,11 +344,12 @@ export default function FocusWorkout({
               {picks.length === 0 ? 'Nothing picked yet. Tap a lift to do it today:' : 'Today (tap to add or remove):'}
             </span>
             {/* The pool's lifts, then any other lift picked today (#2702). */}
-            {[...suggested, ...picks.filter((lift) => !suggested.includes(lift))].map((lift, index) => {
+            {[...suggested, ...picks.filter((lift) => !suggested.includes(lift))].map((lift) => {
               const on = picks.includes(lift);
               return (
                 <button
-                  key={index}
+                  // By lift, so unpicking one keeps focus on the chip that was pressed.
+                  key={lift}
                   type="button"
                   className={`${styles.chip} ${on ? styles.chipOn : ''} focus-ring`}
                   aria-pressed={on}
@@ -372,8 +373,15 @@ export default function FocusWorkout({
             >
               <option value="">Another lift…</option>
               {focusLiftOptions(block.area, {
-                exclude: [...suggested, ...picks, ...group.items.map((item) => item.lift)],
-                customLifts: ownLifts,
+                // A pool lift the planner chooses by its own setting isn't offered: one its rule keeps
+                // out today would plan nothing, or its substitute. Off and "Only in its place" lifts are.
+                exclude: [
+                  ...block.pool.filter((entry) => entry.include !== 'off' && entry.include !== 'swap').map((entry) => entry.lift),
+                  ...suggested,
+                  ...picks,
+                  ...group.items.map((item) => item.lift),
+                ],
+                customLifts,
               }).map(([lift, label]) => (
                 <option key={lift} value={lift}>
                   {label}

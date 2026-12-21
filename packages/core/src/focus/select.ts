@@ -14,7 +14,7 @@ import {
 import { builtInLiftFor } from '../catalog/builtInLift';
 import { isSameLift } from '../catalog/liftIdentity';
 import type { ResolvedMuscleTargets } from '../catalog/muscles';
-import { defaultPoolEntry } from './pool';
+import { focusPoolEntryFor } from './pool';
 
 /** Lift name → muscles. Built by `buildMuscleTargetResolver`, so user overrides apply. */
 export type FocusMuscleResolver = (lift: string) => Pick<ResolvedMuscleTargets, 'primary'>;
@@ -226,14 +226,15 @@ export function selectForDay(
       });
       suggestions = [...new Set(flex.map((entry) => substitutes.get(entry) ?? entry))];
       // Any lift can be picked, not just the suggestions (#2702): an Off or "Only in its place"
-      // pool lift with its own prescription, any other with a new pool lift's. A pool lift kept
+      // pool lift with its own prescription, any other with a new pool lift's for the block's
+      // target (a quality's reps). It isn't in the pool, so nothing records or progresses it. A pool lift kept
       // out by its rule today stays out, and a substitute picked through its rule lift is chosen
       // above.
       const offered = new Set([...eligible, ...suggestions].map((entry) => entry.lift));
       for (const lift of new Set(picks)) {
         if (offered.has(lift)) continue;
         const pooled = block.pool.find((entry) => entry.lift === lift);
-        if (pooled === undefined) chosen.push(defaultPoolEntry(lift));
+        if (pooled === undefined) chosen.push(focusPoolEntryFor(lift, block.area));
         else if (pooled.include === 'off' || pooled.include === 'swap') chosen.push(pooled);
       }
       break;

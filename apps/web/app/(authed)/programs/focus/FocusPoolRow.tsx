@@ -3,9 +3,19 @@
 import Link from 'next/link';
 import { useId } from 'react';
 import { localToday } from '@/lib/calendarDay';
-import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, formatWeight, isWaveEntry, storedIdListing, waveRaiseOf, withStyleShape } from '@lifting-logbook/core';
+import {
+  builtInLiftFor,
+  defaultFocusPool,
+  defaultPoolEntry,
+  focusPoolEntryFor,
+  formatWeight,
+  isWaveEntry,
+  storedIdListing,
+  waveRaiseOf,
+  withStyleShape,
+  type FocusMuscleResolver,
+} from '@lifting-logbook/core';
 import type {
-  EquipmentItem,
   FocusBlock,
   FocusInclude,
   FocusPoolEntry,
@@ -25,9 +35,8 @@ import {
   FOCUS_STYLE_LABELS,
   FOCUS_STYLE_SHAPES,
   INCLUDE_LABELS,
-  catalogOffTarget,
-  focusLiftOptions,
   focusWavePreview,
+  liftOffTarget,
   offTargetText,
 } from '@lifting-logbook/view-models';
 import styles from './focus.module.css';
@@ -96,9 +105,8 @@ export default function FocusPoolRow({
   onChange,
   onChangeLift,
   onAddLift,
-  poolFull = false,
-  owned,
-  customLifts,
+  liftChoices,
+  resolveMuscles,
   onRemove,
 }: {
   block: FocusBlock;
@@ -110,17 +118,15 @@ export default function FocusPoolRow({
   onChange: (next: FocusPoolEntry) => void;
   /** Saves another lift in the pool, by its lift: the substitute's "only in its place" (#2606). */
   onChangeLift: (next: FocusPoolEntry) => void;
+  /** Saves this lift with `added` joining the pool, in one change (#2702): a substitute chosen from outside the pool. */
+  onAddLift: (next: FocusPoolEntry, added: FocusPoolEntry) => void;
   /**
-   * Saves this lift with `added` joining the pool, in one change (#2702): a substitute chosen from
-   * outside the pool. Without it, only the pool's lifts are offered.
+   * The lifts outside the pool a substitute can be, as `focusLiftOptions` gives them, built once by
+   * the card (#2702); empty when the pool is full, so a substitute comes from the pool.
    */
-  onAddLift?: (next: FocusPoolEntry, added: FocusPoolEntry) => void;
-  /** True when the pool can take no more lifts, so a substitute comes from the pool. */
-  poolFull?: boolean;
-  /** The lifter's equipment, so a lift from outside the pool says what it needs (#2550). */
-  owned?: readonly EquipmentItem[] | undefined;
-  /** The lifter's own lifts, by name, offered after the catalog's (#2702). */
-  customLifts?: readonly string[] | undefined;
+  liftChoices: readonly (readonly [string, string])[];
+  /** The lifter's muscles, so this lift's off-area note agrees with the workout's (#2702). */
+  resolveMuscles: FocusMuscleResolver;
   onRemove: () => void;
 }) {
   const { lift } = entry;
@@ -146,19 +152,15 @@ export default function FocusPoolRow({
   // as "Only in its place" so it has sets and reps and is done only as the substitute.
   const others = block.pool.filter((other) => other.lift !== lift).map((other) => other.lift);
   // Headed groups, so the two kinds of choice don't read as one list.
-  const outside =
-    onAddLift === undefined || poolFull ? []
+  const substituteChoices =
+    liftChoices.length === 0 ? others
     : [
         { heading: 'In the pool', options: others },
-        {
-          heading: 'Adds it to the pool, only in this place',
-          options: focusLiftOptions(block.area, { exclude: block.pool.map((other) => other.lift), owned, customLifts }),
-        },
+        { heading: 'Adds it to the pool, only in this place', options: liftChoices },
       ];
-  const substituteChoices = outside.length > 0 ? outside : others;
   const substituteWith = (value: string, next: FocusPoolEntry) => {
-    if (value && onAddLift && !block.pool.some((other) => other.lift === value)) {
-      onAddLift(next, { ...defaultPoolEntry(value), include: 'swap' });
+    if (value && !block.pool.some((other) => other.lift === value)) {
+      onAddLift(next, { ...focusPoolEntryFor(value, block.area), include: 'swap' });
     } else {
       onChange(next);
     }
@@ -186,7 +188,7 @@ export default function FocusPoolRow({
         </button>
       </div>
       {/* Any lift can join the pool; one that doesn't suit the block is said, not refused (#2702). */}
-      {catalogOffTarget(lift, block.area) && <p className={styles.poolNote}>{offTargetText(lift, block.area)}.</p>}
+      {liftOffTarget(lift, block.area, resolveMuscles) && <p className={styles.poolNote}>{offTargetText(lift, block.area)}.</p>}
       <div className={styles.poolGrid}>
         <div className={styles.mini}>
           <span aria-hidden="true">Include</span>

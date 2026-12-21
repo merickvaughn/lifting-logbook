@@ -539,6 +539,9 @@ describe('FocusWorkout — focus block controls', () => {
       // The pool's two lifts are chips, so the list has every other catalog lift and the lifter's own.
       expect(options).toHaveLength(1 + LIFT_CATALOG.length - 2 + 1);
       expect(options).not.toContain('Lateral Raise · Shoulders');
+      // Both present first, so the order check can fail (indexOf is -1 for a missing label).
+      expect(options).toContain('Arnold Press · Shoulders');
+      expect(options).toContain('Bench Press');
       expect(options.indexOf('Arnold Press · Shoulders')).toBeLessThan(options.indexOf('Bench Press'));
       expect(options.at(-1)).toBe('Band Pull-Apart · your lift');
       expect(options).not.toContain('Old Lift · your lift');
@@ -558,12 +561,51 @@ describe('FocusWorkout — focus block controls', () => {
       await expectSaved(dayState({ picks: { 'b-shoulders': ['Lateral Raise', 'Bench Press'] } }));
     });
 
-    it('shows it as a pressed chip that unpicks it, and says it doesn’t train the area', async () => {
+    it('shows it as a pressed chip that unpicks it, and says it doesn’t train the area and isn’t tracked', async () => {
       renderFocus(pickPlan(['Bench Press'], [planItem('Bench Press', 3, { offTarget: true })]));
-      expect(screen.getByText('Bench Press doesn’t train Shoulders')).toBeInTheDocument();
+      expect(
+        screen.getByText('Bench Press doesn’t train Shoulders. Bench Press isn’t in the pool, so the block doesn’t track or progress it'),
+      ).toBeInTheDocument();
       expect(within(another()).queryByRole('option', { name: 'Bench Press' })).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: '✓ Bench Press' }));
       await expectSaved(dayState({ picks: { 'b-shoulders': [] } }));
+    });
+
+    it('doesn’t offer a pool lift the planner chooses by its own setting, but offers an Off one', () => {
+      const pool = [
+        poolEntry('Lateral Raise'),
+        poolEntry('Face Pull'),
+        poolEntry('Arnold Press', { include: 'rule', ruleLift: 'Overhead Press' }),
+        poolEntry('Upright Row', { include: 'off' }),
+      ];
+      renderFocus(
+        focusPlan({
+          dayState: dayState({ picks: { 'b-shoulders': ['Lateral Raise'] } }),
+          groups: [
+            planGroup({
+              block: focusBlock({ pool }),
+              mode: 'pick',
+              items: [planItem('Lateral Raise')],
+              suggestions: [poolEntry('Lateral Raise'), poolEntry('Face Pull')],
+              skipped: [{ lift: 'Arnold Press', reason: 'rule', detail: 'Overhead Press' }],
+            }),
+          ],
+        }),
+      );
+      const options = within(another()).getAllByRole('option').map((option) => option.textContent ?? '');
+      expect(options.some((option) => option.startsWith('Arnold Press'))).toBe(false);
+      expect(options.some((option) => option.startsWith('Upright Row'))).toBe(true);
+      // A pool lift isn't named as outside it.
+      expect(screen.queryByText(/isn’t in the pool/)).not.toBeInTheDocument();
+    });
+
+    it('keeps focus on the chip pressed when an earlier one is unpicked', async () => {
+      renderFocus(pickPlan(['Bench Press', 'Cable Curl'], [planItem('Bench Press'), planItem('Cable Curl')]));
+      const curl = screen.getByRole('button', { name: '✓ Cable Curl' });
+      curl.focus();
+      await userEvent.click(screen.getByRole('button', { name: '✓ Bench Press' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: '✓ Bench Press' })).not.toBeInTheDocument());
+      expect(screen.getByRole('button', { name: '✓ Cable Curl' })).toBe(curl);
     });
   });
 
@@ -724,6 +766,8 @@ describe('FocusWorkout — a lift stored under an id (#1780)', () => {
       focusPlan({
         groups: [
           planGroup({
+            // The pool holds its lifts as stored, so the planned one isn't named as outside it.
+            block: focusBlock({ pool: [poolEntry('barbell-row'), poolEntry('face-pull')] }),
             mode: 'pick',
             overlap: { lifts: [CUSTOM_ID], mode: 'reduce' },
             items: [planItem('barbell-row', 2, { reducedFrom: 3 })],
