@@ -6,7 +6,7 @@ import styles from './detail.module.css';
 /** What a set's ▶ does, in words. */
 export const SET_PLAY_HINT = 'on a set starts the timer from that set.';
 /** What a screen reader says in place of the ▶, which matches the start of each button's name. */
-export const SET_PLAY_SPOKEN = 'The Start timer button';
+export const SET_PLAY_SPOKEN = 'Start timer button';
 
 /**
  * Says once, above the lifts, what a set's ▶ does (#2575): the button is a bare symbol, and a
