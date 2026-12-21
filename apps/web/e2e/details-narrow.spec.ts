@@ -44,6 +44,10 @@ test('the page says what a set’s ▶ does, and each ▶ keeps its name and tar
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto(DETAILS);
   await expect(page.getByText('on a set starts the timer from that set.')).toBeVisible();
+  // The words screen readers hear in place of the ▶ take no space on screen.
+  const spoken = await page.getByText('Start timer button', { exact: true }).boundingBox();
+  expect(spoken!.width).toBeLessThanOrEqual(1);
+  expect(spoken!.height).toBeLessThanOrEqual(1);
 
   const lift = page.locator('button[aria-expanded]').filter({ hasText: 'Training max' }).first();
   await expect(async () => {
