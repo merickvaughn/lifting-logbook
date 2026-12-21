@@ -111,6 +111,9 @@ export class InMemoryLiftingProgramSpecRepository
           modifications,
           ascending,
           setReps,
+          warmUpBasis,
+          warmUpProblem: _w,
+          warmUpBasisProblem: _b,
           ...imported
         } = r;
         const stored = existingByKey.get(key);
@@ -124,6 +127,8 @@ export class InMemoryLiftingProgramSpecRepository
         // And the stored `ascending` and `setReps` with no `Ascending?` or `Set Reps` column (#1819).
         const keptAscending = ascending === undefined ? stored?.ascending : ascending;
         const keptReps = setReps === undefined ? keptSetReps(stored?.setReps, r.sets) : setReps;
+        // And the stored warm-up basis with no `Warm-Up Of` column (#2697).
+        const keptBasis = warmUpBasis === undefined ? stored?.warmUpBasis : warmUpBasis;
         byKey.set(key, {
           ...imported,
           // A name or nothing (#973), as `storedRow` stores for every other custom-program write.
@@ -135,6 +140,7 @@ export class InMemoryLiftingProgramSpecRepository
           ...(keptLastSet != null && { lastSet: keptLastSet }),
           ...(keptAscending === true && { ascending: true }),
           ...(keptReps != null && keptReps.length > 0 && { setReps: [...keptReps] }),
+          ...(keptBasis === 'training_max' && { warmUpBasis: 'training_max' as const }),
           ...(stored?.progression !== undefined && { progression: stored.progression }),
           // Absent for none, as a stored row reads (`toLiftingSpec`).
           ...(keptModifications !== undefined &&

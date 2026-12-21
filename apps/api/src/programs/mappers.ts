@@ -205,6 +205,7 @@ export const toLiftingProgramSpecResponse = (
   ...(s.modifications !== undefined && s.modifications.length > 0 && { modifications: s.modifications }),
   ...(s.ascending === true && { ascending: true }),
   ...(s.setReps != null && s.setReps.length > 0 && { setReps: [...s.setReps] }),
+  ...(s.warmUpBasis === 'training_max' && { warmUpBasis: 'training_max' as const }),
   ...(s.lengthWeeks !== undefined && { lengthWeeks: s.lengthWeeks }),
 });
 

@@ -1,4 +1,4 @@
-import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan, GroupTiming } from './domain';
+import { BodyWeightEntry, ComplexComponent, LiftRecord, MaxReductionFlag, Serialized, StrengthGoalEntry, TrainingMax, TrainingMaxHistoryEntry, ComplexInterval, LiftClassification, LiftModificationMaxMode, LiftName, MovementProfile, WeightUnit, WeekNumber, MacrocycleNumber, MacrocycleOrigin, MacrocycleStatus, SetStage, SetStyle, WeekType, LastSetPlan, GroupTiming, WarmUpBasis } from './domain';
 import { DefaultProgressionRequest, DefaultProgressionSetting, LiftProgressionType } from './progression';
 
 // ---------------------------------------------------------------------------
@@ -1060,6 +1060,11 @@ export interface LiftingProgramSpecResponse {
    */
   setReps?: number[];
   /**
+   * What the row's warm-up percentages are of (#2697), the same on every row of a program. Absent
+   * is the top set.
+   */
+  warmUpBasis?: WarmUpBasis;
+  /**
    * The custom program's macrocycle length in weeks (#1552), the same on every row of its spec.
    * Absent for a built-in program and a custom program with none set.
    */
@@ -1305,6 +1310,12 @@ export interface CustomProgramSpecRow {
    * it unset; an update that leaves it out keeps the stored value, as `group` does.
    */
   setReps?: number[] | null;
+  /**
+   * What the row's warm-up percentages are of (#2697), the same on every row of a program. A
+   * response leaves it out for the top set. In a request, null is the top set; an update that
+   * leaves it out keeps the stored value.
+   */
+  warmUpBasis?: WarmUpBasis | null;
 }
 
 /**
@@ -1416,6 +1427,12 @@ export type ImportErrorCode =
   | 'ascending-invalid'
   /** A program row's `Set Reps` that isn't one whole number of at least 1 per set (#1819). */
   | 'set-reps-invalid'
+  /** A program row's `Warm-Up %` that isn't a ramp name or a list of sets (#2697). */
+  | 'warm-up-invalid'
+  /** A program row's `Warm-Up Of` that isn't `top set`, `training max` or blank (#2697). */
+  | 'warm-up-of-invalid'
+  /** A program row whose `Warm-Up Of` differs from the program's other rows' (#2697). */
+  | 'warm-up-of-mismatch'
   | 'logged-body-weight-invalid'
   | 'file-parse-failed'
   | 'row-limit-exceeded'

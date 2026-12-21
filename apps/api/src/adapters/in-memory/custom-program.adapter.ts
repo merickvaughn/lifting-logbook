@@ -60,6 +60,7 @@ function fromLiftingSpec(r: LiftingProgramSpec): StoredSpecRow {
     modifications: [...(r.modifications ?? [])],
     ascending: r.ascending === true ? true : null,
     setReps: [...(r.setReps ?? [])],
+    warmUpBasis: r.warmUpBasis === 'training_max' ? 'training_max' : null,
   };
 }
 

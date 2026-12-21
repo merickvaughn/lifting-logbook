@@ -2,6 +2,7 @@ import type { ComplexInterval, EquipmentItem, GroupTiming } from '@lifting-logbo
 import { EQUIPMENT_ITEMS, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
 import { formatGroupTiming, parseGroupTiming } from '../../services/sets/groupTiming';
+import { formatWarmUp, formatWarmUpBasis, readWarmUp } from '../../services/sets/warmUp';
 import { lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
 import { formatStages, styleLabel } from '../../services/sets/setStages';
 import { withSetStructure } from '../import/liftRecordNaturalKey';
@@ -99,6 +100,8 @@ export interface ProgramSpecExportRow {
   groupTiming?: GroupTiming | string | null;
   ascending?: boolean | null;
   setReps?: readonly number[] | null;
+  /** What the row's warm-ups are of (#2697): `training_max`, or anything else for the top set. */
+  warmUpBasis?: string | null;
   /**
    * The row's last-set plan (#1740) as stored: a plan, or null for none. The database hands it
    * back as JSON, so it is read through `readLastSetPlan`, and anything else exports as no plan.
@@ -352,7 +355,9 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Sets', (r) => r.sets],
   ['Reps', (r) => r.reps],
   ['AMRAP?', (r) => r.amrap === true || r.amrap === 'TRUE'],
-  ['Warm-Up %', (r) => escapeCsvFormula(r.warmUpPct)],
+  // The row's warm-up as it plans (#2697): a ramp name or `40x5, 50x4, 60x3`, blank for none, so a
+  // row stored as fractions before #2697 exports readably.
+  ['Warm-Up %', (r) => escapeCsvFormula(formatWarmUp(readWarmUp(r.warmUpPct)))],
   ['WT Decrement %', (r) => r.wtDecrementPct],
   ['Activation', (r) => escapeCsvFormula(r.activation)],
   ['Week Type', (r) => escapeCsvFormula(r.weekType ?? '')],
@@ -370,6 +375,8 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Ascending?', (r) => (r.ascending === true ? true : '')],
   // Each set's rep target, in the order done (#1819); blank for `Reps` on every set.
   ['Set Reps', (r) => (r.setReps && r.setReps.length > 0 ? r.setReps.join(',') : '')],
+  // What the program's warm-up percentages are of (#2697), `top set` or `training max`, on every row.
+  ['Warm-Up Of', (r) => formatWarmUpBasis(r.warmUpBasis === 'training_max' ? 'training_max' : 'top_set')],
 ];
 
 /**

@@ -688,6 +688,9 @@ model CustomProgramSpec {
   ascending      Boolean?
   // Each working set's rep target, in the order done (#1819); [] is `reps` on every set.
   setReps        Int[]         @default([])
+  // What the program's warm-up percentages are of (#2697): 'training_max', or null for the day's
+  // top working set. The same on every row of a program; a CHECK holds its one value.
+  warmUpBasis    String?
   program        CustomProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
 
   // Enforces the natural key the import path keys on, so two concurrent imports of

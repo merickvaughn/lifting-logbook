@@ -87,6 +87,8 @@ export function templateSeedSpecs(templateId: string): CustomProgramSpecRow[] {
     // A clone keeps its set order and per-set targets, or 5/3/1 would descend again (#1819).
     ...(s.ascending === true ? { ascending: true } : {}),
     ...(s.setReps != null ? { setReps: [...s.setReps] } : {}),
+    // A clone keeps what its warm-ups are of, or 5/3/1's would plan from the top set (#2697).
+    ...(s.warmUpBasis != null ? { warmUpBasis: s.warmUpBasis } : {}),
   }));
 }
 

@@ -157,6 +157,25 @@ describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec holds max (#1527)
   });
 });
 
+// The same for a program's warm-up basis and the `Warm-Up Of` column (#2697).
+describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec warm-up basis (#2697)', () => {
+  it('keeps a stored basis for a file without the column, and sets or clears it for one with it', async () => {
+    const { repo, PROGRAM } = await seeded([
+      spec('Squat', 5, { warmUpBasis: 'training_max' }),
+      spec('Bench Press', 5, { warmUpBasis: 'training_max' }),
+    ]);
+
+    await repo.saveProgramSpec(PROGRAM, [spec('Squat', 4), spec('Bench Press', 4)]);
+    expect((await repo.getProgramSpec(PROGRAM)).map((r) => r.warmUpBasis)).toEqual(['training_max', 'training_max']);
+
+    await repo.saveProgramSpec(PROGRAM, [
+      spec('Squat', 4, { warmUpBasis: 'top_set' }),
+      spec('Bench Press', 4, { warmUpBasis: 'top_set' }),
+    ]);
+    expect((await repo.getProgramSpec(PROGRAM)).map((r) => r.warmUpBasis)).toEqual([undefined, undefined]);
+  });
+});
+
 // The same for a slot's start-on modifications and the `Modifications` column (#1539). Bench changes
 // only its list, so it is written only if the list alone makes the row an update.
 describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec start-on modifications (#1539)', () => {

@@ -396,13 +396,13 @@ describe("buildProgramSpecPreview", () => {
     });
     // A sets change alone reads as before; a column the file leaves out isn't named.
     expect(delta({ sets: 5 }, { loadPct: 0.85 })).toMatchObject({
-      before: "3×5, warm-up 50%",
-      after: "5×5, warm-up 50%",
+      before: "3×5, warm-up 50%×5",
+      after: "5×5, warm-up 50%×5",
     });
     // A changed summary stays on both sides beside a changed column.
     expect(delta({ sets: 5, loadPct: 0.7 }, { loadPct: 0.85 })).toMatchObject({
-      before: "3×5, warm-up 50%, Load % 0.85",
-      after: "5×5, warm-up 50%, Load % 0.7",
+      before: "3×5, warm-up 50%×5, Load % 0.85",
+      after: "5×5, warm-up 50%×5, Load % 0.7",
     });
   });
 
@@ -417,7 +417,7 @@ describe("buildProgramSpecPreview", () => {
       [],
     );
     const [first, second, third] = preview.deltas;
-    expect(first).toMatchObject({ label: "Week 1, Day 1 · back-squat (#1)", after: "3×5, warm-up 40/50/60%", week: 1 });
+    expect(first).toMatchObject({ label: "Week 1, Day 1 · back-squat (#1)", after: "3×5, warm-up 40%×5, 50%×4, 60%×3", week: 1 });
     expect(second).toMatchObject({ label: "Week 1, Day 3 · back-squat (#1)", after: "3×5" });
     expect(third?.after).toBe("3×5");
     expect(first?.label).not.toBe(second?.label);
@@ -451,7 +451,7 @@ describe("buildProgramSpecPreview", () => {
       skips: 0,
     });
     const update = buildProgramSpecPreview([spec({ weekType: "deload", sets: 5 })], [spec()]).deltas[0];
-    expect(update).toMatchObject({ before: "3×5, warm-up 50%, Week Type training", after: "5×5, warm-up 50%, Week Type deload" });
+    expect(update).toMatchObject({ before: "3×5, warm-up 50%×5, Week Type training", after: "5×5, warm-up 50%×5, Week Type deload" });
   });
 
   // #1526: a file with no `Load %` column keeps the stored value, so only a stated one can differ.

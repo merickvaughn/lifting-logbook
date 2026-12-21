@@ -31,6 +31,7 @@ import type {
   CustomProgramSpecRow,
   LiftModificationResponse,
   SetStyle,
+  WarmUpBasis,
 } from '@lifting-logbook/types';
 import { createCustomProgram, updateCustomProgram, switchProgram, redateMacrocycle } from './actions';
 import { templateSeedSpecs } from '@lifting-logbook/view-models';
@@ -457,6 +458,14 @@ export default function ProgramEditor({
   // A number input reports text it can't parse as '' (blank), so the input's own validity says
   // whether a blank value is really blank.
   const lengthInput = useRef<HTMLInputElement>(null);
+  // What the program's warm-up percentages are of (#2697), one value for every row: the loaded
+  // program's, or a cloned template's, so a save sends the same basis on a row the lifter added.
+  const [warmUpBasis] = useState<WarmUpBasis>(() => {
+    const source = existing?.specs && existing.specs.length > 0
+      ? existing.specs
+      : mode === 'clone' && baseTemplateId ? templateSeedSpecs(baseTemplateId) : [];
+    return source[0]?.warmUpBasis ?? 'top_set';
+  });
 
   const [days, setDays] = useState<WorkoutDayModel[]>(() => {
     // Load an existing program's specs whenever they are provided, regardless of
@@ -694,7 +703,7 @@ export default function ProgramEditor({
       setError(timing);
       return null;
     }
-    const specs = specsFromDays(days);
+    const specs = specsFromDays(days, warmUpBasis);
     if (specs.length === 0) {
       setError('Add at least one lift to a workout day.');
       return null;

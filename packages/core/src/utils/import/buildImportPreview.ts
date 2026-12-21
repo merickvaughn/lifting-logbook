@@ -2,6 +2,7 @@ import { ImportDelta, ImportPreview } from '@lifting-logbook/types';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
 import { keptSetReps } from '../../constants/config';
 import { formatGroupTiming, keptGroupTiming } from '../../services/sets/groupTiming';
+import { formatWarmUp, formatWarmUpBasis, formatWarmUpPct, readWarmUp, warmUpBasisOf, warmUpLabel, warmUpSets } from '../../services/sets/warmUp';
 import {
   LiftRecord,
   LiftingProgramSpec,
@@ -310,15 +311,14 @@ export function buildStrengthGoalPreview(
 }
 
 /**
- * A row's warm-up fractions as percentages, `40/50/60%`, or '' when it has none (#1948: a blank
- * cell read `5×10 @ ,`). A part that isn't a number shows as written.
+ * A row's warm-up as the preview names it (#2697): a ramp by name, a custom one by its sets
+ * (`, warm-up 40%×5, 50%×4`), or '' when it has none (#1948: a blank cell read `5×10 @ ,`).
  */
 function warmUpText(warmUpPct: string): string {
-  const parts = (warmUpPct ?? '').split(',').map((p) => p.trim()).filter((p) => p !== '');
-  if (parts.length === 0) return '';
-  const numbers = parts.map(Number);
-  if (numbers.some((n) => !Number.isFinite(n))) return `, warm-up ${parts.join('/')}`;
-  return `, warm-up ${numbers.map((n) => Number((n <= 1 ? n * 100 : n).toFixed(1))).join('/')}%`;
+  const warmUp = readWarmUp(warmUpPct);
+  if (warmUp.kind === 'none') return '';
+  if (warmUp.kind === 'ramp') return `, warm-up ${warmUpLabel(warmUp)}`;
+  return `, warm-up ${warmUpSets(warmUp).map((s) => `${formatWarmUpPct(s.pct)}%×${s.reps}`).join(', ')}`;
 }
 
 function specValue(r: LiftingProgramSpec): string {
@@ -338,7 +338,9 @@ export function programSpecComparable(r: LiftingProgramSpec): string {
     sets: r.sets,
     reps: r.reps,
     amrap,
-    warmUpPct: r.warmUpPct,
+    // As the database writes it (#2697), so a stored `0.4,0.5,0.6` matches a file's `40x5, 50x4, 60x3`.
+    warmUpPct: formatWarmUp(readWarmUp(r.warmUpPct)),
+    warmUpBasis: warmUpBasisOf(r),
     wtDecrementPct: r.wtDecrementPct,
     activation: r.activation,
     // No week type is a training week, as the parser fills a blank cell and the app reads it (#1947).
@@ -400,6 +402,7 @@ function withStoredColumns(
     ...(r.modifications === undefined && { modifications: prior.modifications ?? [] }),
     ...(r.ascending === undefined && { ascending: prior.ascending ?? null }),
     ...(r.setReps === undefined && { setReps: keptSetReps(prior.setReps, r.sets) ?? null }),
+    ...(r.warmUpBasis === undefined && { warmUpBasis: prior.warmUpBasis ?? null }),
   };
 }
 
@@ -418,6 +421,7 @@ const UNSUMMARIZED_COLUMNS: ReadonlyArray<
   ['Modifications', (r) => r.modifications?.join(';')],
   ['Ascending?', (r) => (r.ascending === true ? 'TRUE' : 'FALSE')],
   ['Set Reps', (r) => r.setReps?.join(',')],
+  ['Warm-Up Of', (r) => formatWarmUpBasis(r.warmUpBasis)],
   ...LAST_SET_FIELDS.map(
     (field) => [LAST_SET_HEADERS[field], (r: LiftingProgramSpec) => r.lastSet?.[field]] as const,
   ),

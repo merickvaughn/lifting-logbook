@@ -220,6 +220,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
               modifications: true,
               ascending: true,
               setReps: true,
+              warmUpBasis: true,
             },
           });
       const stored = new Map(
@@ -236,6 +237,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
             modifications: s.modifications,
             ascending: s.ascending,
             setReps: s.setReps,
+            warmUpBasis: s.warmUpBasis,
           },
         ]),
       );

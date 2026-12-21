@@ -170,6 +170,9 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               // column (#1819). Stored as true or null, and as [] for no per-set targets.
               ...(r.ascending !== undefined && { ascending: r.ascending === true ? true : null }),
               ...(r.setReps !== undefined && { setReps: r.setReps ?? [] }),
+              // And the warm-up basis for a file with no `Warm-Up Of` column (#2697), stored as
+              // 'training_max' or null, one meaning for the top set.
+              ...(r.warmUpBasis !== undefined && { warmUpBasis: r.warmUpBasis === 'training_max' ? 'training_max' : null }),
               // No `progression`/`repsLow` (#1210): a spec import never carries them, and the
               // upsert leaves an omitted column alone on update, so a re-import keeps a stored
               // override, such as a backfilled `amrap_gated`. A created row gets null.
