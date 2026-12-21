@@ -67,9 +67,9 @@ test('adds a set, logs it held, drops the sets left and finishes', async ({ page
   await expect(sets.getByRole('button', { name: 'Log' })).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Finish workout' })).toHaveCount(0);
 
-  await sets.getByRole('button', { name: 'Drop set 2' }).click();
-  await sets.getByRole('button', { name: 'Drop set 3' }).click();
-  await expect(sets.getByText('Dropped today')).toHaveCount(2);
+  await sets.getByRole('button', { name: 'Skip set 2 today' }).click();
+  await sets.getByRole('button', { name: 'Skip set 3 today' }).click();
+  await expect(sets.getByText('Skipped today')).toHaveCount(2);
 
   // The squat's extra set changed it, so Finish offers a max reset first (#1580). Not now leaves it.
   await page.getByRole('button', { name: 'Finish workout' }).first().click();

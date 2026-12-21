@@ -400,7 +400,7 @@ export default function WorkingSetRow({
     return (
       <li ref={focus.row} className={`${styles.setRow} ${styles.setRowDropped}`}>
         <span className={styles.setNum}>{setTitle}</span>
-        <span className={styles.setSummary}>Dropped today</span>
+        <span className={styles.setSummary}>Skipped today</span>
         <button
           className={styles.editBtn}
           type="button"
@@ -409,7 +409,7 @@ export default function WorkingSetRow({
             focus.moveTo('drop');
             onUndoDrop?.();
           }}
-          aria-label={`Undo dropping ${setName}`}
+          aria-label={`Undo skipping ${setName}`}
         >
           Undo
         </button>
@@ -618,9 +618,10 @@ export default function WorkingSetRow({
               onDrop();
             }}
             disabled={submitting}
-            aria-label={`Drop ${setName}`}
+            // "Skip", not "Drop": beside "Add a drop", "Drop set 2" read as making a drop set (#1804).
+            aria-label={`Skip ${setName} today`}
           >
-            Drop
+            Skip
           </button>
         )}
         {/* Entry stays in lbs; show the preferred-unit equivalent as a read-only hint. */}

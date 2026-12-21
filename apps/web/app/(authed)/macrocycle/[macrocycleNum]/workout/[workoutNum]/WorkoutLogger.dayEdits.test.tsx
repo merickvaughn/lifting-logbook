@@ -195,7 +195,7 @@ describe('WorkoutLogger — + Set (#1579)', () => {
     const done = makeLift({ workingSets: sets(1).map((s) => ({ ...s, existing: record(s.setNum) })) });
     render(<WorkoutLogger {...makeProps({ isReadOnly: true, lifts: [done] })} />);
     expect(await within(setRow(2)).findByRole('button', { name: /^Log set \d+$/ })).toBeInTheDocument();
-    await user.click(within(setRow(2)).getByRole('button', { name: 'Drop set 2' }));
+    await user.click(within(setRow(2)).getByRole('button', { name: 'Skip set 2 today' }));
     expect(screen.getByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
   });
 
@@ -221,8 +221,8 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
     await logSet(user, 2);
     expect(screen.queryByRole('button', { name: 'Finish workout' })).not.toBeInTheDocument();
 
-    await user.click(within(setRow(3)).getByRole('button', { name: 'Drop set 3' }));
-    expect(within(setRow(3)).getByText('Dropped today')).toBeInTheDocument();
+    await user.click(within(setRow(3)).getByRole('button', { name: 'Skip set 3 today' }));
+    expect(within(setRow(3)).getByText('Skipped today')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
     // Dropping writes nothing: the set was never logged.
     expect(mockCreateLiftRecord).toHaveBeenCalledTimes(2);
@@ -233,7 +233,7 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
       workingSets: sets(3).map((s) => (s.setNum < 3 ? { ...s, existing: record(s.setNum) } : s)),
     });
     render(<WorkoutLogger {...makeProps({ lifts: [reloaded] })} />);
-    expect(await within(setRow(3)).findByText('Dropped today')).toBeInTheDocument();
+    expect(await within(setRow(3)).findByText('Skipped today')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
   });
 
@@ -241,10 +241,10 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps()} />);
 
-    await user.click(within(setRow(3)).getByRole('button', { name: 'Drop set 3' }));
-    await user.click(within(setRow(3)).getByRole('button', { name: 'Undo dropping set 3' }));
+    await user.click(within(setRow(3)).getByRole('button', { name: 'Skip set 3 today' }));
+    await user.click(within(setRow(3)).getByRole('button', { name: 'Undo skipping set 3' }));
 
-    expect(within(setRow(3)).queryByText('Dropped today')).not.toBeInTheDocument();
+    expect(within(setRow(3)).queryByText('Skipped today')).not.toBeInTheDocument();
     await logSet(user, 3);
     expect(mockCreateLiftRecord).toHaveBeenCalledWith('5-3-1', expect.objectContaining({ setNum: 3 }), undefined);
   });
@@ -254,16 +254,16 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
     const lift = makeLift({ workingSets: sets(2).map((s) => (s.setNum === 1 ? { ...s, existing: record(1) } : s)) });
     const { unmount } = render(<WorkoutLogger {...makeProps({ lifts: [lift] })} />);
 
-    await user.click(within(setRow(2)).getByRole('button', { name: 'Drop set 2' }));
+    await user.click(within(setRow(2)).getByRole('button', { name: 'Skip set 2 today' }));
     await user.click(screen.getByRole('button', { name: '+ Set' }));
-    await user.click(within(setRow(3)).getByRole('button', { name: 'Drop set 3' }));
+    await user.click(within(setRow(3)).getByRole('button', { name: 'Skip set 3 today' }));
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(readDayEdits(buildDayEditsKey('5-3-1', 1, 1))).toEqual({ added: {}, dropped: ['0:Back Squat-2', '0:Back Squat-3'] });
     unmount();
 
     render(<WorkoutLogger {...makeProps({ lifts: [lift] })} />);
-    expect(await within(setRow(2)).findByText('Dropped today')).toBeInTheDocument();
+    expect(await within(setRow(2)).findByText('Skipped today')).toBeInTheDocument();
     expect(screen.queryByText('Set 3')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Finish workout' })).toBeInTheDocument();
   });
