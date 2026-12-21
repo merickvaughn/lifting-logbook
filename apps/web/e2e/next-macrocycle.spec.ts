@@ -122,8 +122,15 @@ test('keeps the form while a phase in the way is changed on Settings', async ({ 
   const opened = page.waitForEvent('popup');
   await page.getByRole('link', { name: 'Settings → Phases' }).click();
   const settings = await opened;
-  await settings.getByRole('button', { name: /^Edit Peaking/ }).click();
-  await settings.getByLabel('End date').fill(`${year}-06-14`);
+  // The popup is a new page, server-rendered: an Edit click before it hydrates does nothing, and
+  // on a loaded machine its scripts can arrive seconds after the button shows (#2641). So click
+  // until the form opens.
+  const endDate = settings.getByLabel('End date');
+  await expect(async () => {
+    if (!(await endDate.isVisible())) await settings.getByRole('button', { name: /^Edit Peaking/ }).click({ timeout: 1_000 });
+    await expect(endDate).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  await endDate.fill(`${year}-06-14`);
   await settings.getByRole('button', { name: 'Save training phase' }).click();
   await expect(settings.getByText(/^Saved Peaking/)).toBeVisible();
   await settings.close();
