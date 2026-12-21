@@ -3,12 +3,17 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import type { EquipmentItem } from '@lifting-logbook/types';
 import { EQUIPMENT_ITEMS } from '@lifting-logbook/types/values';
-import { fetchEquipment, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
+import { fetchCustomLifts, fetchEquipment, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
 import { putEquipment } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import EquipmentSettingsPage from './page';
 
-jest.mock('@/lib/api', () => ({ fetchEquipment: jest.fn(), fetchMacrocycleDashboard: jest.fn(), fetchProgramSpec: jest.fn() }));
+jest.mock('@/lib/api', () => ({
+  fetchCustomLifts: jest.fn(),
+  fetchEquipment: jest.fn(),
+  fetchMacrocycleDashboard: jest.fn(),
+  fetchProgramSpec: jest.fn(),
+}));
 jest.mock('@/lib/active-program', () => ({ getActiveProgram: jest.fn().mockResolvedValue('5-3-1') }));
 jest.mock('@/lib/client-api', () => ({ putEquipment: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
@@ -34,6 +39,7 @@ describe('Settings > Equipment (#2287)', () => {
     mockPut.mockImplementation(async (body) => ({ equipment: body.equipment }));
     jest.mocked(fetchMacrocycleDashboard).mockResolvedValue({ macrocycleNum: 3 } as Awaited<ReturnType<typeof fetchMacrocycleDashboard>>);
     jest.mocked(fetchProgramSpec).mockResolvedValue([]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
   });
 
   // #2534: a save that leaves program lifts it can't do says so and links to where they're marked.
@@ -60,6 +66,15 @@ describe('Settings > Equipment (#2287)', () => {
       await user.click(save());
       expect(await screen.findByText(/^Saved: 0 items\./)).toHaveTextContent(
         'Saved: 0 items. 2 lifts in your program need equipment you don’t have.',
+      );
+    });
+
+    it('does not count a custom lift, which the program page never marks, even under a built-in name', async () => {
+      jest.mocked(fetchCustomLifts).mockResolvedValue([{ id: 'custom-1', name: 'Squat' }] as Awaited<ReturnType<typeof fetchCustomLifts>>);
+      const user = await open([]);
+      await user.click(save());
+      expect(await screen.findByText(/^Saved: 0 items\./)).toHaveTextContent(
+        'Saved: 0 items. 1 lift in your program needs equipment you don’t have.',
       );
     });
 

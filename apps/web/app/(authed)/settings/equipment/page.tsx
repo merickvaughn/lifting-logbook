@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { EquipmentResponse } from '@lifting-logbook/types';
-import { fetchEquipment, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
+import { fetchCustomLifts, fetchEquipment, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { sectionTitle } from '../sections';
 import EquipmentForm, { type ProgramLifts } from './EquipmentForm';
@@ -16,9 +16,16 @@ export const metadata: Metadata = { title: sectionTitle('/settings/equipment') }
 async function loadProgramLifts(): Promise<ProgramLifts | null> {
   try {
     const program = await getActiveProgram();
-    const [dashboard, specs] = await Promise.all([fetchMacrocycleDashboard(program), fetchProgramSpec(program)]);
+    const [dashboard, specs, customLifts] = await Promise.all([
+      fetchMacrocycleDashboard(program),
+      fetchProgramSpec(program),
+      fetchCustomLifts(),
+    ]);
     if (!dashboard) return null;
-    return { href: `/macrocycle/${dashboard.macrocycleNum}/program`, lifts: [...new Set(specs.map(({ lift }) => lift))] };
+    // The program page never marks a custom lift, even one named like a built-in, so neither does the count.
+    const custom = new Set(customLifts.flatMap(({ id, name }) => [id, name]));
+    const lifts = [...new Set(specs.map(({ lift }) => lift))].filter((lift) => !custom.has(lift));
+    return { href: `/macrocycle/${dashboard.macrocycleNum}/program`, lifts };
   } catch (err) {
     // fallback-covered-by: apps/web/app/(authed)/settings/equipment/page.test.tsx
     console.error('[EquipmentSettingsPage] program read failed, no link to its marks', err instanceof Error ? err.message : 'unknown error');
