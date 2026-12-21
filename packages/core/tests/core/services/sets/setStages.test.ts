@@ -4,7 +4,7 @@ import {
   parseStages,
   setStructureProblem,
   setVolume,
-  stageNumber,
+  stageName,
   stageRestText,
   styleLabel,
   withSetStructure,
@@ -55,11 +55,11 @@ describe('setStructureProblem (#1738)', () => {
 
   it("refuses a drop stage that isn't lighter than the one before it, or that has a rest", () => {
     expect(problemIn({ weight: 185, setStyle: 'drop', stages: [{ weight: 185, reps: 6 }] })).toMatch(
-      /Stage 2 .* lighter/,
+      'Drop 1 must be lighter than the weight before it.',
     );
     expect(
       problemIn({ weight: 225, setStyle: 'drop', stages: [{ weight: 185, reps: 6 }, { weight: 195, reps: 4 }] }),
-    ).toMatch(/Stage 3 .* lighter/);
+    ).toBe('Drop 2 must be lighter than the weight before it.');
     expect(
       problemIn({ weight: 225, setStyle: 'drop', stages: [{ weight: 185, reps: 6, restSeconds: 10 }] }),
     ).toMatch(/has a rest/);
@@ -67,7 +67,7 @@ describe('setStructureProblem (#1738)', () => {
 
   it('refuses a rest-pause stage at another weight', () => {
     expect(problemIn({ weight: 185, setStyle: 'rest_pause', stages: [{ weight: 175, reps: 3 }] })).toMatch(
-      /must be at the set's weight, 185/,
+      "Rest-pause 1 must be at the set's weight, 185.",
     );
   });
 
@@ -120,9 +120,10 @@ describe('withSetStructure (#1738)', () => {
 });
 
 // The stage labels the logger, the timer and the API's messages share (#1741).
-describe('stageNumber and stageRestText (#1741)', () => {
-  it('numbers a later stage from 2, the set itself being stage 1', () => {
-    expect([0, 1, 2].map(stageNumber)).toEqual([2, 3, 4]);
+describe('stageName and stageRestText (#1741, #2637)', () => {
+  it('names a later stage by its style, numbered from 1 after the set', () => {
+    expect([0, 1, 2].map((i) => stageName('drop', i))).toEqual(['Drop 1', 'Drop 2', 'Drop 3']);
+    expect([0, 1].map((i) => stageName('rest_pause', i))).toEqual(['Rest-pause 1', 'Rest-pause 2']);
   });
 
   it("writes a rest-pause stage's rest as its row shows it", () => {

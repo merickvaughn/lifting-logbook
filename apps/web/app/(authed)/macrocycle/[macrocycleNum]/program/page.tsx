@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import { expandComplexSlots } from '@lifting-logbook/core';
 import { notFound, redirect } from 'next/navigation';
-import { fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
-import { liftDisplayName } from '@lifting-logbook/view-models';
+import { fetchCustomPrograms, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
+import { catalogProgramFor, liftDisplayName } from '@lifting-logbook/view-models';
 import { getActiveProgram } from '@/lib/active-program';
+import { programEditorLink } from '@/lib/program-editor-link';
+import { isCustomProgramId } from '@/lib/user-programs';
 import GlossaryLink from '@/components/GlossaryLink';
 import EquipmentNote, { EquipmentSwapsProvider } from '@/components/equipment/EquipmentSwaps';
 import ProgramVolume from '@/components/ProgramVolume';
@@ -21,6 +23,23 @@ export async function generateMetadata({ params }: { params: Promise<{ macrocycl
   return { title: pageTitle('Program', `Macrocycle ${titleNumber((await params).macrocycleNum)}`) };
 }
 
+/**
+ * The program's name for the heading, never a raw id (#976): the catalog's name for a built-in, the
+ * lifter's name for a custom program. When the custom programs can't be read, the heading says
+ * "Custom program"; an id that is neither is shown as it is.
+ */
+async function loadProgramName(program: string): Promise<string> {
+  const builtIn = catalogProgramFor(program);
+  if (builtIn) return builtIn.name;
+  if (!isCustomProgramId(program)) return program;
+  // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/program/page.test.tsx
+  const custom = await fetchCustomPrograms().catch((err: unknown) => {
+    console.error('[MacrocycleProgramPage] custom programs fetch failed, the heading says Custom program', err);
+    return [];
+  });
+  return custom.find((p) => p.id === program)?.name ?? 'Custom program';
+}
+
 export default async function MacrocycleProgramPage({
   params,
 }: {
@@ -31,12 +50,14 @@ export default async function MacrocycleProgramPage({
   if (Number.isNaN(requestedMacrocycleNum) || requestedMacrocycleNum < 1) notFound();
   const program = await getActiveProgram();
 
-  const [dashboard, specs, volumeInputs, equipmentMark] = await Promise.all([
+  const [dashboard, specs, volumeInputs, equipmentMark, programName] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     loadVolumeResolvers('MacrocycleProgramPage'),
     loadEquipmentMarker('MacrocycleProgramPage'),
+    loadProgramName(program),
   ]);
+  const editLink = programEditorLink(program);
 
   if (!dashboard || dashboard.macrocycleNum !== requestedMacrocycleNum) {
     redirect(`/macrocycle/${dashboard?.macrocycleNum ?? 1}/program`);
@@ -54,20 +75,11 @@ export default async function MacrocycleProgramPage({
       </div>
 
       <div className={styles.header}>
-        <h1 className={styles.heading}>{program}</h1>
-        <div className={styles.editGroup}>
-          <button
-            type="button"
-            className={styles.editButton}
-            aria-disabled="true"
-            aria-describedby="edit-program-status"
-          >
-            Edit Program
-          </button>
-          <span id="edit-program-status" className={styles.editHint}>
-            Coming soon
-          </span>
-        </div>
+        <h1 className={styles.heading}>{programName}</h1>
+        {/* Opens the Programs page's editor on this program (#976). */}
+        <Link href={editLink.href} className={styles.editLink}>
+          {editLink.label}
+        </Link>
       </div>
 
       <dl className={styles.dataList}>

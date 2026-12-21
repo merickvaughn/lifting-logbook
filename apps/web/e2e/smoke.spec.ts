@@ -139,19 +139,38 @@ test('dashboard glossary link opens the macrocycle entry', async ({ page }) => {
 });
 
 // ---------------------------------------------------------------------------
-// 4b. Program page: "Edit Program" reads as disabled-with-reason
+// 4b. Program page: a built-in program links to Clone Template (#976)
 // ---------------------------------------------------------------------------
 
-test('macrocycle program page marks Edit Program as coming soon', async ({ page }) => {
+test('macrocycle program page links a built-in program to a copy in the editor', async ({ page }) => {
   await page.goto('/macrocycle/1/program');
 
-  // The action is not built yet: the button is aria-disabled (still focusable, so
-  // the reason is reachable by AT) with a visible "Coming soon" affordance beside
-  // it — not a bare `disabled` button whose title tooltip a keyboard user cannot reach.
-  const editButton = page.getByRole('button', { name: 'Edit Program' });
-  await expect(editButton).toBeVisible();
-  await expect(editButton).toHaveAttribute('aria-disabled', 'true');
-  await expect(page.getByText('Coming soon')).toBeVisible();
+  // The mock's active program is the 5-3-1 preset: headed by its catalog name, and offered as a
+  // copy to customize, since a built-in can't be changed in place.
+  await expect(page.getByRole('heading', { level: 1, name: '5/3/1' })).toBeVisible();
+  await expect(page.getByText('Coming soon')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Customize Program' }).click();
+
+  await expect(page).toHaveURL(/\/programs\?clone=531$/);
+  await expect(page.getByRole('tab', { name: 'My Programs' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByLabel('Template to Clone')).toHaveValue('531');
+  await expect(page.getByText(/A built-in program can’t be changed/)).toBeVisible();
+});
+
+test('macrocycle program page opens a custom program in the editor', async ({ page, request }) => {
+  const row = { week: 1, offset: 0, increment: 5, sets: 3, reps: 5, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '' };
+  const created = await request.post(`${MOCK_API}/v1/programs/custom`, {
+    data: { name: 'My Strength Block', specs: [{ ...row, lift: 'Squat', order: 1 }] },
+  });
+  const { id } = (await created.json()) as { id: string };
+  expect((await request.post(`${MOCK_API}/v1/programs/${id}/switch`)).status()).toBe(200);
+
+  await page.goto('/macrocycle/1/program');
+  await expect(page.getByRole('heading', { level: 1, name: 'My Strength Block' })).toBeVisible();
+  await page.getByRole('link', { name: 'Edit Program' }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/programs\\?edit=${id}$`));
+  await expect(page.getByLabel('Program Name')).toHaveValue('My Strength Block', { timeout: 15_000 });
 });
 
 // ---------------------------------------------------------------------------

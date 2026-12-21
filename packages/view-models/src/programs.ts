@@ -1,4 +1,4 @@
-import { LiftingProgramSpec, PRESET_BASE_SPECS, PROGRAM_LENGTHS } from '@lifting-logbook/core';
+import { PRESET_BASE_SPECS, PROGRAM_LENGTHS } from '@lifting-logbook/core';
 import type { CustomProgramSpecRow } from '@lifting-logbook/types';
 
 export type Experience = 'beginner' | 'intermediate' | 'advanced';
@@ -30,21 +30,33 @@ export type Program = {
   available: boolean;
 };
 
-export const SEED_PROGRAM = '5-3-1';
-export const SEED_LEANGAINS = 'leangains';
+/** The weeks a custom program holds, as the API's DTO allows (`@IsIn([1, 2, 3])`). */
+export const CUSTOM_PROGRAM_WEEKS = 3;
 
-export function seedProgramSpec(): LiftingProgramSpec[] {
-  return PRESET_BASE_SPECS['5-3-1']?.slice() ?? [];
+/**
+ * Catalog ids that name a core preset by another id. The active program is a core id
+ * (`5-3-1`), while the catalog lists that program as `531` (#976).
+ */
+const CATALOG_TO_PRESET: Readonly<Record<string, string>> = { '531': '5-3-1' };
+
+/** The core preset id for a catalog or core id: `531` → `5-3-1`; any other id unchanged. */
+export function presetIdFor(templateId: string): string {
+  return CATALOG_TO_PRESET[templateId] ?? templateId;
 }
 
-export function seedLeangainsSpec(): LiftingProgramSpec[] {
-  return PRESET_BASE_SPECS['leangains']?.slice() ?? [];
+/**
+ * The catalog entry for a built-in program, by its catalog id (`531`) or its core id (`5-3-1`);
+ * undefined for a custom program or an unknown id.
+ */
+export function catalogProgramFor(programId: string): Program | undefined {
+  return PROGRAMS.find((p) => p.id === programId || CATALOG_TO_PRESET[p.id] === programId);
 }
 
-export const TEMPLATE_BUILDERS: Record<string, () => LiftingProgramSpec[]> = {
-  [SEED_PROGRAM]: seedProgramSpec,
-  [SEED_LEANGAINS]: seedLeangainsSpec,
-};
+/** How many weeks a template's preset plans before it repeats; 0 for a template with no preset. */
+export function templateWeeks(templateId: string): number {
+  const rows = PRESET_BASE_SPECS[presetIdFor(templateId)] ?? [];
+  return rows.length === 0 ? 0 : Math.max(...rows.map((s) => s.week));
+}
 
 /**
  * Full spec for a clone template, as CustomProgramSpecRow[], expanded across the
@@ -52,18 +64,20 @@ export const TEMPLATE_BUILDERS: Record<string, () => LiftingProgramSpec[]> = {
  * filtered to a selected-lift set — it returns the template's entire workout-day
  * structure (all offsets) so the editor can pre-populate days and instances when
  * cloning (issue #751). Single-week templates (maxWeek === 1) are tiled across
- * weeks 1/2/3. Returns [] for templates with no registered builder.
+ * weeks 1/2/3. Takes a catalog or core id, and seeds every core preset (#976);
+ * returns [] for a template with no preset (a marketing-only catalog entry).
+ * A custom program holds three weeks, so a longer template's later weeks are left out;
+ * {@link templateWeeks} says how many it has, for the editor to say so.
  */
 export function templateSeedSpecs(templateId: string): CustomProgramSpecRow[] {
-  const builder = TEMPLATE_BUILDERS[templateId];
-  const seeded = builder ? builder() : null;
+  const seeded = PRESET_BASE_SPECS[presetIdFor(templateId)];
   if (!seeded || seeded.length === 0) return [];
 
-  const maxWeek = Math.max(...seeded.map((s) => s.week));
+  const maxWeek = templateWeeks(templateId);
   const expanded =
     maxWeek === 1
       ? [1, 2, 3].flatMap((w) => seeded.map((s) => ({ ...s, week: w })))
-      : seeded;
+      : seeded.filter((s) => s.week <= CUSTOM_PROGRAM_WEEKS);
 
   return expanded.map((s) => ({
     week: s.week,

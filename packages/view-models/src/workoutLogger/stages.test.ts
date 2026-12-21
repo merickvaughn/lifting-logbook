@@ -93,7 +93,7 @@ describe('parseStageEntries', () => {
   it('names the stage whose reps are blank, and the input', () => {
     const entries = { setStyle: 'drop' as const, stages: [typed('185', '6'), typed('135', '')] };
     expect(parseStageEntries(entries, 225)).toEqual({
-      message: 'Enter reps for stage 3.',
+      message: 'Enter reps for drop 2.',
       invalid: { index: 1, field: 'reps' },
     });
   });
@@ -101,7 +101,7 @@ describe('parseStageEntries', () => {
   it('names a drop stage whose weight is blank', () => {
     const entries = { setStyle: 'drop' as const, stages: [typed('', '6')] };
     expect(parseStageEntries(entries, 225)).toEqual({
-      message: 'Enter a weight for stage 2.',
+      message: 'Enter a weight for drop 1.',
       invalid: { index: 0, field: 'weight' },
     });
   });
@@ -109,13 +109,13 @@ describe('parseStageEntries', () => {
   // A stage of 0 reps isn't a stage, and the API takes a stage's reps whole (parseStages).
   it.each(['0', '2.5', 'x'])('refuses stage reps of %s', (reps) => {
     const entries = { setStyle: 'drop' as const, stages: [typed('185', reps)] };
-    expect(parseStageEntries(entries, 225)).toMatchObject({ message: 'Enter reps for stage 2.' });
+    expect(parseStageEntries(entries, 225)).toMatchObject({ message: 'Enter reps for drop 1.' });
   });
 
   it('shows the API’s own check: a drop no lighter than the stage before it', () => {
     const entries = { setStyle: 'drop' as const, stages: [typed('225', '6')] };
     expect(parseStageEntries(entries, 225)).toEqual({
-      message: 'Stage 2 of a drop set must be lighter than the stage before it.',
+      message: 'Drop 1 must be lighter than the weight before it.',
     });
   });
 
