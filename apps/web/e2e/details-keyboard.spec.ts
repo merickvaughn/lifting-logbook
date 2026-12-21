@@ -83,6 +83,40 @@ test('with the timer running, each set timer Tab reaches is above the timer bar,
   }
 });
 
+// Round 3 of the same test: a set's ▶ that starts the timer keeps focus, and the bar then slid in
+// over it. The bar now scrolls the focused control clear when it appears.
+test('a set timer that starts the timer near the bottom of the screen is scrolled clear of the bar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(DETAILS);
+  const lift = page.locator('button[aria-expanded]').filter({ hasText: 'Training max' }).first();
+  await expect(async () => {
+    if ((await lift.getAttribute('aria-expanded')) !== 'true') await lift.click();
+    await expect(lift).toHaveAttribute('aria-expanded', 'true', { timeout: 1_000 });
+  }).toPass();
+
+  // The lowest set timer on the first screen, where the bar will land.
+  const setTimers = page.getByRole('button', { name: /^Start timer at / });
+  const bottoms = await setTimers.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().bottom));
+  const onScreen = bottoms.map((b, i) => ({ b, i })).filter(({ b }) => b <= 800);
+  const lowest = onScreen.reduce((a, c) => (c.b > a.b ? c : a));
+  expect(lowest.b).toBeGreaterThan(650);
+  const target = setTimers.nth(lowest.i);
+  await target.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Expand timer' })).toBeVisible();
+  await expect(target).toBeFocused();
+
+  const region = page.getByRole('region', { name: 'Workout timer' });
+  await expect(async () => {
+    const first = await region.evaluate((el) => el.getBoundingClientRect().top);
+    await page.waitForTimeout(250);
+    const top = await region.evaluate((el) => el.getBoundingClientRect().top);
+    expect(top).toBe(first);
+    const bottom = await target.evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(bottom + 4).toBeLessThanOrEqual(top);
+  }).toPass();
+});
+
 // #2541: starting the timer sends focus to the bar, which is otherwise the whole page away.
 test('starting the timed workout from the keyboard puts focus on the timer bar’s Pause', async ({ page }) => {
   await page.goto(DETAILS);

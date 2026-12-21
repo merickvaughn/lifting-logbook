@@ -66,6 +66,14 @@ export default function WorkoutTimerDock({
       body.style.setProperty('padding-bottom', `${dock.offsetHeight}px`);
       // Plus room for the focus ring, drawn 4px outside a control (`.focus-ring`), and a little air.
       root.style.setProperty('scroll-padding-bottom', `${dock.offsetHeight + 8}px`);
+      // The dock can appear (or grow) over the control that has focus, such as a set's ▶ that
+      // started the timer, so that control is scrolled clear. Measured against where the dock
+      // settles, since it slides in.
+      const focused = document.activeElement;
+      if (!(focused instanceof HTMLElement) || focused === body || dock.contains(focused)) return;
+      if (focused.getBoundingClientRect().bottom + 8 > window.innerHeight - dock.offsetHeight) {
+        focused.scrollIntoView?.({ block: 'nearest' });
+      }
     };
     pad();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(pad);
