@@ -79,11 +79,15 @@ test('with the timer running, each set timer Tab reaches is above the timer bar,
 test('starting the timed workout from the keyboard puts focus on the timer bar’s Pause', async ({ page }) => {
   await page.goto(DETAILS);
   const start = page.getByRole('button', { name: '▶ Start timed workout' });
-  // Wait for hydration: until then Enter does nothing.
+  // Wait for hydration: until then Enter does nothing. Press only while no session shows, so a
+  // retry can't hit Restart (whose confirm Playwright dismisses, leaving focus on the button).
+  const dock = page.getByRole('button', { name: 'Expand timer' });
   await expect(async () => {
-    await start.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('button', { name: 'Expand timer' })).toBeVisible({ timeout: 1_000 });
+    if (!(await dock.isVisible())) {
+      await start.focus();
+      await page.keyboard.press('Enter');
+    }
+    await expect(dock).toBeVisible({ timeout: 1_000 });
   }).toPass();
 
   // No key presses after the start to reach the bar's controls.
