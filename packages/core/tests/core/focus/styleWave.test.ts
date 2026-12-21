@@ -103,7 +103,17 @@ describe('prescribe for the 5/3/1 wave (#2570)', () => {
   });
 
   it('plans the next wave from the raised max', () => {
-    expect(plan('2026-11-02', raised, 5)).toMatchObject({ waveWeek: 1, weights: [70, 80, 90] });
+    // 65%, 75% and 85% of 105, each rounded once to 2.5.
+    expect(plan('2026-11-02', raised, 5)).toMatchObject({ waveWeek: 1, weights: [67.5, 80, 90] });
+  });
+
+  // #2582's usability test: at a max of 65, week 1's 75% set planned 50 and week 3's 45, since
+  // each set was rounded from its week's rounded top set.
+  it("rounds each set once from the max, so a percentage plans the same weight every week", () => {
+    const at = (day: string) => prescribe(block(), wave({ trainingMax: 65 }), 3, 5, day, 5);
+    expect(at('2026-10-05')).toMatchObject({ weights: [40, 50, 55] });
+    expect(at('2026-10-19')).toMatchObject({ weights: [50, 55, 60] });
+    expect(at('2026-10-26')).toMatchObject({ weights: [25, 35, 40] });
   });
 
   // #2582: the workout says what the max rises by, and to what, from the max the wave plans from.

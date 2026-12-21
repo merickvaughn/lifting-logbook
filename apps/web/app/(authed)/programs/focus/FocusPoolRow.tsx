@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useId } from 'react';
 import { localToday } from '@/lib/calendarDay';
 import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, isWaveEntry, withStyleShape } from '@lifting-logbook/core';
@@ -213,6 +214,10 @@ export default function FocusPoolRow({
           <details className={styles.styleHelp}>
             <summary>What the styles do</summary>
             <dl>
+              <div>
+                <dt>Block’s progression</dt>
+                <dd>The sets, rep range and weight set for this lift, raised the way the block’s Progression says.</dd>
+              </div>
               {FOCUS_STYLES.map((style) => (
                 <div key={style}>
                   <dt>{FOCUS_STYLE_LABELS[style]}</dt>
@@ -220,6 +225,10 @@ export default function FocusPoolRow({
                 </div>
               ))}
             </dl>
+            <p>
+              In the glossary: <Link href="/glossary#training-max">training max</Link>,{' '}
+              <Link href="/glossary#deload">deload</Link> and <Link href="/glossary#amrap">all-out sets</Link>.
+            </p>
           </details>
           {isWaveEntry(entry) ?
             <WaveWeeks

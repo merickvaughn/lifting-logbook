@@ -391,10 +391,10 @@ describe('focusWavePreview (#2582)', () => {
 
   it("lists each week's sets from the training max, as 5/3/1 plans them", () => {
     expect(focusWavePreview(wave, 5, 5, 'lbs', TODAY).weeks).toEqual([
-      'Week 1: 5 × 130 lbs, 5 × 150 lbs, 5 × 170 lbs, last set all-out',
-      'Week 2: 3 × 140 lbs, 3 × 160 lbs, 3 × 180 lbs, last set all-out',
-      'Week 3: 5 × 150 lbs, 3 × 170 lbs, 1 × 190 lbs, last set all-out',
-      'Week 4, deload: 5 × 80 lbs, 5 × 100 lbs, 5 × 120 lbs',
+      'Week 1: 5 reps @ 130 lbs, 5 reps @ 150 lbs, 5 reps @ 170 lbs, last set all-out',
+      'Week 2: 3 reps @ 140 lbs, 3 reps @ 160 lbs, 3 reps @ 180 lbs, last set all-out',
+      'Week 3: 5 reps @ 150 lbs, 3 reps @ 170 lbs, 1 rep @ 190 lbs, last set all-out',
+      'Week 4, deload: 5 reps @ 80 lbs, 5 reps @ 100 lbs, 5 reps @ 120 lbs',
     ]);
   });
 
@@ -420,7 +420,7 @@ describe('focusWavePreview (#2582)', () => {
 
     it('plans the next wave from the raised max', () => {
       const preview = focusWavePreview(raised, 5, 5, 'lbs', '2026-11-02');
-      expect(preview.weeks[0]).toBe('Week 1: 5 × 135 lbs, 5 × 155 lbs, 5 × 175 lbs, last set all-out');
+      expect(preview.weeks[0]).toBe('Week 1: 5 reps @ 135 lbs, 5 reps @ 155 lbs, 5 reps @ 175 lbs, last set all-out');
       expect(preview.raise).toBe('Once week 3 is logged, the max rises by 5 lbs, to 210 lbs, for the next wave.');
     });
   });

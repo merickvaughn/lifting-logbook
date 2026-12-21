@@ -248,7 +248,7 @@ test.describe('the lift pool', () => {
     // #2582: the weeks and the raise are on the card, the styles' explanations a click away.
     const weeks = page.getByRole('list', { name: 'The wave’s weeks' });
     await expect(weeks.getByRole('listitem')).toHaveCount(4);
-    await expect(weeks.getByRole('listitem').first()).toHaveText(/^Week 1: 5 × \d/);
+    await expect(weeks.getByRole('listitem').first()).toHaveText(/^Week 1: 5 reps @ \d/);
     await expect(page.getByText(/Once week 3 is logged, the max rises by [\d.]+ lbs, to [\d.]+ lbs, for the next wave\./)).toBeVisible();
     await page.getByText('What the styles do').first().click();
     await expect(page.getByText(/4 weeks of 3 sets, heaviest last/).first()).toBeVisible();

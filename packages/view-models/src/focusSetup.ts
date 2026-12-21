@@ -200,7 +200,11 @@ export function focusWavePreview(
   const lines = weeks.map((_, i) => {
     const day = new Date(Date.parse(PREVIEW_START) + i * 7 * 86_400_000).toISOString().slice(0, 10);
     const planned = styleSets(fresh, weeks[i]?.row.sets ?? 0, increment, day, raise);
-    const sets = planned.weights.map((weight, set) => `${planned.reps[set] ?? 0} × ${formatWeight(weight, 'lbs', unit)}`);
+    // Worded as the workout words a set, so the two read alike (#2582's usability test).
+    const sets = planned.weights.map((weight, set) => {
+      const reps = planned.reps[set] ?? 0;
+      return `${reps} ${reps === 1 ? 'rep' : 'reps'} @ ${formatWeight(weight, 'lbs', unit)}`;
+    });
     const label = i === weeks.length - 1 ? `Week ${i + 1}, deload` : `Week ${i + 1}`;
     return `${label}: ${sets.join(', ')}${planned.amrapSet === null ? '' : ', last set all-out'}`;
   });
