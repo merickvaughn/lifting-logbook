@@ -562,10 +562,10 @@ describe('WorkoutLogger — a logged staged set (#1741)', () => {
   });
 });
 
-// The Drop button ("Drop set N") takes a set off today's list (#1579); the stage buttons must never
-// read as it.
-describe('WorkoutLogger — stage button names (#1741)', () => {
-  it('names the new buttons without "drop set", leaving that to the Drop buttons', async () => {
+// The Skip button ("Skip set N today") takes a set off today's list (#1579). It was "Drop set N",
+// which beside "Add a drop" read as making a drop set, so "drop" now belongs to drop sets only (#1804).
+describe('WorkoutLogger — stage button names (#1741, #1804)', () => {
+  it('names the new buttons without "drop set", and nothing but Add a drop says "drop"', async () => {
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps()} />);
     await user.click(stagesOf(1).getByRole('button', { name: /^Add a drop to set \d+$/ }));
@@ -573,10 +573,14 @@ describe('WorkoutLogger — stage button names (#1741)', () => {
     expect(screen.getAllByRole('button', { name: /^Add a drop to set \d+$/ })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: /^Add a rest-pause to set \d+$/ })).toHaveLength(1);
     expect(screen.getByRole('button', { name: /^Remove stage 2 of set \d+$/ })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /drop set/i }).map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Drop set 1',
-      'Drop set 2',
-    ]);
+    // Every button in the logger, by its accessible name and its visible text: only Add a drop
+    // ("Add a drop to set N", showing "Add a drop") says "drop".
+    const buttons = screen.getAllByRole('button');
+    const names = buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '');
+    const texts = buttons.map((b) => b.textContent ?? '');
+    expect(names.filter((name) => /drop/i.test(name)).every((name) => /^Add a drop to set \d+$/.test(name))).toBe(true);
+    expect(texts.filter((text) => /drop/i.test(text)).every((text) => /^\+? ?Add a drop$/.test(text.trim()))).toBe(true);
+    expect(screen.getAllByRole('button', { name: /^Skip set \d+ today$/ })).toHaveLength(2);
   });
 });
 

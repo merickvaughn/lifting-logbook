@@ -8,7 +8,7 @@ import { join } from 'node:path';
 export const SEGMENT_VALUES: Record<string, string> = {
   macrocycleNum: '1',
   workoutNum: '1',
-  lift: 'squat',
+  lift: 'Squat',
 };
 
 // Pages the local suite never serves. /sign-in mounts Clerk's hosted sign-in, which the

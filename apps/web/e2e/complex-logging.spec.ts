@@ -20,7 +20,7 @@ test('logs two rounds of a complex, and shows them again on reload', async ({ pa
   await card.getByLabel('Weight (lbs) for Bear').fill('135');
   await card.getByRole('button', { name: 'Add a round of Bear' }).click();
   await card.getByRole('button', { name: 'Add a round of Bear' }).click();
-  await card.getByLabel('Bear round 2 squat reps').fill('1');
+  await card.getByLabel('Bear round 2 Squat reps').fill('1');
 
   const saves: unknown[] = [];
   page.on('request', (req) => {
@@ -28,13 +28,13 @@ test('logs two rounds of a complex, and shows them again on reload', async ({ pa
   });
   await card.getByRole('button', { name: 'Save Bear rounds' }).click();
   const logged = card.getByRole('list', { name: 'Bear logged rounds' });
-  await expect(logged.getByText('Round 2: deadlift × 1, squat × 1 at 135 lbs')).toBeVisible();
+  await expect(logged.getByText('Round 2: deadlift × 1, Squat × 1 at 135 lbs')).toBeVisible();
   expect(saves).toHaveLength(4);
 
   await page.reload();
   const reloaded = page.getByRole('region', { name: 'Bear' }).getByRole('list', { name: 'Bear logged rounds' });
-  await expect(reloaded.getByText('Round 1: deadlift × 1, squat × 2 at 135 lbs')).toBeVisible();
-  await expect(reloaded.getByText('Round 2: deadlift × 1, squat × 1 at 135 lbs')).toBeVisible();
+  await expect(reloaded.getByText('Round 1: deadlift × 1, Squat × 2 at 135 lbs')).toBeVisible();
+  await expect(reloaded.getByText('Round 2: deadlift × 1, Squat × 1 at 135 lbs')).toBeVisible();
 });
 
 test('keeps a round added but not saved through a reload and the overview (#2180)', async ({ page }) => {
@@ -42,7 +42,7 @@ test('keeps a round added but not saved through a reload and the overview (#2180
   const card = page.getByRole('region', { name: 'Bear' });
   await card.getByLabel('Weight (lbs) for Bear').fill('135');
   await card.getByRole('button', { name: 'Add a round of Bear' }).click();
-  await card.getByLabel('Bear round 1 squat reps').fill('3');
+  await card.getByLabel('Bear round 1 Squat reps').fill('3');
 
   for (const leave of [
     () => page.reload(),
@@ -53,15 +53,15 @@ test('keeps a round added but not saved through a reload and the overview (#2180
   ]) {
     await leave();
     await expect(card.getByText('Round 1, not saved yet')).toBeVisible();
-    await expect(card.getByLabel('Bear round 1 squat reps')).toHaveValue('3');
+    await expect(card.getByLabel('Bear round 1 Squat reps')).toHaveValue('3');
     await expect(card.getByLabel('Weight (lbs) for Bear')).toHaveValue('135');
   }
 
   await card.getByRole('button', { name: 'Save Bear rounds' }).click();
   const logged = card.getByRole('list', { name: 'Bear logged rounds' });
-  await expect(logged.getByText('Round 1: deadlift × 1, squat × 3 at 135 lbs')).toBeVisible();
+  await expect(logged.getByText('Round 1: deadlift × 1, Squat × 3 at 135 lbs')).toBeVisible();
   await page.reload();
-  await expect(logged.getByText('Round 1: deadlift × 1, squat × 3 at 135 lbs')).toBeVisible();
+  await expect(logged.getByText('Round 1: deadlift × 1, Squat × 3 at 135 lbs')).toBeVisible();
   await expect(card.getByText(/not saved yet/)).toHaveCount(0);
 });
 
@@ -73,7 +73,7 @@ test('shows a round saved on this visit after going to another page and back', a
   await card.getByLabel('Weight (lbs) for Bear').fill('135');
   await card.getByRole('button', { name: 'Add a round of Bear' }).click();
   await card.getByRole('button', { name: 'Save Bear rounds' }).click();
-  const round = 'Round 1: deadlift × 1, squat × 2 at 135 lbs';
+  const round = 'Round 1: deadlift × 1, Squat × 2 at 135 lbs';
   await expect(card.getByRole('list', { name: 'Bear logged rounds' }).getByText(round)).toBeVisible();
 
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'History' }).click();

@@ -36,7 +36,7 @@ test('maps route groups, dynamic segments and optional catch-alls to URLs', () =
     '/',
     '/docs',
     '/glossary',
-    '/macrocycle/1/workout/1/detail/squat',
+    '/macrocycle/1/workout/1/detail/Squat',
   ]);
 });
 

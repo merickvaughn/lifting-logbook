@@ -238,10 +238,12 @@
   align-items: center;
 }
 
-/* Wraps the expand button without changing how it looks. */
+/* Wraps the expand button without changing how it looks. It may shrink below its text's width,
+   so the lift text wraps and the History link stays in the row at 320 px (#2576). */
 .liftItemHeading {
   display: flex;
   flex: 1;
+  min-width: 0;
   color: inherit;
   font: inherit;
 }
@@ -286,6 +288,10 @@
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   margin-left: var(--space-2);
+}
+
+/* The weight stays on one line; "Training max:" may wrap before it in a narrow row (#2576). */
+.liftTMValue {
   white-space: nowrap;
 }
 
@@ -392,6 +398,13 @@
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   margin: var(--space-2) 0 0;
+}
+
+/* Says what a set's ▶ does, above the lift list (#2575). */
+.setPlayHint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-2);
 }
 
 .timerHint a {

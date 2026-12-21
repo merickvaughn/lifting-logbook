@@ -10,6 +10,7 @@ import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
 import { formatPlannedWeight, slotName, type PlannedSet, type WorkoutLiftDetail } from '@lifting-logbook/view-models';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import type { TimerRowState } from '@/components/timer/WorkoutTimerProvider';
+import { useFocusTimerPause } from '@/components/timer/useFocusTimerPause';
 import EquipmentNote from '@/components/equipment/EquipmentSwaps';
 import type { SlotEquipment } from '@/lib/loadEquipmentMarker';
 import { ComplexMissingMaxes, ComplexSummary } from '@/components/complex/ComplexPlanView';
@@ -130,6 +131,8 @@ function SetRow({
   timer: TimerRowState | null;
 }) {
   const setIndex = timer === null || timerIndex === undefined ? null : timer.setIndexOf(timerIndex, setLabel);
+  // Starting from a set sends focus to the bar's Pause, as Start timed workout does (#2575).
+  const focusPause = useFocusTimerPause(timer?.running ?? false);
 
   const isActive = timer != null && setIndex != null && timer.activeSetIndex === setIndex;
   const isDone = timer != null && setIndex != null && setIndex <= timer.doneThroughIndex;
@@ -153,7 +156,10 @@ function SetRow({
           type="button"
           className={`${styles.setPlay} focus-ring`}
           aria-label={`Start timer at ${name} ${setLabel}`}
-          onClick={() => timer.startAtSet(setIndex)}
+          onClick={() => {
+            timer.startAtSet(setIndex);
+            focusPause();
+          }}
         >
           <span aria-hidden="true">▶</span>
         </button>
@@ -425,7 +431,7 @@ export default function CollapsibleLiftList({
               {detail.tm > 0 && (
                 <span className={styles.liftTM}>
                   <NameBreak />
-                  Training max: {formatWeight(detail.tm, 'lbs', unit)}
+                  Training max: <span className={styles.liftTMValue}>{formatWeight(detail.tm, 'lbs', unit)}</span>
                 </span>
               )}
               {groupTitle && (

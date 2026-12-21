@@ -67,12 +67,12 @@ test.describe('rescheduling a workout', () => {
 
     await page.getByRole('link', { name: 'Start Logging' }).click();
     await expect(page.getByLabel('Date', { exact: true })).toHaveValue('2025-01-09');
-    const squat = page.getByRole('button', { name: 'Go to squat' });
+    const squat = page.getByRole('button', { name: 'Go to Squat' });
     await clickOnceHydrated(squat, squat.and(page.locator('[aria-current="true"]')));
     const sent = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
     const sets = page.getByRole('region', { name: 'Working sets' });
     await sets.getByRole('button', { name: 'Log' }).first().click();
-    expect((await sent).postDataJSON()).toMatchObject({ workoutNum: 1, lift: 'squat', date: '2025-01-09' });
+    expect((await sent).postDataJSON()).toMatchObject({ workoutNum: 1, lift: 'Squat', date: '2025-01-09' });
   });
 
   test('and logging it on another day shows that day on its details page and the dashboard', async ({ page, request }) => {
@@ -85,7 +85,7 @@ test.describe('rescheduling a workout', () => {
     await page.goto('/macrocycle/1/workout/1');
     const date = page.getByLabel('Date', { exact: true });
     await expect(date).toHaveValue('2025-01-09');
-    // A date filled in before the page hydrates is never sent, so change lift first. Not to squat:
+    // A date filled in before the page hydrates is never sent, so change lift first. Not to Squat:
     // the logger opens on it, so it is current before hydration and the wait would prove nothing (#2598).
     const deadlift = page.getByRole('button', { name: 'Go to deadlift' });
     await clickOnceHydrated(deadlift, deadlift.and(page.locator('[aria-current="true"]')));
@@ -105,7 +105,7 @@ test.describe('rescheduling a workout', () => {
     // The date row reschedules a workout whose sets are all logged; until then it only dates the
     // sets to come. withGroups makes the mock keep the sets logged here.
     await request.get(`${MOCK_API}/__reset?withGroups=true`);
-    for (const lift of ['squat', 'deadlift']) {
+    for (const lift of ['Squat', 'deadlift']) {
       for (const setNum of [1, 2, 3]) {
         const res = await request.post(`${MOCK_API}/v1/programs/5-3-1/lift-records`, {
           data: { program: '5-3-1', macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift, setNum, weight: 200, reps: 5 },

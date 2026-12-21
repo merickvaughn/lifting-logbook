@@ -57,7 +57,7 @@ test('records a set with no plan, and History lists it', async ({ page }) => {
 
   // The date's default, and that the first set fixes it (#2183).
   await expect(main(page).getByLabel('Date')).toHaveAccessibleDescription('Today by default. Locked once a set is saved.');
-  await main(page).getByLabel('Lift').fill('squat');
+  await main(page).getByLabel('Lift').fill('Squat');
   // The active program's max for the lift, from the mock's 300 lb squat, said to be the program's (#2183).
   await expect(main(page).getByText('Your program’s training max: 300 lbs.')).toBeVisible();
   // What the stage buttons add, and whose set they add to (#2183).
@@ -92,7 +92,7 @@ test('records a set with no plan, and History lists it', async ({ page }) => {
 
 test('deletes one logged set, and a reload shows the other (#1996)', async ({ page }) => {
   await page.goto('/non-cycle/new');
-  await main(page).getByLabel('Lift').fill('squat');
+  await main(page).getByLabel('Lift').fill('Squat');
   await main(page).getByLabel('Weight (lbs)').fill('245');
   await main(page).getByLabel('Reps').fill('3');
   await main(page).getByRole('button', { name: 'Save set' }).click();
@@ -114,7 +114,7 @@ test('deletes one logged set, and a reload shows the other (#1996)', async ({ pa
 
 test('shows the workout, not an empty new one, on going back to it', async ({ page }) => {
   await page.goto('/non-cycle/new');
-  await main(page).getByLabel('Lift').fill('squat');
+  await main(page).getByLabel('Lift').fill('Squat');
   await main(page).getByLabel('Weight (lbs)').fill('245');
   await main(page).getByLabel('Reps').fill('3');
   await main(page).getByRole('button', { name: 'Save set' }).click();
@@ -340,7 +340,7 @@ test('logs a complex at its own max, tags its sets with the complex and round, a
 
   await card.getByRole('button', { name: 'Add a round of Bear' }).click();
   await card.getByRole('button', { name: 'Save Bear rounds' }).click();
-  await expect(card.getByText(/Round 1: deadlift × 1, squat × 2 at 67\.5 lbs/)).toBeVisible();
+  await expect(card.getByText(/Round 1: deadlift × 1, Squat × 2 at 67\.5 lbs/)).toBeVisible();
   // The first set started the workout.
   await expect(page).toHaveURL(/\/non-cycle\/1$/);
   const records = (await (await request.get(`${MOCK_API}/v1/non-cycle-workouts`)).json()) as {
@@ -350,8 +350,8 @@ test('logs a complex at its own max, tags its sets with the complex and round, a
     complexRound?: number;
   }[];
   expect(records.map((r) => [r.lift, r.setNum, r.complex, r.complexRound]).sort()).toEqual([
+    ['Squat', 2, 'Bear', 1],
     ['deadlift', 1, 'Bear', 1],
-    ['squat', 2, 'Bear', 1],
   ]);
 
   await card.getByRole('button', { name: '▶ Time the rounds' }).click();
@@ -366,7 +366,7 @@ test('Finish workout offers to raise the program’s max, and Yes writes it and 
   await page.goto('/non-cycle/new');
   // The date fills in once the page has hydrated; a set saved before then has none.
   await expect(main(page).getByLabel('Date')).not.toHaveValue('');
-  await main(page).getByLabel('Lift').fill('squat');
+  await main(page).getByLabel('Lift').fill('Squat');
   await main(page).getByLabel('Weight (lbs)').fill('315');
   await main(page).getByLabel('Reps').fill('5');
   await main(page).getByRole('button', { name: 'Save set' }).click();
@@ -375,7 +375,7 @@ test('Finish workout offers to raise the program’s max, and Yes writes it and 
   await main(page).getByRole('button', { name: 'Finish workout' }).click();
   // The mock's 5-3-1 plans squat at 5 reps, 5 lb steps, from a 300 lb max: 315 × 5 hits the target.
   const dialog = page.getByRole('dialog', { name: 'Reset training maxes?' });
-  await expect(dialog.getByRole('listitem', { name: 'squat' })).toContainText('300 lbs → 320 lbs');
+  await expect(dialog.getByRole('listitem', { name: 'Squat' })).toContainText('300 lbs → 320 lbs');
   await dialog.getByRole('button', { name: 'Yes, set 320 lbs' }).click();
   await expect(page).toHaveURL(/\/history$/);
 
@@ -383,7 +383,7 @@ test('Finish workout offers to raise the program’s max, and Yes writes it and 
     lift: string;
     weight: number;
   }[];
-  expect(maxes.find((m) => m.lift === 'squat')?.weight).toBe(320);
+  expect(maxes.find((m) => m.lift === 'Squat')?.weight).toBe(320);
   const records = (await (await request.get(`${MOCK_API}/v1/non-cycle-workouts`)).json()) as { holdsMax?: boolean }[];
   expect(records.map((r) => r.holdsMax)).toEqual([true]);
 });
@@ -394,7 +394,7 @@ test('a finished workout opened again says it stays open, and finishing again as
 }) => {
   await page.goto('/non-cycle/new');
   await expect(main(page).getByLabel('Date')).not.toHaveValue('');
-  await main(page).getByLabel('Lift').fill('squat');
+  await main(page).getByLabel('Lift').fill('Squat');
   await main(page).getByLabel('Weight (lbs)').fill('315');
   await main(page).getByLabel('Reps').fill('5');
   await main(page).getByRole('button', { name: 'Save set' }).click();

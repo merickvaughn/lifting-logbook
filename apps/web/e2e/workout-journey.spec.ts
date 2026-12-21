@@ -94,7 +94,7 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
     await page.getByRole('button', { name: 'Continue' }).click();
     expect((await recorded).postDataJSON()).toEqual({ weight: 180, unit: 'lbs' });
 
-    await logPlannedSets(page, 'squat', 3);
+    await logPlannedSets(page, 'Squat', 3);
     await logPlannedSets(page, 'deadlift', 3);
     // Planned at the 220 lb max: 40 added on 180. The top set 10 lbs over, so Finish offers to
     // raise the max (#1580).
@@ -110,7 +110,7 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
     await bear.getByRole('button', { name: 'Add a round of Bear' }).click();
     await bear.getByRole('button', { name: 'Save Bear rounds' }).click();
     const rounds = bear.getByRole('list', { name: 'Bear logged rounds' });
-    await expect(rounds.getByText('Round 1: deadlift × 1, squat × 2 at 135 lbs')).toBeVisible();
+    await expect(rounds.getByText('Round 1: deadlift × 1, Squat × 2 at 135 lbs')).toBeVisible();
 
     // The round's two sets are deleted one after the other; the status says when both are gone.
     const removed = page.waitForRequest((req) => req.method() === 'DELETE' && req.url().includes('/lift-records/'));
@@ -168,7 +168,7 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
     await bear.getByLabel('Weight (lbs) for Bear').fill('135');
     await bear.getByRole('button', { name: 'Add a round of Bear' }).click();
     await bear.getByRole('button', { name: 'Save Bear rounds' }).click();
-    await expect(bear.getByText(/Round 1: deadlift × 1, squat × 2 at 135 lbs/)).toBeVisible();
+    await expect(bear.getByText(/Round 1: deadlift × 1, Squat × 2 at 135 lbs/)).toBeVisible();
   });
 
   await test.step('edits a set and finishes', async () => {
@@ -181,7 +181,7 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
     const records = (await (await request.get(`${MOCK_API}/v1/non-cycle-workouts`)).json()) as { lift: string; reps: number }[];
     // The non-cycle Bear round stays: the journey removes a round only on workout 1.
     expect(records.map((r) => `${r.lift} × ${r.reps}`).sort()).toEqual([
-      'Barbell Row × 8', 'Bench Press × 5', 'Sled Drag × 12', 'deadlift × 1', 'squat × 2',
+      'Barbell Row × 8', 'Bench Press × 5', 'Sled Drag × 12', 'Squat × 2', 'deadlift × 1',
     ]);
 
     // Every set is under its max, so Finish goes straight to History with nothing to ask (#2127).

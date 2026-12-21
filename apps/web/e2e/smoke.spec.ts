@@ -232,7 +232,7 @@ test('workout logger logs a load amount beside the set and shows it, such as Ves
 
 test("workout logger re-plans the sets from a modification's own max (#1153)", async ({ page, request }) => {
   const created = await request.post(`${MOCK_API}/v1/lifts/modifications`, {
-    data: { lift: 'squat', name: 'Wide stance', maxMode: 'own' },
+    data: { lift: 'Squat', name: 'Wide stance', maxMode: 'own' },
   });
   const { id } = (await created.json()) as { id: string };
   await request.put(`${MOCK_API}/v1/programs/5-3-1/modification-maxes/${id}`, { data: { weight: 200 } });
@@ -255,7 +255,7 @@ test('training maxes page loads values and submits update', async ({ page }) => 
   await page.goto('/settings/training-maxes');
 
   // The page should show the current TMs from the mock (squat: 300 lbs)
-  const squatInput = page.getByLabel('squat training max');
+  const squatInput = page.getByLabel('Squat training max');
   await expect(squatInput).toBeVisible();
   await expect(squatInput).toHaveValue('300');
 
@@ -282,7 +282,7 @@ test('history page tabs render lift history and TM timeline', async ({ page }) =
 
   // Lift History shows records from mock — assert the squat cell in the table,
   // not the hidden <option> in the lift filter <select>
-  await expect(page.getByRole('cell', { name: 'squat' }).first()).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Squat' }).first()).toBeVisible();
 
   // Switch to TM Timeline
   await page.getByRole('tab', { name: 'TM Timeline' }).click();
@@ -330,7 +330,7 @@ test('strength goals: create a goal and delete it', async ({ page }) => {
 
   // The page loads training maxes and renders goal cards per lift
   await expect(page.getByRole('heading', { name: 'Strength Goals' })).toBeVisible();
-  await expect(page.locator('text=squat').first()).toBeVisible();
+  await expect(page.locator('text=Squat').first()).toBeVisible();
 
   // Switch to Absolute goal type for squat
   const absoluteBtn = page.getByRole('button', { name: /Absolute/i }).first();
@@ -341,16 +341,16 @@ test('strength goals: create a goal and delete it', async ({ page }) => {
   await targetInput.fill('315');
 
   // Save the goal
-  await page.getByRole('button', { name: 'Save goal for squat' }).click();
+  await page.getByRole('button', { name: 'Save goal for Squat' }).click();
 
   // Wait for save to succeed — the Remove button should now be visible
-  await expect(page.getByRole('button', { name: 'Remove goal for squat' })).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole('button', { name: 'Remove goal for Squat' })).toBeVisible({ timeout: 5_000 });
 
   // Delete the goal
-  await page.getByRole('button', { name: 'Remove goal for squat' }).click();
+  await page.getByRole('button', { name: 'Remove goal for Squat' }).click();
 
   // Remove button should disappear once deleted
-  await expect(page.getByRole('button', { name: 'Remove goal for squat' })).toHaveCount(0, { timeout: 5_000 });
+  await expect(page.getByRole('button', { name: 'Remove goal for Squat' })).toHaveCount(0, { timeout: 5_000 });
 });
 
 // ---------------------------------------------------------------------------
