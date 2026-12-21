@@ -32,52 +32,52 @@ const PRESET_ROWS: Record<string, LiftingProgramSpec[]> = {
   // this order matters only to break a tie between equally small programs.
   leangains: [
     // Day A — offset 0 (Mon: Chest / Back)
-    { week: 1, offset: 0, lift: 'Bench Press',       order: 1, sets: 3, reps: 6,  amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 0, lift: 'Weighted Pull-ups', order: 2, sets: 3, reps: 6,  amrap: true,  increment: 2.5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 0, lift: 'Incline DB Press',  order: 3, sets: 3, reps: 8,  amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: 'compound' },
-    { week: 1, offset: 0, lift: 'Cable Row',         order: 4, sets: 3, reps: 10, amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: 'compound' },
+    { week: 1, offset: 0, lift: 'Bench Press',       order: 1, sets: 3, reps: 6,  amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
+    { week: 1, offset: 0, lift: 'Weighted Pull-ups', order: 2, sets: 3, reps: 6,  amrap: true,  increment: 2.5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
+    { week: 1, offset: 0, lift: 'Incline DB Press',  order: 3, sets: 3, reps: 8,  amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: '' },
+    { week: 1, offset: 0, lift: 'Cable Row',         order: 4, sets: 3, reps: 10, amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: '' },
     // Day B — offset 2 (Wed: Legs)
-    { week: 1, offset: 2, lift: 'Squat',             order: 1, sets: 3, reps: 6,  amrap: true,  increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 2, lift: 'Romanian Deadlift', order: 2, sets: 3, reps: 8,  amrap: false, increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: 'compound' },
-    { week: 1, offset: 2, lift: 'Leg Curl',          order: 3, sets: 3, reps: 10, amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: 'isolation' },
-    { week: 1, offset: 2, lift: 'Calf Raises',       order: 4, sets: 4, reps: 12, amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: 'isolation' },
+    { week: 1, offset: 2, lift: 'Squat',             order: 1, sets: 3, reps: 6,  amrap: true,  increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
+    { week: 1, offset: 2, lift: 'Romanian Deadlift', order: 2, sets: 3, reps: 8,  amrap: false, increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: '' },
+    { week: 1, offset: 2, lift: 'Leg Curl',          order: 3, sets: 3, reps: 10, amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: '' },
+    { week: 1, offset: 2, lift: 'Calf Raises',       order: 4, sets: 4, reps: 12, amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: '' },
     // Day C — offset 4 (Fri: Shoulders / Arms)
-    { week: 1, offset: 4, lift: 'Overhead Press',    order: 1, sets: 3, reps: 6,  amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 4, lift: 'Deadlift',          order: 2, sets: 1, reps: 5,  amrap: false, increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: 'compound' },
-    { week: 1, offset: 4, lift: 'Lateral Raises',    order: 3, sets: 4, reps: 12, amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: 'isolation' },
-    { week: 1, offset: 4, lift: 'Dips',              order: 4, sets: 3, reps: 8,  amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: 'compound' },
+    { week: 1, offset: 4, lift: 'Overhead Press',    order: 1, sets: 3, reps: 6,  amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
+    { week: 1, offset: 4, lift: 'Deadlift',          order: 2, sets: 1, reps: 5,  amrap: false, increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: '' },
+    { week: 1, offset: 4, lift: 'Lateral Raises',    order: 3, sets: 4, reps: 12, amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: '' },
+    { week: 1, offset: 4, lift: 'Dips',              order: 4, sets: 3, reps: 8,  amrap: false, increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: '' },
   ],
   rpt: [
     // Day A — offset 0 (Mon: Chest / Back / Shoulders)
-    { week: 1, offset: 0, lift: 'Bench Press',      order: 1, sets: 3, reps: 6, amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 0, lift: 'Barbell Row',       order: 2, sets: 3, reps: 6, amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 0, lift: 'Overhead Press',    order: 3, sets: 3, reps: 6, amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
+    { week: 1, offset: 0, lift: 'Bench Press',      order: 1, sets: 3, reps: 6, amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
+    { week: 1, offset: 0, lift: 'Barbell Row',       order: 2, sets: 3, reps: 6, amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
+    { week: 1, offset: 0, lift: 'Overhead Press',    order: 3, sets: 3, reps: 6, amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
     // Day B — offset 2 (Wed: Legs)
-    { week: 1, offset: 2, lift: 'Squat',             order: 1, sets: 3, reps: 6, amrap: true,  increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 2, lift: 'Romanian Deadlift', order: 2, sets: 3, reps: 6, amrap: true,  increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 2, lift: 'Calf Raises',       order: 3, sets: 4, reps: 12, amrap: false, increment: 5,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: 'isolation' },
+    { week: 1, offset: 2, lift: 'Squat',             order: 1, sets: 3, reps: 6, amrap: true,  increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
+    { week: 1, offset: 2, lift: 'Romanian Deadlift', order: 2, sets: 3, reps: 6, amrap: true,  increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
+    { week: 1, offset: 2, lift: 'Calf Raises',       order: 3, sets: 4, reps: 12, amrap: false, increment: 5,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0,   activation: '' },
     // Day C — offset 4 (Fri: Back / Arms)
-    { week: 1, offset: 4, lift: 'Deadlift',          order: 1, sets: 3, reps: 6, amrap: true,  increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 4, lift: 'Weighted Pull-ups', order: 2, sets: 3, reps: 6, amrap: true,  increment: 2.5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
-    { week: 1, offset: 4, lift: 'Dips',              order: 3, sets: 3, reps: 6, amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound' },
+    { week: 1, offset: 4, lift: 'Deadlift',          order: 1, sets: 3, reps: 6, amrap: true,  increment: 10,  warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
+    { week: 1, offset: 4, lift: 'Weighted Pull-ups', order: 2, sets: 3, reps: 6, amrap: true,  increment: 2.5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
+    { week: 1, offset: 4, lift: 'Dips',              order: 3, sets: 3, reps: 6, amrap: true,  increment: 5,   warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '' },
   ],
   '5-3-1': [
     // Each row climbs to its top set, the last, which is AMRAP (#1819).
     // Week 1: 3×5 (65/75/85% TM)
-    { week: 1, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
-    { week: 1, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
-    { week: 1, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
-    { week: 1, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
+    { week: 1, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true },
+    { week: 1, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true },
+    { week: 1, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true },
+    { week: 1, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true },
     // Week 2: 3×3 (70/80/90% TM)
-    { week: 2, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
-    { week: 2, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
-    { week: 2, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
-    { week: 2, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true },
+    { week: 2, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true },
+    { week: 2, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true },
+    { week: 2, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true },
+    { week: 2, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 3, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true },
     // Week 3: 5/3/1 (75/85/95% TM, last set AMRAP), 5, 3 and 1+ reps (#1819)
-    { week: 3, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true, setReps: [5, 3, 1] },
-    { week: 3, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true, setReps: [5, 3, 1] },
-    { week: 3, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true, setReps: [5, 3, 1] },
-    { week: 3, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: 'compound', ascending: true, setReps: [5, 3, 1] },
+    { week: 3, offset: 0, lift: 'Squat',         increment: 5,  order: 1, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true, setReps: [5, 3, 1] },
+    { week: 3, offset: 0, lift: 'Bench Press',    increment: 5,  order: 2, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true, setReps: [5, 3, 1] },
+    { week: 3, offset: 3, lift: 'Deadlift',       increment: 10, order: 1, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true, setReps: [5, 3, 1] },
+    { week: 3, offset: 3, lift: 'Overhead Press', increment: 5,  order: 2, sets: 3, reps: 1, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0.1, activation: '', ascending: true, setReps: [5, 3, 1] },
   ],
   // 10×10, the Experience Life version of German Volume Training (Nicole Radziszewski, after
   // Charles Poliquin): https://experiencelife.lifetime.life/article/10-sets-10-reps/ (#1825). Every
@@ -89,18 +89,18 @@ const PRESET_ROWS: Record<string, LiftingProgramSpec[]> = {
   // rest and slow lowering aren't planned (#1822).
   'gvt-10x10': [
     // Monday (lower): straight sets.
-    { week: 1, offset: 0, lift: 'Squat',                  order: 1, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 0.75 },
-    { week: 1, offset: 0, lift: 'Dumbbell Lunge',         order: 2, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 0.75 },
+    { week: 1, offset: 0, lift: 'Squat',                  order: 1, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: '', progression: 'linear', loadPct: 0.75 },
+    { week: 1, offset: 0, lift: 'Dumbbell Lunge',         order: 2, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: '', progression: 'linear', loadPct: 0.75 },
     // Tuesday (upper): a superset.
-    { week: 1, offset: 1, lift: 'Incline Dumbbell Press', order: 1, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 2 / 3, group: 'A' },
-    { week: 1, offset: 1, lift: 'Dumbbell Row',           order: 2, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 2 / 3, group: 'A' },
+    { week: 1, offset: 1, lift: 'Incline Dumbbell Press', order: 1, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: '', progression: 'linear', loadPct: 2 / 3, group: 'A' },
+    { week: 1, offset: 1, lift: 'Dumbbell Row',           order: 2, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: '', progression: 'linear', loadPct: 2 / 3, group: 'A' },
     // Thursday (lower): straight sets.
-    { week: 1, offset: 3, lift: 'Front Squat',            order: 1, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 0.75 },
-    { week: 1, offset: 3, lift: 'Romanian Deadlift',      order: 2, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 0.75 },
+    { week: 1, offset: 3, lift: 'Front Squat',            order: 1, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: '', progression: 'linear', loadPct: 0.75 },
+    { week: 1, offset: 3, lift: 'Romanian Deadlift',      order: 2, sets: 10, reps: 6,  amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: '', progression: 'linear', loadPct: 0.75 },
     // Saturday (upper): a superset. The article's close-grip, palms-up pulldown is Lat Pulldown,
     // which doesn't record the grip.
-    { week: 1, offset: 5, lift: 'Lat Pulldown',           order: 1, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 2 / 3, group: 'A' },
-    { week: 1, offset: 5, lift: 'Dumbbell Bench Press',   order: 2, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'compound', progression: 'linear', loadPct: 2 / 3, group: 'A' },
+    { week: 1, offset: 5, lift: 'Lat Pulldown',           order: 1, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: '', progression: 'linear', loadPct: 2 / 3, group: 'A' },
+    { week: 1, offset: 5, lift: 'Dumbbell Bench Press',   order: 2, sets: 10, reps: 10, amrap: false, increment: 5, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: '', progression: 'linear', loadPct: 2 / 3, group: 'A' },
   ],
   '531-bbb': bbbRows(),
   'javorek-complexes': javorekRows(),
@@ -147,7 +147,7 @@ function bbbRows(): LiftingProgramSpec[] {
         warmUpPct: deload ? '' : [0.4, 0.5, 0.6].map((pct) => Number((pct / top).toFixed(4))).join(','),
         loadPct: top, wtDecrementPct: 0.1 / top, ascending: true,
         ...(week === 3 ? { setReps: [5, 3, 1] } : {}),
-        activation: 'compound', progression: 'percent_wave' as const, ...weekType,
+        activation: '', progression: 'percent_wave' as const, ...weekType,
         // The deload holds the max, so the 5/3/1 week ends the wave and skipping a deload
         // doesn't cost the cycle's increase.
         ...(deload ? { holdsMax: true } : {}),
@@ -155,12 +155,12 @@ function bbbRows(): LiftingProgramSpec[] {
       {
         week, offset, lift, increment, order: 2, sets: deload ? 3 : 5, reps: 10, amrap: false,
         warmUpPct: '', loadPct: 0.5, wtDecrementPct: 0, holdsMax: true,
-        activation: 'compound', progression: 'percent_wave' as const, ...weekType,
+        activation: '', progression: 'percent_wave' as const, ...weekType,
       },
       {
         week, offset, lift: assistance, increment: 5, order: 3, sets: 5, reps: 10, amrap: false,
         warmUpPct: '', wtDecrementPct: 0,
-        activation: assistance === 'Cable Crunch' ? 'isolation' : 'compound', progression: 'manual' as const, ...weekType,
+        activation: '', progression: 'manual' as const, ...weekType,
       },
     ]);
   });
@@ -188,7 +188,7 @@ function javorekRows(): LiftingProgramSpec[] {
   return [2, 3, 4, 4].flatMap((rounds, i) =>
     days.map(({ offset, complex, reps, loadPct }) => ({
       week: i + 1, offset, lift: complexLift(complex), order: 1, sets: rounds, reps, amrap: false, increment: 5,
-      warmUpPct: '', wtDecrementPct: 0.1, activation: 'compound', loadPct, ascending: true,
+      warmUpPct: '', wtDecrementPct: 0.1, activation: '', loadPct, ascending: true,
     })),
   );
 }

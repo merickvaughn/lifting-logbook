@@ -23,8 +23,8 @@ export const MAX_DAYS = 7;
 export const MAX_INSTANCES_PER_DAY = 12;
 
 /**
- * All CustomProgramSpecRow loading fields — including wtDecrementPct / activation
- * / weekType that the editor UI does not surface — so an edit/clone round-trip
+ * All CustomProgramSpecRow loading fields — including wtDecrementPct / weekType
+ * that the editor UI does not surface — so an edit/clone round-trip
  * carries them through without data loss.
  */
 export type WeekParams = {
@@ -115,7 +115,8 @@ function defaultWeekParams(increment: number): WeekParams {
     increment,
     warmUpPct: '0.4,0.5,0.6',
     wtDecrementPct: 0.1,
-    activation: 'compound',
+    // No activation movement (#973); the column names one, never a classification.
+    activation: '',
   };
 }
 
