@@ -10040,6 +10040,9 @@
           "deloadFrom": {
             "type": "number"
           },
+          "offTarget": {
+            "type": "boolean"
+          },
           "entry": {
             "$ref": "#/components/schemas/FocusPoolEntry"
           },

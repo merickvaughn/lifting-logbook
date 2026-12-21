@@ -398,6 +398,7 @@ function toGroupResponse(
       ...(item.swappedFrom !== undefined ? { swappedFrom: item.swappedFrom } : {}),
       ...(item.insteadOf !== undefined ? { insteadOf: item.insteadOf } : {}),
       ...(item.deloadFrom !== undefined ? { deloadFrom: item.deloadFrom } : {}),
+      ...(item.offTarget ? { offTarget: true } : {}),
       entry: item.entry,
       // The workout's date, so a wave lift shows the week its sets count in (#2581).
       prescription: prescribe(block, item.entry, item.sets, increment, date),

@@ -919,6 +919,22 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, { pool: before });
     });
 
+    it('plans a picked lift the pool lacks, and flags one that doesn’t train the area (#2702)', async () => {
+      const put = await user.inject('PUT', `/programs/${PROGRAM}/workouts/1/focus-state`, {
+        ...emptyFocusDayState(),
+        modes: { [calvesId]: 'pick' },
+        picks: { [calvesId]: ['Bench Press', 'Seated Calf Raise'] },
+      });
+      expect(put.statusCode).toBe(200);
+      const [group] = (await user.plan()).groups;
+      expect(group?.items.map((item) => [item.lift, item.sets, item.offTarget])).toEqual([
+        ['Seated Calf Raise', 3, undefined],
+        ['Bench Press', 3, true],
+      ]);
+      expect(group?.items[1]?.prescription).toMatchObject({ progression: 'double', sets: 3, repsLow: 10, repsHigh: 12 });
+      await user.inject('PUT', `/programs/${PROGRAM}/workouts/1/focus-state`, emptyFocusDayState());
+    });
+
     it('rounds a percent-of-training-max weight to the program increment', async () => {
       await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, {
         progression: 'percent_wave',

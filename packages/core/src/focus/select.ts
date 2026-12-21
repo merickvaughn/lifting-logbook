@@ -5,13 +5,16 @@ import type {
   FocusOverlap,
   FocusPoolEntry,
   FocusSelection,
+  FocusTarget,
 } from '@lifting-logbook/types';
 import {
   FOCUS_AREA_MUSCLES,
   isStrengthQuality,
 } from '@lifting-logbook/types/values';
+import { builtInLiftFor } from '../catalog/builtInLift';
 import { isSameLift } from '../catalog/liftIdentity';
 import type { ResolvedMuscleTargets } from '../catalog/muscles';
+import { defaultPoolEntry } from './pool';
 
 /** Lift name → muscles. Built by `buildMuscleTargetResolver`, so user overrides apply. */
 export type FocusMuscleResolver = (lift: string) => Pick<ResolvedMuscleTargets, 'primary'>;
@@ -45,6 +48,12 @@ export interface FocusItem {
   insteadOf?: string;
   /** Set count before a deload week's Reduce halved it. */
   deloadFrom?: number;
+  /**
+   * True when the lift doesn't train the block's area, or isn't one of its strength quality's
+   * lifts (#2702). Any lift can be chosen, so this is said rather than refused. Left out when the
+   * lift's muscles or qualities aren't known, since nothing can be said about it.
+   */
+  offTarget?: true;
 }
 
 /** The planned lifts that overlap a block's work today, and how the block responds. */
@@ -67,6 +76,20 @@ export interface FocusSelectionResult {
 export function trainsArea(lift: string, area: FocusArea, resolveMuscles: FocusMuscleResolver): boolean {
   const groups: readonly string[] = FOCUS_AREA_MUSCLES[area];
   return resolveMuscles(lift).primary.some((muscle) => groups.includes(muscle));
+}
+
+/**
+ * False when `lift` is known not to suit `target` (#2702): an area's lift none of whose primary
+ * muscles are in the area, or a catalog lift not tagged with the strength quality. True when it
+ * suits it, and when that can't be told: a lift with no muscles, or a custom lift in a quality
+ * block, since only catalog lifts carry qualities.
+ */
+export function suitsFocusTarget(lift: string, target: FocusTarget, resolveMuscles: FocusMuscleResolver): boolean {
+  if (isStrengthQuality(target)) {
+    const entry = builtInLiftFor(lift);
+    return entry === undefined || entry.qualities.includes(target);
+  }
+  return resolveMuscles(lift).primary.length === 0 || trainsArea(lift, target, resolveMuscles);
 }
 
 /** The planned lifts that share a primary muscle with `lift`. */
@@ -202,6 +225,17 @@ export function selectForDay(
         );
       });
       suggestions = [...new Set(flex.map((entry) => substitutes.get(entry) ?? entry))];
+      // Any lift can be picked, not just the suggestions (#2702): an Off or "Only in its place"
+      // pool lift with its own prescription, any other with a new pool lift's. A pool lift kept
+      // out by its rule today stays out, and a substitute picked through its rule lift is chosen
+      // above.
+      const offered = new Set([...eligible, ...suggestions].map((entry) => entry.lift));
+      for (const lift of new Set(picks)) {
+        if (offered.has(lift)) continue;
+        const pooled = block.pool.find((entry) => entry.lift === lift);
+        if (pooled === undefined) chosen.push(defaultPoolEntry(lift));
+        else if (pooled.include === 'off' || pooled.include === 'swap') chosen.push(pooled);
+      }
       break;
     }
     case 'rules':
@@ -280,6 +314,8 @@ export function selectForDay(
         });
     }
   }
+
+  items = items.map((item) => (suitsFocusTarget(item.lift, area, resolveMuscles) ? item : { ...item, offTarget: true }));
 
   return { items, skipped, suggestions, overlap, mode };
 }
