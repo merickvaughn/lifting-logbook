@@ -197,6 +197,19 @@ export class CreateLiftRecordDto
   @IsString()
   program?: string;
 
+  // The planned slot the page showed the lift swapped into (#2533): the first set keeps that swap.
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  replaces?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_SET_OCCURRENCE)
+  replacesOccurrence?: number;
+
   // An extra set past the plan, or a set of a lift added for the day (#1578): it never moves a
   // training max.
   @IsOptional()
