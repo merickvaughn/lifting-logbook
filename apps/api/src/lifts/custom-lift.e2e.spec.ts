@@ -22,7 +22,7 @@ describe('Custom Lifts HTTP (e2e, in-memory adapters)', () => {
   let accounts = 0;
   let account = '';
   let AUTH: Record<string, string> = {};
-  const as = (name: string) => ({ authorization: `Bearer ${name}-${account}` });
+  const asAccount = (name: string) => ({ authorization: `Bearer ${name}-${account}` });
   beforeEach(() => {
     account = `custom-lift-e2e-${++accounts}`;
     AUTH = { authorization: `Bearer ${account}` };
@@ -326,8 +326,8 @@ describe('Custom Lifts HTTP (e2e, in-memory adapters)', () => {
 
   describe('ownership isolation', () => {
     it("user B cannot see, update, or delete user A's custom lift", async () => {
-      const AS_CLARKE = as('clarke');
-      const AS_DANA = as('dana');
+      const AS_CLARKE = asAccount('clarke');
+      const AS_DANA = asAccount('dana');
       const created = await create(
         { name: 'Clarke Special', classification: 'compound' },
         AS_CLARKE,
@@ -358,7 +358,7 @@ describe('Custom Lifts HTTP (e2e, in-memory adapters)', () => {
 
   describe('consumption: GET /programs/:program/lifts', () => {
     it('includes the user custom lift names in the selectable lifts list', async () => {
-      const AS_PICKER = as('picker');
+      const AS_PICKER = asAccount('picker');
       await create({ name: 'Trap Bar Deadlift', classification: 'compound' }, AS_PICKER);
       const res = await inject('GET', `/programs/${SEED_PROGRAM}/lifts`, { headers: AS_PICKER });
       expect(res.statusCode).toBe(200);
