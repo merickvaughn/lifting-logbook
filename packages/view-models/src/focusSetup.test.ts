@@ -1,10 +1,11 @@
 import { defaultFocusPool, defaultPoolEntry } from '@lifting-logbook/core';
-import type { FocusBlock } from '@lifting-logbook/types';
+import type { FocusBlock, FocusPoolEntry } from '@lifting-logbook/types';
 import { DEFAULT_FOCUS_TIMER } from '@lifting-logbook/types/values';
 import {
   RENEW_WINDOW_DAYS,
   activeBlocks,
   focusWavePreview,
+  focusRuleLines,
   anchoredPatch,
   autoRollSuccessor,
   currentWeek,
@@ -50,6 +51,31 @@ function block(overrides: Partial<FocusBlock> & Pick<FocusBlock, 'id'>): FocusBl
     ...overrides,
   };
 }
+
+describe('focusRuleLines (#2606)', () => {
+  const name = (stored: string) => (stored === 'bench-press' ? 'Bench Press' : stored);
+  const lift = (overrides: Partial<FocusPoolEntry> & Pick<FocusPoolEntry, 'lift'>) => ({ ...defaultPoolEntry(overrides.lift), ...overrides });
+
+  it('says which lift sits out on which days, and what is done instead', () => {
+    const pool = [
+      lift({ lift: 'Lateral Raise', include: 'rule', ruleLift: 'bench-press', ruleInstead: 'Face Pull' }),
+      lift({ lift: 'Face Pull', include: 'swap' }),
+      lift({ lift: 'Rear Delt Fly', include: 'rule', ruleLift: 'Overhead Press' }),
+    ];
+    expect(focusRuleLines(block({ id: 'a', pool }), name)).toEqual([
+      'Lateral Raise sits out on Bench Press days (Face Pull instead)',
+      'Rear Delt Fly sits out on Overhead Press days',
+    ]);
+  });
+
+  it('lists no rule that has no lift chosen, or that Include has turned off', () => {
+    const pool = [
+      lift({ lift: 'Lateral Raise', include: 'rule', ruleLift: '' }),
+      lift({ lift: 'Face Pull', include: 'auto', ruleLift: 'bench-press' }),
+    ];
+    expect(focusRuleLines(block({ id: 'a', pool }), name)).toEqual([]);
+  });
+});
 
 describe('activeBlocks', () => {
   it('keeps the active blocks, highest priority first', () => {

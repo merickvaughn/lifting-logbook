@@ -237,6 +237,20 @@ export const INCLUDE_LABELS: Readonly<Record<FocusInclude, string>> = {
   off: 'Off',
 };
 
+/**
+ * The block's sit-out rules, one line each, for its collapsed card (#2606): "Lateral Raise sits out
+ * on Bench Press days (Face Pull instead)". `liftName` names a program lift stored by its id.
+ */
+export function focusRuleLines(block: FocusBlock, liftName: (stored: string) => string): string[] {
+  return block.pool
+    .filter((entry) => entry.include === 'rule' && entry.ruleLift !== '')
+    .map(
+      (entry) =>
+        `${entry.lift} sits out on ${liftName(entry.ruleLift)} days` +
+        (entry.ruleInstead ? ` (${entry.ruleInstead} instead)` : ''),
+    );
+}
+
 /** Active focus blocks, highest priority first. */
 export function activeBlocks(blocks: readonly FocusBlock[], today: string): FocusBlock[] {
   return blocks
