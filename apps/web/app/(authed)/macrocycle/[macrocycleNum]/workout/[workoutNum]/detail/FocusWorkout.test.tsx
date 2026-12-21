@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { FocusDayPlanResponse, FocusDayState } from '@lifting-logbook/types';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
@@ -544,6 +544,14 @@ describe('FocusWorkout — focus block controls', () => {
       expect(options).not.toContain('Old Lift · your lift');
     });
 
+    it('says the chips are tapped to add or remove, and when nothing is picked', () => {
+      renderFocus(pickPlan([], []));
+      expect(screen.getByText('Nothing picked yet. Tap a lift to do it today:')).toBeInTheDocument();
+      cleanup();
+      renderFocus(pickPlan(['Lateral Raise']));
+      expect(screen.getByText('Today (tap to add or remove):')).toBeInTheDocument();
+    });
+
     it('saves a lift chosen there as one of today’s picks', async () => {
       renderFocus(pickPlan(['Lateral Raise']));
       await userEvent.selectOptions(another(), 'Bench Press');
@@ -612,7 +620,7 @@ describe('FocusWorkout — focus block controls', () => {
         ],
       }),
     );
-    expect(screen.queryByText('Today:')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Tap a lift|tap to add/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ Face Pull' })).not.toBeInTheDocument();
   });
 

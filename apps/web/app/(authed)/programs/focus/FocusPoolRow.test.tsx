@@ -90,13 +90,16 @@ describe('FocusPoolRow rule substitute', () => {
     }
     const instead = () => screen.getByRole('combobox', { name: /^Instead, do/ });
 
-    it('lists the pool’s lifts first, then every other lift, saying it joins the pool', () => {
+    it('lists the pool’s lifts first, then every other lift under a heading saying it joins the pool', () => {
       renderAdding(ruleEntry);
       const options = within(instead()).getAllByRole('option').map((o) => o.textContent);
       expect(options.slice(0, 3)).toEqual(['Nothing: skip it', 'Face Pull', 'Arnold Press']);
-      expect(options).toContain('Lateral Raise · Shoulders · joins the pool');
-      expect(options).toContain('Bench Press · joins the pool');
-      expect(options.at(-1)).toBe('Band Pull-Apart · your lift · joins the pool');
+      const groups = instead().querySelectorAll('optgroup');
+      expect([...groups].map((group) => group.label)).toEqual(['In the pool', 'Adds it to the pool, only in this place']);
+      const joining = [...(groups[1]?.querySelectorAll('option') ?? [])].map((o) => o.textContent);
+      expect(joining).toContain('Lateral Raise · Shoulders');
+      expect(joining).toContain('Bench Press');
+      expect(joining.at(-1)).toBe('Band Pull-Apart · your lift');
     });
 
     it('adds the chosen lift to the pool as Only in its place, and sets it as the substitute', async () => {

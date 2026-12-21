@@ -850,8 +850,10 @@ describe('FocusSetup', () => {
       );
       expect(screen.getByRole('radiogroup', { name: 'When planned work trains the same muscles' })).toBeInTheDocument();
       // Lifts tagged with the quality come first in "+ Add lift…".
-      const add = screen.getByRole('option', { name: 'Barbell Hold · Grip' }).closest('select');
-      expect(add?.options[0]?.text).toBe('+ Add lift…');
+      // The substitute lists offer it too (#2702), so the "+ Add lift…" list is found by its label.
+      const add = screen.getByRole('combobox', { name: 'Add a lift to the Grip pool' }) as HTMLSelectElement;
+      expect(add.options[0]?.text).toBe('+ Add lift…');
+      expect(within(add).getByRole('option', { name: 'Barbell Hold · Grip' })).toBe(add.options[1]);
     });
 
     it('points the queued successor at a quality, on its own settings', async () => {

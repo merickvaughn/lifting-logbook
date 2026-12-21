@@ -404,6 +404,13 @@
   color: var(--color-text-muted);
 }
 
+/* Said under a pool lift that doesn't suit the block (#2702): a note, not a warning. */
+.poolNote {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
 .removeLift {
   width: 28px;
   height: 28px;

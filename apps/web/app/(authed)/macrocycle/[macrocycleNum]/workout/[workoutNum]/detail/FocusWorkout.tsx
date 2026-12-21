@@ -339,7 +339,10 @@ export default function FocusWorkout({
         {/* A Skip deload plans nothing, so there is nothing to pick. */}
         {group.mode === 'pick' && group.deload !== 'skip' && (
           <div className={styles.pickRow}>
-            <span className={styles.fieldHint}>Today:</span>
+            {/* Says the chips toggle, and that none picked plans nothing, which the usability test asked (#2702). */}
+            <span className={styles.fieldHint}>
+              {picks.length === 0 ? 'Nothing picked yet. Tap a lift to do it today:' : 'Today (tap to add or remove):'}
+            </span>
             {/* The pool's lifts, then any other lift picked today (#2702). */}
             {[...suggested, ...picks.filter((lift) => !suggested.includes(lift))].map((lift, index) => {
               const on = picks.includes(lift);
