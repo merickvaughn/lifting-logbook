@@ -505,8 +505,8 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
                 ))}
               </ul>
               <p className={styles.muted}>
-                Split into {editing.parts.length} items, on {editing.name}’s details, gets them back as separate items. To open the details,
-                tap {editing.name} when you’re not editing the stack.
+                To get these back as separate items, close this form and choose Done, then tap {editing.name} and choose Split into{' '}
+                {editing.parts.length} items.
               </p>
             </section>
           )}

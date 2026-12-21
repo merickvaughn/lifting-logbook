@@ -373,7 +373,7 @@ describe('saving', () => {
     const inMix = screen.getByRole('heading', { name: 'In this mix' }).closest('section') as HTMLElement;
     expect(within(inMix).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Quest protein', 'Creatine']);
     expect(inMix).toHaveTextContent(
-      'Split into 2 items, on Shake’s details, gets them back as separate items. To open the details, tap Shake when you’re not editing the stack.',
+      'To get these back as separate items, close this form and choose Done, then tap Shake and choose Split into 2 items.',
     );
   });
 

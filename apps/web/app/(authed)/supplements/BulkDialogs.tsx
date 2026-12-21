@@ -88,6 +88,10 @@ export function BulkDialog({
 
 const itemsOf = (rows: RowModel[]) => [...new Map(rows.map((r) => [r.item.id, r.item])).values()];
 
+/** When an item is taken, for the Combine choice: "Morning, Pre-workout", or "no set time". */
+const timesOf = (item: { doses: { slot: SupplementSlot }[] }) =>
+  [...new Set(item.doses.map((d) => SLOT_OPTION_LABEL[d.slot]))].join(', ') || 'no set time';
+
 /**
  * `Move to…`: each selected row is one time an item is taken (a dose, after FHIR Dosage), so only
  * those doses move, named by position in one `doses/move`. An item can have two doses in one slot
@@ -308,15 +312,18 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
               />
             </label>
             <fieldset>
-              <legend>Takes the doses and place of</legend>
+              <legend>Takes the doses and times of</legend>
+              {/* Each with its times, so the choice says where the mix will go (#2345 usability). */}
               {items.map((i) => (
                 <label key={i.id} className={styles.check}>
-                  <input type="radio" name="supp-combine-anchor" checked={i === anchor} onChange={() => setAnchorId(i.id)} /> {i.name}
+                  <input type="radio" name="supp-combine-anchor" checked={i === anchor} onChange={() => setAnchorId(i.id)} /> {i.name} ·{' '}
+                  {timesOf(i)}
                 </label>
               ))}
             </fieldset>
             <p className={styles.muted}>
-              The mix takes the doses and place of {anchor?.name}. Open the mix and choose Split to get them back as separate items.
+              The mix takes the doses and times of {anchor?.name}, the first ticked unless you choose another. Open the mix and choose
+              Split to get them back as separate items.
             </p>
           </>
         )}
