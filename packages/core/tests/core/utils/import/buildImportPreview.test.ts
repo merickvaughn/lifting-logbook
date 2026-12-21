@@ -423,6 +423,23 @@ describe("buildProgramSpecPreview", () => {
     expect(first?.label).not.toBe(second?.label);
   });
 
+  // #2697: a ramp is named with its sets, and a warm-up of the training max says so, on a create
+  // as on an update, where a basis change alone shows in the summary.
+  it("names a ramp with its sets and says when a warm-up is of the training max", () => {
+    const after = (incoming: Partial<LiftingProgramSpec>, stored: Partial<LiftingProgramSpec>[] = []) =>
+      buildProgramSpecPreview([spec(incoming)], stored.map(spec)).deltas[0];
+
+    expect(after({ warmUpPct: "Medium" })?.after).toBe("3×5, warm-up Medium (40%×5, 60%×3, 80%×2)");
+    expect(after({ warmUpPct: "40x5, 50x4", warmUpBasis: "training_max" })?.after).toBe(
+      "3×5, warm-up 40%×5, 50%×4 of the training max",
+    );
+    expect(after({ warmUpPct: "0.4,0.5", warmUpBasis: "training_max" }, [{ warmUpPct: "0.4,0.5" }])).toMatchObject({
+      kind: "update",
+      before: "3×5, warm-up 40%×5, 50%×4",
+      after: "3×5, warm-up 40%×5, 50%×4 of the training max",
+    });
+  });
+
   // #1948: rows arrive in day order; the preview keeps each week's rows together.
   it("orders rows by week, keeping each week's days in order", () => {
     const preview = buildProgramSpecPreview(

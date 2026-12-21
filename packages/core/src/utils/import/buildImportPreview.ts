@@ -2,7 +2,7 @@ import { ImportDelta, ImportPreview } from '@lifting-logbook/types';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
 import { keptSetReps } from '../../constants/config';
 import { formatGroupTiming, keptGroupTiming } from '../../services/sets/groupTiming';
-import { formatWarmUp, formatWarmUpBasis, formatWarmUpPct, readWarmUp, warmUpBasisOf, warmUpLabel, warmUpSets } from '../../services/sets/warmUp';
+import { formatWarmUp, formatWarmUpPct, readWarmUp, warmUpBasisOf, warmUpLabel, warmUpSets } from '../../services/sets/warmUp';
 import {
   LiftRecord,
   LiftingProgramSpec,
@@ -311,19 +311,22 @@ export function buildStrengthGoalPreview(
 }
 
 /**
- * A row's warm-up as the preview names it (#2697): a ramp by name, a custom one by its sets
- * (`, warm-up 40%×5, 50%×4`), or '' when it has none (#1948: a blank cell read `5×10 @ ,`).
+ * A row's warm-up as the preview names it (#2697): its sets (`, warm-up 40%×5, 50%×4`), a ramp
+ * by name with its sets, and `of the training max` when that is what they are of, or '' when it
+ * has none (#1948: a blank cell read `5×10 @ ,`).
  */
-function warmUpText(warmUpPct: string): string {
-  const warmUp = readWarmUp(warmUpPct);
+function warmUpText(r: LiftingProgramSpec): string {
+  const warmUp = readWarmUp(r.warmUpPct);
   if (warmUp.kind === 'none') return '';
-  if (warmUp.kind === 'ramp') return `, warm-up ${warmUpLabel(warmUp)}`;
-  return `, warm-up ${warmUpSets(warmUp).map((s) => `${formatWarmUpPct(s.pct)}%×${s.reps}`).join(', ')}`;
+  const sets = warmUpSets(warmUp).map((s) => `${formatWarmUpPct(s.pct)}%×${s.reps}`).join(', ');
+  const named = warmUp.kind === 'ramp' ? `${warmUpLabel(warmUp)} (${sets})` : sets;
+  const of = warmUpBasisOf(r) === 'training_max' ? ' of the training max' : '';
+  return `, warm-up ${named}${of}`;
 }
 
 function specValue(r: LiftingProgramSpec): string {
   const amrap = normalizeAmrap(r.amrap) ? ' AMRAP' : '';
-  return `${r.sets}×${r.reps}${amrap}${warmUpText(r.warmUpPct)}`;
+  return `${r.sets}×${r.reps}${amrap}${warmUpText(r)}`;
 }
 
 /**
@@ -421,7 +424,6 @@ const UNSUMMARIZED_COLUMNS: ReadonlyArray<
   ['Modifications', (r) => r.modifications?.join(';')],
   ['Ascending?', (r) => (r.ascending === true ? 'TRUE' : 'FALSE')],
   ['Set Reps', (r) => r.setReps?.join(',')],
-  ['Warm-Up Of', (r) => formatWarmUpBasis(r.warmUpBasis)],
   ...LAST_SET_FIELDS.map(
     (field) => [LAST_SET_HEADERS[field], (r: LiftingProgramSpec) => r.lastSet?.[field]] as const,
   ),
