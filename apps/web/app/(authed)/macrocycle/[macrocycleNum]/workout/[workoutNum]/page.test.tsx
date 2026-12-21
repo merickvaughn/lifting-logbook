@@ -621,7 +621,8 @@ describe('WorkoutLoggingPage — focus work (#1060)', () => {
       focus: { area: 'Shoulders', summary: '3 × 10–12' },
     });
     expect(readOnly).toBe(false);
-    expect(mockedFocusPlan).toHaveBeenCalledWith('5-3-1', 1, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+    // The workout's own date, which a wave lift plans its week for (#2581).
+    expect(mockedFocusPlan).toHaveBeenCalledWith('5-3-1', 1, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), '2026-01-06');
   });
 
   it('follows the day’s placement', async () => {

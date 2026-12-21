@@ -1689,8 +1689,10 @@ export function createApiClient(config: ApiClientConfig) {
         cache: 'no-store',
       });
     },
-    fetchFocusPlan(program: string, workoutNum: number, today: string): Promise<FocusDayPlanResponse> {
-      return request(`/programs/${enc(program)}/workouts/${workoutNum}/focus?today=${enc(today)}`, {
+    // `date` is the workout's own date, which a 5/3/1 wave lift plans its week for (#2581).
+    fetchFocusPlan(program: string, workoutNum: number, today: string, date?: string): Promise<FocusDayPlanResponse> {
+      const dateQuery = date === undefined ? '' : `&date=${enc(date)}`;
+      return request(`/programs/${enc(program)}/workouts/${workoutNum}/focus?today=${enc(today)}${dateQuery}`, {
         cache: 'no-store',
       });
     },

@@ -72,8 +72,9 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
         expect(res.statusCode).toBe(200);
         return res.json() as FocusBlockResponse[];
       },
-      plan: async (workoutNum = 1, today = TODAY) => {
-        const res = await inject('GET', `/programs/${PROGRAM}/workouts/${workoutNum}/focus?today=${today}`);
+      plan: async (workoutNum = 1, today = TODAY, date?: string) => {
+        const dateQuery = date === undefined ? '' : `&date=${date}`;
+        const res = await inject('GET', `/programs/${PROGRAM}/workouts/${workoutNum}/focus?today=${today}${dateQuery}`);
         expect(res.statusCode).toBe(200);
         return res.json() as FocusDayPlanResponse;
       },
@@ -975,6 +976,18 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       const prescription = (await user.plan(1, '2026-11-08')).groups[0]?.items[0]?.prescription;
       expect(prescription).toMatchObject({ style: 'wave_531', waveWeek: 3, reps: [5, 3, 1], amrapSet: 3, trainingMax: 200 });
       expect((await user.plan(1, TODAY)).groups[0]?.items[0]?.prescription).toMatchObject({ waveWeek: 1, reps: [5, 5, 5] });
+    });
+
+    it("plans a back-dated workout's wave week for the workout's own date, the week its sets count in (#2581)", async () => {
+      await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, {
+        pool: [entry('Standing Calf Raise', { style: 'wave_531', trainingMax: 200 })],
+      });
+      // Logged on the first day of week 3 for a workout dated on the last day of week 2.
+      const prescription = (await user.plan(1, '2026-11-08', '2026-11-07')).groups[0]?.items[0]?.prescription;
+      expect(prescription).toMatchObject({ style: 'wave_531', waveWeek: 2, reps: [3, 3, 3], amrapSet: 3 });
+      // A date that isn't one is refused.
+      const bad = await user.inject('GET', `/programs/${PROGRAM}/workouts/1/focus?today=2026-11-08&date=2026-02-30`);
+      expect(bad.statusCode).toBe(400);
     });
 
     it("says what a 5/3/1 wave lift's max plans from and rises by: the user's default increment (#2582)", async () => {

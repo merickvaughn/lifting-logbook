@@ -31,7 +31,7 @@ import { lifterDemoUrlFor } from '@/lib/lifterDemoUrl';
 import { workoutAtLiftPath } from '@/lib/liftVideoLink';
 import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { loadProgressionPlans } from '@/lib/loadProgressionPlans';
-import { loadComplexes, loadFocusPlan, loadLiftModifications } from '@/lib/loadWorkoutPlan';
+import { loadComplexes, loadFocusPlan, loadLiftModifications, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
 import { SAVED_LIFT_PARAM, savedLiftMessage } from '@/lib/savedLiftFlag';
@@ -151,9 +151,11 @@ export default async function WorkoutLoggingPage({
         return null;
       }),
     getPreferredUnit(),
-    // The same focus work the details page and the timer show (#1060). A failed fetch
-    // leaves the planned lifts to log.
-    loadFocusPlan(program, workoutNum, 'WorkoutLoggingPage'),
+    // The same focus work the details page and the timer show (#1060), for the workout's own
+    // date (#2581). A failed fetch leaves the planned lifts to log; a missing workout is a 404 below.
+    workoutRead.then((w): Promise<FocusPlanResult> =>
+      w ? loadFocusPlan(program, workoutNum, 'WorkoutLoggingPage', sessionDateOf(w)) : Promise.resolve({ plan: null, failed: false }),
+    ),
     // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/page.test.tsx
     customLiftsRead.catch((err: unknown): CustomLiftResponse[] => {
       console.error('[WorkoutLoggingPage] custom lift read failed, reading bodyweight from built-ins only', err);
@@ -379,7 +381,8 @@ export default async function WorkoutLoggingPage({
     };
   });
 
-  // The focus plan is today's, so it joins the workouts the details page offers it on (not
+  // The focus plan is today's (only a wave lift's week follows the workout's date, #2581), so it
+  // joins the workouts the details page offers it on (not
   // logged yet, not skipped), the workout being logged today, and one whose focus work is
   // already under way. An older workout, logged on its own day, stays as it was: today's
   // focus lifts logged against its date would fall outside the focus block's range.

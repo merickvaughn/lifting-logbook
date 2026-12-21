@@ -1104,14 +1104,14 @@ const focusSets = (entry) => (entry.style ? MOCK_STYLE_SPECS[entry.style].sets :
  */
 const MOCK_DEFAULT_WEIGHT_INCREMENT = 1.25;
 
-/** As core's `prescribe`: a style lift's first `sets` sets, else double progression. */
-function focusPrescription(entry, sets, today) {
+/** As core's `prescribe`: a style lift's first `sets` sets, else double progression. `day` plans a wave's week. */
+function focusPrescription(entry, sets, day) {
   if (!entry.style) return { ...doublePrescription(entry), sets };
   const spec = MOCK_STYLE_SPECS[entry.style];
   const increment = PROGRAM_SPEC[0].increment;
   const round = (value) => Math.round(value / increment) * increment;
   if (spec.weeks) {
-    const waveWeek = mockWaveWeek(entry.waveStart, today);
+    const waveWeek = mockWaveWeek(entry.waveStart, day);
     const week = spec.weeks[waveWeek - 1];
     const top = round(entry.trainingMax * week.top);
     const count = Math.min(sets, spec.sets);
@@ -1171,13 +1171,13 @@ function doublePrescription(entry) {
  */
 // Core's `applyDeload` for the mock's plan (#2234): Reduce halves each lift's sets, rounded up,
 // never below 1; Skip plans none and lists each as skipped.
-function applyMockDeload(items, deload, today) {
+function applyMockDeload(items, deload, date) {
   if (deload === 'reduce') {
     return {
       items: items.map((item) => {
         const sets = Math.max(1, Math.ceil(item.sets / 2));
         return sets < item.sets ?
-            { ...item, sets, deloadFrom: item.sets, prescription: focusPrescription(item.entry, sets, today) }
+            { ...item, sets, deloadFrom: item.sets, prescription: focusPrescription(item.entry, sets, date) }
           : item;
       }),
       skipped: [],
@@ -1189,7 +1189,7 @@ function applyMockDeload(items, deload, today) {
   return { items, skipped: [] };
 }
 
-function planFromFocusBlocks(program, workoutNum, today) {
+function planFromFocusBlocks(program, workoutNum, today, date = today) {
   const deloadWeek = state.deloadWorkout === workoutNum;
   const groups = state.focusBlocks
     .filter((b) => focusStatus(b, today) === 'active')
@@ -1225,10 +1225,11 @@ function planFromFocusBlocks(program, workoutNum, today) {
       const planned = deduped.map(({ entry: stored, insteadOf }) => {
         const entry = withLastSession(b, stored, today, workoutNum);
         const sets = focusSets(entry);
-        const prescription = focusPrescription(entry, sets, today);
+        // A wave lift plans the week of the workout's own date, as the API does (#2581).
+        const prescription = focusPrescription(entry, sets, date);
         return { lift: entry.lift, sets, ...(insteadOf ? { insteadOf } : {}), entry, prescription };
       });
-      const deloaded = deloadWeek ? applyMockDeload(planned, b.deload, today) : { items: planned, skipped: [] };
+      const deloaded = deloadWeek ? applyMockDeload(planned, b.deload, date) : { items: planned, skipped: [] };
       const { items } = deloaded;
       const skipped = [...ruleSkipped, ...deloaded.skipped];
       return {
@@ -3293,12 +3294,18 @@ const server = createServer(async (req, res) => {
         return;
       }
       const workoutNum = Number(rest[1]);
+      // The workout's own date, which a wave lift plans its week for (#2581); today without it.
+      const date = url.searchParams.get('date') ?? today;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        json(res, { statusCode: 400, message: 'date must be an ISO date (YYYY-MM-DD)' }, 400);
+        return;
+      }
       // Focus blocks created through /focus/* (#1057) plan from those blocks; otherwise the
       // canned workout-details plan (#1058).
       json(
         res,
         state.focusBlocks.length > 0 ?
-          planFromFocusBlocks(parts[1], workoutNum, today)
+          planFromFocusBlocks(parts[1], workoutNum, today, date)
         : buildFocusPlan(workoutNum, today, state.focusDayStates.get(workoutNum) ?? emptyFocusDayState()),
       );
       return;

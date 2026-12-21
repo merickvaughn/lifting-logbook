@@ -35,16 +35,15 @@ export default async function WorkoutTimerPage({
   }
 
   const program = await getActiveProgram();
-  // The same focus work the details page shows, queued in the same order (#1060).
-  // Started alongside the plan's own fetches; it never rejects, so a not-found or a
-  // redirect below can leave it unawaited.
-  const focus = loadFocusPlan(program, workoutNum, 'WorkoutTimerPage');
   const plan = await loadWorkoutPlan(program, workoutNum, 'WorkoutTimerPage');
 
   if (!plan) {
     notFound();
     return null;
   }
+  // The same focus work the details page shows, queued in the same order (#1060), for the
+  // workout's own date (#2581). It never rejects, so a redirect below can leave it unawaited.
+  const focus = loadFocusPlan(program, workoutNum, 'WorkoutTimerPage', plan.sessionDate);
 
   // The plan is the current macrocycle's, so an old URL follows it (#1198).
   const moved = movedWorkoutPath(`/macrocycle/${macrocycleNum}/workout/${workoutNum}/timer`, macrocycleNum, plan.workout.macrocycleNum);

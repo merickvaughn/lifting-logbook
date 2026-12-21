@@ -139,16 +139,20 @@ function isKnownShape(plan: FocusDayPlanResponse): boolean {
  * in the same order. A failed, slow or unrecognised plan is not fatal: the caller falls
  * back to the planned lifts, and the details page says so. A plan with no active focus
  * block reads as `null`.
+ *
+ * `date` is the workout's own date (`sessionDateOf`), which its sets are logged at: a 5/3/1 wave
+ * lift plans the week of the wave that date falls in, the week its sets count in (#2581).
  */
 export async function loadFocusPlan(
   program: string,
   workoutNum: number,
   caller: FocusPlanCaller,
+  date: string,
 ): Promise<FocusPlanResult> {
   const failed: FocusPlanResult = { plan: null, failed: true };
   const today = await getUserToday();
   // fallback-covered-by: apps/web/lib/__tests__/loadWorkoutPlan.test.ts
-  const loaded = fetchFocusPlan(program, workoutNum, today).then(
+  const loaded = fetchFocusPlan(program, workoutNum, today, date).then(
     (plan): FocusPlanResult => {
       if (!isKnownShape(plan)) {
         console.error(`[${caller}] focus plan has a placement or progression this build doesn’t know, showing planned lifts only`);
