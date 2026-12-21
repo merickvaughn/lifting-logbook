@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { defaultFocusPool, defaultPoolEntry, focusSettingsFor } from '@lifting-logbook/core';
+import { LIFT_CATALOG, defaultFocusPool, defaultPoolEntry, focusSettingsFor } from '@lifting-logbook/core';
 import type {
   EquipmentItem,
   FocusBlock,
@@ -12,6 +12,7 @@ import type {
 import {
   DEFAULT_FOCUS_TIMER,
   FOCUS_AREAS,
+  FOCUS_AREA_MUSCLES,
   FOCUS_BLOCK_STALE_CODE,
   STRENGTH_QUALITIES,
   emptyFocusDayState,
@@ -576,6 +577,60 @@ describe('FocusSetup', () => {
     await waitFor(() =>
       expect(mocks.update).toHaveBeenCalledWith('bi', { pool: [{ ...defaultPoolEntry('Lateral Raise'), sets: 4 }], version: 1 }, TODAY),
     );
+  });
+
+  describe('the + Add lift… order with saved equipment (#2550)', () => {
+    async function addLabels(owned?: readonly EquipmentItem[]) {
+      const user = userEvent.setup();
+      renderPage(undefined, undefined, owned);
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      return within(screen.getByRole('combobox', { name: 'Add a lift to the Biceps pool' }))
+        .getAllByRole('option')
+        .slice(1)
+        .map((option) => option.textContent ?? '');
+    }
+    const needs = (label: string) => label.includes(' · needs ');
+    /**
+     * The area's lifts come first, then the rest, and in each group every lift the equipment allows
+     * comes before every lift that says what it needs.
+     */
+    function areaFirstThenDoableFirst(labels: readonly string[]) {
+      const isArea = (label: string) => label.includes(' · Biceps');
+      const area = labels.filter(isArea);
+      const rest = labels.filter((label) => !isArea(label));
+      expect(labels).toEqual([...area, ...rest]);
+      for (const group of [area, rest]) {
+        const firstNeeds = group.findIndex(needs);
+        if (firstNeeds >= 0) expect(group.slice(firstNeeds).every(needs)).toBe(true);
+      }
+      return { area, rest };
+    }
+
+    it('lists what the saved list can do first in each group, and says what each other lift needs', async () => {
+      const { area, rest } = areaFirstThenDoableFirst(await addLabels(['dumbbells']));
+      expect(area[0]).toBe('Hammer Curl · Biceps');
+      expect(area).toContain('Cable Curl · Biceps · needs a cable stack');
+      expect(rest[0]).toBe('Goblet Squat');
+      expect(rest).toContain('Back Squat · needs a barbell and a squat rack');
+    });
+
+    it('is unchanged with no saved list', async () => {
+      // As before equipment: the Biceps lifts, then the rest, each in catalog order, none marked.
+      const available = LIFT_CATALOG.filter((lift) => lift.name !== 'Lateral Raise');
+      const groups: readonly string[] = FOCUS_AREA_MUSCLES.Biceps;
+      const trainsBiceps = (lift: (typeof LIFT_CATALOG)[number]) => lift.muscles.primary.some((muscle) => groups.includes(muscle));
+      expect(await addLabels()).toEqual([
+        ...available.filter(trainsBiceps).map((lift) => `${lift.name} · Biceps`),
+        ...available.filter((lift) => !trainsBiceps(lift)).map((lift) => lift.name),
+      ]);
+    });
+
+    it('lists bodyweight lifts first among the other lifts for a saved empty list', async () => {
+      const { area, rest } = areaFirstThenDoableFirst(await addLabels([]));
+      expect(area.every(needs)).toBe(true);
+      expect(rest[0]).toBe('Reverse Lunge');
+      expect(rest.indexOf('Push-up')).toBeLessThan(rest.findIndex(needs));
+    });
   });
 
   // #2559: a pool lift's settings save with no Save button, so the block says when one is stored.
