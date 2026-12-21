@@ -54,7 +54,7 @@ describe('strength qualities (#2306)', () => {
       'Isometric strength',
       [
         "Farmer's Carry", 'Pallof Press', 'Isometric Mid-Thigh Pull', 'Copenhagen Adduction', 'Plank', 'Dead Hang',
-        'Barbell Hold', 'Suitcase Carry',
+        'Barbell Hold', 'Suitcase Carry', 'Landmine Anti-Rotation Press',
       ],
     ],
     ['Eccentric strength', ['Nordic Hamstring Curl', 'Copenhagen Adduction']],
@@ -72,7 +72,10 @@ describe('strength qualities (#2306)', () => {
     ],
     [
       'Rotational',
-      ['Cable Woodchop', 'Pallof Press', 'Landmine Rotation', 'Landmine Press', 'Medicine Ball Rotational Throw'],
+      [
+        'Cable Woodchop', 'Pallof Press', 'Landmine Rotation', 'Landmine Press', 'Medicine Ball Rotational Throw',
+        'Low-to-High Cable Lift', 'Landmine Rotational Press', 'Landmine Anti-Rotation Press',
+      ],
     ],
   ])('tags the lifts that train %s', (quality, lifts) => {
     expect(liftsFor(quality)).toEqual(lifts);
