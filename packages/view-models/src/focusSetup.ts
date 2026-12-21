@@ -124,6 +124,17 @@ export const FOCUS_PROGRESSION_LABELS: Readonly<Record<FocusProgression, string>
   rpe: 'RPE',
 };
 
+/**
+ * What a block's progression does to a pool lift that runs no style, as core's `prescribe` plans
+ * it: said in "What the styles do", since a usability tester of #2582 couldn't tell.
+ */
+export const FOCUS_PROGRESSION_SHAPES: Readonly<Record<FocusProgression, string>> = {
+  double: 'The sets, rep range and weight set for this lift; the weight goes up by your increment once every set reaches the top of the range',
+  manual: 'The sets, reps and weight set for this lift, the same every time',
+  percent_wave: 'The sets and reps set for this lift, at a percentage of its training max, which rises when the block rolls over',
+  rpe: 'The sets and reps set for this lift, at a weight chosen by how hard the sets should feel',
+};
+
 /** A program's progression style a pool lift can run (#2540), named with the programs it comes from. */
 export const FOCUS_STYLE_LABELS: Readonly<Record<FocusStyle, string>> = {
   reverse_pyramid: 'Reverse pyramid (RPT, Leangains)',
@@ -155,7 +166,7 @@ function waveShape(weeks: NonNullable<FocusStyleSpec['weeks']>): string {
   const sets = weeks[0]?.row.sets ?? 0;
   return (
     `${weeks.length} weeks of ${sets} sets, heaviest last: ${training.slice(0, -1).join(', ')}, then ${training.slice(-1).join('')} ` +
-    `of the training max, the last set all-out; then a deload week, ${deloads.join(', ')}. ` +
+    `of the training max, the last set all-out; then a deload week, ${deloads.join(', ')}; each set rounded to your plates. ` +
     `The max rises by your weight increment after week ${WAVE_RAISE_WEEK} of each wave`
   );
 }

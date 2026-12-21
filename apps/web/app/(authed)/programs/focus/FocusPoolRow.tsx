@@ -20,6 +20,7 @@ import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import {
   FOCUS_PROGRESSION_LABELS,
+  FOCUS_PROGRESSION_SHAPES,
   FOCUS_STYLE_LABELS,
   FOCUS_STYLE_SHAPES,
   INCLUDE_LABELS,
@@ -215,8 +216,8 @@ export default function FocusPoolRow({
             <summary>What the styles do</summary>
             <dl>
               <div>
-                <dt>Block’s progression</dt>
-                <dd>The sets, rep range and weight set for this lift, raised the way the block’s Progression says.</dd>
+                <dt>Block’s progression: {FOCUS_PROGRESSION_LABELS[block.progression]}</dt>
+                <dd>{FOCUS_PROGRESSION_SHAPES[block.progression]}.</dd>
               </div>
               {FOCUS_STYLES.map((style) => (
                 <div key={style}>

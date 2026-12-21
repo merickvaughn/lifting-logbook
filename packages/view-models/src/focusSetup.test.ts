@@ -19,6 +19,8 @@ import {
   reorderedIds,
   runLabel,
   shortDate,
+  FOCUS_PROGRESSION_LABELS,
+  FOCUS_PROGRESSION_SHAPES,
   FOCUS_STYLE_SHAPES,
   suggestDeload,
   suggestedArea,
@@ -326,7 +328,7 @@ describe('suggestDeload (#2234)', () => {
       ten_by_ten: '10 sets of 10, every set at 67% of the training max',
       wave_531:
         '4 weeks of 3 sets, heaviest last: sets of 5 up to 85%, sets of 3 up to 90%, then 5, 3 and 1 reps up to 95% of the ' +
-        'training max, the last set all-out; then a deload week, sets of 5 up to 60%. The max rises by your weight increment ' +
+        'training max, the last set all-out; then a deload week, sets of 5 up to 60%; each set rounded to your plates. The max rises by your weight increment ' +
         'after week 3 of each wave',
     });
   });
@@ -382,6 +384,15 @@ describe('labels', () => {
     expect(endsIn(0)).toBe('today');
     expect(endsIn(1)).toBe('in 1 day');
     expect(endsIn(6)).toBe('in 6 days');
+  });
+});
+
+describe('FOCUS_PROGRESSION_SHAPES (#2582)', () => {
+  it('says what each block progression does, for every progression', () => {
+    for (const progression of Object.keys(FOCUS_PROGRESSION_LABELS) as (keyof typeof FOCUS_PROGRESSION_LABELS)[]) {
+      expect(FOCUS_PROGRESSION_SHAPES[progression]).toMatch(/^The sets/);
+    }
+    expect(FOCUS_PROGRESSION_SHAPES.double).toContain('once every set reaches the top of the range');
   });
 });
 

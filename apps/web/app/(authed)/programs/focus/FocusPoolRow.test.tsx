@@ -196,7 +196,12 @@ describe('FocusPoolRow style', () => {
     expect(screen.getByText('10 sets of 10, every set at 67% of the training max.')).toBeVisible();
     expect(screen.getByText('5/3/1 wave (Wendler)', { selector: 'dt' })).toBeVisible();
     // #2582's usability test: the block's own progression, and the words the styles use.
-    expect(screen.getByText('Block’s progression', { selector: 'dt' })).toBeVisible();
+    expect(screen.getByText('Block’s progression: Double progression', { selector: 'dt' })).toBeVisible();
+    expect(
+      screen.getByText(
+        'The sets, rep range and weight set for this lift; the weight goes up by your increment once every set reaches the top of the range.',
+      ),
+    ).toBeVisible();
     expect(screen.getByRole('link', { name: 'training max' })).toHaveAttribute('href', '/glossary#training-max');
     expect(screen.getByRole('link', { name: 'deload' })).toHaveAttribute('href', '/glossary#deload');
     expect(screen.getByRole('link', { name: 'all-out sets' })).toHaveAttribute('href', '/glossary#amrap');
