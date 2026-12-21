@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { fetchBarbellComplexes, fetchCustomPrograms, fetchUserSettings } from '@/lib/api';
 import type { UserSettingsResponse } from '@lifting-logbook/types';
 import { loadVolumeResolvers } from '@/lib/volumeResolvers';
+import { parseEditorDeepLink } from '@/lib/program-editor-link';
 import ProgramsTabs from './ProgramsTabs';
 import styles from './programs.module.css';
 import type { Metadata } from 'next';
@@ -21,7 +22,13 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
   phaseSuggestionDays: 14,
 };
 
-export default async function ProgramsPage() {
+export default async function ProgramsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ edit?: string | string[]; clone?: string | string[] }>;
+} = {}) {
+  // A link from the program page opens the editor on a program (#976).
+  const deepLink = parseEditorDeepLink((await searchParams) ?? {});
   const [settings, customPrograms, complexes, volumeInputs] = await Promise.all([
     fetchUserSettings().catch(() => DEFAULT_SETTINGS),
     fetchCustomPrograms().catch(() => []),
@@ -57,6 +64,7 @@ export default async function ProgramsPage() {
         customPrograms={customPrograms}
         complexes={complexes}
         volumeInputs={volumeInputs}
+        deepLink={deepLink}
       />
     </main>
   );

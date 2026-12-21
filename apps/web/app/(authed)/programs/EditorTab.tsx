@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { PROGRAMS } from '@lifting-logbook/view-models';
 import type { BarbellComplexResponse, CustomProgramResponse, CustomProgramSummaryResponse } from '@lifting-logbook/types';
 import { deleteCustomProgram, fetchCustomProgram } from './actions';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
+import type { EditorDeepLink } from '@/lib/program-editor-link';
 import ProgramEditor from './ProgramEditor';
 import styles from './programs.module.css';
 
@@ -16,6 +17,8 @@ type Props = {
   customPrograms: CustomProgramSummaryResponse[];
   complexes: BarbellComplexResponse[] | null;
   volumeInputs: VolumeResolverInputs;
+  /** Opens on this program: loaded under Edit Custom, or selected under Clone Template (#976). */
+  deepLink?: EditorDeepLink | null;
   onProgramSaved: (id: string) => void;
 };
 
@@ -27,11 +30,14 @@ export default function EditorTab({
   customPrograms: initialPrograms,
   complexes,
   volumeInputs,
+  deepLink = null,
   onProgramSaved,
 }: Props) {
-  const [subTab, setSubTab] = useState<EditorMode>('new');
+  const [subTab, setSubTab] = useState<EditorMode>(deepLink?.mode ?? 'new');
   const [editingProgram, setEditingProgram] = useState<CustomProgramResponse | null>(null);
-  const [cloneTemplateId, setCloneTemplateId] = useState<string>(ALL_TEMPLATES[0]?.id ?? '');
+  const [cloneTemplateId, setCloneTemplateId] = useState<string>(
+    deepLink?.mode === 'clone' ? deepLink.templateId : (ALL_TEMPLATES[0]?.id ?? ''),
+  );
   const [programs, setPrograms] = useState(initialPrograms);
   const [isDeleting, startDelete] = useTransition();
   const [, startFetch] = useTransition();
@@ -72,6 +78,15 @@ export default function EditorTab({
       }
     });
   }
+
+  // A link to edit a custom program loads it, once (#976). A failed load leaves the Edit Custom
+  // list showing, with the error above it.
+  const deepLinkLoaded = useRef(false);
+  useEffect(() => {
+    if (deepLink?.mode !== 'edit' || deepLinkLoaded.current) return;
+    deepLinkLoaded.current = true;
+    handleEditClick(deepLink.programId);
+  }, [deepLink]);
 
   if (editingProgram) {
     return (
@@ -119,6 +134,10 @@ export default function EditorTab({
 
       {subTab === 'clone' && (
         <div>
+          {/* Customize Program on the program page lands here for a built-in program (#976). */}
+          <p className={styles.infoText}>
+            A built-in program can’t be changed. Save a copy of it, and the copy is yours to edit.
+          </p>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="clone-template">Template to Clone</label>
             <select

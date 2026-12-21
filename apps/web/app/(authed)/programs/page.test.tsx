@@ -12,8 +12,12 @@ jest.mock('@/lib/api', () => ({
 // Echo the complexes and volume inputs the page passes down.
 jest.mock('./ProgramsTabs', () => ({
   __esModule: true,
-  default: ({ complexes, volumeInputs }: { complexes: unknown; volumeInputs: unknown }) => (
-    <div data-complexes={JSON.stringify(complexes)} data-volume={JSON.stringify(volumeInputs)}>
+  default: ({ complexes, volumeInputs, deepLink }: { complexes: unknown; volumeInputs: unknown; deepLink: unknown }) => (
+    <div
+      data-complexes={JSON.stringify(complexes)}
+      data-volume={JSON.stringify(volumeInputs)}
+      data-link={JSON.stringify(deepLink)}
+    >
       programs-tabs
     </div>
   ),
@@ -47,6 +51,25 @@ describe('ProgramsPage — the way to the complexes (#2089)', () => {
     const html = renderToStaticMarkup((await ProgramsPage()) as ReactElement);
     expect(html).toContain('<a href="/settings/groups">Barbell complexes</a>');
     expect(html).toContain('Settings → Complexes &amp; Groups');
+  });
+});
+
+describe('ProgramsPage — a link into the editor (#976)', () => {
+  beforeEach(() => mockedComplexes.mockResolvedValue([]));
+
+  async function linkFor(params: Record<string, string>) {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const html = renderToStaticMarkup((await ProgramsPage({ searchParams: Promise.resolve(params) })) as ReactElement);
+    error.mockRestore();
+    return html.match(/data-link="([^"]*)"/)?.[1].replace(/&quot;/g, '"');
+  }
+
+  it('passes the template to clone down', async () => {
+    expect(await linkFor({ clone: '5-3-1' })).toBe('{"mode":"clone","templateId":"531"}');
+  });
+
+  it('ignores a link to something that is not a program', async () => {
+    expect(await linkFor({ edit: '../settings' })).toBe('null');
   });
 });
 

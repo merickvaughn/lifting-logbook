@@ -10,6 +10,7 @@ jest.mock('@/lib/api', () => ({
   fetchAllLiftMetadata: jest.fn(),
   fetchCustomLifts: jest.fn().mockResolvedValue([]),
   fetchEquipment: jest.fn().mockResolvedValue({ equipment: null }),
+  fetchCustomPrograms: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('@/lib/active-program', () => ({
@@ -38,7 +39,8 @@ jest.mock('./LiftRecordsImportForm', () => ({
   default: () => null,
 }));
 
-import { fetchAllLiftMetadata, fetchEquipment, fetchProgramSpec } from '@/lib/api';
+import { fetchAllLiftMetadata, fetchCustomPrograms, fetchEquipment, fetchProgramSpec } from '@/lib/api';
+import { getActiveProgram } from '@/lib/active-program';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
 import MacrocycleProgramPage from './page';
 
@@ -48,6 +50,53 @@ async function render() {
   const page = await MacrocycleProgramPage({ params: Promise.resolve({ macrocycleNum: '1' }) });
   return renderToStaticMarkup(page as ReactElement);
 }
+
+describe('MacrocycleProgramPage — Edit Program link and heading (#976)', () => {
+  const CUSTOM_ID = '0b6f1c9e-4a52-4c1e-9d1b-1a2b3c4d5e6f';
+  beforeEach(() => mockedMetadata.mockResolvedValue([]));
+
+  it('links a custom program to Edit Custom, headed by its name', async () => {
+    jest.mocked(getActiveProgram).mockResolvedValueOnce(CUSTOM_ID);
+    jest.mocked(fetchCustomPrograms).mockResolvedValueOnce([
+      { id: CUSTOM_ID, name: 'My Strength Block' } as never,
+    ]);
+    const html = await render();
+    expect(html).toContain(`<a class="editLink" href="/programs?edit=${CUSTOM_ID}">Edit Program</a>`);
+    expect(html).toMatch(/<h1[^>]*>My Strength Block<\/h1>/);
+    expect(html).not.toContain(CUSTOM_ID + '</h1>');
+  });
+
+  it('links a built-in program to Clone Template as Customize Program, headed by its catalog name', async () => {
+    jest.mocked(getActiveProgram).mockResolvedValueOnce('5-3-1');
+    const html = await render();
+    expect(html).toContain('<a class="editLink" href="/programs?clone=531">Customize Program</a>');
+    expect(html).toMatch(/<h1[^>]*>5\/3\/1<\/h1>/);
+  });
+
+  it('drops the Coming soon placeholder', async () => {
+    const html = await render();
+    expect(html).not.toContain('Coming soon');
+    expect(html).not.toContain('aria-disabled');
+  });
+
+  it('links an id that is neither to the Programs page', async () => {
+    jest.mocked(getActiveProgram).mockResolvedValueOnce('not-a-program');
+    const html = await render();
+    expect(html).toContain('<a class="editLink" href="/programs">Edit Program</a>');
+    expect(html).toMatch(/<h1[^>]*>not-a-program<\/h1>/);
+  });
+
+  it("says Custom program when the custom programs can't be read", async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.mocked(getActiveProgram).mockResolvedValueOnce(CUSTOM_ID);
+    jest.mocked(fetchCustomPrograms).mockRejectedValueOnce(new Error('down'));
+    const html = await render();
+    expect(html).toMatch(/<h1[^>]*>Custom program<\/h1>/);
+    expect(html).toContain(`href="/programs?edit=${CUSTOM_ID}"`);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('custom programs fetch failed'), expect.any(Error));
+    error.mockRestore();
+  });
+});
 
 describe('MacrocycleProgramPage — heading levels (#2230)', () => {
   it('puts its section headings one level below the h1', async () => {
