@@ -94,8 +94,12 @@ export interface WorkoutTimerControls {
 
 export interface UseWorkoutTimerResult extends WorkoutTimerView, WorkoutTimerControls {
   settings: TimerSettings;
-  /** Replaces settings and persists them. The queue rebuilds on the next render. */
-  updateSettings: (next: TimerSettings) => void;
+  /**
+   * Replaces settings and persists them. The queue rebuilds on the next render, so a change to
+   * the running phase's length applies to it at once; what that did is returned, for the caller
+   * to say (#2633).
+   */
+  updateSettings: (next: TimerSettings) => RunningPhaseChange | undefined;
   /** False until the persisted blob has been read — avoids an SSR/client mismatch. */
   hydrated: boolean;
   /** Phase-transition copy for the polite live region. Empty before the first phase. */
@@ -116,6 +120,37 @@ export const RESET_ANNOUNCEMENT = 'Countdown reset';
 /** What both surfaces say on a pause or a resume (#2310), before the phase. */
 export const PAUSED_ANNOUNCEMENT = 'Paused';
 export const RESUMED_ANNOUNCEMENT = 'Resumed';
+
+/** A settings change that changed the length of the phase running at the time (#2633). */
+export interface RunningPhaseChange {
+  /** The running phase's label, such as "Rest". */
+  label: string;
+  /** Its seconds left under the new settings; zero or less once the change has used them up. */
+  remaining: number;
+}
+
+/**
+ * What changing `before` to `after` does to the run's current phase: `undefined` when nothing is
+ * running, the phase can't be found in either queue, or its length is unchanged.
+ */
+export function runningPhaseChange(
+  lifts: readonly TimerLiftPlan[],
+  before: TimerSettings,
+  after: TimerSettings,
+  run: TimerRunState | null,
+  now: number,
+): RunningPhaseChange | undefined {
+  if (!run) return undefined;
+  const phaseIn = (settings: TimerSettings) => {
+    const queue = buildTimerQueue(lifts, settings);
+    const at = reanchorIndex(queue, run.on);
+    return at.exact ? queue[at.index] : undefined;
+  };
+  const was = phaseIn(before);
+  const is = phaseIn(after);
+  if (!was || !is || phaseDuration(was, run) === phaseDuration(is, run)) return undefined;
+  return { label: is.label, remaining: phaseRemaining(is, run, now) };
+}
 
 /**
  * Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). The timer page
@@ -312,11 +347,17 @@ export function useWorkoutTimer(
   // Persistence
   // ---------------------------------------------------------------------------
 
-  const updateSettings = useCallback((next: TimerSettings) => {
-    settingsTouchedRef.current = true;
-    setSettings(next);
-    void saveTimerSettings(next);
-  }, []);
+  const updateSettings = useCallback(
+    (next: TimerSettings) => {
+      settingsTouchedRef.current = true;
+      const change = runningPhaseChange(effectiveLifts, settingsRef.current, next, runRef.current, Date.now());
+      settingsRef.current = next;
+      setSettings(next);
+      void saveTimerSettings(next);
+      return change;
+    },
+    [effectiveLifts],
+  );
 
   // ---------------------------------------------------------------------------
   // Wake lock
