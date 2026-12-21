@@ -133,6 +133,14 @@ describe('FocusPoolRow rule substitute', () => {
     expect(onChangeBack).toHaveBeenCalledWith({ ...defaultPoolEntry('Arnold Press'), include: 'auto' });
   });
 
+  it('says an Off substitute does nothing until it is ticked to stand in', () => {
+    const offPool = { ...pooled, pool: [defaultPoolEntry('Upright Row'), { ...defaultPoolEntry('Face Pull'), include: 'off' as const }] };
+    render(<FocusPoolRow block={offPool} entry={{ ...ruleEntry, ruleInstead: 'Face Pull' }} programLifts={['Squat']} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false, raise: 5 }} onChange={jest.fn()} onChangeLift={jest.fn()} onRemove={jest.fn()} />);
+    expect(screen.getByRole('checkbox', { name: 'Do Face Pull only in Upright Row’s place' })).toHaveAccessibleDescription(
+      'Face Pull is Off, so Upright Row is skipped instead. Tick to have Face Pull stand in.',
+    );
+  });
+
   it('offers no checkbox for a substitute no longer in the pool', () => {
     renderRule({ ...ruleEntry, ruleInstead: 'Gone Raise' });
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();

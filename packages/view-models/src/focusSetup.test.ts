@@ -68,6 +68,18 @@ describe('focusRuleLines (#2606)', () => {
     ]);
   });
 
+  it('names no substitute that is Off or gone from the pool, which the rule then skips', () => {
+    const pool = [
+      lift({ lift: 'Lateral Raise', include: 'rule', ruleLift: 'bench-press', ruleInstead: 'Face Pull' }),
+      lift({ lift: 'Face Pull', include: 'off' }),
+      lift({ lift: 'Rear Delt Fly', include: 'rule', ruleLift: 'bench-press', ruleInstead: 'Gone Raise' }),
+    ];
+    expect(focusRuleLines(block({ id: 'a', pool }), name)).toEqual([
+      'Lateral Raise sits out on Bench Press days',
+      'Rear Delt Fly sits out on Bench Press days',
+    ]);
+  });
+
   it('lists no rule that has no lift chosen, or that Include has turned off', () => {
     const pool = [
       lift({ lift: 'Lateral Raise', include: 'rule', ruleLift: '' }),

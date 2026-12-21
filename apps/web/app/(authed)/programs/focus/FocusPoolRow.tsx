@@ -126,7 +126,7 @@ export default function FocusPoolRow({
   const ruleOn = entry.include === 'rule' && entry.ruleLift !== '';
   const sitOutOn = (value: string) => {
     if (value) return onChange({ ...entry, include: 'rule', ruleLift: value });
-    // Never leaves the substitute out too: an API from before #2539 rejects a field it doesn't know.
+    // No lift drops the substitute too, leaving its key out: an API from before #2539 rejects a field it doesn't know.
     const next: FocusPoolEntry = { ...entry, include: 'auto', ruleLift: '' };
     delete next.ruleInstead;
     onChange(next);
@@ -201,7 +201,7 @@ export default function FocusPoolRow({
                 <input
                   type="checkbox"
                   checked={substitute.include === 'swap'}
-                  aria-describedby={plannedOnItsOwn ? onlyHintId : undefined}
+                  aria-describedby={plannedOnItsOwn || substitute.include === 'off' ? onlyHintId : undefined}
                   onChange={(e) => onChangeLift({ ...substitute, include: e.target.checked ? 'swap' : 'auto' })}
                 />
                 Do {substitute.lift} only in {lift}’s place
@@ -211,6 +211,12 @@ export default function FocusPoolRow({
               <span id={onlyHintId} className={styles.miniHint}>
                 Unticked, {substitute.lift} is also planned on its own, and on a day it already is, {lift} is
                 skipped instead.
+              </span>
+            )}
+            {substitute?.include === 'off' && (
+              // Core never plans an Off lift, even in another's place (`selectForDay`).
+              <span id={onlyHintId} className={styles.miniHint}>
+                {substitute.lift} is Off, so {lift} is skipped instead. Tick to have {substitute.lift} stand in.
               </span>
             )}
           </div>

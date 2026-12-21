@@ -239,16 +239,16 @@ export const INCLUDE_LABELS: Readonly<Record<FocusInclude, string>> = {
 
 /**
  * The block's sit-out rules, one line each, for its collapsed card (#2606): "Lateral Raise sits out
- * on Bench Press days (Face Pull instead)". `liftName` names a program lift stored by its id.
+ * on Bench Press days (Face Pull instead)". `liftName` names a program lift stored by its id. A
+ * substitute that is Off or gone from the pool isn't named: core skips the lift then (`selectForDay`).
  */
 export function focusRuleLines(block: FocusBlock, liftName: (stored: string) => string): string[] {
   return block.pool
     .filter((entry) => entry.include === 'rule' && entry.ruleLift !== '')
-    .map(
-      (entry) =>
-        `${entry.lift} sits out on ${liftName(entry.ruleLift)} days` +
-        (entry.ruleInstead ? ` (${entry.ruleInstead} instead)` : ''),
-    );
+    .map((entry) => {
+      const instead = block.pool.find((other) => other.lift === entry.ruleInstead && other.include !== 'off');
+      return `${entry.lift} sits out on ${liftName(entry.ruleLift)} days` + (instead ? ` (${instead.lift} instead)` : '');
+    });
 }
 
 /** Active focus blocks, highest priority first. */
