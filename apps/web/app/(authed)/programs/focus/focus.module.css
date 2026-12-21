@@ -434,7 +434,7 @@
 
 .styleHelp summary {
   cursor: pointer;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   text-decoration: underline;
   /* A touch target of at least 24 px (WCAG 2.5.8). */
   min-height: 24px;
