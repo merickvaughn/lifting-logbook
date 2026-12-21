@@ -858,6 +858,39 @@ wrong beside weights that move in 5s. Wendler's 5/3/1, and the catalog's 5/3/1 p
   which workout recorded the wave first.
 - Keeping the default increment and rewording the raise line: a raise that moves no weight stays.
 
+## Amendment 21 — any lift can be chosen for a focus block (#2702)
+
+**Date:** 2026-12-21. **Status:** Proposed (the owner decides at sign-off on
+[#2702](https://github.com/merickvaughn/lifting-logbook/issues/2702)).
+
+**Context.** The owner asked to choose any lift for a focus block, not just the suggestions. A
+workout's "I pick" offered only the pool's lifts, "+ Add lift…" offered no custom lifts, and a rule
+lift's substitute (`ruleInstead`) and an overlap swap target (`swapTo`) had to be pool lifts.
+
+**Decision.**
+- **A day's `picks` may name any lift.** In `pick` mode core plans a pick that names no offered
+  pool lift: an Off or "Only in its place" pool lift with its own entry, and a lift the pool doesn't
+  have with `defaultPoolEntry`'s prescription. A rule lift its rule keeps out today stays out. The
+  pool is unchanged, so the block's rotation and rules on other days are too. The day-state
+  format is unchanged: `picks` already held any string.
+- **A planned item carries `offTarget`** when its lift doesn't train the block's area (none of its
+  primary muscles, with the lifter's overrides, is in the area) or, in a strength-quality block,
+  is a catalog lift not tagged with the quality (core's `suitsFocusTarget`). A lift whose muscles or
+  qualities aren't known isn't flagged. The workout says so under the lift; it is never refused.
+- **A substitute chosen from outside the pool joins it** as `include: 'swap'` ("Only in its place")
+  with `defaultPoolEntry`'s prescription, in the same save that sets `ruleInstead` or `swapTo`, so
+  the DTO's rule that they name a pool lift still holds. A full pool (`MAX_POOL`) offers only its
+  own lifts.
+- **The pickers share one list** (view-models' `focusLiftOptions`): the catalog lifts that suit
+  the target first, tagged with it, then every other catalog lift, then the lifter's own lifts.
+
+**Alternatives rejected.**
+- Adding a lift picked in a workout to the pool: it would join the block's rotation on every later
+  day, which a one-day pick shouldn't do.
+- Refusing a lift that doesn't train the area: the owner wants any lift.
+- Storing a substitute outside the pool: it would have no sets or reps, and the DTO check that
+  `ruleInstead` and `swapTo` name a pool lift would have to go.
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.
