@@ -70,6 +70,12 @@ describe('MacrocycleDashboardGrid', () => {
     );
   });
 
+  // #2556: Focus work was reachable only from Programs.
+  it('links to Focus work in one click', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={2} weeks={weeksOf(1)} unit="lbs" />);
+    expect(screen.getByRole('link', { name: /Focus Work/ })).toHaveAttribute('href', '/programs/focus');
+  });
+
   it('groups weeks under mesocycle headings when mesocycles are longer than a week', () => {
     render(
       <MacrocycleDashboardGrid

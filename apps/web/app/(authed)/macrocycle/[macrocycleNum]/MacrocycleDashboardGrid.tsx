@@ -234,6 +234,8 @@ export default function MacrocycleDashboardGrid({
         <Link href={`/macrocycle/${macrocycleNum}/plan`}>🗓 Macrocycle Plan</Link>
         <Link href="/settings/training-maxes">💪 Training Maxes</Link>
         <Link href="/settings/strength-goals">🎯 Strength Goals</Link>
+        {/* Reachable only from Programs before #2556. */}
+        <Link href="/programs/focus">🧩 Focus Work</Link>
         <Link href="/history">📚 Lift History</Link>
         <Link href="/non-cycle/new">🏋 Non-cycle Workout</Link>
         <Link href="/programs">🗂 Program Catalog</Link>
