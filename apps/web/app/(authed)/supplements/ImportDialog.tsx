@@ -244,7 +244,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
               <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" />
             </label>
             <div className={styles.formButtons}>
-              <button type="submit" disabled={busy || url.trim() === ''}>
+              <button type="submit" className={styles.primary} disabled={busy || url.trim() === ''}>
                 {busy ? 'Reading…' : 'Read sheet'}
               </button>
               <button type="button" disabled={busy} onClick={() => go({ kind: 'source' })}>
@@ -343,7 +343,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
             })}
           </ul>
           <div className={styles.formButtons}>
-            <button type="button" disabled={busy || importing === 0} onClick={() => void commit(step.tab, step.rows)}>
+            <button type="button" className={styles.primary} disabled={busy || importing === 0} onClick={() => void commit(step.tab, step.rows)}>
               {busy ? 'Importing…' : `Import ${importing} ${importing === 1 ? 'item' : 'items'}`}
             </button>
             <button type="button" disabled={busy} onClick={() => go({ kind: 'tab', tabs: step.tabs })}>
@@ -367,7 +367,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
               <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={5} />
             </label>
             <div className={styles.formButtons}>
-              <button type="button" disabled={pasted.trim() === ''} onClick={() => readText(pasted, 'the pasted copy')}>
+              <button type="button" className={styles.primary} disabled={pasted.trim() === ''} onClick={() => readText(pasted, 'the pasted copy')}>
                 Read pasted copy
               </button>
               <button type="button" onClick={() => go({ kind: 'source' })}>
@@ -454,7 +454,7 @@ export default function ImportDialog({ stack, onCancel, onDone }: Props) {
           </ul>
           <p role="status">{conflict}</p>
           <div className={styles.formButtons}>
-            <button type="button" disabled={busy || fileCount === 0 || conflict !== undefined} onClick={() => void commitFile(step.source, step.rows)}>
+            <button type="button" className={styles.primary} disabled={busy || fileCount === 0 || conflict !== undefined} onClick={() => void commitFile(step.source, step.rows)}>
               {busy ? 'Importing…' : fileCount === 0 ? 'Nothing to import' : `Import ${fileCount} ${fileCount === 1 ? 'row' : 'rows'}`}
             </button>
             <button type="button" disabled={busy} onClick={() => go({ kind: 'file' })}>

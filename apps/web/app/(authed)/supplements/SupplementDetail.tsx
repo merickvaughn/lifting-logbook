@@ -238,7 +238,7 @@ export default function SupplementDetail({ stack, item, dayTypeId, notes, onClos
             ))}
           </ul>
           <p className={styles.muted}>Splitting puts each one back as its own item, with its own doses.</p>
-          <button type="button" disabled={splitting} onClick={() => void split(parts.length)}>
+          <button type="button" className={styles.splitButton} disabled={splitting} onClick={() => void split(parts.length)}>
             Split into {parts.length} items
           </button>
           {splitFailed && <p role="alert">Couldn’t split {item.name}. Check the page, then try again.</p>}

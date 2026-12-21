@@ -410,6 +410,32 @@ describe('saving', () => {
     expect(field(/^Typical range/)).toHaveAttribute('maxLength', '200');
   });
 
+  it('says which field is missing when Add is tapped without a name, beside the button (#2344)', async () => {
+    add('daily');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    // In the pinned footer, not the browser's own bubble, which names no field.
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Name is required.');
+    expect(alert.parentElement).toContainElement(screen.getByRole('button', { name: 'Add' }));
+    expect(createSupplementItem).not.toHaveBeenCalled();
+    // The field says so, names the message, and takes focus, so a screen reader hears which one.
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription('Name is required.');
+    expect(name).toHaveFocus();
+    await user.type(name, 'M');
+    expect(name).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('adds an item with a name and no amount: an amount isn’t required', async () => {
+    (createSupplementItem as jest.Mock).mockResolvedValue({});
+    const { onDismiss } = add('daily');
+    await user.type(field('Name'), 'Zinc citrate');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(onDismiss).toHaveBeenCalledWith('Added Zinc citrate.'));
+    expect(createSupplementItem).toHaveBeenCalledWith(expect.objectContaining({ name: 'Zinc citrate', doses: [expect.objectContaining({ amount: '' })] }), '2026-11-21');
+  });
+
   it('won’t send a workout dose with no day type', async () => {
     add('workout');
     await user.type(field('Name'), 'X');

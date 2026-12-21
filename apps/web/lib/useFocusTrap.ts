@@ -13,6 +13,33 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+/**
+ * Keeps Tab and Shift+Tab inside `container`: past either end focus wraps to the other, and from
+ * outside it (a click on the dialog's text leaves focus on `<body>`) Tab comes back to the first
+ * control. Call it for a Tab keydown; it does nothing when the container has no focusable element.
+ */
+export function wrapTab(
+  container: HTMLElement,
+  event: Pick<KeyboardEvent, 'shiftKey' | 'preventDefault'>,
+): void {
+  const elements = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE));
+  const first = elements[0];
+  const last = elements[elements.length - 1];
+  if (!first || !last) return;
+
+  const current = document.activeElement;
+  if (!container.contains(current)) {
+    event.preventDefault();
+    first.focus();
+  } else if (event.shiftKey && current === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && current === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 export interface FocusTrapOptions {
   /** Whether the dialog is open. The trap acts only while this is true. */
   active: boolean;
@@ -78,25 +105,7 @@ export function useFocusTrap(
         optionsRef.current.onEscape();
         return;
       }
-      if (event.key !== 'Tab') return;
-
-      const elements = focusable();
-      const first = elements[0];
-      const last = elements[elements.length - 1];
-      if (!first || !last) return;
-
-      const current = document.activeElement;
-      // A click on the dialog's text leaves focus on <body>, outside the dialog.
-      if (!container.contains(current)) {
-        event.preventDefault();
-        first.focus();
-      } else if (event.shiftKey && current === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && current === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      if (event.key === 'Tab') wrapTab(container, event);
     };
 
     // The page can move focus on its own, such as another component focusing a control as
