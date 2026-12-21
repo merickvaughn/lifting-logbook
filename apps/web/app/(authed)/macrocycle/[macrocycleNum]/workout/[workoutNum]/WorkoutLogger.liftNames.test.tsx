@@ -145,7 +145,7 @@ describe.each([
     jest.mocked(upsertLiftOverride).mockRejectedValue(new Error('network'));
     render(<WorkoutLogger {...makeProps({ lifts: [makeLift(stored)] })} customLifts={CUSTOM_LIFTS} />);
 
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Remove from today' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(`Failed to remove ${name}. Try again.`);
     expect(upsertLiftOverride).toHaveBeenCalledWith('5-3-1', 1, 1, { action: 'remove', lift: stored }, undefined);

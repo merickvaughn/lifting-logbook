@@ -72,8 +72,8 @@ jobs:
           fi
 
       # apps/api's postinstall runs `prisma generate` during npm ci, so no separate Prisma client
-      # step is needed (#845). It is the only source: turbo's db:generate outputs don't match where
-      # the client is written, so its cache hits restore nothing (#1094).
+      # step is needed (#845). turbo's db:generate is uncached and generates the client again
+      # whenever a build depends on it (#1094).
       - name: Install dependencies
         timeout-minutes: 5
         run: npm ci
