@@ -500,6 +500,18 @@ References from [`docs/security-review-checklist.md`](security-review-checklist.
 
 ---
 
+## Specification
+
+| Source | Cited In | Relevance |
+|---|---|---|
+| [Chad Fowler — The Phoenix Primitives](https://chadfowler.com/regenerative-software/3mjfruwwuck2d/) | [ADR-060](adr/ADR-060-specification-catalogue.md) | The specification, evaluations, boundaries and provenance as what must survive deleting the code: the test that showed this repo's specification was scattered (#2645). |
+| [Chad Fowler — The Specification Is Not a Document](https://chadfowler.com/regenerative-software/3mtgs36dnq22o/) | [ADR-060](adr/ADR-060-specification-catalogue.md) | Claims carry explicit authority and status, while vocabulary stays cheap to change: why each entry names its authority and why definitions get no IDs. |
+| [Chad Fowler — The Generative Stack](https://chadfowler.com/regenerative-software/3miwhqqvwxc2x/) | [ADR-060](adr/ADR-060-specification-catalogue.md) | Evaluations as contracts that outlive an implementation: why tests cite catalogue IDs. |
+| [Phoenix reference implementation — architecture](https://tangled.org/chadfowler.com/phoenix/blob/main/docs/ARCHITECTURE.md) | [ADR-060](adr/ADR-060-specification-catalogue.md) | The canonical graph of requirements, constraints, invariants and definitions the four catalogue files mirror; adopting the toolchain is a rejected alternative. |
+| [Cucumber — Gherkin reference](https://cucumber.io/docs/gherkin/reference/) | [ADR-060](adr/ADR-060-specification-catalogue.md) | The `.feature` format the rejected Gherkin alternative would have used. |
+
+---
+
 ## Case Studies
 
 Empirical evidence from practitioners. Full case studies are in [`docs/case-studies.md`](case-studies.md).

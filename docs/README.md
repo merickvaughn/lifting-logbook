@@ -195,6 +195,7 @@ monorepo/
 | [ADR-057](adr/ADR-057-color-mode-as-dark-theme-variants.md) | Color Mode Is a Set of Dark Theme Variants | Accepted |
 | [ADR-058](adr/ADR-058-staging-slots.md) | Extra Staging Slots for Pull-Request Runs | Proposed |
 | [ADR-059](adr/ADR-059-standing-equipment-swaps.md) | Standing Equipment Swaps Are Worked Out, Then Stored When a Set Is Logged | Accepted |
+| [ADR-060](adr/ADR-060-specification-catalogue.md) | A Specification Catalogue Is the Source of Truth for What the App Must Do | Accepted |
 
 ---
 
