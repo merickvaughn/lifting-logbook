@@ -1,4 +1,5 @@
-import { test, expect, type APIRequestContext, type Locator, type Page } from './fixtures';
+// The first click on each page goes through `clickOnceHydrated` (fixtures.ts).
+import { test, expect, clickOnceHydrated, type APIRequestContext, type Page } from './fixtures';
 
 // Changes to a macrocycle in progress, each made through its page and read back (#2239):
 // rescheduling a workout, ending the macrocycle early, changing a custom program's length, and
@@ -7,17 +8,6 @@ import { test, expect, type APIRequestContext, type Locator, type Page } from '.
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts (#746).
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
-
-/**
- * Clicks until `landed` shows. A click before the page hydrates does nothing, so the first click on
- * each page goes through this; once one has landed, the page has hydrated.
- */
-async function clickOnceHydrated(button: Locator, landed: Locator) {
-  await expect(async () => {
-    if (!(await landed.isVisible())) await button.click({ timeout: 1_000 });
-    await expect(landed).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 20_000 });
-}
 
 /**
  * The date on the dashboard's card for a workout, its week opened first if it's collapsed. Every
