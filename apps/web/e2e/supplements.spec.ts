@@ -498,6 +498,38 @@ test('Export downloads a dated CSV of the ticked columns, one row per item (#221
 
 const PHONE = { width: 375, height: 812 };
 
+test('Export previews the first item as Copy as text writes it, five lines at most on a phone, with no sideways scroll at 320px (#2246)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export your supplements' });
+  const preview = dialog.getByRole('region', { name: 'Preview: the first item, as Copy as text writes it' });
+  // The default columns: Manufacturer, Short note and Long note are blank, so they have no line;
+  // Purpose falls back to the catalog's use.
+  await expect(preview).toHaveText(
+    'Nutricost Pre-X\n  Compound: 300 mg caffeine\n  Purpose: Alertness and focus before a hard session\n  Dosage: Pre-workout 1 scoop (Lift day)\n  Timing: 30–60 min before',
+    { useInnerText: true },
+  );
+
+  // Every column ticked: the text is longer than five lines, and the box still stands five lines tall at most.
+  await dialog.getByRole('button', { name: 'Tick all' }).click();
+  await expect(preview).toContainText('Ingredients: Caffeine 300 mg');
+  const size = await preview.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const chrome = [s.paddingTop, s.paddingBottom, s.borderTopWidth, s.borderBottomWidth].reduce((sum, v) => sum + parseFloat(v), 0);
+    return { lines: (el.getBoundingClientRect().height - chrome) / parseFloat(s.lineHeight), scrolls: el.scrollHeight > el.clientHeight };
+  });
+  expect(size.lines).toBeLessThanOrEqual(5.05);
+  expect(size.scrolls).toBe(true);
+
+  // Reflow (WCAG 2.2 SC 1.4.10): at 320px neither the preview nor the dialog scrolls sideways.
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const box of [preview, dialog]) {
+    const { scrollWidth, clientWidth } = await box.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  }
+});
+
 for (const viewport of [{ width: 1280, height: 800 }, PHONE]) {
   test(`a name the catalog lacks doesn't move the fields below Name, at ${viewport.width}px (#2223)`, async ({ page }) => {
     await page.setViewportSize(viewport);

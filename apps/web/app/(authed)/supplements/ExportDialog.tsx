@@ -108,6 +108,20 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
           </div>
           {none && <p className={styles.muted}>Tick at least one column.</p>}
         </fieldset>
+        {!none && (
+          <div className={styles.exportPreview}>
+            <p id="supp-export-preview">Preview: the first item, as Copy as text writes it</p>
+            {count === 0 ? (
+              <p className={styles.muted}>Nothing to preview: the list is empty.</p>
+            ) : (
+              // The same function as Copy as text, given the first item, so the two can't differ
+              // (#2246). Five lines at most (the CSS); a longer item scrolls, so the box is focusable and named.
+              <pre role="region" aria-labelledby="supp-export-preview" tabIndex={0}>
+                {toReadableText({ items: stack.items.slice(0, 1), dayTypes: stack.dayTypes }, columns)}
+              </pre>
+            )}
+          </div>
+        )}
         <div className={styles.exportButtons}>
           <button type="button" disabled={none} onClick={download}>
             Download CSV

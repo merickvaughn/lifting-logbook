@@ -134,6 +134,29 @@ describe('ExportDialog (#2215)', () => {
     expect(second).not.toBe(first);
   });
 
+  it('previews the first item as Copy as text writes it, and a ticked column adds its line (#2246)', async () => {
+    const user = userEvent.setup();
+    open();
+    const preview = screen.getByRole('region', { name: 'Preview: the first item, as Copy as text writes it' });
+    expect(preview.textContent).toBe('Nutricost Pre-X (Nutricost)\n  Purpose: Energy\n  Dosage: Pre-workout 1 scoop (Lift day)');
+    await user.click(box('Status'));
+    expect(preview.textContent).toBe('Nutricost Pre-X (Nutricost)\n  Purpose: Energy\n  Dosage: Pre-workout 1 scoop (Lift day)\n  Status: Active');
+    await user.click(box('Purpose'));
+    expect(preview).not.toHaveTextContent('Purpose');
+  });
+
+  it('shows no preview with no column ticked, and says there is nothing to preview for an empty list (#2246)', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<ExportDialog stack={{ ...stack, items: [] }} onClose={jest.fn()} />);
+    expect(screen.getByText('Nothing to preview: the list is empty.')).toBeInTheDocument();
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    unmount();
+    window.localStorage.setItem(EXPORT_COLUMNS_KEY, JSON.stringify(['product']));
+    open();
+    await user.click(box('Product'));
+    expect(screen.queryByText(/^Preview:/)).not.toBeInTheDocument();
+  });
+
   it('saves a dated CSV that starts with a byte-order mark', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(EXPORT_COLUMNS_KEY, JSON.stringify(['product', 'manufacturer']));
