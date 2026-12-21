@@ -689,14 +689,13 @@ export class MacrocycleGenerationService {
    * delete" response with no new error-handling code — mirrors the guard
    * initializeFirstMacrocycle uses to detect "no macrocycle yet".
    *
-   * The deletes run sequentially, not concurrently: repos.forUser() binds
-   * them all to the single interactive-transaction Prisma client RlsInterceptor
-   * holds for this request, which serializes queries on one connection — a
-   * Promise.all here would not parallelize anything and can throw a "queries
-   * cannot run concurrently" error against the real Prisma adapter (the in-memory
-   * adapter has no such constraint, so this would pass there and fail in
-   * production). Atomicity across all of them is already guaranteed by that same
-   * request transaction, independent of the order below.
+   * The deletes run one after another. repos.forUser() binds them all to the
+   * interactive-transaction Prisma client RlsInterceptor holds for this request, which has
+   * one connection, so a Promise.all would not run them in parallel: Prisma 5 queues
+   * concurrent calls on it, as the reads elsewhere in this file rely on (#1335). Prisma's
+   * newer transaction API refuses a call while a multi-statement write runs on the same
+   * transaction, so writes here stay sequential. Atomicity across all of them is guaranteed
+   * by that same request transaction, independent of the order below.
    */
   async deleteCurrentMacrocycle(
     repos: Pick<
