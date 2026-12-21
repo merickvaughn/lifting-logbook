@@ -49,6 +49,15 @@ describe('FinishedNotice (#2198)', () => {
     expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe('/history?program=p1#lifts');
   });
 
+  it('says a lift was added on Manage Lifts, in a status message that takes focus (#2555)', () => {
+    window.history.replaceState(null, '', '/macrocycle/1/workout/2/detail/manage-lifts?added=Push-up');
+    render(<FinishedNotice flag="added" message="Added Push-up." />);
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Added Push-up.');
+    expect(document.activeElement).toBe(status);
+    expect(window.location.search).toBe('');
+  });
+
   it('renders nothing, and leaves focus and the URL alone, with no message', () => {
     window.history.replaceState(null, '', '/history?finished=x');
     const { container } = render(<FinishedNotice message={null} />);
