@@ -2,6 +2,8 @@ import 'server-only';
 
 import { auth } from '@clerk/nextjs/server';
 import { createApiClient } from '@lifting-logbook/api-client';
+import { headers } from 'next/headers';
+import { e2eMockStateHeaders } from './e2e-mock-state';
 import { getGcpIdentityToken } from './gcp-identity-token';
 import { reportInvalidApiResponse } from './report-invalid-api-response';
 import { CLERK_TOKEN_TIMEOUT_MS, withTimeout } from './with-timeout';
@@ -26,7 +28,7 @@ const isCloudRun = API_URL.startsWith('https://');
 async function getAuthHeaders(): Promise<Record<string, string>> {
   if (!isCloudRun) {
     const devToken = process.env.DEV_AUTH_TOKEN;
-    return devToken ? { Authorization: `Bearer ${devToken}` } : {};
+    return devToken ? { Authorization: `Bearer ${devToken}`, ...(await incomingE2eMockState()) } : {};
   }
 
   // Cloud Run IAM requires the identity token in Authorization; pass the Clerk JWT
@@ -75,6 +77,19 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
     return { Authorization: `Bearer ${clerkToken}` };
   }
   return {};
+}
+
+// Browser tests only (#2657): pass on which worker's mock API this request belongs to. Reached only
+// with DEV_AUTH_TOKEN set and a local API, so never in staging or production.
+async function incomingE2eMockState(): Promise<Record<string, string>> {
+  try {
+    return e2eMockStateHeaders(await headers());
+  } catch {
+    // Structure-only by design: headers() throws outside a request, and a call there belongs to no
+    // test, so it goes to worker 0's mock. e2eMockStateHeaders itself is covered by
+    // lib/__tests__/e2e-mock-state.test.ts; the two-worker e2e runs cover this wiring.
+    return {};
+  }
 }
 
 // Endpoints are defined once in @lifting-logbook/api-client. This module is a thin
