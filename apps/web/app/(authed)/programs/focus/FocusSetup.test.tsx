@@ -585,18 +585,29 @@ describe('FocusSetup', () => {
         .slice(1)
         .map((option) => option.textContent ?? '');
     }
-    /** Every label the equipment allows comes before every label saying what a lift needs. */
-    function doableFirst(labels: readonly string[]) {
-      const firstNeeds = labels.findIndex((label) => label.includes(' · needs '));
-      expect(firstNeeds).toBeGreaterThan(0);
-      expect(labels.slice(firstNeeds).every((label) => label.includes(' · needs '))).toBe(true);
+    const needs = (label: string) => label.includes(' · needs ');
+    /**
+     * The area's lifts come first, then the rest, and in each group every lift the equipment allows
+     * comes before every lift that says what it needs.
+     */
+    function areaFirstThenDoableFirst(labels: readonly string[]) {
+      const isArea = (label: string) => label.includes(' · Biceps');
+      const area = labels.filter(isArea);
+      const rest = labels.filter((label) => !isArea(label));
+      expect(labels).toEqual([...area, ...rest]);
+      for (const group of [area, rest]) {
+        const firstNeeds = group.findIndex(needs);
+        if (firstNeeds >= 0) expect(group.slice(firstNeeds).every(needs)).toBe(true);
+      }
+      return { area, rest };
     }
 
-    it('lists what the saved list can do first, and says what each other lift needs', async () => {
-      const labels = await addLabels(['dumbbells']);
-      doableFirst(labels);
-      expect(labels.indexOf('Hammer Curl · Biceps')).toBeLessThan(labels.indexOf('Cable Curl · Biceps · needs a cable stack'));
-      expect(labels).toContain('Cable Curl · Biceps · needs a cable stack');
+    it('lists what the saved list can do first in each group, and says what each other lift needs', async () => {
+      const { area, rest } = areaFirstThenDoableFirst(await addLabels(['dumbbells']));
+      expect(area[0]).toBe('Hammer Curl · Biceps');
+      expect(area).toContain('Cable Curl · Biceps · needs a cable stack');
+      expect(rest[0]).toBe('Goblet Squat');
+      expect(rest).toContain('Back Squat · needs a barbell and a squat rack');
     });
 
     it('is unchanged with no saved list', async () => {
@@ -605,12 +616,11 @@ describe('FocusSetup', () => {
       expect(labels[0]).toBe('Cable Curl · Biceps');
     });
 
-    it('lists bodyweight lifts first for a saved empty list', async () => {
-      const labels = await addLabels([]);
-      doableFirst(labels);
-      expect(labels[0]).toBe('Reverse Lunge');
-      expect(labels).toContain('Push-up');
-      expect(labels.indexOf('Push-up')).toBeLessThan(labels.findIndex((label) => label.includes(' · needs ')));
+    it('lists bodyweight lifts first among the other lifts for a saved empty list', async () => {
+      const { area, rest } = areaFirstThenDoableFirst(await addLabels([]));
+      expect(area.every(needs)).toBe(true);
+      expect(rest[0]).toBe('Reverse Lunge');
+      expect(rest.indexOf('Push-up')).toBeLessThan(rest.findIndex(needs));
     });
   });
 

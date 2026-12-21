@@ -21,6 +21,7 @@ import {
   isStrengthQuality,
 } from '@lifting-logbook/types/values';
 import {
+  type CatalogLift,
   LIFT_CATALOG,
   blockRange,
   blockStatus,
@@ -70,9 +71,9 @@ export function focusBlockCardId(id: string): string {
 
 /**
  * The "+ Add lift…" choices: catalog lifts not in the pool, those training the area or quality first.
- * With a saved equipment list, the lifts it can do come first and each other lift says what it
- * needs, as the workout's Add Lift list does (#2550); nothing is hidden. The value is the lift's
- * name; the empty value is the placeholder.
+ * With a saved equipment list, each of those two groups lists the lifts it can do first, and each
+ * other lift says what it needs, as the workout's Add Lift list does (#2550); nothing is hidden.
+ * The value is the lift's name; the empty value is the placeholder.
  */
 function addLiftOptions(block: FocusBlock, owned: readonly EquipmentItem[] | undefined): (readonly [string, string])[] {
   const target = block.area;
@@ -84,17 +85,19 @@ function addLiftOptions(block: FocusBlock, owned: readonly EquipmentItem[] | und
     : lift.muscles.primary.some((muscle) => groups.includes(muscle)),
   );
   const rest = available.filter((lift) => !near.includes(lift));
-  const options = [
-    ...near.map((lift) => ({ lift: lift.name, label: `${lift.name} · ${block.area}` })),
-    ...rest.map((lift) => ({ lift: lift.name, label: lift.name })),
-  ].map((option) => ({ ...option, needs: owned === undefined ? '' : missingEquipmentText(option.lift, owned) }));
-  return [
-    ['', '+ Add lift…'],
-    ...options.filter(({ needs }) => needs === '').map(({ lift, label }) => [lift, label] as const),
-    ...options
-      .filter(({ needs }) => needs !== '')
-      .map(({ lift, label, needs }) => [lift, `${label} · needs ${needs}`] as const),
-  ];
+  // Each group lists what the equipment allows first; the area's own lifts stay on top.
+  const doableFirst = (lifts: readonly CatalogLift[], tag: string) => {
+    const options = lifts.map((lift) => ({
+      lift: lift.name,
+      label: lift.name + tag,
+      needs: owned === undefined ? '' : missingEquipmentText(lift.name, owned),
+    }));
+    return [
+      ...options.filter(({ needs }) => needs === '').map(({ lift, label }) => [lift, label] as const),
+      ...options.filter(({ needs }) => needs !== '').map(({ lift, label, needs }) => [lift, `${label} · needs ${needs}`] as const),
+    ];
+  };
+  return [['', '+ Add lift…'], ...doableFirst(near, ` · ${block.area}`), ...doableFirst(rest, '')];
 }
 
 /** One active focus block: its header with priority controls, and its editor when open. */
