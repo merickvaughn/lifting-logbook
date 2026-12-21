@@ -680,6 +680,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
           stack={stack}
           mode={form}
           dayTypeId={view.dayType.id}
+          fromDetails={openItem !== undefined}
           onCancel={() => {
             setForm(null);
             // Cancel returns to the detail panel when the form came from one; from Edit stack mode there's none, so back to the row.

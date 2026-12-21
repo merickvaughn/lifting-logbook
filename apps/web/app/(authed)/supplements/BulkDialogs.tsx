@@ -322,7 +322,7 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
               ))}
             </fieldset>
             <p className={styles.muted}>
-              The mix takes the doses and times of {anchor?.name}, the first ticked unless you choose another. Open the mix and choose
+              The mix takes the doses and times of {anchor?.name}, the first listed unless you choose another. Open the mix and choose
               Split to get them back as separate items.
             </p>
           </>

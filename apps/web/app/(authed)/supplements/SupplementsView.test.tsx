@@ -204,6 +204,19 @@ describe('SupplementsView add and edit entry points', () => {
     expect(screen.getByRole('dialog', { name: 'Nutricost Pre-X' })).toBeInTheDocument();
   });
 
+  it('a mix’s Edit from its detail panel says Cancel leads back to Split (#2341 review)', async () => {
+    const part = (name: string) => ({ itemId: name, name, ingredients: [] });
+    const shake = item('shake', 'Shake', { parts: ['Quest protein', 'Creatine'].map(part), doses: [dose('am', '1 scoop')] });
+    render(<SupplementsView stack={{ ...STACK, items: [shake, ...STACK.items] }} />);
+    await userEvent.click(row(/^Shake/));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const form = screen.getByRole('dialog', { name: 'Edit Shake' });
+    expect(form).toHaveTextContent('To get these back as separate items, choose Cancel, then Split into 2 items.');
+    expect(form).not.toHaveTextContent('choose Done');
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    expect(within(screen.getByRole('dialog', { name: 'Shake' })).getByRole('button', { name: /^Split into 2 items/ })).toBeInTheDocument();
+  });
+
   it('× on the form closes the panel too, and focus goes back to the row', async () => {
     await userEvent.click(row(/Nutricost Pre-X/));
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));

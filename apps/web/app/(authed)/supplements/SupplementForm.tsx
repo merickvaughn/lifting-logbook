@@ -54,6 +54,8 @@ interface Props {
   onCancel: () => void;
   /** × and a successful save: close everything. A save says what it did, for the page to announce. */
   onDismiss: (done?: string) => void;
+  /** Opened from the item's detail panel, which Cancel returns to, rather than from Edit stack mode. */
+  fromDetails?: boolean;
 }
 
 const LOOKUP_DELAY_MS = 250;
@@ -133,7 +135,7 @@ const TIER_NAME = { catalog: 'the shared catalog', label: 'a product label', ai:
  * The Add/Edit supplement form, a native modal `<dialog>`. Typing a name looks it up in the shared
  * catalog and fills, in place, the fields the lifter hasn't typed in (`autofill`).
  */
-export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDismiss }: Props) {
+export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDismiss, fromDetails = false }: Props) {
   const editing = mode.kind === 'edit' ? mode.item : undefined;
   const replacing = mode.kind === 'replace' ? mode.item : undefined;
   const ref = useRef<HTMLDialogElement>(null);
@@ -495,7 +497,7 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
       ) : (
         <form className={styles.form} onSubmit={submit}>
           {editing?.unverified && <p className={styles.aiBanner}>AI suggestion, not counted until you confirm it in the details.</p>}
-          {/* A mix's parts, and where Split is: Edit stack mode opens this form, not the detail panel that has it (#2341). */}
+          {/* A mix's parts, and how to reach Split, which is on the detail panel, not this form (#2341). */}
           {editing?.parts && (
             <section>
               <h3 className={styles.sectionHeading}>In this mix</h3>
@@ -505,8 +507,10 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
                 ))}
               </ul>
               <p className={styles.muted}>
-                To get these back as separate items, close this form and choose Done, then tap {editing.name} and choose Split into{' '}
-                {editing.parts.length} items.
+                {/* Cancel returns to the detail panel, where Split is; from Edit stack mode a tap edits, so Done first. */}
+                {fromDetails
+                  ? `To get these back as separate items, choose Cancel, then Split into ${editing.parts.length} items.`
+                  : `To get these back as separate items, close this form and choose Done, then tap ${editing.name} and choose Split into ${editing.parts.length} items.`}
               </p>
             </section>
           )}

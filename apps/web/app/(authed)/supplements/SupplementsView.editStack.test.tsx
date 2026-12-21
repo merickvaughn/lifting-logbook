@@ -207,7 +207,7 @@ describe('bulk actions', () => {
     const dialog = screen.getByRole('dialog', { name: 'Combine into a mix' });
     expect(dialog).toHaveTextContent('Nutricost Pre-X, Quest protein (vanilla milkshake) become one row');
     // It names the item whose doses the mix takes, which is page order, not tick order (#2314 usability).
-    expect(dialog).toHaveTextContent('The mix takes the doses and times of Nutricost Pre-X, the first ticked unless you choose another.');
+    expect(dialog).toHaveTextContent('The mix takes the doses and times of Nutricost Pre-X, the first listed unless you choose another.');
     await user.type(within(dialog).getByLabelText('Mix name'), 'Shake');
     await user.click(within(dialog).getByRole('button', { name: 'Combine' }));
     expect(createSupplementMix).toHaveBeenCalledWith('Shake', ['pre-x', 'quest'], DATE);
@@ -223,7 +223,7 @@ describe('bulk actions', () => {
     // The first in page order is chosen to start with; each choice says when that item is taken.
     expect(within(place).getByRole('radio', { name: /^Nutricost Pre-X — Workout/ })).toBeChecked();
     await user.click(within(place).getByRole('radio', { name: /^Quest protein \(vanilla milkshake\) — Workout/ }));
-    expect(dialog).toHaveTextContent('The mix takes the doses and times of Quest protein (vanilla milkshake), the first ticked unless you choose another.');
+    expect(dialog).toHaveTextContent('The mix takes the doses and times of Quest protein (vanilla milkshake), the first listed unless you choose another.');
     await user.type(within(dialog).getByLabelText('Mix name'), 'Shake');
     await user.click(within(dialog).getByRole('button', { name: 'Combine' }));
     expect(createSupplementMix).toHaveBeenCalledWith('Shake', ['quest', 'pre-x'], DATE);
