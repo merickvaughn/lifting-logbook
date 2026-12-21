@@ -19,7 +19,7 @@ Here it would. On 2026-12-21 an inventory of the product documents found:
 - The [PRD](../PRD.md) is a Draft with two personas, five jobs (J1-J5, the only requirement IDs in
   the repo), non-goals and success metrics.
 - What the app must do is spread over 46 proposals, with about 670 acceptance criteria that have no
-  IDs and stay unticked after the proposal ships, and 59 ADRs.
+  IDs and mostly stay unticked after the proposal ships, and 59 ADRs.
 - Business rules are written as rules only in
   [`training-max-precision.md`](../standards/training-max-precision.md); the others are in about ten
   ADRs, [`domain-model.md`](../domain-model.md) §4 and `packages/core`.
@@ -64,7 +64,8 @@ domain model's divergences already use append-only IDs (D1, D2, ...) that issues
    | 5 | Proposals | History: what a change set out to do, once its criteria are in the catalogue |
 
    Where a proposal or ADR and an `accepted` catalogue entry disagree about current behaviour, the
-   entry wins, and the other document is corrected or marked superseded.
+   entry wins: a disagreeing ADR gets an amendment, and a disagreeing proposal is marked
+   superseded. Neither is rewritten in place.
 
 5. **A PR that changes required behaviour changes the catalogue in the same PR**: it adds, edits,
    supersedes or retires the entries concerned. A proposal's acceptance criteria become
