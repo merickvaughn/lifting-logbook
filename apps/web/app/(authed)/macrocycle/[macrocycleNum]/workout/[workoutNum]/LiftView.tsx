@@ -232,6 +232,11 @@ export default function LiftView({
   const { isReadOnly, bodyWeight, unit, program } = context;
   const { modifications, activeModifications, amounts, onAmountChange } = mods;
   const Heading = inGroup ? 'h3' : 'h2';
+  // With the timer on this page (#2709), a lift timed work/rest starts it at its first round, as a
+  // timed complex's card does.
+  const timer = useTimerRowState();
+  const firstRound =
+    timer === null || context.timerIndex === undefined ? null : timer.setIndexOf(context.timerIndex, 'Round 1');
   // The set lists' headings, a level under the lift's, so a screen reader can jump between them (#1877).
   const SetsHeading = inGroup ? 'h4' : 'h3';
   return (
@@ -292,6 +297,14 @@ export default function LiftView({
             <>
               {' · '}
               <Link href={context.timerHref}>Time the rounds</Link>
+            </>
+          )}
+          {timer !== null && firstRound !== null && !isReadOnly && (
+            <>
+              {' · '}
+              <button type="button" className={styles.editBtn} onClick={() => timer.startAtSet(firstRound)}>
+                ▶ Time the rounds
+              </button>
             </>
           )}
         </p>

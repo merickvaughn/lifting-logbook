@@ -179,6 +179,41 @@ describe('WorkoutLogger with the timer (#2709)', () => {
     expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
   });
 
+  it('times a lift done work/rest from its note, at its first round', async () => {
+    const user = userEvent.setup();
+    const rounds = [1, 2].map((setNum) => ({ setNum, totalLoad: 65, reps: 10, amrap: false }));
+    render(
+      <WorkoutTimerProvider
+        lifts={[{ lift: 'Thruster', sets: rounds.map((r) => ({ type: 'work' as const, setLabel: `Round ${r.setNum}`, spec: '10 × 65 lbs' })) }]}
+        program="5-3-1"
+        macrocycleNum={1}
+        workoutNum={1}
+      >
+        <WorkoutLogger
+          {...props({
+            lifts: [
+              {
+                lift: 'Thruster',
+                isBodyweightComponent: false,
+                warmUpSets: [],
+                workingSets: rounds,
+                groupTiming: { kind: 'workrest', workSeconds: 20, restSeconds: 10, rounds: 2 },
+              },
+            ],
+            timerPositions: { '0:Thruster': 0 },
+          })}
+        />
+      </WorkoutTimerProvider>,
+    );
+    await settleTimerStorage();
+    expect(screen.queryByRole('link', { name: 'Time the rounds' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '▶ Time the rounds' }));
+
+    expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
+    expect(setRow(1)).toHaveAttribute('aria-current', 'step');
+  });
+
   it('logs a set with a drop during a timed run', async () => {
     const user = userEvent.setup();
     await renderLogger();

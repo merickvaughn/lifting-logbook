@@ -1592,13 +1592,18 @@ describe('WorkoutLoggingPage — the timer runs in the logger (#2709)', () => {
     expect(attrOf(html, 'data-timer-positions')).toEqual({ '0:Squat': 0, '0:Bench Press': 1 });
   });
 
-  it('runs no timer on a workout with every set logged', async () => {
-    seedWorkout([{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }]);
+  // The details page stops timing once a set is logged; the logger keeps its timer through every
+  // Log, and a Log that took it away would remount the logger and lose its place.
+  it.each([
+    ['partly', [{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }, { lift: 'Bench Press', planned: true, sets: [] }]],
+    ['fully', [{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }]],
+  ])('keeps the timer on a %s logged workout', async (_, lifts) => {
+    seedWorkout(lifts);
 
     const html = await render();
 
-    expect(html).not.toContain('data-timer-lifts');
-    expect(attrOf(html, 'data-timer-positions')).toBeNull();
+    expect(attrOf(html, 'data-timer-lifts')[0]).toEqual(['Squat', expect.arrayContaining(['Set 1'])]);
+    expect(attrOf(html, 'data-timer-positions')).toMatchObject({ '0:Squat': 0 });
   });
 
   it('runs no timer on a skipped workout', async () => {

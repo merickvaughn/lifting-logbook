@@ -49,8 +49,7 @@ import {
   programDayNumber,
   workRestPrefill,
 } from '@lifting-logbook/view-models';
-import { getUserToday } from '@/lib/userToday';
-import { effectiveDateOf, isTimeable, sessionDateOf, statusOf } from '@/lib/workoutStatus';
+import { effectiveDateOf, sessionDateOf } from '@/lib/workoutStatus';
 import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
 import WorkoutLogger from './WorkoutLogger';
 import styles from './WorkoutLogger.module.css';
@@ -205,9 +204,12 @@ export default async function WorkoutLoggingPage({
   const offWeek = liftSpecs.some((s) => s?.weekType !== undefined);
 
   const complexes: ComplexSlot[] = [];
-  // The details page leaves out the timer on a logged or skipped workout, so a card doesn't link there to time it.
-  const timerAvailable = isTimeable(statusOf(workout, await getUserToday()));
-  // Each lift's place in the timer's plan, which runs on this page too (#2709).
+  // The timer runs on this page (#2709), through every Log: unlike the details page, which stops
+  // timing once a set is logged, as it then shows the workout as done. Only a skipped workout has
+  // none, so logging a set never changes whether the timer is here, which would remount the logger
+  // and lose its place.
+  const timerAvailable = !workout.skipped;
+  // Each lift's place in the timer's plan.
   const positions = timerAvailable ? timerPositions(workout.lifts, focus.plan) : undefined;
   workout.lifts.forEach((wl, liftIndex) => {
     const spec = liftSpecs[liftIndex];
@@ -443,10 +445,10 @@ export default async function WorkoutLoggingPage({
 
   // The timer runs here as on the details page (#2709), so a lifter logs each set's reps beside
   // its countdown. Its plan is built as `loadWorkoutPlan` builds it, from this page's reads, and
-  // the run is stored per workout, so one started on either page carries over to the other. A
-  // workout fully logged shows no timer, as its row has nothing left to log.
+  // the run is stored per workout, so one started on either page carries over to the other. A run
+  // keeps going after the last set is logged, until the lifter ends it.
   const timerLifts =
-    timerAvailable && !isReadOnly
+    timerAvailable
       ? toTimerLiftPlans(
           withBodyweights(buildLiftDetails(workout, specs, maxes, progressions, complexList, unit), customLifts, initialBodyWeight),
           unit,
