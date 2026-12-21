@@ -9,8 +9,10 @@
     // a package-relative `outputs` glob can't name, so a cache hit replayed logs and restored no
     // client. Caching it from the root would put the 21 MB client and engine into the turbo cache
     // every worktree shares, and restore into a node_modules whose engine DLL another worktree
-    // may hold open. Generating takes seconds. See #1094.
+    // may hold open. Generating takes seconds. See #1094. Keep `inputs`: its hash feeds every
+    // dependent build's, so without them any apps/api file, a spec included, would miss the cache.
     "db:generate": {
+      "inputs": ["prisma/schema.prisma", "package.json", "../../package-lock.json"],
       "cache": false
     },
     // Inputs must cover every file a build reads: a file outside them never invalidates the
