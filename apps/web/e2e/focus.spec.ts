@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, type Locator, type Page } from './fixtures';
+import { test, expect, clickOnceHydrated, type Locator, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -20,26 +20,9 @@ function headings(page: Page) {
   return page.getByRole('heading', { level: 2 });
 }
 
-/**
- * Clicks `button` until `landed` shows. The focus controls are server-rendered, so
- * a click that arrives before hydration finds no handler and is lost; a cold
- * `next dev` compile on Windows makes that window wide enough to hit.
- *
- * Only for clicks that are idempotent once they land, since a slow round trip can
- * trigger a retry after the first click took effect. Every action used here is:
- * placement radios, Keep everything / Show suggestion, Undo, Reset order, and Trim,
- * which ignores a lift already trimmed and is disabled while a save is in flight.
- *
- * The click has its own short timeout. A retry that finds the button disabled by the
- * first click's save would otherwise wait for it to be enabled, and when the save
- * lands the button is removed, so that wait outlasted the whole toPass (#1049).
- */
-async function clickOnceHydrated(button: Locator, landed: Locator) {
-  await expect(async () => {
-    if (await button.isVisible()) await button.click({ timeout: 1_000 });
-    await expect(landed).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 20_000 });
-}
+// The focus controls go through `clickOnceHydrated` (fixtures.ts). Every one used with it is
+// idempotent once it lands: placement radios, Keep everything / Show suggestion, Undo, Reset order,
+// and Trim, which ignores a lift already trimmed and is disabled while a save is in flight.
 
 test('shows focus work after the planned lifts, with the summary against the guide', async ({ page }) => {
   await page.goto(DETAIL);
