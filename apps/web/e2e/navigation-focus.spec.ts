@@ -37,7 +37,7 @@ for (const size of SIZES) {
     // Loading a page directly moves no focus.
     await expect(page.locator('body')).toBeFocused();
 
-    await follow(page, page.getByRole('link', { name: 'Start Logging (untimed)' }), /\/workout\/1$/);
+    await follow(page, page.getByRole('link', { name: 'Start Logging', exact: true }), /\/workout\/1$/);
     await expect(page.getByRole('main')).toBeFocused();
     // The next Tab reaches the page's own content, past the header.
     await page.keyboard.press('Tab');

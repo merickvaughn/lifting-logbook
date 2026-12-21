@@ -1,4 +1,4 @@
-import { formatWeight, liftClassificationFor } from '@lifting-logbook/core';
+import { formatWeight, liftClassificationFor, liftOccurrenceKey } from '@lifting-logbook/core';
 import type { ClassifiableLift, TimerLiftPlan } from '@lifting-logbook/core';
 import type { ComplexInterval, GroupTiming, FocusDayPlanResponse, WeightUnit, WorkoutLiftResponse } from '@lifting-logbook/types';
 import { describePrescription, setSpec, workoutOrder } from './focusWorkout';
@@ -214,6 +214,29 @@ export function timerGrouping(
     if (entry.kind === 'planned') at[entry.liftIndex] = index;
   });
   return { lifts, at };
+}
+
+/**
+ * Each lift's place in the timer's plan, by `liftOccurrenceKey`, so the logger can start the timer
+ * at one of its sets (#2709). The logger lists the day's lifts without its complexes, so a lift's
+ * place there is not its place here. A planned lift is placed as {@link timerGrouping} places it,
+ * and a focus lift by its own name.
+ */
+export function timerPositions(
+  workoutLifts: readonly WorkoutLiftResponse[],
+  focus: FocusDayPlanResponse | null,
+): Record<string, number> {
+  const { at } = timerGrouping(workoutLifts, focus);
+  const positions: Record<string, number> = {};
+  workoutLifts.forEach(({ lift, occurrence }, i) => {
+    const index = at[i];
+    if (index !== undefined) positions[liftOccurrenceKey(lift, occurrence)] = index;
+  });
+  if (focus === null) return positions;
+  workoutOrder(workoutLifts, focus.groups, focus.dayState).forEach((entry, index) => {
+    if (entry.kind === 'focus') positions[liftOccurrenceKey(entry.item.lift, undefined)] ??= index;
+  });
+  return positions;
 }
 
 /**

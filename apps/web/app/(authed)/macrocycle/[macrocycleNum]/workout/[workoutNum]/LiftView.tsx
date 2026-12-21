@@ -13,6 +13,7 @@ import {
   type WorkingSetData,
 } from '@lifting-logbook/view-models';
 import HowToLink from '@/components/HowToLink';
+import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import LiveStatus from '@/components/LiveStatus';
 import { liftVideoLinkPath } from '@/lib/liftVideoLink';
 import { AddModification, ModificationToggles } from './ModificationToggles';
@@ -58,6 +59,8 @@ export interface SetContext {
   unit: WeightUnit;
   /** Where a work/rest lift's note links to time its rounds (#2150); absent when it can't be timed. */
   timerHref?: string;
+  /** The lift's place in the timer's plan, when the timer runs on the logger (#2709). */
+  timerIndex?: number;
   /** `setNum` names the set on the logger's status line (#1877). */
   onLogged: (key: string, record: LoggedSet, setNum: number) => void;
   onEditStart: (key: string) => void;
@@ -110,8 +113,21 @@ export function WorkingSetItem({
   isOverTime?: () => boolean;
 }) {
   const key = setKey(lift, ws.setNum);
+  // The timer names a work set "Set N", or "Round N" in a timed group (#2709); a set it doesn't
+  // queue, such as one added past the plan, has no ▶.
+  const timer = useTimerRowState();
+  const setIndex =
+    timer === null || context.timerIndex === undefined
+      ? null
+      : (timer.setIndexOf(context.timerIndex, `Set ${ws.setNum}`) ??
+        timer.setIndexOf(context.timerIndex, `Round ${ws.setNum}`));
   return (
     <WorkingSetRow
+      timer={
+        timer === null || setIndex === null
+          ? undefined
+          : { current: timer.activeSetIndex === setIndex, onStart: () => timer.startAtSet(setIndex) }
+      }
       lift={lift.lift}
       occurrence={lift.occurrence}
       slot={

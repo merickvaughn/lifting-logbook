@@ -267,7 +267,7 @@ describe('CollapsibleLiftList with the timer', () => {
     expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
     // It also says the timer recorded nothing, and where to log the sets (#1977).
     expect(screen.getByTestId('timer-finished')).toHaveTextContent(
-      "Every timed set is done. The timer logs nothing: record your sets with Start Logging.",
+      'Every timed set is done. Timing a set doesn’t record it: log each set’s reps with Start Logging.',
     );
 
     await user.click(screen.getByRole('button', { name: /Start timed workout/ }));

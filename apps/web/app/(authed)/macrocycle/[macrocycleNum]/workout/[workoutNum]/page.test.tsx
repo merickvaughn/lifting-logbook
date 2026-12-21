@@ -62,7 +62,9 @@ jest.mock('./WorkoutLogger', () => ({
     timerAvailable,
     openLift,
     date,
+    timerPositions,
   }: {
+    timerPositions?: Record<string, number>;
     openLift?: string;
     date: string;
     lifts: LiftData[];
@@ -87,10 +89,32 @@ jest.mock('./WorkoutLogger', () => ({
       data-lifts={JSON.stringify(lifts)}
       data-readonly={String(isReadOnly)}
       data-timer-available={String(timerAvailable)}
+      data-timer-positions={JSON.stringify(timerPositions ?? null)}
       data-macrocycle-id={macrocycleId ?? ''}
       data-own-maxes={JSON.stringify(ownMaxes)}
       data-modifications={JSON.stringify(modifications)}
     />
+  ),
+}));
+
+// The timer's provider, standing in for the client component: what it was handed (#2709).
+jest.mock('@/components/timer/WorkoutTimerProvider', () => ({
+  __esModule: true,
+  default: ({
+    lifts,
+    workoutNum,
+    children,
+  }: {
+    lifts: { lift: string; sets: { setLabel: string }[] }[];
+    workoutNum: number;
+    children: ReactElement;
+  }) => (
+    <section
+      data-timer-lifts={JSON.stringify(lifts.map((l) => [l.lift, l.sets.map((s) => s.setLabel)]))}
+      data-timer-workout={workoutNum}
+    >
+      {children}
+    </section>
   ),
 }));
 
@@ -259,6 +283,8 @@ describe('WorkoutLoggingPage — a complex slot (#1495)', () => {
         ordinal: 0,
         logged: [{ id: 'bear-1', setNum: 2, weight: 150, reps: 1, lift: 'Front Squat', complexRound: 1 }],
         timerAvailable: true,
+        // Its place in the timer's plan, second after Squat, so its ▶ starts its rounds (#2709).
+        timerIndex: 1,
       },
     ]);
   });
@@ -1535,5 +1561,52 @@ describe('WorkoutLoggingPage — coming back from a lift’s settings (#2293)', 
       searchParams: Promise.resolve(query),
     })) as ReactElement;
     expect(attrOf(renderToStaticMarkup(element), 'data-open-lift')).toBe(opens);
+  });
+});
+
+describe('WorkoutLoggingPage — the timer runs in the logger (#2709)', () => {
+  const THREE_SETS = { sets: 3, reps: 5, amrap: false };
+
+  async function render() {
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+    })) as ReactElement;
+    return renderToStaticMarkup(element);
+  }
+
+  it('hands the timer the same plan the details page counts down, and the logger each lift’s place in it', async () => {
+    seedWorkout(
+      [
+        { lift: 'Squat', planned: true, sets: [] },
+        { lift: 'Bench Press', planned: true, sets: [] },
+      ],
+      { specOverrides: THREE_SETS },
+    );
+
+    const html = await render();
+
+    expect(attrOf(html, 'data-timer-lifts')).toEqual([
+      ['Squat', ['Warm-up 1', 'Warm-up 2', 'Warm-up 3', 'Set 1', 'Set 2', 'Set 3']],
+      ['Bench Press', ['Warm-up 1', 'Warm-up 2', 'Warm-up 3', 'Set 1', 'Set 2', 'Set 3']],
+    ]);
+    expect(attrOf(html, 'data-timer-positions')).toEqual({ '0:Squat': 0, '0:Bench Press': 1 });
+  });
+
+  it('runs no timer on a workout with every set logged', async () => {
+    seedWorkout([{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }]);
+
+    const html = await render();
+
+    expect(html).not.toContain('data-timer-lifts');
+    expect(attrOf(html, 'data-timer-positions')).toBeNull();
+  });
+
+  it('runs no timer on a skipped workout', async () => {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }], { skipped: true });
+
+    const html = await render();
+
+    expect(html).not.toContain('data-timer-lifts');
+    expect(attrOf(html, 'data-timer-positions')).toBeNull();
   });
 });

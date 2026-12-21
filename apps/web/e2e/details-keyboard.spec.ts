@@ -22,7 +22,7 @@ async function tabsTo(page: Page, target: Locator, limit = 80): Promise<number> 
 // skip link, which the issue allows: the first Tab, then Enter.
 test('past the skip link, Start Logging is at most 15 Tabs away, and the set timers still follow', async ({ page }) => {
   await page.goto(DETAILS);
-  const startLogging = page.getByRole('link', { name: 'Start Logging (untimed)' });
+  const startLogging = page.getByRole('link', { name: 'Start Logging', exact: true });
   await expect(startLogging).toBeVisible();
 
   const skip = page.getByRole('link', { name: 'Skip to main content' });
