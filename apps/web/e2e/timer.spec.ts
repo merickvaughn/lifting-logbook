@@ -207,14 +207,16 @@ test('timer settings persist and change the plan estimate', async ({ page }) => 
   const estimate = page.getByText(/\d+ timed sets · \d+:\d{2} estimated/);
   const before = await estimate.textContent();
 
-  // The first click after a load can come before hydration and be lost (#2715).
-  await clickOnceHydrated(page.getByRole('tab', { name: 'Settings' }), page.getByRole('radio', { name: 'Heavy day' }));
-  await page.getByRole('radio', { name: 'Heavy day' }).click();
+  const settings = page.getByRole('tab', { name: 'Settings' });
+  const heavy = page.getByRole('radio', { name: 'Heavy day' });
+  // The first click after a load or reload can come before hydration and be lost (#2715).
+  await clickOnceHydrated(settings, heavy);
+  await heavy.click();
 
   // Reload: the preset was written to localStorage, so it survives.
   await page.reload();
-  await page.getByRole('tab', { name: 'Settings' }).click();
-  await expect(page.getByRole('radio', { name: 'Heavy day' })).toBeChecked();
+  await clickOnceHydrated(settings, heavy);
+  await expect(heavy).toBeChecked();
 
   await page.getByRole('tab', { name: 'Timer' }).click();
   await expect(estimate).not.toHaveText(before ?? '');
