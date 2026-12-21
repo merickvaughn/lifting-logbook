@@ -23,7 +23,7 @@ for (const route of ['/calendar', '/settings']) {
 test('+ Workout starts a fresh workout after the first set of another', async ({ page }) => {
   await page.goto('/non-cycle/new');
   const main = page.getByRole('main');
-  await main.getByLabel('Lift').fill('squat');
+  await main.getByLabel('Lift').fill('Squat');
   await main.getByLabel('Weight (lbs)').fill('245');
   await main.getByLabel('Reps').fill('3');
   await main.getByRole('button', { name: 'Save set' }).click();

@@ -58,7 +58,7 @@ for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) 
     await page.setViewportSize(size);
     await page.goto('/macrocycle/1/workout/1/timer', { timeout: 90_000 });
     const live = page.getByRole('tabpanel', { name: 'Timer' });
-    const name = live.locator('p', { hasText: /^squat$/ });
+    const name = live.locator('p', { hasText: /^Squat$/ });
     const dial = live.locator('div').filter({ has: page.locator(':scope > svg') });
     const centre = async (locator: Locator) => {
       const box = await locator.boundingBox();
@@ -232,7 +232,7 @@ test('Manage Lifts fits a 320 px screen with every button on it (#2507)', async 
         name: 'Morning Barbell Complex With a Rather Long Name',
         components: [
           { lift: 'deadlift', reps: 1 },
-          { lift: 'squat', reps: 2 },
+          { lift: 'Squat', reps: 2 },
         ],
       },
     });

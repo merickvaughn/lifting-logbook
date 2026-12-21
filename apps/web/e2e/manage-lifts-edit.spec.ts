@@ -12,7 +12,7 @@ const EDIT = '/macrocycle/1/workout/1/detail/manage-lifts/edit';
 test.beforeAll(async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
   const page = await browser.newPage({ baseURL: testInfo.project.use.baseURL });
-  await page.goto(`${EDIT}/squat`, { timeout: 90_000 });
+  await page.goto(`${EDIT}/Squat`, { timeout: 90_000 });
   await page.close();
 });
 
@@ -30,9 +30,9 @@ test('an unknown lift gets the not-found page with a 404', async ({ page }) => {
 });
 
 test('a lift in the workout opens its edit form', async ({ page }) => {
-  const response = await page.goto(`${EDIT}/squat`);
+  const response = await page.goto(`${EDIT}/Squat`);
   expect(response?.status()).toBe(200);
-  await expect(page.getByRole('heading', { name: 'Edit Lift: squat' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Edit Lift: Squat' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save Changes' })).toBeVisible();
 });
 
@@ -56,31 +56,31 @@ test("sets, refuses and clears the lifter's how-to video link (#2293)", async ({
   const LINK = 'https://www.instagram.com/p/squat-form/';
   const link = () => page.getByLabel('Your how-to video link (optional)');
   const save = async () => {
-    const patched = page.waitForRequest((req) => req.method() === 'PATCH' && req.url().endsWith('/lifts/squat/metadata'));
+    const patched = page.waitForRequest((req) => req.method() === 'PATCH' && req.url().endsWith('/lifts/Squat/metadata'));
     await page.getByRole('button', { name: 'Save Changes' }).click();
     return (await patched).postDataJSON() as { demoUrl: string | null };
   };
 
-  await page.goto(`${EDIT}/squat`);
+  await page.goto(`${EDIT}/Squat`);
   await link().fill('http://example.com/squat');
   expect((await save()).demoUrl).toBe('http://example.com/squat');
   // Filtered by text: Next's route announcer is an empty alert too.
   await expect(
     page.getByRole('alert').filter({ hasText: 'Your how-to video link must be a web address starting with https://' }),
   ).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Edit Lift: squat' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Edit Lift: Squat' })).toBeVisible();
 
   await link().fill(LINK);
   expect((await save()).demoUrl).toBe(LINK);
   await expect(page).toHaveURL(/\/detail\/manage-lifts$/);
-  expect(await (await request.get(`${MOCK_API}/v1/lifts/squat/metadata`)).json()).toMatchObject({ demoUrl: LINK });
+  expect(await (await request.get(`${MOCK_API}/v1/lifts/Squat/metadata`)).json()).toMatchObject({ demoUrl: LINK });
 
-  await page.goto(`${EDIT}/squat`);
+  await page.goto(`${EDIT}/Squat`);
   await expect(link()).toHaveValue(LINK);
   await link().fill('');
   expect((await save()).demoUrl).toBeNull();
   await expect(page).toHaveURL(/\/detail\/manage-lifts$/);
-  expect(await (await request.get(`${MOCK_API}/v1/lifts/squat/metadata`)).json()).toMatchObject({ demoUrl: null });
+  expect(await (await request.get(`${MOCK_API}/v1/lifts/Squat/metadata`)).json()).toMatchObject({ demoUrl: null });
 });
 
 // #2416: whichever page Save returns to says the settings were saved, once.
@@ -116,8 +116,8 @@ test('the saved message stays put when a set is logged under it (#2416)', async 
 });
 
 test("gives a lift's modification its own max (#1153)", async ({ page, request }) => {
-  await request.post(`${MOCK_API}/v1/lifts/modifications`, { data: { lift: 'squat', name: 'Paused' } });
-  await page.goto(`${EDIT}/squat`);
+  await request.post(`${MOCK_API}/v1/lifts/modifications`, { data: { lift: 'Squat', name: 'Paused' } });
+  await page.goto(`${EDIT}/Squat`);
 
   const row = page.getByRole('group', { name: 'Paused' });
   await row.getByLabel('Max', { exact: true }).selectOption('own');

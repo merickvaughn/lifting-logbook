@@ -66,7 +66,7 @@ const WORKOUT = {
   // Unlogged planned lifts carry no sets, as the real API sends them
   // (`toWorkoutResponse`): pages derive the plan from PROGRAM_SPEC (#1080).
   lifts: [
-    { lift: 'squat', planned: true, sets: [] },
+    { lift: 'Squat', planned: true, sets: [] },
     { lift: 'deadlift', planned: true, sets: [] },
   ],
 };
@@ -75,7 +75,7 @@ const WORKOUT = {
 // name so the timer's activation phase (#960) is exercised end to end; the other
 // three keep the legacy `'none'` placeholder, which must produce no phase at all.
 const PROGRAM_SPEC = [
-  { week: 1, lift: 'squat', order: 1, offset: 0, increment: 5, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'Hip Airplane' },
+  { week: 1, lift: 'Squat', order: 1, offset: 0, increment: 5, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'Hip Airplane' },
   { week: 1, lift: 'deadlift', order: 2, offset: 0, increment: 5, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'none' },
   { week: 1, lift: 'bench-press', order: 3, offset: 0, increment: 5, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'none' },
   { week: 1, lift: 'overhead-press', order: 4, offset: 0, increment: 5, sets: 3, reps: 5, amrap: true, warmUpPct: '0.4,0.5,0.6', wtDecrementPct: 0, activation: 'none' },
@@ -88,7 +88,7 @@ const BEAR_COMPLEX = {
   name: 'Bear',
   components: [
     { lift: 'deadlift', reps: 1 },
-    { lift: 'squat', reps: 2 },
+    { lift: 'Squat', reps: 2 },
   ],
   interval: null,
   trainingMax: null,
@@ -104,7 +104,7 @@ const COMPLEX_SPEC_ROW = { week: 1, lift: COMPLEX_SLOT, order: 5, offset: 0, inc
 
 const TM_HISTORY = {
   entries: [
-    { id: 'h1', lift: 'squat', weight: 300, unit: 'lbs', date: '2025-01-01', isPR: false, source: 'test', goalMet: false },
+    { id: 'h1', lift: 'Squat', weight: 300, unit: 'lbs', date: '2025-01-01', isPR: false, source: 'test', goalMet: false },
     { id: 'h2', lift: 'bench-press', weight: 200, unit: 'lbs', date: '2025-01-01', isPR: false, source: 'test', goalMet: false },
     { id: 'h3', lift: 'deadlift', weight: 350, unit: 'lbs', date: '2025-01-01', isPR: false, source: 'test', goalMet: false },
     { id: 'h4', lift: 'overhead-press', weight: 135, unit: 'lbs', date: '2025-01-01', isPR: false, source: 'test', goalMet: false },
@@ -118,14 +118,14 @@ const MACROCYCLES = [
 ];
 
 const INITIAL_TRAINING_MAXES = [
-  { lift: 'squat', weight: 300, unit: 'lbs', dateUpdated: '2025-01-01' },
+  { lift: 'Squat', weight: 300, unit: 'lbs', dateUpdated: '2025-01-01' },
   { lift: 'bench-press', weight: 200, unit: 'lbs', dateUpdated: '2025-01-01' },
   { lift: 'deadlift', weight: 350, unit: 'lbs', dateUpdated: '2025-01-01' },
   { lift: 'overhead-press', weight: 135, unit: 'lbs', dateUpdated: '2025-01-01' },
 ];
 
 const LIFT_RECORDS = [
-  { id: 'r1', program: '5-3-1', macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'squat', setNum: 1, weight: 195, reps: 5, notes: '' },
+  { id: 'r1', program: '5-3-1', macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'Squat', setNum: 1, weight: 195, reps: 5, notes: '' },
   { id: 'r2', program: '5-3-1', macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'deadlift', setNum: 1, weight: 230, reps: 5, notes: '' },
 ];
 
@@ -394,7 +394,7 @@ function createInitialState() {
     // timed, a cap of so many seconds or a round every so many seconds for so many rounds.
     // =workrest:20:10:8 (#2150) times it work/rest, and with rowGroupLone=true only squat is in it.
     rowGroupTiming: undefined,
-    rowGroupLifts: ['squat', 'deadlift'],
+    rowGroupLifts: ['Squat', 'deadlift'],
     // Lifts and complex slots (`complex:<id>`) `add` overrides put on a workout, by workout number.
     addedLifts: {},
     // /__reset?withGroups=true (#1744): the sets logged in workout 1's lifts are kept, with their
@@ -1670,7 +1670,7 @@ const server = createServer(async (req, res) => {
         rounds: Number(timing[3]),
       };
     }
-    if (url.searchParams.get('rowGroupLone') === 'true') state.rowGroupLifts = ['squat'];
+    if (url.searchParams.get('rowGroupLone') === 'true') state.rowGroupLifts = ['Squat'];
     if (url.searchParams.get('withLegacyHistory') === 'true') {
       state.legacyHistory = true;
     }
@@ -1679,7 +1679,7 @@ const server = createServer(async (req, res) => {
     }
     if (url.searchParams.get('withNonCycleWorkout') === 'true') {
       state.nonCycleRecords = [1, 2, 3].map((setNum) =>
-        nonCycleRecord({ workoutNum: 1, date: '2026-11-10', lift: 'squat', setNum, weight: 225, reps: 5 }),
+        nonCycleRecord({ workoutNum: 1, date: '2026-11-10', lift: 'Squat', setNum, weight: 225, reps: 5 }),
       );
     }
     json(res, { ok: true });
@@ -3104,13 +3104,13 @@ const server = createServer(async (req, res) => {
     const program = url.searchParams.get('program') ?? state.activeProgram;
     const from = url.searchParams.get('from') ?? state.activeProgram;
     const ending = state.noCurrentMacrocycle ? null : { program: from, macrocycleNum: state.macrocycleNum };
-    const names = { squat: 'Squat', 'bench-press': 'Bench Press', deadlift: 'Deadlift', 'overhead-press': 'Overhead Press' };
+    const names = { Squat: 'Squat', 'bench-press': 'Bench Press', deadlift: 'Deadlift', 'overhead-press': 'Overhead Press' };
     const maxes = state.trainingMaxes.map((m) => ({
       lift: m.lift,
       name: names[m.lift] ?? m.lift,
       stored: program === from ? m.weight : null,
       suggested:
-        ending && m.lift === 'squat'
+        ending && m.lift === 'Squat'
           ? { weight: m.weight + 10, source: { kind: 'recalculated', program: from, macrocycleNum: ending.macrocycleNum } }
           : { weight: m.weight, source: { kind: 'stored', program: from, date: m.dateUpdated } },
       unit: m.unit,
@@ -3132,7 +3132,7 @@ const server = createServer(async (req, res) => {
     }
     if (current !== undefined) {
       state.trainingMaxes = state.trainingMaxes.map((max) =>
-        max.lift === 'squat' ? { ...max, weight: max.weight + 10 } : max,
+        max.lift === 'Squat' ? { ...max, weight: max.weight + 10 } : max,
       );
     }
     for (const chosen of body.trainingMaxes ?? []) {
@@ -3241,7 +3241,7 @@ const server = createServer(async (req, res) => {
       state.macrocycleNum += 1;
       state.dateOverrides = {};
       state.trainingMaxes = state.trainingMaxes.map((max) =>
-        max.lift === 'squat' ? { ...max, weight: max.weight + 10 } : max,
+        max.lift === 'Squat' ? { ...max, weight: max.weight + 10 } : max,
       );
       json(res, { ...MACROCYCLE_DASHBOARD, macrocycleNum: state.macrocycleNum }, 201);
       return;
@@ -3571,7 +3571,7 @@ const server = createServer(async (req, res) => {
         macrocycleNum: 1,
         workoutNum: 1,
         date: new Date().toISOString().slice(0, 10),
-        lift: 'squat',
+        lift: 'Squat',
         setNum: 1,
         weight: 0,
         reps: 0,

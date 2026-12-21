@@ -43,7 +43,7 @@ test('deletes a past set after a confirm, and it stays gone after a reload (#215
   await expect(form).toBeHidden();
   await expect(page.getByRole('status').filter({ hasText: 'Set deleted.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit Deadlift set of 2025-01-06', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Edit squat set of 2025-01-06', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Edit Squat set of 2025-01-06', exact: true })).toBeFocused();
 
   await page.reload();
   // The day's other set is still listed; the deleted one isn't.

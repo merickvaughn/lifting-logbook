@@ -45,6 +45,8 @@ test('the cycle logger links each lift’s video without loading it, and keeps t
 
   const link = page.getByRole('link', { name: /^How to: squat, .* opens in a new tab$/i });
   await expect(link).toBeVisible();
+  // `Squat` is a catalog spelling of Back Squat, so the link is its curated video, not a search (#2339).
+  await expect(link).toHaveAttribute('href', 'https://www.youtube.com/watch?v=x0tjZRfF3Wg');
   await expect(link).toHaveAttribute('target', '_blank');
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 
@@ -105,7 +107,7 @@ test('a link set in Manage Lifts shows in the logger, on the lift’s page and i
     route.fulfill({ contentType: 'text/html', body: '<title>own video</title>' }),
   );
 
-  await page.goto('/macrocycle/1/workout/1/detail/manage-lifts/edit/squat');
+  await page.goto('/macrocycle/1/workout/1/detail/manage-lifts/edit/Squat');
   await page.getByLabel('Your how-to video link (optional)').fill(LINK);
   await page.getByRole('button', { name: 'Save Changes' }).click();
   await expect(page).toHaveURL(/\/detail\/manage-lifts$/);
@@ -118,11 +120,10 @@ test('a link set in Manage Lifts shows in the logger, on the lift’s page and i
   expect(video.url()).toBe(LINK);
   await video.close();
 
-  await page.goto('/macrocycle/1/workout/1/detail/squat');
+  await page.goto('/macrocycle/1/workout/1/detail/Squat');
   await expect(own).toHaveAttribute('href', LINK);
 
-  // The mock's program calls its lift "squat", which no catalog spelling matches, so this step
-  // stores a link under a catalog id and types the lift's name.
+  // This step stores a link under a catalog id and types the lift's name.
   const BENCH_LINK = 'https://www.instagram.com/p/bench-form/';
   const saved = await page.request.patch(`${MOCK_API}/v1/lifts/bench-press/metadata`, { data: { demoUrl: BENCH_LINK } });
   expect(saved.ok()).toBe(true);

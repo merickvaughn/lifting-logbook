@@ -246,10 +246,10 @@ test.describe('the lift pool', () => {
     const skip = page.getByRole('combobox', { name: 'Skip when planned (Lateral Raise sits out on days this lift is planned)' });
     // Program rows store a catalog lift under its id; the list shows its name (#2563).
     await expect(skip.getByRole('option', { name: 'Bench Press' })).toHaveAttribute('value', 'bench-press');
-    await patchFrom(page, () => skip.selectOption('squat'));
-    const instead = page.getByRole('combobox', { name: 'Instead, do (in place of Lateral Raise when squat is planned)' });
+    await patchFrom(page, () => skip.selectOption('Squat'));
+    const instead = page.getByRole('combobox', { name: 'Instead, do (in place of Lateral Raise when Squat is planned)' });
     const body = await patchFrom(page, () => instead.selectOption('Face Pull'));
-    expect(body.pool?.[0]).toMatchObject({ include: 'rule', ruleLift: 'squat', ruleInstead: 'Face Pull' });
+    expect(body.pool?.[0]).toMatchObject({ include: 'rule', ruleLift: 'Squat', ruleInstead: 'Face Pull' });
 
     await page.reload();
     await openShoulders(page);
@@ -259,7 +259,7 @@ test.describe('the lift pool', () => {
     const focus = page.getByRole('region', { name: 'Focus work' });
     await expect(focus.getByRole('button', { name: /^Face Pull/ })).toBeVisible();
     await expect(focus.getByRole('button', { name: /^Lateral Raise/ })).toHaveCount(0);
-    await expect(focus.getByText('Instead of Lateral Raise: squat is planned')).toBeVisible();
+    await expect(focus.getByText('Instead of Lateral Raise: Squat is planned')).toBeVisible();
   });
 
   // #2540: a lift can run a catalog program's style, which the workout plans set by set.

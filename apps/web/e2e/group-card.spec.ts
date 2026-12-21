@@ -18,7 +18,7 @@ async function chooseSquatAndDeadlift(page: Page) {
   await page.getByRole('button', { name: '+ Group' }).click();
   await page.getByRole('button', { name: 'New group' }).click();
   const form = page.getByRole('region', { name: 'New group' });
-  await form.getByRole('checkbox', { name: 'squat', exact: true }).check();
+  await form.getByRole('checkbox', { name: 'Squat', exact: true }).check();
   await form.getByRole('checkbox', { name: 'Deadlift', exact: true }).check();
   return form;
 }
@@ -50,29 +50,29 @@ test('pairs two lifts for this workout, keeps them paired through a reload once 
   await expect(card.getByRole('heading', { level: 2, name: 'Superset A' })).toBeFocused();
   await expect(card.getByText('Each lift at its own weight. Moves your training maxes as usual.')).toBeVisible();
   await expect(card.getByRole('region', { name: 'Superset A round 1' }).getByText(/set 1$/)).toHaveText([
-    'squat, set 1',
+    'Squat, set 1',
     'Deadlift, set 1',
   ]);
 
-  await logFirstSet(page, 'squat', 'squat');
+  await logFirstSet(page, 'Squat', 'Squat');
   await logFirstSet(page, 'deadlift', 'Deadlift');
 
   // The device's pairing is gone, as on another device: the sets' letter groups the lifts again.
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();
   const reloaded = page.getByRole('region', { name: 'Superset A' });
-  await expect(reloaded.getByRole('listitem').filter({ hasText: 'squat, set 1' }).getByText('✓')).toBeVisible();
+  await expect(reloaded.getByRole('listitem').filter({ hasText: 'Squat, set 1' }).getByText('✓')).toBeVisible();
 
   const cleared = page.waitForRequest(
     (req) => req.method() === 'PATCH' && req.url().includes('/lift-records/') && req.postDataJSON()?.setGroup === null,
   );
   await reloaded.getByRole('button', { name: 'Ungroup Superset A' }).click();
   await cleared;
-  await expect(page.getByRole('heading', { level: 2, name: 'squat' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 2, name: 'Squat' })).toBeFocused();
   await expect(page.getByRole('region', { name: 'Superset A' })).toHaveCount(0);
 
   await page.reload();
-  await expect(page.getByRole('heading', { level: 2, name: 'squat' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Squat' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Superset A' })).toHaveCount(0);
 });
 
@@ -82,7 +82,7 @@ test('pairs two lifts for every Day 1, then ungroups them for one workout and fo
   await form.getByRole('radio', { name: 'Every Day 1 of this program' }).check();
   const created = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/day-groups'));
   await form.getByRole('button', { name: 'Group' }).click();
-  expect((await created).postDataJSON()).toEqual({ offset: 0, lifts: [{ lift: 'squat' }, { lift: 'deadlift' }] });
+  expect((await created).postDataJSON()).toEqual({ offset: 0, lifts: [{ lift: 'Squat' }, { lift: 'deadlift' }] });
 
   const card = page.getByRole('region', { name: 'Superset A' });
   await expect(card.getByText('Paired for every Day 1 of this program.')).toBeVisible();
@@ -117,7 +117,7 @@ test("splits a program row's superset for one workout, and the other workouts ke
   await expect(page.getByText('Ungrouped Superset A for this workout only.')).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole('heading', { level: 2, name: 'squat' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Squat' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Superset A' })).toHaveCount(0);
 
   await page.goto('/macrocycle/1/workout/2');
@@ -134,13 +134,13 @@ test('offers + Group, not + Complex, and makes a complex of lifts at one weight'
   await form.getByRole('button', { name: 'Add complex' }).click();
 
   expect((await saved).postDataJSON()).toMatchObject({
-    name: 'squat and Deadlift',
+    name: 'Squat and Deadlift',
     components: [
-      { lift: 'squat', reps: 5 },
+      { lift: 'Squat', reps: 5 },
       { lift: 'deadlift', reps: 5 },
     ],
   });
   expect((await added).postDataJSON()).toMatchObject({ action: 'add', lift: expect.stringMatching(/^complex:/) });
   // The workout then plans the complex, so its card is on the page.
-  await expect(page.getByLabel('Weight (lbs) for squat and Deadlift')).toBeVisible();
+  await expect(page.getByLabel('Weight (lbs) for Squat and Deadlift')).toBeVisible();
 });

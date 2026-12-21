@@ -15,7 +15,7 @@ test.beforeEach(async ({ request }) => {
 // In the browser, not only jsdom: a click's own cursor placement must not undo the selection (#2466).
 test('typing in a clicked weight or reps field replaces its number, and a second click edits it', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
-  await page.getByRole('button', { name: 'Go to squat' }).click();
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
   const sets = page.getByRole('region', { name: 'Working sets' });
   const weight = sets.getByLabel('Weight in lbs').first();
   const reps = sets.getByLabel('Reps').first();
@@ -41,7 +41,7 @@ test('adds a set, logs it held, drops the sets left and finishes', async ({ page
   await page.goto('/macrocycle/1/workout/1');
 
   // Squat: its three planned sets, then one more.
-  await page.getByRole('button', { name: 'Go to squat' }).click();
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
   const sets = page.getByRole('region', { name: 'Working sets' });
   await sets.getByRole('button', { name: '+ Set' }).click();
   const log = sets.getByRole('button', { name: 'Log' });
@@ -55,7 +55,7 @@ test('adds a set, logs it held, drops the sets left and finishes', async ({ page
     await log.first().click();
     const body = (await posted).postDataJSON();
     // Only the added set is held: the planned ones move the max as they always did.
-    if (setNum === 4) expect(body).toMatchObject({ lift: 'squat', setNum: 4, holdsMax: true });
+    if (setNum === 4) expect(body).toMatchObject({ lift: 'Squat', setNum: 4, holdsMax: true });
     else expect(body).not.toHaveProperty('holdsMax');
   }
   await expect(log).toHaveCount(0);
@@ -74,7 +74,7 @@ test('adds a set, logs it held, drops the sets left and finishes', async ({ page
   // The squat's extra set changed it, so Finish offers a max reset first (#1580). Not now leaves it.
   await page.getByRole('button', { name: 'Finish workout' }).first().click();
   const reset = page.getByRole('dialog', { name: 'Reset training maxes?' });
-  await expect(reset.getByRole('listitem', { name: 'squat' })).toBeVisible();
+  await expect(reset.getByRole('listitem', { name: 'Squat' })).toBeVisible();
   await reset.getByRole('button', { name: 'Not now' }).click();
   await expect(page).toHaveURL(/\/macrocycle\/1$/);
 });
@@ -157,7 +157,7 @@ test('saving an edit marks the set without moving the ones below it (#2485)', as
 });
 
 for (const [what, reset, names] of [
-  ['each lift', '', ['squat', 'Deadlift']],
+  ['each lift', '', ['Squat', 'Deadlift']],
   ['a superset', '?withRowGroup=true', ['Superset A']],
 ] as const) {
   test(`on a phone, the bottom bar names ${what} once its heading has scrolled away (#2504)`, async ({ page, request }) => {

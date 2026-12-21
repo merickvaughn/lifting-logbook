@@ -19,7 +19,7 @@ test.beforeEach(async ({ request }) => {
  */
 async function logEverySet(page: Page) {
   await page.goto('/macrocycle/1/workout/1');
-  for (const lift of ['squat', 'deadlift']) {
+  for (const lift of ['Squat', 'deadlift']) {
     await page.getByRole('button', { name: `Go to ${lift}` }).click();
     const sets = page.getByRole('region', { name: 'Working sets' });
     const log = sets.getByRole('button', { name: 'Log' });
@@ -79,11 +79,11 @@ test('ends a partly logged workout, leaving the rest unlogged', async ({ page, r
   // The journey's workouts plan chin-ups, so the day asks for body weight first.
   await page.getByLabel('Body weight (lbs)').fill('180');
   await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('button', { name: 'Go to squat' }).click();
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
   const sets = page.getByRole('region', { name: 'Working sets' });
   const logged = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
   await sets.getByRole('button', { name: 'Log' }).first().click();
-  expect((await logged).postDataJSON()).toMatchObject({ lift: 'squat', setNum: 1 });
+  expect((await logged).postDataJSON()).toMatchObject({ lift: 'Squat', setNum: 1 });
   await expect(sets.getByRole('button', { name: 'Log' })).toHaveCount(2);
 
   // Named for what it leads to once a set is logged, with no sideways scrolling (#2176).
