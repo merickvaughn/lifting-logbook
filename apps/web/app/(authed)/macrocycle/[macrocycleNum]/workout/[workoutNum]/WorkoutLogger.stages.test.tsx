@@ -573,9 +573,13 @@ describe('WorkoutLogger — stage button names (#1741, #1804)', () => {
     expect(screen.getAllByRole('button', { name: /^Add a drop to set \d+$/ })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: /^Add a rest-pause to set \d+$/ })).toHaveLength(1);
     expect(screen.getByRole('button', { name: /^Remove stage 2 of set \d+$/ })).toBeInTheDocument();
-    // Every button in the logger, by its accessible name: only "Add a drop to set N" says "drop".
-    const names = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '');
+    // Every button in the logger, by its accessible name and its visible text: only Add a drop
+    // ("Add a drop to set N", showing "Add a drop") says "drop".
+    const buttons = screen.getAllByRole('button');
+    const names = buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '');
+    const texts = buttons.map((b) => b.textContent ?? '');
     expect(names.filter((name) => /drop/i.test(name)).every((name) => /^Add a drop to set \d+$/.test(name))).toBe(true);
+    expect(texts.filter((text) => /drop/i.test(text)).every((text) => /^\+? ?Add a drop$/.test(text.trim()))).toBe(true);
     expect(screen.getAllByRole('button', { name: /^Skip set \d+ today$/ })).toHaveLength(2);
   });
 });
