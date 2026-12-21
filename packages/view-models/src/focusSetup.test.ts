@@ -198,6 +198,12 @@ describe('isUsableStart', () => {
     expect(isUsableStart(custom, '0202-10-26', TODAY)).toBe(false);
   });
 
+  it('rejects a start after a macrocycle block’s end (#2672)', () => {
+    const macro = block({ id: 'm', period: 'macrocycle', align: 'custom', start: '2026-10-12', macrocycleStart: '2026-10-12', end: '2026-12-25' });
+    expect(isUsableStart(macro, '2026-12-25', TODAY)).toBe(true);
+    expect(isUsableStart(macro, '2026-12-26', TODAY)).toBe(false);
+  });
+
   it('rejects a date that would end the block, and a non-date', () => {
     expect(isUsableStart(custom, '2026-08-01', TODAY)).toBe(false);
     expect(isUsableStart(custom, '2026-02-30', TODAY)).toBe(false);

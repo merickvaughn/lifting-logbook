@@ -4,6 +4,7 @@ import { seedMacrocycleDashboard } from '../in-memory/fixtures';
 import { numberedStoresIn } from '../in-memory/renumber';
 import { NUMBERED_TABLES } from '../prisma/macrocycle.repository';
 import { InMemoryRepositoryFactory } from './in-memory-repository-factory';
+import { MacrocycleEndFocusRepository } from './macrocycle-focus-ends';
 
 const PROGRAM = '5-3-1';
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -82,7 +83,9 @@ describe('InMemoryRepositoryFactory macrocycle wiring (#1199)', () => {
 
   it('wires in a store for every table that holds a number, besides the macrocycle table', async () => {
     const repos = await new InMemoryRepositoryFactory().forUser({ id: 'wiring-tables', email: 'w@example.com', provider: 'dev' });
-    const tables = numberedStoresIn(repos).map((store) => store.table);
+    // The bundle's focus repository is a decorator (#2672); the factory attached the store it wraps.
+    const focus = repos.focus instanceof MacrocycleEndFocusRepository ? repos.focus.inner : repos.focus;
+    const tables = numberedStoresIn({ ...repos, focus }).map((store) => store.table);
     expect(tables.sort()).toEqual(NUMBERED_TABLES.filter((t) => t !== 'macrocycle').sort());
   });
 });

@@ -14,8 +14,9 @@ import { focusModeFor } from './pool';
  * successor alone would let it be created again.
  *
  * The successor keeps the block's settings, targets `nextArea`, starts the day after the
- * block ends, and prompts when it ends rather than rolling again. A `macrocycle` block's successor
- * runs one month from that day instead (#2672). Rolling into the same target,
+ * block ends, and prompts when it ends rather than rolling again. A `macrocycle` block rolls only
+ * once it has ended, since its end follows its macrocycle, and its successor runs one month from
+ * the day after (#2672). Rolling into the same target,
  * it copies the block's pool, so the lifts the lifter added, their styles and a 5/3/1 wave carry
  * on (#2580). Into a new one its pool comes from `poolFor`, since a new area needs new lifts. A
  * move to or from a strength quality also changes how the pool is used (`focusModeFor`).
@@ -33,7 +34,11 @@ export function expandRollovers(
   const successors: FocusBlock[] = [];
   for (const block of blocks) {
     if (block.onEnd !== 'autoroll' || block.nextArea === null) continue;
-    if (blockStatus(block, today) === 'queued') continue;
+    const status = blockStatus(block, today);
+    if (status === 'queued') continue;
+    // A macrocycle block's end moves with its macrocycle, so its successor waits for that end to
+    // pass rather than being placed after an end that may still change (#2672).
+    if (block.period === 'macrocycle' && status !== 'ended') continue;
     const start = nextStart(block);
     // ISO dates compare correctly as strings.
     const covered = blocks.some((other) => other.series === block.series && blockRange(other).end >= start);

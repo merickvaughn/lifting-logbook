@@ -133,7 +133,7 @@ export default async function MacrocycleProgramPage({
       <h2 className={styles.sectionLabel}>Focus work</h2>
       <p className={styles.focusNote}>
         Extra accessory work for one muscle area or strength quality, layered onto every workout for a
-        month or quarter. <FocusWorkLink />
+        month, a quarter or a whole macrocycle. <FocusWorkLink />
       </p>
 
       <LiftRecordsImportForm program={program} />

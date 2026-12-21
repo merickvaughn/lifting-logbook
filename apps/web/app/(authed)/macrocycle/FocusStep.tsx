@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { rangeLabel } from '@lifting-logbook/core';
-import type { CreateFocusBlockRequest, EquipmentResponse, FocusBlockResponse, FocusPeriod, FocusTarget } from '@lifting-logbook/types';
+import type { CreateFocusBlockRequest, EquipmentResponse, FocusBlockResponse, FocusTarget } from '@lifting-logbook/types';
 import { focusBlocksBetween, prefilledFocusBlock, suggestedArea } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
-import NewFocusBlockForm, { type FocusStartOption } from '@/app/(authed)/programs/focus/NewFocusBlockForm';
+import NewFocusBlockForm, { type FocusLength, type FocusStartOption } from '@/app/(authed)/programs/focus/NewFocusBlockForm';
 import { createFocusBlock, fetchFocusBlocks } from '@/lib/client-api';
 import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
 import { formatDay } from '@/lib/formatSchedule';
@@ -159,7 +159,7 @@ export default function FocusStep({
     }
   }
 
-  async function save(blocks: FocusBlockResponse[], chosen: FocusTarget, start: string, length: FocusPeriod) {
+  async function save(blocks: FocusBlockResponse[], chosen: FocusTarget, start: string, length: FocusLength) {
     setSaving(true);
     setNotSaved(false);
     setStatus('');
@@ -167,9 +167,9 @@ export default function FocusStep({
     // A macrocycle block lasts for the macrocycle starting on `startDate`; the API keeps its end
     // in step with that macrocycle once it starts (#2672).
     const request: CreateFocusBlockRequest =
-      length === 'macrocycle' && lastDay !== null
-        ? { ...prefilled, period: 'macrocycle', macrocycleStart: startDate, end: lastDay }
-        : { ...prefilled, period: length === 'macrocycle' ? 'quarterly' : length };
+      length.period === 'macrocycle'
+        ? { ...prefilled, period: 'macrocycle', macrocycleStart: startDate, end: length.end }
+        : { ...prefilled, period: length.period };
     try {
       const created = await createFocusBlock(request, today);
       // A repeat of a create that was stored without an answer returns the block already listed (#2404).

@@ -873,18 +873,26 @@ afterwards, and nothing kept it in step with the macrocycle.
   macrocycle it lasts for, and `end`, the last day it was saved with. A CHECK keeps both set
   exactly when the period is `'macrocycle'`.
 - **The end is looked up live.** `MacrocycleEndFocusRepository`, wrapped around each repository
-  factory's focus repository, sets `end` on every read to the last scheduled workout of the
-  lifter's macrocycle starting on `macrocycleStart`, or that macrocycle's end date when it ended
-  sooner. Until that macrocycle exists, the saved `end` stands: the wizard saves the block before
-  the lifter presses Start. Core's `blockRange` reads `end`, so status, days left, the label, the
-  calendar band and the successor logic all follow.
+  factory's focus repository, sets `end` on every read to the day of the last workout of the
+  lifter's macrocycle starting on `macrocycleStart` (its scheduled day, or the day it was moved to,
+  leaving out skipped workouts), or that macrocycle's end date when it ended sooner. Until that
+  macrocycle exists, the saved `end` stands: the wizard saves the block before the lifter presses
+  Start. If the lookup's reads fail, the saved `end` stands too and a warning is logged, so a
+  failed macrocycle read never fails a focus read. Core's `blockRange` reads `end`, so status,
+  days left, the label, the calendar band and the successor logic all follow.
 - **The macrocycle is named by its start date, not its id,** since the block exists before the
-  macrocycle does.
+  macrocycle does. Two macrocycles start on one day only when the lifter switched program that
+  day; the one still running, else the one that ended last, is the block's.
 - **No renewal prompt.** The block ends with the program; the next macrocycle's setup is where
-  the lifter chooses what follows. An auto-roll successor, or one queued by hand, runs a month
-  from the day after, since it belongs to no macrocycle.
+  the lifter chooses what follows. Programs → Focus says so under "When it ends".
+- **Nothing is placed after it until it has ended,** because its end can still move. An auto-roll
+  successor is created only once the block has ended, and runs a month from the day after, since
+  it belongs to no macrocycle. The API refuses a block queued in its series before then, and a
+  macrocycle block always starts its own series. A follow-on placed after an end that later moved
+  would overlap the block, doubling the focus work, or leave a gap nothing fills.
 - A PATCH can switch a macrocycle block to a month or a quarter, which drops its dates, but can't
-  make another block a macrocycle one.
+  make another block a macrocycle one, or move its start past its end. Both are checked under the
+  block's row lock.
 
 **Alternatives rejected.**
 - A fixed end saved with the block: it would not follow a macrocycle ended early or lengthened.
@@ -893,6 +901,9 @@ afterwards, and nothing kept it in step with the macrocycle.
 - Resolving the end in each reader rather than in the repository: every reader (list, day plan,
   summaries, physique suggestions, roll-overs, the successor logic of a PATCH) would have to
   remember to ask.
+- Moving a queued follow-on whenever the looked-up end changes: a read would then have to write,
+  carrying the series logic of an edit into every read path, for a case that waiting until the
+  block has ended avoids.
 
 ## References
 

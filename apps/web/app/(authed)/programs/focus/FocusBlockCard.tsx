@@ -46,6 +46,7 @@ import {
   isUsableStart,
   missingEquipmentText,
   runLabel,
+  shortDate,
   suggestDeload,
 } from '@lifting-logbook/view-models';
 import { focusAreaKey, focusPeriodName, focusTargetOptions } from '@/lib/focusDisplay';
@@ -280,7 +281,7 @@ export default function FocusBlockCard({
                 draftLeaves ?
                   'Not saved yet. Press Enter or leave the date to save it; the block then moves to Up next.'
                 : forMacrocycle ?
-                  'Runs to the macrocycle’s last workout'
+                  `Any day up to the macrocycle’s last workout, ${shortDate(range.end)}`
                 : block.align === 'calendar' ?
                   `Aligned to calendar ${unitLabel}s`
                 : `Runs one ${unitLabel} from this date`
@@ -303,6 +304,7 @@ export default function FocusBlockCard({
                     type="date"
                     className={`${styles.dateInput} focus-ring`}
                     aria-label="Start date"
+                    max={forMacrocycle ? range.end : undefined}
                     // A date input reports a complete value on every keystroke of the
                     // year ("0002-…", "0020-…"), so the value saves once it rests, or
                     // on blur or Enter, and only when it is a date the block can run from.
@@ -465,7 +467,15 @@ export default function FocusBlockCard({
               </div>
             </div>
 
-            <Field label="When it ends" hint="A summary of volume and PRs is shown either way.">
+            <Field
+              label="When it ends"
+              hint={
+                forMacrocycle ?
+                  // A macrocycle block gets no renewal prompt (#2672).
+                  'Prompt me: no prompt here; the next macrocycle’s setup is where you add what follows. Auto-roll: the next area runs a month from the day after. A summary of volume and PRs is shown either way.'
+                : 'A summary of volume and PRs is shown either way.'
+              }
+            >
               <div className={styles.row}>
                 <Seg
                   label="When it ends"

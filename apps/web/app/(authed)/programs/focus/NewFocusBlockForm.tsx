@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { defaultFocusPool } from '@lifting-logbook/core';
+import { blockRange, defaultFocusPool, isIsoDate } from '@lifting-logbook/core';
 import { shortDate } from '@lifting-logbook/view-models';
 import type { EquipmentItem, FocusPeriod, FocusTarget } from '@lifting-logbook/types';
 import { Select } from '@/components/form/Select';
@@ -25,6 +25,9 @@ const LENGTH_TEXT: Record<FocusPeriod, string> = {
   quarterly: 'three months from its start, on a calendar of its own',
   macrocycle: 'from its start to the macrocycle’s last workout, and follows the macrocycle if it ends sooner or runs longer',
 };
+
+/** The length the lifter picked; a macrocycle's carries the last workout day it ends on. */
+export type FocusLength = { period: 'monthly' | 'quarterly' } | { period: 'macrocycle'; end: string };
 
 /**
  * A new focus block: the area, its default pool and a start date, filled in and not saved. The
@@ -82,13 +85,19 @@ export default function NewFocusBlockForm({
    */
   failure: ((triedStart: string) => string) | null;
   onArea: (area: FocusTarget) => void;
-  onSave: (area: FocusTarget, start: string, length: FocusPeriod) => void;
+  onSave: (area: FocusTarget, start: string, length: FocusLength) => void;
   onCancel: () => void;
 }) {
   const [choice, setChoice] = useState<string>(starts[0].label);
   const [length, setLength] = useState<FocusPeriod>(lengths ? 'quarterly' : 'monthly');
+  const macrocycleEnd = lengths?.macrocycleEnd ?? null;
   // The macrocycle's length goes away if the parent stops offering it.
-  const chosenLength = length === 'macrocycle' && !lengths?.macrocycleEnd ? 'quarterly' : length;
+  const picked: FocusLength =
+    length !== 'macrocycle'
+      ? { period: length }
+      : macrocycleEnd !== null
+        ? { period: 'macrocycle', end: macrocycleEnd }
+        : { period: 'quarterly' };
   const [date, setDate] = useState(today);
   const [error, setError] = useState<string | null>(null);
   const [triedStart, setTriedStart] = useState(today);
@@ -96,6 +105,13 @@ export default function NewFocusBlockForm({
   const name = useId();
   const errorId = useId();
   const pool = defaultFocusPool(area, owned);
+  const chosenStart = starts.find((option) => option.label === choice)?.date ?? date;
+  // A month's or a quarter's last day from the chosen start, while that start is one Save takes.
+  const endOf = (period: 'monthly' | 'quarterly') =>
+    isIsoDate(chosenStart) && chosenStart >= today ? blockRange({ period, align: 'custom', start: chosenStart }).end : null;
+  const to = (end: string | null) => (end === null ? '' : `, to ${shortDate(end)}`);
+  const pickedEnd = picked.period === 'macrocycle' ? picked.end : endOf(picked.period);
+  const pastMacrocycle = picked.period !== 'macrocycle' && macrocycleEnd !== null && pickedEnd !== null && pickedEnd > macrocycleEnd;
 
   useEffect(() => {
     if (focusOnOpen) heading.current?.focus();
@@ -104,18 +120,17 @@ export default function NewFocusBlockForm({
   function save() {
     // `aria-disabled` keeps focus on Save while it runs, and leaves the press to be ignored here (#2518).
     if (disabled) return;
-    const start = starts.find((option) => option.label === choice)?.date ?? date;
+    const start = chosenStart;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < today) {
       setError('Choose a start date from today on.');
       return;
     }
-    const macrocycleEnd = lengths?.macrocycleEnd;
-    if (chosenLength === 'macrocycle' && macrocycleEnd && start > macrocycleEnd) {
-      setError(`Choose a start on or before the macrocycle’s last workout, ${shortDate(macrocycleEnd)}.`);
+    if (picked.period === 'macrocycle' && start > picked.end) {
+      setError(`Choose a start on or before the macrocycle’s last workout, ${shortDate(picked.end)}.`);
       return;
     }
     setTriedStart(start);
-    onSave(area, start, chosenLength);
+    onSave(area, start, picked);
   }
 
   const option = (value: string, label: string) => (
@@ -183,8 +198,8 @@ export default function NewFocusBlockForm({
           <legend>Length</legend>
           {(
             [
-              ['monthly', 'A month'],
-              ['quarterly', 'A quarter'],
+              ['monthly', `A month${to(endOf('monthly'))}`],
+              ['quarterly', `A quarter${to(endOf('quarterly'))}`],
               ...(lengths.macrocycleEnd
                 ? ([['macrocycle', `For the program’s duration, to ${shortDate(lengths.macrocycleEnd)}`]] as const)
                 : []),
@@ -195,7 +210,7 @@ export default function NewFocusBlockForm({
                 type="radio"
                 name={`${name}-length`}
                 value={value}
-                checked={chosenLength === value}
+                checked={picked.period === value}
                 onChange={() => {
                   setLength(value);
                   setError(null);
@@ -207,7 +222,8 @@ export default function NewFocusBlockForm({
         </fieldset>
       )}
       <p className={styles.promptBody}>
-        Runs {LENGTH_TEXT[chosenLength]}. Lifts:{' '}
+        Runs {LENGTH_TEXT[picked.period]}.
+        {pastMacrocycle && macrocycleEnd !== null && ` That is past the macrocycle’s last workout, ${shortDate(macrocycleEnd)}.`} Lifts:{' '}
         {pool.length > 0 ? pool.map((entry) => entry.lift).join(', ') : 'none yet; add them once it is saved'}.
         {owned !== undefined && ' Picked from the lifts your equipment allows.'}
       </p>

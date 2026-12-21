@@ -357,7 +357,8 @@ export function autoRollSuccessor(blocks: readonly FocusBlock[], block: FocusBlo
 /**
  * True for a start date the page can save: a real ISO date from 2000 on (a date input
  * reports "0002-10-26" partway through typing a year), on which the block has not
- * already ended. An ended block leaves this page, so the user could not undo it here.
+ * already ended. An ended block leaves this page, so the user could not undo it here. A
+ * macrocycle block's start can't pass its end, the macrocycle's last workout (#2672).
  */
 export function isUsableStart(block: FocusBlock, start: string, today: string): boolean {
   try {
@@ -365,6 +366,7 @@ export function isUsableStart(block: FocusBlock, start: string, today: string): 
   } catch {
     return false;
   }
+  if (block.period === 'macrocycle' && block.end !== undefined && start > block.end) return false;
   return start >= '2000-01-01' && blockStatus({ ...block, start }, today) !== 'ended';
 }
 

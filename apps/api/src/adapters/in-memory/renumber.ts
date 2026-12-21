@@ -13,21 +13,11 @@ export interface NumberedStore {
 }
 
 /**
- * A bundle's repositories, each decorator replaced by the store it wraps (its `inner`), such as
- * the focus repository that reads a macrocycle block's end (#2672).
- */
-export function bundleStores(bundle: object): unknown[] {
-  return Object.values(bundle).map((repo: unknown) =>
-    typeof repo === 'object' && repo !== null && 'inner' in repo ? repo.inner : repo,
-  );
-}
-
-/**
  * Every store in a repository bundle that holds a number, so a store added to the bundle is
  * renumbered and deleted with the rest without being listed by hand.
  */
 export function numberedStoresIn(bundle: object): NumberedStore[] {
-  return bundleStores(bundle).filter(
+  return Object.values(bundle).filter(
     (repo): repo is NumberedStore =>
       typeof repo === 'object' &&
       repo !== null &&

@@ -107,6 +107,15 @@ export class FocusController {
     // Below every block that still matters: ended blocks keep their last priority, which
     // nothing reads again, so they must not push new priorities up forever.
     const blocks = await focus.listBlocks();
+    // A macrocycle block's end moves with its macrocycle, so nothing is queued after it until it
+    // has ended, and it never follows another block (#2672): a follow-on placed after it would
+    // overlap it, or leave a gap, once the end moved.
+    if (dto.series !== undefined) {
+      if (dto.period === 'macrocycle') throw new BadRequestException("a block with period 'macrocycle' starts its own series");
+      if (blocks.some((b) => b.series === dto.series && b.period === 'macrocycle' && blockStatus(b, today) !== 'ended')) {
+        throw new BadRequestException("a block can't be queued after a 'macrocycle' block until that block has ended");
+      }
+    }
     const priority = dto.priority ?? notEnded(blocks, today).reduce((max, b) => Math.max(max, b.priority), 0) + 1;
     // A block queued to follow another in its series keeps the wave of each lift on one there.
     const followed = blocks
@@ -172,10 +181,6 @@ export class FocusController {
     const today = parseToday(todayParam);
     if (dto.start !== undefined) parseIsoDateParam('start', dto.start);
     const { focus } = await this.factory.forUser(user);
-    // A macrocycle block is made with its macrocycle's dates, which a PATCH doesn't carry (#2672).
-    if (dto.period === 'macrocycle' && (await focus.getBlock(id))?.period !== 'macrocycle') {
-      throw new BadRequestException("period can only be set to 'macrocycle' when the block is created");
-    }
     const patch: FocusBlockPatch = {};
     if (dto.area !== undefined) patch.area = dto.area;
     if (dto.period !== undefined) patch.period = dto.period;

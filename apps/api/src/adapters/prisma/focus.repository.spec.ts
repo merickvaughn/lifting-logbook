@@ -10,6 +10,8 @@ function row(id: string, progression: string) {
     period: 'monthly',
     align: 'calendar',
     start: new Date('2026-10-01T00:00:00.000Z'),
+    macrocycleStart: null,
+    end: null,
     selection: 'rules',
     overlap: 'reduce',
     progression,

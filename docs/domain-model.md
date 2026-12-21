@@ -860,9 +860,9 @@ accessory work for one muscle area or strength quality over a calendar month or 
 ladder: it runs on dates, not on `macrocycleNum`/`workoutNum`, so it carries on unchanged
 when the program switches or a new macrocycle starts. The one tie to a macrocycle is a block that
 lasts one ([#2672](https://github.com/merickvaughn/lifting-logbook/issues/2672)): period
-`macrocycle`, naming the macrocycle by its start date (`macrocycleStart`). Its end is that
-macrocycle's last scheduled workout, looked up on every read, so it follows a macrocycle that is
-ended early or lengthened ([ADR-039](adr/ADR-039-focus-block-persistence.md) Amendment 20). It is always "focus block" in docs and
+`macrocycle`, naming the macrocycle by its start date (`macrocycleStart`). Its end is the day of
+that macrocycle's last workout, as moved and less skips, looked up on every read, so it follows a
+macrocycle that is ended early or lengthened. Nothing is queued after it until it has ended ([ADR-039](adr/ADR-039-focus-block-persistence.md) Amendment 20). It is always "focus block" in docs and
 code; the bare word "block" is a mesocycle.
 
 | Concept | Represented as | Stored? |

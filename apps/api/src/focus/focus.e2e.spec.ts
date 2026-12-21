@@ -195,6 +195,66 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toMatchObject({ overlap: 'skip', macrocycleStart: '2026-11-02', end: '2027-01-22' });
     });
+
+    it('refuses a PATCH that moves its start past its end, and answers 404 for an unknown block', async () => {
+      const { user } = await lifter();
+      const created = (await user.create(macroBody())).json() as FocusBlockResponse;
+      const late = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { start: '2027-01-23' });
+      expect(late.statusCode).toBe(400);
+      expect((await user.list())[0]).toMatchObject({ start: '2026-11-02', end: '2027-01-22' });
+      const lastDay = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { start: '2027-01-22' });
+      expect(lastDay.statusCode).toBe(200);
+      const unknown = await user.inject('PATCH', `/focus/blocks/no-such-block?today=${TODAY}`, { period: 'macrocycle' });
+      expect(unknown.statusCode).toBe(404);
+    });
+
+    it('ends on the day its last workout was moved to, and skips a skipped last workout', async () => {
+      const { user, repos } = await lifter();
+      await user.create(macroBody());
+      await startMacrocycle(repos, '2027-02-26');
+      await repos.workoutDateOverride.upsertOverride(PROGRAM, 2, 3, new Date('2027-03-02'));
+      expect((await user.list())[0]).toMatchObject({ rangeEnd: '2027-03-02' });
+      await repos.workoutSkipOverride.skipWorkout(PROGRAM, 2, 3);
+      expect((await user.list())[0]).toMatchObject({ rangeEnd: '2026-11-06' });
+    });
+
+    it('follows the running macrocycle when the lifter switched program on its start day', async () => {
+      const { user, repos } = await lifter();
+      await user.create(macroBody());
+      // The other program's macrocycle 8 started and ended that day; its number is higher.
+      await repos.macrocycle.create({
+        program: 'rpt',
+        macrocycleNum: 8,
+        startDate: new Date('2026-11-02'),
+        endDate: new Date('2026-11-02'),
+        status: 'abandoned',
+        origin: 'live',
+      });
+      await repos.macrocycleScheduledWorkout.saveScheduledWorkouts('rpt', 8, [
+        { workoutNum: 1, weekNum: 1, scheduledDate: new Date('2026-11-02') },
+      ]);
+      await startMacrocycle(repos, '2027-02-26');
+      expect((await user.list())[0]).toMatchObject({ rangeEnd: '2027-02-26' });
+    });
+
+    it('keeps its saved end when its macrocycle can’t be read', async () => {
+      const { user, repos } = await lifter();
+      await user.create(macroBody());
+      await startMacrocycle(repos, '2027-02-26');
+      jest.spyOn(repos.macrocycle, 'listAll').mockRejectedValueOnce(new Error('database unavailable'));
+      // The saved end, not the looked-up one the next read gives.
+      expect((await user.list())[0]).toMatchObject({ rangeEnd: '2027-01-22' });
+      expect((await user.list())[0]).toMatchObject({ rangeEnd: '2027-02-26' });
+    });
+
+    it('starts its own series, and nothing is queued after it until it has ended', async () => {
+      const { user } = await lifter();
+      expect((await user.create(macroBody({ series: 'another-series' }))).statusCode).toBe(400);
+      const created = (await user.create(macroBody())).json() as FocusBlockResponse;
+      const next = blockBody({ series: created.series, start: '2027-01-23', align: 'custom' });
+      expect((await user.create(next)).statusCode).toBe(400);
+      expect((await user.create(next, '2027-01-23')).statusCode).toBe(201);
+    });
   });
 
   // #2273: a physique finding on the thigh or forearm maps to one of these areas.

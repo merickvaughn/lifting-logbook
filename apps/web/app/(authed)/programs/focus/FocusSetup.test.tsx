@@ -521,8 +521,12 @@ describe('FocusSetup', () => {
     await user.click(toggle);
     const period = screen.getByRole('radiogroup', { name: 'Period' });
     expect(within(period).getByRole('radio', { name: 'For the macrocycle' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText('Runs to the macrocycle’s last workout')).toBeInTheDocument();
+    expect(screen.getByText('Any day up to the macrocycle’s last workout, Sat, Oct 31')).toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', { name: 'Starts' })).not.toBeInTheDocument();
+    // Its start can't pass its end (#2672 review).
+    expect(screen.getByLabelText('Start date')).toHaveAttribute('max', '2026-10-31');
+    // "Prompt me" gives no prompt for it, and says so.
+    expect(screen.getByText(/^Prompt me: no prompt here; the next macrocycle’s setup is where you add what follows\./)).toBeInTheDocument();
     await user.click(within(period).getByRole('radio', { name: 'Quarterly' }));
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { period: 'quarterly', version: 1 }, TODAY));
   });

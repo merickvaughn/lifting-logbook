@@ -584,8 +584,12 @@ describe('the focus blocks step (#2318)', () => {
       const user = userEvent.setup();
       mocks.addBlock.mockResolvedValue({ ...block('new', 'Quads', LATER, '2027-03-20'), period: 'quarterly' });
       const form = await openForm(user);
-      expect(length(form).getByRole('radio', { name: 'A quarter' })).toBeChecked();
-      expect(form).toHaveTextContent('Runs three months from its start, on a calendar of its own.');
+      // Each length names its last day from the chosen start (#2672).
+      expect(length(form).getByRole('radio', { name: 'A quarter, to Sat, Mar 20' })).toBeChecked();
+      expect(length(form).getByRole('radio', { name: 'A month, to Wed, Jan 20' })).not.toBeChecked();
+      expect(form).toHaveTextContent(
+        'Runs three months from its start, on a calendar of its own. That is past the macrocycle’s last workout, Fri, Jan 1.',
+      );
       await user.click(within(form).getByRole('button', { name: 'Save focus block' }));
       await screen.findByText('Saved the Quads focus block, starting Mon, Dec 21.');
       expect(mocks.addBlock).toHaveBeenLastCalledWith({ ...prefilledFocusBlock('Quads', LATER, TODAY), period: 'quarterly' }, TODAY);
@@ -595,7 +599,7 @@ describe('the focus blocks step (#2318)', () => {
       await user.click(screen.getByRole('button', { name: 'Add a focus block' }));
       const next = screen.getByRole('region', { name: /^New .* focus block$/ });
       await user.selectOptions(within(next).getByRole('combobox', { name: 'Area or quality' }), 'Chest');
-      await user.click(length(next).getByRole('radio', { name: 'A month' }));
+      await user.click(length(next).getByRole('radio', { name: /^A month, to / }));
       expect(next).toHaveTextContent('Runs a month from its start, on a calendar of its own.');
       await user.click(within(next).getByRole('button', { name: 'Save focus block' }));
       await screen.findByText('Saved the Chest focus block, starting Mon, Dec 21.');

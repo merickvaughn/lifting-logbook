@@ -79,7 +79,7 @@ test('begins a phase, adds a focus block and sets a goal from the form, then sta
   await form.getByRole('combobox', { name: 'Area or quality' }).selectOption('Calves');
   // #2672: a quarter to begin with, or the program's duration, to the macrocycle's last workout.
   const length = form.getByRole('group', { name: 'Length' });
-  await expect(length.getByRole('radio', { name: 'A quarter' })).toBeChecked();
+  await expect(length.getByRole('radio', { name: /^A quarter, to / })).toBeChecked();
   const programLength = length.getByRole('radio', { name: /^For the program’s duration, to / });
   // "… to Fri, Jan 1": the block's list entry ends on the same day, as "– Jan 1".
   const label = (await length.locator('label').filter({ hasText: /^For the program’s duration, to / }).textContent()) ?? '';

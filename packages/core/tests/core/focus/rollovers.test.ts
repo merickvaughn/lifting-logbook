@@ -23,7 +23,7 @@ describe('expandRollovers', () => {
     expect(successors.map((s) => blockStatus(s, '2026-10-23'))).toEqual(['queued']);
   });
 
-  it('gives a macrocycle block a successor of one month from the day after its end (#2672)', () => {
+  it('gives a macrocycle block a successor of one month from the day after its end, once it has ended (#2672)', () => {
     const macro = block({
       onEnd: 'autoroll',
       nextArea: 'Back',
@@ -33,7 +33,10 @@ describe('expandRollovers', () => {
       macrocycleStart: '2026-10-05',
       end: '2026-12-25',
     });
-    const [successor] = expandRollovers([macro], '2026-10-23', () => [entry('Lat Pulldown')], 2.5);
+    // Active: its end may still move with the macrocycle, so no successor is placed yet.
+    expect(expandRollovers([macro], '2026-10-23', () => [entry('Lat Pulldown')], 2.5)).toEqual([]);
+    expect(expandRollovers([macro], '2026-12-25', () => [entry('Lat Pulldown')], 2.5)).toEqual([]);
+    const [successor] = expandRollovers([macro], '2026-12-26', () => [entry('Lat Pulldown')], 2.5);
     expect(successor).toMatchObject({ period: 'monthly', align: 'custom', start: '2026-12-26', area: 'Back' });
     expect(successor).not.toHaveProperty('end');
     expect(successor).not.toHaveProperty('macrocycleStart');
