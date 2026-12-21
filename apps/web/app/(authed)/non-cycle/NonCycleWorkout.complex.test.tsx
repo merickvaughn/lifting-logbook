@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BarbellComplexResponse, LiftRecordResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import NonCycleWorkout from './NonCycleWorkout';
@@ -510,9 +510,15 @@ describe('NonCycleWorkout — complexes, after review (#1571)', () => {
     await user.click(screen.getByRole('button', { name: `Save ${COMPLEX.name} rounds` }));
 
     await user.click(screen.getByRole('button', { name: 'Finish workout' }));
-    failSave(new Error('API unavailable'));
+    // Fail the save, then let its rejection reach Finish and the page inside `act`: the next task
+    // runs only once every promise it settles has run. Waiting up to findByText's 1 s instead
+    // missed the message under the full suite's load (#2661).
+    await act(async () => {
+      failSave(new Error('API unavailable'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
 
-    expect(await screen.findByText('A set didn’t save, so Finish workout stopped. Save it again, then finish.')).toBeInTheDocument();
+    expect(screen.getByText('A set didn’t save, so Finish workout stopped. Save it again, then finish.')).toBeInTheDocument();
     expect(readNonCycleMaxReset).not.toHaveBeenCalled();
   });
 
