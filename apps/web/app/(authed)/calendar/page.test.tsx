@@ -111,11 +111,12 @@ describe('CalendarPage', () => {
     });
   });
 
-  // #2289: a renewal into a new area picks its pool from it.
-  it('passes the saved equipment down', async () => {
+  // #2552: the page doesn't wait on the equipment; the renewal prompt reads it in the browser.
+  it('renders without reading the equipment, even when that read would never settle', async () => {
     mockDashboard.mockResolvedValue(null);
-    mockEquipment.mockResolvedValue({ equipment: ['barbell', 'rack'] });
-    expect(await renderedProps()).toMatchObject({ owned: ['barbell', 'rack'] });
+    mockEquipment.mockReturnValue(new Promise(() => {}));
+    expect(await renderedProps()).toMatchObject({ unit: 'kg', owned: null });
+    expect(mockEquipment).not.toHaveBeenCalled();
   });
 
   describe('diet and training phases (#1564)', () => {
