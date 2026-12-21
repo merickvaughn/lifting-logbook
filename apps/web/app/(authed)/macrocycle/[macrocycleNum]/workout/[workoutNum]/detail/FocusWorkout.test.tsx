@@ -564,7 +564,7 @@ describe('FocusWorkout — focus block controls', () => {
     it('shows it as a pressed chip that unpicks it, and says it doesn’t train the area and isn’t tracked', async () => {
       renderFocus(pickPlan(['Bench Press'], [planItem('Bench Press', 3, { offTarget: true })]));
       expect(
-        screen.getByText('Bench Press doesn’t train Shoulders. Bench Press isn’t in the pool, so the block doesn’t track or progress it'),
+        screen.getByText('Bench Press doesn’t train Shoulders. Bench Press isn’t in this block’s lift pool, so the block won’t progress it or count it in its summary'),
       ).toBeInTheDocument();
       expect(within(another()).queryByRole('option', { name: 'Bench Press' })).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: '✓ Bench Press' }));
@@ -596,7 +596,7 @@ describe('FocusWorkout — focus block controls', () => {
       expect(options.some((option) => option.startsWith('Arnold Press'))).toBe(false);
       expect(options.some((option) => option.startsWith('Upright Row'))).toBe(true);
       // A pool lift isn't named as outside it.
-      expect(screen.queryByText(/isn’t in the pool/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/isn’t in this block’s lift pool/)).not.toBeInTheDocument();
     });
 
     it('keeps focus on the chip pressed when an earlier one is unpicked', async () => {

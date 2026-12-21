@@ -63,7 +63,7 @@ describe('offTargetText, outsidePoolText and liftOffTarget (#2702)', () => {
   it('names the area, or the quality', () => {
     expect(offTargetText('Bench Press', 'Biceps')).toBe('Bench Press doesn’t train Biceps');
     expect(offTargetText('Cable Curl', 'Power')).toBe('Cable Curl isn’t one of the Power lifts');
-    expect(outsidePoolText('Bench Press')).toBe('Bench Press isn’t in the pool, so the block doesn’t track or progress it');
+    expect(outsidePoolText('Bench Press')).toBe('Bench Press isn’t in this block’s lift pool, so the block won’t progress it or count it in its summary');
   });
 
   it('is true only for a lift that doesn’t suit the block', () => {

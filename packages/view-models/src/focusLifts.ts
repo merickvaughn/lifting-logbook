@@ -85,7 +85,7 @@ export function liftOffTarget(lift: string, target: FocusTarget, resolveMuscles:
 
 /** Said under a lift picked from outside the pool (#2702): it is planned today, but not tracked. */
 export function outsidePoolText(lift: string): string {
-  return `${lift} isn’t in the pool, so the block doesn’t track or progress it`;
+  return `${lift} isn’t in this block’s lift pool, so the block won’t progress it or count it in its summary`;
 }
 
 /**
