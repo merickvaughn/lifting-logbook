@@ -328,6 +328,41 @@ describe('WorkoutTimerView', () => {
       expect(savedMessage(container)).toBe('Rest end sound: Chime, saved.');
     });
 
+    // A change to the running rest's length applies to it at once, so the message says so (#2633).
+    describe('during a rest', () => {
+      async function pausedInRest() {
+        const user = userEvent.setup();
+        const rendered = await renderView();
+        await user.click(screen.getByRole('button', { name: 'Start' }));
+        // Prepare, then the warm-up, then its rest ("Between warm-ups", 1:30).
+        await user.click(screen.getByRole('button', { name: 'Skip' }));
+        await user.click(screen.getByRole('button', { name: 'Skip' }));
+        await user.click(screen.getByRole('button', { name: 'Pause' }));
+        await user.click(screen.getByRole('tab', { name: 'Settings' }));
+        return { user, container: rendered.container };
+      }
+
+      it('says what is left of the rest in progress when its length changes', async () => {
+        const { user, container } = await pausedInRest();
+        await user.click(screen.getByRole('button', { name: 'Decrease Between warm-ups' }));
+        expect(savedMessage(container)).toBe('Between warm-ups: 1:15, saved. Rest in progress now ends in 1:15');
+      });
+
+      it('says when the change leaves the rest in progress no time', async () => {
+        const { user, container } = await pausedInRest();
+        const field = screen.getByRole('textbox', { name: 'Between warm-ups' });
+        await user.clear(field);
+        await user.type(field, '0{Enter}');
+        expect(savedMessage(container)).toBe('Between warm-ups: 0:00, saved. Rest in progress has now run its full time');
+      });
+
+      it('adds nothing when the change leaves the rest in progress as it was', async () => {
+        const { user, container } = await pausedInRest();
+        await user.click(screen.getByRole('button', { name: 'Increase Between working sets' }));
+        expect(savedMessage(container)).toBe('Between working sets: 4:15, saved');
+      });
+    });
+
     it('announces the same change made twice in a row as two messages (#2188)', async () => {
       const user = userEvent.setup();
       const { container } = await renderView(LIFTS, 'tab=settings');

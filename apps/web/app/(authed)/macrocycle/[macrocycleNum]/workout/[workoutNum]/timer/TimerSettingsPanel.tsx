@@ -32,11 +32,13 @@ import { Seg } from '@/components/form/Seg';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
+import type { RunningPhaseChange } from '@/lib/useWorkoutTimer';
 import styles from './timer.module.css';
 
 interface Props {
   settings: TimerSettings;
-  onChange: (next: TimerSettings) => void;
+  /** Saves the settings; returns what that did to the phase running now, if anything (#2633). */
+  onChange: (next: TimerSettings) => RunningPhaseChange | undefined;
   /**
    * Readonly: the caller passes `useWorkoutTimer`'s `effectiveLifts`, which has
    * a live run's pinned classification applied — see `TimerRunState.classifications`
@@ -282,6 +284,13 @@ function ToggleRow({
   );
 }
 
+/** What a saved change did to the phase in progress, such as "Rest in progress now ends in 2:52". */
+export function runningPhaseMessage({ label, remaining }: RunningPhaseChange): string {
+  return remaining > 0 ?
+      `${label} in progress now ends in ${formatDuration(remaining)}`
+    : `${label} in progress has now run its full time`;
+}
+
 // ---------------------------------------------------------------------------
 // Panel
 // ---------------------------------------------------------------------------
@@ -295,11 +304,13 @@ export default function TimerSettingsPanel({
 }: Props) {
   // Every change saves at once; a polite message says so (#2030), naming what changed (#2188). It
   // alternates a trailing full stop so each save is a new message for a screen reader, without
-  // remounting the live region.
+  // remounting the live region. A change that alters the running phase applies to it at once, so
+  // the message says what is left of it (#2633).
   const [saved, setSaved] = useState({ count: 0, what: '' });
   function onChange(next: TimerSettings, what: string) {
-    onSettingsChange(next);
-    setSaved(({ count }) => ({ count: count + 1, what }));
+    const running = onSettingsChange(next);
+    const message = running ? `${what}, saved. ${runningPhaseMessage(running)}` : `${what}, saved`;
+    setSaved(({ count }) => ({ count: count + 1, what: message }));
   }
   const activePreset: TimerPresetDurations | undefined = settings.presets[settings.preset];
 
@@ -392,7 +403,7 @@ export default function TimerSettingsPanel({
         <a href="#per-lift-overrides">Per-lift overrides</a>. Changes save as you make them.
       </p>
       <p aria-live="polite" className={styles.srOnly}>
-        {saved.count === 0 ? '' : `${saved.what}, saved${saved.count % 2 === 0 ? '.' : ''}`}
+        {saved.count === 0 ? '' : `${saved.what}${saved.count % 2 === 0 ? '.' : ''}`}
       </p>
 
       <h2 className={styles.sectionTitle}>Preset</h2>
