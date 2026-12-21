@@ -10105,6 +10105,9 @@
           "waveStart": {
             "type": "string"
           },
+          "waveRaise": {
+            "type": "number"
+          },
           "percent": {
             "type": "number"
           },
@@ -10200,6 +10203,9 @@
           },
           "waveStart": {
             "type": "string"
+          },
+          "waveRaise": {
+            "type": "number"
           }
         },
         "required": [

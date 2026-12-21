@@ -1,8 +1,10 @@
 import {
+  defaultWaveRaise,
   FOCUS_STYLE_SPECS,
   PRESET_BASE_SPECS,
   prescribe,
   recordLastSessions,
+  waveRaiseOf,
   waveWeek,
   withStyleShape,
   withWaveStarts,
@@ -68,7 +70,7 @@ describe('waveWeek', () => {
 });
 
 describe('prescribe for the 5/3/1 wave (#2570)', () => {
-  const plan = (day: string, overrides = {}, raise = 2.5) => prescribe(block(), wave(overrides), 3, 2.5, day, raise);
+  const plan = (day: string, overrides = {}) => prescribe(block(), wave(overrides), 3, 2.5, day);
 
   it("plans week 1: three sets of five up to 85% of the max, the last all-out", () => {
     expect(plan('2026-10-07')).toMatchObject({ reps: [5, 5, 5], weights: [65, 75, 85], amrapSet: 3, waveWeek: 1, trainingMax: 100 });
@@ -98,19 +100,19 @@ describe('prescribe for the 5/3/1 wave (#2570)', () => {
   const raised = { trainingMax: 105, lastDate: '2026-10-21', lastReps: [5, 3, 1] };
 
   it("plans the rest of the wave from the max before its 5/3/1 week's raise", () => {
-    expect(plan('2026-10-23', raised, 5)).toMatchObject({ waveWeek: 3, weights: [75, 85, 95], trainingMax: 105 });
-    expect(plan('2026-10-28', raised, 5)).toMatchObject({ waveWeek: 4, weights: [40, 50, 60] });
+    expect(plan('2026-10-23', raised)).toMatchObject({ waveWeek: 3, weights: [75, 85, 95], trainingMax: 105 });
+    expect(plan('2026-10-28', raised)).toMatchObject({ waveWeek: 4, weights: [40, 50, 60] });
   });
 
   it('plans the next wave from the raised max', () => {
     // 65%, 75% and 85% of 105, each rounded once to 2.5.
-    expect(plan('2026-11-02', raised, 5)).toMatchObject({ waveWeek: 1, weights: [67.5, 80, 90] });
+    expect(plan('2026-11-02', raised)).toMatchObject({ waveWeek: 1, weights: [67.5, 80, 90] });
   });
 
   // #2582's usability test: at a max of 65, week 1's 75% set planned 50 and week 3's 45, since
   // each set was rounded from its week's rounded top set.
   it("rounds each set once from the max, so a percentage plans the same weight every week", () => {
-    const at = (day: string) => prescribe(block(), wave({ trainingMax: 65 }), 3, 5, day, 5);
+    const at = (day: string) => prescribe(block(), wave({ trainingMax: 65 }), 3, 5, day);
     expect(at('2026-10-05')).toMatchObject({ weights: [40, 50, 55] });
     expect(at('2026-10-19')).toMatchObject({ weights: [50, 55, 60] });
     expect(at('2026-10-26')).toMatchObject({ weights: [25, 35, 40] });
@@ -118,13 +120,13 @@ describe('prescribe for the 5/3/1 wave (#2570)', () => {
 
   // #2582: the workout says what the max rises by, and to what, from the max the wave plans from.
   it('says what max the wave plans from and what it rises by', () => {
-    expect(plan('2026-10-14', {}, 5)).toMatchObject({ waveMax: 100, waveRaise: 5 });
-    expect(plan('2026-10-23', raised, 5)).toMatchObject({ waveMax: 100, waveRaise: 5 });
-    expect(plan('2026-11-02', raised, 5)).toMatchObject({ waveMax: 105, waveRaise: 5 });
+    expect(plan('2026-10-14', {})).toMatchObject({ waveMax: 100, waveRaise: 5 });
+    expect(plan('2026-10-23', raised)).toMatchObject({ waveMax: 100, waveRaise: 5 });
+    expect(plan('2026-11-02', raised)).toMatchObject({ waveMax: 105, waveRaise: 5 });
   });
 
   it('leaves the wave fields off a style that is not a wave', () => {
-    const rpt = prescribe(block(), { ...wave(), style: 'reverse_pyramid' }, 3, 2.5, '2026-10-14', 5);
+    const rpt = prescribe(block(), { ...wave(), style: 'reverse_pyramid' }, 3, 2.5, '2026-10-14');
     expect(rpt).not.toHaveProperty('waveMax');
     expect(rpt).not.toHaveProperty('waveRaise');
   });
@@ -137,7 +139,7 @@ describe('prescribe for the 5/3/1 wave (#2570)', () => {
 describe('recordLastSessions for the 5/3/1 wave (#2570)', () => {
   const TODAY = '2026-11-20';
   const record = (pool: ReturnType<typeof wave>, records: LiftRecord[]) =>
-    recordLastSessions(block({ pool: [pool] }), records, TODAY, undefined, undefined, 5)?.[0];
+    recordLastSessions(block({ pool: [pool] }), records, TODAY)?.[0];
 
   it('raises the max by the increment once a wave has a session in its 5/3/1 week', () => {
     const recorded = record(wave(), [...session('2026-10-07', [[65, 5], [75, 5], [85, 8]]), ...session('2026-10-21', [[75, 5], [85, 3], [95, 3]])]);
@@ -167,13 +169,64 @@ describe('recordLastSessions for the 5/3/1 wave (#2570)', () => {
   it("counts a successor's copy from the start of its wave, when the copy has no session yet", () => {
     const successor = block({ period: 'monthly', start: '2026-11-01', pool: [wave()] });
     const records = [...session('2026-10-21', [[95, 1]]), ...session('2026-11-09', [[70, 3]])];
-    const [lift] = recordLastSessions(successor, records, TODAY, undefined, undefined, 5) ?? [];
+    const [lift] = recordLastSessions(successor, records, TODAY) ?? [];
     expect(lift).toMatchObject({ trainingMax: 105, lastDate: '2026-11-09' });
   });
 
   it('raises once for each wave since the last session it recorded', () => {
     const records = [...session('2026-10-21', [[95, 1]]), ...session('2026-11-18', [[100, 1]])];
     expect(record(wave(), records)).toMatchObject({ trainingMax: 110, lastDate: '2026-11-18' });
+  });
+});
+
+// #2595: the raise was the user's default increment, 1.25 unless set, which the program's
+// rounding to 5 hid: the next wave planned the same weights. It is now the lift's own.
+describe("a wave lift's raise (#2595)", () => {
+  const TODAY = '2026-11-20';
+  const WEEK_3 = '2026-10-21';
+  const NEXT_WAVE = '2026-11-02';
+  const raisedFrom = (pool: ReturnType<typeof wave>) => {
+    const logged = session(WEEK_3, [[75, 5], [85, 3], [95, 3]]).map((set) => ({ ...set, lift: pool.lift }));
+    return recordLastSessions(block({ pool: [pool] }), logged, TODAY)?.[0];
+  };
+
+  it('defaults to 5 for an upper-body lift and 10 for a lower-body one, as Wendler raises them', () => {
+    expect(defaultWaveRaise('Bench Press')).toBe(5);
+    expect(defaultWaveRaise('Overhead Press')).toBe(5);
+    expect(defaultWaveRaise('Lateral Raise')).toBe(5);
+    expect(defaultWaveRaise('Squat')).toBe(10);
+    expect(defaultWaveRaise('Deadlift')).toBe(10);
+    expect(defaultWaveRaise('Hip Thrust')).toBe(10);
+  });
+
+  it('defaults to 5 for a lift the catalog has no muscles for', () => {
+    expect(defaultWaveRaise('My Own Lift')).toBe(5);
+  });
+
+  it('uses the amount set on the lift over the default', () => {
+    expect(waveRaiseOf(wave({ waveRaise: 7.5 }))).toBe(7.5);
+    expect(waveRaiseOf(wave())).toBe(5);
+  });
+
+  it('raises the max by the default for the lift, and the next wave plans heavier at a 5 lb rounding', () => {
+    const squat = entry('Squat', { style: 'wave_531', trainingMax: 100, sets: 3, waveStart: WAVE_START });
+    const raised = raisedFrom(squat);
+    expect(raised).toMatchObject({ trainingMax: 110 });
+    const weekOne = (lift: typeof squat, day: string) => prescribe(block(), lift, 3, 5, day);
+    expect(weekOne(squat, '2026-10-07')).toMatchObject({ waveWeek: 1, weights: [65, 75, 85] });
+    // 65%, 75% and 85% of 110, each rounded to 5.
+    expect(raised && weekOne(raised, NEXT_WAVE)).toMatchObject({ waveWeek: 1, weights: [70, 85, 95], waveRaise: 10 });
+  });
+
+  it('raises the max by the amount set on the lift', () => {
+    const raised = raisedFrom(wave({ waveRaise: 7.5 }));
+    expect(raised).toMatchObject({ trainingMax: 107.5 });
+    expect(raised && prescribe(block(), raised, 3, 5, NEXT_WAVE)).toMatchObject({ weights: [70, 80, 90], waveRaise: 7.5 });
+  });
+
+  it('plans the rest of the raising wave from the max less the amount set on the lift', () => {
+    const raised = wave({ waveRaise: 7.5, trainingMax: 107.5, lastDate: WEEK_3, lastReps: [5, 3, 3] });
+    expect(prescribe(block(), raised, 3, 5, '2026-10-28')).toMatchObject({ waveWeek: 4, waveMax: 100, weights: [40, 50, 60] });
   });
 });
 

@@ -5,7 +5,7 @@ import type { LiftRecord } from '../models/LiftRecord';
 import { toIsoDate } from '../utils/dates';
 import { blockRange } from './dates';
 import { deloadSets } from './deload';
-import { FOCUS_STYLE_SPECS, isWaveEntry, styleMaxFromSession, WAVE_RAISE_WEEK, waveIndex, waveWeek } from './styles';
+import { FOCUS_STYLE_SPECS, isWaveEntry, styleMaxFromSession, WAVE_RAISE_WEEK, waveIndex, waveRaiseOf, waveWeek } from './styles';
 
 /** Whether `recordLastSessions` records `entry`'s last session: every lift of a `double` block, and a lift with a `style` in any block. */
 export const recordsLastSession = (block: Pick<FocusBlock, 'progression'>, entry: FocusPoolEntry): boolean =>
@@ -25,7 +25,7 @@ export const recordsLastSession = (block: Pick<FocusBlock, 'progression'>, entry
  * rollover still sees the sessions its predecessor logged after that.
  *
  * The 5/3/1 wave (#2570) is recorded the same way, but its max isn't worked out from the session:
- * it rises by `increment` once for each wave, counted from the entry's `waveStart`, with a session
+ * it rises by the entry's raise (`waveRaiseOf`, #2595) once for each wave, counted from the entry's `waveStart`, with a session
  * in its 5/3/1 week after the entry's `lastDate`. A wave already counted at `lastDate`, a day in
  * that week, isn't counted again.
  *
@@ -60,7 +60,6 @@ export function recordLastSessions(
   today: string,
   inDeloadWeek: (record: LiftRecord) => boolean = () => false,
   plannedByProgram: (record: LiftRecord) => boolean = () => false,
-  increment = 0,
 ): FocusPoolEntry[] | null {
   const recorded = block.pool.filter((entry) => recordsLastSession(block, entry));
   if (recorded.length === 0) return null;
@@ -123,7 +122,7 @@ export function recordLastSessions(
       if (waveStart !== undefined && lastDate !== undefined && waveWeek(waveStart, lastDate) === WAVE_RAISE_WEEK) {
         counted.delete(waveIndex(waveStart, lastDate));
       }
-      const trainingMax = Math.min(FOCUS_LIMITS.MAX_WEIGHT, entry.trainingMax + counted.size * increment);
+      const trainingMax = Math.min(FOCUS_LIMITS.MAX_WEIGHT, entry.trainingMax + counted.size * waveRaiseOf(entry));
       return { ...entry, trainingMax, lastReps, lastDate: session.day };
     }
     if (entry.style !== undefined) {

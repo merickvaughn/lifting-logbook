@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useId } from 'react';
 import { localToday } from '@/lib/calendarDay';
-import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, isWaveEntry, storedIdListing, withStyleShape } from '@lifting-logbook/core';
+import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, isWaveEntry, storedIdListing, waveRaiseOf, withStyleShape } from '@lifting-logbook/core';
 import type {
   FocusBlock,
   FocusInclude,
@@ -28,18 +28,16 @@ import {
 } from '@lifting-logbook/view-models';
 import styles from './focus.module.css';
 
-const { MAX_SETS, MAX_REPS, MAX_WEIGHT } = FOCUS_LIMITS;
+const { MAX_SETS, MAX_REPS, MAX_WEIGHT, MAX_WAVE_RAISE } = FOCUS_LIMITS;
 
 /**
  * What a wave lift's preview works out with (#2582): `plate`, the increment its weights round to,
- * as the program's; `raise`, what its max rises by after week 3, the user's default increment.
- * `plateVaries` when the program's rows round to different increments: the API rounds a day's
- * focus weights to that day's first row's, so a workout can differ from the preview.
+ * as the program's. `plateVaries` when the program's rows round to different increments: the API
+ * rounds a day's focus weights to that day's first row's, so a workout can differ from the preview.
  */
 export interface WaveIncrements {
   plate: number;
   plateVaries: boolean;
-  raise: number;
 }
 
 /** "Side Delts, Traps (2°)": the catalog's muscles for a lift, secondary ones marked. */
@@ -239,7 +237,7 @@ export default function FocusPoolRow({
               id={styleHintId}
               // Rows render only once the page has loaded its blocks in the browser, so today is
               // the lifter's own day, as the workout's plan reads it.
-              {...focusWavePreview(entry, waveIncrements.plate, waveIncrements.raise, unit, localToday())}
+              {...focusWavePreview(entry, waveIncrements.plate, unit, localToday())}
               note={waveIncrements.plateVaries ? WAVE_PLATE_NOTE : undefined}
             />
           : entry.style && (
@@ -250,17 +248,34 @@ export default function FocusPoolRow({
           }
         </div>
         {entry.style ?
-          <div className={styles.mini}>
-            <span aria-hidden="true">Training max</span>
-            <Stepper
-              name={`Training max (${lift})`}
-              value={entry.trainingMax}
-              step={5}
-              max={MAX_WEIGHT}
-              format={weight}
-              onChange={(v) => set('trainingMax', v)}
-            />
-          </div>
+          <>
+            <div className={styles.mini}>
+              <span aria-hidden="true">Training max</span>
+              <Stepper
+                name={`Training max (${lift})`}
+                value={entry.trainingMax}
+                step={5}
+                max={MAX_WEIGHT}
+                format={weight}
+                onChange={(v) => set('trainingMax', v)}
+              />
+            </div>
+            {isWaveEntry(entry) && (
+              <div className={styles.mini}>
+                <span aria-hidden="true">Raise per wave</span>
+                <Stepper
+                  // The lift's own raise, else Wendler's for it: 5 upper-body, 10 lower-body (#2595).
+                  name={`Raise per wave (${lift})`}
+                  value={waveRaiseOf(entry)}
+                  min={2.5}
+                  step={2.5}
+                  max={MAX_WAVE_RAISE}
+                  format={weight}
+                  onChange={(v) => set('waveRaise', v)}
+                />
+              </div>
+            )}
+          </>
         : <>
           <div className={styles.mini}>
             <span aria-hidden="true">Sets</span>

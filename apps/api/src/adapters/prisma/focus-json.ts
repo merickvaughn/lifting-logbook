@@ -9,6 +9,7 @@ import {
   DEFAULT_FOCUS_PLACEMENT,
   DEFAULT_FOCUS_TIMER,
   FOCUS_INCLUDES,
+  FOCUS_LIMITS,
   FOCUS_STYLES,
   FOCUS_PLACEMENTS,
   FOCUS_SELECTIONS,
@@ -46,7 +47,7 @@ export function parseFocusTimer(value: unknown): FocusTimer {
 
 function parsePoolEntry(value: unknown): FocusPoolEntry | null {
   if (!isObject(value)) return null;
-  const { lift, include, ruleLift, ruleInstead, swapTo, sets, repsLow, repsHigh, weight, trainingMax, style, percent, rpe, lastReps, lastDate, waveStart } =
+  const { lift, include, ruleLift, ruleInstead, swapTo, sets, repsLow, repsHigh, weight, trainingMax, style, percent, rpe, lastReps, lastDate, waveStart, waveRaise } =
     value;
   if (typeof lift !== 'string' || !isOneOf(FOCUS_INCLUDES, include)) return null;
   if (typeof ruleLift !== 'string' || typeof swapTo !== 'string') return null;
@@ -71,6 +72,7 @@ function parsePoolEntry(value: unknown): FocusPoolEntry | null {
   if (Array.isArray(lastReps) && lastReps.every(isCount)) entry.lastReps = lastReps;
   if (typeof lastDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(lastDate)) entry.lastDate = lastDate;
   if (typeof waveStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(waveStart)) entry.waveStart = waveStart;
+  if (typeof waveRaise === 'number' && waveRaise > 0 && waveRaise <= FOCUS_LIMITS.MAX_WAVE_RAISE) entry.waveRaise = waveRaise;
   return withStyleShape(entry);
 }
 

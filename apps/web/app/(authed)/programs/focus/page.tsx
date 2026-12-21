@@ -30,7 +30,7 @@ export default async function FocusPage({
   const { block, area } = await searchParams;
   const prefillArea = FOCUS_AREAS.find((a): a is FocusArea => a === area);
   const program = await getActiveProgram();
-  const [dashboard, specs, customLifts, unit, phaseSuggestionDays, owned, raise] = await Promise.all([
+  const [dashboard, specs, customLifts, unit, phaseSuggestionDays, owned, defaultIncrement] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchCustomLifts(),
@@ -71,12 +71,11 @@ export default async function FocusPage({
       programLifts={programLifts}
       workouts={workouts}
       unit={unit}
-      // A wave's weights round to the program's increment, as the API's plan does, and its max
-      // rises by the user's default (#2582). The API rounds to each day's first row's.
+      // A wave's weights round to the program's increment, as the API's plan does (#2582); the
+      // API rounds to each day's first row's, and to the user's default for a program with none.
       waveIncrements={{
-        plate: specs[0]?.increment ?? raise,
+        plate: specs[0]?.increment ?? defaultIncrement,
         plateVaries: new Set(specs.map((row) => row.increment)).size > 1,
-        raise,
       }}
       phaseSuggestionDays={phaseSuggestionDays}
       requestedBlock={typeof block === 'string' ? block : undefined}

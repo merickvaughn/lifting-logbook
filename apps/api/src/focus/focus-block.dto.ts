@@ -7,6 +7,7 @@ import {
   IsNumber,
   IsObject,
   IsOptional,
+  IsPositive,
   IsString,
   Matches,
   Max,
@@ -153,6 +154,9 @@ export class FocusPoolEntryDto implements FocusPoolEntry {
   @IsString()
   @Matches(ISO_DATE_PATTERN, { message: 'waveStart must be an ISO date (YYYY-MM-DD)' })
   waveStart?: string;
+
+  // What a wave lift's max rises by once per wave (#2595). Omitted uses core's defaultWaveRaise.
+  @IsOptional() @IsNumber() @IsPositive() @Max(FOCUS_LIMITS.MAX_WAVE_RAISE) waveRaise?: number;
 }
 
 /** The fields a focus block's create and update share. */

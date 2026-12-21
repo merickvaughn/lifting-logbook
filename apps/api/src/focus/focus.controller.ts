@@ -325,7 +325,7 @@ export class FocusWorkoutController {
     const context = await loadFocusWorkoutContext(repos, program, workoutNum);
     const workout = { program, macrocycleNum: context.macrocycleNum, workoutNum };
     const [blocks, budget, savedState, metadata] = await Promise.all([
-      loadFocusBlocks(repos, today).then((loaded) => recordFocusSessions(repos, loaded, today, workout, context.waveRaise)),
+      loadFocusBlocks(repos, today).then((loaded) => recordFocusSessions(repos, loaded, today, workout)),
       repos.focus.getBudget(),
       repos.focus.getDayState(program, context.macrocycleNum, workoutNum),
       // All of the user's rows, as buildMuscleTargetResolver requires: it maps legacy
@@ -355,7 +355,7 @@ export class FocusWorkoutController {
       plannedLifts: context.plannedLifts,
       budget,
       dayState,
-      groups: plan.groups.map((group) => toGroupResponse(group, today, date, context.increment, context.waveRaise)),
+      groups: plan.groups.map((group) => toGroupResponse(group, today, date, context.increment)),
       sets: plan.sets,
       seconds: plan.seconds,
       over: plan.over,
@@ -386,7 +386,6 @@ function toGroupResponse(
   today: string,
   date: string,
   increment: number,
-  waveRaise: number,
 ): FocusPlanGroupResponse {
   const { block, selection, trimmed, deload } = group;
   return {
@@ -401,7 +400,7 @@ function toGroupResponse(
       ...(item.deloadFrom !== undefined ? { deloadFrom: item.deloadFrom } : {}),
       entry: item.entry,
       // The workout's date, so a wave lift shows the week its sets count in (#2581).
-      prescription: prescribe(block, item.entry, item.sets, increment, date, waveRaise),
+      prescription: prescribe(block, item.entry, item.sets, increment, date),
     })),
     skipped: selection.skipped,
     suggestions: selection.suggestions,
