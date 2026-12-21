@@ -118,7 +118,7 @@
   color: var(--color-text-muted);
 }
 
-/* The global reset leaves links looking like text; these sit inside a sentence (#2534). */
+/* Links inherit the text color globally, so the links in these notes are marked here (#2534, #2560). */
 .focusNote a {
   color: var(--color-accent-text);
   text-decoration: underline;

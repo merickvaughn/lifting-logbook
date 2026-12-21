@@ -8,6 +8,7 @@ import {
   parseProgramSpecNaturalKey,
   programSpecRowKind,
   normalizeAmrap,
+  storedActivation,
   withLengthWeeks,
 } from '@lifting-logbook/core';
 import {
@@ -144,7 +145,8 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               amrap: normalizeAmrap(r.amrap),
               warmUpPct: r.warmUpPct,
               wtDecrementPct: r.wtDecrementPct,
-              activation: r.activation,
+              // A name or nothing (#973), as `storedRow` stores for every other custom-program write.
+              activation: storedActivation(r.activation),
               weekType: r.weekType ?? null,
               // A file with no `Load %` column leaves `loadPct` out, so the upsert keeps a stored
               // value on update (#1526); a blank cell is null and clears it.

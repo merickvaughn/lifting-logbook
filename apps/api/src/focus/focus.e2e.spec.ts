@@ -496,6 +496,37 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect((await user.list()).map((block) => block.id).sort()).toEqual(list.map((block) => block.id).sort());
     });
 
+    // #2580: the same target again copies the block's pool, and a later pool edit follows it.
+    it('rolls into the same area with the block’s pool, and carries a pool edit made after it was stored', async () => {
+      const same = as('focus-e2e-rollover-same');
+      const block = (
+        await same.create(
+          blockBody({
+            area: 'Biceps',
+            period: 'monthly',
+            start: '2026-10-01',
+            onEnd: 'autoroll',
+            nextArea: 'Biceps',
+            pool: [entry('Hammer Curl', { trainingMax: 50 })],
+          }),
+        )
+      ).json() as FocusBlockResponse;
+      // Queued from Nov 1, so the block's edits still reach it.
+      const successorOf = async () => (await same.list()).find((other) => other.id !== block.id);
+      expect(await successorOf()).toMatchObject({ area: 'Biceps', status: 'queued', pool: block.pool });
+
+      // Mid-block, after the successor was stored: Hammer Curl goes on the wave, Spider Curl joins.
+      const [hammer] = block.pool;
+      const pool = [{ ...hammer, style: 'wave_531', trainingMax: 55 }, entry('Spider Curl')];
+      expect((await same.inject('PATCH', `/focus/blocks/${block.id}?today=${TODAY}`, { pool })).statusCode).toBe(200);
+      const saved = (await same.list()).find((other) => other.id === block.id);
+      expect(saved?.pool).toEqual([
+        expect.objectContaining({ lift: 'Hammer Curl', style: 'wave_531', waveStart: TODAY, trainingMax: 55 }),
+        expect.objectContaining({ lift: 'Spider Curl' }),
+      ]);
+      expect((await successorOf())?.pool).toEqual(saved?.pool);
+    });
+
     it('declines a successor on delete, so the next read does not recreate it', async () => {
       const successor = (await user.list()).find((block) => block.id !== predecessorId);
       expect((await user.inject('DELETE', `/focus/blocks/${successor?.id}`)).statusCode).toBe(204);
@@ -556,9 +587,8 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       ).json() as FocusBlockResponse;
       const successor = (await other.list()).find((block) => block.series === biceps.series && block.id !== biceps.id);
       expect(successor?.start).toBe('2026-10-01');
-      expect(successor?.pool).toEqual(
-        defaultFocusPool('Biceps').map((fresh) => (fresh.lift === 'Cable Curl' ? { ...curl, trainingMax: nextMax } : fresh)),
-      );
+      // Rolling into the same area, it copies the block's pool (#2580).
+      expect(successor?.pool).toEqual([{ ...curl, trainingMax: nextMax }]);
     });
 
     // The successor is stored on the first read after the block starts, so a max edited

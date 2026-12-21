@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from './fixtures';
 
 // "Skip to main content" (#2252, WCAG 2.2 SC 2.4.1): the first Tab on a page focuses it, and
@@ -19,6 +20,21 @@ const SIZES = [
   { name: 'desktop', width: 1280, height: 800 },
   { name: 'phone', width: 390, height: 844 },
 ];
+
+// axe reads the link's href: its target must exist, and then the link needs no landmark (#2573).
+for (const size of SIZES) {
+  test(`at ${size.name} size, axe finds the skip link's target and no region violation for it`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.goto('/programs/focus', { timeout: 90_000 });
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    const results = await new AxeBuilder({ page }).withRules(['skip-link', 'region']).analyze();
+
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    // The rule ran on the link, so an empty list means it passed.
+    expect(results.passes.map((v) => v.id)).toContain('skip-link');
+  });
+}
 
 /** Waits until React has hydrated the link, so Enter runs its handler. */
 async function waitForHydratedSkipLink(page: Page) {

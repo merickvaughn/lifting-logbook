@@ -344,6 +344,21 @@
 
 /* ----- Lift pool ----- */
 
+/* A pool lift's saved confirmation (#2559): kept in view at the bottom of the screen while the pool is. */
+.poolSaved {
+  position: sticky;
+  bottom: 0;
+  margin: 0;
+  padding: var(--space-2) 0;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.poolSaved:empty {
+  padding: 0;
+}
+
 .poolList {
   display: flex;
   flex-direction: column;
@@ -465,6 +480,8 @@
 
 .pair {
   display: flex;
+  /* Two steppers don't fit side by side in a row at 320 px (#2558). */
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 

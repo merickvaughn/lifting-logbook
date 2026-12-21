@@ -561,8 +561,8 @@ export interface WorkoutLiftDetail {
    * The lift's activation movement, or `undefined` when the program names none.
    *
    * Narrowed exactly once, here, via `activationExercise`: the spec's raw
-   * `activation` column also carries legacy classification markers
-   * (`'compound'` / `'n/a'`), which are not movements. Named `activationMovement`
+   * `activation` column may carry a sheet's "none" placeholder (`'n/a'`), which
+   * is not a movement. Named `activationMovement`
    * rather than `activation` so a consumer still expecting the raw column fails
    * to compile instead of re-narrowing — or forgetting to.
    *

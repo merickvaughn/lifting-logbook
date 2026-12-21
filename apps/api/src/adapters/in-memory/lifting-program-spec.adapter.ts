@@ -6,6 +6,7 @@ import {
   keptSetReps,
   programSpecNaturalKey,
   programSpecRowKind,
+  storedActivation,
 } from '@lifting-logbook/core';
 import {
   ILiftingProgramSpecRepository,
@@ -125,6 +126,8 @@ export class InMemoryLiftingProgramSpecRepository
         const keptReps = setReps === undefined ? keptSetReps(stored?.setReps, r.sets) : setReps;
         byKey.set(key, {
           ...imported,
+          // A name or nothing (#973), as `storedRow` stores for every other custom-program write.
+          activation: storedActivation(imported.activation),
           ...(keptLoadPct != null && { loadPct: keptLoadPct }),
           ...(keptHoldsMax === true && { holdsMax: true }),
           ...(keptGroup != null && { group: keptGroup }),

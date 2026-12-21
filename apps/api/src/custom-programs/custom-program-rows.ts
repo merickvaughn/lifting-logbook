@@ -21,6 +21,7 @@ import {
   readGroupTiming,
   readLastSetPlan,
   singletonGroups,
+  storedActivation,
 } from '@lifting-logbook/core';
 import { Logger } from '@nestjs/common';
 import { InvalidRequestError } from '../ports/errors';
@@ -288,7 +289,8 @@ export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): Stor
     amrap: s.amrap,
     warmUpPct: s.warmUpPct,
     wtDecrementPct: s.wtDecrementPct,
-    activation: s.activation,
+    // A movement name or nothing (#973): a placeholder or an old classification is stored as ''.
+    activation: storedActivation(s.activation),
     weekType: s.weekType ?? null,
     loadPct: loadPctColumn(s, stored),
     holdsMax: holdsMaxColumn(s, stored),

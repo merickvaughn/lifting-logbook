@@ -43,3 +43,13 @@ test('saved equipment: the lifts it can do first, the rest labelled', async ({ p
   ]);
   await axe(page);
 });
+
+test('picking a lift goes back to Manage Lifts, which says it was added (#2555)', async ({ page, request }) => {
+  await reset(request);
+  await page.goto(PICK);
+  await page.getByRole('button', { name: 'Push-up', exact: true }).click();
+  await page.waitForURL(/\/detail\/manage-lifts(\?|$)/);
+  const status = page.getByRole('status').filter({ hasText: 'Added Push-up.' });
+  await expect(status).toBeVisible();
+  await expect(status).toBeFocused();
+});

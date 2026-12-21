@@ -35,7 +35,7 @@ describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
         amrap: false,
         warmUpPct: '0.4,0.5,0.6',
         wtDecrementPct: 0.1,
-        activation: 'none',
+        activation: 'Band Pull-Apart',
       },
     ],
   };

@@ -34,6 +34,25 @@ async function seeded(rows: LiftingProgramSpec[] = []) {
   return { store, repo, PROGRAM: id };
 }
 
+// The import's save stores a name or nothing (#973) on its own, not only because the parser cleaned
+// the rows first: a caller that skips the parser must not store a classification again.
+describe('InMemoryLiftingProgramSpecRepository.saveProgramSpec activation (#973)', () => {
+  it('stores a classification as no activation, and keeps a movement name', async () => {
+    const { repo, PROGRAM } = await seeded();
+
+    await repo.saveProgramSpec(PROGRAM, [
+      spec('Squat', 3, { activation: 'compound' }),
+      spec('Cable Curl', 3, { order: 2, activation: 'Glute Bridge' }),
+    ]);
+
+    const rows = await repo.getProgramSpec(PROGRAM);
+    expect(rows.map((r) => [r.lift, r.activation])).toEqual([
+      ['Squat', ''],
+      ['Cable Curl', 'Glute Bridge'],
+    ]);
+  });
+});
+
 // The Prisma adapter's upsert never writes the progression columns, since an import never
 // carries them (#1210). This adapter must store the same, or a re-import here would behave
 // differently from production.

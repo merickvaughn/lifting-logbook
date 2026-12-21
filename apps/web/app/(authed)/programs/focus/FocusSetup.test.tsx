@@ -575,6 +575,50 @@ describe('FocusSetup', () => {
     );
   });
 
+  // #2559: a pool lift's settings save with no Save button, so the block says when one is stored.
+  it('confirms in the block, as a status, once a pool lift’s change is saved', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    await user.click(screen.getByRole('button', { name: 'Increase Sets (Lateral Raise)' }));
+    expect(
+      await screen.findByText('Saved Lateral Raise’s settings.', { selector: '[role="status"]' }),
+    ).toBeInTheDocument();
+  });
+
+  it('says a pool lift’s change didn’t save, and shows no confirmation', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    mocks.update.mockRejectedValueOnce(new Error('down'));
+    await user.click(screen.getByRole('button', { name: 'Increase Sets (Lateral Raise)' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('Saved Lateral Raise’s settings.')).not.toBeInTheDocument();
+  });
+
+  it('drops an earlier change’s confirmation when a later queued change fails', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const update = mocks.update.getMockImplementation();
+    if (!update) throw new Error('beforeEach stores updates through mocks.update');
+    // The first save waits until the second is queued; the second fails.
+    mocks.update.mockImplementationOnce(async (...args) => {
+      await held;
+      return update(...args);
+    });
+    mocks.update.mockRejectedValueOnce(new Error('down'));
+    await user.click(screen.getByRole('button', { name: 'Increase Sets (Lateral Raise)' }));
+    await user.click(screen.getByRole('button', { name: 'Increase Sets (Lateral Raise)' }));
+    release();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('Saved Lateral Raise’s settings.')).not.toBeInTheDocument();
+  });
+
   it('offers only lifts not already in the pool to add, so a pool never lists a lift twice (#1076)', async () => {
     const user = userEvent.setup();
     renderPage();
@@ -1322,6 +1366,18 @@ describe('FocusSetup', () => {
       await user.selectOptions(screen.getByRole('combobox', { name: 'Next area or quality' }), 'Chest');
       await waitFor(() =>
         expect(mocks.update).toHaveBeenCalledWith('roll', { area: 'Chest', pool: defaultFocusPool('Chest', OWNED) }, TODAY),
+      );
+    });
+
+    // #2580: back to the block's own area, the successor copies its lifts, as the API's rollover does.
+    it("copies the block's lifts when the queued successor changes back to its area", async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, undefined, OWNED);
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Shoulders/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Next area or quality' }), 'Shoulders');
+      const { pool, selection, progression } = SHOULDERS;
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith('roll', { area: 'Shoulders', pool, selection, progression }, TODAY),
       );
     });
 

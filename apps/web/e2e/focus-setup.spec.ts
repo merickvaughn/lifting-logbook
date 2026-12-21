@@ -68,6 +68,14 @@ test('the program page links to focus work', async ({ page, request }) => {
   await expect(page.getByRole('link', { name: 'Set up focus work' })).toHaveAttribute('href', '/programs/focus');
 });
 
+// #2560: with blocks, the link says it edits them.
+test('the program page links to edit focus blocks once there are some', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
+  await page.goto('/macrocycle/1/program');
+  await page.getByRole('link', { name: 'Edit focus blocks' }).click();
+  await expect(page).toHaveURL(/\/programs\/focus$/);
+});
+
 // A browser drops focus from a button that becomes disabled, which jsdom doesn't (#2518).
 test.describe('keyboard focus after a create', () => {
   /** A day in the last ten of its month, so the seeded Biceps block asks what follows it. */
@@ -149,6 +157,20 @@ test.describe('the lift pool', () => {
     await openShoulders(page);
   });
 
+  // #2558: at 320 px the rep-range steppers wrap inside their row instead of running past it.
+  test('every button of a pool row stays inside the row at 320 px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    const rows = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Remove .+ from the pool$/ }) });
+    await expect(rows.first()).toBeVisible();
+    for (const row of await rows.all()) {
+      const box = await row.boundingBox();
+      for (const button of await row.getByRole('button').all()) {
+        const edge = await button.boundingBox();
+        expect(edge && box && edge.x + edge.width <= box.x + box.width + 0.5).toBe(true);
+      }
+    }
+  });
+
   test('adds a lift from the catalog', async ({ page }) => {
     const body = await patchFrom(page, () =>
       page.getByRole('combobox', { name: 'Add a lift to the Shoulders pool' }).selectOption('Overhead Press'),
@@ -187,6 +209,8 @@ test.describe('the lift pool', () => {
     expect((await step('Most reps')).pool?.[0]).toMatchObject({ repsHigh: 13 });
     expect((await step('Fewest reps')).pool?.[0]).toMatchObject({ repsLow: 11 });
     expect((await step('Weight')).pool?.[0]).toMatchObject({ weight: 27.5 });
+    // The block confirms each stored change, with no Save button to press (#2559).
+    await expect(page.getByRole('status').filter({ hasText: 'Saved Lateral Raise’s settings.' })).toBeVisible();
 
     await page.reload();
     await openShoulders(page);
@@ -203,9 +227,10 @@ test.describe('the lift pool', () => {
     await patchFrom(page, () => page.getByRole('combobox', { name: 'Include Face Pull' }).selectOption('swap'));
     await patchFrom(page, () => page.getByRole('combobox', { name: 'Include Lateral Raise' }).selectOption('rule'));
     // Workout 1 of the mock plans squat.
-    await patchFrom(page, () =>
-      page.getByRole('combobox', { name: 'Skip when planned (Lateral Raise sits out on days this lift is planned)' }).selectOption('squat'),
-    );
+    const skip = page.getByRole('combobox', { name: 'Skip when planned (Lateral Raise sits out on days this lift is planned)' });
+    // Program rows store a catalog lift under its id; the list shows its name (#2563).
+    await expect(skip.getByRole('option', { name: 'Bench Press' })).toHaveAttribute('value', 'bench-press');
+    await patchFrom(page, () => skip.selectOption('squat'));
     const instead = page.getByRole('combobox', { name: 'Instead, do (in place of Lateral Raise when squat is planned)' });
     const body = await patchFrom(page, () => instead.selectOption('Face Pull'));
     expect(body.pool?.[0]).toMatchObject({ include: 'rule', ruleLift: 'squat', ruleInstead: 'Face Pull' });

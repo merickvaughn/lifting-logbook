@@ -821,6 +821,47 @@ then. The mobile app still keeps its settings local until it calls the endpoint.
 (server wins, one-time upload, offline, failed save) and `useWorkoutTimer.test.tsx` (sync on mount,
 save to server, another tab's settings, run and end).
 
+## Amendment 10 — the `activation` column holds a name or nothing (2026-12-20, [#973](https://github.com/merickvaughn/lifting-logbook/issues/973))
+
+Amendment 3 read the overloaded column rather than rewriting it: the built-in programs and the
+program editor's default row stored `'compound'` / `'isolation'`, and `activationExercise` read a
+closed set of those values as "no activation". #961 then sourced lift classification from the
+catalog, so nothing read the column as a classification, and the owner chose to blank it.
+
+**Decision.** The column holds a movement name or `''`.
+
+- `PRESET_BASE_SPECS` and the editor's new slot store `''`.
+- Core's `storedActivation` stores `'compound'`, `'isolation'`, `'none'` and `'n/a'`, in any case
+  or spacing, as `''`, and any other text as given. Both write paths into `custom_program_spec` apply
+  it: `storedRow` (a custom program's create and update) and `saveProgramSpec` (the program-spec
+  import's commit, in both adapters). The import parser applies it too, so the import preview and the
+  commit agree and an older export carrying `'compound'` adds no phase.
+- Migration `20261220180000_blank_spec_activation_classifications` blanks the stored rows that hold
+  those values, trimming the same characters JavaScript's `trim()` does. Like `20261127000000`, it
+  turns FORCE ROW LEVEL SECURITY off around its UPDATE, which the migrator's role would otherwise see
+  no rows through (#1236).
+- `activationExercise` still reads `'compound'` and `'isolation'` as "no activation", alongside `''`,
+  `'none'` and `'n/a'`, for one more release: deploys migrate before the new API revision takes
+  traffic, so the old revision can store `'compound'` again for a few minutes.
+  [#2617](https://github.com/merickvaughn/lifting-logbook/issues/2617) re-runs the cleanup and then
+  reads only `''`, `'none'` and `'n/a'` as none.
+- The program editor has one Activation text field per slot, beside Group, setting all three weeks.
+  A slot whose weeks differ shows "Varies by week" and keeps them until the lifter types.
+
+**Rejected.** Keeping old rows with the read-side list as a permanent shim (the owner's choice, and
+exports kept the ambiguity); clearing only in the editor and the import parser (misses API callers
+and a web page loaded before the deploy); a per-week field (no shipped program varies it by week).
+
+**Consequences.** The old classification text is gone from stored programs; the catalog holds lift
+classification. A web page loaded before the deploy may send `'compound'` for a new slot until it
+reloads: the new API stores it as `''`, and a row the old revision stored during the deploy reads as
+no activation until #2617 clears it.
+
+**Verification.** `packages/core/tests/core/timer/activation.test.ts` (both functions, both corpora),
+`parseLiftingProgramSpec.test.ts`, `presets/index.test.ts`; `custom-program-rows.spec.ts`,
+`import.e2e.spec.ts` (an older export), `activation-migration.db.e2e.spec.ts` (the migration as a
+role like the migrator); `apps/web/app/(authed)/programs/ProgramEditor.activation.test.tsx`.
+
 ## References
 
 - [Screen Wake Lock API](https://www.w3.org/TR/screen-wake-lock/) — W3C spec; §3.3 defines the

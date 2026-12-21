@@ -96,15 +96,21 @@ describe('PRESET_BASE_SPECS', () => {
     }
   });
 
-  it('rpt Calf Raises are isolation with no decrement', () => {
+  it('rpt Calf Raises are straight sets with no decrement', () => {
     const spec = PRESET_BASE_SPECS['rpt'];
     expect(spec).toBeDefined();
     if (!spec) return;
     const calf = spec.find((r) => r.lift === 'Calf Raises');
     expect(calf).toBeDefined();
-    expect(calf?.activation).toBe('isolation');
     expect(calf?.amrap).toBe(false);
     expect(calf?.wtDecrementPct).toBe(0);
+  });
+
+  // #973: the column names a movement; no built-in program has one.
+  it('no built-in program names an activation movement', () => {
+    const rows = Object.values(PRESET_BASE_SPECS).flat();
+    expect(rows.length).toBeGreaterThan(0);
+    expect(new Set(rows.map((r) => r.activation))).toEqual(new Set(['']));
   });
 });
 

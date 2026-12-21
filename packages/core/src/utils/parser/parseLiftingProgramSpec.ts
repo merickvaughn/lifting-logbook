@@ -6,6 +6,7 @@ import { parseGroupTiming } from "../../services/sets/groupTiming";
 import { PROGRAM_GROUP_PATTERN } from "../../services/sets/programGroups";
 import { LIFT_RECORD_MODIFICATION_SEPARATOR, unescapeCsvFormula } from "../export/serializeExportCsv";
 import { tableToObjects } from "./tableToObjects";
+import { storedActivation } from "../../timer/activation";
 
 /** The header map's keys of the last-set columns (#1740), which the parser reads as one `lastSet`. */
 const LAST_SET_KEYS: ReadonlySet<string> = new Set(Object.values(LAST_SET_COLUMN_KEYS));
@@ -72,6 +73,8 @@ export function parseLiftingProgramSpec(data: SpreadsheetCell[][]): LiftingProgr
         // else leave as string
       }
       if (ESCAPED_FIELDS.has(key) && typeof value === "string") value = unescapeCsvFormula(value);
+      // A movement name or nothing (#973): an older export carries "compound", which is no movement.
+      if (key === "activation" && typeof value === "string") value = storedActivation(value);
       result[key] = value;
     }
     // `Load %` (#1526): left out when the sheet has no such column, so an import keeps the

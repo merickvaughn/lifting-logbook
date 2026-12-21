@@ -9,6 +9,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { sendWithIdempotencyKey } from '@/lib/idempotencyKeys';
 import { liftMatchesQuery } from '@/lib/liftNames';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
+import { ADDED_LIFT_PARAM, SWAPPED_LIFT_PARAM, savedLiftHref } from '@/lib/savedLiftFlag';
 import styles from './LiftPicker.module.css';
 
 interface PickerProps {
@@ -67,7 +68,8 @@ export default function LiftPicker(props: Props) {
         upsertLiftOverride(program, macrocycleNum, workoutNum, body, macrocycleId, key),
       );
       if ('backHref' in props) {
-        router.push(props.backHref);
+        // Manage Lifts then says which lift was added or swapped in (#2555).
+        router.push(savedLiftHref(props.backHref, lift, body.action === 'add' ? ADDED_LIFT_PARAM : SWAPPED_LIFT_PARAM));
         router.refresh();
       } else {
         props.onSaved();

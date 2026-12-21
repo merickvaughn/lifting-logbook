@@ -277,6 +277,82 @@ describe('WorkoutTimerDock', () => {
     expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('Every timed set is done');
   });
 
+  // The usability test for #2541: a set's ▶ that starts the timer keeps focus, and the dock then
+  // appears over it, so the focused control is scrolled clear (WCAG 2.2 SC 2.4.11).
+  it('scrolls a focused control the dock would cover into view, and leaves one above it alone', async () => {
+    const user = userEvent.setup();
+    const height = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(96);
+    const scroll = jest.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      await renderHarness();
+      const start = screen.getByRole('button', { name: 'Start timed workout' });
+      // window.innerHeight is 768 in jsdom, so the dock settles with its top at 672.
+      const rect = jest.spyOn(start, 'getBoundingClientRect').mockReturnValue({ top: 670, bottom: 700 } as DOMRect);
+      await user.click(start);
+      expect(start).toHaveFocus();
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(scroll.mock.contexts[0]).toBe(start);
+
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
+      scroll.mockClear();
+      rect.mockReturnValue({ top: 370, bottom: 400 } as DOMRect);
+      start.focus();
+      await user.click(start);
+      expect(scroll).not.toHaveBeenCalled();
+
+      // Wholly below the screen (a lifter scrolled away): not covered, so the page stays put.
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
+      rect.mockReturnValue({ top: 900, bottom: 930 } as DOMRect);
+      start.focus();
+      await user.click(start);
+      expect(scroll).not.toHaveBeenCalled();
+    } finally {
+      height.mockRestore();
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
+  // Review round 4 on #2605: with the sheet open, focus is inside the full-screen sheet, which the
+  // dock can't cover, so a dock resize doesn't scroll it.
+  it('leaves a focused control inside the open sheet alone when the dock resizes', async () => {
+    const user = userEvent.setup();
+    const height = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(96);
+    const scroll = jest.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    const originalObserver = window.ResizeObserver;
+    const callbacks: Array<() => void> = [];
+    window.ResizeObserver = class {
+      constructor(cb: () => void) {
+        callbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const end = within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' });
+      end.focus();
+      jest.spyOn(end, 'getBoundingClientRect').mockReturnValue({ top: 670, bottom: 700 } as DOMRect);
+      scroll.mockClear();
+      expect(callbacks.length).toBeGreaterThan(0);
+      act(() => callbacks.forEach((cb) => cb()));
+      expect(end).toHaveFocus();
+      expect(scroll).not.toHaveBeenCalled();
+    } finally {
+      height.mockRestore();
+      HTMLElement.prototype.scrollIntoView = original;
+      window.ResizeObserver = originalObserver;
+    }
+  });
+
   // #1923: the fixed dock pads the page by its own height, so the page's end scrolls clear of it.
   it('pads the page by its height while it shows, and not otherwise', async () => {
     const user = userEvent.setup();
@@ -287,10 +363,13 @@ describe('WorkoutTimerDock', () => {
 
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       expect(document.body.style.paddingBottom).toBe('96px');
+      // A focused control, ring and all, scrolls into view above the dock, not under it (SC 2.4.11).
+      expect(document.documentElement.style.scrollPaddingBottom).toBe('104px');
 
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
       await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
       expect(document.body.style.paddingBottom).toBe('');
+      expect(document.documentElement.style.scrollPaddingBottom).toBe('');
     } finally {
       height.mockRestore();
     }

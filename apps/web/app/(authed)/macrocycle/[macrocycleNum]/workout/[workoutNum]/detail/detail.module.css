@@ -136,7 +136,12 @@
      body by its own height, which a fixed allowance here fell short of (#1923). */
 }
 
-/* Moving or skipping the workout, under the row for doing it. */
+/* Starting the workout, above its plan (#2553). */
+.startActions {
+  margin-bottom: var(--space-6);
+}
+
+/* Moving or skipping the workout, under the plan. */
 .planActions {
   margin-top: var(--space-3);
 }

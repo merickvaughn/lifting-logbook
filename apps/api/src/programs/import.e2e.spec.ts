@@ -299,6 +299,27 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // #973: an older program export carries 'compound' in Activation, which names no movement.
+  describe('the Activation column of an older export (#973)', () => {
+    it('stores compound and isolation as no activation, and keeps a movement name', async () => {
+      const spec = [
+        'Week,Offset,Lift,Increment,Order,Sets,Reps,AMRAP?,Warm-Up %,WT Decrement %,Activation',
+        '1,0,Bench Press,2.5,1,3,8,TRUE,.6,0.05,compound',
+        '1,0,Leg Curl,5,2,3,10,FALSE,.6,0,isolation',
+        '1,0,Squat,5,3,3,5,FALSE,.6,0,Glute Bridge',
+      ].join('\n');
+      expect((await importCsv(UUID_PROGRAM, spec, '?mode=commit&destination=program-spec')).statusCode).toBe(200);
+      const res = await app.getHttpAdapter().getInstance().inject({ method: 'GET', url: `/programs/${UUID_PROGRAM}/spec`, headers: AUTH });
+      expect(res.statusCode).toBe(200);
+      const rows = res.json() as Array<{ lift: string; activation: string }>;
+      expect(rows.map((r) => [r.lift, r.activation])).toEqual([
+        ['Bench Press', ''],
+        ['Leg Curl', ''],
+        ['Squat', 'Glute Bridge'],
+      ]);
+    });
+  });
+
   // The commit stores Complex and Round from any file (#1494), so the preview's column mapping
   // has to know them rather than report them ignored, and an override has to be able to point
   // another column at them (#1591).

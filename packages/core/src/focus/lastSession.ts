@@ -141,15 +141,16 @@ export function recordLastSessions(
 }
 
 /**
- * The first day whose sessions count for `entry` in a block starting `start`. A style lift copied
- * into a successor at rollover counts from its own last session, so the sessions logged since
- * the copy aren't lost. A wave lift copied before it had one counts from the start of its wave,
- * whose raises the copy doesn't have yet (#2570).
+ * The first day whose sessions count for `entry` in a block starting `start`. A lift copied into a
+ * successor at rollover counts from its own last session, so the sessions logged since the copy
+ * aren't lost: a style lift's (#2540), and any lift a same-target successor copied (#2580). A
+ * wave lift copied before it had one counts from the start of its wave, whose raises the copy
+ * doesn't have yet (#2570).
  */
 export function sessionsFrom(entry: FocusPoolEntry, start: string): string {
   const { lastDate, waveStart } = entry;
-  if (entry.style === undefined) return start;
   if (lastDate !== undefined) return lastDate < start ? lastDate : start;
+  if (entry.style === undefined) return start;
   return isWaveEntry(entry) && waveStart !== undefined && waveStart < start ? waveStart : start;
 }
 
