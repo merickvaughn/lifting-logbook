@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { SKIP_TARGET_ID } from "@/lib/focus-main";
 import styles from "./home.module.css";
 import type { Metadata } from 'next';
 
@@ -20,7 +21,7 @@ export default async function Home() {
     if (userId) redirect("/macrocycle");
   }
   return (
-    <main className={styles.page}>
+    <main id={SKIP_TARGET_ID} className={styles.page}>
       <div className={styles.card}>
         <div className={styles.brand}>
           <h1 className={styles.wordmark}>Lifting Logbook</h1>
