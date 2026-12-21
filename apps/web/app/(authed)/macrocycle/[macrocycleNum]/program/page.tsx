@@ -13,6 +13,7 @@ import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import { deriveProgramSummary, WEEK_TYPE_LABELS } from '@/lib/programPlan';
 import styles from './program.module.css';
 import LiftRecordsImportForm from './LiftRecordsImportForm';
+import FocusWorkLink from './FocusWorkLink';
 import type { Metadata } from 'next';
 import { pageTitle, titleNumber } from '@/lib/page-title';
 
@@ -125,7 +126,7 @@ export default async function MacrocycleProgramPage({
       <h2 className={styles.sectionLabel}>Focus work</h2>
       <p className={styles.focusNote}>
         Extra accessory work for one muscle area or strength quality, layered onto every workout for a
-        month or quarter. <Link href="/programs/focus">Set up focus work</Link>
+        month or quarter. <FocusWorkLink />
       </p>
 
       <LiftRecordsImportForm program={program} />
