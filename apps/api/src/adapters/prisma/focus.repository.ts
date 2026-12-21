@@ -33,6 +33,8 @@ interface FocusBlockRow {
   period: string;
   align: string;
   start: Date;
+  macrocycleStart: Date | null;
+  end: Date | null;
   selection: string;
   overlap: string;
   deload: string;
@@ -60,6 +62,9 @@ function toFocusBlock(row: FocusBlockRow): StoredFocusBlock {
     period: row.period as FocusPeriod,
     align: row.align as FocusAlign,
     start: toIsoDate(row.start),
+    // Set together with period 'macrocycle' and only then (CHECK from migration 20261221120000).
+    ...(row.macrocycleStart !== null ? { macrocycleStart: toIsoDate(row.macrocycleStart) } : {}),
+    ...(row.end !== null ? { end: toIsoDate(row.end) } : {}),
     selection: row.selection as FocusSelection,
     overlap: row.overlap as FocusOverlap,
     // CHECK constraint from migration 20261214130000_focus_block_deload.
@@ -76,10 +81,14 @@ function toFocusBlock(row: FocusBlockRow): StoredFocusBlock {
 
 /** The writable columns of a block (or a patch of one). */
 function toColumns(fields: FocusBlockPatch): Prisma.FocusBlockUncheckedUpdateInput {
-  const { start, timer, pool, ...rest } = fields;
+  const { start, macrocycleStart, end, timer, pool, ...rest } = fields;
   return {
     ...rest,
     ...(start !== undefined ? { start: parseIsoDate(start) } : {}),
+    ...(macrocycleStart !== undefined ? { macrocycleStart: parseIsoDate(macrocycleStart) } : {}),
+    ...(end !== undefined ? { end: parseIsoDate(end) } : {}),
+    // Another period drops a macrocycle block's dates (#2672).
+    ...(fields.period !== undefined && fields.period !== 'macrocycle' ? { macrocycleStart: null, end: null } : {}),
     // Validated by the DTOs before reaching the repository.
     ...(timer !== undefined ? { timer: timer as unknown as Prisma.InputJsonValue } : {}),
     ...(pool !== undefined ? { pool: pool as unknown as Prisma.InputJsonValue } : {}),
@@ -251,6 +260,8 @@ export class PrismaFocusRepository implements IFocusRepository {
       period: block.period,
       align: block.align,
       start: parseIsoDate(block.start),
+      macrocycleStart: block.macrocycleStart !== undefined ? parseIsoDate(block.macrocycleStart) : null,
+      end: block.end !== undefined ? parseIsoDate(block.end) : null,
       selection: block.selection,
       overlap: block.overlap,
       deload: block.deload,

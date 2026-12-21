@@ -706,6 +706,9 @@ function isoDay(date) {
 }
 
 function focusRange(block) {
+  // A macrocycle block runs to its end (#2672). The API looks that end up from the macrocycle on
+  // every read; the mock keeps the one the block was saved with.
+  if (block.period === 'macrocycle') return { start: block.start, end: block.end ?? block.start };
   const [y, m, d] = block.start.split('-').map(Number);
   if (block.align === 'calendar') {
     const first = block.period === 'quarterly' ? Math.floor((m - 1) / 3) * 3 : m - 1;
@@ -1789,6 +1792,11 @@ const server = createServer(async (req, res) => {
       const start = patch.start ?? existing.start;
       if (patch.pool) patch.pool = withMockWaveStarts(existing.pool, patch.pool, start > today ? start : today);
       Object.assign(existing, patch, { version: focusVersion(existing) + 1 });
+      // As the API: another period drops a macrocycle block's dates (#2672).
+      if (existing.period !== 'macrocycle') {
+        delete existing.macrocycleStart;
+        delete existing.end;
+      }
       json(res, focusResponse(existing, today));
       return;
     }

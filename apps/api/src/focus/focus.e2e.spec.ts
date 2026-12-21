@@ -17,6 +17,8 @@ import {
 } from '@lifting-logbook/types/values';
 import { injectPage } from '../testing/macrocycle-id';
 import { createTestApp } from '../testing/create-test-app';
+import { IRepositoryFactory } from '../ports/factory';
+import { REPOSITORY_FACTORY } from '../ports/tokens';
 
 const PROGRAM = '5-3-1';
 const TODAY = '2026-10-25';
@@ -80,6 +82,120 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       },
     };
   };
+
+  // #2672: a block that lasts the macrocycle starting on `macrocycleStart`, ending on its last workout.
+  describe('a macrocycle block', () => {
+    let lifters = 0;
+    const lifter = async () => {
+      const id = `focus-e2e-macrocycle-${++lifters}`;
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id, email: `${id}@example.com`, provider: 'dev' });
+      return { user: as(id), repos };
+    };
+    const macroBody = (overrides: Record<string, unknown> = {}) =>
+      blockBody({
+        period: 'macrocycle',
+        align: 'custom',
+        start: '2026-11-02',
+        macrocycleStart: '2026-11-02',
+        end: '2027-01-22',
+        ...overrides,
+      });
+    /** A macrocycle from Nov 2 whose workouts run Mondays and Fridays to `last`. */
+    const startMacrocycle = async (repos: Awaited<ReturnType<typeof lifter>>['repos'], last: string, endDate?: string) => {
+      await repos.macrocycle.create({
+        program: PROGRAM,
+        macrocycleNum: 2,
+        startDate: new Date('2026-11-02'),
+        ...(endDate ? { endDate: new Date(endDate) } : {}),
+        status: 'in-progress',
+        origin: 'live',
+      });
+      await repos.macrocycleScheduledWorkout.saveScheduledWorkouts(PROGRAM, 2, [
+        { workoutNum: 1, weekNum: 1, scheduledDate: new Date('2026-11-02') },
+        { workoutNum: 2, weekNum: 1, scheduledDate: new Date('2026-11-06') },
+        { workoutNum: 3, weekNum: 2, scheduledDate: new Date(last) },
+      ]);
+    };
+
+    it('keeps the end it was saved with until its macrocycle starts', async () => {
+      const { user } = await lifter();
+      const res = await user.create(macroBody());
+      expect(res.statusCode).toBe(201);
+      expect(res.json()).toMatchObject({
+        period: 'macrocycle',
+        macrocycleStart: '2026-11-02',
+        end: '2027-01-22',
+        rangeStart: '2026-11-02',
+        rangeEnd: '2027-01-22',
+        status: 'queued',
+      });
+    });
+
+    it("ends on its macrocycle's last scheduled workout once the macrocycle exists, on every read", async () => {
+      const { user, repos } = await lifter();
+      const created = (await user.create(macroBody())).json() as FocusBlockResponse;
+      await startMacrocycle(repos, '2027-02-26');
+      const [listed] = await user.list();
+      expect(listed).toMatchObject({ id: created.id, end: '2027-02-26', rangeEnd: '2027-02-26' });
+      // A longer schedule moves it again.
+      await repos.macrocycleScheduledWorkout.saveScheduledWorkouts(PROGRAM, 2, [
+        { workoutNum: 1, weekNum: 1, scheduledDate: new Date('2026-11-02') },
+        { workoutNum: 2, weekNum: 14, scheduledDate: new Date('2027-03-05') },
+      ]);
+      expect((await user.list())[0]).toMatchObject({ rangeEnd: '2027-03-05' });
+      // Every reader of the bundle's repository sees the same end, not only the list route.
+      expect((await repos.focus.listBlocks())[0]).toMatchObject({ end: '2027-03-05' });
+    });
+
+    it('ends on the end date of a macrocycle that ended before its last workout', async () => {
+      const { user, repos } = await lifter();
+      await user.create(macroBody());
+      await startMacrocycle(repos, '2027-02-26', '2026-12-18');
+      expect((await user.list())[0]).toMatchObject({ rangeEnd: '2026-12-18' });
+      expect((await user.list('2026-12-19'))[0]).toMatchObject({ status: 'ended' });
+    });
+
+    it('ignores a macrocycle starting on another day', async () => {
+      const { user, repos } = await lifter();
+      await user.create(macroBody({ macrocycleStart: '2026-11-09', start: '2026-11-09' }));
+      await startMacrocycle(repos, '2027-02-26');
+      expect((await user.list())[0]).toMatchObject({ rangeEnd: '2027-01-22' });
+    });
+
+    it('needs both macrocycle dates, as dates on or after its start, and refuses them with another period', async () => {
+      const { user } = await lifter();
+      expect((await user.create(macroBody({ end: undefined }))).statusCode).toBe(400);
+      expect((await user.create(macroBody({ macrocycleStart: undefined }))).statusCode).toBe(400);
+      expect((await user.create(macroBody({ end: '2027-02-30' }))).statusCode).toBe(400);
+      expect((await user.create(macroBody({ end: '2026-11-01' }))).statusCode).toBe(400);
+      expect((await user.create(blockBody({ end: '2027-01-22' }))).statusCode).toBe(400);
+      expect((await user.create(blockBody({ macrocycleStart: '2026-11-02' }))).statusCode).toBe(400);
+      expect(await user.list()).toEqual([]);
+    });
+
+    it('switches to a quarter on PATCH, dropping its macrocycle dates, and is never switched back', async () => {
+      const { user } = await lifter();
+      const created = (await user.create(macroBody())).json() as FocusBlockResponse;
+      const toQuarter = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { period: 'quarterly' });
+      expect(toQuarter.statusCode).toBe(200);
+      const quarter = toQuarter.json() as FocusBlockResponse;
+      expect(quarter).toMatchObject({ period: 'quarterly', rangeStart: '2026-11-02', rangeEnd: '2027-02-01' });
+      expect(quarter).not.toHaveProperty('end');
+      expect(quarter).not.toHaveProperty('macrocycleStart');
+      const back = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { period: 'macrocycle' });
+      expect(back.statusCode).toBe(400);
+    });
+
+    it('takes a PATCH of other fields, keeping its dates', async () => {
+      const { user } = await lifter();
+      const created = (await user.create(macroBody())).json() as FocusBlockResponse;
+      const res = await user.inject('PATCH', `/focus/blocks/${created.id}?today=${TODAY}`, { period: 'macrocycle', overlap: 'skip' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ overlap: 'skip', macrocycleStart: '2026-11-02', end: '2027-01-22' });
+    });
+  });
 
   // #2273: a physique finding on the thigh or forearm maps to one of these areas.
   describe('the thigh and forearm areas', () => {

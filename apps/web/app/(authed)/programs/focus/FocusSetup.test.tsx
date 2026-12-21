@@ -508,6 +508,25 @@ describe('FocusSetup', () => {
     expect(within(period).getByRole('radio', { name: 'Quarterly' })).toHaveAttribute('aria-checked', 'true');
   });
 
+  it('shows a macrocycle block’s length, offers no renewal for it, and switches it to a quarter (#2672)', async () => {
+    const macro = { period: 'macrocycle', align: 'custom', start: '2026-10-05', macrocycleStart: '2026-10-05', end: '2026-10-31' } as const;
+    stored = stored.map((b) => (b.id === 'bi' ? { ...b, ...macro, rangeStart: '2026-10-05', rangeEnd: '2026-10-31' } : b));
+    const user = userEvent.setup();
+    renderPage();
+    const toggle = await screen.findByRole('button', { name: /^›?\s*Biceps/ });
+    expect(toggle).toHaveTextContent('For the macrocycle · Oct 5 – Oct 31');
+    // It ends in 5 days, which would prompt for a month's block.
+    expect(screen.queryByRole('region', { name: 'Biceps focus block ending' })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    const period = screen.getByRole('radiogroup', { name: 'Period' });
+    expect(within(period).getByRole('radio', { name: 'For the macrocycle' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Runs to the macrocycle’s last workout')).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Starts' })).not.toBeInTheDocument();
+    await user.click(within(period).getByRole('radio', { name: 'Quarterly' }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { period: 'quarterly', version: 1 }, TODAY));
+  });
+
   it('saves a deload choice, and suggests one from the last session with its reason (#2234)', async () => {
     const user = userEvent.setup();
     const missed = { ...defaultPoolEntry('Lateral Raise'), repsLow: 10, lastReps: [10, 9, 8] };

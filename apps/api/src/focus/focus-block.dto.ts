@@ -189,6 +189,17 @@ class FocusBlockFieldsDto {
 }
 
 export class CreateFocusBlockDto extends FocusBlockFieldsDto implements CreateFocusBlockRequest {
+  // Required with period 'macrocycle' (#2672); sent with another period, the controller refuses it.
+  @ValidateIf((o: CreateFocusBlockDto) => o.period === 'macrocycle' || o.macrocycleStart !== undefined)
+  @IsString()
+  @Matches(ISO_DATE_PATTERN, { message: 'macrocycleStart must be an ISO date (YYYY-MM-DD)' })
+  macrocycleStart?: string;
+
+  @ValidateIf((o: CreateFocusBlockDto) => o.period === 'macrocycle' || o.end !== undefined)
+  @IsString()
+  @Matches(ISO_DATE_PATTERN, { message: 'end must be an ISO date (YYYY-MM-DD)' })
+  end?: string;
+
   // Omitted: DEFAULT_FOCUS_DELOAD, so a client from before #2234 creates a block that plans as
   // before. @ValidateIf rather than @IsOptional, so an explicit null is rejected.
   @ValidateIf((o: CreateFocusBlockDto) => o.deload !== undefined) @IsIn(FOCUS_DELOADS) deload?: FocusDeload;

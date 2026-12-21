@@ -107,6 +107,13 @@ describe('renewalPrompts', () => {
     const queued = block({ id: 'next', series: ending.series, start: '2026-11-01' });
     expect(renewalPrompts([ending, queued], TODAY, new Set())).toEqual([]);
   });
+
+  it('never prompts for a macrocycle block, which ends with the program (#2672)', () => {
+    const macro = { ...ending, period: 'macrocycle' as const, align: 'custom' as const, macrocycleStart: '2026-10-01', end: '2026-10-31' };
+    expect(renewalPrompts([macro], TODAY, new Set())).toEqual([]);
+    // The same dates as a custom month do prompt, so the period is what stops it.
+    expect(renewalPrompts([{ ...macro, period: 'monthly' }], TODAY, new Set())).toHaveLength(1);
+  });
 });
 
 describe('reorderedIds', () => {
@@ -267,6 +274,14 @@ describe('followOnBlock', () => {
 
   it("gives a different area that area's default pool", () => {
     expect(followOnBlock(shoulders, 'Core').pool).toEqual(defaultFocusPool('Core'));
+  });
+
+  it('follows a macrocycle block with a month from the day after its end (#2672)', () => {
+    const macro = { ...shoulders, period: 'macrocycle' as const, align: 'custom' as const, start: '2026-10-05', macrocycleStart: '2026-10-05', end: '2026-12-25' };
+    const next = followOnBlock(macro, 'Shoulders');
+    expect(next).toMatchObject({ period: 'monthly', align: 'custom', start: '2026-12-26' });
+    expect(next).not.toHaveProperty('end');
+    expect(next).not.toHaveProperty('macrocycleStart');
   });
 
   it('follows with a strength quality on its own selection and progression, and renews it as it is (#2306)', () => {

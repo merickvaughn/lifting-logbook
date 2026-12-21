@@ -103,6 +103,11 @@ export class InMemoryFocusRepository implements IFocusRepository, NumberedStore,
       throw new FocusBlockConflictError(existing.series, patch.start);
     }
     const updated: StoredFocusBlock = { ...existing, ...patch, version: existing.version + 1 };
+    // Another period drops a macrocycle block's dates, as the Prisma repository does (#2672).
+    if (updated.period !== 'macrocycle') {
+      delete updated.macrocycleStart;
+      delete updated.end;
+    }
     this.blocks.set(id, clone(updated));
     return clone(updated);
   }

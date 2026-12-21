@@ -9,7 +9,7 @@ const MS_PER_DAY = 86_400_000;
 const MONTH_YEAR = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const MONTH_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-type BlockDates = Pick<FocusBlock, 'start' | 'period' | 'align'>;
+type BlockDates = Pick<FocusBlock, 'start' | 'period' | 'align' | 'end'>;
 
 /** First and last day of a block, both inclusive, as ISO dates. */
 export interface FocusRange {
@@ -28,8 +28,16 @@ function utcDate(year: number, month: number, day: number): Date {
  * following period — or on that period's last day when it is shorter: a monthly block from
  * Jan 31 ends Feb 28 (29 in a leap year), not on a rolled-over "Feb 30". Its successor
  * starts Mar 1, so a series anchored late in a month drifts to the 1st.
+ *
+ * A `macrocycle` block runs from `start` to its `end` (#2672), whatever its alignment. Without an
+ * `end`, which the API always sets, it is the one day `start`.
  */
 export function blockRange(block: BlockDates): FocusRange {
+  if (block.period === 'macrocycle') {
+    const end = block.end ?? block.start;
+    parseIsoDate(end);
+    return { start: block.start, end };
+  }
   const s = parseIsoDate(block.start);
   const year = s.getUTCFullYear();
   const month = s.getUTCMonth();
@@ -44,11 +52,11 @@ export function blockRange(block: BlockDates): FocusRange {
   return { start: block.start, end: toIsoDate(end) };
 }
 
-/** "Q4 2026", "October 2026", or "Oct 12 – Nov 11" for a custom block. */
+/** "Q4 2026", "October 2026", or "Oct 12 – Nov 11" for a custom or `macrocycle` block. */
 export function rangeLabel(block: BlockDates): string {
   const { start, end } = blockRange(block);
   const first = parseIsoDate(start);
-  if (block.align === 'calendar') {
+  if (block.align === 'calendar' && block.period !== 'macrocycle') {
     return block.period === 'quarterly'
       ? `Q${Math.floor(first.getUTCMonth() / 3) + 1} ${first.getUTCFullYear()}`
       : MONTH_YEAR.format(first);

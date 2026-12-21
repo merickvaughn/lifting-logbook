@@ -48,7 +48,7 @@ import {
   runLabel,
   suggestDeload,
 } from '@lifting-logbook/view-models';
-import { focusAreaKey, focusTargetOptions } from '@/lib/focusDisplay';
+import { focusAreaKey, focusPeriodName, focusTargetOptions } from '@/lib/focusDisplay';
 import { sharedWork } from '@/lib/focusWorkout';
 import ConfirmRemove from './ConfirmRemove';
 import FocusPoolRow, { type WaveIncrements } from './FocusPoolRow';
@@ -153,6 +153,7 @@ export default function FocusBlockCard({
   const quality = isStrengthQuality(area);
   const shared = sharedWork(area);
   const unitLabel = block.period === 'quarterly' ? 'quarter' : 'month';
+  const forMacrocycle = block.period === 'macrocycle';
   // Auto-roll moves on to another area unless the user picks this one again.
   const nextArea = block.nextArea ?? FOCUS_AREAS.find((other) => other !== area) ?? area;
 
@@ -213,7 +214,7 @@ export default function FocusBlockCard({
           <AreaDot area={area} />
           <span className={styles.blockName}>{area}</span>
           <span className={styles.blockMeta}>
-            {block.period === 'quarterly' ? 'Quarterly' : 'Monthly'} · {rangeLabel(block)}
+            {focusPeriodName(block.period)} · {rangeLabel(block)}
           </span>
         </button>
         <span className={styles.priority}>
@@ -262,9 +263,12 @@ export default function FocusBlockCard({
             <Field label="Period" hint={`Runs ${runLabel(range.start, range.end)}`}>
               <Seg
                 label="Period"
+                // A macrocycle block is made in the next macrocycle's setup; here it can only switch
+                // to a month or a quarter (#2672).
                 options={[
                   ['quarterly', 'Quarterly'],
                   ['monthly', 'Monthly'],
+                  ...(forMacrocycle ? ([['macrocycle', 'For the macrocycle']] as const) : []),
                 ]}
                 value={block.period}
                 onChange={(period) => onPatch({ period })}
@@ -275,21 +279,25 @@ export default function FocusBlockCard({
               hint={
                 draftLeaves ?
                   'Not saved yet. Press Enter or leave the date to save it; the block then moves to Up next.'
+                : forMacrocycle ?
+                  'Runs to the macrocycle’s last workout'
                 : block.align === 'calendar' ?
                   `Aligned to calendar ${unitLabel}s`
                 : `Runs one ${unitLabel} from this date`
               }
             >
               <div className={styles.row}>
-                <Seg
-                  label="Starts"
-                  options={[
-                    ['calendar', 'Calendar'],
-                    ['custom', 'Custom date'],
-                  ]}
-                  value={block.align}
-                  onChange={(align) => onPatch({ align })}
-                />
+                {!forMacrocycle && (
+                  <Seg
+                    label="Starts"
+                    options={[
+                      ['calendar', 'Calendar'],
+                      ['custom', 'Custom date'],
+                    ]}
+                    value={block.align}
+                    onChange={(align) => onPatch({ align })}
+                  />
+                )}
                 {block.align === 'custom' && (
                   <input
                     type="date"

@@ -812,6 +812,42 @@ next block. A pool edit made after the successor was stored didn't reach it eith
 - Carrying edits only for lifts both pools have, which is what the issue first asked for: a lift on
   the wave that the default pool doesn't have would still never reach the next block.
 
+## Amendment 19 — a focus block can last a macrocycle (#2672)
+
+**Date:** 2026-12-21. **Status:** Accepted (the owner's decision on
+[#2672](https://github.com/merickvaughn/lifting-logbook/issues/2672), through the session's
+question).
+
+**Context.** A block ran a month or a quarter, derived from its start. A lifter setting up the
+next macrocycle who wanted a block to last that macrocycle had to pick a quarter and edit it
+afterwards, and nothing kept it in step with the macrocycle.
+
+**Decision.**
+- `period` gains `'macrocycle'`. Such a block stores `macrocycleStart`, the start date of the
+  macrocycle it lasts for, and `end`, the last day it was saved with. A CHECK keeps both set
+  exactly when the period is `'macrocycle'`.
+- **The end is looked up live.** `MacrocycleEndFocusRepository`, wrapped around each repository
+  factory's focus repository, sets `end` on every read to the last scheduled workout of the
+  lifter's macrocycle starting on `macrocycleStart`, or that macrocycle's end date when it ended
+  sooner. Until that macrocycle exists, the saved `end` stands: the wizard saves the block before
+  the lifter presses Start. Core's `blockRange` reads `end`, so status, days left, the label, the
+  calendar band and the successor logic all follow.
+- **The macrocycle is named by its start date, not its id,** since the block exists before the
+  macrocycle does.
+- **No renewal prompt.** The block ends with the program; the next macrocycle's setup is where
+  the lifter chooses what follows. An auto-roll successor, or one queued by hand, runs a month
+  from the day after, since it belongs to no macrocycle.
+- A PATCH can switch a macrocycle block to a month or a quarter, which drops its dates, but can't
+  make another block a macrocycle one.
+
+**Alternatives rejected.**
+- A fixed end saved with the block: it would not follow a macrocycle ended early or lengthened.
+- An optional end date on any block with no new period: nothing would mark the block as the
+  program's, so it would prompt for renewal like a month's block.
+- Resolving the end in each reader rather than in the repository: every reader (list, day plan,
+  summaries, physique suggestions, roll-overs, the successor logic of a PATCH) would have to
+  remember to ask.
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.

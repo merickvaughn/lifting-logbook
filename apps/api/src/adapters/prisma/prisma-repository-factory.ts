@@ -39,6 +39,7 @@ import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philos
 import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-program-spec.adapter';
 import { PrismaUserDataExportRepository } from './user-data-export.repository';
 import { PrismaUserSettingsRepository } from './user-settings.repository';
+import { withMacrocycleFocusEnds } from '../factory/macrocycle-focus-ends';
 
 @Injectable()
 export class PrismaRepositoryFactory implements IRepositoryFactory {
@@ -68,7 +69,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
 
   async forUser(user: AuthUser): Promise<RepositoryBundle> {
     const db = this.client();
-    return {
+    return withMacrocycleFocusEnds({
       barbellComplex: new PrismaBarbellComplexRepository(db, user.id),
       bodyMeasurement: new PrismaBodyMeasurementRepository(db, user.id),
       bodyWeight: new PrismaBodyWeightRepository(db, user.id),
@@ -106,6 +107,6 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
         user.id,
         this.inMemorySpecRepo,
       ),
-    };
+    });
   }
 }

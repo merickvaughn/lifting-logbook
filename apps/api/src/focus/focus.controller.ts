@@ -101,6 +101,7 @@ export class FocusController {
   ): Promise<FocusBlockResponse> {
     const today = parseToday(todayParam);
     parseIsoDateParam('start', dto.start);
+    const macrocycleDates = macrocycleBlockDates(dto);
     const { focus } = await this.factory.forUser(user);
     const id = randomUUID();
     // Below every block that still matters: ended blocks keep their last priority, which
@@ -118,6 +119,7 @@ export class FocusController {
       period: dto.period,
       align: dto.align,
       start: dto.start,
+      ...macrocycleDates,
       selection: dto.selection,
       overlap: dto.overlap,
       deload: dto.deload ?? DEFAULT_FOCUS_DELOAD,
@@ -170,6 +172,10 @@ export class FocusController {
     const today = parseToday(todayParam);
     if (dto.start !== undefined) parseIsoDateParam('start', dto.start);
     const { focus } = await this.factory.forUser(user);
+    // A macrocycle block is made with its macrocycle's dates, which a PATCH doesn't carry (#2672).
+    if (dto.period === 'macrocycle' && (await focus.getBlock(id))?.period !== 'macrocycle') {
+      throw new BadRequestException("period can only be set to 'macrocycle' when the block is created");
+    }
     const patch: FocusBlockPatch = {};
     if (dto.area !== undefined) patch.area = dto.area;
     if (dto.period !== undefined) patch.period = dto.period;
@@ -409,4 +415,27 @@ function toGroupResponse(
     trimmed,
     deload,
   };
+}
+
+/**
+ * A new block's macrocycle dates (#2672): both, valid and in order, with period 'macrocycle';
+ * neither with any other period. Throws a 400 otherwise.
+ */
+function macrocycleBlockDates(dto: CreateFocusBlockDto): Pick<FocusBlock, 'macrocycleStart' | 'end'> {
+  if (dto.period !== 'macrocycle') {
+    if (dto.macrocycleStart !== undefined || dto.end !== undefined) {
+      throw new BadRequestException("macrocycleStart and end are only sent with period 'macrocycle'");
+    }
+    return {};
+  }
+  // The DTO already requires both with this period; this narrows them.
+  const { macrocycleStart, end } = dto;
+  if (macrocycleStart === undefined || end === undefined) {
+    throw new BadRequestException("period 'macrocycle' needs macrocycleStart and end");
+  }
+  parseIsoDateParam('macrocycleStart', macrocycleStart);
+  parseIsoDateParam('end', end);
+  // ISO dates compare correctly as strings.
+  if (end < dto.start) throw new BadRequestException('end must be on or after start');
+  return { macrocycleStart, end };
 }

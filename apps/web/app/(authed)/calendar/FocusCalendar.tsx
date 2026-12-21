@@ -610,8 +610,10 @@ function BlockDetail({ block, blocks, today, unit, onChanged }: BlockDetailProps
         </span>
       </h2>
       <p className={styles.hint}>
-        {runLabel(block.rangeStart, block.rangeEnd)} · {block.period},{' '}
-        {block.align === 'calendar' ? 'calendar-aligned' : 'custom start'}
+        {runLabel(block.rangeStart, block.rangeEnd)} ·{' '}
+        {block.period === 'macrocycle' ?
+          'for the macrocycle'
+        : `${block.period}, ${block.align === 'calendar' ? 'calendar-aligned' : 'custom start'}`}
       </p>
 
       {block.status === 'ended' && <BlockSummary blockId={block.id} unit={unit} />}
@@ -655,8 +657,10 @@ function ActiveDetail({
   const { week, weeks } = blockWeek(block, today);
   // Core's expandRollovers skips an auto-roll with no next area, so that one prompts too.
   const rolls = block.onEnd === 'autoroll' && block.nextArea !== null;
+  // A macrocycle block ends with the program; the next macrocycle's setup chooses what follows (#2672).
   const showRenew =
     !rolls &&
+    block.period !== 'macrocycle' &&
     daysLeft(block, today) <= RENEW_WINDOW_DAYS &&
     !blocks.some((b) => b.series === block.series && b.status === 'queued');
 

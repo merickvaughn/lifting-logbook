@@ -55,8 +55,11 @@ export const FOCUS_AREA_MUSCLES: Readonly<Record<FocusArea, readonly MuscleGroup
   Forearms: ['Forearms'],
 };
 
-/** How long a block runs. */
-export const FOCUS_PERIODS = ['monthly', 'quarterly'] as const;
+/**
+ * How long a block runs: a month, a quarter, or a macrocycle (#2672). A `macrocycle` block runs
+ * from its start to its `end`, the last workout of the macrocycle starting on `macrocycleStart`.
+ */
+export const FOCUS_PERIODS = ['monthly', 'quarterly', 'macrocycle'] as const;
 export type FocusPeriod = (typeof FOCUS_PERIODS)[number];
 
 /**
@@ -202,9 +205,22 @@ export interface FocusBlock {
   /** What the block trains: a muscle area, or a strength quality (#2306). */
   area: FocusTarget;
   period: FocusPeriod;
+  /** Unused by a `macrocycle` block, which runs from `start` to `end`. */
   align: FocusAlign;
   /** ISO date (YYYY-MM-DD). */
   start: string;
+  /**
+   * For a `macrocycle` block only: the start date (ISO) of the macrocycle the block lasts for
+   * (#2672). Absent on any other block.
+   */
+  macrocycleStart?: string;
+  /**
+   * For a `macrocycle` block only: its last day (ISO). The API sets it on every read to the last
+   * scheduled workout of the lifter's macrocycle starting on `macrocycleStart`, or that
+   * macrocycle's end date when it ended sooner; until that macrocycle exists, it is the date saved
+   * with the block. Absent on any other block.
+   */
+  end?: string;
   selection: FocusSelection;
   overlap: FocusOverlap;
   /** What a deload week does to this block's focus work. */
@@ -320,6 +336,13 @@ export interface CreateFocusBlockRequest {
   align: FocusAlign;
   /** ISO date (YYYY-MM-DD). */
   start: string;
+  /** Required with `period: 'macrocycle'`, refused otherwise: see `FocusBlock.macrocycleStart`. */
+  macrocycleStart?: string;
+  /**
+   * Required with `period: 'macrocycle'`, refused otherwise: the block's last day until its
+   * macrocycle starts (see `FocusBlock.end`). On or after `start`.
+   */
+  end?: string;
   selection: FocusSelection;
   overlap: FocusOverlap;
   /** Defaults to `DEFAULT_FOCUS_DELOAD`. */
@@ -334,11 +357,15 @@ export interface CreateFocusBlockRequest {
 
 /**
  * Replaces any of a focus block's fields. `series` is fixed; `priority` changes by reorder.
+ * `period: 'macrocycle'` is accepted only on a block that already has it, whose macrocycle dates
+ * stay as they are; another period clears them (#2672).
  * `version`, when sent, must be the block's current version, or the update is refused with
  * a 409 whose code is `FOCUS_BLOCK_STALE_CODE` and nothing is written. Without it the update
  * is not checked.
  */
-export type UpdateFocusBlockRequest = Partial<Omit<CreateFocusBlockRequest, 'series' | 'priority'>> & {
+export type UpdateFocusBlockRequest = Partial<
+  Omit<CreateFocusBlockRequest, 'series' | 'priority' | 'macrocycleStart' | 'end'>
+> & {
   version?: number;
 };
 

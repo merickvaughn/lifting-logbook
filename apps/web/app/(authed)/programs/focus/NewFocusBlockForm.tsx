@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { defaultFocusPool } from '@lifting-logbook/core';
 import { shortDate } from '@lifting-logbook/view-models';
-import type { EquipmentItem, FocusTarget } from '@lifting-logbook/types';
+import type { EquipmentItem, FocusPeriod, FocusTarget } from '@lifting-logbook/types';
 import { Select } from '@/components/form/Select';
 import { focusTargetOptions } from '@/lib/focusDisplay';
 import { AreaDot } from './FocusBlockCard';
@@ -19,9 +19,18 @@ export interface FocusStartOption {
 /** The choice that shows the date field, beside the named ones. */
 const ANOTHER_DATE = 'another-date';
 
+/** What the form says about each length, after "Runs". */
+const LENGTH_TEXT: Record<FocusPeriod, string> = {
+  monthly: 'a month from its start, on a calendar of its own',
+  quarterly: 'three months from its start, on a calendar of its own',
+  macrocycle: 'from its start to the macrocycle’s last workout, and follows the macrocycle if it ends sooner or runs longer',
+};
+
 /**
  * A new focus block: the area, its default pool and a start date, filled in and not saved. The
- * block runs a month from its start on its own calendar. Only Save creates it, and the parent does
+ * block runs a month from its start on its own calendar, unless the parent offers `lengths`: then
+ * the lifter picks a month, a quarter (chosen to begin with) or, given the macrocycle's last
+ * workout, the macrocycle (#2672). Only Save creates it, and the parent does
  * the saving. Shared by Programs → Focus, for an area a physique finding named (#2276, proposal
  * section 5), and the form that starts the next macrocycle (#2318).
  */
@@ -31,6 +40,7 @@ export default function NewFocusBlockForm({
   owned,
   starts,
   startsNote,
+  lengths,
   intro,
   headingLevel: Heading = 'h2',
   focusOnOpen = false,
@@ -50,6 +60,11 @@ export default function NewFocusBlockForm({
   starts: readonly [FocusStartOption, ...FocusStartOption[]];
   /** Said after the named starts, such as why one isn't offered. */
   startsNote?: string;
+  /**
+   * Offers a choice of length. `macrocycleEnd` is the macrocycle's last workout day, which offers
+   * the macrocycle's duration; null offers only a month or a quarter. Absent: a month, no choice.
+   */
+  lengths?: { macrocycleEnd: string | null };
   /** Where the filled-in choices came from. */
   intro: string;
   headingLevel?: 'h2' | 'h3' | 'h4';
@@ -67,10 +82,13 @@ export default function NewFocusBlockForm({
    */
   failure: ((triedStart: string) => string) | null;
   onArea: (area: FocusTarget) => void;
-  onSave: (area: FocusTarget, start: string) => void;
+  onSave: (area: FocusTarget, start: string, length: FocusPeriod) => void;
   onCancel: () => void;
 }) {
   const [choice, setChoice] = useState<string>(starts[0].label);
+  const [length, setLength] = useState<FocusPeriod>(lengths ? 'quarterly' : 'monthly');
+  // The macrocycle's length goes away if the parent stops offering it.
+  const chosenLength = length === 'macrocycle' && !lengths?.macrocycleEnd ? 'quarterly' : length;
   const [date, setDate] = useState(today);
   const [error, setError] = useState<string | null>(null);
   const [triedStart, setTriedStart] = useState(today);
@@ -91,8 +109,13 @@ export default function NewFocusBlockForm({
       setError('Choose a start date from today on.');
       return;
     }
+    const macrocycleEnd = lengths?.macrocycleEnd;
+    if (chosenLength === 'macrocycle' && macrocycleEnd && start > macrocycleEnd) {
+      setError(`Choose a start on or before the macrocycle’s last workout, ${shortDate(macrocycleEnd)}.`);
+      return;
+    }
     setTriedStart(start);
-    onSave(area, start);
+    onSave(area, start, chosenLength);
   }
 
   const option = (value: string, label: string) => (
@@ -155,8 +178,36 @@ export default function NewFocusBlockForm({
           </label>
         )}
       </fieldset>
+      {lengths && (
+        <fieldset className={styles.draftStart}>
+          <legend>Length</legend>
+          {(
+            [
+              ['monthly', 'A month'],
+              ['quarterly', 'A quarter'],
+              ...(lengths.macrocycleEnd
+                ? ([['macrocycle', `For the program’s duration, to ${shortDate(lengths.macrocycleEnd)}`]] as const)
+                : []),
+            ] as const
+          ).map(([value, label]) => (
+            <label key={value} className={styles.draftOption}>
+              <input
+                type="radio"
+                name={`${name}-length`}
+                value={value}
+                checked={chosenLength === value}
+                onChange={() => {
+                  setLength(value);
+                  setError(null);
+                }}
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <p className={styles.promptBody}>
-        Runs a month from its start, on a calendar of its own. Lifts:{' '}
+        Runs {LENGTH_TEXT[chosenLength]}. Lifts:{' '}
         {pool.length > 0 ? pool.map((entry) => entry.lift).join(', ') : 'none yet; add them once it is saved'}.
         {owned !== undefined && ' Picked from the lifts your equipment allows.'}
       </p>
