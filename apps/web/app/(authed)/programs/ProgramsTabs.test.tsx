@@ -29,4 +29,20 @@ describe('ProgramsTabs — selected view for assistive technology (#1974)', () =
     expect(screen.getByRole('tab', { name: 'Browse Programs' })).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByRole('tabpanel', { name: 'My Programs' })).toHaveTextContent('editor view');
   });
+
+  it('opens on My Programs when linked to a program (#976)', () => {
+    render(
+      <ProgramsTabs
+        activeProgram={null}
+        workoutSchedule={null}
+        defaultWeightIncrement={null}
+        customPrograms={[]}
+        complexes={[]}
+        volumeInputs={{} as never}
+        deepLink={{ mode: 'clone', templateId: '531' }}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: 'My Programs' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: 'My Programs' })).toHaveTextContent('editor view');
+  });
 });
