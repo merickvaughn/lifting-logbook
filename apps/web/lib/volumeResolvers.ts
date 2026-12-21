@@ -42,8 +42,10 @@ export async function loadVolumeResolvers(caller: string): Promise<VolumeResolve
       () => console.warn(`[${caller}] lift metadata fetch slow; counting sets by built-in muscle defaults`),
     ),
     withTimeout<CustomLiftResponse[] | null>(
+      // Deleted ones too, so a planned one keeps its name and is counted (#2568). Each carries its
+      // `archivedAt`, so a name it shares with a catalog lift still means the catalog lift (`lookupLift`).
       // fallback-covered-by: apps/web/lib/__tests__/volumeResolvers.test.ts
-      fetchCustomLifts().catch((err: unknown) => {
+      fetchCustomLifts({ includeArchived: true }).catch((err: unknown) => {
         console.error(`[${caller}] custom lifts fetch failed; leaving custom lifts uncounted`, err);
         return null;
       }),

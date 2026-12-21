@@ -6,6 +6,7 @@ jest.mock('@/lib/api', () => ({
 import { buildMuscleTargetResolver, movementPatternsFor } from '@lifting-logbook/core';
 import { fetchAllLiftMetadata, fetchCustomLifts } from '@/lib/api';
 import { VOLUME_INPUTS_TIMEOUT_MS, loadVolumeResolvers } from '@/lib/volumeResolvers';
+import { plannedLiftName } from '@/lib/liftNames';
 
 const mockedMetadata = fetchAllLiftMetadata as unknown as jest.Mock;
 const mockedCustomLifts = fetchCustomLifts as unknown as jest.Mock;
@@ -56,6 +57,20 @@ describe('loadVolumeResolvers (#1017)', () => {
       source: 'custom',
     });
     expect(error).not.toHaveBeenCalled();
+  });
+
+  it('names and counts a planned slot whose custom lift was deleted (#2568)', async () => {
+    const deleted = { ...customLift, id: 'c0ffee00-0000-4000-8000-000000000002', name: 'Yoke Walk', archivedAt: '2026-12-01T00:00:00.000Z' };
+    // As the API answers: deleted lifts only when asked for.
+    mockedCustomLifts.mockImplementation(async (options?: { includeArchived?: boolean }) =>
+      options?.includeArchived ? [customLift, deleted] : [customLift],
+    );
+
+    const inputs = await loadVolumeResolvers('test-page');
+
+    // The macrocycle page names its planned slots, stored by id, through these.
+    expect(plannedLiftName([{ lift: deleted.id }], inputs.customLifts)(deleted.id)).toBe('Yoke Walk');
+    expect(movementPatternsFor(deleted.id, inputs.customLifts)).toEqual(['Carry']);
   });
 
   it('counts by built-in defaults when the metadata fetch fails, and logs it', async () => {

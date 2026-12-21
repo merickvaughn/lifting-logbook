@@ -9,6 +9,7 @@ import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import type { TrainingMaxImportBatchSummary } from '@lifting-logbook/types';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
 import { getPreferredUnit } from '@/lib/preferences';
+import { toCustomLiftName } from '@/lib/liftNames';
 import RepMaxCalculator from '@/components/RepMaxCalculator';
 import TrainingMaxesForm from './TrainingMaxesForm';
 import MissingTrainingMaxes from './MissingTrainingMaxes';
@@ -38,12 +39,14 @@ export default async function TrainingMaxesPage() {
       return [];
     }),
     // Custom lifts only name a custom lift's row, so the page still renders, with stored ids for
-    // those names, when they can't be read (#1291).
+    // those names, when they can't be read (#1291). Deleted ones too, whose max keeps their id (#2568).
     // fallback-covered-by: apps/web/app/(authed)/settings/training-maxes/page.test.tsx
-    fetchCustomLifts().catch((err: unknown) => {
-      console.error('[TrainingMaxesPage] custom lifts fetch failed, showing custom lifts by id', err);
-      return [];
-    }),
+    fetchCustomLifts({ includeArchived: true })
+      .then((lifts) => lifts.map(toCustomLiftName))
+      .catch((err: unknown) => {
+        console.error('[TrainingMaxesPage] custom lifts fetch failed, showing custom lifts by id', err);
+        return [];
+      }),
   ]);
   const lifts = maxes.map((m) => m.lift);
   const defaultIncrement =

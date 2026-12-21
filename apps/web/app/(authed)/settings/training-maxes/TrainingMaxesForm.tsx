@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { formatWeight } from '@lifting-logbook/core';
 import { trainingMaxLiftName } from '@/lib/trainingMaxLiftName';
+import type { CustomLiftName } from '@/lib/liftNames';
 import type {
-  CustomLiftResponse,
   TrainingMaxResponse,
   WeightUnit,
 } from '@lifting-logbook/types';
@@ -51,8 +51,8 @@ export default function TrainingMaxesForm({
   program: string;
   lifts: string[];
   maxes: TrainingMaxResponse[];
-  /** Names a row whose stored `lift` is a custom lift's id (#1291). */
-  customLifts?: CustomLiftResponse[];
+  /** Names a row whose stored `lift` is a custom lift's id (#1291), a deleted one's too (#2568). */
+  customLifts?: CustomLiftName[];
   /** Per-lift spinner `step`, keyed by lift name (see resolveStepIncrements). */
   increments: Record<string, number>;
   /**
