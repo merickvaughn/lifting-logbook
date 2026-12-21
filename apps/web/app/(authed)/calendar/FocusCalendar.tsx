@@ -701,6 +701,7 @@ function ActiveDetail({
  * on the other screens that read it.
  */
 function readOwnedEquipment(series: string): Promise<readonly EquipmentItem[] | undefined> {
+  // fallback-covered-by: apps/web/app/(authed)/calendar/FocusCalendar.test.tsx
   return withEquipmentFallback(
     fetchEquipment().then((r) => r.equipment ?? undefined),
     undefined,

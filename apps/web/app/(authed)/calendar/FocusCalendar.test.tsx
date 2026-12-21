@@ -341,9 +341,9 @@ describe('FocusCalendar', () => {
 
   it('queues a new area with every lift when the equipment read is slow', async () => {
     jest.useFakeTimers();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
       mockEquipment.mockReturnValue(new Promise(() => {}));
       mockCreate.mockResolvedValue(makeBlock());
       renderCalendar();
@@ -357,8 +357,8 @@ describe('FocusCalendar', () => {
       await waitFor(() => expect(mockCreate).toHaveBeenCalled());
       expect(mockCreate.mock.calls[0]?.[0]?.pool).toEqual(defaultFocusPool('Chest'));
       expect(warn).toHaveBeenCalledWith('[RenewPrompt] equipment read slow, using every lift');
-      warn.mockRestore();
     } finally {
+      warn.mockRestore();
       jest.useRealTimers();
     }
   });
