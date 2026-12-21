@@ -102,6 +102,24 @@ describe("parseLiftingProgramSpec: a sheet carrying both percent columns", () =>
 });
 
 // A row's load percentage (#1526): the share of the lift's max it plans from.
+// #973: the column holds a movement name or nothing, so an older export's classification is cleared.
+describe("parseLiftingProgramSpec: the Activation column", () => {
+  const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];
+  const rowWith = (order: number, activation: string): SpreadsheetCell[] => [1, 0, "Squat", 5, order, 3, 5, "FALSE", "0.5", "0", activation];
+
+  it("reads compound, isolation, none and N/A as no activation, and keeps a name as written", () => {
+    const rows = parseLiftingProgramSpec([
+      header,
+      rowWith(1, "compound"),
+      rowWith(2, "Isolation"),
+      rowWith(3, "none"),
+      rowWith(4, "N/A"),
+      rowWith(5, " Glute Bridge "),
+    ]);
+    expect(rows.map((r) => r.activation)).toEqual(["", "", "", "", " Glute Bridge "]);
+  });
+});
+
 describe("parseLiftingProgramSpec + validateProgramSpecImport: a Load % column", () => {
   const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];
   const row: SpreadsheetCell[] = [1, 0, "Squat", 5, 1, 3, 5, "FALSE", "0.5", "0", ""];

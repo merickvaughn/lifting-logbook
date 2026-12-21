@@ -261,6 +261,15 @@ describe('custom-program-rows', () => {
       expect(toLiftingSpec(stored)).toEqual(expected);
     });
 
+    // #973: every write stores a movement name or nothing.
+    it.each([['compound'], [' Isolation '], ['none'], ['N/A']])('stores the activation %p as none', (activation) => {
+      expect(storedRow({ ...ROW, activation }).activation).toBe('');
+    });
+
+    it('stores an activation movement as given', () => {
+      expect(storedRow({ ...ROW, activation: 'Glute Bridge' }).activation).toBe('Glute Bridge');
+    });
+
     it("doesn't share the modifications array with the request or the response", () => {
       const sent = ['tempo'];
       const stored = storedRow({ ...ROW, modifications: sent });

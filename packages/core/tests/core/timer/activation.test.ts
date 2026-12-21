@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { PRESET_BASE_SPECS, activationExercise } from '@src/core';
+import { PRESET_BASE_SPECS, activationExercise, storedActivation } from '@src/core';
 
 /**
  * Calibration for the one predicate in this feature that classifies inputs the
@@ -92,10 +92,10 @@ describe('activationExercise', () => {
     // would iterate zero times and "pass" while checking nothing at all.
     const values = shippedPresetActivationValues();
     expect(values.length).toBeGreaterThan(0);
-    // The two legacy classification values the presets are known to carry. A new
-    // value appearing here is a signal to re-run this calibration, not to widen
-    // the assertion silently.
-    expect(values.sort()).toEqual(['compound', 'isolation']);
+    // #973 blanked the classifications the presets used to carry. A new value
+    // appearing here is a signal to re-run this calibration, not to widen the
+    // assertion silently.
+    expect(values).toEqual(['']);
   });
 
   it('treats every value the shipped presets carry as "no activation"', () => {
@@ -139,10 +139,8 @@ describe('activationExercise', () => {
   });
 
   it.each([
-    ['', 'the column absent on import'],
+    ['', 'every built-in preset, and the column absent on import'],
     ['   ', 'a whitespace-only cell'],
-    ['compound', "the program editor's default row"],
-    ['isolation', 'PRESET_BASE_SPECS (Leg Curl, Calf Raises)'],
     ['none', 'the e2e mock API and the create-custom-program fixture'],
   ])('reads %p as no activation (%s)', (value) => {
     expect(activationExercise(value)).toBeUndefined();
@@ -150,8 +148,7 @@ describe('activationExercise', () => {
 
   it('compares case-insensitively, so a spreadsheet "None" is still no activation', () => {
     expect(activationExercise('None')).toBeUndefined();
-    expect(activationExercise('Compound')).toBeUndefined();
-    expect(activationExercise('  ISOLATION  ')).toBeUndefined();
+    expect(activationExercise('  N/A  ')).toBeUndefined();
   });
 
   it('reads a missing column as no activation rather than throwing', () => {
@@ -165,6 +162,8 @@ describe('activationExercise', () => {
     ['Hip Airplane', 'the design mockup’s own sample workout'],
     ['leg press', "the design doc's own example value"],
     ['Band Pull-Apart', 'an ordinary movement name'],
+    // #973: no stored row holds the old classifications, so the read no longer hides them.
+    ['compound', 'a classification the column held before #973'],
   ])('reads %p as an activation movement (%s)', (value) => {
     expect(activationExercise(value)).toBe(value);
   });
@@ -178,5 +177,25 @@ describe('activationExercise', () => {
     // movement and must survive.
     expect(activationExercise('Compound Row')).toBe('Compound Row');
     expect(activationExercise('Isolation Hold')).toBe('Isolation Hold');
+  });
+});
+
+// #973: the value every write stores, so the column holds a name or nothing.
+describe('storedActivation', () => {
+  it.each([
+    ['', ''],
+    ['  ', ''],
+    ['none', ''],
+    ['N/A', ''],
+    ['compound', ''],
+    ['  Isolation ', ''],
+    ['COMPOUND', ''],
+  ])('stores %p as no activation', (value, stored) => {
+    expect(storedActivation(value)).toBe(stored);
+  });
+
+  it('stores a movement name as given, so an export round-trips exactly', () => {
+    expect(storedActivation('  Band Pull-Apart ')).toBe('  Band Pull-Apart ');
+    expect(storedActivation('Compound Row')).toBe('Compound Row');
   });
 });

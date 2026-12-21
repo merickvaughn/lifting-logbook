@@ -1,69 +1,73 @@
 /**
- * Reading the program spec's overloaded `activation` column.
+ * Reading and writing the program spec's `activation` column.
  *
- * The column's documented meaning is an *exercise name*: the JSON schema for the
- * program-spec import calls it "Activation exercise name"
- * (`packages/core/tests/fixtures/rpt_program_spec.schema.json`), it maps to the
- * Sheets-era `"Activ. Ex."` column (see `LIFT_SPEC_HEADERS` in
+ * The column holds an *exercise name*: the movement done before a lift's first
+ * set, such as `"leg press"`. The JSON schema for the program-spec import calls
+ * it "Activation exercise name"
+ * (`packages/core/tests/fixtures/rpt_program_spec.schema.json`), and it maps to
+ * the Sheets-era `"Activ. Ex."` column (see `LIFT_SPEC_HEADERS` in
  * `archive/packages-core-gas-sheets/src/constants/sheets-config.ts`, archived
- * in #979), and the design doc's own example is `"leg press"`.
+ * in #979).
  *
- * But `PRESET_BASE_SPECS` and the program editor's default row store a movement
- * *classification* there instead — `'compound'` / `'isolation'`. Nothing read the
- * column until the rest timer did, so the overload was harmless; read naively it
- * would put "Activation · compound" on the dial for every built-in-program user.
- *
- * Rather than rewrite the preset literals — which `presets/index.test.ts` asserts
- * on, and which are the only classification data the repo has — this narrows the
- * read: a closed set of legacy values means "no activation", everything else is a
- * movement name.
+ * Until #973 the built-in programs and the program editor's default row stored
+ * a movement *classification* there instead, `'compound'` / `'isolation'`. #973
+ * blanked those (ADR-035 Amendment 10): {@link storedActivation} clears them on
+ * every write and a migration cleared the stored rows. {@link activationExercise}
+ * still reads the placeholders a sheet uses for "none".
  */
 
 /**
- * Values the `activation` column carries that are NOT an exercise name.
+ * Values the `activation` column may carry that mean "no activation".
  *
  * **Membership rule:** a value that appears in the `activation` column of a
- * corpus this repo actually ships — a built-in preset, the program editor's
- * default row, or a program-spec import fixture — and is not a movement name.
- * Nothing else qualifies. That rule is checkable, and
- * `tests/core/timer/activation.test.ts` checks it: it reads both corpora live
- * and asserts every non-name value they carry resolves to "no activation".
+ * corpus this repo ships (a built-in preset or a program-spec import fixture,
+ * or the e2e mock API) and is not a movement name. `tests/core/timer/activation.test.ts`
+ * checks it: it reads both corpora live and asserts every non-name value they
+ * carry resolves to "no activation".
  *
- * | Value         | Shipped corpus it appears in                                       |
- * |---------------|--------------------------------------------------------------------|
- * | `''`          | the column absent on import; `rpt_program_spec` rows with no drill  |
- * | `'compound'`  | `PRESET_BASE_SPECS` (leangains / rpt / 5-3-1); the editor's default |
- * | `'isolation'` | `PRESET_BASE_SPECS` (`Leg Curl`, `Calf Raises`)                     |
- * | `'none'`      | the e2e mock API's program spec                                     |
- * | `'n/a'`       | `tests/fixtures/rpt_program_spec.csv` — the marker a real exported  |
- * |               | sheet uses for "this lift has no activation drill"                  |
+ * | Value   | Where it appears                                                    |
+ * |---------|---------------------------------------------------------------------|
+ * | `''`    | every built-in preset; the column absent on import; the editor's    |
+ * |         | default row                                                         |
+ * | `'none'`| the e2e mock API's program spec                                     |
+ * | `'n/a'` | `tests/fixtures/rpt_program_spec.csv`: the marker a real exported   |
+ * |         | sheet uses for "this lift has no activation drill"                  |
  *
  * `'main'`, `'standard'` and `'accessory'` are deliberately absent: they occur
- * only in *API* test fixtures, never in an `activation` column, so adding them
- * would be reading the set off the wrong class. A lifter whose imported column
- * literally says "main" gets a phase named "main", and turns it off with a
- * per-lift override of `activation: 0`.
- *
- * The set is load-bearing only until the column is disambiguated upstream —
- * see ADR-035 Amendment 2's follow-up.
+ * only in *API* test fixtures, never in an `activation` column. A lifter whose
+ * imported column literally says "main" gets a phase named "main", and turns it
+ * off with a per-lift override of `activation: 0`.
  */
-const NON_EXERCISE_VALUES: ReadonlySet<string> = new Set([
-  '',
-  'compound',
-  'isolation',
-  'none',
-  'n/a',
-]);
+const NON_EXERCISE_VALUES: ReadonlySet<string> = new Set(['', 'none', 'n/a']);
+
+/**
+ * The classifications the column held before #973. Not read as "none" any more,
+ * since no stored row holds them, but cleared on write: an older program export
+ * carries them, and re-importing one must not name a movement "compound".
+ */
+const LEGACY_CLASSIFICATIONS: ReadonlySet<string> = new Set(['compound', 'isolation']);
 
 /**
  * The activation movement for a lift, or `undefined` when it has none.
  *
  * Compared case-insensitively and trimmed, because the column is free text
- * arriving from a spreadsheet — `'None'` and `' compound '` are the same legacy
- * value as their canonical forms, and a genuine name keeps its own casing.
+ * arriving from a spreadsheet: `'None'` and `' n/a '` are the same placeholder
+ * as their canonical forms, and a genuine name keeps its own casing.
  */
 export function activationExercise(raw: string | undefined | null): string | undefined {
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
   return NON_EXERCISE_VALUES.has(trimmed.toLowerCase()) ? undefined : trimmed;
+}
+
+/**
+ * The value to store for an `activation` the lifter or a file gave: `''` for
+ * none, otherwise the text as given. The "none" placeholders and the old
+ * classifications are stored as `''`, so the column only ever holds a name or
+ * nothing (#973). A name isn't trimmed here, so an export round-trips exactly;
+ * {@link activationExercise} trims it on read.
+ */
+export function storedActivation(raw: string): string {
+  const key = raw.trim().toLowerCase();
+  return LEGACY_CLASSIFICATIONS.has(key) || NON_EXERCISE_VALUES.has(key) ? '' : raw;
 }
