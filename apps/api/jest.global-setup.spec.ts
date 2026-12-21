@@ -1,15 +1,20 @@
 // The migrate-deploy retry in jest.global-setup.js (#2531): a lone P1001 from a container that has
 // just started is tried again; anything else fails at once with the migration message. And the
 // message when the container doesn't start: a failed image pull is told apart from a Docker that
-// doesn't answer (#2571).
+// doesn't answer (#2571). And a container that vanishes mid-start is started again (#2680).
 // The module's export is a bare `module.exports = async function`, so it is required, not imported.
 const globalSetup = require('./jest.global-setup') as ((globalConfig: { maxWorkers: number }) => Promise<void>) & {
   runMigrateDeploy: (
     run: () => void,
     options?: { attempts?: number; delayMs?: number; sleep?: (ms: number) => Promise<void> },
   ) => Promise<void>;
+  startContainer: <T>(
+    start: () => Promise<T>,
+    options?: { attempts?: number; delayMs?: number; sleep?: (ms: number) => Promise<void> },
+  ) => Promise<T>;
+  containerStartFailedMessage: (err: unknown, attempts?: number) => string;
 };
-const { runMigrateDeploy } = globalSetup;
+const { runMigrateDeploy, startContainer, containerStartFailedMessage } = globalSetup;
 
 // The container whose start() each test below stubs (#2571). globalSetup requires the module only
 // on its Testcontainers path, so this mock touches nothing else in the file.
@@ -67,6 +72,76 @@ describe('globalSetup when the container does not start (#2571)', () => {
 
     await expect(failure).rejects.toThrow(/Docker appears unreachable/);
     await expect(failure).rejects.not.toThrow(/could not be pulled/);
+  });
+});
+
+// The error a local full run got on 2026-12-21 when another run removed the container mid-start.
+const VANISHED = new Error(
+  '(HTTP code 404) no such container - No such container: 7962e6a8d5a8f0c1b2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5',
+);
+
+describe('startContainer (#2680)', () => {
+  let sleeps: number[];
+  const sleep = async (ms: number) => {
+    sleeps.push(ms);
+  };
+
+  beforeEach(() => {
+    sleeps = [];
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('tries again with a new container after one vanishes mid-start, and returns the started one', async () => {
+    const started = { getConnectionUri: () => 'postgresql://x' };
+    const start = jest.fn().mockRejectedValueOnce(VANISHED).mockResolvedValueOnce(started);
+
+    await expect(startContainer(start, { attempts: 3, delayMs: 5000, sleep })).resolves.toBe(started);
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(sleeps).toEqual([5000]);
+  });
+
+  it('stops after the last attempt and says the container vanished, not that Docker is unreachable', async () => {
+    const start = jest.fn().mockRejectedValue(VANISHED);
+
+    const failure = startContainer(start, { attempts: 3, delayMs: 5000, sleep });
+
+    await expect(failure).rejects.toThrow(/gone before it finished starting, on all 3 attempts/);
+    await expect(failure).rejects.toThrow(/Underlying error: .*No such container: 7962e6a8d5a8/);
+    await expect(failure).rejects.not.toThrow(/Docker appears unreachable/);
+    expect(start).toHaveBeenCalledTimes(3);
+    expect(sleeps).toEqual([5000, 5000]);
+  });
+
+  it('does not retry an unreachable daemon', async () => {
+    const start = jest.fn().mockRejectedValue(new Error('connect ENOENT //./pipe/docker_engine'));
+
+    await expect(startContainer(start, { attempts: 3, delayMs: 5000, sleep })).rejects.toThrow(
+      /Docker appears unreachable/,
+    );
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(sleeps).toEqual([]);
+  });
+
+  it('does not retry a missing image, which Docker also reports as 404 no such container', async () => {
+    const start = jest
+      .fn()
+      .mockRejectedValue(new Error('(HTTP code 404) no such container - No such image: testcontainers/ryuk:0.14.0'));
+
+    await expect(startContainer(start, { attempts: 3, delayMs: 5000, sleep })).rejects.toThrow(
+      /an image it needs could not be pulled/,
+    );
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('containerStartFailedMessage (#2680)', () => {
+  it('says the container vanished for a 404 no such container, not that Docker is unreachable', () => {
+    const message = containerStartFailedMessage(VANISHED);
+
+    expect(message).toMatch(/the container Docker created was gone before it finished starting/);
+    expect(message).toMatch(/Docker is running/);
+    expect(message).not.toMatch(/Docker appears unreachable/);
   });
 });
 

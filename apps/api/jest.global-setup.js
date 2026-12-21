@@ -14,7 +14,9 @@
 //      messages so the headline matches reality (see Error Message Diligence
 //      in global CLAUDE.md): `container.start()` failures throw
 //      buildDockerUnavailableMessage (daemon unreachable), or
-//      buildImagePullFailedMessage when an image is missing and its pull failed (#2571);
+//      buildImagePullFailedMessage when an image is missing and its pull failed (#2571),
+//      or buildContainerVanishedMessage when the container kept disappearing mid-start
+//      (404 no such container, retried first; #2680);
 //      `prisma migrate deploy` failures throw buildMigrationFailedMessage
 //      (schema drift, SQL error, timeout — Docker is fine). A failure that is
 //      only P1001 (can't reach the database) is retried, and after the last
@@ -104,12 +106,70 @@ function buildImagePullFailedMessage(underlying) {
   ].join('\n');
 }
 
+// Distinct from buildDockerUnavailableMessage: Docker answered and created the container, then the
+// container was gone before Testcontainers finished starting it (#2680), every attempt.
+function buildContainerVanishedMessage(underlying, attempts) {
+  return [
+    `[jest.global-setup] Cannot start Postgres via Testcontainers — the container Docker created was gone before it finished starting, on all ${attempts} attempts.`,
+    '',
+    'Docker is running: it created the container, then answered 404 "no such container" for it.',
+    '',
+    'Likely causes:',
+    '  1. Another test run on this machine removed it, for example its Ryuk reaper or a cleanup; run the tests again.',
+    '  2. Docker Desktop restarted or was stopped during the run (check `docker ps -a`).',
+    '  3. If it keeps happening and your change does NOT touch apps/api/prisma or any DB',
+    '     repository, set LIFTING_SKIP_DB_E2E=1 for this run (see issue #394).',
+    '',
+    `Underlying error: ${underlying && underlying.message ? underlying.message : String(underlying)}`,
+  ].join('\n');
+}
+
 // Docker's and Docker Hub's wording when an image is missing or its pull failed.
 const IMAGE_PULL_FAILURE = /no such image|pull access denied|manifest unknown|toomanyrequests|error pulling image/i;
+// Docker's 404 for a container id it no longer has. A missing image is also reported as HTTP 404
+// "no such container - No such image: …", so this needs the container id after the colon.
+const CONTAINER_VANISHED = /no such container: [0-9a-f]{6,}/i;
 
-function containerStartFailedMessage(err) {
-  const text = err && err.message ? err.message : String(err);
-  return IMAGE_PULL_FAILURE.test(text) ? buildImagePullFailedMessage(err) : buildDockerUnavailableMessage(err);
+function errorText(err) {
+  return err && err.message ? err.message : String(err);
+}
+
+function isContainerVanished(err) {
+  const text = errorText(err);
+  return CONTAINER_VANISHED.test(text) && !IMAGE_PULL_FAILURE.test(text);
+}
+
+function containerStartFailedMessage(err, attempts = 1) {
+  if (IMAGE_PULL_FAILURE.test(errorText(err))) return buildImagePullFailedMessage(err);
+  if (isContainerVanished(err)) return buildContainerVanishedMessage(err, attempts);
+  return buildDockerUnavailableMessage(err);
+}
+
+// A container can be removed by something else on a shared Docker Desktop while it starts (#2680),
+// so that 404 alone earns another attempt with a new container. Same bound as the P1001 retry below.
+const START_ATTEMPTS = 3;
+const START_RETRY_DELAY_MS = 5_000;
+
+// Runs `start` (one attempt, which resolves to the started container) until it succeeds, retrying
+// only a vanished container. Any other failure throws containerStartFailedMessage at once.
+async function startContainer(start, options = {}) {
+  const attempts = options.attempts ?? START_ATTEMPTS;
+  const delayMs = options.delayMs ?? START_RETRY_DELAY_MS;
+  const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await start();
+    } catch (err) {
+      if (!isContainerVanished(err) || attempt >= attempts) {
+        throw new Error(containerStartFailedMessage(err, attempt));
+      }
+      console.warn(
+        `[jest.global-setup] The Postgres container was gone before it finished starting (404 no such container); ` +
+          `trying again in ${delayMs / 1000}s (attempt ${attempt + 1} of ${attempts}).`,
+      );
+      await sleep(delayMs);
+    }
+  }
 }
 
 // Distinct from buildDockerUnavailableMessage: by the time we hit this path,
@@ -306,19 +366,16 @@ module.exports = async function globalSetup(globalConfig) {
   const { PostgreSqlContainer } = require('@testcontainers/postgresql');
   console.log(`[jest.global-setup] Starting ${POSTGRES_IMAGE} via Testcontainers...`);
 
-  let container;
-  try {
-    container = await new PostgreSqlContainer(POSTGRES_IMAGE)
+  // A failed start leaves no handle to stash. startContainer retries a container that vanished
+  // mid-start, and otherwise throws the actionable message for the cause: an unreachable daemon,
+  // a failed image pull, or a container that kept vanishing.
+  const container = await startContainer(() =>
+    new PostgreSqlContainer(POSTGRES_IMAGE)
       .withDatabase('lifting_test')
       .withUsername('lifting')
       .withPassword('lifting')
-      .start();
-  } catch (err) {
-    // Container.start() failed before we could stash a handle — most commonly
-    // because the Docker daemon is unreachable, or because an image pull failed.
-    // Surface the actionable message for whichever it was.
-    throw new Error(containerStartFailedMessage(err));
-  }
+      .start(),
+  );
 
   // Stash the handle before running migrations so globalTeardown can stop the
   // container even if migration fails (otherwise the started container would
@@ -381,5 +438,7 @@ module.exports = async function globalSetup(globalConfig) {
 
 // For jest.global-setup.spec.ts; Jest itself only calls the default export.
 module.exports.runMigrateDeploy = runMigrateDeploy;
+module.exports.startContainer = startContainer;
+module.exports.containerStartFailedMessage = containerStartFailedMessage;
 // For scripts/pull-testcontainers-images.js, which pulls this image ahead of CI's tests (#2571).
 module.exports.POSTGRES_IMAGE = POSTGRES_IMAGE;
