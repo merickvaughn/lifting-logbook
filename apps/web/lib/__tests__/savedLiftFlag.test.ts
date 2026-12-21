@@ -47,6 +47,8 @@ describe('the added and swapped flags (#2555)', () => {
 
   it('matches a custom lift picked by its name, though the workout plans it by id', () => {
     expect(pickedLiftMessage(ADDED_LIFT_PARAM, 'Zercher Carry', planned, customLifts)).toBe('Added Zercher Carry.');
+    // The saved flag shares the match, so it names a custom lift given by name too.
+    expect(savedLiftMessage('Zercher Carry', planned, customLifts)).toBe('Saved Zercher Carry’s settings.');
   });
 
   it('says nothing for a lift the workout doesn’t plan, or for no single lift', () => {
