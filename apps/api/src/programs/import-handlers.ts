@@ -32,6 +32,7 @@ import {
   ClassifiedLiftRecordRow,
   pairWithRowNumber,
   buildSkippedDetail,
+  skippedDetailOf,
   liftRecordLabel,
   withImportProgram,
   withOccurrence,
@@ -211,7 +212,7 @@ const liftRecordsHandler: ImportHandler<LiftRecord> = {
       created,
       updated: 0,
       skipped: classified.length - created,
-      skippedDetail: buildSkippedDetail(classified, (r) => liftRecordLabel(r, liftNames)),
+      ...skippedDetailOf(buildSkippedDetail(classified, (r) => liftRecordLabel(r, liftNames))),
       changed: countChangedSkips(classified, ({ r }) => r),
       // Created rows only, by design: a lift whose rows were all skipped wasn't brought in by
       // this import, and Settings still lists it if it has no max (#1273).

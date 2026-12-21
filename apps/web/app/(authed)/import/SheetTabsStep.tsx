@@ -230,7 +230,7 @@ function PreviewCell({ preview }: { preview: TabPreview | undefined }) {
         </span>
       ) : (
         <span className={styles.errorNote}>
-          {res.errors.length} row error{res.errors.length === 1 ? '' : 's'} to fix in review
+          {res.errorTotal} row error{res.errorTotal === 1 ? '' : 's'} to fix in review
         </span>
       )}
       <details>

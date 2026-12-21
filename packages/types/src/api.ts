@@ -1455,6 +1455,29 @@ export interface ImportError {
  */
 export const IMPORT_ERROR_FIELD_LIFT = 'lift' as const;
 
+/**
+ * The most row errors or skipped rows an import response lists (#928). A file can have up to
+ * 5,000 rows, each with an error or a skip, so each list is cut to this many and sent with its
+ * true total. The web shows the same number, with a note for the rest (#927).
+ */
+export const IMPORT_LIST_LIMIT = 20;
+
+/** An import's row errors, cut to {@link IMPORT_LIST_LIMIT}, with what the cut leaves out (#928). */
+export interface ImportErrorList {
+  /** The first {@link IMPORT_LIST_LIMIT} errors, in row order. */
+  errors: ImportError[];
+  /** How many errors there were in all. */
+  errorTotal: number;
+  /** Each code among all the errors, once, so a check for one kind of error sees past the cut. */
+  errorCodes: ImportErrorCode[];
+}
+
+/**
+ * The 400 body of an import that refuses a file: a message, and for a validation failure the rows'
+ * errors as an {@link ImportErrorList}. A file that couldn't be read has the message alone.
+ */
+export type ImportRejectionBody = { message: string } & Partial<ImportErrorList>;
+
 /** A row that was silently skipped because its natural key already exists. */
 export interface SkippedRecord {
   /**
@@ -1497,8 +1520,12 @@ export interface ImportLiftRecordsResponse {
    *
    * Programs do not restrict which lifts may be imported. Preloaded template programs
    * become custom programs when edited; custom programs have no lift restrictions.
+   *
+   * The first {@link IMPORT_LIST_LIMIT} only (#928); `skippedTotal` counts them all.
    */
   skipped: SkippedRecord[];
+  /** How many rows were skipped in all. */
+  skippedTotal: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1719,7 +1746,7 @@ export interface ColumnMapping {
   }>;
 }
 
-export interface ImportPreviewResponse {
+export interface ImportPreviewResponse extends ImportErrorList {
   classification: ImportClassification;
   destination: ImportKind | null;
   /**
@@ -1729,7 +1756,10 @@ export interface ImportPreviewResponse {
    */
   columnMappings: ColumnMapping[] | null;
   preview: ImportPreview | null;
-  /** Per-row validation errors for the resolved destination, surfaced as data (not a 400). */
+  /**
+   * Per-row validation errors for the resolved destination, surfaced as data (not a 400), cut to
+   * {@link IMPORT_LIST_LIMIT} with `errorTotal` and `errorCodes` for all of them.
+   */
   errors: ImportError[];
   /**
    * Phase 3: split destination preview, populated when lift-records rows are
@@ -1788,8 +1818,15 @@ export interface ImportCommitResponse extends ImportWriteResult {
    * `row` is 1-based within the batch actually committed (after any Phase 3
    * `excludeKeys`/`splitDest` filtering already applied upstream) — for a
    * plain commit using neither, it matches the original CSV data-row number.
+   *
+   * The first {@link IMPORT_LIST_LIMIT} only (#928); `skippedDetailTotal` counts them all.
    */
   skippedDetail?: SkippedRecord[];
+  /**
+   * How many rows `skippedDetail` lists before the cut; present with it. Not `skipped`: a row that
+   * loses the insert race counts as skipped but has no detail (see `buildSkippedDetail`).
+   */
+  skippedDetailTotal?: number;
   /** Lift records only: skipped rows that differ from the stored set they paired with, which stays as stored. */
   changed?: number;
   /** Present when the commit stored an Assign breakdown (#1254). */

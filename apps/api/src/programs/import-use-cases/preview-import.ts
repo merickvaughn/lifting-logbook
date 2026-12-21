@@ -18,6 +18,7 @@ import {
   withImportProgram,
   parseLiftRecords,
   isLiftRecordExport,
+  importErrorList,
 } from '@lifting-logbook/core';
 import type { SpreadsheetCell } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../../ports/factory';
@@ -51,9 +52,17 @@ export interface PreviewImportInput {
 
 /**
  * `mode=preview`: classifies the file and returns a per-kind before→after preview, without
- * writing (#477, #615).
+ * writing (#477, #615). Its errors are cut to `IMPORT_LIST_LIMIT`, with their total and codes (#928).
  */
 export async function previewImport(repos: RepositoryBundle, input: PreviewImportInput): Promise<ImportPreviewResponse> {
+  const { errors, ...rest } = await previewFile(repos, input);
+  return { ...rest, ...importErrorList(errors) };
+}
+
+/** A preview with every error, before {@link previewImport} cuts them. */
+type UncutPreview = Omit<ImportPreviewResponse, 'errorTotal' | 'errorCodes'>;
+
+async function previewFile(repos: RepositoryBundle, input: PreviewImportInput): Promise<UncutPreview> {
   const { program, assignEnabled } = input;
   let table = input.table;
   const classification = classifyImport(table);
@@ -102,7 +111,7 @@ async function previewLiftRecords(
   columnMappings: ReturnType<typeof fuzzyColumnMapper>,
   repos: RepositoryBundle,
   { assign, importDate }: { assign: boolean; importDate: Date },
-): Promise<ImportPreviewResponse> {
+): Promise<UncutPreview> {
   let parsed: LiftRecord[];
   try {
     parsed = parseLiftRecords(table, { assign });

@@ -1,3 +1,4 @@
+import { importErrorList } from '@lifting-logbook/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
 import type {
@@ -46,7 +47,7 @@ import {
   undoImport,
   updateTrainingMaxes,
 } from '@/lib/client-api';
-import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
+import { IMPORT_LIST_LIMIT } from '@lifting-logbook/types/values';
 import { localToday } from '@/lib/calendarDay';
 import { PROGRAMS as CATALOG } from '@lifting-logbook/view-models';
 
@@ -128,7 +129,7 @@ const LIFT_RECORDS_PREVIEW: ImportPreviewResponse = {
     unresolved: 0,
     deltas: [{ key: '1:1:20260101:bench-press:1', label: 'bench-press', kind: 'skip' }],
   },
-  errors: [],
+  ...importErrorList([]),
 };
 
 const TM_PREVIEW: ImportPreviewResponse = {
@@ -155,7 +156,7 @@ const TM_PREVIEW: ImportPreviewResponse = {
       { key: 'pin press', label: 'pin press', kind: 'update', before: '200', after: '210' },
     ],
   },
-  errors: [],
+  ...importErrorList([]),
 };
 
 // Navigate from SOURCE to REVIEW: upload file → analyze → Classify Next → Map Next.
@@ -246,7 +247,7 @@ const AMBIGUOUS_LIFT_PREVIEW: ImportPreviewResponse = {
       },
     ],
   },
-  errors: [],
+  ...importErrorList([]),
 };
 
 const AMBIGUOUS_LIFT_CSV = new File(
@@ -299,7 +300,7 @@ const TWO_DIFFERENT_AMBIGUOUS_LIFT_PREVIEW: ImportPreviewResponse = {
       },
     ],
   },
-  errors: [],
+  ...importErrorList([]),
 };
 
 const TWO_DIFFERENT_AMBIGUOUS_LIFT_CSV = new File(
@@ -353,7 +354,7 @@ const DELETE_RESURRECTION_PREVIEW: ImportPreviewResponse = {
       },
     ],
   },
-  errors: [],
+  ...importErrorList([]),
 };
 
 const DELETE_RESURRECTION_CSV = new File(
@@ -389,7 +390,7 @@ const BLANK_LIFT_CELL_PREVIEW: ImportPreviewResponse = {
       { key: '__ambiguous_2', label: 'Row 2', kind: 'create', status: 'ambiguous', rowIndex: 2, originalLift: '' },
     ],
   },
-  errors: [],
+  ...importErrorList([]),
 };
 
 const BLANK_LIFT_CELL_CSV = new File(
@@ -442,7 +443,7 @@ const CASE_VARIANT_PREVIEW: ImportPreviewResponse = {
       },
     ],
   },
-  errors: [],
+  ...importErrorList([]),
 };
 
 const CASE_VARIANT_CSV = new File(
@@ -488,7 +489,7 @@ const RACE_GEN1_PREVIEW: ImportPreviewResponse = {
       },
     ],
   },
-  errors: [],
+  ...importErrorList([]),
 };
 
 const RACE_GEN2_PREVIEW: ImportPreviewResponse = {
@@ -1262,7 +1263,7 @@ describe('ImportWizard', () => {
       mockPreview.mockReset();
       mockPreview
         .mockResolvedValueOnce(GOALS_PREVIEW)
-        .mockResolvedValue({ ...GOALS_PREVIEW, preview: null, errors: [{ row: 1, code: 'unrecognized-lift', message: 'gone' }] });
+        .mockResolvedValue({ ...GOALS_PREVIEW, preview: null, ...importErrorList([{ row: 1, code: 'unrecognized-lift', message: 'gone' }]) });
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
       await toReview(user);
       await keep(user, 'Squat', 0);
@@ -1384,16 +1385,16 @@ describe('ImportWizard', () => {
   // itself went untested.
   it('REVIEW step shows a capped error list with a "more errors" indicator', async () => {
     const overflowCount = 5;
-    const totalErrors = MAX_RENDERED_IMPORT_ERRORS + overflowCount;
+    const totalErrors = IMPORT_LIST_LIMIT + overflowCount;
     const user = userEvent.setup();
     mockPreview.mockResolvedValue({
       ...TM_PREVIEW,
-      errors: Array.from({ length: totalErrors }, (_, i) => ({
+      ...importErrorList(Array.from({ length: totalErrors }, (_, i) => ({
         row: i + 1,
         field: 'weight',
         code: 'weight-invalid',
         message: `Row ${i + 1} failed`,
-      })),
+      }))),
     });
 
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -1419,20 +1420,20 @@ describe('ImportWizard', () => {
   // alongside it (without it, a user who fixes only the visible rows and
   // re-submits is rejected again with no warning more errors existed).
   it('shows a capped error list with a "more errors" indicator when commit fails', async () => {
-    // Derived from MAX_RENDERED_IMPORT_ERRORS, not hardcoded — see the identical
+    // Derived from IMPORT_LIST_LIMIT, not hardcoded — see the identical
     // rationale in LiftRecordsImportForm.test.tsx's sibling test (#911 review,
     // ninth pass).
     const overflowCount = 5;
-    const totalErrors = MAX_RENDERED_IMPORT_ERRORS + overflowCount;
+    const totalErrors = IMPORT_LIST_LIMIT + overflowCount;
     const user = userEvent.setup();
     mockPreview.mockResolvedValue(TM_PREVIEW);
     mockCommit.mockResolvedValue({
       ok: false,
-      errors: Array.from({ length: totalErrors }, (_, i) => ({
+      ...importErrorList(Array.from({ length: totalErrors }, (_, i) => ({
         row: i + 1,
         code: 'weight-invalid',
         message: `Row ${i + 1} failed`,
-      })),
+      }))),
     });
 
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -2090,7 +2091,7 @@ describe('ImportWizard', () => {
     mockPreview.mockResolvedValue(TM_PREVIEW);
     mockCommit.mockResolvedValueOnce({
       ok: false,
-      errors: [{ row: 1, code: 'unexpected-error', message: 'First attempt failed' }],
+      ...importErrorList([{ row: 1, code: 'unexpected-error', message: 'First attempt failed' }]),
     });
 
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -2143,7 +2144,7 @@ describe('ImportWizard', () => {
       destination: null,
       columnMappings: null,
       preview: null,
-      errors: [],
+      ...importErrorList([]),
     });
 
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -2210,7 +2211,7 @@ describe('ImportWizard', () => {
   // adds coverage for the cap itself.
   it('lift-records: DONE step caps the skippedDetail list and shows a "more" indicator', async () => {
     const overflowCount = 5;
-    const totalSkipped = MAX_RENDERED_IMPORT_SKIPS + overflowCount;
+    const totalSkipped = IMPORT_LIST_LIMIT + overflowCount;
     const user = userEvent.setup();
     mockPreview.mockResolvedValue(LIFT_RECORDS_PREVIEW);
     mockCommit.mockResolvedValue({
@@ -2220,11 +2221,13 @@ describe('ImportWizard', () => {
         created: 0,
         updated: 0,
         skipped: totalSkipped,
-        skippedDetail: Array.from({ length: totalSkipped }, (_, i) => ({
+        // As the server sends it since #928: the first rows, and how many there were.
+        skippedDetail: Array.from({ length: IMPORT_LIST_LIMIT }, (_, i) => ({
           row: i + 1,
           naturalKey: `1:1:20260101:bench-press:${i + 1}`,
           label: `bench-press · set ${i + 1}`,
         })),
+        skippedDetailTotal: totalSkipped,
         batchId: 'batch-lr-2',
       },
     });
@@ -2239,7 +2242,7 @@ describe('ImportWizard', () => {
     await commitLiftRecordsImport(user, file);
     await user.click(screen.getByText('Skipped rows'));
 
-    expect(skippedRows()).toHaveLength(MAX_RENDERED_IMPORT_SKIPS);
+    expect(skippedRows()).toHaveLength(IMPORT_LIST_LIMIT);
     expect(screen.queryByText(new RegExp(`Row ${totalSkipped}:`))).not.toBeInTheDocument();
     expect(
       screen.getByText(new RegExp(`…and ${overflowCount} more skipped row\\(s\\) not shown\\.`)),
@@ -2738,7 +2741,7 @@ describe('ImportWizard', () => {
             { key: 'bear', label: 'Bear', kind: 'create', after: 'Squat × 2, Deadlift × 2' },
           ],
         },
-        errors: [],
+        ...importErrorList([]),
       });
       mockCommit.mockResolvedValue({
         ok: true,
@@ -2782,7 +2785,7 @@ describe('ImportWizard', () => {
             { key: 'Sled Push', label: 'Sled Push', kind: 'create', after: 'compound · push' },
           ],
         },
-        errors: [],
+        ...importErrorList([]),
       });
       mockCommit.mockResolvedValue({
         ok: true,
@@ -2829,7 +2832,7 @@ describe('ImportWizard', () => {
             { key: 'Kettlebells', label: 'Kettlebells', kind: 'create', after: 'Don’t have it' },
           ],
         },
-        errors: [],
+        ...importErrorList([]),
       });
       mockCommit.mockResolvedValue({
         ok: true,
@@ -2876,7 +2879,7 @@ describe('ImportWizard', () => {
             { key: 'Push Pull', label: 'Push Pull', kind: 'create', after: 'Bench Press, Barbell Row' },
           ],
         },
-        errors: [],
+        ...importErrorList([]),
       });
       mockCommit.mockResolvedValue({
         ok: true,
@@ -2919,7 +2922,7 @@ describe('ImportWizard', () => {
             { key: 'Day offset 2: Squat, Leg Curl', label: 'Day 2: Squat, Leg Curl', kind: 'create', after: 'Squat, Leg Curl' },
           ],
         },
-        errors: [],
+        ...importErrorList([]),
       });
       mockCommit.mockResolvedValue({
         ok: true,
@@ -3900,7 +3903,7 @@ describe('ImportWizard', () => {
       );
       mockDryRun.mockResolvedValue({
         ok: false,
-        errors: [{ row: 4, code: 'unrecognized-lift', message: 'Not a lift' }],
+        ...importErrorList([{ row: 4, code: 'unrecognized-lift', message: 'Not a lift' }]),
       });
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -3955,14 +3958,14 @@ describe('ImportWizard', () => {
   describe('a custom lift deleted elsewhere (#1124)', () => {
     const UNRECOGNIZED_LIFT_FAILURE = {
       ok: false as const,
-      errors: [
+      ...importErrorList([
         {
           row: 1,
           field: 'lift',
           code: 'unrecognized-lift' as const,
           message: "'Drag Curls' isn't a recognized lift.",
         },
-      ],
+      ]),
     };
     const CREATE_CBL_CURLS = 'Create "Drag Curls" as a new lift';
 
@@ -4082,12 +4085,36 @@ describe('ImportWizard', () => {
       expect(screen.getAllByRole('button', { name: CREATE_CBL_CURLS })).toHaveLength(2);
     });
 
+    // #928: the server sends the first IMPORT_LIST_LIMIT errors, so the check reads the codes of all of them.
+    it('refreshes the custom lifts when the unrecognized lift is past the errors sent', async () => {
+      const user = userEvent.setup();
+      mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
+      mockCommit.mockResolvedValue({
+        ok: false,
+        errors: Array.from({ length: IMPORT_LIST_LIMIT }, (_, i) => ({
+          row: i + 1,
+          code: 'weight-invalid' as const,
+          message: `Row ${i + 1} failed`,
+        })),
+        errorTotal: IMPORT_LIST_LIMIT + 1,
+        errorCodes: ['weight-invalid', 'unrecognized-lift'],
+      });
+      mockFetchCustomLifts.mockResolvedValue([]);
+
+      render(<ImportWizard programs={PROGRAMS} customLifts={[CUSTOM_LIFT]} />);
+      await navigateToLiftRecordsReview(user, AMBIGUOUS_LIFT_CSV);
+      await commitFromReview(user);
+
+      await waitFor(() => expect(mockFetchCustomLifts).toHaveBeenCalledTimes(1));
+      expect(screen.getByText('…and 1 more error(s) not shown.')).toBeInTheDocument();
+    });
+
     it('does not refetch for a commit failure about something else', async () => {
       const user = userEvent.setup();
       mockPreview.mockResolvedValue(AMBIGUOUS_LIFT_PREVIEW);
       mockCommit.mockResolvedValue({
         ok: false,
-        errors: [{ row: 1, code: 'weight-invalid', message: 'Row 1 failed' }],
+        ...importErrorList([{ row: 1, code: 'weight-invalid', message: 'Row 1 failed' }]),
       });
 
       render(<ImportWizard programs={PROGRAMS} customLifts={[CUSTOM_LIFT]} />);
@@ -5162,7 +5189,7 @@ const ASSIGN_PREVIEW: ImportPreviewResponse = {
       { key: '__undated_2', label: 'Row 2 (no date)', kind: 'skip', status: 'undated', rowIndex: 2 },
     ],
   },
-  errors: [],
+  ...importErrorList([]),
   assignEnabled: true,
 };
 
@@ -5472,7 +5499,7 @@ describe('ImportWizard Assign step (#1256)', () => {
     mockAssign.mockRejectedValueOnce(
       new ApiClientError('Validation failed', 400, undefined, {
         message: 'Validation failed',
-        errors: [
+        ...importErrorList([
           {
             row: 565,
             field: 'date',
@@ -5480,7 +5507,7 @@ describe('ImportWizard Assign step (#1256)', () => {
             message: 'Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22',
           },
           { row: 566, field: 'date', code: 'date-invalid', message: 'Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22' },
-        ],
+        ]),
       }),
     );
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -5509,14 +5536,14 @@ describe('ImportWizard Assign step (#1256)', () => {
     mockAssign.mockRejectedValueOnce(
       new ApiClientError('Validation failed', 400, undefined, {
         message: 'Validation failed',
-        errors: [
+        ...importErrorList([
           {
             row: 565,
             field: 'date',
             code: 'date-invalid',
             message: 'Date 1969-12-31 must be after 1970-01-01 and no later than 2026-11-22',
           },
-        ],
+        ]),
       }),
     );
     render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
@@ -6471,7 +6498,7 @@ const specPreview = (headers: string[]): ImportPreviewResponse => ({
     unresolved: 0,
     deltas: [{ key: '1:0:squat', label: 'Squat', kind: 'create', after: '3x5' }],
   },
-  errors: [],
+  ...importErrorList([]),
 });
 
 describe('ImportWizard program-spec Map columns (#1401)', () => {
@@ -6742,7 +6769,7 @@ describe('ImportWizard Map columns: several required fields with no column (#144
       unresolved: 0,
       deltas: [{ key: 'squat', label: 'squat', kind: 'create', after: '300' }],
     },
-    errors: [],
+    ...importErrorList([]),
   });
 
   async function reachMapColumns() {

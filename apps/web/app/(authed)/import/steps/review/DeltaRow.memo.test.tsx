@@ -1,3 +1,4 @@
+import { importErrorList } from '@lifting-logbook/core';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
 import type { CustomProgramSummaryResponse, ImportPreviewResponse } from '@lifting-logbook/types';
@@ -53,7 +54,7 @@ const PREVIEW: ImportPreviewResponse = {
         : { key: `set-${i + 1}`, label: `Squat, set ${i + 1}`, kind: 'create' as const, after: '140 × 5' },
     ),
   },
-  errors: [],
+  ...importErrorList([]),
 };
 
 const CSV = new File([`${HEADERS.join(',')}\n5-3-1,1,1,2026-01-01,Drag Curls,1,90,10`], 'lifts.csv', { type: 'text/csv' });

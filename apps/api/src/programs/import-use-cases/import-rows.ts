@@ -1,4 +1,4 @@
-import type { ImportError, ImportKind } from '@lifting-logbook/types';
+import type { ImportError, ImportKind, ImportRejectionBody } from '@lifting-logbook/types';
 import { IMPORT_ERROR_FIELD_LIFT } from '@lifting-logbook/types/values';
 import {
   LiftRecord,
@@ -20,6 +20,7 @@ import {
   type SavedGroupImportRow,
   type CustomLiftImportRow,
   parseLiftRecords,
+  importErrorList,
 } from '@lifting-logbook/core';
 import type { LiftImportOptions, SpreadsheetCell } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../../ports/factory';
@@ -50,9 +51,12 @@ import {
  */
 export class ImportFileRejectedError extends Error {
   override readonly name = 'ImportFileRejectedError';
+  /** The errors are cut to `IMPORT_LIST_LIMIT`, with their total and codes (#928). */
+  readonly body: ImportRejectionBody;
 
-  constructor(readonly body: { message: string; errors?: ImportError[] }) {
-    super(body.message);
+  constructor({ message, errors }: { message: string; errors?: readonly ImportError[] }) {
+    super(message);
+    this.body = errors ? { message, ...importErrorList(errors) } : { message };
   }
 }
 

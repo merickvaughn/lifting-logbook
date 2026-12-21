@@ -2,10 +2,11 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import type { ImportError, SkippedRecord } from '@lifting-logbook/types';
+import type { ImportErrorList, SkippedRecord } from '@lifting-logbook/types';
+import { importErrorList } from '@lifting-logbook/core';
 import { importLiftRecords } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { MAX_RENDERED_IMPORT_ERRORS, MAX_RENDERED_IMPORT_SKIPS } from '@/lib/import-constants';
+import { CappedList } from '@/components/CappedList';
 import { isLiftNameError } from '@/lib/import-error-codes';
 import styles from './program.module.css';
 
@@ -18,13 +19,14 @@ type Status = 'idle' | 'loading' | 'success' | 'error';
 interface SuccessState {
   written: number;
   skipped: SkippedRecord[];
+  skippedTotal: number;
 }
 
 export default function LiftRecordsImportForm({ program }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [successData, setSuccessData] = useState<SuccessState | null>(null);
-  const [errors, setErrors] = useState<ImportError[]>([]);
+  const [errors, setErrors] = useState<ImportErrorList | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -32,17 +34,17 @@ export default function LiftRecordsImportForm({ program }: Props) {
     if (!file) return;
 
     setStatus('loading');
-    setErrors([]);
+    setErrors(null);
     setSuccessData(null);
 
     try {
       const result = await importLiftRecords(program, file);
       if (result.ok) {
         setStatus('success');
-        setSuccessData({ written: result.data.written, skipped: result.data.skipped });
+        setSuccessData({ written: result.data.written, skipped: result.data.skipped, skippedTotal: result.data.skippedTotal });
       } else {
         setStatus('error');
-        setErrors(result.errors);
+        setErrors({ errors: result.errors, errorTotal: result.errorTotal, errorCodes: result.errorCodes });
       }
     } catch (err) {
       // importLiftRecords resolves to { ok: false } for row-validation failures, but a
@@ -50,7 +52,7 @@ export default function LiftRecordsImportForm({ program }: Props) {
       // "Uploading…" with nothing logged. Surface a generic error and record the cause (#783).
       logClientError('importLiftRecords', err, { program });
       setStatus('error');
-      setErrors([{ row: 0, code: 'unexpected-error', message: 'Upload failed. Please try again.' }]);
+      setErrors(importErrorList([{ row: 0, code: 'unexpected-error', message: 'Upload failed. Please try again.' }]));
     }
   }
 
@@ -87,39 +89,35 @@ export default function LiftRecordsImportForm({ program }: Props) {
         <div style={{ marginTop: '1rem', color: 'var(--color-success-text)' }}>
           <strong>
             Imported {successData.written} record{successData.written !== 1 ? 's' : ''}.
-            {successData.skipped.length > 0 &&
-              ` Skipped ${successData.skipped.length} duplicate${successData.skipped.length !== 1 ? 's' : ''}.`}
+            {successData.skippedTotal > 0 &&
+              ` Skipped ${successData.skippedTotal} duplicate${successData.skippedTotal !== 1 ? 's' : ''}.`}
           </strong>
-          {successData.skipped.length > 0 && (
+          {successData.skippedTotal > 0 && (
             <details style={{ marginTop: '0.5rem' }}>
               <summary>Skipped rows</summary>
-              {/* Capped like the error list above — a large duplicate-heavy re-upload (a
-                  realistic retry of a partially-imported file) can skip every row, up to
-                  MAX_IMPORT_ROWS. Being inside <details> only hides this via UA styling;
-                  it does not stop React from creating every <li> on render (#911 review,
-                  ninth pass). */}
-              <ul style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>
-                {successData.skipped.slice(0, MAX_RENDERED_IMPORT_SKIPS).map((s) => (
+              {/* A large duplicate-heavy re-upload (a realistic retry of a partially-imported
+                  file) can skip every row; the server sends the first with their total (#928). */}
+              <CappedList
+                items={successData.skipped}
+                total={successData.skippedTotal}
+                kind="skip"
+                listClassName={styles.importSkippedList}
+                noteClassName={styles.importOverflowNote}
+                renderItem={(s) => (
                   <li key={`${s.row}-${s.naturalKey}`}>
                     Row {s.row}: {s.label}
                   </li>
-                ))}
-              </ul>
-              {successData.skipped.length > MAX_RENDERED_IMPORT_SKIPS && (
-                <p style={{ marginTop: '0.5rem', fontStyle: 'italic' }}>
-                  …and {successData.skipped.length - MAX_RENDERED_IMPORT_SKIPS} more skipped row(s)
-                  not shown.
-                </p>
-              )}
+                )}
+              />
             </details>
           )}
         </div>
       )}
 
-      {status === 'error' && errors.length > 0 && (
+      {status === 'error' && errors && (
         <div style={{ marginTop: '1rem', color: 'var(--color-error-text)' }}>
           <strong>Upload rejected — fix the following errors and try again:</strong>
-          {errors.some(isLiftNameError) && (
+          {errors.errorCodes.some((code) => isLiftNameError({ code })) && (
             <p style={{ marginTop: '0.5rem' }}>
               This form can&apos;t map an unrecognized lift name to an existing
               one or create it for you. <Link href="/import">Use the Smart Import
@@ -127,30 +125,23 @@ export default function LiftRecordsImportForm({ program }: Props) {
               interactively before anything is imported.
             </p>
           )}
-          {/* Capped like ImportWizard.tsx's own commitErrors list — this
-              form is all-or-nothing against up to MAX_IMPORT_ROWS rows, and
-              a CSV whose exercise column isn't named "Lift" produces one
-              error per row, so an uncapped list can run to thousands of
-              <li> nodes in one render. Placed after (not before) the Wizard
-              guidance above, so the most useful next step isn't pushed
-              below the fold by the very list its own error most commonly
-              triggers. The "N more" line below is required, not cosmetic —
-              without it, a user who fixes exactly the visible rows and
-              re-uploads is rejected again with no indication more errors
-              exist (#911 review, eighth pass). */}
-          <ul style={{ fontFamily: 'monospace', fontSize: '0.85rem', marginTop: '0.5rem' }}>
-            {errors.slice(0, MAX_RENDERED_IMPORT_ERRORS).map((err, i) => (
+          {/* This form is all-or-nothing against up to MAX_IMPORT_ROWS rows, and a CSV whose
+              exercise column isn't named "Lift" produces one error per row. Placed after (not
+              before) the Wizard guidance above, so the most useful next step isn't pushed below
+              the fold by the very list its own error most commonly triggers. */}
+          <CappedList
+            items={errors.errors}
+            total={errors.errorTotal}
+            kind="error"
+            listClassName={styles.importErrorList}
+            noteClassName={styles.importOverflowNote}
+            renderItem={(err, i) => (
               <li key={i}>
                 Row {err.row}
                 {err.field ? ` (${err.field})` : ''}: {err.message}
               </li>
-            ))}
-          </ul>
-          {errors.length > MAX_RENDERED_IMPORT_ERRORS && (
-            <p style={{ marginTop: '0.5rem', fontStyle: 'italic' }}>
-              …and {errors.length - MAX_RENDERED_IMPORT_ERRORS} more error(s) not shown.
-            </p>
-          )}
+            )}
+          />
         </div>
       )}
     </section>

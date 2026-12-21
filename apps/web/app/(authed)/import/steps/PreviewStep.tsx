@@ -1,5 +1,5 @@
 import { IMPORT_KIND_LABEL } from '@lifting-logbook/view-models/import';
-import { MAX_RENDERED_IMPORT_ERRORS } from '@/lib/import-constants';
+import { CappedList } from '@/components/CappedList';
 import type { ImportWizardController } from '../wizard/useImportWizard';
 import styles from '../import.module.css';
 
@@ -91,19 +91,18 @@ export function PreviewStep({ w }: { w: ImportWizardController }) {
       {commitErrors && (
         <div role="alert" className={styles.errorBox}>
           <strong>{plannedCommit ? 'Commit failed:' : "This file can't be imported yet:"}</strong>
-          <ul className={styles.errorList}>
-            {commitErrors.slice(0, MAX_RENDERED_IMPORT_ERRORS).map((e, i) => (
+          <CappedList
+            items={commitErrors.errors}
+            total={commitErrors.errorTotal}
+            kind="error"
+            listClassName={styles.errorList}
+            noteClassName={styles.errorOverflowNote}
+            renderItem={(e, i) => (
               <li key={`${e.row}-${i}`}>
                 Row {e.row}: {e.message}
               </li>
-            ))}
-          </ul>
-          {commitErrors.length > MAX_RENDERED_IMPORT_ERRORS && (
-            <p className={styles.errorOverflowNote}>
-              …and {commitErrors.length - MAX_RENDERED_IMPORT_ERRORS} more error(s) not
-              shown.
-            </p>
-          )}
+            )}
+          />
         </div>
       )}
     </>

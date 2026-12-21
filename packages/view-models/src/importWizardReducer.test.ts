@@ -1,3 +1,4 @@
+import { importErrorList } from '@lifting-logbook/core';
 import type {
   CustomLiftResponse,
   ImportCommitResponse,
@@ -51,7 +52,7 @@ function edited(): State {
     { type: 'createDraftFailed', rowIndex: 1, error: 'taken' },
     { type: 'maxLiftTextChanged', lift: 'x', text: 'Bench' },
     { type: 'rememberToggled', spelling: 'Squats', remember: false },
-    { type: 'set', patch: { commitErrors: [{ row: 1, code: 'weight-invalid', message: 'bad' }], batchId: 'b1', error: 'oops' } },
+    { type: 'set', patch: { commitErrors: importErrorList([{ row: 1, code: 'weight-invalid', message: 'bad' }]), batchId: 'b1', error: 'oops' } },
   );
 }
 
@@ -455,7 +456,7 @@ describe('importWizardReducer', () => {
       const state = reduce(
         start(),
         { type: 'stepSet', step: ImportStep.PREVIEW },
-        { type: 'set', patch: { assignNotice: 'old', commitErrors: [] } },
+        { type: 'set', patch: { assignNotice: 'old', commitErrors: importErrorList([]) } },
         { type: 'breakdownRefused' },
       );
       expect(state.step).toBe(ImportStep.ASSIGN);

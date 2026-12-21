@@ -1,3 +1,4 @@
+import { importErrorList } from '@lifting-logbook/core';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
@@ -70,7 +71,7 @@ const PREVIEWS: Record<ImportKind, ImportPreviewResponse> = {
       unresolved: 0,
       deltas: [{ key: '38:1:20251229:bench-press:1', label: 'bench-press', kind: 'create', after: '180 × 8' }],
     },
-    errors: [],
+    ...importErrorList([]),
   },
   'training-maxes': {
     classification: classified('training-maxes', 0.93),
@@ -83,56 +84,56 @@ const PREVIEWS: Record<ImportKind, ImportPreviewResponse> = {
       unresolved: 0,
       deltas: [{ key: 'bench-press', label: 'bench-press', kind: 'create', after: '172.5' }],
     },
-    errors: [],
+    ...importErrorList([]),
   },
   'strength-goals': {
     classification: classified('strength-goals', 0.8),
     destination: 'strength-goals',
     columnMappings: [],
     preview: { creates: 2, updates: 0, skips: 0, unresolved: 0, deltas: [] },
-    errors: [],
+    ...importErrorList([]),
   },
   'program-spec': {
     classification: classified('program-spec', 0.8),
     destination: 'program-spec',
     columnMappings: [],
     preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
-    errors: [],
+    ...importErrorList([]),
   },
   complexes: {
     classification: classified('complexes', 0.9),
     destination: 'complexes',
     columnMappings: [],
     preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
-    errors: [],
+    ...importErrorList([]),
   },
   groups: {
     classification: classified('groups', 0.9),
     destination: 'groups',
     columnMappings: [],
     preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
-    errors: [],
+    ...importErrorList([]),
   },
   'day-groups': {
     classification: classified('day-groups', 0.9),
     destination: 'day-groups',
     columnMappings: [],
     preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
-    errors: [],
+    ...importErrorList([]),
   },
   equipment: {
     classification: classified('equipment', 0.9),
     destination: 'equipment',
     columnMappings: [],
     preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
-    errors: [],
+    ...importErrorList([]),
   },
   'custom-lifts': {
     classification: classified('custom-lifts', 0.9),
     destination: 'custom-lifts',
     columnMappings: [],
     preview: { creates: 0, updates: 0, skips: 0, unresolved: 0, deltas: [] },
-    errors: [],
+    ...importErrorList([]),
   },
 };
 
@@ -215,6 +216,22 @@ describe('Google Sheets import (#1111)', () => {
         within(rowFor('LIFT_RECORDS')).getByText('3 new · 0 updated · 1 skipped · 22 to review'),
       ).toBeInTheDocument(),
     );
+  });
+
+  // #928: the server sends the first IMPORT_LIST_LIMIT errors with their total.
+  it('counts every row error in a tab, not only the ones sent', async () => {
+    const user = userEvent.setup();
+    mockFetchSheet.mockResolvedValue({ tabs: TABS });
+    const errors = Array.from({ length: 30 }, (_, i) => ({ row: i + 1, code: 'weight-invalid' as const, message: 'bad' }));
+    mockPreview.mockImplementation(async (_program, _file, destination) => {
+      const res = PREVIEWS[destination ?? 'lift-records'];
+      return destination === 'lift-records' ? { ...res, preview: null, ...importErrorList(errors) } : res;
+    });
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+
+    await fetchWorkbook(user);
+
+    expect(await within(rowFor('LIFT_RECORDS')).findByText('30 row errors to fix in review')).toBeInTheDocument();
   });
 
   it('previews a tab under the kind the user picks', async () => {

@@ -2,6 +2,7 @@ import { ImportBreakdown, ImportCommitResponse, ImportDryRunResponse, ImportWrit
 import {
   BUILT_IN_KNOWN_PROGRAMS,
   buildSkippedDetail,
+  skippedDetailOf,
   liftRecordLabel,
   LiftRecord,
   buildTrainingMaxPreview,
@@ -306,7 +307,7 @@ async function writeBreakdown(
   return {
     ...counts,
     batchId,
-    skippedDetail: buildSkippedDetail(plan.classified, ({ r }) => liftRecordLabel(r, liftNames)),
+    ...skippedDetailOf(buildSkippedDetail(plan.classified, ({ r }) => liftRecordLabel(r, liftNames))),
     // Created rows in this program only, as in liftRecordsHandler.commit: another program's
     // list wouldn't count the rest (#1273).
     lifts: liftsOf(plan.stretches.filter((s) => s.spec.program === program).flatMap((s) => s.creating)),
