@@ -706,6 +706,8 @@
   padding: var(--space-2) var(--space-2);
   border-bottom: 1px solid var(--color-border);
   vertical-align: middle;
+  /* A row's value can hold long warm-up text (#2697); let it break so the table fits 320 px. */
+  overflow-wrap: anywhere;
 }
 
 .deltaTable tr:last-child td {
