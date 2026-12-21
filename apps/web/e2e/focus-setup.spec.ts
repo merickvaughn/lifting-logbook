@@ -68,6 +68,14 @@ test('the program page links to focus work', async ({ page, request }) => {
   await expect(page.getByRole('link', { name: 'Set up focus work' })).toHaveAttribute('href', '/programs/focus');
 });
 
+// #2560: with blocks, the link says it edits them.
+test('the program page links to edit focus blocks once there are some', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
+  await page.goto('/macrocycle/1/program');
+  await page.getByRole('link', { name: 'Edit focus blocks' }).click();
+  await expect(page).toHaveURL(/\/programs\/focus$/);
+});
+
 // A browser drops focus from a button that becomes disabled, which jsdom doesn't (#2518).
 test.describe('keyboard focus after a create', () => {
   /** A day in the last ten of its month, so the seeded Biceps block asks what follows it. */
