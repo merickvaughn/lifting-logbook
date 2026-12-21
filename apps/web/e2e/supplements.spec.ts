@@ -498,12 +498,12 @@ test('Export downloads a dated CSV of the ticked columns, one row per item (#221
 
 const PHONE = { width: 375, height: 812 };
 
-test('Export previews the first item as Copy as text writes it, five lines at most on a phone, with no sideways scroll at 320px (#2246)', async ({ page }) => {
+test('Export previews the fullest item as Copy as text writes it, five lines at most on a phone, with no sideways scroll at 320px (#2246)', async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto('/supplements');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Export your supplements' });
-  const preview = dialog.getByRole('region', { name: 'Preview: the first item, as Copy as text writes it' });
+  const preview = dialog.getByRole('region', { name: 'Preview: the item that fills the most of these columns, as Copy as text writes it' });
   // The default columns: Manufacturer, Short note and Long note are blank, so they have no line;
   // Purpose falls back to the catalog's use.
   await expect(preview).toHaveText(

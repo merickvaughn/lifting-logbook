@@ -116,11 +116,17 @@ describe('ExportDialog (#2215)', () => {
   it('says so when the browser blocks the clipboard, again on a retry, and reports it', async () => {
     const user = userEvent.setup();
     jest.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+    // jsdom has no scrollIntoView; the alert scrolls into view so a phone shows it (#2246 usability).
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
     open();
     const alert = screen.getByRole('alert');
     await user.click(screen.getByRole('button', { name: 'Copy as text' }));
     const first = await screen.findByText(/^Couldn’t copy: the browser blocked the clipboard\./);
     expect(alert).toContainElement(first);
+    expect(scrolled).toEqual([alert]);
     // Text is for a message, so the CSV is no help; the spreadsheet copy offers it.
     expect(alert).toHaveTextContent('Try again, or allow clipboard access for this site.');
     await user.click(screen.getByRole('button', { name: 'Copy for a spreadsheet' }));
@@ -132,17 +138,31 @@ describe('ExportDialog (#2215)', () => {
     const second = await screen.findByText(/^Couldn’t copy/);
     expect(alert).toContainElement(second);
     expect(second).not.toBe(first);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
-  it('previews the first item as Copy as text writes it, and a ticked column adds its line (#2246)', async () => {
+  it('previews the fullest item as Copy as text writes it, and a ticked column adds its line (#2246)', async () => {
     const user = userEvent.setup();
     open();
-    const preview = screen.getByRole('region', { name: 'Preview: the first item, as Copy as text writes it' });
+    const preview = screen.getByRole('region', { name: 'Preview: the item that fills the most of these columns, as Copy as text writes it' });
     expect(preview.textContent).toBe('Nutricost Pre-X (Nutricost)\n  Purpose: Energy\n  Dosage: Pre-workout 1 scoop (Lift day)');
     await user.click(box('Status'));
     expect(preview.textContent).toBe('Nutricost Pre-X (Nutricost)\n  Purpose: Energy\n  Dosage: Pre-workout 1 scoop (Lift day)\n  Status: Active');
     await user.click(box('Purpose'));
     expect(preview).not.toHaveTextContent('Purpose');
+  });
+
+  it('previews the item that fills the most ticked columns, so a column only a later item has still shows (#2246 usability)', async () => {
+    const user = userEvent.setup();
+    const plain = item('glycine', 'Glycine', { doses: [dose('pm', '3 g')] });
+    const made = item('zinc', 'Zinc', { manufacturer: 'Thorne', doses: [dose('pm', '15 mg')] });
+    window.localStorage.setItem(EXPORT_COLUMNS_KEY, JSON.stringify(['product', 'dosage']));
+    render(<ExportDialog stack={{ ...stack, items: [plain, made] } as unknown as Stack} onClose={jest.fn()} />);
+    const preview = screen.getByRole('region', { name: 'Preview: the item that fills the most of these columns, as Copy as text writes it' });
+    // A tie goes to the first in page order.
+    expect(preview.textContent).toBe('Glycine\n  Dosage: Night 3 g');
+    await user.click(box('Manufacturer'));
+    expect(preview.textContent).toBe('Zinc (Thorne)\n  Dosage: Night 15 mg');
   });
 
   it('shows no preview with no column ticked, and says there is nothing to preview for an empty list (#2246)', async () => {

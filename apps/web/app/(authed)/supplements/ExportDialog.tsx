@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_EXPORT_COLUMNS, EXPORT_HEADER, SUPPLEMENT_EXPORT_COLUMNS, supplementExportRows, toCsv, toReadableText, toTsv } from '@lifting-logbook/core';
 import type { SupplementExportColumn } from '@lifting-logbook/core';
 import { localToday } from '@/lib/calendarDay';
@@ -38,6 +38,23 @@ function storeColumns(columns: SupplementExportColumn[]) {
 const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
 
 /**
+ * The preview: one item as Copy as text writes it, the one that fills the most of the ticked
+ * columns (the first on a tie), so ticking a column shows its line whenever any item has it
+ * (#2246 usability: the first item had no maker, so ticking Manufacturer seemed to do nothing).
+ */
+function previewText(stack: Stack, columns: readonly SupplementExportColumn[]): string {
+  // Filled cells, not lines: the maker shares the name's line. Only called with at least one item.
+  const one = (item: Stack['items'][number]) => ({ items: [item], dayTypes: stack.dayTypes });
+  const filled = (item: Stack['items'][number]) =>
+    supplementExportRows(one(item), columns)
+      .slice(1)
+      .flat()
+      .filter((cell) => cell.trim() !== '').length;
+  const best = stack.items.reduce((b, item) => (filled(item) > filled(b) ? item : b));
+  return toReadableText(one(best), columns);
+}
+
+/**
  * Export the supplement list (#2215): pick the columns, then download a CSV or copy the list for a
  * spreadsheet (tab-separated) or as readable text. One row per item (#2213, decision 3).
  */
@@ -46,6 +63,11 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
   // The message after an action. `n` counts them and keys the text, so repeating an action puts a
   // new text node in the live region, which a screen reader announces again.
   const [message, setMessage] = useState<{ text: string; error: boolean; n: number } | null>(null);
+  // An error can land below the fold of a phone's dialog (#2246 usability), so it scrolls into view.
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (message?.error) alertRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [message]);
   const count = stack.items.length;
   const none = columns.length === 0;
 
@@ -110,14 +132,14 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
         </fieldset>
         {!none && (
           <div className={styles.exportPreview}>
-            <p id="supp-export-preview">Preview: the first item, as Copy as text writes it</p>
+            <p id="supp-export-preview">Preview: the item that fills the most of these columns, as Copy as text writes it</p>
             {count === 0 ? (
               <p className={styles.muted}>Nothing to preview: the list is empty.</p>
             ) : (
-              // The same function as Copy as text, given the first item, so the two can't differ
-              // (#2246). Five lines at most (the CSS); a longer item scrolls, so the box is focusable and named.
+              // The same function as Copy as text, given one item, so the two can't differ (#2246).
+              // Five lines at most (the CSS); a longer item scrolls, so the box is focusable and named.
               <pre role="region" aria-labelledby="supp-export-preview" tabIndex={0}>
-                {toReadableText({ items: stack.items.slice(0, 1), dayTypes: stack.dayTypes }, columns)}
+                {previewText(stack, columns)}
               </pre>
             )}
           </div>
@@ -135,7 +157,7 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
         </div>
         <div className={styles.exportMessage}>
           <p role="status">{message && !message.error && <span key={message.n}>{message.text}</span>}</p>
-          <p role="alert" className={styles.exportError}>
+          <p ref={alertRef} role="alert" className={styles.exportError}>
             {message?.error && <span key={message.n}>{message.text}</span>}
           </p>
         </div>
