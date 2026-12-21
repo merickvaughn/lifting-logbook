@@ -1,4 +1,4 @@
-import { LiftingProgramSpec, PRESET_BASE_SPECS, PROGRAM_LENGTHS } from '@lifting-logbook/core';
+import { PRESET_BASE_SPECS, PROGRAM_LENGTHS } from '@lifting-logbook/core';
 import type { CustomProgramSpecRow } from '@lifting-logbook/types';
 
 export type Experience = 'beginner' | 'intermediate' | 'advanced';
@@ -30,16 +30,8 @@ export type Program = {
   available: boolean;
 };
 
-export const SEED_PROGRAM = '5-3-1';
-export const SEED_LEANGAINS = 'leangains';
-
-export function seedProgramSpec(): LiftingProgramSpec[] {
-  return PRESET_BASE_SPECS['5-3-1']?.slice() ?? [];
-}
-
-export function seedLeangainsSpec(): LiftingProgramSpec[] {
-  return PRESET_BASE_SPECS['leangains']?.slice() ?? [];
-}
+/** The weeks a custom program holds, as the API's DTO allows (`@IsIn([1, 2, 3])`). */
+export const CUSTOM_PROGRAM_WEEKS = 3;
 
 /**
  * Catalog ids that name a core preset by another id. The active program is a core id
@@ -60,6 +52,12 @@ export function catalogProgramFor(programId: string): Program | undefined {
   return PROGRAMS.find((p) => p.id === programId || CATALOG_TO_PRESET[p.id] === programId);
 }
 
+/** How many weeks a template's preset plans before it repeats; 0 for a template with no preset. */
+export function templateWeeks(templateId: string): number {
+  const rows = PRESET_BASE_SPECS[presetIdFor(templateId)] ?? [];
+  return rows.length === 0 ? 0 : Math.max(...rows.map((s) => s.week));
+}
+
 /**
  * Full spec for a clone template, as CustomProgramSpecRow[], expanded across the
  * editor's three weeks. Unlike the editor's older per-lift seeding, this is NOT
@@ -68,16 +66,18 @@ export function catalogProgramFor(programId: string): Program | undefined {
  * cloning (issue #751). Single-week templates (maxWeek === 1) are tiled across
  * weeks 1/2/3. Takes a catalog or core id, and seeds every core preset (#976);
  * returns [] for a template with no preset (a marketing-only catalog entry).
+ * A custom program holds three weeks, so a longer template's later weeks are left out;
+ * {@link templateWeeks} says how many it has, for the editor to say so.
  */
 export function templateSeedSpecs(templateId: string): CustomProgramSpecRow[] {
   const seeded = PRESET_BASE_SPECS[presetIdFor(templateId)];
   if (!seeded || seeded.length === 0) return [];
 
-  const maxWeek = Math.max(...seeded.map((s) => s.week));
+  const maxWeek = templateWeeks(templateId);
   const expanded =
     maxWeek === 1
       ? [1, 2, 3].flatMap((w) => seeded.map((s) => ({ ...s, week: w })))
-      : seeded;
+      : seeded.filter((s) => s.week <= CUSTOM_PROGRAM_WEEKS);
 
   return expanded.map((s) => ({
     week: s.week,

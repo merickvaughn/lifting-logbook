@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { PROGRAMS } from '@lifting-logbook/view-models';
+import { CUSTOM_PROGRAM_WEEKS, PROGRAMS, templateWeeks } from '@lifting-logbook/view-models';
 import type { BarbellComplexResponse, CustomProgramResponse, CustomProgramSummaryResponse } from '@lifting-logbook/types';
 import { deleteCustomProgram, fetchCustomProgram } from './actions';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
@@ -80,7 +80,10 @@ export default function EditorTab({
   }
 
   // A link to edit a custom program loads it, once (#976). A failed load leaves the Edit Custom
-  // list showing, with the error above it.
+  // list showing, with the error above it. The ref only stops StrictMode's second effect run
+  // from fetching twice; a different link remounts this tab (the page keys ProgramsTabs on it).
+  // handleEditClick is left out of the dependencies because it is recreated on every render
+  // and only reads setters.
   const deepLinkLoaded = useRef(false);
   useEffect(() => {
     if (deepLink?.mode !== 'edit' || deepLinkLoaded.current) return;
@@ -134,10 +137,18 @@ export default function EditorTab({
 
       {subTab === 'clone' && (
         <div>
-          {/* Customize Program on the program page lands here for a built-in program (#976). */}
+          {/* Shown on every visit to Clone Template; Customize Program on the program page
+              lands here for a built-in program (#976). */}
           <p className={styles.infoText}>
             A built-in program can’t be changed. Save a copy of it, and the copy is yours to edit.
           </p>
+          {templateWeeks(cloneTemplateId) > CUSTOM_PROGRAM_WEEKS && (
+            <p role="note" className={styles.infoText}>
+              This program plans {templateWeeks(cloneTemplateId)} weeks, but a copy holds{' '}
+              {CUSTOM_PROGRAM_WEEKS}. The copy starts with weeks 1 to {CUSTOM_PROGRAM_WEEKS}, and the
+              later weeks, such as a deload, are left out.
+            </p>
+          )}
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="clone-template">Template to Clone</label>
             <select

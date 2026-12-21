@@ -60,6 +60,15 @@ describe('EditorTab — opened from a link (#976)', () => {
     // The editor seeds from that template, so the copy isn't an empty form.
     expect(templateSeedSpecs('531').length).toBeGreaterThan(0);
     await waitFor(() => expect(fetchCustomProgram).not.toHaveBeenCalled());
+    // 5/3/1 plans three weeks, so nothing is left out of the copy.
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+
+  it('says which weeks a copy of a 4-week program leaves out', () => {
+    renderTab({ mode: 'clone', templateId: '531-bbb' });
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'This program plans 4 weeks, but a copy holds 3. The copy starts with weeks 1 to 3',
+    );
   });
 
   it('opens New Program with no link', () => {

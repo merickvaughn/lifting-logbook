@@ -25,10 +25,10 @@ const DEFAULT_SETTINGS: UserSettingsResponse = {
 export default async function ProgramsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ edit?: string | string[]; clone?: string | string[] }>;
-} = {}) {
+  searchParams: Promise<{ edit?: string | string[]; clone?: string | string[] }>;
+}) {
   // A link from the program page opens the editor on a program (#976).
-  const deepLink = parseEditorDeepLink((await searchParams) ?? {});
+  const deepLink = parseEditorDeepLink(await searchParams);
   const [settings, customPrograms, complexes, volumeInputs] = await Promise.all([
     fetchUserSettings().catch(() => DEFAULT_SETTINGS),
     fetchCustomPrograms().catch(() => []),
@@ -65,6 +65,8 @@ export default async function ProgramsPage({
         complexes={complexes}
         volumeInputs={volumeInputs}
         deepLink={deepLink}
+        // A different link remounts the tabs, so the editor opens on the new program.
+        key={deepLink ? JSON.stringify(deepLink) : 'none'}
       />
     </main>
   );
