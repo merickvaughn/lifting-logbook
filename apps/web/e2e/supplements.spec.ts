@@ -731,6 +731,8 @@ test('Tab and Shift+Tab stay inside the Combine dialog (#2344)', async ({ page }
   await page.getByRole('checkbox', { name: /^Select Quest protein/ }).check();
   await page.getByRole('region', { name: 'Selected items' }).getByRole('button', { name: 'Combine into mix…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Combine into a mix' });
+  // It opens on the field to fill, not on the × that showModal would pick.
+  await expect(dialog.getByLabel('Mix name')).toBeFocused();
   const where = () =>
     page.evaluate(() => {
       const active = document.activeElement;

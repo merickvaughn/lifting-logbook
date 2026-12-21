@@ -418,6 +418,13 @@ describe('saving', () => {
     expect(alert).toHaveTextContent('Name is required.');
     expect(alert.parentElement).toContainElement(screen.getByRole('button', { name: 'Add' }));
     expect(createSupplementItem).not.toHaveBeenCalled();
+    // The field says so, names the message, and takes focus, so a screen reader hears which one.
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription('Name is required.');
+    expect(name).toHaveFocus();
+    await user.type(name, 'M');
+    expect(name).not.toHaveAttribute('aria-invalid');
   });
 
   it('adds an item with a name and no amount: an amount isn’t required', async () => {

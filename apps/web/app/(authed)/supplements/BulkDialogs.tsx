@@ -49,6 +49,9 @@ export function BulkDialog({
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
+    // showModal moves focus to the first control, the ×, after React's autoFocus has run, so the
+    // control meant to start focused is marked and focused here instead (#2344).
+    dialog?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
   }, []);
   return (
     <dialog
@@ -290,7 +293,7 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
               Mix name
               <input
                 required
-                autoFocus
+                data-autofocus
                 maxLength={SUPPLEMENT_TEXT_MAX.name}
                 placeholder="e.g. All-day broth"
                 value={name}
@@ -308,7 +311,7 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
             type="submit"
             className={styles.primary}
             disabled={busy || mode === 'pick' || mode === 'needSecond'}
-            autoFocus={mode === 'add' && mixes.length < 2}
+            data-autofocus={(mode === 'add' && mixes.length < 2) || undefined}
           >
             {mode === 'add' ? `Add to ${target?.name}` : mode === 'pick' ? 'Add to mix' : 'Combine'}
           </button>
