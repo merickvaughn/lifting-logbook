@@ -46,6 +46,35 @@ test('past the skip link, Start Logging is at most 15 Tabs away, and the set tim
   expect(await tabsTo(page, setTimer)).toBeLessThanOrEqual(80);
 });
 
+// The usability test for #2541: a set's timer button focused by Tab sat under the fixed timer bar
+// (WCAG 2.2 SC 2.4.11). The page's scroll padding now clears the bar.
+test('with the timer running, each set timer Tab reaches is above the timer bar, not under it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(DETAILS);
+  await page.getByRole('button', { name: '▶ Start timed workout' }).click();
+  const dock = page.getByRole('button', { name: 'Expand timer' });
+  await expect(dock).toBeVisible();
+  const lift = page.locator('button[aria-expanded]').filter({ hasText: 'Training max' }).first();
+  // A click before hydration does nothing, so retry until the lift opens.
+  await expect(async () => {
+    if ((await lift.getAttribute('aria-expanded')) !== 'true') await lift.click();
+    await expect(lift).toHaveAttribute('aria-expanded', 'true', { timeout: 1_000 });
+  }).toPass();
+  await lift.focus();
+
+  const dockTop = await page
+    .getByRole('region', { name: 'Workout timer' })
+    .evaluate((el) => el.getBoundingClientRect().top);
+  const setTimers = page.getByRole('button', { name: /^Start timer at / });
+  const count = await setTimers.count();
+  expect(count).toBeGreaterThan(0);
+  for (let i = 0; i < count; i += 1) {
+    expect(await tabsTo(page, setTimers.nth(i), 10)).toBeLessThanOrEqual(10);
+    const bottom = await setTimers.nth(i).evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(bottom).toBeLessThanOrEqual(dockTop);
+  }
+});
+
 // #2541: starting the timer sends focus to the bar, which is otherwise the whole page away.
 test('starting the timed workout from the keyboard puts focus on the timer bar’s Pause', async ({ page }) => {
   await page.goto(DETAILS);

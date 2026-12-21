@@ -54,18 +54,25 @@ export default function WorkoutTimerDock({
 
   // The dock is fixed over the bottom of the page, so the page makes room for it: the body is
   // padded by the dock's height, which grows when its sub-label wraps, so the last of the page
-  // scrolls clear of it (#1923). Without a session the page has no padding, as before the timer.
+  // scrolls clear of it (#1923). The page's scroll padding matches, so a control the keyboard
+  // focuses is scrolled into view above the dock, not under it (WCAG 2.2 SC 2.4.11). Without a
+  // session the page has neither, as before the timer.
   useEffect(() => {
     const dock = dockRef.current;
     if (!shown || !dock) return;
     const body = document.body;
-    const pad = () => body.style.setProperty('padding-bottom', `${dock.offsetHeight}px`);
+    const root = document.documentElement;
+    const pad = () => {
+      body.style.setProperty('padding-bottom', `${dock.offsetHeight}px`);
+      root.style.setProperty('scroll-padding-bottom', `${dock.offsetHeight}px`);
+    };
     pad();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(pad);
     observer?.observe(dock);
     return () => {
       observer?.disconnect();
       body.style.removeProperty('padding-bottom');
+      root.style.removeProperty('scroll-padding-bottom');
     };
   }, [shown]);
 

@@ -287,10 +287,13 @@ describe('WorkoutTimerDock', () => {
 
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       expect(document.body.style.paddingBottom).toBe('96px');
+      // A focused control scrolls into view above the dock, not under it (SC 2.4.11).
+      expect(document.documentElement.style.scrollPaddingBottom).toBe('96px');
 
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
       await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
       expect(document.body.style.paddingBottom).toBe('');
+      expect(document.documentElement.style.scrollPaddingBottom).toBe('');
     } finally {
       height.mockRestore();
     }
