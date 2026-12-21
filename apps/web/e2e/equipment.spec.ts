@@ -41,6 +41,26 @@ test('Settings: ticks are saved, an empty list stays apart from having everythin
   await expect(everything(page)).toBeChecked();
 });
 
+// #2534: by links alone, the dashboard leads to Equipment, and a save leads to the marked lifts.
+test('the dashboard leads to Equipment, and a save to the program lifts it marks', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.goto('/macrocycle');
+  await page.getByRole('link', { name: /Current Program/ }).click();
+  await expect(page).toHaveURL(/\/macrocycle\/\d+\/program$/);
+  await page.getByRole('link', { name: 'Set your equipment' }).click();
+  await expect(page).toHaveURL(/\/settings\/equipment$/);
+
+  await some(page).check();
+  await item(page, 'Dumbbells').check();
+  await page.getByRole('button', { name: 'Save equipment' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved: 1 item.' })).toContainText(/in your program needs? equipment you don’t have/);
+  await page.getByRole('link', { name: 'See them marked, with swaps' }).click();
+  await expect(page).toHaveURL(/\/macrocycle\/\d+\/program$/);
+  await expect(page.getByText(/^Needs /).first()).toBeVisible();
+  // A list is saved now, so the page no longer asks for one.
+  await expect(page.getByRole('link', { name: 'Set your equipment' })).toHaveCount(0);
+});
+
 // Next.js reuses its copy of a page on Back, so without a refresh the form reopened on the old list.
 test('Settings: Back reopens the form on the list just saved', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset`);

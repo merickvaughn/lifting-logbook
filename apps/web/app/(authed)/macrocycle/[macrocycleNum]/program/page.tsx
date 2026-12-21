@@ -8,7 +8,7 @@ import GlossaryLink from '@/components/GlossaryLink';
 import EquipmentNote, { EquipmentSwapsProvider } from '@/components/equipment/EquipmentSwaps';
 import ProgramVolume from '@/components/ProgramVolume';
 import { loadComplexes } from '@/lib/loadWorkoutPlan';
-import { loadEquipmentMarker } from '@/lib/loadEquipmentMarker';
+import { NO_SAVED_LIST, loadEquipmentMarker } from '@/lib/loadEquipmentMarker';
 import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import { deriveProgramSummary, WEEK_TYPE_LABELS } from '@/lib/programPlan';
 import styles from './program.module.css';
@@ -96,6 +96,13 @@ export default async function MacrocycleProgramPage({
       <h2 className={styles.sectionLabel}>
         Lifts <GlossaryLink id="lift" />
       </h2>
+      {/* Not after a failed read: a list may be saved (#2534). */}
+      {equipmentMark === NO_SAVED_LIST && (
+        <p className={styles.focusNote}>
+          Save the equipment you have, and this list marks the lifts you can’t do.{' '}
+          <Link href="/settings/equipment">Set your equipment</Link>
+        </p>
+      )}
       <EquipmentSwapsProvider>
         <ul className={styles.exerciseList}>
           {exercises.map(({ lift, name }) => {

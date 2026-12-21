@@ -69,6 +69,27 @@ describe('MacrocycleProgramPage — equipment (#2288)', () => {
     expect(html).not.toContain('Needs ');
   });
 
+  // #2534: the page leads to where the list is saved, until one is.
+  const equipmentLink = /<a href="\/settings\/equipment">Set your equipment<\/a>/;
+
+  it('links to Settings → Equipment for a lifter with no saved list', async () => {
+    expect(await render()).toMatch(equipmentLink);
+  });
+
+  it('drops the link once a list is saved, even an empty one', async () => {
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: [] });
+    expect(await render()).not.toMatch(equipmentLink);
+    jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: ['dumbbells'] });
+    expect(await render()).not.toMatch(equipmentLink);
+  });
+
+  it('does not ask for a list when the equipment read fails', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.mocked(fetchEquipment).mockRejectedValueOnce(new Error('API down'));
+    expect(await render()).not.toMatch(equipmentLink);
+    error.mockRestore();
+  });
+
   it('marks a lift the saved list can’t do, a list with nothing ticked too', async () => {
     jest.mocked(fetchEquipment).mockResolvedValueOnce({ equipment: [] });
     expect(await render()).toContain('Needs a barbell, a squat rack and a flat bench.');

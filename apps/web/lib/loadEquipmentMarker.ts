@@ -11,14 +11,20 @@ export type EquipmentMarker = (lift: string) => LiftEquipmentMark | undefined;
 const NO_MARKS: EquipmentMarker = () => undefined;
 
 /**
+ * The marker for a lifter who hasn't saved an equipment list: it marks nothing. A page tells it
+ * apart from a failed or slow read, which marks nothing too, by identity (#2534).
+ */
+export const NO_SAVED_LIST: EquipmentMarker = () => undefined;
+
+/**
  * What marks a lift the lifter's equipment can't do (#2288). Marks none for a lifter with no saved
- * list, and none when any read fails or runs slow: a mark built without the stored substitutions
- * would save over them.
+ * list ({@link NO_SAVED_LIST}), and none when any read fails or runs slow: a mark built without the
+ * stored substitutions would save over them.
  */
 export async function loadEquipmentMarker(caller: 'WorkoutDetailPage' | 'MacrocycleProgramPage'): Promise<EquipmentMarker> {
   const read = async (): Promise<EquipmentMarker> => {
     const { equipment } = await fetchEquipment();
-    if (equipment === null) return NO_MARKS;
+    if (equipment === null) return NO_SAVED_LIST;
     const [metadata, customLifts] = await Promise.all([fetchAllLiftMetadata(), fetchCustomLifts()]);
     return equipmentMarker({ owned: equipment, metadata, customLifts });
   };
