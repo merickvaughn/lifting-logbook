@@ -260,8 +260,11 @@ describe('FocusSetup', () => {
   });
 
   describe('?area= (#2276)', () => {
-    const replaceState = jest.spyOn(window.history, 'replaceState');
-    beforeEach(() => replaceState.mockClear());
+    // Made before each test: restoreMocks (jest.config.js) restores every spy before a test (#926).
+    let replaceState: jest.SpyInstance;
+    beforeEach(() => {
+      replaceState = jest.spyOn(window.history, 'replaceState');
+    });
     const draft = () => screen.findByRole('region', { name: 'New Quads focus block' });
 
     it('fills in the area, its default pool and today, and creates nothing until Save', async () => {

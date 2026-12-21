@@ -17,7 +17,16 @@ describe('Custom Lifts HTTP (e2e, in-memory adapters)', () => {
     await app.close();
   });
 
-  const AUTH = { authorization: 'Bearer dev-token' };
+  // Each test signs in as its own account, so its custom-lift store holds only what it created
+  // (#923): an earlier test's lift can't make a later one's 409 or absence check pass by accident.
+  let accounts = 0;
+  let account = '';
+  let AUTH: Record<string, string> = {};
+  const asAccount = (name: string) => ({ authorization: `Bearer ${name}-${account}` });
+  beforeEach(() => {
+    account = `custom-lift-e2e-${++accounts}`;
+    AUTH = { authorization: `Bearer ${account}` };
+  });
 
   const inject = (
     method: string,
@@ -316,10 +325,9 @@ describe('Custom Lifts HTTP (e2e, in-memory adapters)', () => {
   });
 
   describe('ownership isolation', () => {
-    const AS_CLARKE = { authorization: 'Bearer user-clarke-lifts' };
-    const AS_DANA = { authorization: 'Bearer user-dana-lifts' };
-
     it("user B cannot see, update, or delete user A's custom lift", async () => {
+      const AS_CLARKE = asAccount('clarke');
+      const AS_DANA = asAccount('dana');
       const created = await create(
         { name: 'Clarke Special', classification: 'compound' },
         AS_CLARKE,
@@ -349,15 +357,20 @@ describe('Custom Lifts HTTP (e2e, in-memory adapters)', () => {
   });
 
   describe('consumption: GET /programs/:program/lifts', () => {
-    const AS_PICKER = { authorization: 'Bearer user-picker-lifts' };
-
     it('includes the user custom lift names in the selectable lifts list', async () => {
+      const AS_PICKER = asAccount('picker');
       await create({ name: 'Trap Bar Deadlift', classification: 'compound' }, AS_PICKER);
       const res = await inject('GET', `/programs/${SEED_PROGRAM}/lifts`, { headers: AS_PICKER });
       expect(res.statusCode).toBe(200);
       const lifts = res.json() as string[];
       expect(lifts).toContain('Trap Bar Deadlift');
       expect(lifts).toContain('Squat'); // built-ins still present
+    });
+  });
+  // #923: two tests creating the same name each get a 201, so neither sees the other's lift.
+  describe('per-test isolation', () => {
+    it.each([1, 2])('creates "Isolation Check Lift" in a store of its own (run %p)', async () => {
+      expect((await create({ name: 'Isolation Check Lift', classification: 'accessory' })).statusCode).toBe(201);
     });
   });
 });

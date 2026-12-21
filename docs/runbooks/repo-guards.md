@@ -313,6 +313,26 @@ lines that shipped and truncated, taken from git history, and pass the fixed for
 It doesn't check that the cached board IDs are live: `check-board-id-sync.mjs` checks the caches
 agree with each other, and a scheduled check against the live board is tracked separately.
 
+## Library build info inside dist (`packages/*/tsconfig.json`)
+
+```bash
+node --test scripts/check-library-build-info.test.mjs
+```
+
+The five workspace libraries other code loads from `dist` set `composite: true`, so `tsc` keeps
+build info and skips writing outputs the build info says are current. Turbo caches and replays
+only `dist/**`, so build info at the package root could describe a newer build than the replayed
+`dist` beside it: `tsc` then kept the stale declarations, and the shared turbo cache stored that
+build under the new source hash for every worktree (#2356). Docker copied a checkout's build info
+without its `dist` the same way (#2447). Each library sets `tsBuildInfoFile` to
+`dist/tsconfig.tsbuildinfo`, so the two are cached, replayed and deleted together.
+
+The test checks each library's `tsBuildInfoFile` is inside its `outDir`. It then builds a copy of
+`packages/types` twice in a temporary folder, puts the first build's `dist` back, as a cache hit
+would, and builds again: with the build info at the package root the declarations stay stale, which
+shows the test can fail, and with `packages/types`'s own tsconfig they match the source. A new
+library loaded from `dist` goes into its `LIBRARIES` list.
+
 ## Lift how-to video links (weekly)
 
 ```bash

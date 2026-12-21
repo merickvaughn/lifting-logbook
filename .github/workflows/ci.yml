@@ -152,6 +152,9 @@ jobs:
       - name: Verify turbo passes LIFTING_SKIP_DB_E2E to apps/api's tests
         run: node --test scripts/check-turbo-test-env.test.mjs
 
+      - name: Verify workspace libraries keep their tsc build info inside dist
+        run: node --test scripts/check-library-build-info.test.mjs
+
       - name: Verify turbo lint/build inputs cover every file those tasks read
         run: node scripts/check-turbo-task-inputs.mjs
 

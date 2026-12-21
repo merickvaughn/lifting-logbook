@@ -610,18 +610,6 @@ describe('ImportWizard', () => {
     mockFetchMissing.mockResolvedValue([]);
   });
 
-  // #911 review, second pass: jest.clearAllMocks() (above) resets call
-  // history but does NOT restore a jest.spyOn(console, 'error') mock — that
-  // was previously only undone by errorSpy.mockRestore() at the end of the
-  // one test using it, so any assertion failing before that line left
-  // console.error permanently mocked for every later test in this file,
-  // turning one real failure into a cascade of confusing, silently-swallowed
-  // ones. jest.restoreAllMocks() here covers it (and any future spy)
-  // unconditionally, regardless of where a test exits.
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
   it('walks Source → Classify → Review → Preview → Done for a confident classification', async () => {
     const user = userEvent.setup();
     mockPreview.mockResolvedValue(TM_PREVIEW);

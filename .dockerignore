@@ -18,6 +18,9 @@ node_modules
 # Build outputs — rebuilt inside Docker
 dist
 **/dist
+# tsc's build info, wherever a tsconfig puts it: a copy without its dist makes tsc skip writing
+# the declarations (#2447)
+**/*.tsbuildinfo
 .next
 **/.next
 

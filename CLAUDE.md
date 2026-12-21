@@ -503,10 +503,13 @@ Playwright in a fresh worktree (tracked in [#849](https://github.com/merickvaugh
 npx turbo run build --filter=@lifting-logbook/core --filter=@lifting-logbook/types --filter=@lifting-logbook/api-client --filter=@lifting-logbook/view-models
 ```
 
-**Purging build artifacts by hand needs `*.tsbuildinfo` too.** Those five packages set
-`composite: true`, so deleting `dist/` alone leaves `tsconfig.tsbuildinfo` behind and `tsc` skips
-emit entirely on the next build — `packages/types/dist` comes back with `api.d.ts` and `index.js`
-but no `index.d.ts`, which then fails `api-client`'s build with a misleading `TS7016`. Remove both:
+**Those five packages keep their build info in `dist/`** (`dist/tsconfig.tsbuildinfo`), so deleting
+`dist/` deletes both. They set `composite: true`, and build info that outlives its `dist/` makes `tsc`
+skip emit: `packages/types/dist` came back with `api.d.ts` and `index.js` but no `index.d.ts`, which
+then failed `api-client`'s build with a misleading `TS7016`, and the shared turbo cache stored such a
+build for every worktree ([#2356](https://github.com/merickvaughn/lifting-logbook/issues/2356)). A
+checkout built before that change still has a `tsconfig.tsbuildinfo` at each package root; remove it
+along with `dist/`:
 
 ```bash
 find packages apps -maxdepth 3 -name "*.tsbuildinfo" -not -path "*/node_modules/*" -delete
@@ -651,6 +654,7 @@ Each guard runs in CI (`ci.yml` → `lint-and-test`); run it locally before push
 | 13 | A `gh` or GraphQL query that reads project board items, in a script, workflow or `CLAUDE.md` snippet ([details](docs/runbooks/repo-guards.md#board-queries-that-truncate-scripts-claudemd-claude-github-docs)) | `node scripts/check-board-enumeration.mjs && node --test scripts/check-board-enumeration.test.mjs` |
 | 14 | An `outline` in `apps/web`. A rule that removes one says why on the same line: `/* focus shown by: … */` ([details](docs/runbooks/repo-guards.md#keyboard-focus-ring-appsweb)) | `node scripts/check-focus-outline.mjs && node --test scripts/check-focus-outline.test.mjs` |
 | 15 | A `page.tsx` in `apps/web`. It exports a title, `pageTitle` from `@/lib/page-title`, or says `// page title: redirects only` ([details](docs/runbooks/repo-guards.md#page-titles-appsweb)) | `node scripts/check-page-titles.mjs && node --test scripts/check-page-titles.test.mjs` |
+| 16 | A workspace library's `tsconfig.json`, or a new library loaded from `dist` ([details](docs/runbooks/repo-guards.md#library-build-info-inside-dist-packagestsconfigjson)) | `node --test scripts/check-library-build-info.test.mjs` |
 
 ### Coverage Requirements
 

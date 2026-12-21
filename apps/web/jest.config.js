@@ -19,6 +19,9 @@ const webWin32Memory =
 module.exports = {
   ...base,
   testEnvironment: 'jsdom',
+  // Restore every jest.spyOn before each test, so a spy a failed test never restored (a
+  // console.error silenced for one test, say) can't leak into the next one (#926).
+  restoreMocks: true,
   setupFilesAfterEnv: [...(base.setupFilesAfterEnv ?? []), '<rootDir>/jest.setup.ts'],
   testMatch: ['**/*.test.ts', '**/*.test.tsx'],
   transform: {
