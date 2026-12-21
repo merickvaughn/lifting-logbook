@@ -348,12 +348,12 @@ describe('WorkoutTimerView', () => {
         expect(savedMessage(container)).toBe('Between warm-ups: 1:15, saved. Rest in progress now ends in 1:15');
       });
 
-      it('says when the change leaves the rest in progress no time', async () => {
+      it('says by how much the rest in progress is over when the change leaves it no time', async () => {
         const { user, container } = await pausedInRest();
         const field = screen.getByRole('textbox', { name: 'Between warm-ups' });
         await user.clear(field);
         await user.type(field, '0{Enter}');
-        expect(savedMessage(container)).toBe('Between warm-ups: 0:00, saved. Rest in progress has now run its full time');
+        expect(savedMessage(container)).toBe('Between warm-ups: 0:00, saved. Rest in progress is now over by 0:00');
       });
 
       it('adds nothing when the change leaves the rest in progress as it was', async () => {

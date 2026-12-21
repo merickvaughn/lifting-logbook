@@ -284,11 +284,14 @@ function ToggleRow({
   );
 }
 
-/** What a saved change did to the phase in progress, such as "Rest in progress now ends in 2:52". */
+/**
+ * What a saved change did to the phase in progress: "Rest in progress now ends in 2:52", or, cut
+ * below the time already spent, "Rest in progress is now over by 0:14".
+ */
 export function runningPhaseMessage({ label, remaining }: RunningPhaseChange): string {
   return remaining > 0 ?
       `${label} in progress now ends in ${formatDuration(remaining)}`
-    : `${label} in progress has now run its full time`;
+    : `${label} in progress is now over by ${formatDuration(remaining)}`;
 }
 
 // ---------------------------------------------------------------------------
