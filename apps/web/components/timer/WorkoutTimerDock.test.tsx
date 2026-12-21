@@ -289,7 +289,7 @@ describe('WorkoutTimerDock', () => {
       await renderHarness();
       const start = screen.getByRole('button', { name: 'Start timed workout' });
       // window.innerHeight is 768 in jsdom, so the dock settles with its top at 672.
-      const rect = jest.spyOn(start, 'getBoundingClientRect').mockReturnValue({ bottom: 700 } as DOMRect);
+      const rect = jest.spyOn(start, 'getBoundingClientRect').mockReturnValue({ top: 670, bottom: 700 } as DOMRect);
       await user.click(start);
       expect(start).toHaveFocus();
       expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
@@ -298,7 +298,15 @@ describe('WorkoutTimerDock', () => {
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
       await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
       scroll.mockClear();
-      rect.mockReturnValue({ bottom: 400 } as DOMRect);
+      rect.mockReturnValue({ top: 370, bottom: 400 } as DOMRect);
+      start.focus();
+      await user.click(start);
+      expect(scroll).not.toHaveBeenCalled();
+
+      // Wholly below the screen (a lifter scrolled away): not covered, so the page stays put.
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
+      rect.mockReturnValue({ top: 900, bottom: 930 } as DOMRect);
       start.focus();
       await user.click(start);
       expect(scroll).not.toHaveBeenCalled();
