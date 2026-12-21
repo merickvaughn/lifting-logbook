@@ -6,6 +6,7 @@ import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { timerStorage } from '@/lib/timerSettings';
 import CollapsibleLiftList from './CollapsibleLiftList';
 import StartTimedWorkout from './StartTimedWorkout';
+import SetPlayHint, { SET_PLAY_HINT } from './SetPlayHint';
 import type { LiftDetail } from './CollapsibleLiftList';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -388,5 +389,31 @@ describe('CollapsibleLiftList with the timer', () => {
 
       expect(screen.queryByText('Activation')).not.toBeInTheDocument();
     });
+  });
+});
+
+// #2575: a set's ▶ is a bare symbol, so the page says in words what it does.
+describe('SetPlayHint', () => {
+  it('says what a set’s ▶ does inside a timer with sets to time', async () => {
+    render(
+      <WorkoutTimerProvider lifts={TIMER_LIFTS} program="531" macrocycleNum={1} workoutNum={1}>
+        <SetPlayHint />
+      </WorkoutTimerProvider>,
+    );
+    expect(await screen.findByText(SET_PLAY_HINT)).toBeVisible();
+  });
+
+  it('says nothing outside a timer, where no set has a ▶', () => {
+    const { container } = render(<SetPlayHint />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('says nothing when the timer has no sets to time', () => {
+    render(
+      <WorkoutTimerProvider lifts={[]} program="531" macrocycleNum={1} workoutNum={1}>
+        <SetPlayHint />
+      </WorkoutTimerProvider>,
+    );
+    expect(screen.queryByText(SET_PLAY_HINT)).not.toBeInTheDocument();
   });
 });

@@ -43,6 +43,7 @@ import { focusAreaKey } from '@/lib/focusDisplay';
 import { plannedLiftName, type CustomLiftName } from '@/lib/liftNames';
 import type { SlotEquipment } from '@/lib/loadEquipmentMarker';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
+import SetPlayHint from './SetPlayHint';
 import CollapsibleLiftList, { type FocusLiftRow, type LiftDetail, type LiftListRow } from './CollapsibleLiftList';
 import styles from './detail.module.css';
 
@@ -576,6 +577,8 @@ export default function FocusWorkout({
           {error}
         </p>
       )}
+
+      <SetPlayHint />
 
       <div className={styles.field}>
         <div className={styles.fieldMeta}>
