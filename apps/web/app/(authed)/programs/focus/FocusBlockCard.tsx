@@ -29,6 +29,7 @@ import {
   defaultPoolEntry,
   focusSettingsFor,
   formatDuration,
+  isIsoDate,
   rangeLabel,
 } from '@lifting-logbook/core';
 import Link from 'next/link';
@@ -159,10 +160,14 @@ export default function FocusBlockCard({
   const nextArea = block.nextArea ?? FOCUS_AREAS.find((other) => other !== area) ?? area;
 
   const [startDraft, setStartDraft] = useState<string | null>(null);
+  // A macrocycle block's start past its end, which wasn't saved: said, not silently undone (#2672).
+  const [pastEnd, setPastEnd] = useState<string | null>(null);
   function commitStart() {
     if (startDraft !== null && startDraft !== block.start && isUsableStart(block, startDraft, today)) {
       onPatch({ start: startDraft });
     }
+    // ISO dates compare correctly as strings.
+    setPastEnd(forMacrocycle && startDraft !== null && isIsoDate(startDraft) && startDraft > range.end ? startDraft : null);
     setStartDraft(null);
   }
   const usableDraft = startDraft !== null && startDraft !== block.start && isUsableStart(block, startDraft, today);
@@ -305,11 +310,16 @@ export default function FocusBlockCard({
                     className={`${styles.dateInput} focus-ring`}
                     aria-label="Start date"
                     max={forMacrocycle ? range.end : undefined}
+                    aria-invalid={pastEnd !== null || undefined}
+                    aria-describedby={pastEnd !== null ? `${bodyId}-past-end` : undefined}
                     // A date input reports a complete value on every keystroke of the
                     // year ("0002-…", "0020-…"), so the value saves once it rests, or
                     // on blur or Enter, and only when it is a date the block can run from.
                     value={startDraft ?? block.start}
-                    onChange={(e) => setStartDraft(e.target.value)}
+                    onChange={(e) => {
+                      setStartDraft(e.target.value);
+                      setPastEnd(null);
+                    }}
                     onBlur={commitStart}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') e.currentTarget.blur();
@@ -317,6 +327,12 @@ export default function FocusBlockCard({
                   />
                 )}
               </div>
+              {pastEnd !== null && (
+                <p id={`${bodyId}-past-end`} className={styles.alert} role="alert">
+                  Not saved: {shortDate(pastEnd)} is after the macrocycle’s last workout, {shortDate(range.end)}.
+                  Choose a day up to then.
+                </p>
+              )}
             </Field>
             <Field
               label="Selection"
@@ -472,7 +488,7 @@ export default function FocusBlockCard({
               hint={
                 forMacrocycle ?
                   // A macrocycle block gets no renewal prompt (#2672).
-                  'Prompt me: no prompt here; the next macrocycle’s setup is where you add what follows. Auto-roll: the next area runs a month from the day after. A summary of volume and PRs is shown either way.'
+                  'Let it end: the next macrocycle’s setup is where you add what follows. Auto-roll: the next area runs a month from the day after. A summary of volume and PRs is shown either way.'
                 : 'A summary of volume and PRs is shown either way.'
               }
             >
@@ -480,7 +496,7 @@ export default function FocusBlockCard({
                 <Seg
                   label="When it ends"
                   options={[
-                    ['prompt', 'Prompt me'],
+                    ['prompt', forMacrocycle ? 'Let it end' : 'Prompt me'],
                     ['autoroll', 'Auto-roll'],
                   ]}
                   value={block.onEnd}

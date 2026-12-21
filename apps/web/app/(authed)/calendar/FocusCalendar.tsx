@@ -688,7 +688,9 @@ function ActiveDetail({
         <dd>{block.pool.length > 0 ? block.pool.map((p) => p.lift).join(', ') : 'Empty'}</dd>
         <dt>When it ends</dt>
         <dd>
-          {rolls ? `Auto-roll to ${block.nextArea}` : 'Prompt me'}
+          {rolls ? `Auto-roll to ${block.nextArea}`
+          : block.period === 'macrocycle' ? 'Let it end'
+          : 'Prompt me'}
         </dd>
       </dl>
       {showRenew && <RenewPrompt block={block} today={today} onChanged={onChanged} />}

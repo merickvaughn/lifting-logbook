@@ -525,8 +525,26 @@ describe('FocusSetup', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Starts' })).not.toBeInTheDocument();
     // Its start can't pass its end (#2672 review).
     expect(screen.getByLabelText('Start date')).toHaveAttribute('max', '2026-10-31');
-    // "Prompt me" gives no prompt for it, and says so.
-    expect(screen.getByText(/^Prompt me: no prompt here; the next macrocycle’s setup is where you add what follows\./)).toBeInTheDocument();
+    // It gets no renewal prompt, so the choice that leads to one is named for what happens.
+    const onEnd = screen.getByRole('radiogroup', { name: 'When it ends' });
+    expect(within(onEnd).getByRole('radio', { name: 'Let it end' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(onEnd).queryByRole('radio', { name: 'Prompt me' })).not.toBeInTheDocument();
+    expect(screen.getByText(/^Let it end: the next macrocycle’s setup is where you add what follows\./)).toBeInTheDocument();
+
+    // A start past its end isn't saved, and says why rather than silently snapping back (#2672 usability).
+    const startDate = screen.getByLabelText('Start date');
+    fireEvent.change(startDate, { target: { value: '2026-11-01' } });
+    fireEvent.blur(startDate);
+    const refused = screen.getByRole('alert');
+    expect(refused).toHaveTextContent('Not saved: Sun, Nov 1 is after the macrocycle’s last workout, Sat, Oct 31. Choose a day up to then.');
+    expect(startDate).toHaveAttribute('aria-invalid', 'true');
+    expect(startDate).toHaveAccessibleDescription(refused.textContent ?? '');
+    expect(startDate).toHaveValue('2026-10-05');
+    expect(mocks.update).not.toHaveBeenCalled();
+    fireEvent.change(startDate, { target: { value: '2026-10-06' } });
+    expect(screen.queryByText(/^Not saved: /)).not.toBeInTheDocument();
+    fireEvent.change(startDate, { target: { value: '2026-10-05' } });
+
     await user.click(within(period).getByRole('radio', { name: 'Quarterly' }));
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { period: 'quarterly', version: 1 }, TODAY));
   });

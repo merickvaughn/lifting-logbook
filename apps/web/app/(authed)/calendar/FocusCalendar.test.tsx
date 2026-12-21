@@ -251,6 +251,17 @@ describe('FocusCalendar', () => {
     expect(screen.queryByRole('button', { name: /Biceps focus block/ })).not.toBeInTheDocument();
   });
 
+  it('says a macrocycle block just ends, with no renewal prompt (#2672)', async () => {
+    const user = userEvent.setup();
+    const macro = { period: 'macrocycle', align: 'custom', macrocycleStart: BICEPS.start, end: '2026-10-31' } as const;
+    mockFetchBlocks.mockResolvedValue([{ ...BICEPS, ...macro }]);
+    renderCalendar();
+    await user.click(await screen.findByRole('button', { name: /Biceps focus block/ }));
+    expect(screen.getByText('Let it end')).toBeInTheDocument();
+    expect(screen.queryByText('Prompt me')).not.toBeInTheDocument();
+    expect(screen.queryByText(/ends in \d+ days/)).not.toBeInTheDocument();
+  });
+
   it('prompts for an auto-roll with no next area, which would otherwise just end', async () => {
     const user = userEvent.setup();
     mockFetchBlocks.mockResolvedValue([{ ...BICEPS, onEnd: 'autoroll', nextArea: null }]);
