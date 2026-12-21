@@ -115,6 +115,29 @@ test('changes how today’s lifts are chosen, then picks one', async ({ page }) 
   await expect(page.getByText('3 sets / 6 guide')).toBeVisible();
 });
 
+// Any lift can be picked, not just the pool's (#2702), and one off the area says so.
+test('picks a lift outside the pool, which is planned and named as off the area', async ({ page }) => {
+  await page.goto(DETAIL);
+  const focus = page.getByRole('region', { name: 'Focus work' });
+  const mode = focus.getByRole('combobox', { name: 'Shoulders selection today' });
+  const another = focus.getByRole('combobox', { name: 'Pick another lift for Shoulders today' });
+  await expect(async () => {
+    await mode.selectOption('pick', { timeout: 1_000 });
+    await expect(another).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+
+  // The area's lifts come first, tagged; Bench Press is further down, untagged.
+  await expect(another.getByRole('option', { name: 'Bench Press', exact: true })).toBeAttached();
+  const picked = page.waitForResponse(
+    (res) => res.request().method() === 'PUT' && new URL(res.url()).pathname.endsWith('/focus-state'),
+  );
+  await another.selectOption('Bench Press');
+  expect((await picked).request().postDataJSON()).toMatchObject({ picks: { 'fb-shoulders': ['Bench Press'] } });
+  await expect(focus.getByRole('button', { name: '✓ Bench Press', pressed: true })).toBeVisible();
+  await expect(focus.getByText('Bench Press doesn’t train Shoulders')).toBeVisible();
+  await expect(page.getByText('3 sets / 6 guide')).toBeVisible();
+});
+
 test('keeps everything when asked, and remembers it', async ({ page }) => {
   await page.goto(DETAIL);
 
