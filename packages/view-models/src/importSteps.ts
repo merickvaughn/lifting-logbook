@@ -69,6 +69,14 @@ export const IMPORT_STEP_LABELS = [
   'Done',
 ] as const;
 
+/**
+ * A step's name in the wizard's header and progress list. Done reads Undone once the commit it
+ * reports has been undone, so the header doesn't say the import stands (#2209).
+ */
+export function importStepLabel(step: ImportStepValue, undone: boolean): string {
+  return step === ImportStep.DONE && undone ? 'Undone' : IMPORT_STEP_LABELS[step];
+}
+
 /** The steps a run shows: Assign only for a lift-records import with the step on (#1256). */
 export function visibleImportSteps(assign: boolean): ImportStepValue[] {
   return Object.values(ImportStep).filter((s) => assign || s !== ImportStep.ASSIGN);

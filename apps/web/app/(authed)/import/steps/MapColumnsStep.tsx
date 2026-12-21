@@ -153,7 +153,9 @@ export function MapColumnsStep({
           </p>
         </>
       ) : (
-        <p className={styles.infoBox}>No column information available for this file.</p>
+        // No mappings: the API sends none for strength goals, which it reads without a header map,
+        // and the e2e mock none for training maxes. Say what Next does, not a dead end (#2210).
+        <p className={styles.infoBox}>This file&apos;s columns need no mapping. Choose Next to review its rows.</p>
       )}
       {state.error && <p role="alert" className={styles.errorNote}>{state.error}</p>}
     </>
