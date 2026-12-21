@@ -18,62 +18,63 @@ import type { IMacrocycleScheduledWorkoutRepository } from '../../ports/IMacrocy
  */
 export class MacrocycleEndFocusRepository implements IFocusRepository {
   constructor(
-    private readonly base: IFocusRepository,
+    /** The store it wraps; the in-memory bundle's store discovery looks through to it. */
+    readonly inner: IFocusRepository,
     private readonly macrocycle: Pick<IMacrocycleRepository, 'listAll'>,
     private readonly scheduled: Pick<IMacrocycleScheduledWorkoutRepository, 'getScheduledWorkouts'>,
   ) {}
 
   async listBlocks(): Promise<StoredFocusBlock[]> {
-    return this.withEnds(await this.base.listBlocks());
+    return this.withEnds(await this.inner.listBlocks());
   }
 
   async getBlock(id: string): Promise<StoredFocusBlock | null> {
-    const block = await this.base.getBlock(id);
+    const block = await this.inner.getBlock(id);
     return block ? this.withEnd(block) : null;
   }
 
   async lockBlocks(ids: readonly string[]): Promise<StoredFocusBlock[]> {
-    return this.withEnds(await this.base.lockBlocks(ids));
+    return this.withEnds(await this.inner.lockBlocks(ids));
   }
 
   async createBlock(block: FocusBlock): Promise<StoredFocusBlock> {
-    return this.withEnd(await this.base.createBlock(block));
+    return this.withEnd(await this.inner.createBlock(block));
   }
 
   createBlocksIfAbsent(blocks: readonly FocusBlock[]): Promise<void> {
-    return this.base.createBlocksIfAbsent(blocks);
+    return this.inner.createBlocksIfAbsent(blocks);
   }
 
   async updateBlock(id: string, patch: FocusBlockPatch): Promise<StoredFocusBlock> {
-    return this.withEnd(await this.base.updateBlock(id, patch));
+    return this.withEnd(await this.inner.updateBlock(id, patch));
   }
 
   deleteBlock(id: string): Promise<void> {
-    return this.base.deleteBlock(id);
+    return this.inner.deleteBlock(id);
   }
 
   setPriorities(priorities: readonly { id: string; priority: number }[]): Promise<void> {
-    return this.base.setPriorities(priorities);
+    return this.inner.setPriorities(priorities);
   }
 
   getBudget(): Promise<FocusBudget> {
-    return this.base.getBudget();
+    return this.inner.getBudget();
   }
 
   setBudget(budget: FocusBudget): Promise<FocusBudget> {
-    return this.base.setBudget(budget);
+    return this.inner.setBudget(budget);
   }
 
   getDayState(program: string, macrocycleNum: number, workoutNum: number): Promise<FocusDayState | null> {
-    return this.base.getDayState(program, macrocycleNum, workoutNum);
+    return this.inner.getDayState(program, macrocycleNum, workoutNum);
   }
 
   getDayStatesForMacrocycle(program: string, macrocycleNum: number): Promise<Map<number, FocusDayState>> {
-    return this.base.getDayStatesForMacrocycle(program, macrocycleNum);
+    return this.inner.getDayStatesForMacrocycle(program, macrocycleNum);
   }
 
   saveDayState(program: string, macrocycleNum: number, workoutNum: number, state: FocusDayState): Promise<FocusDayState> {
-    return this.base.saveDayState(program, macrocycleNum, workoutNum, state);
+    return this.inner.saveDayState(program, macrocycleNum, workoutNum, state);
   }
 
   private async withEnd(block: StoredFocusBlock): Promise<StoredFocusBlock> {

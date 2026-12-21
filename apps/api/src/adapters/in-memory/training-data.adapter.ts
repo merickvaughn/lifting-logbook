@@ -6,6 +6,7 @@ import {
   TrainingRow,
   TrainingTable,
 } from '../../ports/ITrainingDataRepository';
+import { bundleStores } from './renumber';
 
 /**
  * An in-memory store holding one of Clear data's tables (#1309). Rows follow the port's
@@ -22,7 +23,7 @@ export interface TrainingStore {
 
 /** Every store in a repository bundle that holds a cleared table. */
 export function trainingStoresIn(bundle: object): TrainingStore[] {
-  return Object.values(bundle).filter(
+  return bundleStores(bundle).filter(
     (repo): repo is TrainingStore => typeof repo === 'object' && repo !== null && 'trainingTable' in repo,
   );
 }

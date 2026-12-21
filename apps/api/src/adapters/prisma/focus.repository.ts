@@ -63,8 +63,8 @@ function toFocusBlock(row: FocusBlockRow): StoredFocusBlock {
     align: row.align as FocusAlign,
     start: toIsoDate(row.start),
     // Set together with period 'macrocycle' and only then (CHECK from migration 20261221120000).
-    ...(row.macrocycleStart !== null ? { macrocycleStart: toIsoDate(row.macrocycleStart) } : {}),
-    ...(row.end !== null ? { end: toIsoDate(row.end) } : {}),
+    ...(row.macrocycleStart ? { macrocycleStart: toIsoDate(row.macrocycleStart) } : {}),
+    ...(row.end ? { end: toIsoDate(row.end) } : {}),
     selection: row.selection as FocusSelection,
     overlap: row.overlap as FocusOverlap,
     // CHECK constraint from migration 20261214130000_focus_block_deload.
