@@ -191,10 +191,10 @@
   margin: 0 auto;
 }
 
-/* Keep a control tabbed to clear of the strip, which is fixed over the page (WCAG 2.4.11, #2670):
-   the strip is about 69px tall, and 5rem matches the room `.container` leaves below it. */
+/* Keep a control tabbed to clear of the strip, which is fixed over the page (WCAG 2.4.11, #2670).
+   The strip is about 69px tall; its "Next:" line can wrap on a phone, to about 95px at three lines. */
 html:has(.bottomStrip) {
-  scroll-padding-bottom: 5rem;
+  scroll-padding-bottom: 6rem;
 }
 
 /* Two lines in the height the strip's 44px buttons need. */
