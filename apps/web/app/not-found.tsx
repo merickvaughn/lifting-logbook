@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 // dark themes' light text (1.11:1) and puts nothing in a main landmark (#2228).
 export default function NotFound() {
   return (
-    <main id={SKIP_TARGET_ID} tabIndex={-1} className={styles.page}>
+    <main id={SKIP_TARGET_ID} className={styles.page}>
       <h1 className={styles.heading}>Page not found</h1>
       <p className={styles.body}>
         There&apos;s nothing at this address. It may have moved, or the link may be wrong.

@@ -1,8 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { render, screen } from '@testing-library/react';
 import { onRouterTransitionStart } from '@/instrumentation-client';
-import { SkipTarget } from '@/components/SkipLink';
-import { SKIP_TARGET_ID } from '@/lib/focus-main';
 import ScrollToTopOnNavigate from './ScrollToTopOnNavigate';
 
 let mockPathname = '/programs';
@@ -81,25 +79,6 @@ describe('ScrollToTopOnNavigate', () => {
       follow('/glossary', type, 'Glossary');
       expect(screen.getByRole('main')).toHaveFocus();
       expect(screen.getByRole('main')).toHaveTextContent('Glossary');
-    });
-
-    it('moves to <main> when focus was on the skip link’s target around the page (#2573)', () => {
-      const page = (content: React.ReactNode) => (
-        <>
-          <ScrollToTopOnNavigate />
-          <SkipTarget>{content}</SkipTarget>
-        </>
-      );
-      const view = render(page(<main key="old">Old page</main>));
-      // A click on blank space, or on a link in Safari, focuses the target, which stays across pages.
-      document.getElementById(SKIP_TARGET_ID)?.focus();
-      expect(document.getElementById(SKIP_TARGET_ID)).toHaveFocus();
-      onRouterTransitionStart('/glossary', 'push');
-      mockPathname = '/glossary';
-      window.history.replaceState(null, '', '/glossary');
-      view.rerender(page(<main key="new">Glossary</main>));
-
-      expect(screen.getByRole('main')).toHaveFocus();
     });
 
     it('is left to the new page when the link has a hash', () => {

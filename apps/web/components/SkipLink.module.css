@@ -24,8 +24,7 @@
   outline-offset: 2px;
 }
 
-/* <main> takes focus only from this link and after a page change (#2513), and the #main target only from the link's href without JavaScript (#2573); the next Tab shows a ring on the control it reaches. */
-:global(main[tabindex='-1']:focus),
-:global(#main:focus) {
+/* <main> takes focus only from this link and after a page change (#2513); the next Tab shows a ring on the control it reaches. */
+:global(main[tabindex='-1']:focus) {
   outline: none; /* focus shown by: the control the next Tab reaches */
 }

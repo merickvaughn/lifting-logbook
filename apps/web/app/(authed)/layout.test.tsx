@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { SkipLink, SkipTarget } from '@/components/SkipLink';
 import AuthedLayout from './layout';
 import AppNav from './AppNav';
@@ -103,8 +104,19 @@ describe('(authed) layout — defense-in-depth auth guard', () => {
     const href = screen.getByRole('link', { name: 'Skip to main content' }).getAttribute('href') ?? '';
     const target = document.getElementById(href.replace(/^#/, ''));
     expect(target).not.toBeNull();
-    expect(target).toHaveAttribute('tabindex', '-1');
     expect(target).toContainElement(screen.getByText('Page content'));
+  });
+
+  it('leaves a click on page text where it was, so the next Tab follows the text (#2573)', async () => {
+    mockedAuth.mockResolvedValue({ userId: 'user_123' });
+    const element = (await AuthedLayout({ children: <p>Page content</p> })) as React.ReactElement;
+    const kids = (element.props as { children: React.ReactNode[] }).children;
+    render(<>{kids[kids.length - 1]}</>);
+
+    await userEvent.setup().click(screen.getByText('Page content'));
+
+    // A focusable target around the whole page would take focus here, and Tab would restart at its top.
+    expect(document.body).toHaveFocus();
   });
 
   it('ignores DEV_AUTH_TOKEN in production and still calls auth()', async () => {

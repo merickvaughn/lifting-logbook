@@ -21,7 +21,7 @@ export default async function Home() {
     if (userId) redirect("/macrocycle");
   }
   return (
-    <main id={SKIP_TARGET_ID} tabIndex={-1} className={styles.page}>
+    <main id={SKIP_TARGET_ID} className={styles.page}>
       <div className={styles.card}>
         <div className={styles.brand}>
           <h1 className={styles.wordmark}>Lifting Logbook</h1>

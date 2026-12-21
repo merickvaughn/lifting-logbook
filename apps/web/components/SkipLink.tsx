@@ -6,14 +6,13 @@ import styles from './SkipLink.module.css';
 
 /**
  * Wraps a layout's page content, after its header, as the skip link's `href` target (#2573). The
- * link's click still focuses the page's own `<main>`; this is where the `href` lands without it.
+ * link's click still focuses the page's own `<main>`; this is where the `href` lands without it,
+ * and following a fragment moves the browser's Tab starting point here. No `tabindex`: it wraps
+ * the whole page, so a click on any text in it would take focus and send the next Tab back to the
+ * top of the page.
  */
 export function SkipTarget({ children }: { children: ReactNode }) {
-  return (
-    <div id={SKIP_TARGET_ID} tabIndex={-1}>
-      {children}
-    </div>
-  );
+  return <div id={SKIP_TARGET_ID}>{children}</div>;
 }
 
 /**

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
-import { focusMain, SKIP_TARGET_ID } from '@/lib/focus-main';
+import { focusMain } from '@/lib/focus-main';
 import { arrivedByLink, navigationCount } from '@/lib/last-navigation';
 
 /**
@@ -42,10 +42,7 @@ export default function ScrollToTopOnNavigate() {
   useEffect(() => {
     if (!focusDue.current) return;
     focusDue.current = false;
-    // The skip link's target wraps every page and stays across pages, and a click on blank space
-    // (or, in Safari, on a link) focuses it, so focus there is no more a place than <body> (#2573).
-    const active = document.activeElement;
-    if (active === document.body || active?.id === SKIP_TARGET_ID) focusMain();
+    if (document.activeElement === document.body) focusMain();
   }, [pathname]);
   return null;
 }
