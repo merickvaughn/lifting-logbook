@@ -13,7 +13,7 @@ import {
   SaveProgramSpecResult,
 } from '../../ports/ILiftingProgramSpecRepository';
 import { InvalidRequestError, RecordNotFoundError } from '../../ports/errors';
-import { assertGroupsHaveMembers, rowsAfterImport } from '../../custom-programs/custom-program-rows';
+import { assertGroupsHaveMembers, assertOneWarmUpBasis, rowsAfterImport } from '../../custom-programs/custom-program-rows';
 import { InMemoryCustomProgramRepository } from './custom-program.adapter';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -80,7 +80,9 @@ export class InMemoryLiftingProgramSpecRepository
     const existingByKey = new Map(current.map((r) => [programSpecNaturalKey(r), r]));
     const byKey = new Map(existingByKey);
     // Before any write, so a refused import changes nothing (#1739).
-    assertGroupsHaveMembers(rowsAfterImport(existingByKey, rows));
+    const after = rowsAfterImport(existingByKey, rows);
+    assertGroupsHaveMembers(after);
+    assertOneWarmUpBasis(after);
 
     // Shared classify/dedupe/tally loop + program-spec classifier (#532) so this
     // adapter's counts match the Prisma adapter's and the preview path's. The

@@ -7,6 +7,8 @@ import {
   PROGRAM_LENGTHS,
   baseSpecMesocycleWeeks,
   programLengthWeeks,
+  readWarmUp,
+  warmUpSets as countWarmUpSets,
   type ProgramLengthMeta,
 } from '@lifting-logbook/core';
 import { liftDisplayName, workoutDateResolver, type WorkoutDay } from '@lifting-logbook/view-models';
@@ -191,7 +193,8 @@ export function deriveProgramSummary(
   }));
 
   const firstSpec = week1Specs[0];
-  const warmUpSets = firstSpec?.warmUpPct?.split(',').filter(Boolean).length ?? 0;
+  // A named ramp, sets with reps or stored fractions (#2697), counted as they plan.
+  const warmUpSets = countWarmUpSets(readWarmUp(firstSpec?.warmUpPct)).length;
   const workingSets = firstSpec?.sets ?? 0;
 
   return { durationWeeks, frequency, exercises, warmUpSets, workingSets };

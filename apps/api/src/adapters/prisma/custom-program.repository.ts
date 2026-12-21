@@ -19,6 +19,7 @@ import {
   StoredColumns,
   StoredSpecRow,
   assertGroupsHaveMembers,
+  assertOneWarmUpBasis,
   assertLengthCoversBlock,
   readStoredGroupTiming,
   readStoredLastSet,
@@ -150,6 +151,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
     assertLengthCoversBlock(data.lengthWeeks ?? null, data.specs);
     const specs = data.specs.map((s) => storedRow(s));
     assertGroupsHaveMembers(specs);
+    assertOneWarmUpBasis(specs);
     const row = await this.prisma.customProgram.create({
       data: {
         userId: this.userId,
@@ -182,6 +184,7 @@ export class PrismaCustomProgramRepository implements ICustomProgramRepository {
       if (data.specs === undefined) return undefined;
       const rows = data.specs.map((s) => storedRow(s, stored.get(specKey(s))));
       assertGroupsHaveMembers(rows);
+      assertOneWarmUpBasis(rows);
       return { deleteMany: {}, create: rows.map(prismaRow) };
     };
 

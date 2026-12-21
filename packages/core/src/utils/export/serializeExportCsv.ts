@@ -2,7 +2,7 @@ import type { ComplexInterval, EquipmentItem, GroupTiming } from '@lifting-logbo
 import { EQUIPMENT_ITEMS, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
 import { formatGroupTiming, parseGroupTiming } from '../../services/sets/groupTiming';
-import { formatWarmUp, formatWarmUpBasis, readWarmUp } from '../../services/sets/warmUp';
+import { formatWarmUp, formatWarmUpBasis, parseWarmUp } from '../../services/sets/warmUp';
 import { lastSetCells, readLastSetPlan } from '../../services/sets/lastSetPlan';
 import { formatStages, styleLabel } from '../../services/sets/setStages';
 import { withSetStructure } from '../import/liftRecordNaturalKey';
@@ -332,6 +332,12 @@ function groupTimingCell(value: ProgramSpecExportRow['groupTiming']): string {
   return 'timing' in read ? formatGroupTiming(read.timing) : '';
 }
 
+/** A row's warm-up as its `Warm-Up %` cell (#2697): the readable form, or the stored text the parser refuses. */
+function exportedWarmUp(text: string): string {
+  const read = parseWarmUp(text);
+  return 'warmUp' in read ? formatWarmUp(read.warmUp) : text;
+}
+
 /**
  * The export's columns: each header paired with the value it carries, so the two cannot drift
  * apart. They were a derived header list over a hand-written positional value row, and adding
@@ -356,8 +362,9 @@ const PROGRAM_SPEC_COLUMNS: readonly (readonly [
   ['Reps', (r) => r.reps],
   ['AMRAP?', (r) => r.amrap === true || r.amrap === 'TRUE'],
   // The row's warm-up as it plans (#2697): a ramp name or `40x5, 50x4, 60x3`, blank for none, so a
-  // row stored as fractions before #2697 exports readably.
-  ['Warm-Up %', (r) => escapeCsvFormula(formatWarmUp(readWarmUp(r.warmUpPct)))],
+  // row stored as fractions before #2697 exports readably. Stored text the parser refuses is
+  // written as stored, so the import names the text the lifter wrote instead of a rewrite of it.
+  ['Warm-Up %', (r) => escapeCsvFormula(exportedWarmUp(r.warmUpPct))],
   ['WT Decrement %', (r) => r.wtDecrementPct],
   ['Activation', (r) => escapeCsvFormula(r.activation)],
   ['Week Type', (r) => escapeCsvFormula(r.weekType ?? '')],

@@ -16,6 +16,7 @@ import {
 import {
   StoredSpecRow,
   assertGroupsHaveMembers,
+  assertOneWarmUpBasis,
   assertLengthCoversBlock,
   specKey,
   storedRow,
@@ -106,6 +107,7 @@ export class InMemoryCustomProgramRepository implements ICustomProgramRepository
     assertLengthCoversBlock(input.lengthWeeks ?? null, input.specs);
     const specs = input.specs.map((s) => storedRow(s));
     assertGroupsHaveMembers(specs);
+    assertOneWarmUpBasis(specs);
     const program: StoredProgram = {
       id: randomUUID(),
       name: input.name,
@@ -128,6 +130,7 @@ export class InMemoryCustomProgramRepository implements ICustomProgramRepository
     const stored = new Map(existing.specs.map((s) => [specKey(s), s]));
     const specs = patch.specs?.map((s) => storedRow(s, stored.get(specKey(s))));
     if (specs) assertGroupsHaveMembers(specs);
+    if (specs) assertOneWarmUpBasis(specs);
     const updated: StoredProgram = {
       ...existing,
       ...(patch.name !== undefined && { name: patch.name }),

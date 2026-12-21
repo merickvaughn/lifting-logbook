@@ -189,55 +189,60 @@ export function lastSetColumn(s: CustomProgramSpecRow, stored?: StoredColumns): 
   return s.lastSet === undefined ? stored?.lastSet ?? null : readLastSetPlan(s.lastSet);
 }
 
-/** A program row as the whole-program checks read it: its group and timing, and its warm-up basis (#2697). */
-export type ProgramCheckRow = TimedRow & { warmUpBasis?: string | null | undefined };
-
 /**
  * A group with one row on its day is refused (#1739): a group needs two or more, and the spec
  * import refuses the same. So is a timing on a row in no group, and a group whose rows give
- * different timings (#2064), and a program whose rows give different warm-up bases (#2697). `rows`
- * are the rows as stored, so a group an update keeps counts.
+ * different timings (#2064). `rows` are the rows as stored, so a group an update keeps counts.
  */
-export function assertGroupsHaveMembers(rows: ReadonlyArray<ProgramCheckRow>): void {
+export function assertGroupsHaveMembers(rows: ReadonlyArray<TimedRow>): void {
   const [lone] = singletonGroups(rows);
   if (lone) throw new InvalidRequestError(lone.message);
   const [conflict] = groupTimingConflicts(rows);
   if (conflict) throw new InvalidRequestError(conflict.message);
-  const mixed = warmUpBasisConflict(rows);
-  if (mixed !== undefined) throw new InvalidRequestError(WARM_UP_BASIS_MISMATCH);
+}
+
+/** A program row as the warm-up basis check reads it (#2697). */
+type BasisRow = { warmUpBasis?: string | null | undefined };
+
+/**
+ * A program whose rows give different warm-up bases is refused (#2697): what warm-ups are of is one
+ * setting per program. `rows` are the rows as stored, as for {@link assertGroupsHaveMembers}.
+ */
+export function assertOneWarmUpBasis(rows: ReadonlyArray<BasisRow>): void {
+  if (warmUpBasesDiffer(rows)) throw new InvalidRequestError(WARM_UP_BASIS_MISMATCH);
 }
 
 const WARM_UP_BASIS_MISMATCH =
   "Warm-up percentages must be of the same thing on every row of a program: the top set or the training max";
 
-/** The index of the first row whose warm-up basis differs from the first row's (#2697), or undefined. */
-function warmUpBasisConflict(rows: ReadonlyArray<ProgramCheckRow>): number | undefined {
-  const basis = (r: ProgramCheckRow) => (r.warmUpBasis === 'training_max' ? 'training_max' : 'top_set');
-  const first = rows[0];
-  if (!first) return undefined;
-  const at = rows.findIndex((r) => basis(r) !== basis(first));
-  return at >= 0 ? at : undefined;
+/** Whether any row's warm-up basis differs from another's (#2697); unset is the top set. */
+function warmUpBasesDiffer(rows: ReadonlyArray<BasisRow>): boolean {
+  return new Set(rows.map((r) => (r.warmUpBasis === 'training_max' ? 'training_max' : 'top_set'))).size > 1;
 }
 
+/** A program row as the whole-program checks read it: its group, timing and warm-up basis. */
+export type ImportCheckRow = TimedRow & BasisRow;
+
 /**
- * A program's rows after a spec import, for {@link assertGroupsHaveMembers} (#1739): the stored
+ * A program's rows after a spec import, for {@link assertGroupsHaveMembers} (#1739) and
+ * {@link assertOneWarmUpBasis} (#2697): the stored
  * rows, each with the first imported row of its key over it, as the import's dedupe keeps the
  * first. An imported row from a file with no `Group` column keeps its stored group, as the import
  * stores it. A file checks its own groups, but only the program's rows show a stored group the
  * file leaves with one row.
  */
 export function rowsAfterImport(
-  existingByKey: ReadonlyMap<string, ProgramCheckRow>,
+  existingByKey: ReadonlyMap<string, ImportCheckRow>,
   rows: ReadonlyArray<LiftingProgramSpec>,
-): ProgramCheckRow[] {
+): ImportCheckRow[] {
   return [...rowsAfterImportByKey(existingByKey, rows).values()];
 }
 
 /** {@link rowsAfterImport}, each by its natural key. */
 function rowsAfterImportByKey(
-  existingByKey: ReadonlyMap<string, ProgramCheckRow>,
+  existingByKey: ReadonlyMap<string, ImportCheckRow>,
   rows: ReadonlyArray<LiftingProgramSpec>,
-): Map<string, ProgramCheckRow> {
+): Map<string, ImportCheckRow> {
   const after = new Map(existingByKey);
   const imported = new Set<string>();
   for (const r of rows) {
@@ -293,9 +298,9 @@ export function storedGroupErrors(
   });
   // A warm-up basis the import would leave disagreeing with the program's other rows (#2697),
   // against the file's first row: the file itself agrees, or the validator refused it.
-  const basisAt = warmUpBasisConflict(after);
-  const basisErrors: ImportError[] =
-    basisAt === undefined ? [] : [{ row: 1, field: 'warmUpBasis', code: 'warm-up-of-mismatch', message: WARM_UP_BASIS_MISMATCH }];
+  const basisErrors: ImportError[] = warmUpBasesDiffer(after)
+    ? [{ row: 1, field: 'warmUpBasis', code: 'warm-up-of-mismatch', message: WARM_UP_BASIS_MISMATCH }]
+    : [];
   return [...groupErrors, ...timingErrors, ...basisErrors];
 }
 

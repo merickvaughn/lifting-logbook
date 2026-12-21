@@ -16,7 +16,7 @@ import {
   SaveProgramSpecResult,
 } from '../../ports/ILiftingProgramSpecRepository';
 import { PrismaClient } from '@prisma/client';
-import { assertGroupsHaveMembers, rowsAfterImport, toLiftingSpec } from '../../custom-programs/custom-program-rows';
+import { assertGroupsHaveMembers, assertOneWarmUpBasis, rowsAfterImport, toLiftingSpec } from '../../custom-programs/custom-program-rows';
 import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-program-spec.adapter';
 import { lastSetJson } from './custom-program.repository';
 import { IMPORT_BATCH_TX_OPTIONS, runInteractive } from './prisma-tx.util';
@@ -121,7 +121,9 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
           existingRows.map((row) => [programSpecNaturalKey(row), toLiftingSpec(row)]),
         );
         // Before any write, so a refused import changes nothing (#1739).
-        assertGroupsHaveMembers(rowsAfterImport(existingByKey, rows));
+        const after = rowsAfterImport(existingByKey, rows);
+        assertGroupsHaveMembers(after);
+        assertOneWarmUpBasis(after);
 
         // Counts are best-effort under a same-program concurrent-import race: a row the
         // snapshot classified as `create` whose upsert actually updated a row a racing

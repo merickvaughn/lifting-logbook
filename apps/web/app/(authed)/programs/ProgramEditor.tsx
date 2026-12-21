@@ -458,26 +458,21 @@ export default function ProgramEditor({
   // A number input reports text it can't parse as '' (blank), so the input's own validity says
   // whether a blank value is really blank.
   const lengthInput = useRef<HTMLInputElement>(null);
-  // What the program's warm-up percentages are of (#2697), one value for every row: the loaded
-  // program's, or a cloned template's, so a save sends the same basis on a row the lifter added.
-  const [warmUpBasis] = useState<WarmUpBasis>(() => {
-    const source = existing?.specs && existing.specs.length > 0
+  // The rows the editor starts from. Load an existing program's specs whenever they are provided,
+  // regardless of mode — so a future "clone an existing custom program" flow (which would pass
+  // `existing` under mode="clone") starts from the source specs instead of empty.
+  const [seedSpecs] = useState(() =>
+    existing?.specs && existing.specs.length > 0
       ? existing.specs
-      : mode === 'clone' && baseTemplateId ? templateSeedSpecs(baseTemplateId) : [];
-    return source[0]?.warmUpBasis ?? 'top_set';
-  });
+      : mode === 'clone' && baseTemplateId ? templateSeedSpecs(baseTemplateId) : [],
+  );
+  // What the program's warm-up percentages are of (#2697), one value for every row: the seed rows',
+  // so a save sends the same basis on a row the lifter added, which the API would otherwise refuse.
+  const [warmUpBasis] = useState<WarmUpBasis>(() => seedSpecs[0]?.warmUpBasis ?? 'top_set');
 
   const [days, setDays] = useState<WorkoutDayModel[]>(() => {
-    // Load an existing program's specs whenever they are provided, regardless of
-    // mode — so a future "clone an existing custom program" flow (which would pass
-    // `existing` under mode="clone") starts from the source specs instead of empty.
-    if (existing?.specs && existing.specs.length > 0) {
-      return daysFromSpecs(existing.specs);
-    }
-    if (mode === 'clone' && baseTemplateId) {
-      const seeded = daysFromSpecs(templateSeedSpecs(baseTemplateId));
-      if (seeded.length > 0) return seeded;
-    }
+    const seeded = daysFromSpecs(seedSpecs);
+    if (seeded.length > 0) return seeded;
     // New program (or a clone of a template with no registered builder): start
     // with one empty day so there is somewhere to add the first exercise.
     return [{ id: uid(), instances: [] }];

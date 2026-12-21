@@ -1,4 +1,5 @@
 import type { WarmUpBasis } from '@lifting-logbook/types';
+import { WARMUP_BASE_REPS } from '../../constants/config';
 
 /**
  * A program row's warm-up (#2697, design on #2691): none, a named ramp, or a custom list of sets.
@@ -41,15 +42,11 @@ export const WARM_UP_RAMPS: Readonly<Record<WarmUpRampName, { label: string; set
   },
 };
 
-/** A new lift's warm-up (#2691 decision 4): the owner's go-to, today's default weights and reps. */
-export const DEFAULT_WARM_UP_TEXT = '40x5, 50x4, 60x3';
-
 /** The reps of a warm-up set that names none, by its place: 5, 4, 3, ..., at least 1. */
-const BASE_REPS = 5;
-export const positionalWarmUpReps = (index: number): number => Math.max(1, BASE_REPS - index);
+export const positionalWarmUpReps = (index: number): number => Math.max(1, WARMUP_BASE_REPS - index);
 
 /** The bounds a custom warm-up is held to: a share above 0 and at most 100%, whole reps 1 to 20, up to 8 sets. */
-export const WARM_UP_LIMITS = { MAX_SETS: 8, MAX_REPS: 20, MAX_PCT: 1 } as const;
+const WARM_UP_LIMITS = { MAX_SETS: 8, MAX_REPS: 20, MAX_PCT: 1 } as const;
 
 const FORMAT_MESSAGE =
   'Warm-Up % must be None, Light, Medium, Heavy, or sets like 40x5, 50x4, 60x3 (a percentage, then x and the reps), or be blank';
@@ -70,25 +67,29 @@ export function parseWarmUp(text: string | null | undefined): WarmUpRead {
   const name = WARM_UP_RAMP_NAMES.find((n) => n === raw.toLowerCase());
   if (name) return { warmUp: { kind: 'ramp', name } };
 
-  const parts = raw.split(',').map((p) => p.trim());
-  const matches = parts.map((p) => SET_TEXT.exec(p));
-  if (matches.some((m) => m === null)) return { problem: FORMAT_MESSAGE };
-  const sets = matches.map((m, i) => {
-    const value = Number(m![1]);
+  // An empty part, as a trailing comma leaves, is skipped, as the reading before #2697 skipped it.
+  const parts = raw.split(',').map((p) => p.trim()).filter((p) => p !== '');
+  if (parts.length === 0) return { warmUp: { kind: 'none' } };
+  const sets: WarmUpSet[] = [];
+  for (const [i, part] of parts.entries()) {
+    const m = SET_TEXT.exec(part);
+    if (!m) return { problem: FORMAT_MESSAGE };
+    const [, number = '', percent, reps] = m;
+    const value = Number(number);
     // A number at most 1 with no `%` is a fraction, as every warm-up stored before #2697 is;
     // anything else is a percentage, rounded so its text reads back as the same fraction.
-    const fraction = m![2] !== '%' && value <= 1;
-    return {
+    const fraction = percent !== '%' && value <= 1;
+    sets.push({
       pct: fraction ? value : Number((value / 100).toFixed(6)),
-      reps: m![3] === undefined ? positionalWarmUpReps(i) : Number(m![3]),
-    };
-  });
+      reps: reps === undefined ? positionalWarmUpReps(i) : Number(reps),
+    });
+  }
   const problem = warmUpSetsProblem(sets);
   return problem ? { problem } : { warmUp: { kind: 'custom', sets } };
 }
 
 /** Why a custom warm-up's sets are out of bounds ({@link WARM_UP_LIMITS}), or null. */
-export function warmUpSetsProblem(sets: readonly WarmUpSet[]): string | null {
+function warmUpSetsProblem(sets: readonly WarmUpSet[]): string | null {
   const { MAX_SETS, MAX_REPS, MAX_PCT } = WARM_UP_LIMITS;
   if (sets.length > MAX_SETS) return `A warm-up has at most ${MAX_SETS} sets`;
   if (sets.some((s) => !(s.pct > 0 && s.pct <= MAX_PCT)))

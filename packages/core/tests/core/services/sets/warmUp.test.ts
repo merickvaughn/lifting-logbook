@@ -55,8 +55,15 @@ describe('parseWarmUp', () => {
     expect(sets('0.4,0.5,0.6')).toEqual(legacySets('0.4,0.5,0.6'));
   });
 
+  // The reading before #2697 skipped an empty part, so a stored `0.4,0.5,` must still save.
+  it('skips empty parts, as a trailing comma leaves', () => {
+    expect(sets('0.4,0.5,')).toEqual(legacySets('0.4,0.5,'));
+    expect(sets('40,,60')).toEqual([{ pct: 0.4, reps: 5 }, { pct: 0.6, reps: 4 }]);
+    expect(parseWarmUp(' , ,')).toEqual({ warmUp: { kind: 'none' } });
+  });
+
   it('refuses text that is not a warm-up, with a message naming the column', () => {
-    for (const text of ['abc', '40x', 'x5', '40,,60', '40-5']) {
+    for (const text of ['abc', '40x', 'x5', '40/50/60', '40-5']) {
       const read = parseWarmUp(text);
       expect(read).toEqual({ problem: expect.stringContaining('Warm-Up %') });
     }
@@ -106,7 +113,8 @@ describe('readWarmUp: no stored program changes its plan', () => {
   );
 
   it('plans the rewritten 5/3/1 preset at the same weights and reps as its old fractions', () => {
-    const rows = PRESET_BASE_SPECS['531-bbb']!;
+    const rows = PRESET_BASE_SPECS['531-bbb'] ?? [];
+    expect(rows.length).toBeGreaterThan(0);
     const max = 300;
     for (const row of rows) {
       // Before #2697 the main rows stored 40/50/60% of the max as shares of the row's load.
@@ -172,7 +180,7 @@ describe('the Warm-Up Of column', () => {
 
   it('leaves the basis out for a file without the column, so an import keeps the stored one', () => {
     const parsed = parseLiftingProgramSpec([header.slice(0, -1), row('Squat', 'Medium', '').slice(0, -1)]);
-    expect(parsed[0]).not.toHaveProperty('warmUpBasis');
-    expect(parsed[0]!.warmUpPct).toBe('Medium');
+    expect(parsed.map((r) => 'warmUpBasis' in r)).toEqual([false]);
+    expect(parsed.map((r) => r.warmUpPct)).toEqual(['Medium']);
   });
 });

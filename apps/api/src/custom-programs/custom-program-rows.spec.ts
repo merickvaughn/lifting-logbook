@@ -5,6 +5,7 @@ import { InvalidRequestError } from '../ports/errors';
 import {
   StoredSpecRow,
   assertGroupsHaveMembers,
+  assertOneWarmUpBasis,
   groupColumn,
   groupTimingColumn,
   holdsMaxColumn,
@@ -238,9 +239,9 @@ describe('custom-program-rows', () => {
 
     it('refuses a program whose rows give different bases, and counts null as the top set', () => {
       const at = (order: number, warmUpBasis: string | null) => ({ ...storedRow({ ...ROW, order }), warmUpBasis });
-      expect(() => assertGroupsHaveMembers([at(1, null), at(2, 'top_set')])).not.toThrow();
-      expect(() => assertGroupsHaveMembers([at(1, 'training_max'), at(2, 'training_max')])).not.toThrow();
-      expect(() => assertGroupsHaveMembers([at(1, 'training_max'), at(2, null)])).toThrow(
+      expect(() => assertOneWarmUpBasis([at(1, null), at(2, 'top_set')])).not.toThrow();
+      expect(() => assertOneWarmUpBasis([at(1, 'training_max'), at(2, 'training_max')])).not.toThrow();
+      expect(() => assertOneWarmUpBasis([at(1, 'training_max'), at(2, null)])).toThrow(
         new InvalidRequestError(
           'Warm-up percentages must be of the same thing on every row of a program: the top set or the training max',
         ),
