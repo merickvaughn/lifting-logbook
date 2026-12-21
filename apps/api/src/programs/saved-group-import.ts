@@ -55,12 +55,14 @@ export function savedGroupUndoBlocker(id: string, wrote: Record<string, unknown>
  * file was imported already.
  */
 async function planSavedGroups(rows: readonly SavedGroupImportRow[], repos: RepositoryBundle): Promise<PlannedSavedGroup[]> {
-  const [customLifts, aliases, stored, complexes] = await Promise.all([
-    repos.customLift.list(),
+  const [allCustomLifts, aliases, stored, complexes] = await Promise.all([
+    repos.customLift.list({ includeArchived: true }),
     repos.liftAlias.list(),
     repos.savedGroup.list(),
     repos.barbellComplex.list().then(withBuiltInComplexes),
   ]);
+  // Names resolve against live lifts; a stored group's member deleted since is still named (#2568).
+  const customLifts = allCustomLifts.filter((lift) => !lift.archivedAt);
   const slotMap = buildImportSlotMap(customLifts, aliases);
   const byName = new Map<string, SavedGroup>(stored.map((g) => [g.name, g]));
   const byLowerName = new Map<string, SavedGroup>(stored.map((g) => [g.name.toLowerCase(), g]));
@@ -74,7 +76,7 @@ async function planSavedGroups(rows: readonly SavedGroupImportRow[], repos: Repo
     const existing = byName.get(name) ?? byLowerName.get(name.toLowerCase());
     const earlier = created.get(name.toLowerCase());
     if (existing) {
-      const before = describe(existing.lifts, customLifts);
+      const before = describe(existing.lifts, allCustomLifts);
       return {
         delta:
           unknown.length === 0 && sameLifts(existing.lifts, known)

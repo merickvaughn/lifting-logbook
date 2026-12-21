@@ -223,6 +223,21 @@ describe('day-groups.csv (e2e, in-memory adapters, #1845)', () => {
     });
   });
 
+  // A name resolves against live lifts only, so no row can match a stored group whose member was
+  // deleted, and the preview has no `before` to name that member in (#2568).
+  it("doesn't resolve a deleted custom lift a stored group names", async () => {
+    const user = as('day-groups-import-deleted-lift');
+    const lift = (await user.json('POST', '/lifts/custom', { name: 'Gone Lift', classification: 'accessory' })).json<CustomLiftResponse>();
+    await user.dayGroup(2, [{ lift: lift.id }, { lift: 'Squat' }]);
+    expect((await user.json('DELETE', `/lifts/custom/${lift.id}`)).statusCode).toBe(204);
+
+    const res = await user.upload('preview', 'Day Offset,Lift 1,Lift 2\n2,Gone Lift,Squat\n', 'day-groups');
+
+    const deltas = res.json<ImportPreviewResponse>().preview?.deltas;
+    expect(deltas).toEqual([expect.objectContaining({ kind: 'skip', message: 'This account has no lift named "Gone Lift"' })]);
+    expect(deltas?.[0]).not.toHaveProperty('before');
+  });
+
   it('round-trips every group into an empty account, which groups the same lifts on the same days', async () => {
     const from = as('day-groups-round-trip-from');
     const lift = (await from.json('POST', '/lifts/custom', { name: 'Zercher Lunge', classification: 'accessory' })).json<CustomLiftResponse>();
