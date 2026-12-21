@@ -6,7 +6,7 @@ jest.mock('@/lib/api', () => ({
 
 import { fetchAllLiftMetadata, fetchCustomLifts, fetchEquipment } from '@/lib/api';
 import { EQUIPMENT_TIMEOUT_MS } from '@/lib/equipment-timeout';
-import { loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
+import { NO_SAVED_LIST, loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
 
 const equipment = fetchEquipment as unknown as jest.Mock;
 const metadata = fetchAllLiftMetadata as unknown as jest.Mock;
@@ -35,8 +35,16 @@ describe('loadEquipmentMarker (#2288)', () => {
 
   it('marks nothing, and reads nothing more, with no saved list', async () => {
     equipment.mockResolvedValue({ equipment: null });
-    expect((await load())('Squat')).toBeUndefined();
+    const marker = await load();
+    expect(marker('Squat')).toBeUndefined();
+    // So the program page can say where to save one (#2534).
+    expect(marker).toBe(NO_SAVED_LIST);
     expect(metadata).not.toHaveBeenCalled();
+  });
+
+  it('does not say no list is saved when the read fails (#2534)', async () => {
+    equipment.mockRejectedValue(new Error('API down'));
+    expect(await load()).not.toBe(NO_SAVED_LIST);
   });
 
   it('marks by a list saved empty', async () => {

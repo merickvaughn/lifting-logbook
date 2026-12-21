@@ -17,7 +17,7 @@ async function saveEquipment(page: Page, request: APIRequestContext, items: stri
   await page.getByRole('radio', { name: 'Only what I tick' }).check();
   for (const name of items) await page.getByRole('checkbox', { name, exact: true }).check();
   await page.getByRole('button', { name: 'Save equipment' }).click();
-  await expect(page.getByText(/^Saved: \d+ items?\.$/)).toBeVisible();
+  await expect(page.getByText(/^Saved: \d+ items?\./)).toBeVisible();
 }
 
 test('no saved equipment: no lift is marked', async ({ page, request }) => {

@@ -32,7 +32,7 @@ test('saved equipment: the lifts it can do first, the rest labelled', async ({ p
   await page.getByRole('radio', { name: 'Only what I tick' }).check();
   for (const name of ['Barbell and plates', 'Squat or power rack']) await page.getByRole('checkbox', { name, exact: true }).check();
   await page.getByRole('button', { name: 'Save equipment' }).click();
-  await expect(page.getByText(/^Saved: \d+ items?\.$/)).toBeVisible();
+  await expect(page.getByText(/^Saved: \d+ items?\./)).toBeVisible();
   await page.goto(PICK);
   await expect(page.getByText('Needs dumbbells.')).toBeVisible();
   expect((await offered(page)).map((text) => text.replace(/\s+/g, ' ').trim())).toEqual([

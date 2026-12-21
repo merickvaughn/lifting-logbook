@@ -118,7 +118,7 @@
   color: var(--color-text-muted);
 }
 
-/* Links inherit the text color globally, so the way to the Focus page is marked here (#2560). */
+/* Links inherit the text color globally, so the links in these notes are marked here (#2534, #2560). */
 .focusNote a {
   color: var(--color-accent-text);
   text-decoration: underline;

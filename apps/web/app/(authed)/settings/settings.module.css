@@ -23,6 +23,12 @@
   margin-top: var(--space-3);
 }
 
+/* The global reset leaves links looking like text, as a save message's link was (#2534). */
+.plain [role='status'] a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
 .plain label + select {
   margin-left: var(--space-2);
 }

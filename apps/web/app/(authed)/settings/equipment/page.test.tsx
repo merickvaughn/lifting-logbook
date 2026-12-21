@@ -3,12 +3,18 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import type { EquipmentItem } from '@lifting-logbook/types';
 import { EQUIPMENT_ITEMS } from '@lifting-logbook/types/values';
-import { fetchEquipment } from '@/lib/api';
+import { fetchCustomLifts, fetchEquipment, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
 import { putEquipment } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import EquipmentSettingsPage from './page';
 
-jest.mock('@/lib/api', () => ({ fetchEquipment: jest.fn() }));
+jest.mock('@/lib/api', () => ({
+  fetchCustomLifts: jest.fn(),
+  fetchEquipment: jest.fn(),
+  fetchMacrocycleDashboard: jest.fn(),
+  fetchProgramSpec: jest.fn(),
+}));
+jest.mock('@/lib/active-program', () => ({ getActiveProgram: jest.fn().mockResolvedValue('5-3-1') }));
 jest.mock('@/lib/client-api', () => ({ putEquipment: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 const mockRefresh = jest.fn();
@@ -31,6 +37,70 @@ describe('Settings > Equipment (#2287)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPut.mockImplementation(async (body) => ({ equipment: body.equipment }));
+    jest.mocked(fetchMacrocycleDashboard).mockResolvedValue({ macrocycleNum: 3 } as Awaited<ReturnType<typeof fetchMacrocycleDashboard>>);
+    jest.mocked(fetchProgramSpec).mockResolvedValue([]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
+  });
+
+  // #2534: a save that leaves program lifts it can't do says so and links to where they're marked.
+  describe('the link to the program marks (#2534)', () => {
+    const marksLink = () => screen.queryByRole('link', { name: 'See them marked, with swaps' });
+    beforeEach(() =>
+      jest.mocked(fetchProgramSpec).mockResolvedValue(
+        ['Squat', 'Squat', 'Dumbbell Row'].map((lift) => ({ lift })) as Awaited<ReturnType<typeof fetchProgramSpec>>,
+      ),
+    );
+
+    it('links to the current program page when the saved list leaves a program lift undoable', async () => {
+      const user = await open(null);
+      await user.click(some());
+      await user.click(item('Dumbbells'));
+      await user.click(save());
+      const status = await screen.findByText(/^Saved: 1 item\./);
+      expect(status).toHaveTextContent('Saved: 1 item. 1 lift in your program needs equipment you don’t have.');
+      expect(marksLink()).toHaveAttribute('href', '/macrocycle/3/program');
+    });
+
+    it('counts each program lift once, however many weeks plan it', async () => {
+      const user = await open([]);
+      await user.click(save());
+      expect(await screen.findByText(/^Saved: 0 items\./)).toHaveTextContent(
+        'Saved: 0 items. 2 lifts in your program need equipment you don’t have.',
+      );
+    });
+
+    it('does not count a custom lift, which the program page never marks, even under a built-in name', async () => {
+      jest.mocked(fetchCustomLifts).mockResolvedValue([{ id: 'custom-1', name: 'Squat' }] as Awaited<ReturnType<typeof fetchCustomLifts>>);
+      const user = await open([]);
+      await user.click(save());
+      expect(await screen.findByText(/^Saved: 0 items\./)).toHaveTextContent(
+        'Saved: 0 items. 1 lift in your program needs equipment you don’t have.',
+      );
+    });
+
+    it('has no link when the list can do every program lift, or is everything', async () => {
+      const user = await open(['barbell', 'rack']);
+      await user.click(item('Dumbbells'));
+      await user.click(save());
+      await screen.findByText(/^Saved: 3 items\./);
+      expect(marksLink()).not.toBeInTheDocument();
+
+      await user.click(everything());
+      await user.click(save());
+      await screen.findByText('Saved: you have everything.');
+      expect(marksLink()).not.toBeInTheDocument();
+    });
+
+    it('still saves, with no link, when the program read fails', async () => {
+      const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      jest.mocked(fetchProgramSpec).mockRejectedValue(new Error('API down'));
+      const user = await open([]);
+      await user.click(save());
+      await screen.findByText(/^Saved: 0 items\./);
+      expect(marksLink()).not.toBeInTheDocument();
+      expect(error).toHaveBeenCalledWith('[EquipmentSettingsPage] program read failed, no link to its marks', 'API down');
+      error.mockRestore();
+    });
   });
 
   it('opens on everything, with no checklist, when no list is saved', async () => {
