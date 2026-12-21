@@ -337,7 +337,7 @@ describeOrSkip('Postgres backend', () => {
         expect(responses.map((res) => res.statusCode).sort()).toEqual([200, 400]);
         // Refused by the drop-set rule against what the other PATCH stored, not for another reason.
         const refused = responses.find((res) => res.statusCode === 400);
-        expect(refused?.body).toContain('must be lighter than the stage before it');
+        expect(refused?.body).toContain('must be lighter than the weight before it');
         const stored = rowToLiftRecord(await prisma.liftRecord.findUniqueOrThrow({ where: { id } }));
         expect(setStructureProblem(stored)).toBeUndefined();
       }, DB_E2E_HOOK_TIMEOUT_MS);

@@ -43,12 +43,12 @@ export function setStructureProblem(set: SetStructureFields): SetStructureProble
   }
   let previous = set.weight;
   for (const [i, stage] of stages.entries()) {
-    const n = stageNumber(i);
+    const name = stageName(setStyle, i);
     if (setStyle === "drop") {
-      if (stage.restSeconds !== undefined) return inStages(`Stage ${n} of a drop set has a rest, and a drop set has none.`);
-      if (!(stage.weight < previous)) return inStages(`Stage ${n} of a drop set must be lighter than the stage before it.`);
+      if (stage.restSeconds !== undefined) return inStages(`${name} has a rest, and a drop set has none.`);
+      if (!(stage.weight < previous)) return inStages(`${name} must be lighter than the weight before it.`);
     } else if (stage.weight !== set.weight) {
-      return inStages(`Stage ${n} of a rest-pause set must be at the set's weight, ${set.weight}.`);
+      return inStages(`${name} must be at the set's weight, ${set.weight}.`);
     }
     previous = stage.weight;
   }
@@ -56,11 +56,12 @@ export function setStructureProblem(set: SetStructureFields): SetStructureProble
 }
 
 /**
- * The number a lifter reads for the later stage at `index` of a set's `stages` (#1741): the set's
- * own weight and reps are stage 1, so its later stages are numbered from 2.
+ * What a lifter reads for the later stage at `index` of a set's `stages`: `Drop 1`, `Drop 2`, or
+ * `Rest-pause 1`, numbered from 1 after the set's own weight and reps (#2637). It was "Stage 2",
+ * counting the set as stage 1 (#1741), which didn't say the row was a drop.
  */
-export function stageNumber(index: number): number {
-  return index + 2;
+export function stageName(setStyle: SetStyle, index: number): string {
+  return `${setStyle === "drop" ? "Drop" : "Rest-pause"} ${index + 1}`;
 }
 
 /** A rest-pause stage's rest before it, as a lifter reads it: `after 15 s` (#1741). */

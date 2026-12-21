@@ -384,9 +384,9 @@ describe('buildTimerQueue — staged sets (#1741)', () => {
       ['set', 'Set 2', workSet, false],
       // The plan's stage rest, not the preset's, with the default for a stage that names none.
       ['rest', 'Set 2', 20, true],
-      ['set', 'Set 2, stage 2', workSet, false],
+      ['set', 'Set 2, rest-pause 1', workSet, false],
       ['rest', 'Set 2', 15, true],
-      ['set', 'Set 2, stage 3', workSet, false],
+      ['set', 'Set 2, rest-pause 2', workSet, false],
       // The set's own rest, into the next lift, counts up as any other.
       ['rest', 'Set 2', restWork, false],
       ['prep', 'Set 1', prep, false],
@@ -396,7 +396,7 @@ describe('buildTimerQueue — staged sets (#1741)', () => {
     // "Up next" from a stage rest names the mini-set it leads to.
     expect(at(queue, 5).next).toEqual({
       lift: 'Bench Press',
-      setLabel: 'Set 2, stage 2',
+      setLabel: 'Set 2, rest-pause 1',
       spec: '3 × 185 lbs',
       setIndex: 1,
       liftIndex: 0,

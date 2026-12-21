@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { BarbellComplexResponse, CustomProgramSummaryResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
+import type { EditorDeepLink } from '@/lib/program-editor-link';
 import BrowseTab from './BrowseTab';
 import EditorTab from './EditorTab';
 import styles from './programs.module.css';
@@ -18,6 +19,8 @@ type Props = {
   complexes: BarbellComplexResponse[] | null;
   /** What the weekly set counts need besides the sets (#1018). */
   volumeInputs: VolumeResolverInputs;
+  /** Opens My Programs on this program, from a link (#976). */
+  deepLink?: EditorDeepLink | null;
 };
 
 export default function ProgramsTabs({
@@ -27,8 +30,9 @@ export default function ProgramsTabs({
   customPrograms,
   complexes,
   volumeInputs,
+  deepLink = null,
 }: Props) {
-  const [activeTab, setActiveTab] = useState<Tab>('browse');
+  const [activeTab, setActiveTab] = useState<Tab>(deepLink ? 'editor' : 'browse');
   const [currentActive, _setCurrentActive] = useState(activeProgram);
 
   function handleProgramSaved(_id: string) {
@@ -81,6 +85,7 @@ export default function ProgramsTabs({
           customPrograms={customPrograms}
           complexes={complexes}
           volumeInputs={volumeInputs}
+          deepLink={deepLink}
           onProgramSaved={handleProgramSaved}
         />
       )}

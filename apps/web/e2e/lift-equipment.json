@@ -51,7 +51,7 @@
     "cable-pull-through": {"spellings":["Cable Pull-Through","cable-pull-through"],"setups":[["cable-single"]]},
     "cable-crunch": {"spellings":["Cable Crunch","cable-crunch"],"setups":[["cable-single"]]},
     "hanging-leg-raise": {"spellings":["Hanging Leg Raise","hanging-leg-raise"],"setups":[["pull-up-bar"]]},
-    "cable-woodchop": {"spellings":["Cable Chop","Cable Woodchop","Woodchop","cable-woodchop"],"setups":[["cable-single"],["bands"]]},
+    "cable-woodchop": {"spellings":["Cable Chop","Cable Woodchop","Cable Woodchopper","Woodchop","Woodchopper","cable-woodchop"],"setups":[["cable-single"],["bands"]]},
     "pallof-press": {"spellings":["Pallof Press","pallof-press"],"setups":[["cable-single"],["bands"]]},
     "landmine-rotation": {"spellings":["Landmine Rotation","landmine-rotation"],"setups":[["barbell"]]},
     "landmine-press": {"spellings":["Landmine Press","landmine-press"],"setups":[["barbell"]]},
@@ -72,6 +72,9 @@
     "single-leg-rdl": {"spellings":["Single-Leg RDL","Single-Leg Romanian Deadlift","single-leg-rdl"],"setups":[[]]},
     "suitcase-carry": {"spellings":["Suitcase Carry","suitcase-carry"],"setups":[["dumbbells"],["kettlebells"],["barbell"]]},
     "wrist-curl": {"spellings":["Wrist Curl","wrist-curl"],"setups":[["dumbbells"],["barbell"]]},
-    "reverse-wrist-curl": {"spellings":["Reverse Wrist Curl","reverse-wrist-curl"],"setups":[["dumbbells"],["barbell"]]}
+    "reverse-wrist-curl": {"spellings":["Reverse Wrist Curl","reverse-wrist-curl"],"setups":[["dumbbells"],["barbell"]]},
+    "low-to-high-cable-lift": {"spellings":["Cable Lift","Low-to-High Cable Lift","Low-to-High Cable Woodchop","Low-to-High Woodchop","low-to-high-cable-lift"],"setups":[["cable-single"],["bands"]]},
+    "landmine-rotational-press": {"spellings":["Landmine Rotational Press","Landmine Rotational Push Press","Rotational Landmine Press","landmine-rotational-press"],"setups":[["barbell"]]},
+    "landmine-anti-rotation-press": {"spellings":["Landmine Anti-Rotation Press","Landmine Pallof Press","landmine-anti-rotation-press"],"setups":[["barbell"]]}
   }
 }

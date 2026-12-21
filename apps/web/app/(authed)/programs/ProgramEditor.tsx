@@ -34,7 +34,7 @@ import type {
   WarmUpBasis,
 } from '@lifting-logbook/types';
 import { createCustomProgram, updateCustomProgram, switchProgram, redateMacrocycle } from './actions';
-import { templateSeedSpecs } from '@lifting-logbook/view-models';
+import { catalogProgramFor, templateSeedSpecs } from '@lifting-logbook/view-models';
 import ProgramVolume from '@/components/ProgramVolume';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import { localToday } from '@/lib/calendarDay';
@@ -446,7 +446,12 @@ export default function ProgramEditor({
   const increment = defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
 
   const [name, setName] = useState(
-    mode === 'edit' ? (existing?.name ?? '') : mode === 'clone' ? `${existing?.name ?? ''} (copy)` : '',
+    mode === 'edit'
+      ? (existing?.name ?? '')
+      : mode === 'clone'
+        ? // A built-in template has no `existing`; its copy is named after it, not " (copy)" (#976).
+          `${existing?.name ?? catalogProgramFor(baseTemplateId ?? '')?.name ?? ''} (copy)`.trim()
+        : '',
   );
   const [description, setDescription] = useState(
     mode === 'edit' ? (existing?.description ?? '') : '',

@@ -460,6 +460,10 @@ describe("validateLiftImport", () => {
       // #2273
       ["Wrist Curl", "wrist-curl"],
       ["Reverse Wrist Curl", "reverse-wrist-curl"],
+      // #2678: the rotational lifts for sport-specific focus (aliases import as the name; see liftIdentity).
+      ["Low-to-High Cable Lift", "low-to-high-cable-lift"],
+      ["Landmine Rotational Press", "landmine-rotational-press"],
+      ["Landmine Anti-Rotation Press", "landmine-anti-rotation-press"],
     ])("recognizes %s as the catalog lift %s", (name, id) => {
       for (const form of [name, id]) {
         const records = [makeRecord({ lift: form as LiftRecord["lift"] })];
@@ -469,6 +473,23 @@ describe("validateLiftImport", () => {
         expect(valid[0]!.lift).toBe(name);
         expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
       }
+    });
+
+    // #2678: an alias imports as typed and resolves to the catalog lift.
+    it.each([
+      ["Cable Woodchopper", "cable-woodchop"],
+      ["Woodchopper", "cable-woodchop"],
+      ["Cable Lift", "low-to-high-cable-lift"],
+      ["Low-to-High Woodchop", "low-to-high-cable-lift"],
+      ["Low-to-High Cable Woodchop", "low-to-high-cable-lift"],
+      ["Landmine Rotational Push Press", "landmine-rotational-press"],
+      ["Rotational Landmine Press", "landmine-rotational-press"],
+      ["Landmine Pallof Press", "landmine-anti-rotation-press"],
+    ])("imports the alias %s as the catalog lift %s", (alias, id) => {
+      const { valid, errors } = validateLiftImport([makeRecord({ lift: alias as LiftRecord["lift"] })], importMap);
+      expect(errors).toEqual([]);
+      expect(valid).toHaveLength(1);
+      expect(builtInLiftFor(valid[0]!.lift)?.id).toBe(id);
     });
 
     it("keeps resolving existing abbreviations to the same ids", () => {

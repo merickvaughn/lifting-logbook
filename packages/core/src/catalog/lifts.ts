@@ -676,9 +676,11 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
   // catalog lift its muscles follow. The research, with every source, is in the engineering
   // journal at sessions/lifting-logbook/reports/2026-12-13-strength-type-lifts.md.
 
-  // Rotation: the cable is pulled diagonally across the body, high to low or low to high, turning
-  // through the hips and trunk. No primary source on its muscles was found; the trunk turns the
-  // load, so Core leads, and the shoulders and hips that start the turn follow.
+  // Rotation: the cable is pulled diagonally down across the body, high to low, turning through the
+  // hips and trunk: the "chop" of the chop and lift (Voight, Hoogenboom & Cook 2008,
+  // https://pmc.ncbi.nlm.nih.gov/articles/PMC2953333/). The low-to-high "lift" is Low-to-High Cable
+  // Lift (#2678). No primary source on its muscles was found; the trunk turns the load, so Core
+  // leads, and the shoulders and hips that start the turn follow.
   {
     id: 'cable-woodchop', name: 'Cable Woodchop', classification: 'accessory',
     equipment: [['cable-single'], ['bands']],
@@ -686,7 +688,7 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Core'], secondary: ['Front Delts', 'Glutes'] },
     progression: DOUBLE_8_12,
     qualities: ['Rotational'],
-    aliases: ['Woodchop', 'Cable Chop'],
+    aliases: ['Woodchop', 'Cable Chop', 'Cable Woodchopper', 'Woodchopper'],
   },
   // Anti-rotation: standing side-on to the cable, the hands press out from the chest and the trunk
   // resists being turned. The arms press, but the load pulls sideways, so it is no push pattern.
@@ -949,5 +951,57 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Forearms'], secondary: [] },
     progression: DOUBLE_8_12,
     qualities: [],
+  },
+
+  // --- Rotational lifts for sport-specific focus (issue #2678) ---
+  // Asked for by the owner on 2026-12-21 for the rotational strength and power focus (#2674). At
+  // the end of the catalog, like #2298's and #2273's, so no focus area's or quality's default pool
+  // shifts. Cable Woodchopper is Cable Woodchop's alias, not a lift of its own.
+  //
+  // The "lift" of the chop and lift: the cable runs from low on one side to high across the body,
+  // the reverse of Cable Woodchop (Voight, Hoogenboom & Cook 2008,
+  // https://pmc.ncbi.nlm.nih.gov/articles/PMC2953333/, who describe both patterns; Palmer & Uhl 2011,
+  // https://pmc.ncbi.nlm.nih.gov/articles/PMC3070502/, found their power output reliable to test).
+  // Neither measured muscles, so they follow Cable Woodchop.
+  {
+    id: 'low-to-high-cable-lift', name: 'Low-to-High Cable Lift', classification: 'accessory',
+    equipment: [['cable-single'], ['bands']],
+    movementProfile: { patterns: [], jointActions: ['internal-rotation', 'external-rotation'], complexity: 'compound' },
+    muscles: { primary: ['Core'], secondary: ['Front Delts', 'Glutes'] },
+    progression: DOUBLE_8_12,
+    qualities: ['Rotational'],
+    aliases: ['Cable Lift', 'Low-to-High Woodchop', 'Low-to-High Cable Woodchop'],
+  },
+  // A landmine press driven by turning the hips and trunk: the bar starts at the shoulder with the
+  // body turned toward it, and the lifter pivots on the back foot as the arm presses up and across.
+  // It presses, so it keeps Landmine Press's vertical push, and it turns, so it adds the rotation.
+  // No primary source on its muscles was found; they follow Landmine Press with the trunk turning
+  // the load beside the shoulder, and the hips that start the turn. Not tagged `Power`: no source
+  // was found measuring it as a power lift, and it is planned on double progression like the press.
+  {
+    id: 'landmine-rotational-press', name: 'Landmine Rotational Press', classification: 'accessory',
+    equipment: [['barbell']], // one end of the bar in a landmine, or wedged in a corner
+    movementProfile: {
+      patterns: ['push', 'vertical'],
+      jointActions: ['flexion', 'extension', 'internal-rotation', 'external-rotation'],
+      complexity: 'compound',
+    },
+    muscles: { primary: ['Front Delts', 'Core'], secondary: ['Triceps', 'Chest', 'Glutes'] },
+    progression: DOUBLE_8_12,
+    qualities: ['Rotational'],
+    aliases: ['Landmine Rotational Push Press', 'Rotational Landmine Press'],
+  },
+  // Standing side-on to the landmine, the bar's end held at the chest in both hands and pressed
+  // straight out, while the trunk resists the bar pulling it round: Pallof Press on a landmine.
+  // Like Pallof Press, the load pulls sideways, so it is no push pattern. No primary source on its
+  // muscles was found; they follow Pallof Press, with the shoulders and triceps holding the bar out.
+  {
+    id: 'landmine-anti-rotation-press', name: 'Landmine Anti-Rotation Press', classification: 'accessory',
+    equipment: [['barbell']], // one end of the bar in a landmine, or wedged in a corner
+    movementProfile: { patterns: [], jointActions: ['flexion', 'extension'], complexity: 'compound' },
+    muscles: { primary: ['Core'], secondary: ['Front Delts', 'Triceps'] },
+    progression: DOUBLE_8_12,
+    qualities: ['Rotational', 'Isometric strength'],
+    aliases: ['Landmine Pallof Press'],
   },
 ];
