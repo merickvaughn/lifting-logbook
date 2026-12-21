@@ -245,7 +245,13 @@ test.describe('the lift pool', () => {
     const style = page.getByRole('combobox', { name: 'Style (Lateral Raise)' });
     const chosen = await patchFrom(page, () => style.selectOption('5/3/1 wave (Wendler)'));
     expect(chosen.pool?.[0]).toMatchObject({ style: 'wave_531', sets: 3, repsLow: 5, repsHigh: 5 });
-    await expect(page.getByText(/4 weeks of 3 sets, heaviest last/)).toBeVisible();
+    // #2582: the weeks and the raise are on the card, the styles' explanations a click away.
+    const weeks = page.getByRole('list', { name: 'The wave’s weeks' });
+    await expect(weeks.getByRole('listitem')).toHaveCount(4);
+    await expect(weeks.getByRole('listitem').first()).toHaveText(/^Week 1: 5 reps @ \d/);
+    await expect(page.getByText(/Once week 3 is logged, the max rises by [\d.]+ lbs, to [\d.]+ lbs, for the next wave\./)).toBeVisible();
+    await page.getByText('What the styles do').first().click();
+    await expect(page.getByText(/4 weeks of 3 sets, heaviest last/).first()).toBeVisible();
 
     await page.reload();
     await openShoulders(page);
@@ -253,7 +259,10 @@ test.describe('the lift pool', () => {
 
     await page.goto('/macrocycle/1/workout/1/detail');
     const focus = page.getByRole('region', { name: 'Focus work' });
-    await expect(focus.getByRole('button', { name: /^Lateral Raise.*Week 1 of 4: 3 × 5, last set all-out/ })).toBeVisible();
+    const lift = focus.getByRole('button', { name: /^Lateral Raise.*Week 1 of 4: 3 × 5, last set all-out/ });
+    await expect(lift).toBeVisible();
+    await lift.click();
+    await expect(focus.getByText(/The max goes up by [\d.]+ lbs, to [\d.]+ lbs, once week 3 is logged\./)).toBeVisible();
   });
 });
 

@@ -10406,6 +10406,12 @@
           },
           "waveWeek": {
             "type": "number"
+          },
+          "waveMax": {
+            "type": "number"
+          },
+          "waveRaise": {
+            "type": "number"
           }
         },
         "required": [

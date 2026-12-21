@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  DEFAULT_WEIGHT_INCREMENT,
   DEFAULT_WEIGHT_UNIT,
   resolveLengthUnit,
   resolveMidThighDistanceCm,
@@ -24,6 +25,16 @@ export async function getPreferredUnit(): Promise<WeightUnit> {
   // fallback-covered-by: apps/web/lib/__tests__/preferences.test.ts
   const settings = await getUserSettings().catch(() => null);
   return settings?.unit ?? DEFAULT_WEIGHT_UNIT;
+}
+
+/**
+ * The user's default weight increment, what a 5/3/1 wave lift's max rises by (#2582), as the API
+ * reads it; the default when unset or when the API is unreachable, and never throws.
+ */
+export async function getDefaultWeightIncrement(): Promise<number> {
+  // fallback-covered-by: apps/web/lib/__tests__/preferences.test.ts
+  const settings = await getUserSettings().catch(() => null);
+  return settings?.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
 }
 
 /**

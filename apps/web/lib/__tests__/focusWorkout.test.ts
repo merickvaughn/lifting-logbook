@@ -334,8 +334,20 @@ describe('describePrescription for the 5/3/1 wave', () => {
     const text = describePrescription(wave(1, [5, 5, 5], [65, 75, 85], 3), 'lbs');
     expect(text.summary).toBe('Week 1 of 4: 3 × 5, last set all-out');
     expect(text.setSpecs).toEqual(['5 reps @ 65 lbs', '5 reps @ 75 lbs', '5 reps @ 85 lbs, all-out']);
-    expect(text.hint).toMatch(/^5\/3\/1 wave \(Wendler\): 4 weeks of 3 sets/);
-    expect(text.hint).toMatch(/The max goes up once week 3, the 5\/3\/1 week, is logged\.$/);
+    // An older API, with no raise: the hint says when, not how much.
+    expect(text.hint).toBe('5/3/1 wave (Wendler). The max goes up once week 3 is logged.');
+  });
+
+  // #2582: the testers couldn't tell what the max would rise by, or to what.
+  it('says what the max rises by and to, from the max this wave plans from', () => {
+    const raised = { ...wave(1, [5, 5, 5], [65, 75, 85], 3), waveMax: 100, waveRaise: 5 };
+    expect(describePrescription(raised, 'lbs').hint).toBe(
+      '5/3/1 wave (Wendler). The max goes up by 5 lbs, to 105 lbs, once week 3 is logged.',
+    );
+    const week3 = { ...wave(3, [5, 3, 1], [75, 85, 95], 3), waveMax: 100, waveRaise: 2.5 };
+    expect(describePrescription(week3, 'lbs').hint).toBe(
+      '5/3/1 wave (Wendler). Logging this week raises the max by 2.5 lbs, to 102.5 lbs, for the next wave.',
+    );
   });
 
   it('words the 5/3/1 week by its reps, and says logging it raises the max', () => {

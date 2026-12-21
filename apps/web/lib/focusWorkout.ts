@@ -99,7 +99,7 @@ function describeStyle(rx: FocusStylePrescriptionResponse, unit: WeightUnit, inD
     },
   );
   const last = rx.lastReps && rx.lastReps.length > 0 ? `Last time: ${rx.lastReps.join(', ')}. ` : '';
-  if (rx.waveWeek !== undefined) return describeWave(rx, rx.waveWeek, setSpecs, last, inDeloadWeek);
+  if (rx.waveWeek !== undefined) return describeWave(rx, rx.waveWeek, setSpecs, last, inDeloadWeek, unit);
   // Both single-row styles plan their all-out set first.
   const allOut = rx.amrapSet === null ? '' : ', top set all-out';
   const target =
@@ -126,21 +126,29 @@ function describeWave(
   setSpecs: string[],
   last: string,
   inDeloadWeek: boolean,
+  unit: WeightUnit,
 ): FocusPrescriptionText {
   const weeks = FOCUS_STYLE_SPECS[rx.style].weeks?.length ?? week;
   const waveDeload = week === weeks;
   const shape = rx.reps.every((reps) => reps === rx.reps[0]) ? `${rx.sets} × ${rx.reps[0] ?? 0}` : rx.reps.join('/');
+  // What the raise is and the max it gives, when the API says (#2582); an older API doesn't.
+  const by =
+    rx.waveRaise !== undefined && rx.waveMax !== undefined ?
+      ` by ${formatWeight(rx.waveRaise, 'lbs', unit)}, to ${formatWeight(rx.waveMax + rx.waveRaise, 'lbs', unit)},`
+    : '';
   const next =
     week === WAVE_RAISE_WEEK ?
       inDeloadWeek ? 'A deload week’s sets don’t count, so the max stays for the next wave.'
-      : 'Logging this week raises the max for the next wave.'
-    : week < WAVE_RAISE_WEEK ? `The max goes up once week ${WAVE_RAISE_WEEK}, the 5/3/1 week, is logged.`
+      : `Logging this week raises the max${by} for the next wave.`
+    : week < WAVE_RAISE_WEEK ? `The max goes up${by} once week ${WAVE_RAISE_WEEK} is logged.`
     : 'The next wave starts after this week.';
   return {
     summary: `Week ${week} of ${weeks}${waveDeload ? ', deload' : ''}: ${shape}${rx.amrapSet === null ? '' : ', last set all-out'}`,
     perSet: setSpecs[0] ?? shape,
     setSpecs,
-    hint: `${FOCUS_STYLE_LABELS[rx.style]}: ${FOCUS_STYLE_SHAPES[rx.style]}. ${last}${next}`,
+    // The row's summary already says this week's sets, so the hint leaves out the four weeks the
+    // Focus page lists, which both usability testers found repeated (#2582).
+    hint: `${FOCUS_STYLE_LABELS[rx.style]}. ${last}${next}`,
   };
 }
 

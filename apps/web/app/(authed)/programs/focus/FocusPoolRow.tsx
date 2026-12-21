@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useId } from 'react';
-import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, withStyleShape } from '@lifting-logbook/core';
+import { localToday } from '@/lib/calendarDay';
+import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, isWaveEntry, withStyleShape } from '@lifting-logbook/core';
 import type {
   FocusBlock,
   FocusInclude,
@@ -18,13 +20,27 @@ import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import {
   FOCUS_PROGRESSION_LABELS,
+  FOCUS_PROGRESSION_SHAPES,
   FOCUS_STYLE_LABELS,
   FOCUS_STYLE_SHAPES,
   INCLUDE_LABELS,
+  focusWavePreview,
 } from '@lifting-logbook/view-models';
 import styles from './focus.module.css';
 
 const { MAX_SETS, MAX_REPS, MAX_WEIGHT } = FOCUS_LIMITS;
+
+/**
+ * What a wave lift's preview works out with (#2582): `plate`, the increment its weights round to,
+ * as the program's; `raise`, what its max rises by after week 3, the user's default increment.
+ * `plateVaries` when the program's rows round to different increments: the API rounds a day's
+ * focus weights to that day's first row's, so a workout can differ from the preview.
+ */
+export interface WaveIncrements {
+  plate: number;
+  plateVaries: boolean;
+  raise: number;
+}
 
 /** "Side Delts, Traps (2°)": the catalog's muscles for a lift, secondary ones marked. */
 function muscleTags(lift: string): string {
@@ -49,12 +65,32 @@ function withStyle(block: FocusBlock, entry: FocusPoolEntry, style: FocusStyle |
   return { ...next, sets, repsLow, repsHigh };
 }
 
+/** Said under a wave's weeks when the program's rows round to different increments. */
+export const WAVE_PLATE_NOTE =
+  'Your program rounds its lifts to different increments, and a workout rounds these to its first lift’s, so a day’s weights can differ a little.';
+
+/** A wave lift's weeks, each with its sets, then when its max rises (#2582). */
+function WaveWeeks({ id, weeks, raise, note }: { id: string; weeks: readonly string[]; raise: string; note?: string }) {
+  return (
+    <div id={id} className={styles.miniHint}>
+      <ul className={styles.waveWeeks} aria-label="The wave’s weeks">
+        {weeks.map((week) => (
+          <li key={week}>{week}</li>
+        ))}
+      </ul>
+      <p className={styles.waveRaise}>{raise}</p>
+      {note && <p className={styles.waveRaise}>{note}</p>}
+    </div>
+  );
+}
+
 /** One lift in a focus block's pool: when it is used, and its prescription inputs. */
 export default function FocusPoolRow({
   block,
   entry,
   programLifts,
   unit,
+  waveIncrements,
   onChange,
   onRemove,
 }: {
@@ -63,6 +99,7 @@ export default function FocusPoolRow({
   /** The program's lifts, for "Skip when planned". */
   programLifts: readonly string[];
   unit: WeightUnit;
+  waveIncrements: WaveIncrements;
   onChange: (next: FocusPoolEntry) => void;
   onRemove: () => void;
 }) {
@@ -168,7 +205,6 @@ export default function FocusPoolRow({
           <Select<FocusStyle | ''>
             label={`Style (${lift})`}
             value={entry.style ?? ''}
-            // Only the styles core can plan; the 5/3/1 wave waits on #2570.
             options={[
               ['', `Block’s progression: ${FOCUS_PROGRESSION_LABELS[progression]}`] as const,
               ...FOCUS_STYLES.map((style) => [style, FOCUS_STYLE_LABELS[style]] as const),
@@ -176,11 +212,39 @@ export default function FocusPoolRow({
             describedBy={entry.style ? styleHintId : undefined}
             onChange={(value) => onChange(withStyle(block, entry, value))}
           />
-          {entry.style && (
-            <span id={styleHintId} className={styles.miniHint}>
-              {FOCUS_STYLE_SHAPES[entry.style]}.
-            </span>
-          )}
+          <details className={styles.styleHelp}>
+            <summary>What the styles do</summary>
+            <dl>
+              <div>
+                <dt>Block’s progression: {FOCUS_PROGRESSION_LABELS[block.progression]}</dt>
+                <dd>{FOCUS_PROGRESSION_SHAPES[block.progression]}.</dd>
+              </div>
+              {FOCUS_STYLES.map((style) => (
+                <div key={style}>
+                  <dt>{FOCUS_STYLE_LABELS[style]}</dt>
+                  <dd>{FOCUS_STYLE_SHAPES[style]}.</dd>
+                </div>
+              ))}
+            </dl>
+            <p>
+              In the glossary: <Link href="/glossary#training-max">training max</Link>,{' '}
+              <Link href="/glossary#deload">deload</Link> and <Link href="/glossary#amrap">all-out sets</Link>.
+            </p>
+          </details>
+          {isWaveEntry(entry) ?
+            <WaveWeeks
+              id={styleHintId}
+              // Rows render only once the page has loaded its blocks in the browser, so today is
+              // the lifter's own day, as the workout's plan reads it.
+              {...focusWavePreview(entry, waveIncrements.plate, waveIncrements.raise, unit, localToday())}
+              note={waveIncrements.plateVaries ? WAVE_PLATE_NOTE : undefined}
+            />
+          : entry.style && (
+              <span id={styleHintId} className={styles.miniHint}>
+                {FOCUS_STYLE_SHAPES[entry.style]}.
+              </span>
+            )
+          }
         </div>
         {entry.style ?
           <div className={styles.mini}>

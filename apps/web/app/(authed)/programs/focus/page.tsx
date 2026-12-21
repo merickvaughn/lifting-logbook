@@ -8,7 +8,7 @@ import {
 } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
 import { loadOwnedEquipment } from '@/lib/loadOwnedEquipment';
-import { getPhaseSuggestionDays, getPreferredUnit } from '@/lib/preferences';
+import { getDefaultWeightIncrement, getPhaseSuggestionDays, getPreferredUnit } from '@/lib/preferences';
 import { buildWorkoutDays, workoutDateResolver, type FocusWeekWorkout } from '@lifting-logbook/view-models';
 import FocusSetup from './FocusSetup';
 import type { Metadata } from 'next';
@@ -30,13 +30,14 @@ export default async function FocusPage({
   const { block, area } = await searchParams;
   const prefillArea = FOCUS_AREAS.find((a): a is FocusArea => a === area);
   const program = await getActiveProgram();
-  const [dashboard, specs, customLifts, unit, phaseSuggestionDays, owned] = await Promise.all([
+  const [dashboard, specs, customLifts, unit, phaseSuggestionDays, owned, raise] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchCustomLifts(),
     getPreferredUnit(),
     getPhaseSuggestionDays(),
     loadOwnedEquipment('FocusPage'),
+    getDefaultWeightIncrement(),
   ]);
 
   // A spec row can name a custom lift by its uuid; focus pools and rules name lifts.
@@ -70,6 +71,13 @@ export default async function FocusPage({
       programLifts={programLifts}
       workouts={workouts}
       unit={unit}
+      // A wave's weights round to the program's increment, as the API's plan does, and its max
+      // rises by the user's default (#2582). The API rounds to each day's first row's.
+      waveIncrements={{
+        plate: specs[0]?.increment ?? raise,
+        plateVaries: new Set(specs.map((row) => row.increment)).size > 1,
+        raise,
+      }}
       phaseSuggestionDays={phaseSuggestionDays}
       requestedBlock={typeof block === 'string' ? block : undefined}
       prefillArea={prefillArea}
