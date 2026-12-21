@@ -755,7 +755,10 @@ next block. A pool edit made after the successor was stored didn't reach it eith
   - Under `percent_wave` a max change still moves the successor's max by the same amount
     (Amendment 2), which keeps the rollover raise.
 - **The setup page does the same** when the lifter points the next area back at the block's own:
-  the successor it retargets takes the block's pool, selection and progression.
+  the successor it retargets takes the block's pool, selection and progression. So that this
+  edit doesn't restart the wave, a pool edit keeps the `waveStart` a lift newly put on the wave
+  has in the series block the edited one follows, as a block created in the series does
+  (Amendment 16).
 - The successor only follows edits while it is queued, as before.
 
 **Alternatives rejected.**

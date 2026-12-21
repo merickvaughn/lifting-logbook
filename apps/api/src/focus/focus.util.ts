@@ -6,6 +6,7 @@ import {
   defaultFocusPool,
   expandRollovers,
   isSameLift,
+  isWaveEntry,
   keepsFocusMode,
   nextStart,
   parseIsoDate,
@@ -125,12 +126,12 @@ export async function saveBlockEdit(
   const [before] = await focus.lockBlocks([id]);
   if (!before) throw new FocusBlockNotFoundError(id);
   if (version !== undefined && version !== before.version) throw new FocusBlockStaleError(id, version, before.version);
+  const blocks = await focus.listBlocks();
   const edit = patch.pool
-    ? { ...patch, pool: withWaveStarts(before.pool, withoutStaleLastReps(before.pool, patch.pool), waveDay(patch.start ?? before.start, today)) }
+    ? { ...patch, pool: withWaveStarts(wavePrior(blocks, before), withoutStaleLastReps(before.pool, patch.pool), waveDay(patch.start ?? before.start, today)) }
     : patch;
   const after: FocusBlock = { ...before, ...edit };
 
-  const blocks = await focus.listBlocks();
   const followOn = await lockedFollowOn(focus, blocks, before, after, today);
   // Only the successor (the block on the day after) takes the block's settings (Amendment 4);
   // a follow-on the lifter queued later, inside the block's new range, only moves.
@@ -226,6 +227,18 @@ function overlaps(a: FocusBlock, b: FocusBlock): boolean {
   const x = blockRange(a);
   const y = blockRange(b);
   return x.start <= y.end && y.start <= x.end;
+}
+
+/**
+ * The entries whose `waveStart` a pool edit keeps: the block's own wave lifts, then the pool of the
+ * series block it follows, as a block created in the series keeps (ADR-039, Amendment 16). So the
+ * setup page copying a block's pool into its successor doesn't restart the wave there (#2580).
+ */
+function wavePrior(blocks: readonly FocusBlock[], block: FocusBlock): FocusPoolEntry[] {
+  const followed = blocks
+    .filter((b) => b.series === block.series && b.start < block.start)
+    .reduce<FocusBlock | undefined>((latest, b) => (latest && latest.start > b.start ? latest : b), undefined);
+  return [...block.pool.filter(isWaveEntry), ...(followed?.pool ?? [])];
 }
 
 /** Moves `followOn` to start the day after `after` ends, if it doesn't already. */

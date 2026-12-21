@@ -111,6 +111,16 @@ describe('saveBlockEdit', () => {
     });
   });
 
+  // #2580 review: the setup page copies a block's pool into its successor; the wave goes on.
+  it('keeps the wave start of the block the edited one follows, for a lift put on the wave', async () => {
+    const waved = { ...defaultPoolEntry('Hammer Curl'), style: 'wave_531' as const, waveStart: '2026-10-05' };
+    focus = new InMemoryFocusRepository();
+    await focus.createBlock({ ...october, nextArea: 'Biceps', pool: [waved] });
+    await focus.createBlock({ ...november, area: 'Biceps', pool: defaultFocusPool('Biceps') });
+    await saveBlockEdit(focus, 'november', { pool: [{ ...waved, waveStart: '2026-11-01' }] }, TODAY);
+    expect((await block('november'))?.pool).toEqual([waved]);
+  });
+
   it("throws FocusBlockNotFoundError for a block the user doesn't have", async () => {
     await expect(saveBlockEdit(focus, 'nope', { overlap: 'skip' }, TODAY)).rejects.toBeInstanceOf(FocusBlockNotFoundError);
   });
