@@ -157,7 +157,8 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
                 </pre>
                 {unfilled.length > 0 && (
                   <p className={styles.muted}>
-                    No item has {listWords(unfilled)} filled in, so Copy as text leaves {unfilled.length === 1 ? 'it' : 'them'} out.
+                    No item has {listWords(unfilled)} filled in. Copy as text leaves {unfilled.length === 1 ? 'it' : 'them'} out; the CSV and
+                    the spreadsheet copy keep {unfilled.length === 1 ? 'it as an empty column' : 'them as empty columns'}.
                   </p>
                 )}
               </>

@@ -170,9 +170,15 @@ describe('ExportDialog (#2215)', () => {
     const plain = item('glycine', 'Glycine', { doses: [dose('pm', '3 g')] });
     window.localStorage.setItem(EXPORT_COLUMNS_KEY, JSON.stringify(['product', 'manufacturer', 'dosage']));
     render(<ExportDialog stack={{ ...stack, items: [plain] } as unknown as Stack} onClose={jest.fn()} />);
-    expect(screen.getByText('No item has Manufacturer filled in, so Copy as text leaves it out.')).toBeInTheDocument();
+    expect(
+      screen.getByText('No item has Manufacturer filled in. Copy as text leaves it out; the CSV and the spreadsheet copy keep it as an empty column.'),
+    ).toBeInTheDocument();
     await user.click(box('Short note'));
-    expect(screen.getByText('No item has Manufacturer and Short note filled in, so Copy as text leaves them out.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'No item has Manufacturer and Short note filled in. Copy as text leaves them out; the CSV and the spreadsheet copy keep them as empty columns.',
+      ),
+    ).toBeInTheDocument();
     // A column some item fills isn't named.
     await user.click(box('Manufacturer'));
     await user.click(box('Short note'));
