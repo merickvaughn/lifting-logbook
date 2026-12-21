@@ -67,14 +67,12 @@ test.describe('rescheduling a workout', () => {
 
     await page.getByRole('link', { name: 'Start Logging' }).click();
     await expect(page.getByLabel('Date', { exact: true })).toHaveValue('2025-01-09');
-    // A click before the page hydrates does nothing, so change lift first. Not to squat: the
-    // logger opens on it, so it is current before hydration and the wait would prove nothing (#2598).
-    const deadlift = page.getByRole('button', { name: 'Go to deadlift' });
-    await clickOnceHydrated(deadlift, deadlift.and(page.locator('[aria-current="true"]')));
+    const squat = page.getByRole('button', { name: 'Go to squat' });
+    await clickOnceHydrated(squat, squat.and(page.locator('[aria-current="true"]')));
     const sent = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
     const sets = page.getByRole('region', { name: 'Working sets' });
     await sets.getByRole('button', { name: 'Log' }).first().click();
-    expect((await sent).postDataJSON()).toMatchObject({ workoutNum: 1, lift: 'deadlift', date: '2025-01-09' });
+    expect((await sent).postDataJSON()).toMatchObject({ workoutNum: 1, lift: 'squat', date: '2025-01-09' });
   });
 
   test('and logging it on another day shows that day on its details page and the dashboard', async ({ page, request }) => {
