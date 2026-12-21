@@ -261,7 +261,8 @@ export function buildView(stack: Stack, dayTypeId: string): SupplementsView {
 
   return {
     dayType,
-    activeCount: stack.items.filter((i) => i.status === 'active').length,
+    // Things taken, not rows: a mix counts each of its parts (#2344).
+    activeCount: stack.items.filter((i) => i.status === 'active').reduce((n, i) => n + (i.parts?.length ?? 1), 0),
     flaggedCount: notesByItem.size,
     protein: {
       total: `${num(totalOf(totals, 'protein', 'g'))} g`,

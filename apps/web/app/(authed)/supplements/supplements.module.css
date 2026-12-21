@@ -68,7 +68,8 @@
 .form fieldset { border: 1px solid var(--color-border); border-radius: 8px; padding: 0.5rem 0.75rem; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .doseRow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr) auto; gap: 0.5rem; align-items: end; }
 .dayTypes { grid-column: 1 / -1; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
-.form .check { display: flex; align-items: center; gap: 0.25rem; }
+/* 24 px tall at least, for the tick-boxes and radios they hold: the WCAG 2.2 target size (SC 2.5.8, #2344). */
+.form .check { display: flex; align-items: center; gap: 0.25rem; min-height: 24px; }
 .twoCol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; }
 .linkRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 0.5rem; align-items: end; }
 /* At phone width the slot and the link label each take their own line. */
@@ -103,6 +104,10 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 /* A save error sits in the footer above the buttons and can wrap to two or three lines on a phone. */
 .dialog:has(.formFooter [role='alert']) { scroll-padding-bottom: 10rem; }
 .formButtons button:disabled { opacity: 0.5; cursor: not-allowed; }
+/* Outlined like the Export dialog's, so they read as buttons; the main action is filled with the
+   accent, its edge in the 3:1 mark like .segmentOn's (#2332). Remove (.danger) stays a red link. */
+.formButtons button:not(.danger), .detailActions button, .splitButton { border: 1px solid currentColor; border-radius: 6px; padding: 0.3rem 0.7rem; min-height: 2rem; }
+.formButtons button.primary { border-color: var(--color-accent-mark); }
 .exportColumns { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.25rem 0.75rem; }
 .exportButtons, .exportShortcuts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .exportShortcuts { margin-bottom: 0.5rem; }
@@ -122,6 +127,8 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; }
 .primary { background: var(--color-accent); color: var(--color-on-accent); }
 .rowControls { display: flex; align-items: center; gap: 0.5rem; padding-right: 0.25rem; }
+/* The label around a row's tick-box: a 24 px target (WCAG 2.2 SC 2.5.8, #2344). */
+.tick { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; cursor: pointer; }
 .startButton { background: var(--color-accent); color: var(--color-on-accent); border: 0; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .editButton { border: 1px solid var(--color-border-strong); background: none; color: inherit; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .row:has(.rowControls) { display: flex; align-items: center; }

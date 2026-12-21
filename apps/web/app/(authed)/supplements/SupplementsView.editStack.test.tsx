@@ -16,6 +16,7 @@ jest.mock('@/lib/client-api', () => ({
   setSupplementStatus: jest.fn().mockResolvedValue({}),
   createSupplementMix: jest.fn().mockResolvedValue({}),
   addToSupplementMix: jest.fn().mockResolvedValue({}),
+  splitSupplementMix: jest.fn().mockResolvedValue({}),
 }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
@@ -527,6 +528,131 @@ describe('a failed write', () => {
     expect(await failure(bar())).toBeInTheDocument();
     await user.click(within(bar()).getByRole('button', { name: 'Mark active' }));
     await barGone();
+  });
+});
+
+describe('after a bulk action or a split (#2333, #2340)', () => {
+  const part = (itemId: string) => ({ itemId, name: itemId, ingredients: [] });
+  const WITH_MIX: Stack = { ...STACK, items: [...STACK.items, item('broth', 'Broth', { parts: [part('a'), part('b')], doses: [dose('am', '1 cup')] })] };
+  /** The message is in view (the `saved` style, not the screen-reader-only one) with `text`. */
+  const shown = (text: string) =>
+    waitFor(() => {
+      expect(announcement()).toHaveTextContent(text);
+      expect(announcement()).toHaveClass('saved');
+      expect(announcement()).not.toHaveClass('srOnly');
+    });
+  /** The next tap anywhere on the page clears it. */
+  const clearedByNextTap = async () => {
+    await user.click(screen.getByRole('heading', { name: 'Supplemental protein' }));
+    expect(announcement().textContent).toBe('');
+    expect(announcement()).toHaveClass('srOnly');
+  };
+  /**
+   * Records how many dialogs were on the page each time Done (Edit stack) took focus. jsdom doesn't make the page
+   * inert behind a modal dialog, so this stands in for the browser, where focusing Done while a dialog
+   * is still there does nothing and focus falls to the page body.
+   */
+  const dialogsWhenToggleFocused = () => {
+    const seen: number[] = [];
+    const focus = HTMLElement.prototype.focus;
+    jest.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options) {
+      if (this.textContent === 'Done' || this.textContent === 'Edit stack') seen.push(document.querySelectorAll('dialog').length);
+      focus.call(this, options);
+    });
+    return seen;
+  };
+
+  it('shows each result in view, Combine, Add to a mix, Move, Remove and Split, until the next tap', async () => {
+    await enterEditMode(WITH_MIX);
+    await tick('Nutricost Pre-X');
+    await tick('Quest protein (vanilla milkshake)');
+    await user.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    await user.type(screen.getByLabelText('Mix name'), 'Shake');
+    await user.click(screen.getByRole('button', { name: 'Combine' }));
+    await shown('Combined 2 items into a mix.');
+    await clearedByNextTap();
+
+    await tick('Fish oil');
+    await user.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    await user.click(screen.getByRole('button', { name: 'Add to Broth' }));
+    await shown('Added Fish oil to Broth.');
+    await clearedByNextTap();
+
+    await tick('Fish oil');
+    await user.click(within(bar()).getByRole('button', { name: 'Move to…' }));
+    await user.click(screen.getByRole('button', { name: 'Move' }));
+    await shown('Moved 1 row.');
+    await clearedByNextTap();
+
+    await tick('Fish oil');
+    await user.click(within(bar()).getByRole('button', { name: 'Remove' }));
+    await user.click(within(bar()).getByRole('button', { name: 'Tap again to remove 1 item' }));
+    await shown('Removed 1 item.');
+    await clearedByNextTap();
+
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await user.click(screen.getByRole('button', { name: /^Broth/ }));
+    await user.click(screen.getByRole('button', { name: 'Split into 2 items' }));
+    await shown('Split Broth into 2 items.');
+    await clearedByNextTap();
+  });
+
+  it('leaves no earlier success in the live region once a new action starts, or fails', async () => {
+    await enterEditMode();
+    await tick('Fish oil');
+    await user.click(within(bar()).getByRole('button', { name: 'Move to…' }));
+    await user.click(screen.getByRole('button', { name: 'Move' }));
+    await shown('Moved 1 row.');
+
+    // A write still in flight: the old message has gone already.
+    let finish: (v: unknown) => void = () => {};
+    (setSupplementStatus as jest.Mock).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await tick('Fish oil');
+    // From the keyboard, as well as by a tap.
+    within(bar()).getByRole('button', { name: 'Mark pending' }).focus();
+    await user.keyboard('{Enter}');
+    expect(setSupplementStatus).toHaveBeenCalledTimes(1);
+    expect(announcement().textContent).toBe('');
+    finish({});
+    await shown('Marked 1 item pending.');
+
+    (removeSupplementItems as jest.Mock).mockRejectedValueOnce(new Error('down'));
+    await tick('Fish oil');
+    await user.click(within(bar()).getByRole('button', { name: 'Remove' }));
+    await user.click(within(bar()).getByRole('button', { name: 'Tap again to remove 1 item' }));
+    expect(await failure(bar())).toHaveTextContent('Couldn’t save that');
+    expect(announcement().textContent).toBe('');
+
+    (createSupplementMix as jest.Mock).mockRejectedValueOnce(new Error('down'));
+    await tick('Nutricost Pre-X');
+    await user.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Mix name'), 'Shake{Enter}');
+    expect(await failure(dialog)).toHaveTextContent('Couldn’t combine them');
+    expect(announcement().textContent).toBe('');
+  });
+
+  it('moves focus to Done only once a bulk dialog or the detail panel has left the page', async () => {
+    const seen = dialogsWhenToggleFocused();
+    await enterEditMode(WITH_MIX);
+    await tick('Nutricost Pre-X');
+    await tick('Quest protein (vanilla milkshake)');
+    await user.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
+    await user.type(screen.getByLabelText('Mix name'), 'Shake');
+    await user.click(screen.getByRole('button', { name: 'Combine' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus());
+
+    await tick('Fish oil');
+    await user.click(within(bar()).getByRole('button', { name: 'Move to…' }));
+    await user.click(screen.getByRole('button', { name: 'Move' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus());
+
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await user.click(screen.getByRole('button', { name: /^Broth/ }));
+    await user.click(screen.getByRole('button', { name: 'Split into 2 items' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit stack' })).toHaveFocus());
+    // Combine, Move and Split each focus it once, the tap on Done too; never with a dialog still there.
+    expect(seen).toEqual([0, 0, 0, 0]);
   });
 });
 

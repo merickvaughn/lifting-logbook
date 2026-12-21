@@ -65,13 +65,16 @@ function Row({ row, onOpen, edit }: { row: RowModel; onOpen: (row: RowModel, ope
       </button>
       {edit && (
         <span className={styles.rowControls}>
-          {/* An item can have a row in several slots, so the label names which one this is. */}
-          <input
-            type="checkbox"
-            aria-label={`Select ${row.item.name}${row.slot && row.item.status === 'active' ? `, ${SLOT_LABEL[row.slot]}` : ''}`}
-            checked={edit.selected}
-            onChange={edit.onToggle}
-          />
+          {/* An item can have a row in several slots, so the label names which one this is. The label
+              around the box makes a 24 px target (WCAG 2.2 SC 2.5.8, #2344). */}
+          <label className={styles.tick}>
+            <input
+              type="checkbox"
+              aria-label={`Select ${row.item.name}${row.slot && row.item.status === 'active' ? `, ${SLOT_LABEL[row.slot]}` : ''}`}
+              checked={edit.selected}
+              onChange={edit.onToggle}
+            />
+          </label>
           {edit.onStart && (
             <button type="button" className={styles.startButton} disabled={edit.busy} onClick={edit.onStart} aria-label={`Start ${row.item.name}`}>
               Start
@@ -142,9 +145,10 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   // The bulk bar's button that opened a dialog, and the Edit stack/Done toggle, for focus when the bar goes.
   const bulkOpener = useRef<HTMLElement | null>(null);
   const modeToggle = useRef<HTMLButtonElement>(null);
-  // Where focus goes once a dismissed form has gone: until it and any detail panel under it leave
-  // the page, a modal dialog makes everything behind it inert, so focusing it at once would fail.
-  const afterForm = useRef<HTMLElement | null>(null);
+  // Where focus goes once a dismissed form, bulk dialog or detail panel has gone: until it and any
+  // panel under it leave the page, a modal dialog makes everything behind it inert, so focusing it
+  // at once would fail (#2333).
+  const afterClose = useRef<HTMLElement | null>(null);
   const openForm = (mode: FormMode, el: HTMLElement | null) => {
     formOpener.current = el;
     setForm(mode);
@@ -168,10 +172,10 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   }, [importOpen]);
 
   useEffect(() => {
-    if (form || !afterForm.current) return;
-    afterForm.current.focus();
-    afterForm.current = null;
-  }, [form]);
+    if (form || dialog || openId || !afterClose.current) return;
+    afterClose.current.focus();
+    afterClose.current = null;
+  }, [form, dialog, openId]);
 
   // A tick belongs to a row as it was: after a day-type switch, a refresh, Start or an edit, a row
   // that's gone or now shows another slot or status is unticked rather than left selected unseen.
@@ -275,11 +279,14 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
     rowCount === itemIds.length ? `${rowCount} selected` : `${rowCount} rows selected (${plural(itemIds.length)})`;
   const closeDialog = () => {
     setDialog(null);
-    bulkOpener.current?.focus();
+    afterClose.current = bulkOpener.current;
   };
   const dialogDone = (message: string) => {
     setDialog(null);
-    finishBulk(message);
+    clearSelection();
+    setAnnouncement(message);
+    // The bar goes with the selection, so focus moves to Done once the dialog has gone.
+    afterClose.current = modeToggle.current;
   };
   const openItem = stack.items.find((i) => i.id === openId);
   const noWorkout = !view.dayType.sessionTime && view.workout.count === 0;
@@ -659,7 +666,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
             // The mix's row goes with it, so focus moves to the page's Edit stack button.
             setOpenId(null);
             setAnnouncement(message);
-            modeToggle.current?.focus();
+            afterClose.current = modeToggle.current;
           }}
         />
       )}
@@ -680,7 +687,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
             if (done) setAnnouncement(done);
             // The add button, or for an edit the row whose panel it came from. A replace moves or
             // removes that row, so focus goes to the Edit stack toggle, which stays.
-            afterForm.current = form.kind === 'replace' ? modeToggle.current : formOpener.current;
+            afterClose.current = form.kind === 'replace' ? modeToggle.current : formOpener.current;
           }}
         />
       )}

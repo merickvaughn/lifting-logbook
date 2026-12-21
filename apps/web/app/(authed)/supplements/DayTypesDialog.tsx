@@ -154,7 +154,7 @@ export function DayTypesDialog({ stack, onCancel, onDone }: Props) {
         <p className={styles.muted}>Flags stimulants in sessions after this time.</p>
         {error && <p role="alert">{error}</p>}
         <div className={styles.formButtons}>
-          <button type="submit" disabled={busy}>
+          <button type="submit" className={styles.primary} disabled={busy}>
             Save
           </button>
           <button type="button" disabled={busy} onClick={onCancel}>

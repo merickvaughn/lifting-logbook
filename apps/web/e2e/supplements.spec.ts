@@ -664,3 +664,149 @@ for (const viewport of [{ width: 1280, height: 800 }, PHONE]) {
     expect(await padding()).toBe('auto');
   });
 }
+
+/** The page's message after a change: in view, with `text`, until the next tap clears it (#2340). */
+async function expectShownUntilNextTap(page: Page, text: string) {
+  const message = page.getByTestId('supp-announcement');
+  await expect(message).toHaveText(text);
+  await expect(message).toBeVisible();
+  // Visible text, not the 1px box a screen reader's text sits in.
+  expect((await message.boundingBox())?.height).toBeGreaterThan(20);
+  await page.getByRole('heading', { name: 'Supplemental protein' }).click();
+  await expect(message).toHaveText('');
+}
+
+test('after Combine, Add to a mix, Move, Remove and Split, focus is on Edit stack / Done and the result shows (#2333, #2340)', async ({ page }) => {
+  await page.goto('/supplements');
+  await enterEditStack(page);
+  const bar = page.getByRole('region', { name: 'Selected items' });
+  const done = page.getByRole('button', { name: 'Done' });
+
+  await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+  await page.getByRole('checkbox', { name: /^Select Quest protein/ }).check();
+  await bar.getByRole('button', { name: 'Combine into mix…' }).click();
+  const combine = page.getByRole('dialog', { name: 'Combine into a mix' });
+  await combine.getByLabel('Mix name').fill('Shake');
+  await combine.getByRole('button', { name: 'Combine' }).click();
+  await expect(combine).toBeHidden();
+  await expect(done).toBeFocused();
+  await expectShownUntilNextTap(page, 'Combined 2 items into a mix.');
+
+  await page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ }).check();
+  await bar.getByRole('button', { name: 'Combine into mix…' }).click();
+  const add = page.getByRole('dialog', { name: 'Add to Shake' });
+  await add.getByRole('button', { name: 'Add to Shake' }).click();
+  await expect(add).toBeHidden();
+  await expect(done).toBeFocused();
+  await expectShownUntilNextTap(page, 'Added Nutricost Pre-X to Shake.');
+
+  await page.getByRole('checkbox', { name: /^Select Shake/ }).first().check();
+  await bar.getByRole('button', { name: 'Move to…' }).click();
+  const move = page.getByRole('dialog', { name: 'Move 1 row' });
+  await move.getByRole('button', { name: 'Move' }).click();
+  await expect(move).toBeHidden();
+  await expect(done).toBeFocused();
+  await expectShownUntilNextTap(page, 'Moved 1 row.');
+
+  await page.getByRole('checkbox', { name: /^Select Hydrolyzed collagen peptides/ }).check();
+  await bar.getByRole('button', { name: 'Remove' }).click();
+  await bar.getByRole('button', { name: 'Tap again to remove 1 item' }).click();
+  await expect(bar).toBeHidden();
+  await expect(done).toBeFocused();
+  await expectShownUntilNextTap(page, 'Removed 1 item.');
+
+  await done.click();
+  await page.getByRole('button', { name: /^Shake/ }).first().click();
+  const panel = page.getByRole('dialog', { name: 'Shake' });
+  await panel.getByRole('button', { name: 'Split into 3 items' }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Edit stack' })).toBeFocused();
+  await expectShownUntilNextTap(page, 'Split Shake into 3 items.');
+});
+
+test('Tab and Shift+Tab stay inside the Combine dialog (#2344)', async ({ page }) => {
+  await page.goto('/supplements');
+  await enterEditStack(page);
+  await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+  await page.getByRole('checkbox', { name: /^Select Quest protein/ }).check();
+  await page.getByRole('region', { name: 'Selected items' }).getByRole('button', { name: 'Combine into mix…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Combine into a mix' });
+  const where = () =>
+    page.evaluate(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body) return 'none';
+      return document.querySelector('dialog[open]')?.contains(active) ? active.getAttribute('aria-label') || active.textContent || active.tagName : 'outside';
+    });
+  // Four stops (×, Mix name, Combine, Cancel): two full rounds each way, so each end is crossed twice.
+  for (const key of ['Tab', 'Shift+Tab']) {
+    const stops: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press(key);
+      stops.push(await where());
+    }
+    expect(stops).not.toContain('none');
+    expect(stops).not.toContain('outside');
+    expect(new Set(stops)).toEqual(new Set(['Close', 'INPUT', 'Combine', 'Cancel']));
+  }
+  // Past Cancel, Tab comes back to ×; before ×, Shift+Tab goes to Cancel.
+  await dialog.getByRole('button', { name: 'Cancel' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+});
+
+for (const viewport of [{ width: 1280, height: 800 }, PHONE]) {
+  test(`Edit stack: row tick-boxes and the pick-a-mix radios are 24px targets, at ${viewport.width}px (#2344)`, async ({ page, request }) => {
+    // Two mixes and a plain item left over, so ticking that item asks which mix it joins.
+    const post = (path: string, data: object) => request.post(`${MOCK_API}/v1/supplements/${path}?today=2026-12-01`, { data });
+    const dose = { slot: 'pm', amount: '1 g', servings: 1, dayTypes: [] };
+    for (const name of ['Zinc', 'Iron']) expect((await post('items', { name, doses: [dose] })).ok()).toBe(true);
+    expect((await post('mixes', { name: 'Shake', itemIds: ['glycine', 'quest'] })).ok()).toBe(true);
+    expect((await post('mixes', { name: 'Night mix', itemIds: ['supp-new-1', 'supp-new-2'] })).ok()).toBe(true);
+
+    await page.setViewportSize(viewport);
+    await page.goto('/supplements');
+    await enterEditStack(page);
+    const tick = page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ });
+    const box = await page.locator('label', { has: tick }).boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(24);
+    expect(box?.height).toBeGreaterThanOrEqual(24);
+
+    await tick.check();
+    await page.getByRole('region', { name: 'Selected items' }).getByRole('button', { name: 'Combine into mix…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add to a mix' });
+    for (const name of ['Shake', 'Night mix']) {
+      const row = await dialog.locator('label', { has: page.getByRole('radio', { name }) }).boundingBox();
+      expect(row?.height).toBeGreaterThanOrEqual(24);
+    }
+  });
+}
+
+test('on a phone the last row scrolls clear of the selection bar and its message (#2344)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await enterEditStack(page);
+  await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+  const clear = async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.locator('main li').last()).toBeVisible();
+    // Measured in one go, so a re-render between two reads can't mix old and new boxes.
+    const { rowBottom, pinnedTop } = await page.evaluate(() => {
+      const rows = document.querySelectorAll('main li');
+      const pinned = document.querySelector('[data-testid="supp-announcement"]')?.parentElement;
+      // The message and the bar share the pinned area; its first visible part is its top.
+      const tops = [...(pinned?.children ?? [])].map((c) => c.getBoundingClientRect()).filter((r) => r.height > 1).map((r) => r.top);
+      return { rowBottom: rows[rows.length - 1]?.getBoundingClientRect().bottom, pinnedTop: tops.length ? Math.min(...tops) : undefined };
+    });
+    if (rowBottom === undefined || pinnedTop === undefined) throw new Error('the last row or the pinned area has no box');
+    expect(rowBottom).toBeLessThanOrEqual(pinnedTop);
+  };
+  await clear();
+  // Start keeps the selection, so the bar stays and the message shows above it: the pinned area at its tallest.
+  await page.getByRole('button', { name: 'Start Hydrolyzed collagen peptides' }).click();
+  await expect(page.getByTestId('supp-announcement')).toHaveText('Started Hydrolyzed collagen peptides.');
+  // Once the refresh has moved it out of Pending, so the rows have stopped changing.
+  await expect(page.getByRole('button', { name: 'Start Hydrolyzed collagen peptides' })).toHaveCount(0);
+  await clear();
+});

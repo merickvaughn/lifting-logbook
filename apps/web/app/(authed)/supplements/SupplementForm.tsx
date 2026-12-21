@@ -477,7 +477,7 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
             can try again.
           </p>
           <div className={styles.formButtons}>
-            <button ref={tryAgainRef} type="button" disabled={busy} onClick={() => void replaceThem(added.ids, added.how)}>
+            <button ref={tryAgainRef} type="button" className={styles.primary} disabled={busy} onClick={() => void replaceThem(added.ids, added.how)}>
               Try again
             </button>
             <button type="button" disabled={busy} onClick={() => onDismiss()}>
@@ -486,7 +486,8 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
           </div>
         </div>
       ) : (
-        <form className={styles.form} onSubmit={submit}>
+        // noValidate: `validate` names a missing field in the footer, where the browser's own bubble names none (#2344).
+        <form className={styles.form} onSubmit={submit} noValidate>
           {editing?.unverified && <p className={styles.aiBanner}>AI suggestion, not counted until you confirm it in the details.</p>}
           <div className={styles.lookup}>
             <label>
@@ -750,7 +751,7 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
           <div className={styles.formFooter}>
           {error && <p role="alert">{error}</p>}
           <div className={styles.formButtons}>
-            <button type="submit" disabled={busy}>
+            <button type="submit" className={styles.primary} disabled={busy}>
               {editing ? 'Save' : 'Add'}
             </button>
             <button type="button" disabled={busy} onClick={() => ref.current?.close()}>

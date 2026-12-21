@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
 /** Focusable descendants, in DOM order: the set the trap cycles through. */
-const FOCUSABLE = [
+export const FOCUSABLE = [
   'a[href]',
   'button:not([disabled])',
   'input:not([disabled])',

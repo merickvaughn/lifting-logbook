@@ -9,6 +9,7 @@ import { localToday } from '@/lib/calendarDay';
 import { addToSupplementMix, createSupplementMix, moveSupplementDoses } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { SLOT_OPTION_LABEL } from '@/lib/supplementForm';
+import { FOCUSABLE } from '@/lib/useFocusTrap';
 import type { RowModel, Stack } from '@/lib/supplementsView';
 import DayTypesHint from './DayTypesHint';
 import styles from './supplements.module.css';
@@ -26,6 +27,8 @@ interface Props {
 /**
  * A native modal `<dialog>` with a title, subtitle and ×, closed by Esc like the Add/Edit form.
  * While a write is in flight neither × nor Esc closes it, so the page can't lose track of the write.
+ * Tab and Shift+Tab wrap at its ends: past the last control Chromium's modal sends focus out to the
+ * browser itself (#2344).
  */
 export function BulkDialog({
   id,
@@ -57,6 +60,15 @@ export function BulkDialog({
         if (busy) e.preventDefault();
       }}
       onClose={onCancel}
+      onKeyDown={(e) => {
+        if (e.key !== 'Tab') return;
+        const stops = [...e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
+        const [first, last] = [stops[0], stops[stops.length - 1]];
+        if (document.activeElement === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        }
+      }}
     >
       <header className={styles.dialogHeader}>
         <div>
@@ -152,7 +164,7 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
         )}
         {error && <p role="alert">{error}</p>}
         <div className={styles.formButtons}>
-          <button type="submit" disabled={busy}>
+          <button type="submit" className={styles.primary} disabled={busy}>
             Move
           </button>
           <button type="button" disabled={busy} onClick={onCancel}>
@@ -292,7 +304,12 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
         )}
         {error && <p role="alert">{error}</p>}
         <div className={styles.formButtons}>
-          <button type="submit" disabled={busy || mode === 'pick' || mode === 'needSecond'} autoFocus={mode === 'add' && mixes.length < 2}>
+          <button
+            type="submit"
+            className={styles.primary}
+            disabled={busy || mode === 'pick' || mode === 'needSecond'}
+            autoFocus={mode === 'add' && mixes.length < 2}
+          >
             {mode === 'add' ? `Add to ${target?.name}` : mode === 'pick' ? 'Add to mix' : 'Combine'}
           </button>
           <button type="button" disabled={busy} onClick={onCancel}>
