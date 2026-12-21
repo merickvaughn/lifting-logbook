@@ -193,9 +193,12 @@ export default function WorkoutTimerDock({
             >
               {END_SESSION_LABEL}
             </button>
+            {/* `data-timer-pause`: where Start timed workout sends focus, so the bar is a key press
+                away rather than the rest of the page (#2541). */}
             <button
               type="button"
               className={`${styles.dockBtn} focus-ring`}
+              data-timer-pause
               onClick={timer.togglePause}
             >
               {paused ? 'Resume' : 'Pause'}
