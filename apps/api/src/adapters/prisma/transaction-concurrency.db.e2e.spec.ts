@@ -1,9 +1,9 @@
 // Real-Postgres E2E for concurrent calls on one interactive transaction (#1335). Each request
 // runs its queries on the one transaction client RlsInterceptor opens, and services read with
-// Promise.all on it to read (macrocycle-generation.service.ts). Prisma 5 queues such calls on
-// the transaction's connection; this fails if an upgrade refuses them instead. Writes stay
-// sequential there, so only reads are checked. Runs as the
-// restricted lifting_app role with the RLS user set, as a request does.
+// Promise.all on it (macrocycle-generation.service.ts). Prisma 5 queues such calls on the
+// transaction's connection; this fails if an upgrade refuses them instead. Writes stay
+// sequential there, so only reads are checked. Runs as the restricted lifting_app role with the
+// RLS user set, as a request does.
 import { PrismaClient } from '@prisma/client';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
@@ -47,5 +47,4 @@ describeOrSkip('concurrent calls on one interactive transaction (DB e2e, #1335)'
       expect(results.map((rows) => rows.length)).toEqual([0, 0, 0, 0]);
     }
   });
-
 });
