@@ -55,6 +55,18 @@ function previewText(stack: Stack, columns: readonly SupplementExportColumn[]): 
 }
 
 /**
+ * The ticked columns no item fills, which the copy leaves out (#2246 usability: with no maker
+ * recorded, a ticked Manufacturer added nothing, and nothing said why).
+ */
+function unfilledColumns(stack: Stack, columns: readonly SupplementExportColumn[]): string[] {
+  const [header = [], ...rows] = supplementExportRows(stack, columns);
+  return header.filter((_, i) => rows.every((row) => (row[i] ?? '').trim() === ''));
+}
+
+/** "A", "A and B", "A, B and C". */
+const listWords = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+
+/**
  * Export the supplement list (#2215): pick the columns, then download a CSV or copy the list for a
  * spreadsheet (tab-separated) or as readable text. One row per item (#2213, decision 3).
  */
@@ -70,6 +82,7 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
   }, [message]);
   const count = stack.items.length;
   const none = columns.length === 0;
+  const unfilled = unfilledColumns(stack, columns);
 
   function choose(next: readonly SupplementExportColumn[]) {
     const ordered = SUPPLEMENT_EXPORT_COLUMNS.filter((c) => next.includes(c));
@@ -138,9 +151,16 @@ export default function ExportDialog({ stack, onClose }: { stack: Stack; onClose
             ) : (
               // The same function as Copy as text, given one item, so the two can't differ (#2246).
               // Five lines at most (the CSS); a longer item scrolls, so the box is focusable and named.
-              <pre role="region" aria-labelledby="supp-export-preview" tabIndex={0}>
-                {previewText(stack, columns)}
-              </pre>
+              <>
+                <pre role="region" aria-labelledby="supp-export-preview" tabIndex={0}>
+                  {previewText(stack, columns)}
+                </pre>
+                {unfilled.length > 0 && (
+                  <p className={styles.muted}>
+                    No item has {listWords(unfilled)} filled in, so the copy leaves {unfilled.length === 1 ? 'it' : 'them'} out.
+                  </p>
+                )}
+              </>
             )}
           </div>
         )}

@@ -165,6 +165,20 @@ describe('ExportDialog (#2215)', () => {
     expect(preview.textContent).toBe('Zinc (Thorne)\n  Dosage: Night 15 mg');
   });
 
+  it('names the ticked columns no item fills, which the copy leaves out (#2246 usability)', async () => {
+    const user = userEvent.setup();
+    const plain = item('glycine', 'Glycine', { doses: [dose('pm', '3 g')] });
+    window.localStorage.setItem(EXPORT_COLUMNS_KEY, JSON.stringify(['product', 'manufacturer', 'dosage']));
+    render(<ExportDialog stack={{ ...stack, items: [plain] } as unknown as Stack} onClose={jest.fn()} />);
+    expect(screen.getByText('No item has Manufacturer filled in, so the copy leaves it out.')).toBeInTheDocument();
+    await user.click(box('Short note'));
+    expect(screen.getByText('No item has Manufacturer and Short note filled in, so the copy leaves them out.')).toBeInTheDocument();
+    // A column some item fills isn't named.
+    await user.click(box('Manufacturer'));
+    await user.click(box('Short note'));
+    expect(screen.queryByText(/^No item has/)).not.toBeInTheDocument();
+  });
+
   it('shows no preview with no column ticked, and says there is nothing to preview for an empty list (#2246)', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<ExportDialog stack={{ ...stack, items: [] }} onClose={jest.fn()} />);
