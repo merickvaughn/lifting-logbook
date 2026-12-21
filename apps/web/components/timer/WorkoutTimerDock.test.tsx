@@ -316,6 +316,43 @@ describe('WorkoutTimerDock', () => {
     }
   });
 
+  // Review round 4 on #2605: with the sheet open, focus is inside the full-screen sheet, which the
+  // dock can't cover, so a dock resize doesn't scroll it.
+  it('leaves a focused control inside the open sheet alone when the dock resizes', async () => {
+    const user = userEvent.setup();
+    const height = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(96);
+    const scroll = jest.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    const originalObserver = window.ResizeObserver;
+    const callbacks: Array<() => void> = [];
+    window.ResizeObserver = class {
+      constructor(cb: () => void) {
+        callbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      await renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+      await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+      const end = within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' });
+      end.focus();
+      jest.spyOn(end, 'getBoundingClientRect').mockReturnValue({ top: 670, bottom: 700 } as DOMRect);
+      scroll.mockClear();
+      expect(callbacks.length).toBeGreaterThan(0);
+      act(() => callbacks.forEach((cb) => cb()));
+      expect(end).toHaveFocus();
+      expect(scroll).not.toHaveBeenCalled();
+    } finally {
+      height.mockRestore();
+      HTMLElement.prototype.scrollIntoView = original;
+      window.ResizeObserver = originalObserver;
+    }
+  });
+
   // #1923: the fixed dock pads the page by its own height, so the page's end scrolls clear of it.
   it('pads the page by its height while it shows, and not otherwise', async () => {
     const user = userEvent.setup();
