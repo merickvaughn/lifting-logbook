@@ -7,6 +7,7 @@ export interface TrainingMaxHistoryFilters {
 }
 
 export interface ITrainingMaxHistoryRepository {
+  /** Newest date first; on one date, the entry recorded last first (#908). */
   getHistory(program: string, filters?: TrainingMaxHistoryFilters): Promise<TrainingMaxHistoryEntry[]>;
   appendHistoryEntries(program: string, entries: Omit<TrainingMaxHistoryEntry, 'id'>[]): Promise<void>;
   updateHistoryEntry(

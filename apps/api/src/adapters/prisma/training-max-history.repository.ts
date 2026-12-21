@@ -21,7 +21,8 @@ export class PrismaTrainingMaxHistoryRepository implements ITrainingMaxHistoryRe
         ...(filters?.source !== undefined && { source: filters.source }),
         ...(filters?.isPR !== undefined && { isPR: filters.isPR }),
       },
-      orderBy: { date: 'desc' },
+      // Newest first; on one date, the entry recorded last first (#908).
+      orderBy: [{ date: 'desc' }, { seq: 'desc' }],
     });
     // mirrors TrainingMaxHistory schema
     return rows.map((r: { id: string; lift: string; weight: number; reps: number; date: Date; isPR: boolean; source: string; goalMet: boolean }) => ({

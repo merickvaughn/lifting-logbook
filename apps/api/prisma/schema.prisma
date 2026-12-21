@@ -192,9 +192,12 @@ model TrainingMaxHistory {
   // Set on a modification's own-max entry (#1153). Null is the lift's own history, and the
   // history reads filter to it.
   modificationId String?
+  // Insertion order, the tiebreaker for entries on the same date (#908): `date` is a day, and
+  // `createdAt` is the same for every row one `createMany` writes.
+  seq       Int      @default(autoincrement())
 
-  @@index([userId, program])
-  @@index([userId, program, lift])
+  @@index([userId, program, date, seq])
+  @@index([userId, program, lift, date, seq])
   @@map("training_max_history")
 }
 

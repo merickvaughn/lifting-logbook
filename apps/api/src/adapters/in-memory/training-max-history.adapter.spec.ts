@@ -32,3 +32,24 @@ describe('InMemoryTrainingMaxHistoryRepository — own-max entries (#1153)', () 
     await expect(repo.updateHistoryEntry('rpt', '1', { isPR: true })).rejects.toThrow();
   });
 });
+
+// The Prisma adapter's order runs against Postgres in training-max-history.repository.db.e2e.spec.ts.
+describe('InMemoryTrainingMaxHistoryRepository: order (#908)', () => {
+  const entry = (weight: number, date: string) => ({
+    lift: 'Squat',
+    weight,
+    reps: 1,
+    date: new Date(date),
+    isPR: false,
+    source: 'program' as const,
+    goalMet: false,
+  });
+
+  it('returns the newest date first and, on one date, the entry recorded last first', async () => {
+    const repo = new InMemoryTrainingMaxHistoryRepository();
+    await repo.appendHistoryEntries('rpt', [entry(90, '2026-11-01'), entry(100, '2026-12-01'), entry(105, '2026-12-01')]);
+    await repo.appendHistoryEntries('rpt', [entry(110, '2026-12-01')]);
+
+    expect((await repo.getHistory('rpt')).map((e) => e.weight)).toEqual([110, 105, 100, 90]);
+  });
+});

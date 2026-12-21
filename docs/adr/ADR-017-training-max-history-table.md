@@ -88,6 +88,17 @@ All three paths are implemented behind `ITrainingMaxHistoryRepository` with a Pr
 
 ---
 
+## Amendment 1 (2026-12-21): read order and its tiebreaker
+
+[#908](https://github.com/merickvaughn/lifting-logbook/issues/908). History is read newest date first, but `date` is a day: a test and a program update on the same day, or the rows one import writes, tied, and Postgres returns tied rows in no fixed order. A `seq` column (an `Int @default(autoincrement())`, a Postgres `SERIAL`) now breaks the tie, and reads order by `date desc, seq desc`, so on one date the entry recorded last comes first. The in-memory adapter keeps the same order.
+
+- **Rejected:** `createdAt`, since every row one `createMany` writes shares one `now()`; `id`, a random cuid; higher timestamp precision, which narrows the race but still ties within a batch.
+- **Indexes:** the two indexes became `[userId, program, date, seq]` and `[userId, program, lift, date, seq]` in the same migration, so the read is an index scan in the order it returns.
+- **Grant:** `seq` is the schema's first sequence. The default privileges the RLS migration sets cover tables only, so the migration grants `lifting_app` `USAGE` on it, without which every history write fails with "permission denied for sequence", and sets the same default for sequences later migrations create.
+- **Existing rows** got sequence values in the order the migration scanned them, fixed from then on; their true recording order within a day is not recoverable.
+
+---
+
 ## References
 
 | Source | Relevance |
@@ -95,4 +106,6 @@ All three paths are implemented behind `ITrainingMaxHistoryRepository` with a Pr
 | [Prisma — `createMany`](https://www.prisma.io/docs/orm/reference/prisma-client-reference#createmany) | Batch insert API used by `PrismaTrainingMaxHistoryRepository.appendHistoryEntries`. |
 | [Martin Fowler — Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html) | Background pattern: storing state changes as a sequence of events rather than deriving history post-hoc from current state. The `training_max_history` table is a lightweight application of this principle. |
 | [ADR-002 — Ports and Adapters](ADR-002-ports-and-adapters.md) | `ITrainingMaxHistoryRepository` follows the same port/adapter boundary pattern established in ADR-002. |
+| [PostgreSQL 16 — Serial types](https://www.postgresql.org/docs/16/datatype-numeric.html#DATATYPE-SERIAL) | Amendment 1: `SERIAL` creates a sequence owned by the column, which gives `seq` its values. |
+| [PostgreSQL 16 — GRANT](https://www.postgresql.org/docs/16/sql-grant.html), [ALTER DEFAULT PRIVILEGES](https://www.postgresql.org/docs/16/sql-alterdefaultprivileges.html) | Amendment 1: `USAGE` on a sequence lets a role call `nextval`, which an insert into a `SERIAL` column does; default privileges extend it to later sequences. |
 | [ADR-013 — Testing Strategy](ADR-013-testing-strategy.md) | History repository has both in-memory and Prisma adapters to satisfy the dual-adapter testing requirement. |
