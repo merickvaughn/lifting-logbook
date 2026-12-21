@@ -388,6 +388,36 @@ describe('assignImport', () => {
   });
 });
 
+// #928: the commit and the Assign step refuse a file with bad rows through the same capped body.
+describe('a refused commit or Assign step (#928)', () => {
+  const rows = Array.from({ length: IMPORT_LIST_LIMIT + 3 }, (_, i) => `5-3-1,1,1,2026-01-01,Zorblax Press,${i + 1},180,5,`);
+  const bad = table(LIFT_HEADER, ...rows, '5-3-1,1,1,2026-01-01,Bench P.,1,heavy,5,');
+  const expectCapped = (err: unknown) => {
+    expect(err).toBeInstanceOf(ImportFileRejectedError);
+    const { body } = err as ImportFileRejectedError;
+    expect(body.errors).toHaveLength(IMPORT_LIST_LIMIT);
+    expect(body.errorTotal).toBe(IMPORT_LIST_LIMIT + 4);
+    expect(body.errorCodes).toEqual(expect.arrayContaining(['unrecognized-lift', 'weight-invalid']));
+  };
+
+  it('commit sends the first errors, how many there were and their codes, and writes nothing', async () => {
+    const repos = await repositories();
+    const input = { ...writeInput({ destination: 'lift-records', table: bad }), userId: USER.id, rememberLifts: {} };
+    expectCapped(await commitImport(repos, input).catch((e: unknown) => e));
+    expect(await repos.importBatch.listSummaries(PROGRAM, 'lift-records')).toEqual([]);
+  });
+
+  it('Assign sends the first errors, how many there were and their codes', async () => {
+    const err = await assignImport(await repositories(), {
+      program: PROGRAM,
+      table: bad,
+      choices: { excludeKeys: new Set(), liftOverrides: {}, splitDest: false, today: TODAY },
+      suggestionsProvider: null,
+    }).catch((e: unknown) => e);
+    expectCapped(err);
+  });
+});
+
 describe('readGoogleSheetWorkbook', () => {
   const URL = 'https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz0123456789ABCD/edit';
 
