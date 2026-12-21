@@ -62,16 +62,24 @@ test('with the timer running, each set timer Tab reaches is above the timer bar,
   }).toPass();
   await lift.focus();
 
-  const dockTop = await page
-    .getByRole('region', { name: 'Workout timer' })
-    .evaluate((el) => el.getBoundingClientRect().top);
+  // The bar slides in, so its top is read once it has stopped moving.
+  const region = page.getByRole('region', { name: 'Workout timer' });
+  let dockTop = Number.NaN;
+  await expect(async () => {
+    const first = await region.evaluate((el) => el.getBoundingClientRect().top);
+    await page.waitForTimeout(250);
+    dockTop = await region.evaluate((el) => el.getBoundingClientRect().top);
+    expect(dockTop).toBe(first);
+  }).toPass();
+
   const setTimers = page.getByRole('button', { name: /^Start timer at / });
   const count = await setTimers.count();
   expect(count).toBeGreaterThan(0);
   for (let i = 0; i < count; i += 1) {
     expect(await tabsTo(page, setTimers.nth(i), 10)).toBeLessThanOrEqual(10);
     const bottom = await setTimers.nth(i).evaluate((el) => el.getBoundingClientRect().bottom);
-    expect(bottom).toBeLessThanOrEqual(dockTop);
+    // The focus ring is drawn 4px outside the button (`.focus-ring`), and it must clear the bar too.
+    expect(bottom + 4).toBeLessThanOrEqual(dockTop);
   }
 });
 

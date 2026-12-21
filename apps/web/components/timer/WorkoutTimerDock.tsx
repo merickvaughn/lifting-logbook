@@ -64,7 +64,8 @@ export default function WorkoutTimerDock({
     const root = document.documentElement;
     const pad = () => {
       body.style.setProperty('padding-bottom', `${dock.offsetHeight}px`);
-      root.style.setProperty('scroll-padding-bottom', `${dock.offsetHeight}px`);
+      // Plus room for the focus ring, drawn 4px outside a control (`.focus-ring`), and a little air.
+      root.style.setProperty('scroll-padding-bottom', `${dock.offsetHeight + 8}px`);
     };
     pad();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(pad);
