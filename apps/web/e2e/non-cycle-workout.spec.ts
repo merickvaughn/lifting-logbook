@@ -232,8 +232,8 @@ for (const width of [375, 320]) {
 
     await form.getByLabel('Reps', { exact: true }).fill('5');
     await form.getByRole('button', { name: /^Add a drop/ }).click();
-    await form.getByLabel(/stage 2 weight in lbs$/).fill('135');
-    await form.getByLabel(/stage 2 reps$/).fill('8');
+    await form.getByLabel(/drop 1 weight in lbs$/).fill('135');
+    await form.getByLabel(/drop 1 reps$/).fill('8');
     await form.getByRole('button', { name: 'Save set' }).click();
     const text = main(page).getByText(/^Bench Press set 2: 185 lbs × 5, then 135 lbs × 8/);
     await expect(text).toBeVisible();
@@ -261,7 +261,7 @@ test.describe('the mouse wheel scrolls the page, not a focused number field (#23
       value: '8',
       open: async (page) => {
         await setForm(page).getByRole('button', { name: /^Add a drop/ }).click();
-        return setForm(page).getByLabel(/stage 2 reps$/);
+        return setForm(page).getByLabel(/drop 1 reps$/);
       },
     },
     {
