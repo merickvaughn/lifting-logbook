@@ -52,13 +52,20 @@ export default function AppNav() {
     if (!shown || !header) return;
     const root = document.documentElement;
     // Plus room for the focus ring, drawn 4px outside a control (`.focus-ring`), and a little air.
-    const pad = () => root.style.setProperty('scroll-padding-top', `${header.offsetHeight + 8}px`);
+    // The header's own controls take it back (`.appHeader` in the CSS): they sit in that room, so
+    // without it focusing one, as a closing dialog does for Rep max, would scroll the page to the top.
+    const pad = () => {
+      const room = `${header.offsetHeight + 8}px`;
+      root.style.setProperty('scroll-padding-top', room);
+      root.style.setProperty('--app-header-scroll-room', room);
+    };
     pad();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(pad);
     observer?.observe(header);
     return () => {
       observer?.disconnect();
       root.style.removeProperty('scroll-padding-top');
+      root.style.removeProperty('--app-header-scroll-room');
     };
   }, [shown]);
 

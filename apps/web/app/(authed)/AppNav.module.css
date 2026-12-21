@@ -15,6 +15,12 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+/* The page keeps scroll room at the top for the header (AppNav, #2692). The header's own controls
+   are always inside that room, so they give it back: focusing one never scrolls the page. */
+.appHeader * {
+  scroll-margin-top: calc(-1 * var(--app-header-scroll-room, 0px));
+}
+
 .brand {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
