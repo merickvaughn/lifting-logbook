@@ -685,9 +685,9 @@ is no migration.
     replaced.
   - A block created in a series keeps the `waveStart` of each lift on the wave in the series
     block it follows, so queuing the next block from the calendar doesn't restart the wave.
-  - A rollover successor copies the entry with its `waveStart`. A lift put on the wave after the
-    successor was stored isn't carried, as for any pool edit made then
-    ([#2580](https://github.com/merickvaughn/lifting-logbook/issues/2580)).
+  - A rollover successor copies the entry with its `waveStart`. Amendment 18 says when a
+    successor has the block's lifts, and how a lift put on the wave after the successor was
+    stored reaches it.
   - An entry with no `waveStart` plans week 1.
 - **The max rises once per wave** (the owner's decision 2), as the app's 5/3/1 program's
   `percent_wave` rule does. On the plan read, `recordLastSessions` raises `trainingMax` by the
@@ -768,6 +768,49 @@ are now the same week.
   reschedule override, the macrocycle schedule, or the program's start and offset. The workout
   read already does this, and the pages already hold its answer; a second derivation in the focus
   read could drift from it.
+
+## Amendment 18 — a successor in the same target copies the block's pool (#2580)
+
+**Date:** 2026-12-20. **Status:** Accepted (the owner's decision on
+[#2580](https://github.com/merickvaughn/lifting-logbook/issues/2580)).
+
+**Context.** A rollover successor took its pool from `poolFor(nextArea)`, the target's default
+lifts, even when it rolled into the block's own target. Under `percent_wave` it laid the block's
+entries over the lifts the two pools shared (Amendment 2). So on any other progression, the lifts
+the lifter added, their styles (Amendment 15) and a 5/3/1 wave (Amendment 16) never reached the
+next block. A pool edit made after the successor was stored didn't reach it either, apart from a
+`percent_wave` max change.
+
+**Decision.**
+- **Same target: copy the pool.** When `nextArea` is the block's own target, `expandRollovers`
+  copies the block's pool, with each entry's style, `waveStart` and last session. Under
+  `percent_wave` a copied lift without a style still has its max raised by the increment. A new
+  target keeps the default pool, since its lifts are another area's.
+- **A copied lift counts its sessions from its own last one** (`sessionsFrom`), as a copied style
+  lift already did, so sessions logged after the copy are still read.
+- **Later pool edits follow the copy** by the rule the settings follow (Amendment 4), for each
+  lift:
+  - A field the edit changed takes the new value where the successor still holds the old one. A
+    field the lifter changed on the successor stays.
+  - A lift the edit added is added, unless the successor already has it.
+  - A lift the edit removed goes from the successor, unless the lifter edited it there.
+  - A carried weight drops the copy's `lastReps`, which were done at the old weight.
+  - The recorded `lastReps` and `lastDate` never carry; they are written on each block by its
+    own plan reads.
+  - Under `percent_wave` a max change still moves the successor's max by the same amount
+    (Amendment 2), which keeps the rollover raise.
+- **The setup page does the same** when the lifter points the next area back at the block's own:
+  the successor it retargets takes the block's pool, selection and progression. So that this
+  edit doesn't restart the wave, a pool edit keeps the `waveStart` a lift newly put on the wave
+  has in the series block the edited one follows, as a block created in the series does
+  (Amendment 16).
+- The successor only follows edits while it is queued, as before.
+
+**Alternatives rejected.**
+- Keeping the default pools and carrying only the lifts with a style or the wave: other changes
+  the lifter made to the pool would still reset at each block.
+- Carrying edits only for lifts both pools have, which is what the issue first asked for: a lift on
+  the wave that the default pool doesn't have would still never reach the next block.
 
 ## References
 

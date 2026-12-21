@@ -161,6 +161,26 @@ export default async function WorkoutDetailPage({
         />
       )}
 
+      {/* Above the plan, so starting is a few Tab presses in, not after every lift's and set's
+          controls (#2553). */}
+      <section className={`${styles.actions} ${styles.startActions}`}>
+        {timerAvailable && <StartTimedWorkout macrocycleNum={macrocycleNum} workoutNum={workoutNum} />}
+        <Link
+          href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`}
+          className={styles.btnSecondary}
+        >
+          ✏️ Manage Lifts
+        </Link>
+        {timerAvailable && (
+          <Link
+            href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}`}
+            className={styles.btnSecondary}
+          >
+            Start Logging (untimed)
+          </Link>
+        )}
+      </section>
+
       <EquipmentSwapsProvider>
       {focusPlan ?
         <FocusWorkout
@@ -213,24 +233,6 @@ export default async function WorkoutDetailPage({
         </>
       }
       </EquipmentSwapsProvider>
-
-      <section className={styles.actions}>
-        {timerAvailable && <StartTimedWorkout macrocycleNum={macrocycleNum} workoutNum={workoutNum} />}
-        <Link
-          href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`}
-          className={styles.btnSecondary}
-        >
-          ✏️ Manage Lifts
-        </Link>
-        {timerAvailable && (
-          <Link
-            href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}`}
-            className={styles.btnSecondary}
-          >
-            Start Logging (untimed)
-          </Link>
-        )}
-      </section>
     </>
   );
 

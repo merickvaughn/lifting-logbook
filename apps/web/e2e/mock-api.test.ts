@@ -257,6 +257,12 @@ describe('mock-api JSON body fidelity (#699)', () => {
       expect(await read()).toHaveLength(2);
     });
 
+    it("copies the block's pool into a successor in the same area, as the API does (#2580)", async () => {
+      const shoulders = await create({ ...NEW_BLOCK, area: 'Shoulders', onEnd: 'autoroll', nextArea: 'Shoulders' });
+      const list: { id: string; pool: unknown }[] = await (await fetch(`${API}/focus/blocks?today=${TODAY}`)).json();
+      expect(list.find((b) => b.id !== shoulders.id)?.pool).toEqual(shoulders.pool);
+    });
+
     it('stores the timer settings it is sent, whole (#2375)', async () => {
       const path = '/users/me/settings/timer';
       expect(await (await fetch(`${API}${path}`)).json()).toEqual({ settings: null });

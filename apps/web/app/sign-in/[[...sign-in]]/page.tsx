@@ -1,5 +1,6 @@
 import { GoogleOneTap, SignIn } from '@clerk/nextjs';
 import type { Metadata } from 'next';
+import { SKIP_TARGET_ID } from '@/lib/focus-main';
 import { pageTitle } from '@/lib/page-title';
 
 export const metadata: Metadata = { title: pageTitle('Sign in') };
@@ -16,7 +17,7 @@ export const metadata: Metadata = { title: pageTitle('Sign in') };
 export default function Page() {
   if (process.env.DEV_AUTH_TOKEN) {
     return (
-      <main style={{ display: 'flex', justifyContent: 'center', paddingTop: '4rem' }}>
+      <main id={SKIP_TARGET_ID} style={{ display: 'flex', justifyContent: 'center', paddingTop: '4rem' }}>
         <p style={{ maxWidth: '32rem', textAlign: 'center' }}>
           Dev-auth mode is active (<code>DEV_AUTH_TOKEN</code> is set), so Clerk sign-in is
           bypassed and this page is not used. Unset <code>DEV_AUTH_TOKEN</code> and configure
@@ -32,7 +33,7 @@ export default function Page() {
   // staging's development instance.
   // <main>, so the root layout's skip link has somewhere to go (#2252).
   return (
-    <main style={{ display: 'flex', justifyContent: 'center', paddingTop: '4rem' }}>
+    <main id={SKIP_TARGET_ID} style={{ display: 'flex', justifyContent: 'center', paddingTop: '4rem' }}>
       <GoogleOneTap />
       <SignIn />
     </main>

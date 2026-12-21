@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { TIMER_LOGS_NOTHING_HINT, WORKOUT_FINISHED_LABEL } from '@/lib/useWorkoutTimer';
@@ -25,12 +26,26 @@ interface Props {
  */
 export default function StartTimedWorkout({ macrocycleNum, workoutNum }: Props) {
   const timer = useTimerRowState();
+  // Each start asks once for focus on the timer bar's Pause, which renders once the session runs.
+  const [focusRequest, setFocusRequest] = useState(0);
+  const running = timer?.running ?? false;
+
+  // Starting sends focus to the bar's Pause (#2541): the lifter asked for the timer, and its
+  // controls would otherwise be the whole rest of the page away by keyboard. Pause, not the bar's
+  // primary action, so an Enter pressed out of habit can't skip a phase.
+  useEffect(() => {
+    if (focusRequest === 0 || !running) return;
+    document.querySelector<HTMLElement>('[data-timer-pause]')?.focus();
+    setFocusRequest(0);
+  }, [focusRequest, running]);
+
   if (!timer || timer.planSummary === null) return null;
 
   // Restarting throws away the session under way, paused or not, so it asks first (#2311).
   function start() {
     if (timer?.running && !window.confirm(RESTART_CONFIRM)) return;
     timer?.startSession();
+    setFocusRequest((n) => n + 1);
   }
 
   return (
