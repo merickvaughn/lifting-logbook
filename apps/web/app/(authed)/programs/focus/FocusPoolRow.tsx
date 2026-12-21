@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useId } from 'react';
 import { localToday } from '@/lib/calendarDay';
-import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, isWaveEntry, withStyleShape } from '@lifting-logbook/core';
+import { builtInLiftFor, defaultFocusPool, defaultPoolEntry, isWaveEntry, storedIdListing, withStyleShape } from '@lifting-logbook/core';
 import type {
   FocusBlock,
   FocusInclude,
@@ -113,6 +113,9 @@ export default function FocusPoolRow({
   // A substitute the block can also plan on its own is skipped instead on a day it is already
   // in the focus work, so the lift isn't done twice (#2539).
   const substitute = block.pool.find((other) => other.lift === entry.ruleInstead);
+  // Program rows store a catalog lift under its id (#1118): show its name, save the stored value (#2563).
+  const programLiftName = storedIdListing(programLifts);
+  const programLiftOption = (stored: string) => [stored, programLiftName(stored)] as const;
   const plannedOnItsOwn = substitute !== undefined && substitute.include !== 'swap' && substitute.include !== 'off';
 
   return (
@@ -149,8 +152,8 @@ export default function FocusPoolRow({
               options={[
                 ['', 'Choose lift…'] as const,
                 // A rule saved against a lift the program no longer has stays selectable.
-                ...(entry.ruleLift && !programLifts.includes(entry.ruleLift) ? [entry.ruleLift] : []),
-                ...programLifts,
+                ...(entry.ruleLift && !programLifts.includes(entry.ruleLift) ? [programLiftOption(entry.ruleLift)] : []),
+                ...programLifts.map(programLiftOption),
               ]}
               onChange={(value) => set('ruleLift', value)}
             />
@@ -161,7 +164,7 @@ export default function FocusPoolRow({
             <span aria-hidden="true">Instead, do</span>
             <Select
               // Starts with the visible label, so a voice user can say it (WCAG 2.5.3).
-              label={`Instead, do (in place of ${lift} when ${entry.ruleLift || 'that lift'} is planned)`}
+              label={`Instead, do (in place of ${lift} when ${entry.ruleLift ? programLiftName(entry.ruleLift) : 'that lift'} is planned)`}
               value={entry.ruleInstead ?? ''}
               options={[
                 ['', 'Nothing: skip it'] as const,
