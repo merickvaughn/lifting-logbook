@@ -29,6 +29,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 768, height: 1024
       const count = await controls.count();
       expect(count).toBeGreaterThan(5);
       // Every third control, from the second, keeps the run short on the long pages.
+      let checked = 0;
       for (let i = 1; i < count - 1; i += 3) {
         const target = controls.nth(i);
         // The hard case: a control inside the window but under the header, which a browser doesn't
@@ -58,7 +59,10 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 768, height: 1024
             return box ? bottom - box.y : Infinity;
           }, { message: `${name.trim()} is under the header` })
           .toBeLessThanOrEqual(0);
+        checked += 1;
       }
+      // A page too short to put any control under the header would pass while checking nothing.
+      expect(checked, 'controls placed under the header and checked').toBeGreaterThan(0);
     });
   }
 }
