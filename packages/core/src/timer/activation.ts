@@ -13,7 +13,8 @@
  * a movement *classification* there instead, `'compound'` / `'isolation'`. #973
  * blanked those (ADR-035 Amendment 10): {@link storedActivation} clears them on
  * every write and a migration cleared the stored rows. {@link activationExercise}
- * still reads the placeholders a sheet uses for "none".
+ * still reads the placeholders a sheet uses for "none", and, until #2617, the
+ * two classifications.
  */
 
 /**
@@ -41,9 +42,14 @@
 const NON_EXERCISE_VALUES: ReadonlySet<string> = new Set(['', 'none', 'n/a']);
 
 /**
- * The classifications the column held before #973. Not read as "none" any more,
- * since no stored row holds them, but cleared on write: an older program export
- * carries them, and re-importing one must not name a movement "compound".
+ * The classifications the column held before #973. Cleared on write: an older
+ * program export carries them, and re-importing one must not name a movement
+ * "compound".
+ *
+ * Still read as "none" for one more release. #973's migration blanks the stored
+ * rows before the new API goes live, so the old API revision can store
+ * `'compound'` again for a few minutes during that deploy. #2617 re-runs the
+ * cleanup and drops them from the read side once no old revision can write.
  */
 const LEGACY_CLASSIFICATIONS: ReadonlySet<string> = new Set(['compound', 'isolation']);
 
@@ -57,7 +63,8 @@ const LEGACY_CLASSIFICATIONS: ReadonlySet<string> = new Set(['compound', 'isolat
 export function activationExercise(raw: string | undefined | null): string | undefined {
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
-  return NON_EXERCISE_VALUES.has(trimmed.toLowerCase()) ? undefined : trimmed;
+  const key = trimmed.toLowerCase();
+  return NON_EXERCISE_VALUES.has(key) || LEGACY_CLASSIFICATIONS.has(key) ? undefined : trimmed;
 }
 
 /**

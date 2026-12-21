@@ -832,14 +832,19 @@ catalog, so nothing read the column as a classification, and the owner chose to 
 
 - `PRESET_BASE_SPECS` and the editor's new slot store `''`.
 - Core's `storedActivation` stores `'compound'`, `'isolation'`, `'none'` and `'n/a'`, in any case
-  or spacing, as `''`, and any other text as given. The API applies it in `storedRow`, which every
-  custom-program write passes through, and the program-spec import parser applies it, so the import
-  preview and the commit agree and an older export carrying `'compound'` adds no phase.
+  or spacing, as `''`, and any other text as given. Both write paths into `custom_program_spec` apply
+  it: `storedRow` (a custom program's create and update) and `saveProgramSpec` (the program-spec
+  import's commit, in both adapters). The import parser applies it too, so the import preview and the
+  commit agree and an older export carrying `'compound'` adds no phase.
 - Migration `20261220180000_blank_spec_activation_classifications` blanks the stored rows that hold
-  those values. Like `20261127000000`, it turns FORCE ROW LEVEL SECURITY off around its UPDATE, which
-  the migrator's role would otherwise see no rows through (#1236).
-- `activationExercise` reads only `''`, `'none'` and `'n/a'` as "no activation": hand-made sheets and
-  the e2e mock use those. `'compound'` now reads as a name, since no stored row holds it.
+  those values, trimming the same characters JavaScript's `trim()` does. Like `20261127000000`, it
+  turns FORCE ROW LEVEL SECURITY off around its UPDATE, which the migrator's role would otherwise see
+  no rows through (#1236).
+- `activationExercise` still reads `'compound'` and `'isolation'` as "no activation", alongside `''`,
+  `'none'` and `'n/a'`, for one more release: deploys migrate before the new API revision takes
+  traffic, so the old revision can store `'compound'` again for a few minutes.
+  [#2617](https://github.com/merickvaughn/lifting-logbook/issues/2617) re-runs the cleanup and then
+  reads only `''`, `'none'` and `'n/a'` as none.
 - The program editor has one Activation text field per slot, beside Group, setting all three weeks.
   A slot whose weeks differ shows "Varies by week" and keeps them until the lifter types.
 
@@ -849,7 +854,8 @@ and a web page loaded before the deploy); a per-week field (no shipped program v
 
 **Consequences.** The old classification text is gone from stored programs; the catalog holds lift
 classification. A web page loaded before the deploy may send `'compound'` for a new slot until it
-reloads, and the API stores it as `''`.
+reloads: the new API stores it as `''`, and a row the old revision stored during the deploy reads as
+no activation until #2617 clears it.
 
 **Verification.** `packages/core/tests/core/timer/activation.test.ts` (both functions, both corpora),
 `parseLiftingProgramSpec.test.ts`, `presets/index.test.ts`; `custom-program-rows.spec.ts`,

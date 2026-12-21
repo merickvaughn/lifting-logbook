@@ -101,7 +101,6 @@ describe("parseLiftingProgramSpec: a sheet carrying both percent columns", () =>
   });
 });
 
-// A row's load percentage (#1526): the share of the lift's max it plans from.
 // #973: the column holds a movement name or nothing, so an older export's classification is cleared.
 describe("parseLiftingProgramSpec: the Activation column", () => {
   const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];
@@ -120,6 +119,7 @@ describe("parseLiftingProgramSpec: the Activation column", () => {
   });
 });
 
+// A row's load percentage (#1526): the share of the lift's max it plans from.
 describe("parseLiftingProgramSpec + validateProgramSpecImport: a Load % column", () => {
   const header = ["Week", "Offset", "Lift", "Increment", "Order", "Sets", "Reps", "AMRAP?", "Warm-Up %", "WT Decrement %", "Activation"];
   const row: SpreadsheetCell[] = [1, 0, "Squat", 5, 1, 3, 5, "FALSE", "0.5", "0", ""];

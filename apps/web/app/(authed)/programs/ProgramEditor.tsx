@@ -1091,8 +1091,6 @@ export default function ProgramEditor({
                 ))
               )}
 
-              {/* One Timing select per group of the day (#2067), written to every slot of the group.
-                  A group of one lift is offered only work/rest, the one timing it may have (#2150). */}
               {/* A title tooltip doesn't show on a phone, so the activation field is explained here (#973). */}
               {day.instances.length > 0 && (
                 <p className={styles.infoText}>
@@ -1100,6 +1098,8 @@ export default function ProgramEditor({
                   blank for none. Typing in a lift that varies by week sets the same movement every week.
                 </p>
               )}
+              {/* One Timing select per group of the day (#2067), written to every slot of the group.
+                  A group of one lift is offered only work/rest, the one timing it may have (#2150). */}
               {/* Timing is set per group, so a day with lifts and no group says how to time one (#2150). */}
               {day.instances.length > 0 && dayGroups(day).length === 0 && (
                 <p className={styles.infoText}>

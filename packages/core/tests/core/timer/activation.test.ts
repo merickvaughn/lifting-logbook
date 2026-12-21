@@ -142,6 +142,10 @@ describe('activationExercise', () => {
     ['', 'every built-in preset, and the column absent on import'],
     ['   ', 'a whitespace-only cell'],
     ['none', 'the e2e mock API and the create-custom-program fixture'],
+    // #973 blanked these, but the old API revision can write them during the deploy; #2617
+    // moves 'compound' to the movement-name cases below once no old revision can write.
+    ['compound', 'a classification the column held before #973'],
+    ['Isolation', 'the other one, in a spreadsheet capital'],
   ])('reads %p as no activation (%s)', (value) => {
     expect(activationExercise(value)).toBeUndefined();
   });
@@ -162,8 +166,6 @@ describe('activationExercise', () => {
     ['Hip Airplane', 'the design mockup’s own sample workout'],
     ['leg press', "the design doc's own example value"],
     ['Band Pull-Apart', 'an ordinary movement name'],
-    // #973: no stored row holds the old classifications, so the read no longer hides them.
-    ['compound', 'a classification the column held before #973'],
   ])('reads %p as an activation movement (%s)', (value) => {
     expect(activationExercise(value)).toBe(value);
   });
@@ -190,6 +192,8 @@ describe('storedActivation', () => {
     ['compound', ''],
     ['  Isolation ', ''],
     ['COMPOUND', ''],
+    // A spreadsheet cell padded with a no-break space; the migration trims the same characters.
+    ['\u00a0compound\u3000', ''],
   ])('stores %p as no activation', (value, stored) => {
     expect(storedActivation(value)).toBe(stored);
   });

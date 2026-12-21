@@ -39,7 +39,6 @@ describeOrSkip('the activation migration (#973)', () => {
   });
 
   afterAll(async () => {
-    await owner.customProgram.deleteMany({ where: { userId: USER } }).catch(() => undefined);
     await owner?.$disconnect();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
@@ -48,7 +47,9 @@ describeOrSkip('the activation migration (#973)', () => {
     expect(statements.filter((s) => /NO FORCE ROW LEVEL SECURITY/.test(s))).toHaveLength(2);
     expect(statements.some((s) => s.startsWith('UPDATE'))).toBe(true);
 
-    const stored = ['compound', ' Isolation ', 'none', 'N/A', '\t', '', 'Band Pull-Apart', 'Compound Row'];
+    // '\u00a0compound' is a spreadsheet cell with a no-break space: JavaScript's trim() strips it, so
+    // storedActivation clears it, and the migration must too.
+    const stored = ['compound', ' Isolation ', 'none', 'N/A', '\t', '', '\u00a0compound\u3000', 'Band Pull-Apart', 'Compound Row'];
     try {
       await owner.$transaction(
         async (tx) => {
@@ -69,7 +70,7 @@ describeOrSkip('the activation migration (#973)', () => {
           await tx.$executeRawUnsafe('RESET ROLE');
 
           const rows = await tx.customProgramSpec.findMany({ where: { programId: program.id }, orderBy: { order: 'asc' } });
-          expect(rows.map((r) => r.activation)).toEqual(['', '', '', '', '', '', 'Band Pull-Apart', 'Compound Row']);
+          expect(rows.map((r) => r.activation)).toEqual(['', '', '', '', '', '', '', 'Band Pull-Apart', 'Compound Row']);
 
           const forced = await tx.$queryRaw<{ relname: string; relforcerowsecurity: boolean }[]>`
             SELECT relname, relforcerowsecurity FROM pg_class

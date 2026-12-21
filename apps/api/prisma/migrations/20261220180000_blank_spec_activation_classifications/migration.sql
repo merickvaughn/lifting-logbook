@@ -3,8 +3,11 @@
 -- The column names a movement done before a lift's first set. Before #973 the program editor's new
 -- slot and every cloned built-in program stored a classification there, 'compound' or 'isolation',
 -- and some rows hold the "none" placeholders 'none' or 'n/a'. Since #973 every write stores those as
--- '' (core storedActivation, in the API's storedRow and the program-spec import parser); this makes
--- the stored rows match. A movement name is left alone, whatever its spacing or case.
+-- '' (core storedActivation, in the API's storedRow and the program-spec import); this makes the
+-- stored rows match. A movement name is left alone, whatever its spacing or case. The value is
+-- trimmed of the same characters JavaScript's String.prototype.trim() removes (ASCII whitespace,
+-- no-break and other Unicode spaces, line and paragraph separators, the byte-order mark), so a cell
+-- from a spreadsheet is judged here as storedActivation judges it.
 --
 -- Row-level security. The migrate job connects as the table owner, which is neither a superuser
 -- nor BYPASSRLS, and both tables have FORCE ROW LEVEL SECURITY, which binds the owner too: with
@@ -18,8 +21,10 @@
 -- so reads of custom programs wait for this one UPDATE.
 --
 -- Deploy ordering (ADR-027): the old API revision reads '' as no activation already, and stores what
--- it is sent; a web page loaded before the deploy may still send 'compound' for a new slot, which
--- the old revision stores and the new one clears on the next save. Rollback: none needed; the
+-- it is sent, so while it still takes traffic it can store 'compound' again (a page loaded before the
+-- deploy adding a lift, or a clone of a built-in program). The timer still reads 'compound' and
+-- 'isolation' as no activation for that reason; #2617 re-runs this cleanup and drops them from the
+-- read side once no old revision can write. Rollback: none needed; the
 -- cleared text named no movement, and nothing reads it as a classification since #961.
 
 SET LOCAL lock_timeout = '5s';
@@ -31,7 +36,8 @@ ALTER TABLE "custom_program_spec" NO FORCE ROW LEVEL SECURITY;
 UPDATE "custom_program_spec"
 SET "activation" = ''
 WHERE "activation" <> ''
-  AND lower(btrim("activation", E' \t\r\n')) IN ('', 'compound', 'isolation', 'none', 'n/a');
+  AND lower(regexp_replace("activation", '^[\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$', '', 'g'))
+      IN ('', 'compound', 'isolation', 'none', 'n/a');
 
 ALTER TABLE "custom_program_spec" FORCE ROW LEVEL SECURITY;
 

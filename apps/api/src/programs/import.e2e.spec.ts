@@ -299,9 +299,6 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
-  // The commit stores Complex and Round from any file (#1494), so the preview's column mapping
-  // has to know them rather than report them ignored, and an override has to be able to point
-  // another column at them (#1591).
   // #973: an older program export carries 'compound' in Activation, which names no movement.
   describe('the Activation column of an older export (#973)', () => {
     it('stores compound and isolation as no activation, and keeps a movement name', async () => {
@@ -323,6 +320,9 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // The commit stores Complex and Round from any file (#1494), so the preview's column mapping
+  // has to know them rather than report them ignored, and an override has to be able to point
+  // another column at them (#1591).
   describe('complex columns in the column mapping (#1591)', () => {
     const HEADER = 'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes';
     const rows = (lift: string) => [
