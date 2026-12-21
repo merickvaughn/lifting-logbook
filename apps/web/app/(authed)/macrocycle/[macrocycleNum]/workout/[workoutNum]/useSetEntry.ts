@@ -93,6 +93,18 @@ export function useSetEntry({
       setReps(String(record.reps));
       setNotes(record.notes ?? '');
     },
+    /**
+     * Fills the inputs from the plan, as a fresh Log form: the set was deleted, and a reload offers
+     * it this way too, so what was logged isn't mistaken for the plan (#2502).
+     */
+    resetToPlan() {
+      const fresh = initialSetEntry(null, undefined, set, plannedWeight);
+      setWeight(fresh.weight);
+      setWeightTyped(false);
+      setReps(fresh.reps);
+      setRepsTyped(false);
+      setNotes(fresh.notes);
+    },
     /** The stages typed before the page was left (#2293), or null. */
     savedStages: () => (shouldDraft ? readStagesDraft(draftKey, legacyDraftKey) : null),
     saveStages(stages: StageEntries) {
