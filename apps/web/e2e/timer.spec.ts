@@ -168,6 +168,36 @@ test('the timer page shows the live dial and the session queue', async ({ page }
   await expect(page.getByRole('button', { name: 'Pause' })).toBeEnabled();
 });
 
+// #2496/#2497: at 320 px the run line stays in view while a rest is changed, and a lift's
+// name doesn't run into its status.
+test('at 320 px the Settings tab keeps the run in view and lift rows readable', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/macrocycle/1/workout/1/timer');
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+
+  await page.getByRole('textbox', { name: 'Between working sets' }).first().scrollIntoViewIfNeeded();
+  const line = await page.getByRole('button', { name: /^Back to the timer/ }).boundingBox();
+  expect(line).not.toBeNull();
+  expect(line?.y ?? -1).toBeGreaterThanOrEqual(0);
+  expect((line?.y ?? 0) + (line?.height ?? 0)).toBeLessThanOrEqual(640);
+
+  const rows = page.locator('[aria-controls^="override-"]');
+  expect(await rows.count()).toBeGreaterThan(0);
+  for (const row of await rows.all()) {
+    const [name, status] = await Promise.all(
+      [0, 1].map((i) => row.locator('span').nth(i + 1).evaluate((el) => {
+        // The text's own extent, which overflows its box when it can't wrap.
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getBoundingClientRect();
+        return { left: r.left, right: r.right };
+      })),
+    );
+    expect(name?.right ?? Infinity).toBeLessThanOrEqual(status?.left ?? -Infinity);
+  }
+});
+
 test('timer settings persist and change the plan estimate', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/timer');
 

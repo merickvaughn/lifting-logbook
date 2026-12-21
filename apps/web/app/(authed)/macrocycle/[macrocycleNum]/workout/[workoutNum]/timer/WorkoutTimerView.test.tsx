@@ -152,7 +152,10 @@ describe('WorkoutTimerView', () => {
 
   it('says beside the workout rests that deload and accessory rests are set separately (#2497)', async () => {
     await renderView(LIFTS, 'tab=settings');
-    expect(screen.getByText(/Deload weeks and accessory lifts set their own working-set and rest times/)).toBeVisible();
+    const note = screen.getByText(/Deload weeks and accessory lifts set their own working-set and rest times/);
+    expect(note).toBeVisible();
+    // What a switched-off rule does, which a lifter otherwise has to flip the switch to learn.
+    expect(note).toHaveTextContent(/with a switch off, its lifts use the times here/);
   });
 
   it('stops the + button at the longest duration it can keep', async () => {

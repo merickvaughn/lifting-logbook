@@ -57,9 +57,9 @@ const ALERT_MODES: TimerAlertMode[] = ['Both', 'Beep', 'Vibrate', 'Silent'];
 const changed = (name: string, value: string) => `${name}: ${value}`;
 
 /** `behavior.countUp`, said as what happens when a rest runs out (#2497). */
-export const REST_END_LABEL = 'When a rest ends';
-export const REST_END_NEXT = 'Start the next set';
-export const REST_END_COUNT = 'Keep counting';
+const REST_END_LABEL = 'When a rest ends';
+const REST_END_NEXT = 'Start the next set';
+const REST_END_COUNT = 'Keep counting';
 const REST_END_OPTIONS = [
   ['next', REST_END_NEXT],
   ['count', REST_END_COUNT],
