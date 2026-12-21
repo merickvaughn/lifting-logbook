@@ -21,10 +21,19 @@ test('at 320 px every lift row shows its whole History link, and the page doesnâ
     const box = await links.nth(i).evaluate((el) => {
       const link = el.getBoundingClientRect();
       const row = el.parentElement!.getBoundingClientRect();
-      return { left: link.left, right: link.right, rowLeft: row.left, rowRight: row.right };
+      // The lift's own text wraps rather than running under the link (the usability test).
+      const header = el.parentElement!.querySelector('button[aria-expanded]')!;
+      const textRight = Math.max(
+        ...[...header.querySelectorAll('span')]
+          .map((span) => span.getBoundingClientRect())
+          .filter((r) => r.width > 1)
+          .map((r) => r.right),
+      );
+      return { left: link.left, right: link.right, rowLeft: row.left, rowRight: row.right, textRight };
     });
     expect(box.left).toBeGreaterThanOrEqual(box.rowLeft);
     expect(box.right).toBeLessThanOrEqual(box.rowRight);
+    expect(box.textRight).toBeLessThanOrEqual(box.left);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

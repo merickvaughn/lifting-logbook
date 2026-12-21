@@ -431,7 +431,7 @@ export default function CollapsibleLiftList({
               {detail.tm > 0 && (
                 <span className={styles.liftTM}>
                   <NameBreak />
-                  Training max: {formatWeight(detail.tm, 'lbs', unit)}
+                  Training max: <span className={styles.liftTMValue}>{formatWeight(detail.tm, 'lbs', unit)}</span>
                 </span>
               )}
               {groupTitle && (
