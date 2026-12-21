@@ -527,6 +527,32 @@ test('on a phone the detail panel keeps × on the title’s line (#2224)', async
   expect(close.x).toBeGreaterThanOrEqual(title.x + title.width);
 });
 
+test('at 320px the detail panel keeps × on the title’s line, for an item and a mix, with Edit under the title (#2341)', async ({ page, request }) => {
+  const created = await request.post(`${MOCK_API}/v1/supplements/mixes?today=2026-12-01`, {
+    data: { name: 'Morning shake', itemIds: ['quest', 'glycine'] },
+  });
+  expect(created.ok()).toBe(true);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/supplements');
+  for (const name of ['Nutricost Pre-X', 'Morning shake']) {
+    await page.getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
+    const detail = page.getByRole('dialog', { name });
+    const title = await detail.getByRole('heading', { name }).boundingBox();
+    const close = await detail.getByRole('button', { name: 'Close' }).boundingBox();
+    const edit = await detail.getByRole('button', { name: 'Edit' }).boundingBox();
+    if (!title || !close || !edit) throw new Error(`${name}: the title, × or Edit has no box`);
+    // The × shares the title's line: their vertical ranges overlap, and it sits to the title's right.
+    expect(close.y, name).toBeLessThan(title.y + title.height);
+    expect(close.y + close.height, name).toBeGreaterThan(title.y);
+    expect(close.x, name).toBeGreaterThanOrEqual(title.x + title.width);
+    // Edit is on a line under the title, inside the panel.
+    expect(edit.y, name).toBeGreaterThanOrEqual(title.y + title.height);
+    expect(edit.x + edit.width, name).toBeLessThanOrEqual(320);
+    await detail.getByRole('button', { name: 'Close' }).click();
+    await expect(detail).toBeHidden();
+  }
+});
+
 test('on a phone the form’s Add and Save are in view as it opens (#2224)', async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto('/supplements');
@@ -761,7 +787,8 @@ test('Tab and Shift+Tab stay inside the Combine dialog (#2344)', async ({ page }
       if (!active || active === document.body) return 'none';
       return document.querySelector('dialog[open]')?.contains(active) ? active.getAttribute('aria-label') || active.textContent || active.tagName : 'outside';
     });
-  // Four stops (×, Mix name, Combine, Cancel): two full rounds each way, so each end is crossed twice.
+  // Five stops (×, Mix name, the radios saying whose place the mix takes, Combine, Cancel), the
+  // radios an INPUT like Mix name: eight presses cross each end at least once each way.
   for (const key of ['Tab', 'Shift+Tab']) {
     const stops: string[] = [];
     for (let i = 0; i < 8; i++) {
