@@ -86,11 +86,7 @@ export default defineConfig({
   // Local runs compile every page before the first test, so a cold Next dev compile on
   // Windows can't fail a test on timing (#1049). Skipped in CI, which is unchanged, and
   // with E2E_SKIP_WARMUP=1 for a quick local run of one spec against a warm .next.
-  // The one-worker check runs first, everywhere, so a refused run doesn't warm up first (#2607).
-  globalSetup: [
-    './e2e/one-worker.global-setup.ts',
-    ...(process.env.CI || process.env.E2E_SKIP_WARMUP ? [] : ['./e2e/warmup.global-setup.ts']),
-  ],
+  globalSetup: process.env.CI || process.env.E2E_SKIP_WARMUP ? undefined : './e2e/warmup.global-setup.ts',
   // Even with every page compiled, a dev-server render on Windows under the full suite's
   // load can outlast expect's 5 s default: a link click from the timer page to the
   // compiled workout detail page took more than 5 s once in a 92-test run (#1049), and
@@ -100,7 +96,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // One worker: the specs share one mock API (e2e/one-worker.global-setup.ts refuses more).
+  // One worker by default; `--workers=N` is safe, since each worker gets a mock API of its own
+  // (e2e/mock-router.mjs, #2657).
   workers: 1,
   reporter: 'html',
   use: {
@@ -130,7 +127,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'node e2e/mock-api.mjs',
+      // The router starts one e2e/mock-api.mjs per worker and sends each request to its worker's
+      // mock, so one worker's /__reset can't replace another's state (#2657, #2607).
+      command: 'node e2e/mock-router.mjs',
       // Wait on an explicit 127.0.0.1 URL, not a bare port: the mock binds 127.0.0.1 and the
       // readiness probe must dial the same address the tests use, so a localhost->::1 default
       // can't leave the probe hanging (or pass against a stale ::1 server). The port is

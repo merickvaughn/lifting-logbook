@@ -123,9 +123,29 @@ How it works: specs import `test` and `expect` from [`apps/web/e2e/fixtures.ts`]
 
 Evidence, from [#2422](https://github.com/merickvaughn/lifting-logbook/issues/2422): on 2026-12-15 one of 275 tests in a full local run failed, `skip-link.spec.ts` at phone size. The skip link was on screen before Tab was pressed, because the page had lost the stylesheet that hides it. Every other request of that page load returned 200, and the spec then passed 4 of 4 alone. Several sessions were running suites at the time. About 20 minutes later the machine had only 497 sockets in `TIME_WAIT`, but Windows had logged running out of TCP ports (event 4231) at 08:56:59 that morning, 12 minutes before the failure was filed. From [#2473](https://github.com/merickvaughn/lifting-logbook/issues/2473), late the same day: `import-assign.spec.ts` waited 30 s for **Next** because its import request had failed with "Failed to fetch", and passed five times alone. No event was logged then, and the browser's reason was lost with the trace. These tests aren't what uses up the ports: two overlapping runs peaked at 1,243 of the 16,384.
 
-## Troubleshooting — `No test ran: this suite runs on one worker` (a run with `--workers`)
+## Running on more than one worker (`--workers=N`)
 
-The local suite runs on one worker, and `e2e/one-worker.global-setup.ts` refuses a run that asks for more. Every spec shares one mock API, and each test sets the mock's state with `GET /__reset`; with two workers, one worker's reset lands in the middle of the other's test and replaces the state it set up. With `--workers=2`, `calendar.spec.ts` lost its empty Focus row to another calendar test's focus blocks, and `group-card.spec.ts` lost its logged superset to another spec's reset, then timed out waiting for the Ungroup `PATCH`. Playing the other worker's reset at that point reproduced both failures exactly ([#2607](https://github.com/merickvaughn/lifting-logbook/issues/2607), [#2602](https://github.com/merickvaughn/lifting-logbook/issues/2602)). Run without `--workers`; to go faster, run fewer specs.
+The suite runs on one worker by default. `--workers=N` is safe and nothing refuses it, because each worker has a mock API of its own: `npx playwright test e2e/calendar.spec.ts e2e/focus.spec.ts --workers=2` from `apps/web`. Two workers is the count that was tested; more can still help, since `fullyParallel` spreads a file's tests across workers, but all workers share one `next dev`, so gains shrink as you add them.
+
+**In a spec**, reach the mock through the test's own `request`, `page` or `context`, at the URL the config gives every spec:
+
+```ts
+import { test, expect } from './fixtures';
+const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
+
+test('…', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withGroups=true`);
+  await page.goto('/macrocycle/1/workout/1');
+});
+```
+
+The test's `request`, `page` and `context` carry the header that names the worker's mock. A plain `fetch`, or a page from `browser.newPage()` (the `beforeAll` warm-ups), carries none and reaches the *unnamed mock*, a separate mock shared by every caller without the header, so seeing it in the log is expected: fine for a warm-up that only loads a page, wrong for anything that resets or changes state.
+
+**If a two-worker run shows another test's data,** check, in order: the spec imports `test` from `./fixtures`; the call goes through `request`, `page` or `context`, not `fetch` or `browser.newPage()`; and the page's data doesn't come from a server-side cached call (below). To see which mock served what, rerun with the servers' output shown, `DEBUG=pw:webserver npx playwright test <spec> --workers=2`; each mock's lines start `[mock-api <worker>]`, or `[mock-api unnamed]`, and a reset or write on the unnamed mock means a missing header.
+
+**How it works** ([#2657](https://github.com/merickvaughn/lifting-logbook/issues/2657)): `e2e/mock-router.mjs` listens at `PLAYWRIGHT_MOCK_API_URL` and starts one unchanged `mock-api.mjs` per worker, on the worker's first request. `e2e/fixtures.ts` puts an `X-E2E-Mock-State` header on every request the test's page, context and `request` make, carrying Playwright's `parallelIndex`, the worker's slot from 0 to N - 1. A worker that restarts after a failure takes the same slot and so the same mock; each test resets it anyway. `lib/api.ts` passes the header on from the web server to the API, in local dev auth only. All workers share one `next dev`, so a server-side cache of an API answer is shared too. The only one today is a built-in program's spec (`revalidate: 3600` in `packages/api-client`), which the mock serves the same whatever `/__reset` asked for; a new cached call that depends on the mock's state would leak between workers (`docs/standards/fetch-cache-semantics.md`).
+
+**Why:** each test sets the mock's state with `GET /__reset`. When all workers shared one mock, one worker's reset landed in the middle of another's test and replaced the state it set up: with `--workers=2`, `calendar.spec.ts` lost its empty Focus row to another calendar test's focus blocks, and `group-card.spec.ts` lost its logged superset and timed out waiting for the Ungroup `PATCH` ([#2607](https://github.com/merickvaughn/lifting-logbook/issues/2607), [#2602](https://github.com/merickvaughn/lifting-logbook/issues/2602)).
 
 ## Troubleshooting — one test fails with `read ECONNRESET` on a mock request
 

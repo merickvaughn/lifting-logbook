@@ -1,4 +1,5 @@
 import { test as base, expect, type BrowserContext, type Locator, type Request } from '@playwright/test';
+import { e2eTestRequestHeaders } from '../lib/e2e-mock-state';
 
 // Every spec imports `test` and `expect` from here, not from '@playwright/test', so a failing
 // test also says which of the app's own scripts or stylesheets its pages lost (#2422), and which
@@ -62,6 +63,16 @@ export async function clickOnceHydrated(button: Locator, landed: Locator) {
 }
 
 export const test = base.extend({
+  // Each worker has a mock API of its own (#2657): this header, on every request the page and the
+  // test's `request` make, tells e2e/mock-router.mjs which one, and lib/api.ts passes it on from
+  // the web server. parallelIndex runs 0 to workers - 1, so a restarted worker reuses its mock.
+  // The staging run talks to the real API, which doesn't allow the header, so it gets none.
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, use, testInfo) => {
+    await use({
+      ...extraHTTPHeaders,
+      ...e2eTestRequestHeaders(testInfo.parallelIndex, process.env.PLAYWRIGHT_MOCK_API_URL),
+    });
+  },
   context: async ({ context, baseURL }, use, testInfo) => {
     const lost = baseURL ? recordLostRequests(context, baseURL, process.env.PLAYWRIGHT_MOCK_API_URL) : [];
     await use(context);

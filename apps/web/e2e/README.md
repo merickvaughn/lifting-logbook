@@ -10,9 +10,9 @@ The other specs here run against `next dev` and the mock API (`mock-api.mjs`), u
 [`playwright.config.ts`](../playwright.config.ts): `npm run test:e2e -w @lifting-logbook/web`.
 Outside CI, its global setup ([`warmup.global-setup.ts`](warmup.global-setup.ts)) first loads
 every page once so a cold compile can't fail a test on timing. Set `E2E_SKIP_WARMUP=1` to skip
-that for a quick run of one spec. The suite runs on one worker, because every spec shares the mock
-and sets its state with `/__reset`; [`one-worker.global-setup.ts`](one-worker.global-setup.ts) stops
-a run whose `--workers` asks for more (#2607). The mock can't import a workspace package, so it reads what
+that for a quick run of one spec. The suite runs on one worker by default, and `--workers=N` is
+safe: [`mock-router.mjs`](mock-router.mjs) gives each worker a mock of its own, picked by the
+`X-E2E-Mock-State` header that [`fixtures.ts`](fixtures.ts) sets (#2657). The mock can't import a workspace package, so it reads what
 each catalog lift needs from [`lift-equipment.json`](lift-equipment.json); `lift-equipment.test.ts`
 fails when that falls behind the catalog, and `UPDATE_LIFT_EQUIPMENT=1 npx jest e2e/lift-equipment`
 in `apps/web` rewrites it (#2288). Windows notes and troubleshooting are in the root
