@@ -989,6 +989,13 @@ export interface PatchLiftMetadataRequest {
   muscleGroups?: string[];
   secondaryMuscleGroups?: string[];
   substitutions?: string[];
+  /**
+   * The `substitutions` the page showed, which `substitutions` replaces (#2536). Only with
+   * `substitutions`: the save is refused with a 409 `lift-substitutions-changed`, and nothing is
+   * written, when the lift's stored list, or the row it is read from, differs. Omit to save over
+   * whatever is stored.
+   */
+  expectedSubstitutions?: string[];
   foundational?: boolean;
   progression?: LiftProgressionType | null;
   progressionIncrement?: number | null;

@@ -52,7 +52,8 @@ export type ConflictErrorCode =
   | 'data-changed'
   | 'overwrite-backup'
   | 'idempotency-key-in-use'
-  | 'workout-sets-collide';
+  | 'workout-sets-collide'
+  | 'lift-substitutions-changed';
 
 /** A 422: an idempotency key was sent again with a different request (#1662). */
 export type UnprocessableErrorCode = 'idempotency-key-reused';

@@ -12,6 +12,7 @@ import {
 import { LiftMetadataResponse } from '@lifting-logbook/types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
+import { RequestConflictError } from '../ports/errors';
 import { IRepositoryFactory } from '../ports/factory';
 import { ILiftMetadataRepository, LiftMetadata, LiftMetadataPatch } from '../ports/ILiftMetadataRepository';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
@@ -96,7 +97,18 @@ export class LiftMetadataController {
       if (dto[field] !== undefined) Object.assign(patch, { [field]: dto[field] });
     }
 
+    if (dto.expectedSubstitutions !== undefined && patch.substitutions === undefined) {
+      throw new BadRequestException('expectedSubstitutions is only sent with substitutions');
+    }
+    // A list is saved whole, so every save of one takes the lock before reading the row, and one
+    // that names the list it replaces is checked under it (#2536).
+    if (patch.substitutions !== undefined) await liftMetadata.lockSubstitutions();
+
     const { stored, legacy } = await readLegacyRow(liftMetadata, lift);
+    if (dto.expectedSubstitutions !== undefined) {
+      const current = stored === undefined ? await liftMetadata.getMetadata(lift) : (stored ?? legacy);
+      assertSubstitutionsUnchanged(current?.substitutions ?? [], dto.expectedSubstitutions);
+    }
     // A row saved before #1017 under the lift's URL-encoded name is retired by this save. Until
     // the real name has a row of its own, the legacy row is the lift's metadata, so its values
     // are the starting point and none of them is lost.
@@ -127,6 +139,19 @@ export class LiftMetadataController {
     // fail together: a failed delete rolls the save back and the PATCH reports it.
     if (legacy) await liftMetadata.deleteMetadata(legacy.lift);
     return toResponse(saved);
+  }
+}
+
+/**
+ * Refuses a save of a lift's `substitutions` when the list it would replace, `stored`, isn't
+ * `expected`, the one the page showed (#2536). Called under the lock, so no other save lands
+ * between this read and the write. A lift with no row has an empty list.
+ */
+function assertSubstitutionsUnchanged(stored: readonly string[], expected: readonly string[]): void {
+  if (stored.length !== expected.length || stored.some((s, i) => s !== expected[i])) {
+    throw new RequestConflictError('This lift’s substitutions changed since the page loaded.', {
+      code: 'lift-substitutions-changed',
+    });
   }
 }
 
