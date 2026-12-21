@@ -436,8 +436,11 @@ export default function FocusSetup({
           id: successor.id,
           patch: {
             area: full.nextArea,
-            // Between two areas the successor keeps its own selection and progression.
-            ...(keepsFocusMode(successor.area, full.nextArea) ?
+            // Back to the block's own target, it copies the block's lifts and how they run, as
+            // the API's rollover does (#2580). Between two areas the successor keeps its own
+            // selection and progression.
+            ...(full.nextArea === after.area ? { pool: after.pool, selection: after.selection, progression: after.progression }
+            : keepsFocusMode(successor.area, full.nextArea) ?
               { pool: defaultFocusPool(full.nextArea, owned) }
             : focusSettingsFor(full.nextArea, after, owned)),
           },

@@ -1325,6 +1325,18 @@ describe('FocusSetup', () => {
       );
     });
 
+    // #2580: back to the block's own area, the successor copies its lifts, as the API's rollover does.
+    it("copies the block's lifts when the queued successor changes back to its area", async () => {
+      const user = userEvent.setup();
+      renderPage(undefined, undefined, OWNED);
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Shoulders/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Next area or quality' }), 'Shoulders');
+      const { pool, selection, progression } = SHOULDERS;
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith('roll', { area: 'Shoulders', pool, selection, progression }, TODAY),
+      );
+    });
+
     it('queues a different area after an ending block with lifts from it', async () => {
       const user = userEvent.setup();
       renderPage(undefined, undefined, OWNED);
