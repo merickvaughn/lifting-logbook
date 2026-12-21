@@ -53,8 +53,17 @@ interface Props {
 
 const ALERT_MODES: TimerAlertMode[] = ['Both', 'Beep', 'Vibrate', 'Silent'];
 
-/** A changed setting, as the Saved message names it: "Count up past zero: on" (#2188). */
+/** A changed setting, as the Saved message names it: "Alert: Beep" (#2188). */
 const changed = (name: string, value: string) => `${name}: ${value}`;
+
+/** `behavior.countUp`, said as what happens when a rest runs out (#2497). */
+export const REST_END_LABEL = 'When a rest ends';
+export const REST_END_NEXT = 'Start the next set';
+export const REST_END_COUNT = 'Keep counting';
+const REST_END_OPTIONS = [
+  ['next', REST_END_NEXT],
+  ['count', REST_END_COUNT],
+] as const;
 
 /** Structural clone — every value in the settings tree is a plain number, string or boolean. */
 function clone(settings: TimerSettings): TimerSettings {
@@ -412,7 +421,25 @@ export default function TimerSettingsPanel({
       <div className={styles.card}>
         {durationRow('restWarmup')}
         {durationRow('restWork')}
+        {/* Said as the two choices, by what happens at 0:00: "Count up past zero" read backwards
+            to lifters, and sat far down the page among other switches (#2497). */}
+        <Field label={REST_END_LABEL} hint="When a rest reaches 0:00">
+          <Seg
+            label={REST_END_LABEL}
+            options={REST_END_OPTIONS}
+            value={settings.behavior.countUp ? 'count' : 'next'}
+            onChange={(value) => {
+              const next = clone(settings);
+              next.behavior.countUp = value === 'count';
+              onChange(next, changed(REST_END_LABEL, value === 'count' ? REST_END_COUNT : REST_END_NEXT));
+            }}
+          />
+        </Field>
       </div>
+      <p className={styles.footNote}>
+        Deload weeks and accessory lifts set their own working-set and rest times, under Deload
+        defaults and Accessory lifts below, so a change here doesn’t reach them while those are on.
+      </p>
 
       <h2 className={styles.sectionTitle}>Supersets and circuits</h2>
       <div className={styles.card}>
@@ -481,7 +508,8 @@ export default function TimerSettingsPanel({
             // `workSet` — four of the six rows a lift with an activation shows, and
             // three of five without one. The copy says "Rest
             // follows …" so the collapsed row does not overstate its scope; the
-            // per-field `From <rung>` hints inside give the exact answer.
+            // per-field `From <rung>` hints inside give the exact answer. It leads with
+            // "No overrides" so it reads as a status, not a choice the lifter made (#2497).
             const restFollows = sourceLabel(
               resolveDurationEntry(settings, lift.lift, 'restWork', lift.classification).source,
               settings.preset,
@@ -508,7 +536,7 @@ export default function TimerSettingsPanel({
                   >
                     {count > 0 ?
                       `${count} override${count > 1 ? 's' : ''}`
-                    : `Rest follows ${restFollows}`}
+                    : `No overrides · rest from ${restFollows}`}
                   </span>
                 </button>
 
@@ -650,16 +678,6 @@ export default function TimerSettingsPanel({
             }}
           />
         </Field>
-        <ToggleRow
-          label="Count up past zero"
-          hint="Rest keeps counting instead of auto-starting the next set"
-          checked={settings.behavior.countUp}
-          onChange={(value, what) => {
-            const next = clone(settings);
-            next.behavior.countUp = value;
-            onChange(next, what);
-          }}
-        />
         <ToggleRow
           label="Keep screen awake"
           hint="While a timer is running"

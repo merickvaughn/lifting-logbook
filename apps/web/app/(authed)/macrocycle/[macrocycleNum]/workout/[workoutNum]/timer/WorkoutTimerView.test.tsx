@@ -106,6 +106,55 @@ describe('WorkoutTimerView', () => {
     expect(readWorkoutInProgress()?.href).toBe('/macrocycle/1/workout/2/timer');
   });
 
+  describe('the Settings tab during a run (#2496)', () => {
+    const liveLine = () => screen.queryByRole('button', { name: /^Back to the timer/ });
+
+    it('shows no run line when no run is active', async () => {
+      await renderView(LIFTS, 'tab=settings');
+      expect(liveLine()).not.toBeInTheDocument();
+    });
+
+    it('shows the current phase and its time left, and goes back to the Timer tab', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+      const line = screen.getByRole('button', { name: /^Back to the timer/ });
+      expect(line).toHaveTextContent('Prepare · Bench Press');
+      expect(line).toHaveTextContent(/\d+:\d\d left/);
+
+      await user.click(line);
+      expect(screen.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('says Paused while the run is paused', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      await user.click(screen.getByRole('button', { name: 'Pause' }));
+      await user.click(screen.getByRole('tab', { name: 'Settings' }));
+      expect(liveLine()).toHaveTextContent(/Paused/);
+    });
+  });
+
+  it('asks what happens when a rest ends, and saves the answer (#2497)', async () => {
+    const user = userEvent.setup();
+    await renderView(LIFTS, 'tab=settings');
+    const choice = screen.getByRole('radiogroup', { name: 'When a rest ends' });
+    // On by default: the rest keeps counting.
+    expect(within(choice).getByRole('radio', { name: 'Keep counting' })).toBeChecked();
+
+    await user.click(within(choice).getByRole('radio', { name: 'Start the next set' }));
+    expect(within(choice).getByRole('radio', { name: 'Start the next set' })).toBeChecked();
+    expect((await timerStorage.loadSettings()).behavior.countUp).toBe(false);
+  });
+
+  it('says beside the workout rests that deload and accessory rests are set separately (#2497)', async () => {
+    await renderView(LIFTS, 'tab=settings');
+    expect(screen.getByText(/Deload weeks and accessory lifts set their own working-set and rest times/)).toBeVisible();
+  });
+
   it('stops the + button at the longest duration it can keep', async () => {
     const user = userEvent.setup();
     await renderView(LIFTS, 'tab=settings');
@@ -212,8 +261,8 @@ describe('WorkoutTimerView', () => {
       const user = userEvent.setup();
       await renderView();
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
-      const row = screen.getByRole('group', { name: 'Count up past zero' });
-      const toggle = within(row).getByRole('switch', { name: 'Count up past zero' });
+      const row = screen.getByRole('group', { name: 'Keep screen awake' });
+      const toggle = within(row).getByRole('switch', { name: 'Keep screen awake' });
       const before = toggle.getAttribute('aria-checked') === 'true' ? 'On' : 'Off';
       expect(within(row).getByText(before)).toBeInTheDocument();
 
@@ -230,10 +279,10 @@ describe('WorkoutTimerView', () => {
       expect(savedMessage(container)).toBeUndefined();
 
       // A trailing full stop makes every second save a new message.
-      await user.click(screen.getByRole('switch', { name: 'Count up past zero' }));
-      expect(savedMessage(container)).toBe('Count up past zero: off, saved');
-      await user.click(screen.getByRole('switch', { name: 'Count up past zero' }));
-      expect(savedMessage(container)).toBe('Count up past zero: on, saved.');
+      await user.click(screen.getByRole('switch', { name: 'Keep screen awake' }));
+      expect(savedMessage(container)).toMatch(/^Keep screen awake: (on|off), saved$/);
+      await user.click(screen.getByRole('radio', { name: 'Start the next set' }));
+      expect(savedMessage(container)).toBe('When a rest ends: Start the next set, saved.');
 
       await user.click(screen.getByRole('button', { name: 'Increase Between working sets' }));
       expect(savedMessage(container)).toBe('Between working sets: 4:15, saved');
@@ -268,7 +317,7 @@ describe('WorkoutTimerView', () => {
       await user.tab();
 
       expect(savedMessage(container)).toBeUndefined();
-      expect(screen.getByRole('button', { name: /^Bench Press/ })).toHaveTextContent(/Rest follows/);
+      expect(screen.getByRole('button', { name: /^Bench Press/ })).toHaveTextContent(/No overrides/);
     });
 
     it('describes a duration field as minutes and seconds', async () => {
@@ -612,8 +661,8 @@ describe('WorkoutTimerView', () => {
         const alert = screen.getByRole('group', { name: 'Alert', description: 'Fires at the end of every phase' });
         const modes = within(within(alert).getByRole('radiogroup', { name: 'Alert' })).getAllByRole('radio');
         expect(modes.map((radio) => radio.textContent)).toEqual(['Both', 'Beep', 'Vibrate', 'Silent']);
-        const countUp = screen.getByRole('group', { name: 'Count up past zero' });
-        expect(within(countUp).getByRole('switch', { name: 'Count up past zero' })).toBeInTheDocument();
+        const awake = screen.getByRole('group', { name: 'Keep screen awake' });
+        expect(within(awake).getByRole('switch', { name: 'Keep screen awake' })).toBeInTheDocument();
         expect(screen.getAllByRole('group', { name: 'Working set' }).length).toBeGreaterThan(0);
 
         await user.click(within(alert).getByRole('radio', { name: 'Vibrate' }));
@@ -763,10 +812,11 @@ describe('WorkoutTimerView', () => {
       ]);
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
-      expect(screen.getByText('Rest follows Accessory')).toBeInTheDocument();
+      // A status, not a setting the lifter chose (#2497).
+      expect(screen.getByText('No overrides · rest from Accessory')).toBeInTheDocument();
 
       await user.click(screen.getByRole('switch', { name: 'Shorter durations for accessories' }));
-      expect(screen.getByText('Rest follows Standard')).toBeInTheDocument();
+      expect(screen.getByText('No overrides · rest from Standard')).toBeInTheDocument();
     });
 
     it('shows a context row falling back to the active preset, not to Standard', async () => {
@@ -806,7 +856,7 @@ describe('WorkoutTimerView', () => {
       await user.click(screen.getByRole('tab', { name: 'Settings' }));
 
       await user.click(screen.getByRole('button', { name: /Bench Press/ }));
-      expect(screen.getByText('Rest follows Standard')).toBeInTheDocument();
+      expect(screen.getByText('No overrides · rest from Standard')).toBeInTheDocument();
 
       const overrideInput = screen.getByLabelText('Working set (Bench Press)');
       await user.clear(overrideInput);
@@ -816,7 +866,7 @@ describe('WorkoutTimerView', () => {
       expect(screen.getByText('1 override')).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: /Clear overrides for Bench Press/ }));
-      expect(screen.getByText('Rest follows Standard')).toBeInTheDocument();
+      expect(screen.getByText('No overrides · rest from Standard')).toBeInTheDocument();
     });
   });
 

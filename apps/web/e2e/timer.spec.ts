@@ -222,6 +222,12 @@ test('Timer settings opens the Settings tab, from the workout page and from the 
   await expect(timerTab).toHaveAttribute('aria-selected', 'true');
   await settingsTab.click();
   await expect(page).toHaveURL(/\/timer\?tab=settings$/);
+  // The run started from the sheet shows here, with its time left, and leads back (#2496).
+  const runLine = page.getByRole('button', { name: /^Back to the timer, .+, \d+:\d\d left$/ });
+  await expect(runLine).toBeVisible();
+  await runLine.click();
+  await expect(timerTab).toHaveAttribute('aria-selected', 'true');
+  await settingsTab.click();
   // Back over the in-page link, with the page still open.
   await page.getByRole('link', { name: 'Per-lift overrides' }).click();
   await timerTab.click();
