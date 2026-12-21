@@ -493,13 +493,20 @@ export default function SupplementForm({ stack, mode, dayTypeId, onCancel, onDis
           </div>
         </div>
       ) : (
-        // noValidate: `validate` names a missing field in the footer, where the browser's own bubble names none (#2344).
-        <form className={styles.form} onSubmit={submit} noValidate>
+        <form className={styles.form} onSubmit={submit}>
           {editing?.unverified && <p className={styles.aiBanner}>AI suggestion, not counted until you confirm it in the details.</p>}
           <div className={styles.lookup}>
             <label>
               Name
-              <input ref={nameRef} required aria-invalid={nameMissing || undefined} aria-describedby={nameMissing ? 'supp-form-error' : undefined} maxLength={SUPPLEMENT_TEXT_MAX.name} placeholder="e.g. Creatine monohydrate" value={values.name} onChange={(e) => {
+              <input ref={nameRef} required aria-invalid={nameMissing || undefined} aria-describedby={nameMissing ? 'supp-form-error' : undefined} maxLength={SUPPLEMENT_TEXT_MAX.name} placeholder="e.g. Creatine monohydrate" value={values.name} onInvalid={(e) => {
+                // The browser's own bubble names no field, so a blank name gets the footer's message
+                // instead, tied to the field. The browser still checks the rest, such as a number
+                // field holding text, which reads as blank to the page (#2344).
+                e.preventDefault();
+                setNameMissing(true);
+                setError(validate(values));
+                nameRef.current?.focus();
+              }} onChange={(e) => {
                 const next = e.target.value;
                 if (next.trim() !== '') setNameMissing(false);
                 // A name away from the one the AI answered for takes back what the AI filled.

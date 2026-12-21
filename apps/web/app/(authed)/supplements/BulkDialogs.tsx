@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { isWorkoutSlot } from '@lifting-logbook/core';
 import { SUPPLEMENT_SLOTS, SUPPLEMENT_TEXT_MAX } from '@lifting-logbook/types/values';
@@ -9,7 +10,7 @@ import { localToday } from '@/lib/calendarDay';
 import { addToSupplementMix, createSupplementMix, moveSupplementDoses } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { SLOT_OPTION_LABEL } from '@/lib/supplementForm';
-import { FOCUSABLE } from '@/lib/useFocusTrap';
+import { wrapTab } from '@/lib/useFocusTrap';
 import type { RowModel, Stack } from '@/lib/supplementsView';
 import DayTypesHint from './DayTypesHint';
 import styles from './supplements.module.css';
@@ -36,6 +37,7 @@ export function BulkDialog({
   subtitle,
   busy,
   onCancel,
+  initialFocus,
   children,
 }: {
   id: string;
@@ -43,6 +45,8 @@ export function BulkDialog({
   subtitle: string;
   busy: boolean;
   onCancel: () => void;
+  /** The control focused on open. Without it, the dialog's first control, the ×, is. */
+  initialFocus?: RefObject<HTMLElement | null>;
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -50,9 +54,9 @@ export function BulkDialog({
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
     // showModal moves focus to the first control, the ×, after React's autoFocus has run, so the
-    // control meant to start focused is marked and focused here instead (#2344).
-    dialog?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
-  }, []);
+    // control meant to start focused is passed in and focused here instead (#2344).
+    initialFocus?.current?.focus();
+  }, [initialFocus]);
   return (
     <dialog
       ref={ref}
@@ -64,13 +68,7 @@ export function BulkDialog({
       }}
       onClose={onCancel}
       onKeyDown={(e) => {
-        if (e.key !== 'Tab') return;
-        const stops = [...e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
-        const [first, last] = [stops[0], stops[stops.length - 1]];
-        if (document.activeElement === (e.shiftKey ? first : last)) {
-          e.preventDefault();
-          (e.shiftKey ? last : first)?.focus();
-        }
+        if (e.key === 'Tab') wrapTab(e.currentTarget, e);
       }}
     >
       <header className={styles.dialogHeader}>
@@ -215,6 +213,10 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
   const [name, setName] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  // Where focus starts: the name to type, or with one mix to add to, the button that adds.
+  const nameRef = useRef<HTMLInputElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const initialFocus = mode === 'create' ? nameRef : mode === 'add' && mixes.length < 2 ? submitRef : undefined;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -254,7 +256,7 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
   }[mode];
 
   return (
-    <BulkDialog id="supp-combine-title" title={title} subtitle={subtitle} busy={busy} onCancel={onCancel}>
+    <BulkDialog id="supp-combine-title" title={title} subtitle={subtitle} busy={busy} onCancel={onCancel} initialFocus={initialFocus}>
       <form className={styles.form} onSubmit={submit}>
         {mixes.length > 1 && (
           <fieldset>
@@ -292,8 +294,8 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
             <label>
               Mix name
               <input
+                ref={nameRef}
                 required
-                data-autofocus
                 maxLength={SUPPLEMENT_TEXT_MAX.name}
                 placeholder="e.g. All-day broth"
                 value={name}
@@ -307,12 +309,7 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
         )}
         {error && <p role="alert">{error}</p>}
         <div className={styles.formButtons}>
-          <button
-            type="submit"
-            className={styles.primary}
-            disabled={busy || mode === 'pick' || mode === 'needSecond'}
-            data-autofocus={(mode === 'add' && mixes.length < 2) || undefined}
-          >
+          <button ref={submitRef} type="submit" className={styles.primary} disabled={busy || mode === 'pick' || mode === 'needSecond'}>
             {mode === 'add' ? `Add to ${target?.name}` : mode === 'pick' ? 'Add to mix' : 'Combine'}
           </button>
           <button type="button" disabled={busy} onClick={onCancel}>

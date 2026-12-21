@@ -457,6 +457,28 @@ test('an edit saves the manufacturer and purpose, and the detail panel shows the
   await expect(detail.getByText('Energy before training')).toBeVisible();
 });
 
+test('an edit with text in Protein per serving isn’t saved: the browser refuses it (#2344)', async ({ page }) => {
+  const writes: string[] = [];
+  page.on('request', (r) => {
+    if (['PATCH', 'PUT'].includes(r.method()) && new URL(r.url()).pathname.startsWith('/v1/supplements/items/')) writes.push(r.url());
+  });
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: /^Quest protein/ }).click();
+  await page.getByRole('dialog', { name: /^Quest protein/ }).getByRole('button', { name: 'Edit', exact: true }).click();
+  const form = page.getByRole('dialog', { name: /^Edit Quest protein/ });
+  const protein = form.getByLabel(/^Protein per serving/);
+  // fill() refuses text in a number field; typed, it leaves the field holding something that isn't a number,
+  // which the page reads as blank, and an edit would save as 0.
+  await protein.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('-');
+  await form.getByRole('button', { name: 'Save' }).click();
+
+  await expect(form).toBeVisible();
+  await expect(protein).toBeFocused();
+  expect(writes).toEqual([]);
+});
+
 test('Export downloads a dated CSV of the ticked columns, one row per item (#2215)', async ({ page }) => {
   await page.goto('/supplements');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
@@ -763,9 +785,14 @@ for (const viewport of [{ width: 1280, height: 800 }, PHONE]) {
     // Two mixes and a plain item left over, so ticking that item asks which mix it joins.
     const post = (path: string, data: object) => request.post(`${MOCK_API}/v1/supplements/${path}?today=2026-12-01`, { data });
     const dose = { slot: 'pm', amount: '1 g', servings: 1, dayTypes: [] };
-    for (const name of ['Zinc', 'Iron']) expect((await post('items', { name, doses: [dose] })).ok()).toBe(true);
+    const parts: string[] = [];
+    for (const name of ['Zinc', 'Iron']) {
+      const created = await post('items', { name, doses: [dose] });
+      expect(created.ok()).toBe(true);
+      parts.push(((await created.json()) as { id: string }).id);
+    }
     expect((await post('mixes', { name: 'Shake', itemIds: ['glycine', 'quest'] })).ok()).toBe(true);
-    expect((await post('mixes', { name: 'Night mix', itemIds: ['supp-new-1', 'supp-new-2'] })).ok()).toBe(true);
+    expect((await post('mixes', { name: 'Night mix', itemIds: parts })).ok()).toBe(true);
 
     await page.setViewportSize(viewport);
     await page.goto('/supplements');
@@ -790,18 +817,23 @@ test('on a phone the last row scrolls clear of the selection bar and its message
   await page.goto('/supplements');
   await enterEditStack(page);
   await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+  const bar = page.getByRole('region', { name: 'Selected items' });
+  const message = page.getByTestId('supp-announcement');
+  // The last row of the last card's list.
+  const lastRow = page.getByRole('main').getByRole('list').last().getByRole('listitem').last();
   const clear = async () => {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(page.locator('main li').last()).toBeVisible();
+    await expect(lastRow).toBeVisible();
+    await expect(bar).toBeVisible();
     // Measured in one go, so a re-render between two reads can't mix old and new boxes.
-    const { rowBottom, pinnedTop } = await page.evaluate(() => {
-      const rows = document.querySelectorAll('main li');
-      const pinned = document.querySelector('[data-testid="supp-announcement"]')?.parentElement;
-      // The message and the bar share the pinned area; its first visible part is its top.
-      const tops = [...(pinned?.children ?? [])].map((c) => c.getBoundingClientRect()).filter((r) => r.height > 1).map((r) => r.top);
-      return { rowBottom: rows[rows.length - 1]?.getBoundingClientRect().bottom, pinnedTop: tops.length ? Math.min(...tops) : undefined };
-    });
-    if (rowBottom === undefined || pinnedTop === undefined) throw new Error('the last row or the pinned area has no box');
+    const { rowBottom, pinnedTop } = await page.evaluate(
+      ([row, ...pinned]) => ({
+        rowBottom: row.getBoundingClientRect().bottom,
+        // The smaller top of the bar and the message; an empty message is a 1px screen-reader box, not shown.
+        pinnedTop: Math.min(...pinned.map((el) => el.getBoundingClientRect()).filter((r) => r.height > 1).map((r) => r.top)),
+      }),
+      [await lastRow.elementHandle(), await bar.elementHandle(), await message.elementHandle()],
+    );
     expect(rowBottom).toBeLessThanOrEqual(pinnedTop);
   };
   await clear();

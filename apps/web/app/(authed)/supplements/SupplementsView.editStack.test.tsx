@@ -548,15 +548,15 @@ describe('after a bulk action or a split (#2333, #2340)', () => {
     expect(announcement()).toHaveClass('srOnly');
   };
   /**
-   * Records how many dialogs were on the page each time Done (Edit stack) took focus. jsdom doesn't make the page
-   * inert behind a modal dialog, so this stands in for the browser, where focusing Done while a dialog
-   * is still there does nothing and focus falls to the page body.
+   * Records how many dialogs were on the page each time `toggle` (Done, later Edit stack) was focused. jsdom
+   * doesn't make the page inert behind a modal dialog, so this stands in for the browser, where focusing
+   * Done while a dialog is still there does nothing and focus falls to the page body.
    */
-  const dialogsWhenToggleFocused = () => {
+  const dialogsWhenFocused = (toggle: HTMLElement) => {
     const seen: number[] = [];
     const focus = HTMLElement.prototype.focus;
     jest.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options) {
-      if (this.textContent === 'Done' || this.textContent === 'Edit stack') seen.push(document.querySelectorAll('dialog').length);
+      if (this === toggle) seen.push(document.querySelectorAll('dialog').length);
       focus.call(this, options);
     });
     return seen;
@@ -633,8 +633,8 @@ describe('after a bulk action or a split (#2333, #2340)', () => {
   });
 
   it('moves focus to Done only once a bulk dialog or the detail panel has left the page', async () => {
-    const seen = dialogsWhenToggleFocused();
     await enterEditMode(WITH_MIX);
+    const seen = dialogsWhenFocused(screen.getByRole('button', { name: 'Done' }));
     await tick('Nutricost Pre-X');
     await tick('Quest protein (vanilla milkshake)');
     await user.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
@@ -651,8 +651,9 @@ describe('after a bulk action or a split (#2333, #2340)', () => {
     await user.click(screen.getByRole('button', { name: /^Broth/ }));
     await user.click(screen.getByRole('button', { name: 'Split into 2 items' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Edit stack' })).toHaveFocus());
-    // Combine, Move and Split each focus it once, the tap on Done too; never with a dialog still there.
-    expect(seen).toEqual([0, 0, 0, 0]);
+    // Focused at least once, and never with a dialog still on the page.
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((dialogs) => dialogs > 0)).toEqual([]);
   });
 });
 

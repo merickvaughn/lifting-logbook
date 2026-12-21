@@ -104,15 +104,15 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 /* A save error sits in the footer above the buttons and can wrap to two or three lines on a phone. */
 .dialog:has(.formFooter [role='alert']) { scroll-padding-bottom: 10rem; }
 .formButtons button:disabled { opacity: 0.5; cursor: not-allowed; }
-/* Outlined like the Export dialog's, so they read as buttons; the main action is filled with the
-   accent, its edge in the 3:1 mark like .segmentOn's (#2332). Remove (.danger) stays a red link. */
-.formButtons button:not(.danger), .detailActions button, .splitButton { border: 1px solid currentColor; border-radius: 6px; padding: 0.3rem 0.7rem; min-height: 2rem; }
+/* Buttons carry no style app-wide; outlined like the bulk bar's, so they read as buttons on a phone.
+   A dialog's main action is filled with the accent, its edge in the 3:1 mark like .segmentOn's
+   (#2332). Remove (.danger) stays a red link. */
+.formButtons button:not(.danger), .detailActions button, .splitButton,
+.exportButtons button, .exportShortcuts button { border: 1px solid currentColor; border-radius: 6px; padding: 0.3rem 0.7rem; min-height: 2rem; }
 .formButtons button.primary { border-color: var(--color-accent-mark); }
 .exportColumns { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.25rem 0.75rem; }
 .exportButtons, .exportShortcuts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .exportShortcuts { margin-bottom: 0.5rem; }
-/* Buttons carry no style app-wide; outlined like the bulk bar's, so they read as buttons on a phone. */
-.exportButtons button, .exportShortcuts button { border: 1px solid currentColor; border-radius: 6px; padding: 0.3rem 0.7rem; min-height: 2rem; }
 .exportButtons button:disabled { opacity: 0.5; cursor: not-allowed; }
 /* 24 px tall at least: the WCAG 2.2 target size (SC 2.5.8). */
 .exportColumns label { min-height: 24px; }

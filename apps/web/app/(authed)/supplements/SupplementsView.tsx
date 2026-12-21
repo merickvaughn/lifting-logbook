@@ -200,11 +200,16 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
     setConfirmRemove(null);
     setWriteError(undefined);
   };
-  /** After a write that empties the selection, the bar goes, so focus moves to Done and the result is announced. */
-  const finishBulk = (message: string) => {
+  /**
+   * After a write that empties the selection, the bar goes, so focus moves to Done and the result is
+   * announced. `deferFocus` is for a write made from a bulk dialog: the modal dialog makes Done inert
+   * until it has left the page, so focus waits for `afterClose` rather than failing now (#2333).
+   */
+  const finishBulk = (message: string, { deferFocus = false } = {}) => {
     clearSelection();
     setAnnouncement(message);
-    modeToggle.current?.focus();
+    if (deferFocus) afterClose.current = modeToggle.current;
+    else modeToggle.current?.focus();
   };
   const controls = (r: RowModel): EditControls | undefined =>
     editing
@@ -283,10 +288,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   };
   const dialogDone = (message: string) => {
     setDialog(null);
-    clearSelection();
-    setAnnouncement(message);
-    // The bar goes with the selection, so focus moves to Done once the dialog has gone.
-    afterClose.current = modeToggle.current;
+    finishBulk(message, { deferFocus: true });
   };
   const openItem = stack.items.find((i) => i.id === openId);
   const noWorkout = !view.dayType.sessionTime && view.workout.count === 0;
