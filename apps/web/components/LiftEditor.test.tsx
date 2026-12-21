@@ -430,6 +430,55 @@ describe("LiftEditor — the lifter's how-to video link (#2293)", () => {
     expect(input()).toHaveValue('http://example.com/squat');
   });
 
+  describe('marking the refused link on its field (#2565)', () => {
+    const REASON = 'Your how-to video link must be a web address starting with https://';
+    const HINT =
+      "Shown as this lift's How to link in your workouts, in place of the app's own video or YouTube search. " +
+      "It opens in a new tab and must use https://. Leave it blank to go back to the app's own.";
+
+    async function refuse(user: ReturnType<typeof userEvent.setup>) {
+      mockPatch.mockRejectedValueOnce(new ApiClientError(REASON, 400));
+      renderEditor();
+      await user.click(input());
+      await user.paste('http://example.com/squat');
+      await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await screen.findByRole('alert');
+    }
+
+    it('marks the field invalid, described by the reason and its hint', async () => {
+      const user = userEvent.setup();
+      await refuse(user);
+      expect(input()).toHaveAttribute('aria-invalid', 'true');
+      expect(input()).toHaveAccessibleDescription(`${REASON} ${HINT}`);
+    });
+
+    it('unmarks the field once the link changes', async () => {
+      const user = userEvent.setup();
+      await refuse(user);
+      await user.type(input(), 'x');
+      expect(input()).not.toHaveAttribute('aria-invalid');
+      expect(input()).toHaveAccessibleDescription(HINT);
+    });
+
+    it('unmarks the field when a save then succeeds', async () => {
+      const user = userEvent.setup();
+      await refuse(user);
+      mockPatch.mockResolvedValueOnce(metadata());
+      await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(push).toHaveBeenCalled());
+      expect(input()).not.toHaveAttribute('aria-invalid');
+    });
+
+    it('leaves the field alone when a save that kept the link is refused', async () => {
+      const user = userEvent.setup();
+      mockPatch.mockRejectedValueOnce(new ApiClientError('Something else is wrong', 400));
+      renderEditor(metadata({ demoUrl: LINK }));
+      await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await screen.findByRole('alert');
+      expect(input()).not.toHaveAttribute('aria-invalid');
+    });
+  });
+
   describe('with the link also stored under another name of the lift', () => {
     const NEW = 'https://www.instagram.com/p/new/';
     const OTHERS = ['Cable Biceps Curl', 'cable-curl'];

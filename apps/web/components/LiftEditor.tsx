@@ -47,6 +47,9 @@ function sameMuscles(a: readonly string[], b: readonly string[]): boolean {
   return key(a) === key(b);
 }
 
+/** The save error's id, which the refused link field names in its description (#2565). */
+const ERROR_ID = 'lift-editor-error';
+
 /**
  * The how-to link to save (#2293): `https://` goes in front of one typed with no scheme, as
  * "www.instagram.com/p/x". One with a scheme goes as typed, for the API to accept or refuse.
@@ -93,6 +96,9 @@ export default function LiftEditor({
   }, [toVideoLink]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The API refused the save over the link the lifter typed, so the field is marked with the alert's
+  // reason until the link changes (#2565).
+  const [linkRefused, setLinkRefused] = useState(false);
   // Save Changes is disabled while it saves, so it loses focus. After a failed save, give focus
   // back to it, unless the lifter has moved on to something else meanwhile (#2508).
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -127,6 +133,7 @@ export default function LiftEditor({
     const linkChanged = link !== (initialMetadata.demoUrl ?? null);
     setSaving(true);
     setError(null);
+    setLinkRefused(false);
     try {
       await patchLiftMetadata(initialMetadata.lift, {
         muscleGroups: usesDefaults ? [] : primary,
@@ -155,9 +162,11 @@ export default function LiftEditor({
       logClientError('patchLiftMetadata', err, { lift: initialMetadata.lift });
       refocusSave.current = true;
       // A 400 says what to fix, such as a how-to link that isn't https (#2293).
-      setError(
-        err instanceof ApiClientError && err.status === 400 ? err.message : 'Failed to save. Please try again.',
-      );
+      const refused = err instanceof ApiClientError && err.status === 400;
+      setError(refused ? err.message : 'Failed to save. Please try again.');
+      // The link is the one field the lifter types freely that the page doesn't check, so a 400 to
+      // a save that changed it is taken as about the link.
+      setLinkRefused(refused && linkChanged && link !== null);
     } finally {
       setSaving(false);
     }
@@ -170,6 +179,7 @@ export default function LiftEditor({
     setFoundational(false);
     setProgression(EMPTY_PROGRESSION_DRAFT);
     setDemoUrl('');
+    setLinkRefused(false);
   }
 
   return (
@@ -271,8 +281,12 @@ export default function LiftEditor({
           spellCheck={false}
           placeholder="https://"
           value={demoUrl}
-          onChange={(e) => setDemoUrl(e.target.value)}
-          aria-describedby="demoUrl-hint"
+          onChange={(e) => {
+            setDemoUrl(e.target.value);
+            setLinkRefused(false);
+          }}
+          aria-invalid={linkRefused || undefined}
+          aria-describedby={linkRefused ? `${ERROR_ID} demoUrl-hint` : 'demoUrl-hint'}
           disabled={saving}
         />
       </div>
@@ -282,7 +296,11 @@ export default function LiftEditor({
         back to the app&apos;s own.
       </p>
 
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      {error && (
+        <p id={ERROR_ID} className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
 
       <div className={styles.actions}>
         <button
