@@ -432,6 +432,12 @@
   max-width: 34ch;
 }
 
+/* The glossary links: the app's links take their text's colour, so these say they are links. */
+.styleHelp a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
 .styleHelp summary {
   cursor: pointer;
   color: var(--color-accent-text);
