@@ -45,9 +45,12 @@ it("keeps one worker's reset out of another worker's mock", async () => {
   expect((await trainingMaxes('0')).length).toBeGreaterThan(0);
 }, 60_000);
 
-it('sends a request without the header to worker 0', async () => {
+it("keeps a request without the header out of every worker's mock", async () => {
   await fetch(`${base}/__reset?noTrainingMaxes=true`, { headers: { [HEADER]: '0' } });
-  await fetch(`${base}/__reset`, { headers: { [HEADER]: '1' } });
+  await fetch(`${base}/__reset?noTrainingMaxes=true`, { headers: { [HEADER]: '1' } });
+  await fetch(`${base}/__reset`);
 
-  expect(await trainingMaxes()).toEqual([]);
+  expect(await trainingMaxes('0')).toEqual([]);
+  expect(await trainingMaxes('1')).toEqual([]);
+  expect((await trainingMaxes()).length).toBeGreaterThan(0);
 }, 60_000);

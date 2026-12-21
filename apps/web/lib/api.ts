@@ -86,7 +86,7 @@ async function incomingE2eMockState(): Promise<Record<string, string>> {
     return e2eMockStateHeaders(await headers());
   } catch {
     // Structure-only by design: headers() throws outside a request, and a call there belongs to no
-    // test, so it goes to worker 0's mock. e2eMockStateHeaders itself is covered by
+    // test, so it goes to the router's unnamed mock. e2eMockStateHeaders itself is covered by
     // lib/__tests__/e2e-mock-state.test.ts; the two-worker e2e runs cover this wiring.
     return {};
   }

@@ -125,11 +125,27 @@ Evidence, from [#2422](https://github.com/merickvaughn/lifting-logbook/issues/24
 
 ## Running on more than one worker (`--workers=N`)
 
-The suite runs on one worker by default, and `--workers=N` is safe: each worker has a mock API of its own. Each test sets the mock's state with `GET /__reset`, so when all workers shared one mock, one worker's reset landed in the middle of another's test and replaced the state it set up. With `--workers=2`, `calendar.spec.ts` lost its empty Focus row to another calendar test's focus blocks, and `group-card.spec.ts` lost its logged superset and timed out waiting for the Ungroup `PATCH` ([#2607](https://github.com/merickvaughn/lifting-logbook/issues/2607), [#2602](https://github.com/merickvaughn/lifting-logbook/issues/2602)).
+The suite runs on one worker by default. `--workers=N` is safe and nothing refuses it, because each worker has a mock API of its own: `npx playwright test e2e/calendar.spec.ts e2e/focus.spec.ts --workers=2` from `apps/web`. More workers than spec files gains little (`fullyParallel` splits a file's tests, but the workers share one `next dev`), and two is the count that was tested.
 
-How it works ([#2657](https://github.com/merickvaughn/lifting-logbook/issues/2657)): `e2e/mock-router.mjs` listens where the mock used to and starts one unchanged `mock-api.mjs` per worker, on the worker's first request. `e2e/fixtures.ts` puts an `X-E2E-Mock-State` header carrying the test's `parallelIndex` on every request the page and the test's `request` make, and `lib/api.ts` passes it on from the web server to the API, in local dev auth only. A request without the header, such as the warmup's, goes to mock 0. All workers still share one `next dev`, so a server-side cache of an API answer is shared too. The only one today is a built-in program's spec (`revalidate: 3600` in `packages/api-client`), which the mock serves the same whatever `/__reset` asked for; a new cached call that depends on the mock's state would leak between workers (`docs/standards/fetch-cache-semantics.md`).
+**In a spec**, reach the mock through the test's own `request`, `page` or `context`, at the URL the config gives every spec:
 
-A spec that calls the mock with a plain `fetch` instead of Playwright's `request` sends no header, so it reaches mock 0, not its own worker's: use `request` or `page.request`.
+```ts
+import { test, expect } from './fixtures';
+const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
+
+test('…', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withGroups=true`);
+  await page.goto('/macrocycle/1/workout/1');
+});
+```
+
+Those carry the header that names the worker's mock. A plain `fetch`, or a page from `browser.newPage()` (the `beforeAll` warm-ups), carries none and reaches the unnamed mock instead, which every caller without the header shares: fine for a warm-up that only loads a page, wrong for anything that resets or changes state.
+
+**If a two-worker run shows another test's data,** check, in order: the spec imports `test` from `./fixtures`; the call goes through `request`, `page` or `context`, not `fetch` or `browser.newPage()`; and the page's data doesn't come from a server-side cached call (below). To see which mock served what, rerun with `DEBUG=pw:webserver`, which prints the servers' output; each mock's lines start `[mock-api <worker>]`, or `[mock-api unnamed]`.
+
+**How it works** ([#2657](https://github.com/merickvaughn/lifting-logbook/issues/2657)): `e2e/mock-router.mjs` listens at `PLAYWRIGHT_MOCK_API_URL` and starts one unchanged `mock-api.mjs` per worker, on the worker's first request. `e2e/fixtures.ts` puts an `X-E2E-Mock-State` header on every request the test's page, context and `request` make, carrying Playwright's `parallelIndex`, the worker's slot from 0 to N - 1. A worker that restarts after a failure takes the same slot and so the same mock; each test resets it anyway. `lib/api.ts` passes the header on from the web server to the API, in local dev auth only. All workers share one `next dev`, so a server-side cache of an API answer is shared too. The only one today is a built-in program's spec (`revalidate: 3600` in `packages/api-client`), which the mock serves the same whatever `/__reset` asked for; a new cached call that depends on the mock's state would leak between workers (`docs/standards/fetch-cache-semantics.md`).
+
+**Why:** each test sets the mock's state with `GET /__reset`. When all workers shared one mock, one worker's reset landed in the middle of another's test and replaced the state it set up: with `--workers=2`, `calendar.spec.ts` lost its empty Focus row to another calendar test's focus blocks, and `group-card.spec.ts` lost its logged superset and timed out waiting for the Ungroup `PATCH` ([#2607](https://github.com/merickvaughn/lifting-logbook/issues/2607), [#2602](https://github.com/merickvaughn/lifting-logbook/issues/2602)).
 
 ## Troubleshooting — one test fails with `read ECONNRESET` on a mock request
 

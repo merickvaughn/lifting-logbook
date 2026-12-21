@@ -6,7 +6,8 @@
 // unchanged mock-api.mjs per worker the first time that worker calls, and forwards each request
 // to the worker's mock. The worker is named by the X-E2E-Mock-State header, which
 // e2e/fixtures.ts sets on every browser and test request and lib/api.ts passes on from the web
-// server. A request without it (global setup's warmup, one worker's run) goes to mock 0.
+// server. A request without it (the warmup, a spec's beforeAll page from browser.newPage()) goes
+// to a mock of its own, so nothing a test didn't name can reach a worker's state.
 
 import { spawn } from 'node:child_process';
 import { createServer, request as forward, Agent } from 'node:http';
@@ -30,6 +31,10 @@ function startMock(key) {
     });
     children.push(child);
     let started = false;
+    child.on('error', (error) => {
+      mocks.delete(key);
+      reject(new Error(`mock ${key} could not start: ${error.message}`));
+    });
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (text) => {
       process.stdout.write(text.replace(/^\[mock-api\]/gm, `[mock-api ${key}]`));
@@ -54,7 +59,7 @@ function mockFor(key) {
 
 const server = createServer(async (req, res) => {
   const named = req.headers[HEADER];
-  const key = typeof named === 'string' && /^\d{1,3}$/.test(named) ? named : '0';
+  const key = typeof named === 'string' && /^\d{1,3}$/.test(named) ? named : 'unnamed';
   let port;
   try {
     port = await mockFor(key);
