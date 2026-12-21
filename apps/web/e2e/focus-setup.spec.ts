@@ -46,6 +46,22 @@ test('Programs links to focus work, and a new focus block saves', async ({ page,
   await expect(page.getByRole('button', { name: cardToggle })).toContainText('Quarterly');
 });
 
+// #2556: Focus work was reachable only from Programs. From the home page, links alone lead there.
+test('from the home page, links lead to focus work, where a block is added', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Current Macrocycle' }).click();
+  await expect(page).toHaveURL(/\/macrocycle\/\d+$/);
+  await page.getByRole('navigation', { name: 'Macrocycle pages' }).getByRole('link', { name: /Focus Work/ }).click();
+  await expect(page).toHaveURL(/\/programs\/focus$/);
+
+  await page.getByRole('combobox', { name: 'Area or quality for a new focus block' }).selectOption('Triceps');
+  const created = saved(page, 'POST');
+  await page.getByRole('button', { name: '+ Add focus block' }).click();
+  await created;
+  await expect(page.getByRole('button', { name: /^Triceps (Monthly|Quarterly)/, expanded: true })).toBeVisible();
+});
+
 test('a Power block is added from the strength qualities, and is kept after a reload (#2306)', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset`);
   await page.goto('/programs/focus');

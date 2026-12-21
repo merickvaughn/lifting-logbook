@@ -55,6 +55,8 @@ describe('root page — signed-in redirect', () => {
     expect(html).toContain('Get Started');
     // #1964: a route to Import from the home page.
     expect(html).toMatch(/<a [^>]*href="\/import"[^>]*>.*Import Your Data/);
+    // #2556: a route to Focus work from the home page.
+    expect(html).toMatch(/<a [^>]*href="\/programs\/focus"[^>]*><span>Focus Work<\/span>/);
   });
 
   it('bypasses Clerk in non-production when DEV_AUTH_TOKEN is set', async () => {

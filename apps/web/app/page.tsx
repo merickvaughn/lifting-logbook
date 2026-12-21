@@ -40,6 +40,13 @@ export default async function Home() {
               →
             </span>
           </Link>
+          {/* Focus work was reachable only from Programs (#2556). */}
+          <Link href="/programs/focus" className={styles.cta}>
+            <span>Focus Work</span>
+            <span className={styles.ctaArrow} aria-hidden="true">
+              →
+            </span>
+          </Link>
           {/* Import was reachable only through Settings (#1964). */}
           <Link href="/import" className={styles.cta}>
             <span>Import Your Data</span>
