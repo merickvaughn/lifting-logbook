@@ -10105,6 +10105,12 @@
           "waveStart": {
             "type": "string"
           },
+          "waveRaise": {
+            "type": "number"
+          },
+          "lastRaise": {
+            "type": "number"
+          },
           "percent": {
             "type": "number"
           },
@@ -10200,6 +10206,12 @@
           },
           "waveStart": {
             "type": "string"
+          },
+          "waveRaise": {
+            "type": "number"
+          },
+          "lastRaise": {
+            "type": "number"
           }
         },
         "required": [

@@ -394,7 +394,6 @@ export async function recordFocusSessions(
   blocks: StoredFocusBlock[],
   today: string,
   workout: Pick<LiftRecord, 'program' | 'macrocycleNum' | 'workoutNum'>,
-  waveRaise: number,
 ): Promise<StoredFocusBlock[]> {
   const recording = blocks.filter((block) => recordsSessions(block) && blockStatus(block, today) === 'active');
   if (recording.length === 0) return blocks;
@@ -432,7 +431,7 @@ export async function recordFocusSessions(
   // Only blocks with a session to record are written, and only those are locked, so a plan
   // read with nothing new doesn't wait on other requests.
   const due = recording.filter(
-    (block) => recordLastSessions(block, records, today, deloadWeek, plannedByProgram, waveRaise) !== null,
+    (block) => recordLastSessions(block, records, today, deloadWeek, plannedByProgram) !== null,
   );
 
   // The pool written is computed from the block's current pool, so it's read again under the
@@ -443,7 +442,7 @@ export async function recordFocusSessions(
   for (const block of await repos.focus.lockBlocks(due.map((block) => block.id))) {
     const pool =
       recordsSessions(block) && blockStatus(block, today) === 'active'
-        ? recordLastSessions(block, records, today, deloadWeek, plannedByProgram, waveRaise)
+        ? recordLastSessions(block, records, today, deloadWeek, plannedByProgram)
         : null;
     current.set(block.id, pool ? await repos.focus.updateBlock(block.id, { pool }) : block);
   }
@@ -532,12 +531,6 @@ export interface FocusWorkoutContext {
   plannedLifts: string[];
   /** The plate increment a percent-of-training-max focus weight rounds to. */
   increment: number;
-  /**
-   * What a 5/3/1 wave lift's max rises by once per wave (#2570): the user's default weight
-   * increment, as for a `percent_wave` successor. Not the program's, since a session is recorded
-   * by whichever workout's plan reads it first, and the raise mustn't depend on which.
-   */
-  waveRaise: number;
   /** The workouts in this one's program week; 0 for one past the program's end. */
   workoutsPerWeek: number;
   /** One of the day's program rows is in a deload week, so each block's deload choice applies (#2234). */
@@ -588,8 +581,7 @@ export async function loadFocusWorkoutContext(
   const increment = dayRows[0]?.increment ?? settings.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
   const deloadWeek = isDeloadDay(dayRows);
   const workoutsPerWeek = programWorkoutKeys(program, spec).filter(({ week }) => week === workoutKey?.week).length;
-  const waveRaise = settings.defaultWeightIncrement ?? DEFAULT_WEIGHT_INCREMENT;
-  return { macrocycleNum, plannedLifts, increment, waveRaise, workoutsPerWeek, deloadWeek };
+  return { macrocycleNum, plannedLifts, increment, workoutsPerWeek, deloadWeek };
 }
 
 /** The day a lift put on the wave now starts it (#2570): today, or the block's start if later. */

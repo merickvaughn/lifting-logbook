@@ -411,7 +411,7 @@ export default function WorkoutTimerView({
           run, and the wake lock means the browser never throttles it. Same
           technique and same reason as `queueList` above. All the props are
           referentially stable across ticks (`settings` and `openLift` are state,
-          `setOpenLift` its setter, `updateSettings` is a []-dep useCallback,
+          `setOpenLift` its setter, `updateSettings` a useCallback over `effectiveLifts` only,
           `effectiveLifts` is the hook's own memo over
           `lifts` — a page prop — and a run's pinned classifications, neither of
           which a tick touches), so the memo actually holds rather than

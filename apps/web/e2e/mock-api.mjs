@@ -1059,6 +1059,9 @@ function withLastSession(block, entry, today, workoutNum) {
   return { ...entry, weight: Math.min(...session.map((r) => r.weight)), lastReps, lastDate };
 }
 
+/** A copy of core's `defaultWaveRaise` for an upper-body lift (#2595): change both together. */
+const MOCK_DEFAULT_WAVE_RAISE = 5;
+
 /**
  * A copy of core's `FOCUS_STYLE_SPECS` (#2540): the set shape, the top set's share of the max, and
  * the rule. The two single-row styles leave out ascending sets and per-set reps; the 5/3/1 wave
@@ -1098,12 +1101,6 @@ function withMockWaveStarts(prior, pool, day) {
 /** The sets a pool lift plans: its style's, as core's `withStyleShape` sets them, else its own. */
 const focusSets = (entry) => (entry.style ? MOCK_STYLE_SPECS[entry.style].sets : entry.sets);
 
-/**
- * A copy of `DEFAULT_WEIGHT_INCREMENT` (packages/types/src/api.ts), the increment when the user set
- * none: the mock imports nothing from the workspace, so change both together.
- */
-const MOCK_DEFAULT_WEIGHT_INCREMENT = 1.25;
-
 /** As core's `prescribe`: a style lift's first `sets` sets, else double progression. `day` plans a wave's week. */
 function focusPrescription(entry, sets, day) {
   if (!entry.style) return { ...doublePrescription(entry), sets };
@@ -1126,10 +1123,11 @@ function focusPrescription(entry, sets, day) {
       lastReps: entry.lastReps ?? null,
       progressed: false,
       waveWeek,
-      // As the API (#2582): the max this wave plans from, and the raise, the user's default
-      // increment. Simplified: the mock never raises a wave's max, so none waits for the next wave.
+      // As the API (#2582): the max this wave plans from, and the lift's raise (#2595). Simplified:
+      // the mock never raises a wave's max, so none waits for the next wave; and with no catalog,
+      // an unset raise is core's upper-body default, 5, not the 10 core gives a lower-body lift.
       waveMax: entry.trainingMax,
-      waveRaise: state.defaultWeightIncrement ?? MOCK_DEFAULT_WEIGHT_INCREMENT,
+      waveRaise: entry.waveRaise ?? MOCK_DEFAULT_WAVE_RAISE,
     };
   }
   const last = entry.lastReps ?? [];

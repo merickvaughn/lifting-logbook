@@ -990,17 +990,35 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
       expect(bad.statusCode).toBe(400);
     });
 
-    it("says what a 5/3/1 wave lift's max plans from and rises by: the user's default increment (#2582)", async () => {
+    // #2595: the raise is the lift's own, not the user's default increment (#2582 used that).
+    it("says what a 5/3/1 wave lift's max plans from and rises by: the lift's raise (#2595)", async () => {
       const before = (await user.inject('GET', '/users/me/settings')).json() as { defaultWeightIncrement: number | null };
-      expect((await user.inject('PATCH', '/users/me/settings', { defaultWeightIncrement: 5 })).statusCode).toBe(200);
+      expect((await user.inject('PATCH', '/users/me/settings', { defaultWeightIncrement: 1.25 })).statusCode).toBe(200);
       try {
         await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, {
           pool: [entry('Standing Calf Raise', { style: 'wave_531', trainingMax: 200 })],
         });
+        // With none set, the default for the lift, not the user's 1.25: the catalog has no
+        // "Standing Calf Raise", so it can't be placed as lower-body, and it rises by 5.
         expect((await user.plan(1, TODAY)).groups[0]?.items[0]?.prescription).toMatchObject({ waveMax: 200, waveRaise: 5 });
+        const saved = await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, {
+          pool: [entry('Standing Calf Raise', { style: 'wave_531', trainingMax: 200, waveRaise: 7.5 })],
+        });
+        expect(saved.statusCode).toBe(200);
+        expect((saved.json() as { pool: Array<{ waveRaise?: number }> }).pool[0]?.waveRaise).toBe(7.5);
+        expect((await user.plan(1, TODAY)).groups[0]?.items[0]?.prescription).toMatchObject({ waveRaise: 7.5 });
       } finally {
         // The rest of this describe block plans with the user's increment as it was.
         await user.inject('PATCH', '/users/me/settings', { defaultWeightIncrement: before.defaultWeightIncrement });
+      }
+    });
+
+    it('refuses a wave raise below 2.5 or over the limit (#2595)', async () => {
+      for (const waveRaise of [0, 1.25, -5, 51]) {
+        const res = await user.inject('PATCH', `/focus/blocks/${calvesId}?today=${TODAY}`, {
+          pool: [entry('Standing Calf Raise', { style: 'wave_531', trainingMax: 200, waveRaise })],
+        });
+        expect(res.statusCode).toBe(400);
       }
     });
 

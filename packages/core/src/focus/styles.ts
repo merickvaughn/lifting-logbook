@@ -1,4 +1,5 @@
-import type { FocusPoolEntry, FocusStyle } from '@lifting-logbook/types';
+import type { FocusPoolEntry, FocusStyle, MuscleGroup } from '@lifting-logbook/types';
+import { builtInLiftFor } from '../catalog/builtInLift';
 import { MROUND, rowWorkPcts, setRepsTarget, topSetNum, type SetPlanRow } from '../constants/config';
 
 /**
@@ -106,17 +107,43 @@ export function withWaveStarts(prior: readonly FocusPoolEntry[], next: FocusPool
   });
 }
 
+/** The muscles that make a lift lower-body for {@link defaultWaveRaise}. */
+const LOWER_BODY_MUSCLES: ReadonlySet<MuscleGroup> = new Set(['Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves']);
+
+/**
+ * What a wave lift's max rises by once per wave when the lifter hasn't set it (#2595): Wendler's
+ * 5 lb for an upper-body lift and 10 lb for a lower-body one, as the catalog's 5/3/1 program
+ * raises its main lifts (`bbbRows`). A catalog lift is lower-body when one of its primary muscles
+ * is a leg or hip muscle; a custom lift, which the catalog can't place, gets 5.
+ */
+export function defaultWaveRaise(lift: string): number {
+  const primary = builtInLiftFor(lift)?.muscles.primary ?? [];
+  return primary.some((muscle) => LOWER_BODY_MUSCLES.has(muscle)) ? 10 : 5;
+}
+
+/** What `entry`'s max rises by once per wave: its own `waveRaise`, else {@link defaultWaveRaise}. */
+export const waveRaiseOf = (entry: FocusPoolEntry): number => entry.waveRaise ?? defaultWaveRaise(entry.lift);
+
 /**
  * The training max a wave lift plans `day` from. A raise is recorded once the wave's 5/3/1 week
  * is logged, but it is for the next wave: the rest of the wave, the deload week and a workout
- * still being logged included, plans from the max before it, `waveRaise` less.
+ * still being logged included, plans from the max before it, less what it rose by (`lastRaise`).
  */
-export function waveMax(entry: StyledPoolEntry, day: string, waveRaise: number): number {
+export function waveMax(entry: StyledPoolEntry, day: string): number {
   const { waveStart, lastDate } = entry;
   if (waveStart === undefined || lastDate === undefined || lastDate < waveStart) return entry.trainingMax;
   const raisedThisWave =
     waveWeek(waveStart, lastDate) === WAVE_RAISE_WEEK && waveIndex(waveStart, lastDate) === waveIndex(waveStart, day);
-  return raisedThisWave ? Math.max(0, entry.trainingMax - waveRaise) : entry.trainingMax;
+  return raisedThisWave ? Math.max(0, entry.trainingMax - (entry.lastRaise ?? waveRaiseOf(entry))) : entry.trainingMax;
+}
+
+/**
+ * What a wave lift's max rises by for the wave `day` falls in: what it rose by, once this wave's
+ * week 3 is logged, else the entry's raise. So a raise changed mid-wave is named only for the next.
+ */
+export function waveRaiseOn(entry: StyledPoolEntry, day: string): number {
+  const max = waveMax(entry, day);
+  return max < entry.trainingMax ? entry.trainingMax - max : waveRaiseOf(entry);
 }
 
 /** Whether `lastReps` met the style's rule for raising the max. */
@@ -155,14 +182,14 @@ export interface StyleSets {
  * rise, they leave the heaviest out.
  *
  * A wave plans the week `day` falls in, counted from the entry's `waveStart` (week 1 without
- * one), from the max before a raise its own wave earned (`waveMax`, by `waveRaise`).
+ * one), from the max before a raise its own wave earned (`waveMax`).
  */
-export function styleSets(entry: StyledPoolEntry, sets: number, increment: number, day: string, waveRaise: number): StyleSets {
+export function styleSets(entry: StyledPoolEntry, sets: number, increment: number, day: string): StyleSets {
   const spec = FOCUS_STYLE_SPECS[entry.style];
   const week = spec.weeks && entry.waveStart !== undefined ? waveWeek(entry.waveStart, day) : 1;
   const { row, share } = spec.weeks?.[week - 1] ?? spec;
   const progressed = styleProgressed(entry.style, entry.lastReps);
-  const max = spec.weeks ? waveMax(entry, day, waveRaise) : entry.trainingMax;
+  const max = spec.weeks ? waveMax(entry, day) : entry.trainingMax;
   const top = MROUND(max * share, increment) + (progressed ? increment : 0);
   const pcts = rowWorkPcts(row).slice(0, Math.min(sets, row.sets));
   const topSet = topSetNum(row);

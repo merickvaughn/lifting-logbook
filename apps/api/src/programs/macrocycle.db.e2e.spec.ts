@@ -36,6 +36,10 @@ const APP_DB_URL = APP_ROLE_URL ?? '';
 
 // See #567: full-suite Windows runs can push a seeding hook past Jest's 5s default.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
+// Prisma's interactive transactions wait 2 s to start and run 5 s by default. On a loaded machine a
+// fresh client's first connection can take longer to open, and a transaction can wait on another's
+// lock for longer, so the race tests failed at random (#2663).
+const DB_E2E_TX_OPTIONS = { maxWait: 10_000, timeout: DB_E2E_HOOK_TIMEOUT_MS } as const;
 
 const PROGRAM = '5-3-1';
 const USER_ALICE = 'macrocycle-db-alice';
@@ -115,7 +119,7 @@ async function asUser<T>(client: PrismaClient, userId: string | null, body: (tx:
   return client.$transaction(async (tx) => {
     if (userId !== null) await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}, true)`;
     return body(tx as unknown as PrismaClient);
-  });
+  }, DB_E2E_TX_OPTIONS);
 }
 
 async function cleanup(owner: PrismaClient): Promise<void> {
@@ -469,7 +473,7 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
         inserted(rows[0]?.pid ?? -1);
         await released;
       },
-      { timeout: DB_E2E_HOOK_TIMEOUT_MS },
+      DB_E2E_TX_OPTIONS,
     );
     // A failed insert rejects `done` before the pid arrives.
     const pid = await Promise.race([insertedPid, done.then(() => -1)]);

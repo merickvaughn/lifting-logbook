@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, clickOnceHydrated, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -66,7 +66,11 @@ test('pairs two lifts for this workout, keeps them paired through a reload once 
   const cleared = page.waitForRequest(
     (req) => req.method() === 'PATCH' && req.url().includes('/lift-records/') && req.postDataJSON()?.setGroup === null,
   );
-  await reloaded.getByRole('button', { name: 'Ungroup Superset A' }).click();
+  // The first click after the reload: it is lost if it lands before the page hydrates.
+  await clickOnceHydrated(
+    reloaded.getByRole('button', { name: 'Ungroup Superset A' }),
+    page.getByRole('heading', { level: 2, name: 'Squat' }),
+  );
   await cleared;
   await expect(page.getByRole('heading', { level: 2, name: 'Squat' })).toBeFocused();
   await expect(page.getByRole('region', { name: 'Superset A' })).toHaveCount(0);

@@ -1,4 +1,4 @@
-import { test as base, type BrowserContext, type Request } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Locator, type Request } from '@playwright/test';
 
 // Every spec imports `test` and `expect` from here, not from '@playwright/test', so a failing
 // test also says which of the app's own scripts or stylesheets its pages lost (#2422), and which
@@ -38,6 +38,27 @@ export function recordLostRequests(context: BrowserContext, appURL: string, apiU
     if (response.status() >= 400) recordAsset(response.request(), `HTTP ${response.status()}`);
   });
   return lost;
+}
+
+/**
+ * Clicks `button` until `landed` shows. A page is server-rendered, so a click that arrives before
+ * React hydrates it finds no handler and is lost, and a loaded machine or a cold `next dev` compile
+ * makes that window wide enough to hit (#2641, #2656). Use it for the first click after a page
+ * load or reload; once one click has landed, the page has hydrated.
+ *
+ * Only for a click that is idempotent once it lands: a slow round trip can make it click again
+ * after the first click took effect. It doesn't click once `landed` shows, so `landed` must be
+ * hidden before the click.
+ *
+ * It clicks only while `button` is visible, with a short timeout of its own: a retry that finds
+ * the button disabled by the first click's save would otherwise wait for it, and once the save
+ * lands the button can be gone, so that wait outlasted the whole retry (#1049).
+ */
+export async function clickOnceHydrated(button: Locator, landed: Locator) {
+  await expect(async () => {
+    if (!(await landed.isVisible()) && (await button.isVisible())) await button.click({ timeout: 1_000 });
+    await expect(landed).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 export const test = base.extend({
