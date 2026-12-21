@@ -16,9 +16,11 @@ beforeAll(async () => {
     env: { ...process.env, MOCK_API_PORT: '0' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
+  const out = router.stdout;
+  if (!out) throw new Error('mock-router was started without a stdout pipe');
   base = await new Promise<string>((resolve, reject) => {
-    router.stdout!.setEncoding('utf8');
-    router.stdout!.on('data', (text: string) => {
+    out.setEncoding('utf8');
+    out.on('data', (text: string) => {
       const url = /\[mock-router\] Listening on (http:\/\/127\.0\.0\.1:\d+)/.exec(text)?.[1];
       if (url) resolve(url);
     });
