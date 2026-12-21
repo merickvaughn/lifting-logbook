@@ -228,6 +228,12 @@
   color: var(--color-accent-text);
 }
 
+/* While the line is pinned, a field scrolled or tabbed into view stops above it, not under it
+   (WCAG 2.4.11, Focus Not Obscured). */
+:global(html):has(.settingsLive) {
+  scroll-padding-bottom: 5rem;
+}
+
 /* On a phone the label goes, as on the in-progress bar, so the phase keeps what room there is. */
 @media (max-width: 480px) {
   .settingsLiveLabel {

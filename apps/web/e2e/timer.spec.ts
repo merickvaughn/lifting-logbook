@@ -181,6 +181,9 @@ test('at 320 px the Settings tab keeps the run in view and lift rows readable', 
   expect(line).not.toBeNull();
   expect(line?.y ?? -1).toBeGreaterThanOrEqual(0);
   expect((line?.y ?? 0) + (line?.height ?? 0)).toBeLessThanOrEqual(640);
+  // A field scrolled into view stops above the pinned line, not under it (WCAG 2.4.11).
+  const padding = await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingBottom);
+  expect(parseFloat(padding)).toBeGreaterThan(0);
 
   const rows = page.locator('[aria-controls^="override-"]');
   expect(await rows.count()).toBeGreaterThan(0);

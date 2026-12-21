@@ -597,7 +597,7 @@ export default function TimerSettingsPanel({
       <div className={styles.card}>
         <ToggleRow
           label="Deload week"
-          hint="Applies to every lift in a deload week"
+          hint="When on, deload weeks use the times below. When off, they use the Rest and Set durations above"
           checked={settings.context.deloadOn}
           onChange={(value, what) => {
             const next = clone(settings);

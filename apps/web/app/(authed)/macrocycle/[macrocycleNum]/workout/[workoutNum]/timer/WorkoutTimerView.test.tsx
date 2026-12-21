@@ -59,6 +59,12 @@ async function renderView(lifts: TimerLiftPlan[] = LIFTS, query = '') {
 beforeEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, '', '/');
+  // Switching tabs scrolls (#1882, #2496), which jsdom doesn't implement.
+  jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 describe('WorkoutTimerView', () => {
@@ -126,6 +132,24 @@ describe('WorkoutTimerView', () => {
 
       await user.click(line);
       expect(screen.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    // Arriving by a "Timer settings" link, the Timer tab has no saved place. The line sits low on
+    // the page, so going back must open the Timer tab at its top, not at the same depth.
+    it('goes back to the top of the Timer tab, at the countdown', async () => {
+      const user = userEvent.setup();
+      const { unmount } = await renderView();
+      await user.click(screen.getByRole('button', { name: 'Start' }));
+      unmount();
+      await renderView(LIFTS, 'tab=settings');
+
+      const scrollTo = jest.mocked(window.scrollTo);
+      scrollTo.mockClear();
+      Object.defineProperty(window, 'scrollY', { value: 900, configurable: true });
+      await user.click(screen.getByRole('button', { name: /^Back to the timer/ }));
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+      expect(screen.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+      expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
     });
 
     it('says Paused while the run is paused', async () => {

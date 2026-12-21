@@ -74,9 +74,13 @@ export default function WorkoutTimerView({
     // Next's `useSearchParams` follows this, so a reload or Back returns to the tab (#2399).
     window.history.replaceState(null, '', next === 'settings' ? '?tab=settings' : window.location.pathname);
   };
+  const shownTab = useRef(tab);
   useLayoutEffect(() => {
-    const saved = tabScroll.current[tab];
-    if (saved !== undefined) window.scrollTo(0, saved);
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    // A tab not yet scrolled opens at its top, so the Settings tab's run line, low on the page,
+    // leads back to the countdown rather than to the queue at the same depth (#2496).
+    window.scrollTo(0, tabScroll.current[tab] ?? 0);
   }, [tab]);
 
   // Stable identity so the hook's mount effect does not re-run every render.
