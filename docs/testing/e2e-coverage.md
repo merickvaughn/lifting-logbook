@@ -200,6 +200,12 @@ a Docker Hub rate limit), the message says so instead and suggests
 images through the `mirror.gcr.io` cache, then from Docker Hub up to three times. CI's
 Lint & Test job runs that script before the tests ([#2571](https://github.com/merickvaughn/lifting-logbook/issues/2571)).
 
+When Docker creates the container but it is gone before Testcontainers finishes starting it
+(`404 no such container` with a container id, as when another run on the machine removes it),
+globalSetup starts a new one, up to three attempts 5 s apart. If every attempt vanishes, the
+message says the container kept disappearing, not that Docker is unreachable
+([#2680](https://github.com/merickvaughn/lifting-logbook/issues/2680)).
+
 The three recovery options the error names:
 
 1. **Fix Docker Desktop.** On Windows, the most common cause is an unregistered
