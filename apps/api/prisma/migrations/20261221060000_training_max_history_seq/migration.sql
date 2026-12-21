@@ -23,6 +23,9 @@ ALTER TABLE "training_max_history" ADD COLUMN "seq" SERIAL NOT NULL;
 -- privileges 20260611000000_enable_rls set up cover tables only: this is the schema's first
 -- sequence, so it is granted here, or every insert fails with "permission denied for sequence".
 GRANT USAGE ON SEQUENCE "training_max_history_seq_seq" TO "lifting_app";
+-- And for sequences later migrations create, as the RLS migration does for tables; like that
+-- default, it covers objects created by the role running migrations (ADR-027).
+ALTER DEFAULT PRIVILEGES IN SCHEMA "public" GRANT USAGE ON SEQUENCES TO "lifting_app";
 
 -- CreateIndex
 CREATE INDEX "training_max_history_userId_program_date_seq_idx" ON "training_max_history"("userId", "program", "date", "seq");
