@@ -95,6 +95,8 @@ jest.mock('./RescheduleForm', () => ({
   default: ({ currentDate }: { currentDate: string }) => <div>{`reschedule-form from ${currentDate}`}</div>,
 }));
 jest.mock('./SkipForm', () => ({ __esModule: true, default: () => <div>skip-form</div> }));
+// Reads the timer's state, which the provider stub above doesn't supply; covered in CollapsibleLiftList.timer.test.tsx.
+jest.mock('./SetPlayHint', () => ({ __esModule: true, default: () => null }));
 
 import {
   fetchWorkout,

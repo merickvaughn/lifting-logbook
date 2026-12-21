@@ -16,6 +16,7 @@ import { EquipmentSwapsProvider } from '@/components/equipment/EquipmentSwaps';
 import CollapsibleLiftList from './CollapsibleLiftList';
 import DuplicateLiftAdvisory from './DuplicateLiftAdvisory';
 import FocusWorkout from './FocusWorkout';
+import SetPlayHint from './SetPlayHint';
 import StartTimedWorkout from './StartTimedWorkout';
 import RescheduleForm from './RescheduleForm';
 import SkipForm from './SkipForm';
@@ -220,6 +221,7 @@ export default async function WorkoutDetailPage({
 
           <section className={styles.liftsSection}>
             <h2 className={styles.sectionHeading}>Planned Lifts</h2>
+            <SetPlayHint />
             <CollapsibleLiftList
               liftDetails={liftDetails}
               customLifts={customLifts}
