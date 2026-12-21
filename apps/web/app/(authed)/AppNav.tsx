@@ -57,7 +57,7 @@ export default function AppNav() {
     const pad = () => {
       const room = `${header.offsetHeight + 8}px`;
       root.style.setProperty('scroll-padding-top', room);
-      root.style.setProperty('--app-header-scroll-room', room);
+      header.style.setProperty('--app-header-scroll-room', room);
     };
     pad();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(pad);
@@ -65,7 +65,6 @@ export default function AppNav() {
     return () => {
       observer?.disconnect();
       root.style.removeProperty('scroll-padding-top');
-      root.style.removeProperty('--app-header-scroll-room');
     };
   }, [shown]);
 

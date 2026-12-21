@@ -171,10 +171,9 @@ describe('AppNav', () => {
     const { unmount } = render(<AppNav />);
     expect(root.style.getPropertyValue('scroll-padding-top')).toBe('77px');
     // The header's own controls take the room back, so focusing one never scrolls the page.
-    expect(root.style.getPropertyValue('--app-header-scroll-room')).toBe('77px');
+    expect(screen.getByRole('banner').style.getPropertyValue('--app-header-scroll-room')).toBe('77px');
     unmount();
     expect(root.style.getPropertyValue('scroll-padding-top')).toBe('');
-    expect(root.style.getPropertyValue('--app-header-scroll-room')).toBe('');
     spy.mockRestore();
   });
 
