@@ -14,7 +14,7 @@ test.beforeEach(async ({ request }) => {
 
 /** Logs workout 1 as planned, except squat's first set, at 20 lbs over its plan, then presses Finish workout. */
 async function finishWithAHeavierSquat(page: Page) {
-  await page.getByRole('button', { name: 'Go to squat' }).click();
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
   const sets = page.getByRole('region', { name: 'Working sets' });
   const log = sets.getByRole('button', { name: 'Log' });
   const weight = sets.getByLabel('Weight in lbs').first();
@@ -47,12 +47,12 @@ test('Yes holds the changed lift’s sets and writes the proposed max', async ({
   await finishWithAHeavierSquat(page);
   const dialog = page.getByRole('dialog', { name: 'Reset training maxes?' });
   await expect(dialog.getByRole('listitem')).toHaveCount(1);
-  const yes = dialog.getByRole('listitem', { name: 'squat' }).getByRole('button', { name: /^Yes, set \d+(\.\d+)? lbs$/ });
+  const yes = dialog.getByRole('listitem', { name: 'Squat' }).getByRole('button', { name: /^Yes, set \d+(\.\d+)? lbs$/ });
   const proposed = Number((await yes.textContent())?.match(/set ([\d.]+) lbs/)?.[1]);
 
   const maxWrite = page.waitForRequest((req) => req.method() === 'PATCH' && req.url().endsWith('/training-maxes'));
   await yes.click();
-  expect((await maxWrite).postDataJSON()).toEqual({ maxes: [{ lift: 'squat', weight: proposed, unit: 'lbs' }] });
+  expect((await maxWrite).postDataJSON()).toEqual({ maxes: [{ lift: 'Squat', weight: proposed, unit: 'lbs' }] });
   await expect(page).toHaveURL(/\/macrocycle\/1$/);
 
   // The squat's three sets were held before the max was written.
@@ -72,7 +72,7 @@ for (const weekType of [undefined, 'deload', 'test'] as const) {
     const created = await request.post(`${MOCK_API}/v1/programs/custom`, {
       data: {
         name: 'One Week',
-        specs: ['squat', 'deadlift'].map((lift, i) => ({ ...row, lift, order: i + 1, ...(weekType && { weekType }) })),
+        specs: ['Squat', 'deadlift'].map((lift, i) => ({ ...row, lift, order: i + 1, ...(weekType && { weekType }) })),
       },
     });
     const { id } = (await created.json()) as { id: string };
@@ -92,7 +92,7 @@ for (const weekType of [undefined, 'deload', 'test'] as const) {
       await expect(dialog).toHaveCount(0);
       expect(maxWrites).toEqual([]);
     } else {
-      await expect(dialog.getByRole('listitem', { name: 'squat' })).toBeVisible();
+      await expect(dialog.getByRole('listitem', { name: 'Squat' })).toBeVisible();
     }
   });
 }
@@ -121,7 +121,7 @@ test('Yes holds a set of a changed complex and writes its own max', async ({ pag
   // Squat and deadlift as planned: no reset for either.
   const sets = page.getByRole('region', { name: 'Working sets' });
   const log = sets.getByRole('button', { name: 'Log' });
-  for (const lift of ['squat', 'deadlift']) {
+  for (const lift of ['Squat', 'deadlift']) {
     await page.getByRole('button', { name: `Go to ${lift}` }).click();
     for (let left = 3; left > 0; left--) {
       await expect(log).toHaveCount(left);

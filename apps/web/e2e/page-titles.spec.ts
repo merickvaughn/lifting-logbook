@@ -8,7 +8,7 @@ const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 const W = '/macrocycle/1/workout/1';
 
 // The titles #2523 added, at the mock's records. A lift is named as its page's heading names it:
-// the mock stores `squat`, which isn't a catalog spelling, so it shows as stored. Every other
+// the mock stores `Squat`, the shipped 5-3-1 preset's spelling, and it shows as stored. Every other
 // page is held to the pattern below. `/macrocycle` redirects at the mock's records, so its own
 // title isn't read here.
 const EXPECTED: Record<string, string> = {
@@ -22,10 +22,10 @@ const EXPECTED: Record<string, string> = {
   [W]: 'Log Workout 1 — Lifting Logbook',
   [`${W}/detail`]: 'Workout 1 — Lifting Logbook',
   [`${W}/timer`]: 'Timer — Workout 1 — Lifting Logbook',
-  [`${W}/detail/squat`]: 'squat — Workout 1 — Lifting Logbook',
+  [`${W}/detail/Squat`]: 'Squat — Workout 1 — Lifting Logbook',
   [`${W}/detail/manage-lifts`]: 'Manage Lifts — Workout 1 — Lifting Logbook',
   [`${W}/detail/manage-lifts/pick`]: 'Add Lift — Workout 1 — Lifting Logbook',
-  [`${W}/detail/manage-lifts/edit/squat`]: 'Edit Lift: squat — Workout 1 — Lifting Logbook',
+  [`${W}/detail/manage-lifts/edit/Squat`]: 'Edit Lift: Squat — Workout 1 — Lifting Logbook',
   '/non-cycle/new': 'New non-cycle workout — Lifting Logbook',
   '/non-cycle/1': 'Non-cycle workout 1 — Lifting Logbook',
 };
@@ -56,7 +56,7 @@ test.describe('every page has a title of its own (#2523)', () => {
   });
 
   test('a lift picker replacing a lift names the lift it replaces', async ({ page }) => {
-    await page.goto(`${W}/detail/manage-lifts/pick?action=replace&replacing=squat`);
-    await expect(page).toHaveTitle('Replace squat — Workout 1 — Lifting Logbook');
+    await page.goto(`${W}/detail/manage-lifts/pick?action=replace&replacing=Squat`);
+    await expect(page).toHaveTitle('Replace Squat — Workout 1 — Lifting Logbook');
   });
 });

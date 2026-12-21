@@ -32,8 +32,8 @@ test('runs a capped group: the zone counts down from the first set, then marks t
   const card = page.getByRole('region', { name: 'Superset A' });
   await expect(card.getByText('A 2-minute time cap: the clock starts with your first set', { exact: false })).toBeVisible();
 
-  const first = await logSet(page, 'squat', 'squat', 1);
-  expect(first).toMatchObject({ lift: 'squat', setNum: 1, setGroup: 'A' });
+  const first = await logSet(page, 'Squat', 'Squat', 1);
+  expect(first).toMatchObject({ lift: 'Squat', setNum: 1, setGroup: 'A' });
   expect(first.overTime).toBeUndefined();
   const clock = card.getByRole('timer', { name: 'Superset A time left' });
   await expect(clock).toHaveText('2:00 left');

@@ -12,6 +12,7 @@ import {
   DEFAULT_PHYSIQUE_SETTINGS,
   PHYSIQUE_TABLE_AREAS,
   PICKER_LIFT_NAMES,
+  builtInLiftFor,
   physiqueFocusAreas,
   standingSwapResolver,
 } from '@lifting-logbook/core';
@@ -147,6 +148,17 @@ describe('mock-api version prefix (#1658)', () => {
   });
 });
 
+describe('mock-api 5-3-1 squat name (#2339)', () => {
+  // The shipped 5-3-1 preset stores `Squat`, a catalog spelling; `squat` matched no catalog lift.
+  it('names the squat `Squat`, which resolves to the catalog Back Squat', async () => {
+    const specs: { lift: string }[] = await (await fetch(`${API}/programs/5-3-1/spec`)).json();
+    const lifts = specs.map((s) => s.lift);
+    expect(lifts).toContain('Squat');
+    expect(lifts).not.toContain('squat');
+    expect(builtInLiftFor('Squat')?.id).toBe('back-squat');
+  });
+});
+
 describe('mock-api JSON body fidelity (#699)', () => {
   it('rejects a malformed JSON body with 400 (like real Fastify), not a swallowed 200', async () => {
     const res = await jsonRequest('/programs/rpt/lift-records', 'POST', '{not json');
@@ -162,7 +174,7 @@ describe('mock-api JSON body fidelity (#699)', () => {
     const res = await jsonRequest(
       '/programs/rpt/lift-records',
       'POST',
-      JSON.stringify({ lift: 'squat', weight: 100 }),
+      JSON.stringify({ lift: 'Squat', weight: 100 }),
     );
     expect(res.status).toBe(201);
   });
@@ -636,10 +648,10 @@ describe('mock-api complex logging (#1496)', () => {
 
   it('lists a logged complex set under the slot, and deletes it by id', async () => {
     expect(await slotSets()).toEqual([]);
-    const set = { macrocycleNum: 1, workoutNum: 1, lift: 'squat', occurrence: 20, setNum: 2, weight: 135, reps: 2 };
+    const set = { macrocycleNum: 1, workoutNum: 1, lift: 'Squat', occurrence: 20, setNum: 2, weight: 135, reps: 2 };
     const res = await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify({ ...set, complex: 'Bear', complexRound: 1 }));
     const { id } = (await res.json()) as { id: string };
-    expect(await slotSets()).toEqual([expect.objectContaining({ id, lift: 'squat', complexRound: 1 })]);
+    expect(await slotSets()).toEqual([expect.objectContaining({ id, lift: 'Squat', complexRound: 1 })]);
 
     const del = () => fetch(`${API}/programs/5-3-1/lift-records/${encodeURIComponent(id)}`, { method: 'DELETE' });
     expect((await del()).status).toBe(204);
@@ -660,13 +672,13 @@ describe('mock-api groups (#1744)', () => {
 
   it('keeps a logged set with its group under withGroups, and clears the group on a PATCH', async () => {
     await fetch(`${BASE}/__reset?withGroups=true`);
-    const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'squat', setNum: 1, weight: 250, reps: 5, setGroup: 'A' };
+    const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'Squat', setNum: 1, weight: 250, reps: 5, setGroup: 'A' };
     const { id } = (await (await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set))).json()) as { id: string };
-    expect((await lifts()).find((l) => l.lift === 'squat')).toMatchObject({ planned: false, sets: [{ id, setGroup: 'A' }] });
+    expect((await lifts()).find((l) => l.lift === 'Squat')).toMatchObject({ planned: false, sets: [{ id, setGroup: 'A' }] });
 
     const patched = await jsonRequest(`/programs/5-3-1/lift-records/${id}`, 'PATCH', JSON.stringify({ setGroup: null }));
     expect(await patched.json()).not.toHaveProperty('setGroup');
-    expect((await lifts()).find((l) => l.lift === 'squat')?.sets[0]).not.toHaveProperty('setGroup');
+    expect((await lifts()).find((l) => l.lift === 'Squat')?.sets[0]).not.toHaveProperty('setGroup');
   });
 
   // What macrocycle-changes.spec.ts reads back after each change (#2239).
@@ -681,7 +693,7 @@ describe('mock-api groups (#1744)', () => {
 
     it('gives an unlogged rescheduled workout its new day as overrideDate, and a logged one as its date too', async () => {
       await fetch(`${BASE}/__reset?withGroups=true`);
-      const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'squat', setNum: 1, weight: 250, reps: 5 };
+      const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'Squat', setNum: 1, weight: 250, reps: 5 };
       await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set));
       expect(await read('/programs/5-3-1/workouts/1')).not.toHaveProperty('overrideDate');
       for (const workoutNum of [1, 2]) {
@@ -762,9 +774,9 @@ describe('mock-api groups (#1744)', () => {
 
   it('keeps no logged set without the flag', async () => {
     await fetch(`${BASE}/__reset`);
-    const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'squat', setNum: 1, weight: 250, reps: 5 };
+    const set = { macrocycleNum: 1, workoutNum: 1, date: '2025-01-06', lift: 'Squat', setNum: 1, weight: 250, reps: 5 };
     await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set));
-    expect((await lifts()).find((l) => l.lift === 'squat')).toMatchObject({ planned: true, sets: [] });
+    expect((await lifts()).find((l) => l.lift === 'Squat')).toMatchObject({ planned: true, sets: [] });
   });
 
   it('groups the lifts of a program-day group on every workout of its day, but one it is ungrouped for, until deleted', async () => {
@@ -772,25 +784,25 @@ describe('mock-api groups (#1744)', () => {
     const created = await jsonRequest(
       '/programs/5-3-1/day-groups',
       'POST',
-      JSON.stringify({ offset: 0, lifts: [{ lift: 'squat' }, { lift: 'deadlift' }] }),
+      JSON.stringify({ offset: 0, lifts: [{ lift: 'Squat' }, { lift: 'deadlift' }] }),
     );
     expect(created.status).toBe(201);
     const { id } = (await created.json()) as { id: string };
     const grouped = (l: Lift) => [l.lift, l.group, l.dayGroupId];
     expect((await lifts(1)).map(grouped)).toEqual([
-      ['squat', 'A', id],
+      ['Squat', 'A', id],
       ['deadlift', 'A', id],
     ]);
 
     await jsonRequest('/programs/5-3-1/macrocycles/1/workouts/1/lift-overrides', 'POST', JSON.stringify({ action: 'ungroup', lift: id }));
     expect((await lifts(1)).map(grouped)).toEqual([
-      ['squat', undefined, undefined],
+      ['Squat', undefined, undefined],
       ['deadlift', undefined, undefined],
     ]);
-    expect((await lifts(2)).map(grouped)[0]).toEqual(['squat', 'A', id]);
+    expect((await lifts(2)).map(grouped)[0]).toEqual(['Squat', 'A', id]);
 
     expect((await fetch(`${API}/programs/5-3-1/day-groups/${id}`, { method: 'DELETE' })).status).toBe(204);
-    expect((await lifts(2)).map(grouped)[0]).toEqual(['squat', undefined, undefined]);
+    expect((await lifts(2)).map(grouped)[0]).toEqual(['Squat', undefined, undefined]);
   });
 });
 
@@ -825,7 +837,7 @@ describe('mock-api workout journey (#2119)', () => {
 
     const listed = async () => ((await (await fetch(`${API}/programs/5-3-1/lift-records`)).json()) as { id: string }[]).map((r) => r.id);
     const before = await listed();
-    const set = { macrocycleNum: 1, workoutNum: 1, lift: 'squat', occurrence: 20, setNum: 1, weight: 135, reps: 2, complex: 'Bear', complexRound: 1 };
+    const set = { macrocycleNum: 1, workoutNum: 1, lift: 'Squat', occurrence: 20, setNum: 1, weight: 135, reps: 2, complex: 'Bear', complexRound: 1 };
     const { id } = (await (await jsonRequest('/programs/5-3-1/lift-records', 'POST', JSON.stringify(set))).json()) as { id: string };
     expect(await listed()).toEqual([...before, id]);
     expect((await fetch(`${API}/programs/5-3-1/lift-records/${encodeURIComponent(id)}`, { method: 'DELETE' })).status).toBe(204);
