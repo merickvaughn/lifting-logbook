@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { defaultFocusPool, defaultPoolEntry, focusSettingsFor } from '@lifting-logbook/core';
+import { LIFT_CATALOG, defaultFocusPool, defaultPoolEntry, focusSettingsFor } from '@lifting-logbook/core';
 import type {
   EquipmentItem,
   FocusBlock,
@@ -12,6 +12,7 @@ import type {
 import {
   DEFAULT_FOCUS_TIMER,
   FOCUS_AREAS,
+  FOCUS_AREA_MUSCLES,
   FOCUS_BLOCK_STALE_CODE,
   STRENGTH_QUALITIES,
   emptyFocusDayState,
@@ -611,9 +612,14 @@ describe('FocusSetup', () => {
     });
 
     it('is unchanged with no saved list', async () => {
-      const labels = await addLabels();
-      expect(labels.some((label) => label.includes('needs'))).toBe(false);
-      expect(labels[0]).toBe('Cable Curl · Biceps');
+      // As before equipment: the Biceps lifts, then the rest, each in catalog order, none marked.
+      const available = LIFT_CATALOG.filter((lift) => lift.name !== 'Lateral Raise');
+      const groups: readonly string[] = FOCUS_AREA_MUSCLES.Biceps;
+      const trainsBiceps = (lift: (typeof LIFT_CATALOG)[number]) => lift.muscles.primary.some((muscle) => groups.includes(muscle));
+      expect(await addLabels()).toEqual([
+        ...available.filter(trainsBiceps).map((lift) => `${lift.name} · Biceps`),
+        ...available.filter((lift) => !trainsBiceps(lift)).map((lift) => lift.name),
+      ]);
     });
 
     it('lists bodyweight lifts first among the other lifts for a saved empty list', async () => {
