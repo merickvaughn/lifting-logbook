@@ -7,7 +7,7 @@ import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import CollapsibleLiftList from './CollapsibleLiftList';
 import StartTimedWorkout from './StartTimedWorkout';
-import SetPlayHint, { SET_PLAY_HINT } from './SetPlayHint';
+import SetPlayHint, { SET_PLAY_HINT, SET_PLAY_SPOKEN } from './SetPlayHint';
 import type { LiftDetail } from './CollapsibleLiftList';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -419,6 +419,10 @@ describe('SetPlayHint', () => {
     );
     await settleTimerStorage();
     expect(screen.getByText(SET_PLAY_HINT)).toBeVisible();
+    // The ▶ is hidden from screen readers, so they hear the button's name in its place.
+    const hint = screen.getByText(SET_PLAY_HINT).closest('p');
+    expect(hint).toHaveTextContent(`${SET_PLAY_SPOKEN} ${SET_PLAY_HINT}`);
+    expect(screen.getByText(SET_PLAY_SPOKEN)).not.toHaveAttribute('aria-hidden');
   });
 
   it('says nothing outside a timer, where no set has a ▶', () => {

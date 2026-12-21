@@ -23,14 +23,15 @@ test('at 320 px every lift row shows its whole History link, and the page doesnâ
       const row = el.parentElement!.getBoundingClientRect();
       // The lift's own text wraps rather than running under the link (the usability test).
       const header = el.parentElement!.querySelector('button[aria-expanded]')!;
-      const textRight = Math.max(
-        ...[...header.querySelectorAll('span')]
-          .map((span) => span.getBoundingClientRect())
-          .filter((r) => r.width > 1)
-          .map((r) => r.right),
-      );
-      return { left: link.left, right: link.right, rowLeft: row.left, rowRight: row.right, textRight };
+      const rights = [...header.querySelectorAll('span')]
+        .map((span) => span.getBoundingClientRect())
+        .filter((r) => r.width > 1)
+        .map((r) => r.right);
+      const textRight = Math.max(...rights);
+      return { left: link.left, right: link.right, rowLeft: row.left, rowRight: row.right, textRight, spans: rights.length };
     });
+    // With no text measured, the overlap check below would pass on -Infinity.
+    expect(box.spans).toBeGreaterThan(0);
     expect(box.left).toBeGreaterThanOrEqual(box.rowLeft);
     expect(box.right).toBeLessThanOrEqual(box.rowRight);
     expect(box.textRight).toBeLessThanOrEqual(box.left);
