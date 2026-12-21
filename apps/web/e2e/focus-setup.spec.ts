@@ -239,21 +239,31 @@ test.describe('the lift pool', () => {
   });
 
   // #2539: the lifter's whole journey, from the editor to the workout that plans the rule's lift.
+  // #2606: the rule has its own picker, the substitute is set to stand in from the same row, and
+  // the collapsed block lists the rule.
   test('a rule lift can do another lift instead, and the workout says so', async ({ page }) => {
-    await patchFrom(page, () => page.getByRole('combobox', { name: 'Include Face Pull' }).selectOption('swap'));
-    await patchFrom(page, () => page.getByRole('combobox', { name: 'Include Lateral Raise' }).selectOption('rule'));
     // Workout 1 of the mock plans squat.
-    const skip = page.getByRole('combobox', { name: 'Skip when planned (Lateral Raise sits out on days this lift is planned)' });
+    const sitOut = page.getByRole('combobox', { name: 'Sit out on days with (Lateral Raise sits out on days this lift is planned)' });
     // Program rows store a catalog lift under its id; the list shows its name (#2563).
-    await expect(skip.getByRole('option', { name: 'Bench Press' })).toHaveAttribute('value', 'bench-press');
-    await patchFrom(page, () => skip.selectOption('Squat'));
+    await expect(sitOut.getByRole('option', { name: 'Bench Press' })).toHaveAttribute('value', 'bench-press');
+    const rule = await patchFrom(page, () => sitOut.selectOption('Squat'));
+    expect(rule.pool?.[0]).toMatchObject({ include: 'rule', ruleLift: 'Squat' });
+    await expect(page.getByRole('combobox', { name: 'Include Lateral Raise' })).toHaveValue('auto');
     const instead = page.getByRole('combobox', { name: 'Instead, do (in place of Lateral Raise when Squat is planned)' });
     const body = await patchFrom(page, () => instead.selectOption('Face Pull'));
     expect(body.pool?.[0]).toMatchObject({ include: 'rule', ruleLift: 'Squat', ruleInstead: 'Face Pull' });
+    const onlyInPlace = page.getByRole('checkbox', { name: 'Do Face Pull only in Lateral Raise’s place' });
+    const standIn = await patchFrom(page, () => onlyInPlace.check());
+    expect(standIn.pool?.[1]).toMatchObject({ lift: 'Face Pull', include: 'swap' });
 
     await page.reload();
+    await expect(page.getByRole('list', { name: 'Shoulders sit-out rules' })).toHaveText(
+      'Lateral Raise sits out on Squat days (Face Pull instead)',
+    );
     await openShoulders(page);
     await expect(instead).toHaveValue('Face Pull');
+    await expect(onlyInPlace).toBeChecked();
+    await expect(page.getByRole('combobox', { name: 'Include Face Pull' })).toHaveValue('swap');
 
     await page.goto('/macrocycle/1/workout/1/detail');
     const focus = page.getByRole('region', { name: 'Focus work' });
