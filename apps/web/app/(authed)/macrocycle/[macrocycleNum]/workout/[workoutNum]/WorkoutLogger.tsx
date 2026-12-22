@@ -58,6 +58,7 @@ import { useUngroup } from './useUngroup';
 import { useWorkoutDate } from './useWorkoutDate';
 import { useZoneClocks, ZoneClock } from './useZoneClocks';
 import { buildComplexDraftKey, clearLiftDrafts } from './workoutDraftStorage';
+import BodyWeightRow from './BodyWeightRow';
 import WorkoutDateRow from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
 import WorkoutOverview from './WorkoutOverview';
@@ -84,6 +85,7 @@ export default function WorkoutLogger({
   hasBodyweightComponent,
   isReadOnly: everySetLogged,
   initialBodyWeight,
+  dayWeighIn,
   unit,
   ownMaxes,
   modifications = null,
@@ -636,6 +638,21 @@ export default function WorkoutLogger({
       </header>
 
       <WorkoutDateRow date={workoutDate.date} error={workoutDate.error} onChange={workoutDate.change} />
+      {!isReadOnly && (
+        <BodyWeightRow
+          key={workoutDate.date}
+          date={workoutDate.date}
+          // The page read the weigh-in for the date it loaded with; a moved date has its own.
+          {...(dayWeighIn && workoutDate.date === date && { weighIn: dayWeighIn })}
+          unit={unit}
+          onSaved={(weight, savedUnit) => {
+            // In lbs, as the added-load math runs (see handleBodyWeightSubmit).
+            setBodyWeight(convertWeight(weight, savedUnit, 'lbs'));
+            focus.announce(`Saved your body weight, ${weight} ${savedUnit}.`);
+            refreshAfterWrite();
+          }}
+        />
+      )}
 
       {/* Navigation dots: a group of lifts is one position (#1744). */}
       <nav className={styles.navDots} aria-label="Lift navigation">

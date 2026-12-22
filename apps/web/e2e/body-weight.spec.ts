@@ -39,6 +39,22 @@ test('adds, edits and deletes a weigh-in on the Measurements tab', async ({ page
   await expect(page.getByText('No weigh-ins yet.')).toBeVisible();
 });
 
+test('logs the day’s weight from the workout logger, which History lists (#2707)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  const date = await page.getByLabel('Date', { exact: true }).inputValue();
+
+  const putRequest = page.waitForRequest((req) => req.method() === 'PUT' && req.url().endsWith(`/body-weight/${date}`));
+  await page.getByLabel('Body weight (lbs)', { exact: true }).fill('183.2');
+  await page.getByRole('button', { name: 'Save body weight' }).click();
+  expect((await putRequest).postDataJSON()).toEqual({ weight: 183.2, unit: 'lbs' });
+  await expect(page.getByText('Saved your body weight, 183.2 lbs.')).toBeAttached();
+
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  const list = page.getByRole('table', { name: 'Weigh-ins, newest first' });
+  await expect(list.getByRole('row', { name: new RegExp(`${date} 183\\.2 lbs`) })).toBeVisible();
+});
+
 test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)', async ({ page }) => {
   await page.goto('/history');
   await page.getByRole('tab', { name: 'Measurements' }).click();

@@ -222,7 +222,9 @@ test('a workout from a weigh-in to History, and what a later weigh-in changes', 
 
     // Workout 2 is on the new weigh-in's day: no gate, and its chin-ups plan 20 added on 200.
     await page.goto('/macrocycle/1/workout/2');
-    await expect(page.getByLabel('Body weight (lbs)')).toHaveCount(0);
+    // The gate's Continue is absent; the logger's Body weight row shows the day's weigh-in (#2707).
+    await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(0);
+    await expect(page.getByLabel('Body weight (lbs)')).toHaveValue('200');
     await goTo(page, 'chin-up');
     await expect(workingSets(page).getByLabel('Weight in lbs').first()).toHaveValue('20');
 

@@ -115,6 +115,44 @@
   color: var(--color-text);
 }
 
+/* The day's weigh-in, under the date (#2707): its error wraps onto its own line. */
+.bodyWeightRow {
+  flex-wrap: wrap;
+  padding-top: 0;
+}
+
+.bodyWeightInput {
+  width: 6rem;
+  min-height: 44px;
+}
+
+.bodyWeightSave {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.bodyWeightSave:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.bodyWeightStatus {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.bodyWeightRow > [role='alert'] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 /* ---------------------------------------------------------------------------
    Navigation dots
    --------------------------------------------------------------------------- */
