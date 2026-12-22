@@ -311,7 +311,7 @@ test('the timer says each phase aloud, and the voice settings persist', async ({
   await page.getByRole('button', { name: 'Start' }).click();
   // This workout opens on an activation drill: "Squat, Hip Airplane".
   await expect.poll(said).toEqual([expect.stringMatching(/^Squat, /)]);
-  await page.getByRole('button', { name: 'Skip' }).click();
+  await page.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }).click();
   // Each phase is said once, as it starts.
   await expect.poll(async () => (await said()).length).toBe(2);
 

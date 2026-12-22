@@ -153,7 +153,7 @@ describe('WorkoutLogger with the timer (#2709)', () => {
     // The dock works here as on the details page: Pause, Resume, Skip and End timer.
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     await user.click(screen.getByRole('button', { name: 'Resume' }));
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
     expect(screen.queryByRole('region', { name: 'Workout timer' })).not.toBeInTheDocument();

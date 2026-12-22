@@ -282,8 +282,8 @@ describe('CollapsibleLiftList with the timer', () => {
 
     await user.click(screen.getByRole('button', { name: 'Start timer at Bench Press Set 1' }));
     // Prep, then the set, then its rest.
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
     expect(screen.getByRole('button', { name: 'Skip rest' })).toBeInTheDocument();
 
     const rowFor = (label: string) => screen.getByText(label).closest('div[class*="setRow"]');
@@ -311,8 +311,8 @@ describe('CollapsibleLiftList with the timer', () => {
     await user.click(screen.getByRole('button', { name: 'Start timer at Bench Press Set 2' }));
     expect(screen.queryByTestId('timer-finished')).not.toBeInTheDocument();
     // Prep, then the last set; the queue ends on it.
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
 
     expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
     // It also says the timer recorded nothing, and where to log the sets (#1977).

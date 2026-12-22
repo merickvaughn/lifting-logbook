@@ -33,8 +33,8 @@ test('runs the timer in the logger: start at a set, pause, skip, log the reps do
   await dock.getByRole('button', { name: 'Pause' }).click();
   await dock.getByRole('button', { name: 'Resume' }).click();
   // Get ready, then the set, then its rest, which says what's up next.
-  await dock.getByRole('button', { name: 'Skip' }).click();
-  await dock.getByRole('button', { name: 'Skip' }).click();
+  await dock.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }).click();
+  await dock.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }).click();
   await expect(dock).toContainText(/Up next/i);
 
   // The reps actually done, logged as an untimed set is, while the rest counts down.
@@ -94,10 +94,72 @@ test('a run started on the details page carries over to the logger, and back (#2
   await expect(page.getByRole('region', { name: 'Working sets' }).locator('li[aria-current="step"]')).toContainText('Set 1');
 
   // Moved on in the logger, the run is where the logger left it on the details page.
-  await dock.getByRole('button', { name: /^Skip/ }).first().click();
+  await dock.getByRole('button', { name: /^(Skip|End set)/ }).first().click();
   const onLogger = await dockPhase(page);
   expect(onLogger).not.toBe(onDetails);
   await page.goto('/macrocycle/1/workout/1/detail');
   await expect(dock).toBeVisible();
   expect(await dockPhase(page)).toBe(onLogger);
+});
+
+// WCAG 2.2 SC 1.4.13: the icon button's name shows on keyboard focus, and Escape hides it without
+// moving focus, since on a phone it covers the bar's lift line (#2730).
+test("the paused bar's icon button shows its name on focus, and Escape hides it (#2730)", async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
+  await page.getByRole('region', { name: 'Working sets' }).getByRole('button', { name: 'Start timer at set 1' }).click();
+  const dock = page.getByRole('region', { name: 'Workout timer' });
+  await dock.getByRole('button', { name: 'Pause' }).click();
+  await dock.getByRole('button', { name: 'Resume' }).focus();
+  await page.keyboard.press('Tab');
+  const stay = dock.getByRole('button', { name: 'Skip prep, stay paused' });
+  await expect(stay).toBeFocused();
+  const tip = stay.locator('[data-tip]');
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText('Skip prep, stay paused');
+
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await expect(stay).toBeFocused();
+  // Shown again the next time it takes focus.
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(tip).toBeVisible();
+
+  // On hover, with focus elsewhere, Escape hides it too.
+  await dock.getByRole('button', { name: 'Resume' }).focus();
+  await stay.hover();
+  await expect(tip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await expect(dock.getByRole('button', { name: 'Resume' })).toBeFocused();
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  // WCAG 2.2 target size (minimum): the Timer settings link was 87 × 21 px (#2730).
+  test('every control in the expanded timer is at least 24 × 24 px, paused too (#2730)', async ({ page }) => {
+    await page.goto('/macrocycle/1/workout/1');
+    await page.getByRole('button', { name: 'Go to Squat' }).click();
+    await page.getByRole('region', { name: 'Working sets' }).getByRole('button', { name: 'Start timer at set 1' }).click();
+    const dock = page.getByRole('region', { name: 'Workout timer' });
+    await dock.getByRole('button', { name: 'Pause' }).click();
+    await dock.getByRole('button', { name: 'Expand timer' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Workout timer' });
+    await expect(sheet.getByRole('link', { name: 'Timer settings' })).toBeVisible();
+
+    const controls = sheet.locator('button, a');
+    const sizes = await controls.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { name: el.getAttribute('aria-label') || el.textContent?.trim(), width: r.width, height: r.height };
+      }),
+    );
+    expect(sizes.length).toBeGreaterThan(5);
+    for (const size of sizes) {
+      expect(size.width, `${size.name} width`).toBeGreaterThanOrEqual(24);
+      expect(size.height, `${size.name} height`).toBeGreaterThanOrEqual(24);
+    }
+  });
 });
