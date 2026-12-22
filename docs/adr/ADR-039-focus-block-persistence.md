@@ -947,6 +947,27 @@ lift's substitute (`ruleInstead`) and an overlap swap target (`swapTo`) had to b
 - Storing a substitute outside the pool: it would have no sets or reps, and the DTO check that
   `ruleInstead` and `swapTo` name a pool lift would have to go.
 
+## Amendment 22 — a focus pool's weights are stored in lbs (#2585)
+
+**Date:** 2026-12-22. **Status:** Accepted.
+
+**Context.** A pool entry's `weight`, `trainingMax` and `waveRaise` are plain numbers with no unit,
+and this ADR didn't say which unit they are in. The workout converted them from lbs, while the
+Focus page once showed them as entered in the lifter's unit, so a kg lifter's "100 kg" showed as
+about 45 kg in the workout ([#2585](https://github.com/merickvaughn/lifting-logbook/issues/2585)).
+
+**Decision.** A focus pool's weights are stored in lbs, as the app stores training maxes and logged
+weights. Every screen converts them to the lifter's unit with core's `formatWeight(value, 'lbs',
+unit)`: the Focus page's Weight, Training max and Raise per wave steppers, the wave's week list, and
+the workout. Core plans from the stored numbers, so its planned weights are in lbs too. A unit change leaves the stored
+numbers alone, so the same load shows in the new unit. `FocusPoolRow.units.test.tsx` checks that the
+Focus page and the workout show the same kg weight for the same stored value.
+
+**Alternatives rejected.**
+- Storing the number in the lifter's unit: every pool would need its unit stored beside it, and a
+  unit change would have to convert every pool, or the workout would read a number in the wrong
+  unit.
+
 ## References
 
 1. E. F. Codd, ["A Relational Model of Data for Large Shared Data Banks"](https://doi.org/10.1145/362384.362685), *Communications of the ACM* 13(6), 1970 — §2, redundancy and derivable data.
