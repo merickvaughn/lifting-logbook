@@ -43,6 +43,9 @@ import styles from './focus.module.css';
 
 const { MAX_SETS, MAX_REPS, MAX_WEIGHT, MIN_WAVE_RAISE, MAX_WAVE_RAISE } = FOCUS_LIMITS;
 
+/** "Lateral Raise and Face Pull": the lifts a stand-in stands in for. */
+const LIFT_LIST = new Intl.ListFormat('en', { type: 'conjunction' });
+
 /**
  * What a wave lift's preview works out with (#2582): `plate`, the increment its weights round to,
  * as the program's. `plateVaries` when the program's rows round to different increments: the API
@@ -107,6 +110,7 @@ export default function FocusPoolRow({
   onAddLift,
   liftChoices,
   resolveMuscles,
+  isNew = false,
   onRemove,
 }: {
   block: FocusBlock;
@@ -127,6 +131,8 @@ export default function FocusPoolRow({
   liftChoices: readonly (readonly [string, string])[];
   /** The lifter's muscles, so this lift's off-area note agrees with the workout's (#2702). */
   resolveMuscles: FocusMuscleResolver;
+  /** Added on this visit: its prescription is the block's starting one, which it says (#2725). */
+  isNew?: boolean;
   onRemove: () => void;
 }) {
   const { lift } = entry;
@@ -165,6 +171,14 @@ export default function FocusPoolRow({
       onChange(next);
     }
   };
+  // A stand-in names the lifts it stands in for (#2725): a sit-out's substitute, or an overlap swap's.
+  const standsInFor = block.pool
+    .filter(
+      (other) =>
+        (other.include === 'rule' && other.ruleLift !== '' && other.ruleInstead === lift) ||
+        (block.overlap === 'swap' && other.swapTo === lift),
+    )
+    .map((other) => other.lift);
   const sitOutOn = (value: string) => {
     if (value) return onChange({ ...entry, include: 'rule', ruleLift: value });
     // No lift drops the substitute too, leaving its key out: an API from before #2539 rejects a field it doesn't know.
@@ -189,6 +203,18 @@ export default function FocusPoolRow({
       </div>
       {/* Any lift can join the pool; one that doesn't suit the block is said, not refused (#2702). */}
       {liftOffTarget(lift, block.area, resolveMuscles) && <p className={styles.poolNote}>{offTargetText(lift, block.area)}.</p>}
+      {entry.include === 'swap' && (
+        <p className={styles.poolNote}>
+          {standsInFor.length > 0
+            ? `Stands in for ${LIFT_LIST.format(standsInFor)}.`
+            : 'Stands in for no lift yet: choose it as another lift’s “Instead, do” or overlap swap, or set Include to Follows selection.'}
+        </p>
+      )}
+      {isNew && (
+        <p className={styles.poolNote}>
+          These are starting values, the same for every lift added to this block: change them below to suit {lift}.
+        </p>
+      )}
       <div className={styles.poolGrid}>
         <div className={styles.mini}>
           <span aria-hidden="true">Include</span>

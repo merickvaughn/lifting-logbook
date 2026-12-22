@@ -39,18 +39,44 @@ export interface FocusLiftOptionsInput {
  * the block (core's `suitsFocusTarget`, the rule the planner flags by) first, tagged with its area
  * or quality, then every other catalog lift, then the lifter's own lifts. With a saved equipment
  * list, each catalog group lists the lifts it can do first, and each other lift says what it needs
- * (#2550); nothing is hidden.
+ * (#2550); nothing is hidden. For a list that can use headings, use {@link focusLiftGroups}.
  */
-export function focusLiftOptions(
+export function focusLiftOptions(target: FocusTarget, input: FocusLiftOptionsInput): (readonly [string, string])[] {
+  const { near, rest, own } = focusLiftLists(target, input);
+  return [...near(` · ${target}`), ...rest, ...own.map((name) => [name, `${name} · your lift`] as const)];
+}
+
+/** One headed group of {@link focusLiftGroups}; its options are `[lift, label]`. */
+export interface FocusLiftGroup {
+  heading: string;
+  options: (readonly [string, string])[];
+}
+
+/**
+ * The lifts {@link focusLiftOptions} lists, in its order, under headings (#2724): the lifts that
+ * suit the block, every other catalog lift, then the lifter's own. The headings say what the flat
+ * list's tags say, so these labels carry only what a lift needs. Empty groups are left out.
+ */
+export function focusLiftGroups(target: FocusTarget, input: FocusLiftOptionsInput): FocusLiftGroup[] {
+  const { near, rest, own } = focusLiftLists(target, input);
+  const groups: FocusLiftGroup[] = [
+    { heading: isStrengthQuality(target) ? `${target} lifts` : `Trains ${target}`, options: near('') },
+    { heading: 'Other lifts', options: rest },
+    { heading: 'Your lifts', options: own.map((name) => [name, name] as const) },
+  ];
+  return groups.filter((group) => group.options.length > 0);
+}
+
+/** The three lists both forms show; `near` takes the tag its labels carry. */
+function focusLiftLists(
   target: FocusTarget,
   { exclude, owned, customLifts = [], resolveMuscles = catalogMuscles }: FocusLiftOptionsInput,
-): (readonly [string, string])[] {
+) {
   const left = new Set(exclude);
   // A pool can hold a catalog lift by its id or an alias (#2719), so catalog lifts are left out by id.
   const leftIds = new Set(exclude.map(liftIdFor));
   const available = LIFT_CATALOG.filter((lift) => !leftIds.has(lift.id));
-  const near = new Set(available.filter((lift) => suitsFocusTarget(lift.name, target, resolveMuscles)));
-  const rest = available.filter((lift) => !near.has(lift));
+  const suiting = new Set(available.filter((lift) => suitsFocusTarget(lift.name, target, resolveMuscles)));
   const doableFirst = (lifts: readonly CatalogLift[], tag: string) => {
     const options = lifts.map((lift) => ({
       lift: lift.name,
@@ -64,9 +90,12 @@ export function focusLiftOptions(
   };
   const own = [...new Set(customLifts.filter((lift) => !lift.archived && !lift.archivedAt).map((lift) => lift.name))]
     .filter((name) => !left.has(name) && !catalogNames.has(name))
-    .sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))
-    .map((name) => [name, `${name} · your lift`] as const);
-  return [...doableFirst([...near], ` · ${target}`), ...doableFirst(rest, ''), ...own];
+    .sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+  return {
+    near: (tag: string) => doableFirst([...suiting], tag),
+    rest: doableFirst(available.filter((lift) => !suiting.has(lift)), ''),
+    own,
+  };
 }
 
 /**
