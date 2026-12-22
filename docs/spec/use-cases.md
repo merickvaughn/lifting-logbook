@@ -45,6 +45,8 @@ case they test.
 
 **Job:** J1 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Log a workout.
+
 **Preconditions:** The lifter is signed in and has a current macrocycle with a workout that isn't
 completed or skipped.
 
@@ -113,6 +115,8 @@ completed or skipped.
 
 **Job:** J1 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Add, replace or remove the lifts of one workout.
+
 **Preconditions:** The lifter is signed in and has a current macrocycle with a workout they want to
 change for that day only.
 
@@ -156,6 +160,8 @@ change for that day only.
 
 **Job:** J2 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Move a workout to another day, or skip it.
+
 **Preconditions:** The lifter is signed in and has a current macrocycle with a workout they can't
 do on its planned date.
 
@@ -193,6 +199,8 @@ do on its planned date.
 **Status:** accepted · **Authority:** [J2][jobs]; [Cycle dashboard screen][p-dashboard]; [Training max precision standard][s-precision]
 
 **Job:** J2 · **Actor:** the Consistent Intermediate Lifter
+
+**Goal:** See what to lift, and at what weight, next session.
 
 **Preconditions:** The lifter is signed in and has a current macrocycle and training maxes for its
 lifts.
@@ -241,6 +249,8 @@ lifts.
 
 **Job:** J2 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Edit training maxes directly.
+
 **Preconditions:** The lifter is signed in and has training maxes for their program.
 
 **Main steps:**
@@ -271,6 +281,8 @@ lifts.
 **Status:** accepted · **Authority:** [J2][jobs]; [PRD success metric: training max updated correctly][metrics]; [Lift progression types][p-progression]; [ADR-017][adr-017]
 
 **Job:** J2 · **Actor:** the Consistent Intermediate Lifter
+
+**Goal:** Recalculate training maxes from logged sets.
 
 **Preconditions:** The lifter is signed in and has a current macrocycle with logged sets. No web
 screen offers this on its own: the lifter asks through the API, and the web app runs the same
@@ -316,6 +328,8 @@ recalculation when the lifter starts the next macrocycle (see [use-case-9](#use-
 
 **Job:** J3 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Review training max history and mark a PR.
+
 **Preconditions:** The lifter is signed in, and at least one macrocycle has closed or the training
 maxes have been recalculated.
 
@@ -349,6 +363,8 @@ maxes have been recalculated.
 **Status:** accepted · **Authority:** [J2][jobs]; [Onboarding program-first lift seeding][p-seeding]; [Onboarding any-lift max estimation][p-any-lift]; [Initial training max discovery][p-discovery]
 
 **Job:** J2 · **Actor:** the Consistent Intermediate Lifter
+
+**Goal:** Set up the first macrocycle.
 
 **Preconditions:** The lifter is signed in and has no current macrocycle and no training maxes.
 
@@ -396,6 +412,8 @@ maxes have been recalculated.
 
 **Job:** J2 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Start the next macrocycle.
+
 **Preconditions:** The lifter is signed in and has a current macrocycle, finished or not.
 
 **Main steps:**
@@ -442,6 +460,8 @@ maxes have been recalculated.
 
 **Job:** J3 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Check progress through the macrocycle.
+
 **Preconditions:** The lifter is signed in and has a current macrocycle with some workouts logged.
 
 **Main steps:**
@@ -484,6 +504,8 @@ maxes have been recalculated.
 
 **Job:** J3 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Set and track strength goals.
+
 **Preconditions:** The lifter is signed in and has training maxes for their program.
 
 **Main steps:**
@@ -518,6 +540,8 @@ maxes have been recalculated.
 **Status:** accepted · **Authority:** [J1][jobs]; [Smart file import][p-smart-import]; [Import macrocycle assignment][p-macro-import]
 
 **Job:** J1 · **Actor:** the Consistent Intermediate Lifter
+
+**Goal:** Import lift records from a CSV file.
 
 **Preconditions:** The lifter is signed in and has a CSV file of lift records, for example from a
 spreadsheet they kept before using the app.
@@ -601,6 +625,8 @@ spreadsheet they kept before using the app.
 
 **Job:** J4 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Log body weight.
+
 **Preconditions:** The lifter is signed in.
 
 **Main steps:**
@@ -643,6 +669,8 @@ spreadsheet they kept before using the app.
 **Status:** accepted · **Authority:** [J4][jobs]; [Workout logging screen][p-logging]; [Body weight history][p-body-weight]; [ADR-043][adr-043]
 
 **Job:** J4 · **Actor:** the Consistent Intermediate Lifter
+
+**Goal:** Log a lift with a body-weight component.
 
 **Preconditions:** The lifter is signed in and has a workout due that includes a lift with a
 body-weight component, such as weighted chin-ups or dips, which has a training max.
@@ -689,6 +717,8 @@ body-weight component, such as weighted chin-ups or dips, which has a training m
 
 **Job:** J3 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Review logged sets and training max history together.
+
 **Preconditions:** The lifter is signed in and has logged or imported sets.
 
 **Main steps:**
@@ -726,6 +756,8 @@ body-weight component, such as weighted chin-ups or dips, which has a training m
 
 **Job:** J2 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Change the weight unit and rounding.
+
 **Preconditions:** The lifter is signed in.
 
 **Main steps:**
@@ -758,6 +790,8 @@ body-weight component, such as weighted chin-ups or dips, which has a training m
 **Status:** accepted · **Authority:** [J2][jobs]; [Missing training max setup][p-missing-tm]
 
 **Job:** J2 · **Actor:** the Consistent Intermediate Lifter
+
+**Goal:** Set up a missing training max.
 
 **Preconditions:** The lifter is signed in, and has logged or imported sets of a lift that plans
 from a training max but has none.
@@ -801,6 +835,8 @@ from a training max but has none.
 
 **Job:** J2 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Create or edit a custom program.
+
 **Preconditions:** The lifter is signed in.
 
 **Main steps:**
@@ -836,6 +872,8 @@ from a training max but has none.
 
 **Job:** J2 · **Actor:** the Consistent Intermediate Lifter
 
+**Goal:** Switch to another program.
+
 **Preconditions:** The lifter is signed in and has finished onboarding.
 
 **Main steps:**
@@ -867,6 +905,8 @@ from a training max but has none.
 **Status:** accepted · **Authority:** [J5][jobs]; [ADR-050][adr-050]
 
 **Job:** J5 · **Actor:** the Consistent Intermediate Lifter
+
+**Goal:** Use the same account on phone and desktop.
 
 **Preconditions:** The lifter has an account and has logged on the desktop web app.
 
@@ -907,6 +947,8 @@ from a training max but has none.
 **Status:** proposed · **Authority:** [J5][jobs]; [PRD success metric: mobile availability][metrics]; [ADR-051][adr-051]
 
 **Job:** J5 · **Actor:** the Consistent Intermediate Lifter
+
+**Goal:** Log a workout offline on the phone and sync it later.
 
 **Preconditions:** The lifter is signed in on the mobile app, has a workout due, and the gym has no
 connection.
