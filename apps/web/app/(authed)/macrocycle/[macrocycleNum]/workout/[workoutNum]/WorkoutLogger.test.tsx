@@ -467,9 +467,40 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
   it('skips the prompt and offers added weight when the date has one', () => {
     render(<WorkoutLogger {...makeProps({ initialBodyWeight: 178.6, hasBodyweightComponent: true, lifts: [chinUps] })} />);
 
-    expect(screen.queryByLabelText('Body weight (lbs)')).not.toBeInTheDocument();
+    // The gate's prompt, not the Body weight row (#2707), which the logger always shows.
+    expect(screen.queryByText(/Enter your weight to\s+calculate added load/)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(66.4);
     expect(mockRecordBodyWeight).not.toHaveBeenCalled();
+  });
+
+  it('re-plans the added weight and announces it when a weight is saved from the Body weight row (#2707)', async () => {
+    const user = userEvent.setup();
+    mockRecordBodyWeight.mockResolvedValue(undefined);
+    render(
+      <WorkoutLogger
+        {...makeProps({
+          initialBodyWeight: 178.6,
+          dayWeighIn: { weight: 178.6, unit: 'lbs' },
+          hasBodyweightComponent: true,
+          lifts: [chinUps],
+        })}
+      />,
+    );
+    const field = screen.getByLabelText('Body weight (lbs)');
+    expect(field).toHaveValue(178.6);
+
+    await user.clear(field);
+    await user.type(field, '185{Enter}');
+
+    expect((await screen.findByText('Saved your body weight, 185 lbs.')).closest('[aria-live]')).not.toBeNull();
+    expect(mockRecordBodyWeight).toHaveBeenCalledWith({ date: '2026-07-08', weight: 185, unit: 'lbs' });
+    // 245 total less the new 185.
+    expect(screen.getByLabelText(/^Set \d+ weight in lbs$/)).toHaveValue(60);
+  });
+
+  it('has no Body weight row on a read-only workout (#2707)', () => {
+    render(<WorkoutLogger {...makeProps({ isReadOnly: true })} />);
+    expect(screen.queryByLabelText('Body weight (lbs)')).not.toBeInTheDocument();
   });
 });
 

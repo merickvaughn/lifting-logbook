@@ -444,6 +444,7 @@ export default async function WorkoutLoggingPage({
     hasBodyweightComponent,
     isReadOnly,
     initialBodyWeight,
+    ...(dayBodyWeight && { dayWeighIn: { weight: dayBodyWeight.weight, unit: dayBodyWeight.unit } }),
     unit,
     ownMaxes,
     modifications,

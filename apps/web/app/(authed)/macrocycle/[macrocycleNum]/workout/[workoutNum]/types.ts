@@ -49,6 +49,11 @@ export interface WorkoutLoggerProps {
    */
   initialBodyWeight: number | null;
   /**
+   * The workout date's weigh-in as recorded, in its own unit, which the Body weight row shows
+   * (#2707). Absent when the day has none or the read failed.
+   */
+  dayWeighIn?: { weight: number; unit: WeightUnit };
+  /**
    * Global weight-unit display preference. Planned and logged weights are
    * rendered in this unit; the working-set weight input and everything submitted
    * stay in lbs (lift records have no per-record unit), while body weight is
