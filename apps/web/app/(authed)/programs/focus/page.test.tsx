@@ -7,6 +7,9 @@ jest.mock('@/lib/api', () => ({
   fetchCustomLifts: jest.fn(),
   fetchEquipment: jest.fn().mockResolvedValue({ equipment: null }),
 }));
+jest.mock('@/lib/volumeResolvers', () => ({
+  loadVolumeResolvers: jest.fn().mockResolvedValue({ overrides: [], customLifts: [], overridesFailed: false, customLiftsFailed: false }),
+}));
 jest.mock('@/lib/active-program', () => ({ getActiveProgram: jest.fn().mockResolvedValue('custom-1') }));
 jest.mock('@/lib/preferences', () => ({
   getPreferredUnit: jest.fn().mockResolvedValue('lbs'),
@@ -23,14 +26,17 @@ jest.mock('./FocusSetup', () => ({
     phaseSuggestionDays,
     owned,
     waveIncrements,
+    muscleOverrides,
   }: {
     programLifts: string[];
     prefillArea?: string;
     phaseSuggestionDays?: number;
     owned?: string[];
     waveIncrements: { plate: number; plateVaries: boolean };
+    muscleOverrides?: { lift: string }[];
   }) => (
     <div
+      data-muscles={(muscleOverrides ?? []).map((row) => row.lift).join(' ')}
       data-lifts={JSON.stringify(programLifts)}
       data-wave={JSON.stringify(waveIncrements)}
       data-prefill={prefillArea ?? 'none'}
@@ -42,6 +48,7 @@ jest.mock('./FocusSetup', () => ({
 
 import { fetchCustomLifts, fetchEquipment, fetchProgramSpec } from '@/lib/api';
 import { getPhaseSuggestionDays } from '@/lib/preferences';
+import { loadVolumeResolvers } from '@/lib/volumeResolvers';
 import FocusPage from './page';
 
 const row = (lift: string) => ({ week: 1, offset: 0, lift, order: 1, increment: 5, sets: 3, reps: 5, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '' });
@@ -109,6 +116,35 @@ describe('FocusPage — the equipment new pools are picked from (#2289)', () => 
     expect(await owned()).toBe('none');
     expect(error).toHaveBeenCalledWith('[FocusPage] equipment read failed, using every lift', expect.any(Error));
     error.mockRestore();
+  });
+});
+
+describe('FocusPage — the lifter’s muscles (#2702)', () => {
+  it('passes the lifter’s muscle settings, so the pool judges a lift as the workout does', async () => {
+    jest.mocked(fetchProgramSpec).mockResolvedValue([]);
+    jest.mocked(fetchCustomLifts).mockResolvedValue([]);
+    jest.mocked(loadVolumeResolvers).mockResolvedValueOnce({
+      overrides: [
+        {
+          lift: 'Bench Press',
+          muscleGroups: ['Biceps'],
+          secondaryMuscleGroups: [],
+          substitutions: [],
+          foundational: false,
+          progression: null,
+          progressionIncrement: null,
+          repsLow: null,
+          repsHigh: null,
+          demoUrl: null,
+        },
+      ],
+      customLifts: [],
+      overridesFailed: false,
+      customLiftsFailed: false,
+    });
+    const html = renderToStaticMarkup((await FocusPage({ searchParams: Promise.resolve({}) })) as ReactElement);
+    expect(html).toContain('data-muscles="Bench Press"');
+    expect(loadVolumeResolvers).toHaveBeenCalledWith('FocusPage');
   });
 });
 

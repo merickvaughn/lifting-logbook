@@ -15,7 +15,7 @@ import {
   FOCUS_SELECTIONS,
 } from '@lifting-logbook/types/values';
 import { GROUP_KIND_LABELS, groupKindOf, rangeLabel } from '@lifting-logbook/core';
-import { FOCUS_STYLE_LABELS } from '@lifting-logbook/view-models';
+import { FOCUS_STYLE_LABELS, focusLiftOptions, offTargetText, outsidePoolText } from '@lifting-logbook/view-models';
 import { saveFocusDayState } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -99,7 +99,15 @@ function focusRows(
       // `workoutOrder` leaves out a focus lift already on the day's list under the same
       // name, so it has no place in the timer's queue and isn't logged separately.
       note:
-        [insteadNote(item, group, liftName), overlapNote(item, group, liftName), deloadNote(item)]
+        [
+          insteadNote(item, group, liftName),
+          overlapNote(item, group, liftName),
+          deloadNote(item),
+          // Any lift can be picked; one that doesn't suit the block is said, not refused (#2702).
+          item.offTarget ? offTargetText(liftName(item.lift), block.area) : null,
+          // A lift picked from outside the pool is planned today, but nothing records it (#2702).
+          block.pool.some((entry) => entry.lift === item.lift) ? null : outsidePoolText(liftName(item.lift)),
+        ]
           .filter((n) => n !== null)
           .join('. ') ||
         (timerIndex === undefined ? 'Already on today’s list, so it runs there.' : null),
@@ -300,6 +308,7 @@ export default function FocusWorkout({
     const { block } = group;
     const override = state.modes[block.id] ?? '';
     const picks = state.picks[block.id] ?? [];
+    const suggested = group.suggestions.map((entry) => entry.lift);
     const overlapText = groupOverlapNote(group, liftName);
     const deloadText = deloadGroupNote(group);
     return (
@@ -330,23 +339,55 @@ export default function FocusWorkout({
         {/* A Skip deload plans nothing, so there is nothing to pick. */}
         {group.mode === 'pick' && group.deload !== 'skip' && (
           <div className={styles.pickRow}>
-            <span className={styles.fieldHint}>Today:</span>
-            {group.suggestions.map((entry, index) => {
-              const on = picks.includes(entry.lift);
+            {/* Says the chips toggle, and that none picked plans nothing, which the usability test asked (#2702). */}
+            <span className={styles.fieldHint}>
+              {picks.length === 0 ? 'Nothing picked yet. Tap a lift to do it today:' : 'Today (tap to add or remove):'}
+            </span>
+            {/* The pool's lifts, then any other lift picked today (#2702). */}
+            {[...suggested, ...picks.filter((lift) => !suggested.includes(lift))].map((lift) => {
+              const on = picks.includes(lift);
               return (
                 <button
-                  key={index}
+                  // By lift, so unpicking one keeps focus on the chip that was pressed.
+                  key={lift}
                   type="button"
                   className={`${styles.chip} ${on ? styles.chipOn : ''} focus-ring`}
                   aria-pressed={on}
                   disabled={locked}
-                  onClick={() => togglePick(block.id, entry.lift)}
+                  onClick={() => togglePick(block.id, lift)}
                 >
                   {on ? '✓ ' : '+ '}
-                  {liftName(entry.lift)}
+                  {liftName(lift)}
                 </button>
               );
             })}
+            {/* Any lift can be picked, not just the pool's (#2702): the area's first, then the rest. */}
+            <select
+              className={styles.sel}
+              aria-label={`Pick another lift for ${block.area} today`}
+              value=""
+              disabled={locked}
+              onChange={(e) => {
+                if (e.target.value) togglePick(block.id, e.target.value);
+              }}
+            >
+              <option value="">Another lift…</option>
+              {focusLiftOptions(block.area, {
+                // A pool lift the planner chooses by its own setting isn't offered: one its rule keeps
+                // out today would plan nothing, or its substitute. Off and "Only in its place" lifts are.
+                exclude: [
+                  ...block.pool.filter((entry) => entry.include !== 'off' && entry.include !== 'swap').map((entry) => entry.lift),
+                  ...suggested,
+                  ...picks,
+                  ...group.items.map((item) => item.lift),
+                ],
+                customLifts,
+              }).map(([lift, label]) => (
+                <option key={lift} value={lift}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </div>
         )}
         {group.skipped.map((skip, index) => (

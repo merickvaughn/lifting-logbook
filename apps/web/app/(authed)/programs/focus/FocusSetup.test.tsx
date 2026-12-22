@@ -147,6 +147,7 @@ function renderPage(
   prefill?: { area: 'Quads' | 'Calves'; workouts?: FocusWeekWorkout[] },
   owned?: readonly EquipmentItem[],
   phaseSuggestionDays?: number,
+  customLifts?: readonly { name: string; archivedAt?: string }[],
 ) {
   return render(
     <FocusSetup
@@ -160,6 +161,7 @@ function renderPage(
       requestedBlock={requestedBlock}
       prefillArea={prefill?.area}
       owned={owned}
+      customLifts={customLifts}
     />,
   );
 }
@@ -679,6 +681,25 @@ describe('FocusSetup', () => {
     });
   });
 
+  // #2702: any lift can join a pool, the lifter's own after the catalog's.
+  it('offers the lifter’s own lifts after the catalog’s, not an archived one, and adds one', async () => {
+    const user = userEvent.setup();
+    renderPage(undefined, undefined, undefined, undefined, [{ name: 'Band Curl' }, { name: 'Old Curl', archivedAt: '2026-01-01T00:00:00Z' }]);
+    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    const add = screen.getByRole('combobox', { name: 'Add a lift to the Biceps pool' });
+    const options = within(add).getAllByRole('option');
+    expect(options.at(-1)?.textContent).toBe('Band Curl · your lift');
+    expect(options).toHaveLength(LIFT_CATALOG.length + 1);
+    await user.selectOptions(add, 'Band Curl');
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith(
+        'bi',
+        { pool: [defaultPoolEntry('Lateral Raise'), defaultPoolEntry('Band Curl')], version: 1 },
+        TODAY,
+      ),
+    );
+  });
+
   // #2559: a pool lift's settings save with no Save button, so the block says when one is stored.
   it('confirms in the block, as a status, once a pool lift’s change is saved', async () => {
     const user = userEvent.setup();
@@ -875,8 +896,27 @@ describe('FocusSetup', () => {
       );
       expect(screen.getByRole('radiogroup', { name: 'When planned work trains the same muscles' })).toBeInTheDocument();
       // Lifts tagged with the quality come first in "+ Add lift…".
-      const add = screen.getByRole('option', { name: 'Barbell Hold · Grip' }).closest('select');
-      expect(add?.options[0]?.text).toBe('+ Add lift…');
+      // The substitute lists offer it too (#2702), so the "+ Add lift…" list is found by its label.
+      const add = screen.getByRole('combobox', { name: 'Add a lift to the Grip pool' }) as HTMLSelectElement;
+      expect(add.options[0]?.text).toBe('+ Add lift…');
+      expect(within(add).getByRole('option', { name: 'Barbell Hold · Grip' })).toBe(add.options[1]);
+    });
+
+    // #2702: a lift added to a quality's pool starts at the quality's reps, as its own lifts do.
+    it('adds a lift to a quality’s pool at the quality’s reps', async () => {
+      const endurance = focusSettingsFor('Strength endurance');
+      stored = stored.map((b) => (b.id === 'bi' ? { ...b, area: 'Strength endurance', ...endurance } : b));
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Strength endurance/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Add a lift to the Strength endurance pool' }), 'Cable Curl');
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith(
+          'bi',
+          { pool: [...endurance.pool, { ...defaultPoolEntry('Cable Curl'), repsLow: 15, repsHigh: 20 }], version: 1 },
+          TODAY,
+        ),
+      );
     });
 
     it('points the queued successor at a quality, on its own settings', async () => {
@@ -968,6 +1008,44 @@ describe('FocusSetup', () => {
       await user.click(screen.getByRole('checkbox', { name: 'Do Lateral Raise only in Hammer Curl’s place' }));
       await waitFor(() =>
         expect(mocks.update).toHaveBeenCalledWith('bi', { pool: [{ ...defaultPoolEntry('Lateral Raise'), include: 'swap' }, rule], version: 1 }, TODAY),
+      );
+    });
+
+    // #2702: a substitute from outside the pool joins it, only in the rule lift's place, in one save.
+    it('adds a substitute chosen from outside the pool, and makes it the rule lift’s substitute', async () => {
+      const rule = { ...defaultPoolEntry('Hammer Curl'), include: 'rule' as const, ruleLift: 'Squat' };
+      stored = stored.map((b) => (b.id === 'bi' ? { ...b, pool: [defaultPoolEntry('Lateral Raise'), rule] } : b));
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: /^Instead, do \(in place of Hammer Curl/ }), 'Cable Curl');
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith(
+          'bi',
+          {
+            pool: [defaultPoolEntry('Lateral Raise'), { ...rule, ruleInstead: 'Cable Curl' }, { ...defaultPoolEntry('Cable Curl'), include: 'swap' }],
+            version: 1,
+          },
+          TODAY,
+        ),
+      );
+      expect(mocks.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the stand-in it added once the substitute moves to another lift', async () => {
+      const rule = { ...defaultPoolEntry('Hammer Curl'), include: 'rule' as const, ruleLift: 'Squat' };
+      const standIn = { ...defaultPoolEntry('Cable Curl'), include: 'swap' as const };
+      stored = stored.map((b) => (b.id === 'bi' ? { ...b, pool: [defaultPoolEntry('Lateral Raise'), { ...rule, ruleInstead: 'Cable Curl' }, standIn] } : b));
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+      await user.selectOptions(screen.getByRole('combobox', { name: /^Instead, do \(in place of Hammer Curl/ }), 'Lateral Raise');
+      await waitFor(() =>
+        expect(mocks.update).toHaveBeenCalledWith(
+          'bi',
+          { pool: [defaultPoolEntry('Lateral Raise'), { ...rule, ruleInstead: 'Lateral Raise' }], version: 1 },
+          TODAY,
+        ),
       );
     });
 

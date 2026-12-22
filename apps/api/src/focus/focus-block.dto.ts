@@ -56,7 +56,8 @@ import type {
 /** `YYYY-MM-DD`. The controller checks the day exists in its month. */
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-// Picks, trims, swapTo and ruleLift name a pool lift, so each lift may appear once.
+// swapTo and ruleInstead name a pool lift, and picks and trims match pool lifts by name (a pick may
+// also name a lift outside the pool, #2702), so each lift may appear once.
 // Case-sensitive, as those names are compared. Malformed entries are left to the other checks.
 @ValidatorConstraint({ name: 'HasUniquePoolLifts', async: false })
 class HasUniquePoolLiftsConstraint implements ValidatorConstraintInterface {

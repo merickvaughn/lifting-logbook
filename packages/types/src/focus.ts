@@ -448,6 +448,11 @@ export interface FocusPlanItemResponse {
   insteadOf?: string;
   /** Set count before a deload week's Reduce halved it. */
   deloadFrom?: number;
+  /**
+   * True when the lift doesn't train the block's area, or isn't one of its strength quality's
+   * lifts (#2702). Absent when it does, or when that can't be told.
+   */
+  offTarget?: boolean;
   entry: FocusPoolEntry;
   prescription: FocusPrescriptionResponse;
 }

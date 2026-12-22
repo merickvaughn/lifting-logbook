@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { FocusDayPlanResponse, FocusDayState } from '@lifting-logbook/types';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
@@ -6,6 +6,8 @@ import { focusRowIds, plannedRowIds } from '@/lib/focusWorkout';
 import { focusBlock, focusPlan, planGroup, planItem, poolEntry } from '@/lib/__tests__/focusPlanFixture';
 import { toTimerLiftPlans } from '@/lib/timerPlan';
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
+import { LIFT_CATALOG } from '@lifting-logbook/core';
+import type { CustomLiftName } from '@/lib/liftNames';
 import FocusWorkout from './FocusWorkout';
 import type { LiftDetail } from './CollapsibleLiftList';
 
@@ -61,7 +63,7 @@ function dayState(overrides: Partial<FocusDayState> = {}): FocusDayState {
   return { ...emptyFocusDayState(), ...overrides };
 }
 
-function renderFocus(plan: FocusDayPlanResponse = focusPlan(), liftDetails = LIFT_DETAILS) {
+function renderFocus(plan: FocusDayPlanResponse = focusPlan(), liftDetails = LIFT_DETAILS, customLifts?: readonly CustomLiftName[]) {
   return render(
     <FocusWorkout
       program="5-3-1"
@@ -70,6 +72,7 @@ function renderFocus(plan: FocusDayPlanResponse = focusPlan(), liftDetails = LIF
       week={2}
       unit="lbs"
       liftDetails={liftDetails}
+      customLifts={customLifts}
       plan={plan}
     />,
   );
@@ -517,6 +520,95 @@ describe('FocusWorkout — focus block controls', () => {
     await expectSaved(dayState({ picks: { 'b-shoulders': ['Lateral Raise', 'Face Pull'] } }));
   });
 
+  // #2702: any lift can be picked, the pool's lifts still first.
+  describe('picking a lift outside the pool', () => {
+    const pickPlan = (picks: string[], items = [planItem('Lateral Raise')]) =>
+      focusPlan({
+        dayState: dayState({ picks: { 'b-shoulders': picks } }),
+        groups: [planGroup({ mode: 'pick', items, suggestions: [poolEntry('Lateral Raise'), poolEntry('Face Pull')] })],
+      });
+    const another = () => screen.getByRole('combobox', { name: 'Pick another lift for Shoulders today' });
+
+    it('offers every other lift, the area’s first, then the lifter’s own', () => {
+      renderFocus(pickPlan(['Lateral Raise']), LIFT_DETAILS, [
+        { id: 'c1', name: 'Band Pull-Apart' },
+        { id: 'c2', name: 'Old Lift', archived: true },
+      ]);
+      const options = within(another()).getAllByRole('option').map((option) => option.textContent);
+      expect(options[0]).toBe('Another lift…');
+      // The pool's two lifts are chips, so the list has every other catalog lift and the lifter's own.
+      expect(options).toHaveLength(1 + LIFT_CATALOG.length - 2 + 1);
+      expect(options).not.toContain('Lateral Raise · Shoulders');
+      // Both present first, so the order check can fail (indexOf is -1 for a missing label).
+      expect(options).toContain('Arnold Press · Shoulders');
+      expect(options).toContain('Bench Press');
+      expect(options.indexOf('Arnold Press · Shoulders')).toBeLessThan(options.indexOf('Bench Press'));
+      expect(options.at(-1)).toBe('Band Pull-Apart · your lift');
+      expect(options).not.toContain('Old Lift · your lift');
+    });
+
+    it('says the chips are tapped to add or remove, and when nothing is picked', () => {
+      renderFocus(pickPlan([], []));
+      expect(screen.getByText('Nothing picked yet. Tap a lift to do it today:')).toBeInTheDocument();
+      cleanup();
+      renderFocus(pickPlan(['Lateral Raise']));
+      expect(screen.getByText('Today (tap to add or remove):')).toBeInTheDocument();
+    });
+
+    it('saves a lift chosen there as one of today’s picks', async () => {
+      renderFocus(pickPlan(['Lateral Raise']));
+      await userEvent.selectOptions(another(), 'Bench Press');
+      await expectSaved(dayState({ picks: { 'b-shoulders': ['Lateral Raise', 'Bench Press'] } }));
+    });
+
+    it('shows it as a pressed chip that unpicks it, and says it doesn’t train the area and isn’t tracked', async () => {
+      renderFocus(pickPlan(['Bench Press'], [planItem('Bench Press', 3, { offTarget: true })]));
+      expect(
+        screen.getByText('Bench Press doesn’t train Shoulders. Bench Press isn’t in this block’s lift pool, so the block won’t progress it or count it in its summary'),
+      ).toBeInTheDocument();
+      expect(within(another()).queryByRole('option', { name: 'Bench Press' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: '✓ Bench Press' }));
+      await expectSaved(dayState({ picks: { 'b-shoulders': [] } }));
+    });
+
+    it('doesn’t offer a pool lift the planner chooses by its own setting, but offers an Off one', () => {
+      const pool = [
+        poolEntry('Lateral Raise'),
+        poolEntry('Face Pull'),
+        poolEntry('Arnold Press', { include: 'rule', ruleLift: 'Overhead Press' }),
+        poolEntry('Upright Row', { include: 'off' }),
+      ];
+      renderFocus(
+        focusPlan({
+          dayState: dayState({ picks: { 'b-shoulders': ['Lateral Raise'] } }),
+          groups: [
+            planGroup({
+              block: focusBlock({ pool }),
+              mode: 'pick',
+              items: [planItem('Lateral Raise')],
+              suggestions: [poolEntry('Lateral Raise'), poolEntry('Face Pull')],
+              skipped: [{ lift: 'Arnold Press', reason: 'rule', detail: 'Overhead Press' }],
+            }),
+          ],
+        }),
+      );
+      const options = within(another()).getAllByRole('option').map((option) => option.textContent ?? '');
+      expect(options.some((option) => option.startsWith('Arnold Press'))).toBe(false);
+      expect(options.some((option) => option.startsWith('Upright Row'))).toBe(true);
+      // A pool lift isn't named as outside it.
+      expect(screen.queryByText(/isn’t in this block’s lift pool/)).not.toBeInTheDocument();
+    });
+
+    it('keeps focus on the chip pressed when an earlier one is unpicked', async () => {
+      renderFocus(pickPlan(['Bench Press', 'Cable Curl'], [planItem('Bench Press'), planItem('Cable Curl')]));
+      const curl = screen.getByRole('button', { name: '✓ Cable Curl' });
+      curl.focus();
+      await userEvent.click(screen.getByRole('button', { name: '✓ Bench Press' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: '✓ Bench Press' })).not.toBeInTheDocument());
+      expect(screen.getByRole('button', { name: '✓ Cable Curl' })).toBe(curl);
+    });
+  });
+
   it('explains overlap, skipped lifts and a reduced lift', () => {
     renderFocus(
       focusPlan({
@@ -570,7 +662,7 @@ describe('FocusWorkout — focus block controls', () => {
         ],
       }),
     );
-    expect(screen.queryByText('Today:')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Tap a lift|tap to add/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ Face Pull' })).not.toBeInTheDocument();
   });
 
@@ -674,6 +766,8 @@ describe('FocusWorkout — a lift stored under an id (#1780)', () => {
       focusPlan({
         groups: [
           planGroup({
+            // The pool holds its lifts as stored, so the planned one isn't named as outside it.
+            block: focusBlock({ pool: [poolEntry('barbell-row'), poolEntry('face-pull')] }),
             mode: 'pick',
             overlap: { lifts: [CUSTOM_ID], mode: 'reduce' },
             items: [planItem('barbell-row', 2, { reducedFrom: 3 })],
