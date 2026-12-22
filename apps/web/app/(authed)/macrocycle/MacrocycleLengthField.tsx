@@ -54,7 +54,8 @@ export default function MacrocycleLengthField({
   return (
     <div className={styles.field}>
       <label className={styles.label} htmlFor={id}>
-        {stepWeeks > 1 ? 'Mesocycles' : 'Weeks'}
+        {/* A mesocycle's weeks in the label, so a lifter thinking in weeks isn't misled (#2726's usability test). */}
+        {stepWeeks > 1 ? `Mesocycles (${stepWeeks} weeks each)` : 'Weeks'}
       </label>
       <input
         id={id}

@@ -3287,7 +3287,7 @@ const server = createServer(async (req, res) => {
 
     // POST /programs/:p/macrocycles/:n/length (#2726): changes the current macrocycle's length,
     // or with `dryRun` says what it would do. The mock logs nothing, so nothing is past the end;
-    // the last workout is the Friday of the last week, from the dashboard's start date.
+    // the last workout is the Monday of the last week, as the mock dashboard dates its last week.
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'length' && rest.length === 3) {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
@@ -3301,7 +3301,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const last = new Date(`${MACROCYCLE_DASHBOARD.macrocycleStartDate.slice(0, 10)}T00:00:00Z`);
-      last.setUTCDate(last.getUTCDate() + (weeks - 1) * 7 + 4);
+      last.setUTCDate(last.getUTCDate() + (weeks - 1) * 7);
       if (!body.dryRun) state.macrocycleLengthWeeks = weeks === 12 ? undefined : weeks;
       json(res, {
         macrocycleNum: state.macrocycleNum,

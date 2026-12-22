@@ -110,12 +110,18 @@ export function planLengthChange(
   const targets = loggedPastEnd.length > 0 ? unlogged.slice(-loggedPastEnd.length) : [];
   const canMove = loggedPastEnd.length > 0 && targets.length === loggedPastEnd.length;
   const moves = new Map<number, number>();
-  if (choice.loggedPastEnd === 'move' && canMove) loggedPastEnd.forEach((w, i) => moves.set(w, targets[i]!));
+  if (choice.loggedPastEnd === 'move' && canMove) {
+    loggedPastEnd.forEach((w, i) => {
+      const to = targets[i];
+      if (to !== undefined) moves.set(w, to);
+    });
+  }
 
   // Logged workouts after the change, by their new numbers.
   const logged = new Map(state.logged);
   for (const [from, to] of moves) {
-    logged.set(to, state.logged.get(from)!);
+    const date = state.logged.get(from);
+    if (date) logged.set(to, date);
     logged.delete(from);
   }
   const keptPastEnd = choice.loggedPastEnd === 'keep' ? new Set(loggedPastEnd) : new Set<number>();
@@ -170,20 +176,24 @@ export function planLengthChange(
           );
           return null;
         }
-        rows.push(...missing.map((m, i) => ({ ...m, scheduledDate: dates[i]! })));
+        rows.push(...missing.flatMap((m, i) => {
+          const scheduledDate = dates[i];
+          return scheduledDate ? [{ ...m, scheduledDate }] : [];
+        }));
         rows.sort((a, b) => a.workoutNum - b.workoutNum);
       }
     }
   }
 
-  const lastDate = latestDate(
-    n,
-    (w) =>
+  const lastDate = latestDate(n, (w) => {
+    const day = days[w - 1];
+    return (
       logged.get(w) ??
       overrides.get(w) ??
       rowDate(rows, w) ??
-      noScheduleWorkoutDateUTC(state.macrocycleDate, days[w - 1]!.week, days[w - 1]!.offset),
-  );
+      (day && noScheduleWorkoutDateUTC(state.macrocycleDate, day.week, day.offset))
+    );
+  });
   return {
     workouts: n,
     loggedPastEnd,

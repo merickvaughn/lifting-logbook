@@ -46,7 +46,7 @@ function renderControl(props: Partial<React.ComponentProps<typeof ChangeMacrocyc
 async function openWithLength(mesocycles: string) {
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Change length…' }));
-  const field = screen.getByRole('spinbutton', { name: 'Mesocycles' });
+  const field = screen.getByRole('spinbutton', { name: 'Mesocycles (3 weeks each)' });
   await user.clear(field);
   await user.type(field, mesocycles);
   return user;
@@ -82,7 +82,7 @@ describe('ChangeMacrocycleLength', () => {
     change.mockResolvedValueOnce(response({ applied: true }));
     await user.click(screen.getByRole('button', { name: 'Save length' }));
     expect(change).toHaveBeenLastCalledWith('5-3-1', 2, { lengthWeeks: 15, schedule: 'extend', today: '2026-10-01' });
-    expect(await screen.findByRole('status')).toHaveTextContent(/now runs 5 mesocycles \(15 weeks\), last workout/);
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved: Macrocycle 2 now runs 5 mesocycles (15 weeks).');
     expect(mockRefresh).toHaveBeenCalled();
     // Focus goes back to the button the form replaced.
     expect(screen.getByRole('button', { name: 'Change length…' })).toHaveFocus();
@@ -108,6 +108,16 @@ describe('ChangeMacrocycleLength', () => {
     renderControl({ scheduled: false });
     await openWithLength('5');
     expect(screen.queryByRole('radio', { name: 'Redistribute' })).not.toBeInTheDocument();
+  });
+
+  it('Save stays disabled, and says why, while the change is being checked', async () => {
+    change.mockReturnValue(new Promise(() => {}));
+    renderControl();
+    await openWithLength('5');
+    await waitFor(() => expect(change).toHaveBeenCalled());
+    const save = screen.getByRole('button', { name: 'Save length' });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription('Checking the change…');
   });
 
   it('shortening past logged workouts asks what to do with them, and names the shortest length that holds them', async () => {
@@ -139,7 +149,7 @@ describe('ChangeMacrocycleLength', () => {
     renderControl();
     const user = await openWithLength('2');
     await user.click(await screen.findByRole('button', { name: /Shorten less: 3 mesocycles \(9 weeks\), through week 9/ }));
-    expect(screen.getByRole('spinbutton', { name: 'Mesocycles' })).toHaveValue(3);
+    expect(screen.getByRole('spinbutton', { name: 'Mesocycles (3 weeks each)' })).toHaveValue(3);
   });
 
   it('Move is unavailable, and says why, when the shorter run has no room', async () => {
@@ -186,6 +196,6 @@ describe('ChangeMacrocycleLength', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Change length…' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Change length…' }));
-    expect(screen.getByRole('spinbutton', { name: 'Mesocycles' })).toHaveValue(4);
+    expect(screen.getByRole('spinbutton', { name: 'Mesocycles (3 weeks each)' })).toHaveValue(4);
   });
 });

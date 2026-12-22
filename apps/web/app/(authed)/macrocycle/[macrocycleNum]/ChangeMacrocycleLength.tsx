@@ -121,6 +121,7 @@ export default function ChangeMacrocycleLength({
   }
 
   const pastEnd = current?.loggedPastEnd ?? [];
+  const shortest = current?.shortestHoldingWeeks ?? null;
   const needsChoice = pastEnd.length > 0;
   const choice = needsChoice ? loggedChoice : null;
   const ready = changed && current !== null && !parsed.invalid && (!needsChoice || choice !== null) && !saving;
@@ -148,11 +149,9 @@ export default function ChangeMacrocycleLength({
         today,
         ...(choice && { loggedPastEnd: choice }),
       });
-      setSaved(
-        `Macrocycle ${macrocycleNum} now runs ${lengthText(result.lengthWeeks, stepWeeks)}${
-          result.lastDate ? `, last workout ${formatDay(result.lastDate)}` : ''
-        }.`,
-      );
+      // The card's own line gives the new last workout once the page reloads, so this says only
+      // what changed, and can't disagree with it.
+      setSaved(`Saved: Macrocycle ${macrocycleNum} now runs ${lengthText(result.lengthWeeks, stepWeeks)}.`);
       close();
       router.refresh();
     } catch (err) {
@@ -214,8 +213,8 @@ export default function ChangeMacrocycleLength({
         Change the length of Macrocycle {macrocycleNum}
       </h2>
       <p className={styles.text}>
-        It runs {lengthText(currentWeeks, stepWeeks)} now. Lengthen or shorten it; logged workouts keep their
-        numbers unless you choose to move them.
+        It runs {lengthText(currentWeeks, stepWeeks)} now. Lengthen or shorten it; workouts you’ve logged stay
+        logged.{scheduled ? ' You’ll choose how your schedule follows.' : ''}
       </p>
       <MacrocycleLengthField id={`${ids}-length`} stepWeeks={stepWeeks} value={value} onChange={setValue} hint={hint} />
       {previewFailed && changed && (
@@ -294,14 +293,9 @@ export default function ChangeMacrocycleLength({
               ? `The sets move onto the last ${pastEnd.length === 1 ? 'day' : `${pastEnd.length} days`} you haven’t logged, keeping the day they were logged. This can’t be undone by changing the length back.`
               : 'The shorter macrocycle has too few days you haven’t logged to move them onto.'}
           </span>
-          {current.shortestHoldingWeeks !== null && (
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => setValue(String(current.shortestHoldingWeeks! / stepWeeks))}
-            >
-              Shorten less: {lengthText(current.shortestHoldingWeeks, stepWeeks)}, through week{' '}
-              {current.shortestHoldingWeeks}
+          {shortest !== null && (
+            <button type="button" className={styles.secondary} onClick={() => setValue(String(shortest / stepWeeks))}>
+              Shorten less: {lengthText(shortest, stepWeeks)}, through week {shortest}
             </button>
           )}
         </fieldset>
