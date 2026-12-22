@@ -24,8 +24,8 @@ test('a running workout shows a bar on other pages that links back to it', async
   await page.goto('/macrocycle/1/workout/1/detail');
   const bar = page.getByRole('navigation', { name: 'Workout in progress' });
   const dock = page.getByRole('button', { name: 'Expand timer' });
-  await page.getByRole('button', { name: '▶ Start timed workout' }).click();
-  await expect(dock).toBeVisible();
+  // The first click after a load can come before hydration and be lost (#2718).
+  await clickOnceHydrated(page.getByRole('button', { name: '▶ Start timed workout' }), dock);
   // The workout's own page shows its timer, so no bar there.
   await expect(bar).toBeHidden();
 
@@ -39,9 +39,10 @@ test('a running workout shows a bar on other pages that links back to it', async
   await expect(dock).toBeVisible();
   await expect(bar).toBeHidden();
 
-  // Ending the run ends the bar.
-  await dock.click();
-  await page.getByRole('dialog').getByRole('button', { name: 'End timer' }).click();
+  // Ending the run ends the bar. The link above may have loaded the page afresh.
+  const end = page.getByRole('dialog').getByRole('button', { name: 'End timer' });
+  await clickOnceHydrated(dock, end);
+  await end.click();
   await expect(dock).toBeHidden();
   await page.goto('/history');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -57,8 +58,8 @@ test('start a timed workout — dock appears, expands, pauses and ends', async (
   const dock = page.getByRole('button', { name: 'Expand timer' });
   await expect(dock).toBeHidden();
 
-  await page.getByRole('button', { name: '▶ Start timed workout' }).click();
-  await expect(dock).toBeVisible();
+  // The first click after a load can come before hydration and be lost (#2718).
+  await clickOnceHydrated(page.getByRole('button', { name: '▶ Start timed workout' }), dock);
   await expect(page.getByRole('timer').first()).toBeVisible();
 
   // Expand into the full-screen sheet.
@@ -99,9 +100,9 @@ test('the page scrolls its last action clear of the dock on a phone, and adds no
   await expect(last).toBeVisible();
   expect(await bodyPadding()).toBe('0px');
 
-  await page.getByRole('button', { name: '▶ Start timed workout' }).click();
   const dockButton = page.getByRole('button', { name: 'Expand timer' });
-  await expect(dockButton).toBeVisible();
+  // The first click after a load can come before hydration and be lost (#2718).
+  await clickOnceHydrated(page.getByRole('button', { name: '▶ Start timed workout' }), dockButton);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 
   // The dock is the expand button's grandparent: the fixed bar around its row.
@@ -123,11 +124,9 @@ test('start the timer at a chosen set from the lift list', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/detail');
 
   // The set rows sit in a `display: none` panel until the lift is expanded, so
-  // the play control is not actionable before this click.
-  await page.getByRole('button', { name: /warm-up/ }).first().click();
-
+  // the play control is not actionable before this click, which can come before hydration (#2718).
   const play = page.getByRole('button', { name: /^Start timer at .+ Set 1$/ }).first();
-  await expect(play).toBeVisible();
+  await clickOnceHydrated(page.getByRole('button', { name: /warm-up/ }).first(), play);
   await play.click();
 
   await expect(page.getByRole('button', { name: 'Expand timer' })).toBeVisible();
@@ -137,8 +136,11 @@ test('start the timer at a chosen set from the lift list', async ({ page }) => {
 
 test('the countdown survives a reload — the run is picked up again', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/detail');
-  await page.getByRole('button', { name: '▶ Start timed workout' }).click();
-  await expect(page.getByRole('button', { name: 'Expand timer' })).toBeVisible();
+  // The first click after a load can come before hydration and be lost (#2718).
+  await clickOnceHydrated(
+    page.getByRole('button', { name: '▶ Start timed workout' }),
+    page.getByRole('button', { name: 'Expand timer' }),
+  );
 
   await page.reload();
 
@@ -162,7 +164,9 @@ test('the timer page shows the live dial and the session queue', async ({ page }
 
   const start = page.getByRole('button', { name: 'Start' });
   await expect(start).toBeEnabled();
-  await start.click();
+  // The first click after a load can come before hydration and be lost (#2718).
+  // Pause shows, disabled, before the run starts, so only an enabled Pause says Start landed.
+  await clickOnceHydrated(start, page.getByRole('button', { name: 'Pause', disabled: false }));
 
   await expect(page.getByText(/Before workout set \d+ of \d+/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeEnabled();
@@ -173,7 +177,11 @@ test('the timer page shows the live dial and the session queue', async ({ page }
 test('at 320 px the Settings tab keeps the run in view and lift rows readable', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/macrocycle/1/workout/1/timer');
-  await page.getByRole('button', { name: 'Start' }).click();
+  // The first click after a load can come before hydration and be lost (#2718).
+  await clickOnceHydrated(
+    page.getByRole('button', { name: 'Start' }),
+    page.getByRole('button', { name: 'Pause', disabled: false }),
+  );
   await page.getByRole('tab', { name: 'Settings' }).click();
 
   await page.getByRole('textbox', { name: 'Between working sets' }).first().scrollIntoViewIfNeeded();
@@ -248,7 +256,11 @@ test('Timer settings opens the Settings tab, from the workout page and from the 
   await expect(page.getByRole('heading', { name: 'Timer settings' })).toBeVisible();
 
   await page.goto('/macrocycle/1/workout/1/detail');
-  await page.getByRole('button', { name: '▶ Start timed workout' }).click();
+  // The first click after a load can come before hydration and be lost (#2718).
+  await clickOnceHydrated(
+    page.getByRole('button', { name: '▶ Start timed workout' }),
+    page.getByRole('button', { name: 'Expand timer' }),
+  );
   await page.getByRole('button', { name: 'Expand timer' }).click();
   await page.getByRole('dialog').getByRole('link', { name: 'Timer settings' }).click();
   await expect(settingsTab).toHaveAttribute('aria-selected', 'true');
@@ -259,7 +271,8 @@ test('Timer settings opens the Settings tab, from the workout page and from the 
   await expect(page).toHaveURL(/\/timer$/);
   await page.reload();
   await expect(timerTab).toHaveAttribute('aria-selected', 'true');
-  await settingsTab.click();
+  // The first click after a reload can come before hydration and be lost (#2718).
+  await clickOnceHydrated(settingsTab, page.getByRole('heading', { name: 'Timer settings' }));
   await expect(page).toHaveURL(/\/timer\?tab=settings$/);
   // The run started from the sheet shows here, with its time left, and leads back (#2496).
   const runLine = page.getByRole('button', { name: /^Back to the timer, .+, \d+:\d\d left$/ });
@@ -303,8 +316,8 @@ test('an activation the program names appears in the plan and the queue', async 
   // three lifts on the legacy `'none'` placeholder.
   await page.goto('/macrocycle/1/workout/1/detail');
 
-  await page.getByRole('button', { name: /warm-up/ }).first().click();
-  await expect(page.getByText('Hip Airplane')).toBeVisible();
+  // The first click after a load can come before hydration and be lost (#2718).
+  await clickOnceHydrated(page.getByRole('button', { name: /warm-up/ }).first(), page.getByText('Hip Airplane'));
 
   await page.goto('/macrocycle/1/workout/1/timer');
 
@@ -319,7 +332,11 @@ test('an activation the program names appears in the plan and the queue', async 
   // if Start landed on the prep. The dial's sub-label is the movement name only
   // while the activation is the live phase (`phaseSubLabel` returns
   // `phase.set.setLabel` for it), so this can actually fail.
-  await page.getByRole('button', { name: 'Start' }).click();
+  // The first click after a load can come before hydration and be lost (#2718).
+  await clickOnceHydrated(
+    page.getByRole('button', { name: 'Start' }),
+    page.getByRole('button', { name: 'Pause', disabled: false }),
+  );
   const dial = page.getByRole('timer').locator('xpath=ancestor::div[1]');
   await expect(dial).toContainText('Activation');
   await expect(dial).toContainText('Hip Airplane');
