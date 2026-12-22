@@ -66,7 +66,9 @@ completed or skipped.
 7. In a training week, for each lift that progresses from a rep target and whose working sets
    changed that day, the app offers the training max its heaviest logged weight points to. The
    lifter accepts or declines each offer, or leaves the rest for the end of the macrocycle. Either
-   answer holds those sets, so they don't move the max again later.
+   answer holds those sets, so they don't move the max again later. In the same way, a complex with
+   a max of its own, on a row that doesn't hold the max, is offered the max its heaviest round
+   points to.
 8. If the workout logged a lift that plans from a training max and has none, the app offers to set
    one up (see [use-case-17](#use-case-17)).
 9. The app returns to the dashboard and says which workout was finished. Opened again, the workout
@@ -92,8 +94,8 @@ completed or skipped.
   and the unlogged sets stay unlogged.
 - 7a. Nothing is offered for a lift in a test or deload week, on a row that holds the max, for a
   lift's second appearance in the workout, for a lift whose progression reads no rep target, for a
-  body-weight lift with no known body weight, for a lift with no training max, or when the offer
-  equals its current max.
+  focus lift, for a body-weight lift with no known body weight, for a lift with no training max, or
+  when the offer equals its current max. The same week and row limits apply to a complex.
 - 7b. Saving an answer fails: the app undoes that answer's holds and says so, so the sets still
   count at the end of the macrocycle.
 - 8a. The lookup of missing training maxes fails or is slow: the lifter leaves the workout anyway.
@@ -131,7 +133,7 @@ change for that day only.
    they can do with their equipment come first, and the others say what they need.
 3. The lifter picks a lift, and the app adds it to this workout.
 4. The workout's detail page and logger show the added lift, and the dashboard's weekly sets per
-   muscle group count it. The program itself is unchanged.
+   muscle group count its sets once they are logged. The program itself is unchanged.
 
 **Alternate and failure paths:**
 
@@ -567,7 +569,8 @@ spreadsheet they kept before using the app.
    mean.
 4. The app lists the lift names in the file; the lifter leaves rows out, or points a name at the
    lift they mean.
-5. The app remembers each spelling the lifter pointed at a lift, for later imports.
+5. For each spelling the lifter pointed at a lift, they choose whether the app remembers it for
+   later imports; remembering is the default.
 6. The app groups the sets into suggested macrocycles, each with a status, and the lifter accepts or
    changes the grouping, sending any sets that belong to no program to workouts outside any program.
 7. The app shows a preview of what saving would add, change and skip, with before and after values
@@ -587,10 +590,13 @@ spreadsheet they kept before using the app.
 - 2b. The file holds training maxes, strength goals, a program, complexes, custom lifts, groups,
   day groups or equipment instead: the import continues for that kind of data.
 - 6a. The lifter asks a language model for grouping suggestions: the app sends each set's date,
-  lift, set number, weight and reps, with the lifter's own lift and program names replaced by
-  placeholders, and each set's notes only if the lifter opts in. Only a file too large to send
-  whole has some sessions cut to their top set per lift. The lifter can ignore what comes back.
-- 6b. The last suggested macrocycle is still running: the lifter continues it as the current
+  lift, set number, weight and reps; the import's date and whether the file is the app's own
+  export; the programs it knows, with their lengths and workout counts; and its own suggested
+  grouping. The lifter's own lift and program names are replaced by placeholders, and each set's
+  notes are sent only if the lifter opts in. Only a file too large to send whole has some sessions
+  cut to their top set per lift. The lifter can ignore what comes back.
+- 6b. The file is still too large after that cut: the app sends nothing and says so.
+- 6c. The last suggested macrocycle is still running: the lifter continues it as the current
   macrocycle.
 - 7a. A row's notes mark it as a one-rep max: the preview shows it as a training max for that lift,
   not a set, unless it is a set outside any program.
@@ -604,8 +610,9 @@ spreadsheet they kept before using the app.
 - 8b. The lifter imports the same file again: nothing is duplicated, even where the file spells a
   lift several ways.
 - 9a. The lifter later undoes the import from History or the training maxes page: the app removes
-  what it added. A training max, strength goal, complex, custom lift or group edited since the
-  import is left as it is; the sets the import wrote are removed even if edited since.
+  what it added and restores what it changed. A training max, strength goal, complex, custom lift
+  or group edited since the import is left as it is; the sets the import wrote are removed even if
+  edited since.
 
 **Exercises:** [requirement-69](requirements.md#requirement-69),
 [requirement-170](requirements.md#requirement-170),
@@ -783,7 +790,8 @@ body-weight component, such as weighted chin-ups or dips, which has a training m
 4. The app saves the choice and says when it was saved. Every weight is now shown in kilograms;
    nothing stored changes, and a training max stored in pounds is shown converted.
 5. The lifter opens weight rounding and chooses their default weight increment.
-6. The app saves it and gives it to the rows the lifter adds to a custom program from then on. It
+6. The app saves it as the step for any lift with no increment of its own: rows the lifter adds to
+   a custom program from then on, progression, workouts outside any program and focus blocks. It
    rounds no training max.
 
 **Alternate and failure paths:**
