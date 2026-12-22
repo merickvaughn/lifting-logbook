@@ -63,7 +63,6 @@ import {
 import { localToday } from '@/lib/calendarDay';
 import { focusTargetOptions } from '@/lib/focusDisplay';
 import { logClientError } from '@/lib/log-client-error';
-import ConfirmRemove from './ConfirmRemove';
 import FocusBlockCard, { AreaDot, focusBlockCardId } from './FocusBlockCard';
 import type { WaveIncrements } from './FocusPoolRow';
 import NewFocusBlockForm from './NewFocusBlockForm';
@@ -243,8 +242,8 @@ export default function FocusSetup({
   const activeHeading = useRef<HTMLHeadingElement>(null);
   const queuedHeading = useRef<HTMLHeadingElement>(null);
   const draftBox = useRef<HTMLDivElement>(null);
-  /** A block whose new start date moved it to Up next, until its row there has been shown. */
-  const movedToQueue = useRef<string | null>(null);
+  /** A block whose new start date moved it to the other list, until its card there has been shown. */
+  const movedList = useRef<string | null>(null);
   /** The draft's last save failed and the blocks are being re-read, to see whether it was stored. */
   const [draftChecking, setDraftChecking] = useState(false);
   // The saved block opens expanded below, which on a phone pushes the confirmation off screen;
@@ -332,16 +331,16 @@ export default function FocusSetup({
   }, [today, loadWeek]);
 
   // Opens the focus block a link named (the calendar's "Edit in Programs", a physique finding), once.
-  // An active block's card opens; a queued block's Up next row is brought into view (#2276). An
-  // unknown or ended id leaves the page as it is.
+  // An active block's card opens; a queued block's card under Up next is brought into view, closed
+  // (#2276). An unknown or ended id leaves the page as it is.
   useEffect(() => {
     const id = arrival.current;
     if (!id || !blocks || !today) return;
     arrival.current = undefined;
     if (!activeBlocks(blocks, today).some((block) => block.id === id)) {
-      const row = upNext(blocks, today).some(({ block }) => block.id === id) ? document.getElementById(queuedRowId(id)) : null;
-      row?.scrollIntoView({ block: 'start' });
-      row?.focus({ preventScroll: true });
+      const card = upNext(blocks, today).some(({ block }) => block.id === id) ? document.getElementById(focusBlockCardId(id)) : null;
+      card?.scrollIntoView({ block: 'start' });
+      card?.querySelector<HTMLElement>('[aria-controls]')?.focus({ preventScroll: true });
       return;
     }
     setOpenId(id);
@@ -351,14 +350,14 @@ export default function FocusSetup({
     card?.querySelector<HTMLElement>('[aria-controls]')?.focus({ preventScroll: true });
   }, [blocks, today]);
 
-  // A start date that moves a block to Up next takes its card away, so its row there comes into
-  // view, and focus with it unless the lifter has gone on to something else (#2337).
+  // A start date that moves a block to the other list takes its card away, so its card there comes
+  // into view, and focus to its toggle unless the lifter has gone on to something else (#2337, #2705).
   useEffect(() => {
-    const row = movedToQueue.current && document.getElementById(queuedRowId(movedToQueue.current));
-    if (!row) return;
-    movedToQueue.current = null;
-    row.scrollIntoView?.({ block: 'nearest' });
-    if (document.activeElement === document.body) row.focus({ preventScroll: true });
+    const card = movedList.current && document.getElementById(focusBlockCardId(movedList.current));
+    if (!card) return;
+    movedList.current = null;
+    card.scrollIntoView?.({ block: 'nearest' });
+    if (document.activeElement === document.body) card.querySelector<HTMLElement>('[aria-controls]')?.focus({ preventScroll: true });
   }, [blocks]);
 
   /**
@@ -443,9 +442,14 @@ export default function FocusSetup({
     const after = { ...before, ...full };
     const lifts = poolChange(before, patch);
     const settingsOf = settingsChangedLift(before, patch);
-    const leaves =
-      activeBlocks(blocks, today).some((block) => block.id === id) && upNext([after], today).length > 0;
-    if (leaves) movedToQueue.current = id;
+    // A new start can move a block between the running list and Up next, either way (#2705).
+    const wasActive = activeBlocks(blocks, today).some((block) => block.id === id);
+    const listedAfter =
+      upNext([after], today).length > 0 ? 'Up next'
+      : activeBlocks([after], today).length > 0 ? 'Active focus blocks'
+      : null;
+    const leaves = listedAfter !== null && wasActive !== (listedAfter === 'Active focus blocks');
+    if (leaves) movedList.current = id;
     // A date edit needs no save of its own for the block that follows: the API moves the
     // queued follow-on to start the day after the block's new range, and the re-read after the
     // save shows it (ADR-039, Amendment 6).
@@ -496,7 +500,7 @@ export default function FocusSetup({
         if (retarget) await updateFocusBlock(retarget.id, retarget.patch, day);
         if (dropSuccessor) await deleteFocusBlock(dropSuccessor.id);
         if (patch.start) {
-          announce(`Saved. ${after.area} now starts ${shortDate(after.start)}${leaves ? ', and is listed under Up next' : ''}.`);
+          announce(`Saved. ${after.area} now starts ${shortDate(after.start)}${leaves ? `, and is listed under ${listedAfter}` : ''}.`);
         }
         if (lifts) announce(lifts);
         if (settingsOf) setPoolSaved({ blockId: id, text: `Saved ${settingsOf}’s settings.` });
@@ -908,21 +912,32 @@ export default function FocusSetup({
           <h2 ref={queuedHeading} tabIndex={-1} className={styles.sectionTitle}>
             Up next
           </h2>
-          <ul className={`${styles.card} ${styles.plainList}`}>
+          {/* Each opens to the same settings as a running block, its start date included (#2705). */}
+          <ul className={styles.blockList}>
             {queued.map(({ block, rolledFrom }) => (
-              <li key={block.id} id={queuedRowId(block.id)} tabIndex={-1} className={styles.plainRow}>
-                <AreaDot area={block.area} />
-                <span className={styles.blockName}>{block.area}</span>
-                <span className={styles.blockMeta}>
-                  {rangeLabel(block)} · {rolledFrom ? `auto-roll from ${rolledFrom.area}` : 'queued'}
-                </span>
-                <ConfirmRemove
-                  label="Remove"
-                  name={`${block.area} (${rangeLabel(block)})`}
-                  buttonName={`Remove ${block.area} (${rangeLabel(block)})`}
-                  onConfirm={() => removeBlock(block)}
-                />
-              </li>
+              <FocusBlockCard
+                key={block.id}
+                block={block}
+                today={today}
+                open={openId === block.id}
+                queued={rolledFrom ? `auto-roll from ${rolledFrom.area}` : 'queued'}
+                rank={0}
+                first
+                last
+                sameArea={1}
+                detected={detectedFor(block.id)}
+                programLifts={programLifts}
+                unit={unit}
+                waveIncrements={waveIncrements}
+                owned={owned}
+                customLifts={customLifts}
+                muscleOverrides={muscleOverrides}
+                poolSaved={poolSaved?.blockId === block.id ? poolSaved.text : null}
+                onToggle={() => setOpenId(openId === block.id ? null : block.id)}
+                onMove={() => {}}
+                onPatch={(patch) => patchBlock(block.id, patch)}
+                onRemove={() => removeBlock(block)}
+              />
             ))}
           </ul>
         </>
@@ -973,11 +988,6 @@ export default function FocusSetup({
       <ThisWeek workouts={weekWorkouts} week={week} />
     </main>
   );
-}
-
-/** The Up next row of a queued block, which a link to it brings into view. */
-function queuedRowId(id: string): string {
-  return `focus-queued-${id}`;
 }
 
 function RenewPrompt({

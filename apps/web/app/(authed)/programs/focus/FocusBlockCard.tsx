@@ -74,7 +74,10 @@ export function focusBlockCardId(id: string): string {
   return `focus-block-card-${id}`;
 }
 
-/** One active focus block: its header with priority controls, and its editor when open. */
+/**
+ * One focus block: its header with priority controls (or, under Up next, its Remove), and its
+ * editor when open.
+ */
 export default function FocusBlockCard({
   block,
   today,
@@ -91,6 +94,7 @@ export default function FocusBlockCard({
   customLifts,
   muscleOverrides,
   poolSaved = null,
+  queued,
   onToggle,
   onMove,
   onPatch,
@@ -121,6 +125,11 @@ export default function FocusBlockCard({
   muscleOverrides?: readonly LiftMetadataResponse[] | undefined;
   /** A stored change to one of its pool lifts' settings, confirmed under the pool's heading (#2559). */
   poolSaved?: string | null;
+  /**
+   * For a block under Up next, what its header says after its dates: "queued", or "auto-roll from
+   * Shoulders". It has no priority yet, and its Remove sits in the header (#2705).
+   */
+  queued?: string;
   onToggle: () => void;
   onMove: (delta: -1 | 1) => void;
   onPatch: (patch: UpdateFocusBlockRequest) => void;
@@ -151,8 +160,12 @@ export default function FocusBlockCard({
     setStartDraft(null);
   }
   const usableDraft = startDraft !== null && startDraft !== block.start && isUsableStart(block, startDraft, today);
-  /** Saving this date moves the block to Up next, taking its card and this field away. */
-  const draftLeaves = usableDraft && blockStatus({ ...block, start: startDraft }, today) !== 'active';
+  /**
+   * Saving this date moves the block between the running list and Up next (#2705), taking this
+   * card and field away from where they are.
+   */
+  const draftStatus = usableDraft ? blockStatus({ ...block, start: startDraft }, today) : null;
+  const draftLeaves = draftStatus !== null && draftStatus !== blockStatus(block, today);
   const latestCommit = useRef(commitStart);
   useEffect(() => {
     latestCommit.current = commitStart;
@@ -216,10 +229,17 @@ export default function FocusBlockCard({
           <AreaDot area={area} />
           <span className={styles.blockName}>{area}</span>
           <span className={styles.blockMeta}>
-            {focusPeriodName(block.period)} · {rangeLabel(block)}
+            {queued ? `${rangeLabel(block)} · ${queued}` : `${focusPeriodName(block.period)} · ${rangeLabel(block)}`}
           </span>
         </button>
-        <span className={styles.priority}>
+        {queued ?
+          <ConfirmRemove
+            label="Remove"
+            name={`${area} (${rangeLabel(block)})`}
+            buttonName={`Remove ${area} (${rangeLabel(block)})`}
+            onConfirm={onRemove}
+          />
+        : <span className={styles.priority}>
           <span>P{rank}</span>
           <button
             type="button"
@@ -240,6 +260,7 @@ export default function FocusBlockCard({
             ↓
           </button>
         </span>
+        }
       </div>
 
       {sameArea > 1 && (
@@ -287,7 +308,7 @@ export default function FocusBlockCard({
               label="Starts"
               hint={
                 draftLeaves ?
-                  'Not saved yet. Press Enter or leave the date to save it; the block then moves to Up next.'
+                  `Not saved yet. Press Enter or leave the date to save it; the block then moves to ${draftStatus === 'active' ? 'Active focus blocks' : 'Up next'}.`
                 : forMacrocycle ?
                   `Any day up to the macrocycle’s last workout, ${shortDate(range.end)}`
                 : block.align === 'calendar' ?
@@ -531,7 +552,10 @@ export default function FocusBlockCard({
               </div>
             </Field>
 
-            <ConfirmRemove label="Remove this focus block" name={`${area} (${rangeLabel(block)})`} danger onConfirm={onRemove} />
+            {/* A queued block's Remove is in its header already. */}
+            {!queued && (
+              <ConfirmRemove label="Remove this focus block" name={`${area} (${rangeLabel(block)})`} danger onConfirm={onRemove} />
+            )}
           </>
         )}
       </div>
