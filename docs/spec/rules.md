@@ -53,7 +53,7 @@ code`, until the owner confirms it. Weights are in pounds unless an entry says o
 
 A training max the lifter typed, imported from a file, or already stored is saved and shown at full
 precision: 316.25 stays 316.25, and 316.875 shown in its own unit stays 316.875. How two maxes are
-compared is its own rule.
+compared is [rule-2](#rule-2).
 
 Code: `packages/core/src/utils/weightUnit.ts` (`formatWeight`, `displayWeight`); `packages/view-models/src/trainingMaxCommit.ts` (`buildTrainingMaxesCsv`)
 
@@ -169,8 +169,8 @@ Code: `packages/core/src/constants/config.ts` (`floorToIncrement`, `MROUND`)
 **Status:** accepted · **Authority:** [Initial training max discovery][p-discovery]; [Training max precision standard][s-precision]
 
 The estimated one-rep max of a set of `weight` × `reps` is `weight × 36 ÷ (37 − reps)` (Brzycki),
-floored to the increment as any max worked out by formula is. 200 × 5 gives 225. Reps from 1 to 36
-are valid; a weight or reps of 0 or less, or 37 reps or more, gives 0.
+floored to the increment as any max worked out by formula is ([rule-3](#rule-3)). 200 × 5
+gives 225. Reps from 1 to 36 are valid; a weight or reps of 0 or less, or 37 reps or more, gives 0.
 
 Code: `packages/core/src/services/maxes/estimateOneRepMax.ts` (`estimateOneRepMax`, `MAX_ESTIMATE_REPS`)
 
@@ -242,7 +242,7 @@ Code: `apps/web/app/(authed)/onboarding/lib.ts` (`valuesAreTrainingMax`); `apps/
 
 A missing-max estimate reads the lift's sets dated within 8 weeks (56 days) of its latest usable
 set, takes the set with the highest estimated one-rep max, and gives the training max derived from
-that one-rep max, as its own rule states. A set with no weight, no reps or more than 36 reps is left
+that one-rep max ([rule-19](#rule-19)). A set with no weight, no reps or more than 36 reps is left
 out. On a tie the later set wins. With no usable set there is no estimate.
 
 Code: `packages/core/src/services/maxes/missingTrainingMaxes.ts` (`estimateTrainingMax`, `MISSING_MAX_ESTIMATE_WEEKS`)
@@ -284,7 +284,8 @@ Code: `packages/core/src/services/maxes/resolveProgression.ts` (`resolveProgress
 **Status:** proposed · **Authority:** none written; found in code
 
 Off-program, when the lift, the lifter's default progression and the lifter's default weight
-increment all leave the increment unset, it is 1.25.
+increment all leave the increment unset, it is the default weight increment's value when never set
+([rule-10](#rule-10)).
 
 Code: `packages/core/src/services/maxes/resolveProgression.ts` (`resolveProgression`); `packages/types/src/api.ts` (`DEFAULT_WEIGHT_INCREMENT`)
 
@@ -324,26 +325,26 @@ Code: `packages/core/src/catalog/lifts.ts` (`LINEAR_5`, `DOUBLE_8_12`, `MANUAL`,
 
 ### rule-30
 
-**Status:** accepted · **Authority:** [Lift progression types][p-progression]
+**Status:** accepted · **Authority:** [Lift progression types][p-progression] (the gating condition); [Domain model: prescribed vs. logged][dm-prescribed] (the deciding set)
 
-`amrap_gated`, training week: the max moves only when the deciding set (the planned top set, or a
-heavier set logged instead, each by its own rule) reaches its target reps. The other sets' reps
-don't matter, except under a last-set plan with stage rule `all`, which its own rule covers. Max
-200, increment 5, a 6-rep row with no load percentage: a deciding set of 200 × 6 makes it 205; 200 ×
-5 leaves 200. Note: the proposal says set 1 decides; the deciding set replaced set 1, and
-[#2749][i-2749] tracks updating the older documents.
+`amrap_gated`, training week: the max moves only when the deciding set (the planned top set,
+[rule-46](#rule-46), or a heavier set logged instead, [rule-47](#rule-47)) reaches its target reps.
+The other sets' reps don't matter, except under a last-set plan with stage rule `all`
+([rule-74](#rule-74)). Max 200, increment 5, a 6-rep row with no load percentage: a deciding set of
+200 × 6 makes it 205; 200 × 5 leaves 200. Note: the proposal says set 1 decides; the deciding set
+replaced set 1, and [#2749][i-2749] tracks updating the older documents.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`proposedMax`, `decidingSetNum`)
 
 ### rule-31
 
-**Status:** accepted · **Authority:** [Lift progression types][p-progression]; [Training max precision standard][s-precision]
+**Status:** proposed · **Authority:** none written; found in code
 
 In a training week, when a `linear`, `double` or `amrap_gated` session reaches its target, the new
 max is the deciding set's weight plus the increment. On a row with a load percentage it is instead
-the raised max of the rule for rows that plan a share of the max. Note: the proposal, ADR-043's
-amendment of 2026-11-12 (point 4) and the domain model's progression table say set 1's weight;
-[#2749][i-2749] tracks updating them to the deciding set.
+the raised max of the rule for rows that plan a share of the max ([rule-4](#rule-4)). Note:
+the proposal, ADR-043's amendment of 2026-11-12 (point 4) and the domain model's progression table
+say set 1's weight; [#2749][i-2749] tracks updating them to the deciding set.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`proposedMax`, `progressedMax`)
 
@@ -361,9 +362,9 @@ Code: `packages/core/src/services/maxes/updateMaxes.ts` (`proposedMax`)
 
 **Status:** accepted · **Authority:** [Lift progression types][p-progression]; [ADR-043][adr-043] (amendment of 2026-11-12, point 4)
 
-`double`, training week: the max moves under the same condition as `linear`, with the target the top
-of the rep range. Cable Curl at 30, range 8 to 12, increment 2.5: 12,11,10 holds 30; 12,12,12 makes
-it 32.5.
+`double`, training week: the max moves under the same condition as `linear` ([rule-32](#rule-32)),
+with the target the top of the rep range. Cable Curl at 30, range 8 to 12, increment 2.5: 12,11,10
+holds 30; 12,12,12 makes it 32.5.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`proposedMax`)
 
@@ -391,7 +392,7 @@ Code: `packages/view-models/src/workoutPlan.ts` (`planDouble`)
 **Status:** accepted · **Authority:** [ADR-043][adr-043] (amendment of 2026-11-12, point 6)
 
 Off-program, a `double` lift plans as many working sets as its last session had, or, with no last
-session, as many as a lift with no spec row plans.
+session, as many as a lift with no spec row plans ([rule-37](#rule-37)).
 
 Code: `packages/view-models/src/workoutPlan.ts` (`planDouble`, `OFF_PROGRAM_SETS`)
 
@@ -437,9 +438,9 @@ Code: `packages/core/src/services/maxes/updateMaxes.ts` (`NEEDS_TARGET`, `propos
 **Status:** accepted · **Authority:** [Initial training max discovery][p-discovery]; [ADR-043][adr-043] (amendment of 2026-11-12, point 2)
 
 Test week, every type: the new max is the weight of the row's final set (set number = the row's
-sets) read as a max, as its own rule reads a set's weight, with no increment added, if it has at
-least one rep and its notes flag nothing abnormal; otherwise the next lower-numbered set that
-qualifies. A test week ending a `percent_wave` wave adds no increment.
+sets) read as a max ([rule-53](#rule-53)), with no increment added, if it has at least one rep
+and its notes flag nothing abnormal; otherwise the next lower-numbered set that qualifies. A test
+week ending a `percent_wave` wave adds no increment.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`proposedMax`, `isAbnormal`)
 
@@ -499,15 +500,23 @@ Code: `packages/core/src/services/maxes/updateMaxes.ts` (`decidingSetNum`, `prop
 
 ### rule-48
 
+**Status:** accepted · **Authority:** [Domain model: progression][dm-progression]
+
+Only a lift's first occurrence in a workout can move its max; a set of a later occurrence moves no
+max in any week.
+
+Code: `packages/core/src/services/maxes/updateMaxes.ts` (`canMoveAMax`, `movesLiftMax`)
+
+### rule-49
+
 **Status:** accepted · **Authority:** [Domain model: progression][dm-progression]; [ADR-043][adr-043] (amendment of 2026-12-03)
 
-Only a lift's first occurrence in a workout can move its max. A held set, a set done in a complex,
-and a set on a row marked to hold the max move no max in any week: they are never the deciding set,
-part of the session judged, a test attempt or a wave's set.
+A held set, a set done in a complex, and a set on a row marked to hold the max move no max in any
+week: they are never the deciding set, part of the session judged, a test attempt or a wave's set.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`canMoveAMax`, `movesLiftMax`, `proposedMax`)
 
-### rule-49
+### rule-50
 
 **Status:** accepted · **Authority:** [Lift modifications][p-modifications]; [ADR-041][adr-041] (amendment of 2026-11-12); [Domain model: progression][dm-progression]
 
@@ -517,7 +526,7 @@ unknown modification reads as `none`.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`targetOf`)
 
-### rule-50
+### rule-51
 
 **Status:** accepted · **Authority:** [Lift modifications][p-modifications]; [Domain model: progression][dm-progression]
 
@@ -527,7 +536,7 @@ attempt's weight).
 
 Code: `packages/view-models/src/workoutPlan.ts` (`planLift`); `packages/core/src/services/maxes/updateMaxes.ts` (inline in `updateMaxes`)
 
-### rule-51
+### rule-52
 
 **Status:** accepted · **Authority:** [ADR-043][adr-043] (amendment of 2026-12-05)
 
@@ -536,7 +545,7 @@ weight logged with it; a set with no logged body weight counts as its weight.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`totalLoadOf`)
 
-### rule-52
+### rule-53
 
 **Status:** accepted · **Authority:** [Training max precision standard][s-precision]; [Domain model: progression][dm-progression]
 
@@ -546,19 +555,20 @@ Without a load percentage it is the weight itself.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`setWeightAsMax`)
 
-### rule-53
+### rule-54
 
 **Status:** accepted · **Authority:** [ADR-043][adr-043] (amendment of 2026-12-03); [Domain model: progression][dm-progression]
 
 When the lifter finishes a workout, for a `linear`, `double` or `amrap_gated` lift whose working
 sets changed that day, the heaviest weight logged decides: if every set at it reached its target,
-the offered max is the new max a training week would set from that weight; otherwise it is that
-weight read as a max, by the rule for reading a set's weight as a max. Nothing is offered when the
-offer equals the current max or the lift has no max.
+the offered max is the new max a training week would set from that weight ([rule-31](#rule-31));
+otherwise it is that weight read as a max, by the rule for reading a set's weight as a max
+([rule-53](#rule-53)). Nothing is offered when the offer equals the current max or the lift has
+no max.
 
 Code: `packages/core/src/services/maxes/finishMaxReset.ts` (`proposeMaxReset`)
 
-### rule-54
+### rule-55
 
 **Status:** accepted · **Authority:** [Lift progression types][p-progression]; [Focus work blocks][p-focus]
 
@@ -568,7 +578,7 @@ weight, unrounded.
 
 Code: `packages/core/src/focus/prescribe.ts` (`prescribe`)
 
-### rule-55
+### rule-56
 
 **Status:** accepted · **Authority:** [Lift progression types][p-progression]
 
@@ -578,7 +588,7 @@ at 60, 80%, increment 2.5: every session plans 47.5; the successor's max is 62.5
 
 Code: `packages/core/src/focus/prescribe.ts` (`prescribe`); `packages/core/src/focus/rollovers.ts` (`carriedPool`)
 
-### rule-56
+### rule-57
 
 **Status:** accepted · **Authority:** [Focus work blocks][p-focus]
 
@@ -587,7 +597,7 @@ the RPE.
 
 Code: `packages/core/src/focus/prescribe.ts` (`prescribe`)
 
-### rule-57
+### rule-58
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 15)
 
@@ -597,7 +607,7 @@ top weight), each rounded to the increment.
 
 Code: `packages/core/src/focus/styles.ts` (`FOCUS_STYLE_SPECS`, `styleSets`)
 
-### rule-58
+### rule-59
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 15)
 
@@ -606,7 +616,7 @@ session's top set reached 6 reps.
 
 Code: `packages/core/src/focus/styles.ts` (`styleProgressed`, `styleSets`)
 
-### rule-59
+### rule-60
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 15)
 
@@ -614,7 +624,7 @@ A focus lift on the 10 × 10 style plans 10 sets of 10 at 2/3 of its max, rounde
 
 Code: `packages/core/src/focus/styles.ts` (`FOCUS_STYLE_SPECS`, `styleSets`)
 
-### rule-60
+### rule-61
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 15)
 
@@ -623,7 +633,7 @@ logged all 10 sets and every one reached 10 reps.
 
 Code: `packages/core/src/focus/styles.ts` (`styleProgressed`, `styleSets`)
 
-### rule-61
+### rule-62
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 16)
 
@@ -634,7 +644,7 @@ increment.
 
 Code: `packages/core/src/focus/styles.ts` (`WAVE_531_WEEKS`, `styleSets`)
 
-### rule-62
+### rule-63
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 16)
 
@@ -642,7 +652,7 @@ A wave lift's week of the wave is the whole weeks since its wave start, modulo 4
 
 Code: `packages/core/src/focus/styles.ts` (`waveWeek`)
 
-### rule-63
+### rule-64
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendments 16 and 19)
 
@@ -650,7 +660,7 @@ A wave lift's max rises by its raise once per wave whose week 3 was logged.
 
 Code: `packages/core/src/focus/styles.ts` (`waveMax`, `waveRaiseOf`, `WAVE_RAISE_WEEK`)
 
-### rule-64
+### rule-65
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 19)
 
@@ -661,7 +671,7 @@ Code: `packages/core/src/focus/styles.ts` (`defaultWaveRaise`, `waveRaiseOf`)
 
 ## Complexes, stages and timed groups
 
-### rule-65
+### rule-66
 
 **Status:** accepted · **Authority:** [Barbell complexes][p-complexes]
 
@@ -671,7 +681,7 @@ first component in order is named as limiting.
 
 Code: `packages/core/src/services/maxes/complexMax.ts` (`complexMax`); `packages/view-models/src/workoutPlan.ts` (`planComplex`)
 
-### rule-66
+### rule-67
 
 **Status:** accepted · **Authority:** [Barbell complexes][p-complexes] (addendum [#1571][i-1571])
 
@@ -680,27 +690,28 @@ to it. No logged set ever moves it; only the lifter changes it.
 
 Code: `packages/view-models/src/workoutPlan.ts` (`planComplex`); `packages/core/src/services/maxes/updateMaxes.ts` (`canMoveAMax`)
 
-### rule-67
+### rule-68
 
 **Status:** accepted · **Authority:** [Barbell complexes][p-complexes] (addendum [#1594][i-1594])
 
 When the lifter finishes a workout, a complex with its own max whose heaviest round was at a weight
 the plan doesn't have (or which the day added) is offered that weight read as a max, by the rule for
-reading a set's weight as a max with the row's load share and increment, or the weight itself with
-no row. Reps don't count. Nothing is offered when the offer is 0 or equals the current max.
+reading a set's weight as a max ([rule-53](#rule-53)) with the row's load share and increment,
+or the weight itself with no row. Reps don't count. Nothing is offered when the offer is 0 or
+equals the current max.
 
 Code: `packages/core/src/services/maxes/finishMaxReset.ts` (`proposeComplexMaxReset`)
 
-### rule-68
+### rule-69
 
 **Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]; [Domain model: progression][dm-progression]
 
 A staged set's own weight and reps are its first stage, and only the first stage counts toward a max
-or an estimate, unless the row's last-set plan has the stage rule `all`.
+or an estimate, unless the row's last-set plan has the stage rule `all` ([rule-74](#rule-74)).
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`proposedMax`)
 
-### rule-69
+### rule-70
 
 **Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]
 
@@ -708,7 +719,7 @@ A set whose drop stage is not lighter than the stage before it, or has a rest, i
 
 Code: `packages/core/src/services/sets/setStages.ts` (`setStructureProblem`)
 
-### rule-70
+### rule-71
 
 **Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]
 
@@ -716,7 +727,7 @@ A set whose rest-pause stage is at a weight other than the set's own is refused.
 
 Code: `packages/core/src/services/sets/setStages.ts` (`setStructureProblem`)
 
-### rule-71
+### rule-72
 
 **Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]
 
@@ -724,7 +735,7 @@ A complex set with stages is refused.
 
 Code: `packages/core/src/services/sets/setStages.ts` (`setStructureProblem`)
 
-### rule-72
+### rule-73
 
 **Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]
 
@@ -732,7 +743,7 @@ A complex set in a superset or circuit group is refused.
 
 Code: `packages/core/src/services/sets/setStages.ts` (`setStructureProblem`)
 
-### rule-73
+### rule-74
 
 **Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]; [Domain model: a row can plan its last set][dm-last-set]
 
@@ -743,18 +754,33 @@ reps count.
 
 Code: `packages/core/src/services/sets/lastSetPlan.ts` (`sessionMeetsLastSetPlan`, `stagesMeetPlan`)
 
-### rule-74
+### rule-75
 
 **Status:** accepted · **Authority:** [Domain model: a row can plan its last set][dm-last-set]; [Grouped and staged sets][p-grouped]
 
 A planned drop stage is the stage before it cut by the plan's drop percentage (1 to 90), rounded to
 the row's increment, and one increment lighter if rounding would keep it at or above that stage; it
-never goes below 0, and the plan stops at the first drop that can't be lighter. A rest-pause stage
-keeps the set's weight. A plan has 1 to 10 stages.
+never goes below 0, and the plan stops at the first drop that can't be lighter.
 
 Code: `packages/core/src/services/sets/lastSetPlan.ts` (`plannedStages`, `checkLastSetPlan`)
 
-### rule-75
+### rule-76
+
+**Status:** accepted · **Authority:** [Domain model: a row can plan its last set][dm-last-set]; [Grouped and staged sets][p-grouped]
+
+A planned rest-pause stage keeps the set's weight.
+
+Code: `packages/core/src/services/sets/lastSetPlan.ts` (`plannedStages`)
+
+### rule-77
+
+**Status:** accepted · **Authority:** [Domain model: a row can plan its last set][dm-last-set]; [Grouped and staged sets][p-grouped]
+
+A last-set plan has 1 to 10 stages.
+
+Code: `packages/core/src/services/sets/lastSetPlan.ts` (`checkLastSetPlan`)
+
+### rule-78
 
 **Status:** accepted · **Authority:** [Timed groups][p-timed-groups] (owner decisions 2026-12-10 and 2026-12-11)
 
@@ -766,7 +792,7 @@ becomes 72.5; 60 at 5 becomes 65; 202.5 at 5 becomes 207.5.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`densityMax`, `densityRaisedMax`, `DENSITY_GAIN`)
 
-### rule-76
+### rule-79
 
 **Status:** accepted · **Authority:** [Timed groups][p-timed-groups]; [Domain model: progression][dm-progression]
 
@@ -775,7 +801,7 @@ zone older than the max move nothing.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`densityMax`, `previousZone`)
 
-### rule-77
+### rule-80
 
 **Status:** accepted · **Authority:** [Tabata work-rest timing][p-tabata]
 
@@ -784,7 +810,7 @@ A row timed as work/rest rounds progresses by its type with every round held to 
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`resolveRule`)
 
-### rule-78
+### rule-81
 
 **Status:** accepted · **Authority:** [Timed groups][p-timed-groups]
 
@@ -792,7 +818,7 @@ An interval group's member progresses by its own type, each round's set read as 
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`resolveRule`)
 
-### rule-79
+### rule-82
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -803,7 +829,7 @@ Code: `packages/core/src/services/maxes/updateMaxes.ts` (`specFor`)
 
 ## Program length and rows
 
-### rule-80
+### rule-83
 
 **Status:** accepted · **Authority:** [Domain model: prescribed vs. logged][dm-prescribed]
 
@@ -813,7 +839,7 @@ order, or reversed on an ascending row. A decrement that would make the last set
 
 Code: `packages/core/src/constants/config.ts` (`PROG_SPEC_WORK_PCTS`, `rowWorkPcts`); `apps/api/src/custom-programs/create-custom-program.dto.ts` (`WtDecrementWithinSetBound`)
 
-### rule-81
+### rule-84
 
 **Status:** accepted · **Authority:** [Domain model: programs are one mesocycle, tiled][dm-tiled]
 
@@ -821,7 +847,7 @@ A row's load percentage is from 0.01 to 1, and a row with one plans from that sh
 
 Code: `packages/types/src/api.ts` (`LOAD_PCT_MIN`, `LOAD_PCT_MAX`); `packages/view-models/src/workoutPlan.ts` (`computePlannedSets`)
 
-### rule-82
+### rule-85
 
 **Status:** accepted · **Authority:** [Domain model: programs are one mesocycle, tiled][dm-tiled]
 
@@ -830,7 +856,7 @@ A built-in row of 8 or more reps with no load percentage of its own gets one: 0.
 
 Code: `packages/core/src/presets/index.ts` (`highRepLoadPct`)
 
-### rule-83
+### rule-86
 
 **Status:** accepted · **Authority:** [Domain model: known divergences, D19][dm-divergences]
 
@@ -838,7 +864,7 @@ A custom program row's week is 1, 2 or 3; its sets and reps are each 1 to 20.
 
 Code: `apps/api/src/custom-programs/create-custom-program.dto.ts` (`CustomProgramSpecRowDto`)
 
-### rule-84
+### rule-87
 
 **Status:** accepted · **Authority:** [Domain model: programs are one mesocycle, tiled][dm-tiled]
 
@@ -847,7 +873,7 @@ Built-in macrocycle lengths, with their block lengths: leangains 12 weeks (1), r
 
 Code: `packages/core/src/presets/programLengths.ts` (`PROGRAM_LENGTHS`)
 
-### rule-85
+### rule-88
 
 **Status:** accepted · **Authority:** [ADR-048][adr-048]; [Domain model: known divergences, D19][dm-divergences]
 
@@ -856,7 +882,7 @@ shorter than the block is refused with a 400, and the length used is never less 
 
 Code: `packages/core/src/presets/programLengths.ts` (`programLengthWeeks`); `apps/api/src/custom-programs/custom-program-rows.ts` (`assertLengthCoversBlock`); `packages/types/src/api.ts` (`CUSTOM_PROGRAM_LENGTH_MIN`, `CUSTOM_PROGRAM_LENGTH_MAX`)
 
-### rule-86
+### rule-89
 
 **Status:** accepted · **Authority:** [ADR-048][adr-048]
 
@@ -866,7 +892,7 @@ highest such workout's number.
 
 Code: `apps/api/src/adapters/prisma/custom-program.repository.ts` (`assertKeepsCurrentWorkouts`)
 
-### rule-87
+### rule-90
 
 **Status:** accepted · **Authority:** [Domain model: programs are one mesocycle, tiled][dm-tiled]; [ADR-048][adr-048]
 
@@ -878,7 +904,7 @@ Code: `packages/core/src/presets/programLengths.ts` (`expandSpecToLength`, `meso
 
 ## Training max history
 
-### rule-88
+### rule-91
 
 **Status:** accepted · **Authority:** [ADR-017][adr-017]
 
@@ -889,7 +915,7 @@ otherwise `program`; a recalculation is always `program`.
 
 Code: `apps/api/src/programs/macrocycle-generation.service.ts` (`buildHistoryEntries`, `closeMacrocycle`, `recalculateMaxes`)
 
-### rule-89
+### rule-92
 
 **Status:** accepted · **Authority:** [ADR-017][adr-017]
 
@@ -898,7 +924,7 @@ direct edit of a training max writes no history entry.
 
 Code: `apps/api/src/programs/training-max-history.controller.ts` (`updateEntry`); `apps/api/src/programs/training-maxes.controller.ts` (`updateTrainingMaxes`)
 
-### rule-90
+### rule-93
 
 **Status:** accepted · **Authority:** [ADR-017][adr-017] (Amendment 1)
 
@@ -906,7 +932,7 @@ History reads newest date first, and on the same date the entry recorded last fi
 
 Code: `apps/api/src/adapters/prisma/training-max-history.repository.ts` (`getHistory`)
 
-### rule-91
+### rule-94
 
 **Status:** accepted · **Authority:** [Lift modifications][p-modifications]
 
@@ -915,7 +941,7 @@ those entries out.
 
 Code: `apps/api/src/lifts/lift-modification.util.ts` (`saveOwnMaxes`); `apps/api/src/adapters/prisma/training-max-history.repository.ts` (`getHistory`)
 
-### rule-92
+### rule-95
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -924,7 +950,7 @@ max keeps its date. Note: added in [#1118][i-1118].
 
 Code: `apps/api/src/programs/training-maxes.controller.ts` (`updateTrainingMaxes`)
 
-### rule-93
+### rule-96
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -934,7 +960,7 @@ one. Two choices for one lift: the last wins. Note: added in [#2316][i-2316].
 
 Code: `apps/api/src/programs/macrocycle-generation.service.ts` (`withChosenMaxes`)
 
-### rule-94
+### rule-97
 
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 23)
 
@@ -947,7 +973,7 @@ Code: `packages/core/src/services/maxes/nonCycleReference.ts` (`nonCycleReferenc
 
 ## Lift names and catalog
 
-### rule-95
+### rule-98
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (decision 5)
 
@@ -958,7 +984,7 @@ string is not a built-in.
 
 Code: `packages/core/src/catalog/builtInLift.ts` (`builtInLiftFor`, `BUILT_IN_LIFTS`)
 
-### rule-96
+### rule-99
 
 **Status:** accepted · **Authority:** [Stable lift ids migration][p-stable-ids]
 
@@ -968,7 +994,7 @@ itself.
 
 Code: `packages/core/src/catalog/liftIdentity.ts` (`liftIdFor`, `isSameLift`)
 
-### rule-97
+### rule-100
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (decision 6; Amendments 3 and 5)
 
@@ -979,7 +1005,7 @@ outranks the catalog's Face Pull, but a custom lift named `Squat` never outranks
 
 Code: `packages/core/src/catalog/builtInLift.ts` (`lookupLift`)
 
-### rule-98
+### rule-101
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -988,7 +1014,7 @@ that name. A name it shares with a catalog lift resolves to the catalog lift onc
 
 Code: `packages/core/src/catalog/builtInLift.ts` (`lookupLift`)
 
-### rule-99
+### rule-102
 
 **Status:** accepted · **Authority:** [ADR-049][adr-049] (decision 3)
 
@@ -997,7 +1023,7 @@ then the lifter's saved aliases, then the catalog's names, ids and aliases.
 
 Code: `packages/core/src/catalog/slotMaps.ts` (`buildImportSlotMap`)
 
-### rule-100
+### rule-103
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (Amendment 5)
 
@@ -1008,7 +1034,7 @@ not checked, so a custom lift named before this rule stays editable.
 
 Code: `apps/api/src/lifts/custom-lift-name.ts` (`isReservedLiftName`, `builtInNameFor`); `apps/api/src/lifts/custom-lift.controller.ts` (`create`, `update`)
 
-### rule-101
+### rule-104
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1016,7 +1042,7 @@ A custom lift's name is trimmed and must be 1 to 100 characters long.
 
 Code: `apps/api/src/lifts/create-custom-lift.dto.ts` (`CUSTOM_LIFT_MAX_NAME_LENGTH`, `@MinLength(1)`)
 
-### rule-102
+### rule-105
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1025,19 +1051,34 @@ refused with a 400.
 
 Code: `apps/api/src/lifts/custom-lift.controller.ts` (`assertNotComplexName`); `apps/api/src/lifts/custom-lift-name.ts` (`isComplexName`)
 
-### rule-103
+### rule-106
 
 **Status:** accepted · **Authority:** [ADR-049][adr-049] (decision 4)
 
 An import commit saves each remembered spelling as an alias unless the spelling, once trimmed, is
 empty, is longer than 100 characters, or already resolves exactly to a lift (a slot-map name, a
 catalog name, id or alias, a custom lift, or a `complex:` row), or its target is no longer a lift. A
-skipped spelling never fails the import. More than 500 remembered spellings, or malformed JSON,
-refuses the commit.
+skipped spelling never fails the import.
 
-Code: `apps/api/src/lifts/lift-alias.util.ts` (`liftAliasesToSave`, `MAX_REMEMBERED_LIFTS` `parseRememberLifts`)
+Code: `apps/api/src/lifts/lift-alias.util.ts` (`liftAliasesToSave`)
 
-### rule-104
+### rule-107
+
+**Status:** accepted · **Authority:** [ADR-049][adr-049] (decision 4)
+
+An import commit with more than 500 remembered spellings is refused.
+
+Code: `apps/api/src/lifts/lift-alias.util.ts` (`MAX_REMEMBERED_LIFTS`, `parseRememberLifts`)
+
+### rule-108
+
+**Status:** accepted · **Authority:** [ADR-049][adr-049] (decision 4)
+
+An import commit whose remembered spellings are malformed JSON is refused.
+
+Code: `apps/api/src/lifts/lift-alias.util.ts` (`parseRememberLifts`)
+
+### rule-109
 
 **Status:** accepted · **Authority:** [ADR-049][adr-049] (decisions 3 and 5)
 
@@ -1046,7 +1087,7 @@ lift deletes every alias that means it.
 
 Code: `apps/api/src/lifts/custom-lift.controller.ts` (`create`, `update`, `remove`: `liftAlias.deleteFor`)
 
-### rule-105
+### rule-110
 
 **Status:** accepted · **Authority:** [Stable lift ids migration][p-stable-ids]; [Available equipment][p-equipment]
 
@@ -1055,16 +1096,16 @@ at least one equipment setup, and every item in a setup is on the equipment chec
 
 Code: `packages/core/src/catalog/lifts.ts` (`LIFT_CATALOG`); `packages/types/src/equipment.ts` (`EQUIPMENT_ITEMS`)
 
-### rule-106
+### rule-111
 
 **Status:** accepted · **Authority:** [Lift how-to video links][p-video-links] (decisions 5 and 6)
 
 A catalog lift's curated video has an `https` address on `youtube.com`, `www.youtube.com` or
 `youtu.be`, a length that is a whole number of seconds from 1 to 120, and a non-empty source.
 
-Code: `packages/core/src/catalog/lifts.ts` (`LIFT_DEMO_HOSTS`, `LIFT_DEMO_MAX_SECONDS` `liftDemoProblems`)
+Code: `packages/core/src/catalog/lifts.ts` (`LIFT_DEMO_HOSTS`, `LIFT_DEMO_MAX_SECONDS`, `liftDemoProblems`)
 
-### rule-107
+### rule-112
 
 **Status:** accepted · **Authority:** [Lift how-to video links][p-video-links] (decision 1)
 
@@ -1073,7 +1114,7 @@ A lift with no link of the lifter's own and no curated video links to
 
 Code: `packages/view-models/src/liftDemo.ts` (`liftDemoLink`)
 
-### rule-108
+### rule-113
 
 **Status:** accepted · **Authority:** [Lift how-to video links][p-video-links] (decision 8)
 
@@ -1083,7 +1124,7 @@ refused with a 400, and `null` clears the link.
 
 Code: `apps/api/src/lifts/patch-lift-metadata.dto.ts` (`isLifterDemoUrl`); `packages/core/src/utils/httpUrl.ts` (`parseHttpUrl`)
 
-### rule-109
+### rule-114
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1091,21 +1132,21 @@ A lifter's own how-to link is at most 500 characters. A link holding whitespace,
 character, a backslash or any of ``" < > ^ ` { | }``, a `%` or brackets in its host, or a port above
 65535 is refused with a 400.
 
-Code: `apps/api/src/lifts/patch-lift-metadata.dto.ts` (`MAX_DEMO_URL_LENGTH` `UNUSABLE_CHARACTER`); `packages/core/src/utils/httpUrl.ts` (`REFUSED`, `HOST_PORT`, `parseHttpUrl`)
+Code: `apps/api/src/lifts/patch-lift-metadata.dto.ts` (`MAX_DEMO_URL_LENGTH`, `UNUSABLE_CHARACTER`); `packages/core/src/utils/httpUrl.ts` (`REFUSED`, `HOST_PORT`, `parseHttpUrl`)
 
 ## Lift modifications
 
-### rule-110
+### rule-115
 
 **Status:** accepted · **Authority:** [ADR-041][adr-041] (decision 1)
 
 A new modification is stored against the id of the lift its name resolves to under the custom-lift
-precedence rule: the custom lift's id when the name means a custom lift, otherwise the catalog id. A
-lift name that resolves to no lift is refused with a 400.
+precedence rule ([rule-100](#rule-100)): the custom lift's id when the name means a custom
+lift, otherwise the catalog id. A lift name that resolves to no lift is refused with a 400.
 
 Code: `apps/api/src/lifts/lift-modification.util.ts` (`modificationLiftId`); `apps/api/src/lifts/lift-modification.controller.ts` (`create`)
 
-### rule-111
+### rule-116
 
 **Status:** accepted · **Authority:** [ADR-041][adr-041] (decision 4 and Consequences)
 
@@ -1115,7 +1156,7 @@ archived row; renaming onto an archived name is refused with a 409.
 
 Code: `apps/api/src/adapters/prisma/lift-modification.repository.ts` (`create`)
 
-### rule-112
+### rule-117
 
 **Status:** accepted · **Authority:** [ADR-041][adr-041] (decision 4)
 
@@ -1124,7 +1165,7 @@ it: it leaves the list and takes no edits, and sets still name it.
 
 Code: `apps/api/src/adapters/prisma/lift-modification.repository.ts` (`delete`)
 
-### rule-113
+### rule-118
 
 **Status:** accepted · **Authority:** [ADR-041][adr-041] (decision 3)
 
@@ -1135,7 +1176,7 @@ set already holds skip the lift check.
 
 Code: `apps/api/src/lifts/lift-modification.util.ts` (`assertSetModifications`, `modificationLiftIds`)
 
-### rule-114
+### rule-119
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1143,7 +1184,7 @@ A logged set or a program row holds at most 20 modifications.
 
 Code: `packages/types/src/domain.ts` (`MAX_SET_MODIFICATIONS`); `apps/api/src/programs/create-lift-record.dto.ts` (`LiftRecordSetDto`); `apps/api/src/custom-programs/create-custom-program.dto.ts` (`CustomProgramSpecRowDto`)
 
-### rule-115
+### rule-120
 
 **Status:** accepted · **Authority:** [ADR-041][adr-041] (Amendment 1)
 
@@ -1152,7 +1193,7 @@ take an amount, or the amount is not a finite number of 0 or more.
 
 Code: `apps/api/src/lifts/lift-modification.util.ts` (`assertSetModifications`, `assertAmountsOnSet`)
 
-### rule-116
+### rule-121
 
 **Status:** accepted · **Authority:** [ADR-041][adr-041] (Amendment 1); [Modification load amounts][p-load-amounts]
 
@@ -1160,7 +1201,7 @@ A modification's amount is never added into the set's weight.
 
 Code: `packages/types/src/domain.ts` (`LiftRecord.modificationAmounts`)
 
-### rule-117
+### rule-122
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1169,7 +1210,7 @@ refused with a 400.
 
 Code: `apps/api/src/lifts/lift-modification.controller.ts` (`create`, `update`)
 
-### rule-118
+### rule-123
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1177,7 +1218,7 @@ A modification's default amount is from 0 to 10000.
 
 Code: `apps/api/src/lifts/create-lift-modification.dto.ts` (`MAX_MODIFICATION_AMOUNT`)
 
-### rule-119
+### rule-124
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1185,7 +1226,7 @@ A modification's name is at most 100 characters.
 
 Code: `apps/api/src/lifts/create-lift-modification.dto.ts` (`MAX_MODIFICATION_NAME_LENGTH`)
 
-### rule-120
+### rule-125
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1193,7 +1234,7 @@ A modification's description is at most 500 characters.
 
 Code: `apps/api/src/lifts/create-lift-modification.dto.ts` (`MAX_MODIFICATION_DESCRIPTION_LENGTH`)
 
-### rule-121
+### rule-126
 
 **Status:** accepted · **Authority:** [Modification load amounts][p-load-amounts] (decision 3)
 
@@ -1202,7 +1243,7 @@ modification on with an amount, else the modification's default amount, else bla
 
 Code: `packages/view-models/src/workoutLogger/modifications.ts` (`startingAmount`)
 
-### rule-122
+### rule-127
 
 **Status:** accepted · **Authority:** [Lift modifications][p-modifications]; [Modification load amounts][p-load-amounts] (decision 3)
 
@@ -1213,7 +1254,7 @@ Code: `packages/view-models/src/workoutLogger/modifications.ts` (`startingModifi
 
 ## Equipment and swaps
 
-### rule-123
+### rule-128
 
 **Status:** accepted · **Authority:** [Available equipment][p-equipment]
 
@@ -1223,7 +1264,7 @@ setup needs nothing. A lifter with no saved list can do every lift. A name that 
 
 Code: `packages/core/src/catalog/equipment.ts` (`isLiftDoable`, `canDo`)
 
-### rule-124
+### rule-129
 
 **Status:** accepted · **Authority:** [Available equipment][p-equipment]
 
@@ -1232,7 +1273,7 @@ single cable stack.
 
 Code: `packages/types/src/equipment.ts` (`EQUIPMENT_IMPLIES`); `packages/core/src/catalog/equipment.ts` (`withImplied`)
 
-### rule-125
+### rule-130
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1241,7 +1282,7 @@ stored value that isn't a list means no saved list; an empty list means owning n
 
 Code: `packages/types/src/equipment.ts` (`readStoredEquipment`)
 
-### rule-126
+### rule-131
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1250,7 +1291,7 @@ it is empty when the lifter can do the lift or the lift isn't a catalog lift.
 
 Code: `packages/core/src/catalog/equipment.ts` (`missingEquipment`)
 
-### rule-127
+### rule-132
 
 **Status:** accepted · **Authority:** [Available equipment][p-equipment]
 
@@ -1260,7 +1301,7 @@ it, most first. A name that isn't a catalog lift gets no suggestions.
 
 Code: `packages/core/src/catalog/equipment.ts` (`suggestSwaps`)
 
-### rule-128
+### rule-133
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1270,7 +1311,7 @@ accessory) first, then catalog order.
 
 Code: `packages/core/src/catalog/equipment.ts` (`suggestSwaps`)
 
-### rule-129
+### rule-134
 
 **Status:** accepted · **Authority:** [ADR-059][adr-059] (decision 2)
 
@@ -1281,7 +1322,7 @@ spelling. A custom lift, even one named like a catalog lift, is never swapped.
 
 Code: `packages/core/src/services/workout/standingSwaps.ts` (`undoableLiftLookup`, `standingSwapResolver`)
 
-### rule-130
+### rule-135
 
 **Status:** accepted · **Authority:** [ADR-059][adr-059] (decisions 1 and 3)
 
@@ -1291,7 +1332,7 @@ as ordinary swaps, and from then on the workout keeps them whatever the equipmen
 
 Code: `packages/core/src/services/workout/standingSwaps.ts` (`standingSwapOverrides`); `apps/api/src/programs/standing-swaps.util.ts` (`loadStandingSwaps`, `plannedOverrides`)
 
-### rule-131
+### rule-136
 
 **Status:** accepted · **Authority:** [ADR-059][adr-059] (decision 4)
 
@@ -1300,7 +1341,7 @@ lift), gets no standing swap.
 
 Code: `packages/core/src/services/workout/standingSwaps.ts` (`takesStandingSwap`)
 
-### rule-132
+### rule-137
 
 **Status:** accepted · **Authority:** [ADR-059][adr-059] (Consequences)
 
@@ -1311,7 +1352,7 @@ Code: `apps/api/src/lifts/lift-metadata.controller.ts` (`expectedSubstitutions`,
 
 ## Weekly sets per muscle group
 
-### rule-133
+### rule-138
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (decision 3); [Weekly sets per muscle group][p-weekly-sets]
 
@@ -1319,9 +1360,9 @@ A working set counts 1 toward each of its lift's primary muscles and 0.5 toward 
 muscle. A muscle listed as both counts as primary only, so 3 sets of a lift with primary Chest and
 secondary Chest and Triceps count 3 for Chest and 1.5 for Triceps.
 
-Code: `packages/core/src/services/volume/weeklySetCounts.ts` (`SECONDARY_SET_CREDIT` `muscleCredits`); `packages/core/src/catalog/muscles.ts` (`buildMuscleTargetResolver`)
+Code: `packages/core/src/services/volume/weeklySetCounts.ts` (`SECONDARY_SET_CREDIT`, `muscleCredits`); `packages/core/src/catalog/muscles.ts` (`buildMuscleTargetResolver`)
 
-### rule-134
+### rule-139
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (decision 1)
 
@@ -1332,7 +1373,7 @@ and lists no group as both primary and secondary.
 
 Code: `packages/types/src/domain.ts` (`MUSCLE_GROUPS`); `packages/core/src/catalog/lifts.ts` (`LIFT_CATALOG`)
 
-### rule-135
+### rule-140
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (decision 2; Amendment 2)
 
@@ -1344,7 +1385,7 @@ overrides (`bench-press` and `Bench Press`), with an exact-name override winning
 
 Code: `packages/core/src/catalog/muscles.ts` (`buildMuscleTargetResolver`); `packages/core/src/catalog/liftIdentity.ts` (`lookupByStoredId`)
 
-### rule-136
+### rule-141
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (its Verification section)
 
@@ -1354,7 +1395,7 @@ blank labels and repeats, ignoring case, are dropped.
 
 Code: `packages/core/src/catalog/muscles.ts` (`canonicalMuscleGroup`, `canonicalList`); `packages/core/src/services/volume/weeklySetCounts.ts` (`weeklySetCounts`)
 
-### rule-137
+### rule-142
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (Consequences: legacy encoded rows)
 
@@ -1364,7 +1405,7 @@ different name, also applies to the decoded name, but only when no row is stored
 
 Code: `packages/core/src/catalog/muscles.ts` (`legacyEncodedLiftName`, `buildMuscleTargetResolver`)
 
-### rule-138
+### rule-143
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (decision 4; Amendment 1); [Weekly sets per muscle group][p-weekly-sets]
 
@@ -1376,7 +1417,7 @@ earns, and a lift with no known tags is not counted.
 
 Code: `packages/core/src/catalog/patterns.ts` (`MOVEMENT_PATTERN_ROWS`, `movementPatternRowsFor`, `movementPatternsFor`); `packages/core/src/services/volume/weeklySetCounts.ts` (`weeklySetsByPattern`)
 
-### rule-139
+### rule-144
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (decision 4; Amendment 1)
 
@@ -1386,7 +1427,7 @@ Fly) carry no pattern tag; curls keep a lone pull and triceps extensions a lone 
 
 Code: `packages/core/src/catalog/lifts.ts` (`LIFT_CATALOG`)
 
-### rule-140
+### rule-145
 
 **Status:** accepted · **Authority:** [Barbell complexes][p-complexes]
 
@@ -1395,7 +1436,7 @@ lift in it. A complex whose lifts aren't known is listed as not counted.
 
 Code: `packages/core/src/services/volume/weeklySetCounts.ts` (`expandComplexSlots`)
 
-### rule-141
+### rule-146
 
 **Status:** accepted · **Authority:** [Weekly sets per muscle group][p-weekly-sets]
 
@@ -1407,7 +1448,7 @@ count.
 
 Code: `packages/core/src/services/volume/workoutVolume.ts` (`workoutVolumeSlots`); `apps/web/app/(authed)/macrocycle/[macrocycleNum]/page.tsx` (inline in `MacrocycleDashboardPage`)
 
-### rule-142
+### rule-147
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (Consequences); [Weekly sets per muscle group][p-weekly-sets]
 
@@ -1415,7 +1456,7 @@ Done sets count every logged set row, because a set's kind (warm-up or working) 
 
 Code: `packages/core/src/services/volume/workoutVolume.ts` (`workoutVolumeSlots`, `done`)
 
-### rule-143
+### rule-148
 
 **Status:** accepted · **Authority:** [ADR-036][adr-036] (its Verification section)
 
@@ -1425,7 +1466,7 @@ counts nothing stays its own column.
 
 Code: `packages/core/src/services/volume/weeklySetCounts.ts` (`weeklySetCounts`, `collapseIdenticalWeeks`)
 
-### rule-144
+### rule-149
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1437,7 +1478,7 @@ Code: `packages/core/src/services/volume/weeklySetCounts.ts` (`compareMuscleRows
 
 ## Focus work
 
-### rule-145
+### rule-150
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; [Physique explorer][p-physique]
 
@@ -1447,7 +1488,7 @@ and Forearms, each of which is the one group of the same name.
 
 Code: `packages/types/src/focus.ts` (`FOCUS_AREAS`, `FOCUS_AREA_MUSCLES`)
 
-### rule-146
+### rule-151
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
@@ -1456,7 +1497,7 @@ area's groups. Secondary muscles don't count.
 
 Code: `packages/core/src/focus/select.ts` (`trainsArea`)
 
-### rule-147
+### rule-152
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
@@ -1466,7 +1507,7 @@ monthly, or 2026-10-01 to 2026-12-31 quarterly.
 
 Code: `packages/core/src/focus/dates.ts` (`blockRange`)
 
-### rule-148
+### rule-153
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1476,7 +1517,7 @@ months) later, or to the last day of that later month when it is shorter: a mont
 
 Code: `packages/core/src/focus/dates.ts` (`blockRange`)
 
-### rule-149
+### rule-154
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; [ADR-039][adr-039] (decision 2)
 
@@ -1485,7 +1526,7 @@ after its last day. Status is worked out from the dates on each read and never s
 
 Code: `packages/core/src/focus/dates.ts` (`blockStatus`)
 
-### rule-150
+### rule-155
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
@@ -1494,7 +1535,7 @@ mode; the lifter can still pick one by hand under selection `pick`.
 
 Code: `packages/core/src/focus/select.ts` (`selectForDay`)
 
-### rule-151
+### rule-156
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
@@ -1503,7 +1544,7 @@ unless its stand-in names a usable pool lift, which is done in its place.
 
 Code: `packages/core/src/focus/select.ts` (`selectForDay`, `ruleExcludes`)
 
-### rule-152
+### rule-157
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
@@ -1511,7 +1552,7 @@ Selection `rules` takes every eligible pool lift.
 
 Code: `packages/core/src/focus/select.ts` (`selectForDay`)
 
-### rule-153
+### rule-158
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
@@ -1519,7 +1560,7 @@ Selection `fixed` takes the first eligible pool lift.
 
 Code: `packages/core/src/focus/select.ts` (`selectForDay`)
 
-### rule-154
+### rule-159
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
@@ -1528,7 +1569,7 @@ on top of their own choice.
 
 Code: `packages/core/src/focus/select.ts` (`selectForDay`)
 
-### rule-155
+### rule-160
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (decision 5; Amendment 12)
 
@@ -1539,7 +1580,7 @@ week's workouts and the pool line up, so a lift's turn doesn't keep falling on a
 
 Code: `packages/core/src/focus/select.ts` (`rotationStart`, `selectForDay`); `apps/api/src/focus/focus.controller.ts` (`FocusWorkoutController.plan`)
 
-### rule-156
+### rule-161
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
@@ -1549,16 +1590,17 @@ set; `swap` replaces each focus lift with its swap target; `anyway` changes noth
 
 Code: `packages/core/src/focus/select.ts` (inline in `selectForDay`)
 
-### rule-157
+### rule-162
 
 **Status:** proposed · **Authority:** none written; found in code
 
 An overlap `swap` keeps the original lift when its swap target's `include` is `off` or the target
-sits the day out by its own rule, and keeps only the first of two lifts swapped to the same target.
+sits the day out by its own rule ([rule-156](#rule-156)), and keeps only the first of two lifts
+swapped to the same target.
 
 Code: `packages/core/src/focus/select.ts` (inline in `selectForDay`)
 
-### rule-158
+### rule-163
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 12)
 
@@ -1567,18 +1609,32 @@ that share a primary muscle with it, and the block's overlap choice changes only
 
 Code: `packages/core/src/focus/select.ts` (`sharingMuscles`, `selectForDay`)
 
-### rule-159
+### rule-164
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 8)
 
-A workout is in a deload week when one of its program rows is a deload week. There, a block whose
-deload choice is `reduce` plans each lift at half its sets rounded up, never below 1 (5 → 3, 4 → 2,
-3 → 2, 2 → 1, 1 → 1), after any overlap `reduce`; a block whose deload choice is `skip` plans no
-lifts and offers none to pick.
+For focus work, a workout is in a deload week when one of its program rows is a deload week.
 
-Code: `packages/core/src/focus/deload.ts` (`deloadSets`, `applyDeload`); `apps/api/src/focus/focus.util.ts` (`deloadWeekLookup`)
+Code: `apps/api/src/focus/focus.util.ts` (`deloadWeekLookup`)
 
-### rule-160
+### rule-165
+
+**Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 8)
+
+In a deload week, a block whose deload choice is `reduce` plans each lift at half its sets rounded
+up, never below 1 (5 → 3, 4 → 2, 3 → 2, 2 → 1, 1 → 1), after any overlap `reduce`.
+
+Code: `packages/core/src/focus/deload.ts` (`deloadSets`, `applyDeload`)
+
+### rule-166
+
+**Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 8)
+
+In a deload week, a block whose deload choice is `skip` plans no lifts and offers none to pick.
+
+Code: `packages/core/src/focus/deload.ts` (`applyDeload`)
+
+### rule-167
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
@@ -1588,7 +1644,7 @@ seconds.
 
 Code: `packages/core/src/focus/plan.ts` (`focusDurationSec`, `focusLiftCostSec`)
 
-### rule-161
+### rule-168
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
@@ -1598,7 +1654,7 @@ active block that still has a lift, with the totals that would remain.
 
 Code: `packages/core/src/focus/plan.ts` (`planFocusDay`)
 
-### rule-162
+### rule-169
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (decision 1); [Focus work prototype][m-focus]
 
@@ -1606,7 +1662,7 @@ The daily focus guide is 9 sets and 20 minutes until the lifter sets one.
 
 Code: `packages/types/src/focus.ts` (`DEFAULT_FOCUS_BUDGET`)
 
-### rule-163
+### rule-170
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (decision 1); [Focus work prototype][m-focus]
 
@@ -1614,7 +1670,7 @@ A new block's timer is 10 seconds prep, 45 seconds per set and 60 seconds rest.
 
 Code: `packages/types/src/focus.ts` (`DEFAULT_FOCUS_TIMER`)
 
-### rule-164
+### rule-171
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 11); owner decision, [#2336][i-2336] (2026-12-15)
 
@@ -1625,7 +1681,7 @@ Good Morning and Single-Leg Romanian Deadlift.
 
 Code: `packages/core/src/focus/pool.ts` (`areaPool`, `DEFAULT_FOCUS_POOL_SIZE`)
 
-### rule-165
+### rule-172
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 12)
 
@@ -1635,7 +1691,7 @@ pattern while there are enough. Each starts with a rule to sit out a workout tha
 
 Code: `packages/core/src/focus/pool.ts` (`qualityPool`)
 
-### rule-166
+### rule-173
 
 **Status:** accepted · **Authority:** [Focus work prototype][m-focus]; [ADR-039][adr-039] (Amendment 12)
 
@@ -1643,7 +1699,7 @@ A new pool lift starts at 3 sets of 10–12 reps, weight 25, training max 40, 65
 
 Code: `packages/core/src/focus/pool.ts` (`defaultPoolEntry`)
 
-### rule-167
+### rule-174
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 12)
 
@@ -1653,7 +1709,7 @@ Isometric strength or Grip block.
 
 Code: `packages/core/src/focus/pool.ts` (`focusPoolEntryFor`, `QUALITY_REPS`, `HELD_QUALITIES`)
 
-### rule-168
+### rule-175
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 12)
 
@@ -1661,7 +1717,7 @@ A new pool lift that is a hand-progressed catalog lift, Push-up or Inverted Row 
 
 Code: `packages/core/src/focus/pool.ts` (`focusPoolEntryFor`, `UNLOADED_LIFTS`)
 
-### rule-169
+### rule-176
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 12)
 
@@ -1672,31 +1728,76 @@ quality takes the new target's.
 
 Code: `packages/core/src/focus/pool.ts` (`focusModeFor`, `keepsFocusMode`)
 
-### rule-170
+### rule-177
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; [ADR-039][adr-039] (Amendment 20)
 
 A block set to prompt asks what comes next when it is active, has 10 days or fewer left, hasn't been
 let end, and nothing is queued in its series. A macrocycle block never asks.
 
-Code: `packages/view-models/src/focusSetup.ts` (`RENEW_WINDOW_DAYS` `renewalPrompts`)
+Code: `packages/view-models/src/focusSetup.ts` (`RENEW_WINDOW_DAYS`, `renewalPrompts`)
 
-### rule-171
+### rule-178
 
-**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; [ADR-039][adr-039] (decision 4; Amendments 18 and 20)
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; [ADR-039][adr-039] (decision 4)
 
 A block set to roll over gets one successor once it has started, provided nothing in its series runs
-on or after the day after its last day. The successor starts that day, targets the chosen next area,
-keeps the block's settings and prompts when it ends; on the same target it copies the pool, on a new
-one it takes the new target's default pool. A macrocycle block rolls only once ended, and its
-successor runs one custom-aligned month. Successors are stored at most once per series and start
-date.
+on or after the day after its last day.
+
+Code: `packages/core/src/focus/rollovers.ts` (`expandRollovers`)
+
+### rule-179
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; [ADR-039][adr-039] (decision 4)
+
+A rollover successor starts the day after its block's last day and targets the chosen next area.
 
 Code: `packages/core/src/focus/rollovers.ts` (`expandRollovers`); `packages/core/src/focus/dates.ts` (`nextStart`)
 
+### rule-180
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; [ADR-039][adr-039] (decision 4)
+
+A rollover successor keeps its block's settings and prompts when it ends.
+
+Code: `packages/core/src/focus/rollovers.ts` (`expandRollovers`)
+
+### rule-181
+
+**Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 18)
+
+A rollover successor on its block's own target copies the block's pool; one on a new target takes
+the new target's default pool.
+
+Code: `packages/core/src/focus/rollovers.ts` (`expandRollovers`)
+
+### rule-182
+
+**Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 20)
+
+A macrocycle block set to roll over gets its successor only once it has ended.
+
+Code: `packages/core/src/focus/rollovers.ts` (`expandRollovers`)
+
+### rule-183
+
+**Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 20)
+
+A macrocycle block's rollover successor runs one custom-aligned month.
+
+Code: `packages/core/src/focus/rollovers.ts` (`expandRollovers`)
+
+### rule-184
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; [ADR-039][adr-039] (decision 4)
+
+Rollover successors are stored at most once per series and start date.
+
+Code: `packages/core/src/focus/rollovers.ts` (`expandRollovers`)
+
 ## Strength goals
 
-### rule-172
+### rule-185
 
 **Status:** accepted · **Authority:** [Strength goal tracking][p-goals]
 
@@ -1706,7 +1807,7 @@ ratio or body weight of 0 or less, no progress is shown.
 
 Code: `packages/core/src/services/strengthGoals.ts` (`evaluateStrengthTier`); `apps/web/app/(authed)/settings/strength-goals/StrengthGoalsForm.tsx` (`computeProgress`)
 
-### rule-173
+### rule-186
 
 **Status:** accepted · **Authority:** [Strength goal tracking][p-goals]
 
@@ -1716,7 +1817,7 @@ With a goal weight of 0 or less, no progress is shown. Note: this is the goal mo
 
 Code: `apps/web/app/(authed)/settings/strength-goals/StrengthGoalsForm.tsx` (`computeProgress`)
 
-### rule-174
+### rule-187
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1727,7 +1828,7 @@ Code: `apps/api/src/programs/upsert-strength-goal.dto.ts` (`UpsertStrengthGoalDt
 
 ## Diet and training phases
 
-### rule-175
+### rule-188
 
 **Status:** accepted · **Authority:** owner decision, [PR #1909][pr-1909] (2026-12-09); [Diet and training phases][p-phases]
 
@@ -1737,7 +1838,7 @@ strength, power, peaking and maintenance. A phase that isn't one of its setting'
 
 Code: `packages/types/src/phases.ts` (`DIET_PHASES`, `TRAINING_PHASES`); `packages/core/src/services/phaseStretches.ts` (`settingPhase`); `apps/api/src/phases/phase-stretch.controller.ts` (`checkedPhase`)
 
-### rule-176
+### rule-189
 
 **Status:** accepted · **Authority:** owner decision, [PR #1909][pr-1909] (2026-12-09)
 
@@ -1746,7 +1847,7 @@ date from its start on. An end before the start is refused with a 400.
 
 Code: `packages/core/src/services/phaseStretches.ts` (`stretchHolds`, `planStretch`)
 
-### rule-177
+### rule-190
 
 **Status:** accepted · **Authority:** owner decision, [PR #1909][pr-1909] (2026-12-09)
 
@@ -1755,7 +1856,7 @@ stretch it overlaps. Stretches of different settings may overlap, and gaps are a
 
 Code: `packages/core/src/services/phaseStretches.ts` (`planStretch`, `overlaps`); `apps/api/src/phases/phase-stretch.controller.ts` (`planned`)
 
-### rule-178
+### rule-191
 
 **Status:** accepted · **Authority:** owner decision, [PR #1909][pr-1909] (2026-12-09)
 
@@ -1765,7 +1866,7 @@ new one starts: an open cut from 2026-01-05 and a new bulk from 2026-04-01 leave
 
 Code: `packages/core/src/services/phaseStretches.ts` (`planStretch`, `dayBefore`)
 
-### rule-179
+### rule-192
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 13); [Strength quality focus][p-qualities]
 
@@ -1774,7 +1875,7 @@ block. Hypertrophy, maintenance and every diet phase suggest none.
 
 Code: `packages/view-models/src/phaseFocus.ts` (`QUALITY_OF_PHASE`, `phaseQuality`)
 
-### rule-180
+### rule-193
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 13); [Strength quality focus][p-qualities]
 
@@ -1783,9 +1884,9 @@ when the phase has no end date or has at least 70 days from the block's start to
 included, and a month otherwise. When such a block would already have ended by today, it starts
 today, sized by the days left.
 
-Code: `packages/view-models/src/phaseFocus.ts` (`QUARTER_FROM_DAYS` `blockFrom`, `phaseFocusBlock`)
+Code: `packages/view-models/src/phaseFocus.ts` (`QUARTER_FROM_DAYS`, `blockFrom`, `phaseFocusBlock`)
 
-### rule-181
+### rule-194
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 13)
 
@@ -1794,7 +1895,7 @@ for its quality runs on any day of the phase or on any day the offered block wou
 
 Code: `packages/view-models/src/phaseFocus.ts` (`phaseFocusBlock`, `fitsPhase`)
 
-### rule-182
+### rule-195
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 13); [Strength quality focus][p-qualities]
 
@@ -1802,9 +1903,9 @@ A phase's block is suggested when the phase covers today or starts within the li
 14 days unless they set another whole number from 0 to 60. Suggestions are listed soonest phase
 first.
 
-Code: `packages/types/src/api.ts` (`DEFAULT_PHASE_SUGGESTION_DAYS` `PHASE_SUGGESTION_DAYS_LIMITS`); `packages/view-models/src/phaseFocus.ts` (`phaseFocusSuggestions`); `apps/api/src/user-settings/update-settings.dto.ts` (`UpdateSettingsDto.phaseSuggestionDays`)
+Code: `packages/types/src/api.ts` (`DEFAULT_PHASE_SUGGESTION_DAYS`, `PHASE_SUGGESTION_DAYS_LIMITS`); `packages/view-models/src/phaseFocus.ts` (`phaseFocusSuggestions`); `apps/api/src/user-settings/update-settings.dto.ts` (`UpdateSettingsDto.phaseSuggestionDays`)
 
-### rule-183
+### rule-196
 
 **Status:** accepted · **Authority:** [ADR-039][adr-039] (Amendment 13)
 
@@ -1816,7 +1917,7 @@ Code: `apps/api/src/phases/phase-stretch.controller.ts` (`update`)
 
 ## Schedule and macrocycles
 
-### rule-184
+### rule-197
 
 **Status:** accepted · **Authority:** [ADR-037][adr-037]
 
@@ -1826,7 +1927,7 @@ past the last key is not a workout of the program. A schedule never changes this
 
 Code: `packages/core/src/presets/programLengths.ts` (`programWorkoutKeys`)
 
-### rule-185
+### rule-198
 
 **Status:** accepted · **Authority:** [ADR-037][adr-037]
 
@@ -1836,27 +1937,29 @@ to this date.
 
 Code: `packages/core/src/presets/programLengths.ts` (`noScheduleWorkoutDateUTC`)
 
-### rule-186
+### rule-199
 
 **Status:** accepted · **Authority:** [ADR-037][adr-037] (decisions 1 and 3); [Scheduling design][d-scheduling]
 
-Starting a macrocycle with a schedule dates its N program days through calendar weeks beginning on
-the Monday (UTC) of the start date's week. Each week contributes its schedule days in weekday order
-(Monday = 0 to Sunday = 6), whatever order they were saved in; a rotating schedule uses pattern
-`weekIndex mod patternCount`. Workout N takes the N-th date.
+Starting a macrocycle with a schedule dates its N program days through calendar weeks, Monday to
+Sunday (UTC), from the start date's week. Which of that first week's schedule days before the start
+date count is set by [rule-200](#rule-200). Each week contributes its schedule days in weekday
+order (Monday = 0 to Sunday = 6), whatever order they were saved in; a rotating schedule uses
+pattern `weekIndex mod patternCount`. Workout N takes the N-th date.
 
 Code: `packages/core/src/services/workout/distributeWorkouts.ts` (`distributeWorkouts`); `apps/api/src/programs/macrocycle-generation.service.ts` (`datesForProgramDays`)
 
-### rule-187
+### rule-200
 
-**Status:** proposed · **Authority:** none written; found in code; owner question [#2748][i-2748]
+**Status:** proposed · **Authority:** none written; found in code
 
 When a macrocycle with a schedule is started, schedule days of the first calendar week that fall
-before the start date are still used as program days.
+before the start date are still used as program days. Note: whether they should be is an owner
+question, [#2748][i-2748].
 
 Code: `packages/core/src/services/workout/distributeWorkouts.ts` (`distributeWorkouts`); `apps/api/src/programs/macrocycle-generation.service.ts` (`datesForProgramDays`)
 
-### rule-188
+### rule-201
 
 **Status:** accepted · **Authority:** [ADR-037][adr-037] (decision 1)
 
@@ -1867,7 +1970,7 @@ the macrocycle number's existing rows; with no schedule it leaves none.
 
 Code: `apps/api/src/programs/macrocycle-generation.service.ts` (`saveScheduledDates`, `datesForProgramDays`)
 
-### rule-189
+### rule-202
 
 **Status:** accepted · **Authority:** [ADR-037][adr-037] (amendment of 2026-11-15)
 
@@ -1879,7 +1982,7 @@ week.
 
 Code: `apps/api/src/programs/macrocycle-generation.service.ts` (`redatedScheduledWorkouts`)
 
-### rule-190
+### rule-203
 
 **Status:** accepted · **Authority:** [ADR-037][adr-037] (amendment of 2026-11-15)
 
@@ -1889,7 +1992,7 @@ its workout is logged or skipped.
 
 Code: `apps/api/src/programs/macrocycle-generation.service.ts` (`redatedScheduledWorkouts`)
 
-### rule-191
+### rule-204
 
 **Status:** accepted · **Authority:** [ADR-037][adr-037] (decision 5; amendment of 2026-12-15)
 
@@ -1898,16 +2001,16 @@ scheduled date, else its spec-relative date.
 
 Code: `packages/view-models/src/workoutPlan.ts` (`workoutDateResolver`)
 
-### rule-192
+### rule-205
 
 **Status:** accepted · **Authority:** [ADR-037][adr-037] (decision 5)
 
-A macrocycle's estimated completion date is the latest date, by the workout-date rule, among its
-program days, or its start date when it has none.
+A macrocycle's estimated completion date is the latest date, by the workout-date rule
+([rule-204](#rule-204)), among its program days, or its start date when it has none.
 
 Code: `apps/web/lib/programPlan.ts` (`estimateCompletionDate`)
 
-### rule-193
+### rule-206
 
 **Status:** accepted · **Authority:** [ADR-037][adr-037] (the [#1028][i-1028] note); [Initial training max discovery][p-discovery]
 
@@ -1918,16 +2021,17 @@ week. A week with no type, or a program with no days, is `training`.
 
 Code: `packages/core/src/presets/programLengths.ts` (`weekTypeForDate`)
 
-### rule-194
+### rule-207
 
 **Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]; [#269][i-269] (Phase 4.5)
 
 A workout's status is `completed` when it has a logged set, else `skipped` when it is marked
-skipped, else `missed` when its date (by the workout-date rule) is before today, else `upcoming`.
+skipped, else `missed` when its date (by the workout-date rule, [rule-204](#rule-204)) is before
+today, else `upcoming`.
 
 Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/page.tsx` (inline in `MacrocycleDashboardPage`)
 
-### rule-195
+### rule-208
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -1936,7 +2040,7 @@ patterns, each with 1 to 7 distinct day indices from 0 to 6. Any other schedule 
 
 Code: `packages/types/src/api.ts` (`isValidSchedule`, `SCHEDULE_LIMITS`)
 
-### rule-196
+### rule-209
 
 **Status:** accepted · **Authority:** [ADR-042][adr-042] (decision 2)
 
@@ -1946,9 +2050,9 @@ second gets 409 `macrocycle-number-taken` and writes nothing.
 
 Code: `apps/api/src/programs/macrocycle-history.util.ts` (`nextMacrocycleNumber`)
 
-### rule-197
+### rule-210
 
-**Status:** accepted · **Authority:** [ADR-042][adr-042] (amendments of 2026-11-11)
+**Status:** accepted · **Authority:** [ADR-042][adr-042] (#1199 amendment, decision 1; #1200 amendment, decision 4)
 
 After any change that adds or removes a macrocycle, a program's macrocycles are numbered 1 to N in
 start-date order; macrocycles with the same start date keep the order of their previous numbers. The
@@ -1956,7 +2060,7 @@ new numbers replace the old in every table that holds one.
 
 Code: `apps/api/src/programs/macrocycle-renumbering.ts` (`renumberingChanges`, `renumberProgram`)
 
-### rule-198
+### rule-211
 
 **Status:** accepted · **Authority:** [ADR-042][adr-042] (decision 3)
 
@@ -1967,7 +2071,7 @@ program of unknown length, `unknown`. A status the lifter chose is kept.
 
 Code: `apps/api/src/programs/macrocycle-history.util.ts` (`closingStatus`, `closingEnd`)
 
-### rule-199
+### rule-212
 
 **Status:** accepted · **Authority:** [ADR-042][adr-042] (decision 3)
 
@@ -1977,7 +2081,7 @@ before today. Exactly 14 days still reads `in-progress`.
 
 Code: `apps/api/src/programs/macrocycle-history.util.ts` (`statusAsRead`, `STALE_AFTER_DAYS`)
 
-### rule-200
+### rule-213
 
 **Status:** accepted · **Authority:** [ADR-042][adr-042] (decision 3)
 
@@ -1986,7 +2090,7 @@ later to its last set; stored dates are not changed.
 
 Code: `apps/api/src/programs/macrocycle-history.util.ts` (`datesAsRead`)
 
-### rule-201
+### rule-214
 
 **Status:** accepted · **Authority:** [ADR-042][adr-042] (decision 4)
 
@@ -1995,9 +2099,9 @@ nothing. `live` and `legacy` macrocycles are writable.
 
 Code: `apps/api/src/programs/macrocycle-history.util.ts` (`assertMacrocycleWritable`)
 
-### rule-202
+### rule-215
 
-**Status:** accepted · **Authority:** [ADR-042][adr-042] (amendments of 2026-11-10 and 2026-11-11)
+**Status:** accepted · **Authority:** [ADR-042][adr-042] (#1198 amendment, decision 3; #1200 amendment, decision 3)
 
 A page write's `X-Macrocycle-Id` must name the macrocycle the request's number names. A different
 number gets 409 `macrocycle-moved` with the current number; an id the program doesn't have gets 404
@@ -2005,7 +2109,7 @@ number gets 409 `macrocycle-moved` with the current number; an id the program do
 
 Code: `apps/api/src/programs/macrocycle-history.util.ts` (`checkMacrocycleId`)
 
-### rule-203
+### rule-216
 
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 23)
 
@@ -2014,7 +2118,7 @@ never renumbered.
 
 Code: `apps/api/src/programs/non-cycle.util.ts` (`NON_CYCLE_MACROCYCLE_NUM`)
 
-### rule-204
+### rule-217
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2025,7 +2129,7 @@ Code: `apps/api/src/programs/non-cycle.util.ts` (`latestNonCycleDay`, `nonCycleD
 
 ## Workout timer
 
-### rule-205
+### rule-218
 
 **Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]; [ADR-035][adr-035] (Amendment 1)
 
@@ -2036,7 +2140,7 @@ own planned durations, where it has them, come before all of these.
 
 Code: `packages/core/src/timer/settings.ts` (`resolveDurationEntry`); `packages/core/src/timer/queue.ts` (`buildTimerQueue`, `resolveFor`)
 
-### rule-206
+### rule-219
 
 **Status:** accepted · **Authority:** [ADR-035][adr-035] (Amendment 1)
 
@@ -2044,7 +2148,7 @@ New timer settings have the accessory context on and the deload context off.
 
 Code: `packages/core/src/timer/settings.ts` (`defaultTimerSettings`)
 
-### rule-207
+### rule-220
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2054,7 +2158,7 @@ prep, activation): Standard 30, 60, 90, 240, 10, 60; Heavy day 30, 60, 90, 300, 
 
 Code: `packages/core/src/timer/settings.ts` (`SHIPPED_PRESETS`)
 
-### rule-208
+### rule-221
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2062,7 +2166,7 @@ The deload timer context sets work set 60 seconds and work rest 150 seconds.
 
 Code: `packages/core/src/timer/settings.ts` (`defaultTimerSettings`)
 
-### rule-209
+### rule-222
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2070,7 +2174,7 @@ The accessory timer context sets work set 45 seconds and work rest 90 seconds.
 
 Code: `packages/core/src/timer/settings.ts` (`DEFAULT_ACCESSORY_DURATIONS`)
 
-### rule-210
+### rule-223
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2079,7 +2183,7 @@ capped at 3600; any other value falls back to the default.
 
 Code: `packages/core/src/timer/settings.ts` (`toDuration`, `MAX_TIMER_DURATION_SECONDS`)
 
-### rule-211
+### rule-224
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2088,7 +2192,7 @@ The timer queue gives each set a prep phase, the set phase and a rest phase. A p
 
 Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`)
 
-### rule-212
+### rule-225
 
 **Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]
 
@@ -2098,7 +2202,7 @@ round's members.
 
 Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`, `roundRests`)
 
-### rule-213
+### rule-226
 
 **Status:** accepted · **Authority:** [Timed groups][p-timed-groups]
 
@@ -2107,7 +2211,7 @@ phases)`, activation phases excluded, and the next round starts by itself when i
 
 Code: `packages/core/src/timer/queue.ts` (`buildTimerQueue`)
 
-### rule-214
+### rule-227
 
 **Status:** accepted · **Authority:** [Timed groups][p-timed-groups]
 
@@ -2115,7 +2219,7 @@ A group's time cap is a whole number of seconds from 60 to 3600.
 
 Code: `packages/core/src/services/sets/groupTiming.ts` (`groupTimingProblem`); `packages/types/src/domain.ts` (`GROUP_TIMING_LIMITS`)
 
-### rule-215
+### rule-228
 
 **Status:** proposed · **Authority:** [Timed groups][p-timed-groups]; [Tabata work-rest timing][p-tabata]
 
@@ -2125,7 +2229,7 @@ numbers themselves are found in code.
 
 Code: `packages/core/src/services/sets/groupTiming.ts` (`groupTimingProblem`); `packages/types/src/domain.ts` (`COMPLEX_LIMITS`)
 
-### rule-216
+### rule-229
 
 **Status:** accepted · **Authority:** [ADR-035][adr-035]
 
@@ -2133,7 +2237,7 @@ A run's elapsed time is `((pausedAt or now) − startedAt − pausedMs) / 1000` 
 
 Code: `packages/core/src/timer/clock.ts` (`elapsedSeconds`)
 
-### rule-217
+### rule-230
 
 **Status:** accepted · **Authority:** [ADR-035][adr-035]
 
@@ -2141,9 +2245,9 @@ The ±30 second nudge changes rest phases only, whose length becomes `max(0, dur
 
 Code: `packages/core/src/timer/clock.ts` (`phaseDuration`)
 
-### rule-218
+### rule-231
 
-**Status:** accepted · **Authority:** [ADR-035][adr-035]; [ADR-042][adr-042] (amendment of 2026-11-10)
+**Status:** accepted · **Authority:** [ADR-035][adr-035]; [ADR-042][adr-042] (#1198 amendment)
 
 A saved timer run is restored only for its own workout: the program and workout number must match,
 and the macrocycle id when both keys have one, otherwise the macrocycle number.
@@ -2152,7 +2256,7 @@ Code: `packages/core/src/timer/storage.ts` (`sameWorkout`)
 
 ## Import
 
-### rule-219
+### rule-232
 
 **Status:** accepted · **Authority:** [Smart file import][p-smart-import] (decisions 1 and 3)
 
@@ -2162,7 +2266,7 @@ asking the lifter only when the score is at or above the kind's auto-accept cuto
 
 Code: `packages/core/src/utils/import/importThresholds.ts` (`bucketConfidence`, `clearsAutoAccept`)
 
-### rule-220
+### rule-233
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2173,7 +2277,7 @@ medium 0.7 only.
 
 Code: `packages/core/src/utils/import/importThresholds.ts` (`IMPORT_THRESHOLDS`)
 
-### rule-221
+### rule-234
 
 **Status:** accepted · **Authority:** [Smart file import][p-smart-import]
 
@@ -2181,7 +2285,7 @@ An import file is at most 5 MB (5 × 1024 × 1024 bytes); a larger one is refuse
 
 Code: `apps/api/src/programs/import-file.util.ts` (`MAX_IMPORT_FILE_BYTES`)
 
-### rule-222
+### rule-235
 
 **Status:** accepted · **Authority:** [Smart file import][p-smart-import]
 
@@ -2189,7 +2293,7 @@ An import file has at most 5,000 rows; a longer one is refused.
 
 Code: `apps/api/src/programs/import-file.util.ts` (`MAX_IMPORT_ROWS`)
 
-### rule-223
+### rule-236
 
 **Status:** accepted · **Authority:** [Smart file import][p-smart-import]; [ADR-042][adr-042] (decision 4)
 
@@ -2197,7 +2301,7 @@ A lift-record file's `Macrocycle #` must be a whole number from 0 to 1000.
 
 Code: `packages/core/src/utils/import/validateLiftImport.ts` (`MAX_FILE_MACROCYCLE_NUM`)
 
-### rule-224
+### rule-237
 
 **Status:** accepted · **Authority:** [Smart file import][p-smart-import]
 
@@ -2207,9 +2311,9 @@ date, lift, occurrence and set number, written `<macrocycle>:<workout>:<YYYYMMDD
 
 Code: `packages/core/src/utils/import/liftRecordNaturalKey.ts` (`liftRecordNaturalKey`, `liftRecordSetSegment`)
 
-### rule-225
+### rule-238
 
-**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 13); [ADR-042][adr-042] (amendment of 2026-11-11, decision 5)
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 13); [ADR-042][adr-042] (#1199 amendment, decision 5)
 
 An imported lift-record row is a duplicate when it repeats an earlier row of the file exactly, or
 pairs with a stored set in the same slot (date, lift under any spelling, set number, and complex),
@@ -2219,18 +2323,33 @@ written; a paired row is skipped even if its weight or reps differ.
 
 Code: `packages/core/src/utils/import/liftRecordNaturalKey.ts` (`classifyLiftRecordRows`, `PAIRING_PASSES`)
 
-### rule-226
+### rule-239
 
-**Status:** accepted · **Authority:** [Smart file import][p-smart-import]; [Import macrocycle assignment][p-macro-import] (decisions 22 and 23)
+**Status:** accepted · **Authority:** [Smart file import][p-smart-import]; [Import macrocycle assignment][p-macro-import] (decision 22)
 
 A lift-record row whose notes contain `1rm`, `1 rm` or `one rep max` (any case) becomes a training
-max for that lift, at the row's weight and date, instead of a set. A `non-cycle` row always stays a
-set, and, with the `IMPORT_ASSIGN_ENABLED` setting on, a file that is this app's own lift-record
-export splits no rows.
+max for that lift, at the row's weight and date, instead of a set.
 
-Code: `packages/core/src/utils/import/splitLiftRecords.ts` (`splitLiftRecordsByDestination`); `apps/api/src/programs/import-use-cases/preview-import.ts` (`isLiftRecordExport`)
+Code: `packages/core/src/utils/import/splitLiftRecords.ts` (`splitLiftRecordsByDestination`)
 
-### rule-227
+### rule-240
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 23)
+
+An imported `non-cycle` lift-record row always stays a set, whatever its notes say.
+
+Code: `packages/core/src/utils/import/splitLiftRecords.ts` (`splitLiftRecordsByDestination`)
+
+### rule-241
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 22)
+
+With the `IMPORT_ASSIGN_ENABLED` setting on, a file that is this app's own lift-record export splits
+no rows into training maxes.
+
+Code: `apps/api/src/programs/import-use-cases/preview-import.ts` (`isLiftRecordExport`)
+
+### rule-242
 
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 4)
 
@@ -2239,7 +2358,7 @@ sessions starts a new one. A gap of exactly 14 days doesn't.
 
 Code: `packages/core/src/utils/import/segmentLiftHistory.ts` (`BREAK_DAYS`)
 
-### rule-228
+### rule-243
 
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decisions 6 and 7)
 
@@ -2251,7 +2370,7 @@ otherwise `in-progress`.
 
 Code: `packages/core/src/utils/import/segmentLiftHistory.ts` (`suggestStretchStatus`)
 
-### rule-229
+### rule-244
 
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 19)
 
@@ -2262,7 +2381,7 @@ one that keeps sets moves a start or end that lies in the range to its first or 
 
 Code: `apps/api/src/programs/import-overwrite.ts` (`planOverwrite`)
 
-### rule-230
+### rule-245
 
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decisions 19 and 21)
 
@@ -2271,9 +2390,9 @@ nothing. Otherwise a snapshot of what it removes is saved before anything is rem
 
 Code: `apps/api/src/programs/import-overwrite.ts` (`parseOverwrite`, `replaceStoredHistory`)
 
-### rule-231
+### rule-246
 
-**Status:** accepted · **Authority:** [ADR-042][adr-042] (amendment of 2026-11-13, decision 4)
+**Status:** accepted · **Authority:** [ADR-042][adr-042] (#1254 amendment, decision 4)
 
 Only one import commit per user runs at a time: a second one started while the first holds the lock
 gets 409 `import-in-progress` and writes nothing.
@@ -2282,7 +2401,7 @@ Code: `apps/api/src/programs/macrocycle-history.util.ts` (`lockForAssignedImport
 
 ## Export, backups and clearing data
 
-### rule-232
+### rule-247
 
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 22)
 
@@ -2293,7 +2412,7 @@ unchanged (`=x` → `'=x` → `=x`; `''=x` → `'''=x` → `''=x`; `'tis` stays 
 
 Code: `packages/core/src/utils/export/serializeExportCsv.ts` (`escapeCsvFormula`, `unescapeCsvFormula`)
 
-### rule-233
+### rule-248
 
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 22)
 
@@ -2302,28 +2421,29 @@ status; otherwise, and for non-cycle sets, it is empty.
 
 Code: `apps/api/src/data-export/lift-record-export.ts` (`withStatuses`)
 
-### rule-234
+### rule-249
 
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 22)
 
-A sets download is split into parts of at most 5,000 rows. Groups (one per macrocycle, and one per
-non-cycle workout) go in order of their earliest set date, then program, macrocycle number and
-workout number. A part is closed before a group that would take it past 5,000 rows.
+A sets download is split into parts of at most as many rows as an import file may have
+([rule-235](#rule-235)). Groups (one per macrocycle, and one per non-cycle workout) go in order of
+their earliest set date, then program, macrocycle number and workout number. A part is closed before
+a group that would take it past that limit.
 
 Code: `apps/api/src/data-export/lift-record-export.ts` (`planParts`, `exportParts`)
 
-### rule-235
+### rule-250
 
 **Status:** proposed · **Authority:** none written; found in code
 
-A single group of more rows than a part holds is cut into consecutive slices of a full part each,
-every slice in a part of its own, and its remainder starts the next part. Note: added in
-[#1341][i-1341]; decision 22 of [Import macrocycle assignment][p-macro-import] says parts are cut
-between macrocycles.
+A single group of more rows than a part holds ([rule-249](#rule-249)) is cut into consecutive
+slices of a full part each, every slice in a part of its own, and its remainder starts the next
+part. Note: added in [#1341][i-1341]; decision 22 of [Import macrocycle assignment][p-macro-import]
+says parts are cut between macrocycles.
 
 Code: `apps/api/src/data-export/lift-record-export.ts` (`planParts`)
 
-### rule-236
+### rule-251
 
 **Status:** accepted · **Authority:** [Download my data export][p-export]
 
@@ -2332,7 +2452,7 @@ import batches.
 
 Code: `apps/api/src/data-export/build-data-export.ts` (`planExportFiles`, `LOGBOOK_SCHEMA_VERSION`); `apps/api/src/ports/IUserDataExportRepository.ts` (`UserDataRows`)
 
-### rule-237
+### rule-252
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2341,7 +2461,7 @@ empty list included. Note: [#2287][i-2287]'s design record states it.
 
 Code: `apps/api/src/data-export/build-data-export.ts` (`planExportFiles`)
 
-### rule-238
+### rule-253
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2350,7 +2470,7 @@ of leading and trailing `-`, at most 80 characters, `program` when empty).
 
 Code: `apps/api/src/data-export/build-data-export.ts` (`uniqueFolder`)
 
-### rule-239
+### rule-254
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2359,7 +2479,7 @@ case) is prefixed `program-`.
 
 Code: `apps/api/src/data-export/build-data-export.ts` (`uniqueFolder`, `RESERVED_FOLDER_NAME`)
 
-### rule-240
+### rule-255
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2367,7 +2487,7 @@ An other-program folder name already taken, ignoring case, gets `-2`, `-3` and s
 
 Code: `apps/api/src/data-export/build-data-export.ts` (`uniqueFolder`)
 
-### rule-241
+### rule-256
 
 **Status:** accepted · **Authority:** [ADR-044][adr-044] (decision 2); [Import macrocycle assignment][p-macro-import] (decision 20)
 
@@ -2378,7 +2498,7 @@ programs and lifts, modifications, body weight, goals, focus blocks, missing-max
 
 Code: `apps/api/src/ports/ITrainingDataRepository.ts` (`TRAINING_TABLES`)
 
-### rule-242
+### rule-257
 
 **Status:** accepted · **Authority:** [ADR-044][adr-044] (decision 2)
 
@@ -2387,7 +2507,7 @@ clear that can't save its snapshot clears nothing.
 
 Code: `apps/api/src/snapshots/training-data.service.ts` (`clearTrainingData`)
 
-### rule-243
+### rule-258
 
 **Status:** accepted · **Authority:** [ADR-044][adr-044] (decision 4); [Import macrocycle assignment][p-macro-import] (decision 21)
 
@@ -2396,7 +2516,7 @@ it as gone, whether or not it has been deleted yet.
 
 Code: `apps/api/src/snapshots/training-data.service.ts` (`SNAPSHOT_RETENTION_DAYS`)
 
-### rule-244
+### rule-259
 
 **Status:** accepted · **Authority:** [ADR-044][adr-044] (decision 3)
 
@@ -2405,7 +2525,7 @@ program already holds, and any row whose key a stored row holds.
 
 Code: `apps/api/src/snapshots/training-data.service.ts` (`skipStoredSets`, `restoreSnapshot`)
 
-### rule-245
+### rule-260
 
 **Status:** accepted · **Authority:** [ADR-044][adr-044] (decision 3)
 
@@ -2416,7 +2536,7 @@ Code: `apps/api/src/snapshots/training-data.service.ts` (`restoreSnapshot`, `pla
 
 ## Sync and idempotency
 
-### rule-246
+### rule-261
 
 **Status:** accepted · **Authority:** [ADR-051][adr-051] (decision 3)
 
@@ -2425,9 +2545,9 @@ anything else gets 400. Keys are scoped to the user.
 
 Code: `apps/api/src/common/idempotency.interceptor.ts` (`MAX_IDEMPOTENCY_KEY_LENGTH`, `KEY_PATTERN`)
 
-### rule-247
+### rule-262
 
-**Status:** accepted · **Authority:** [ADR-051][adr-051] (decision 3, Amendment 1)
+**Status:** accepted · **Authority:** [ADR-051][adr-051] (decision 3; Amendment 1)
 
 A request whose key is already stored with the same fingerprint gets the stored response, marked
 `Idempotent-Replayed: true`, and the handler doesn't run. The same key with a different fingerprint
@@ -2436,7 +2556,7 @@ gets 422 `idempotency-key-reused`. The fingerprint is the method, route, path pa
 
 Code: `apps/api/src/common/idempotency.interceptor.ts` (`IdempotencyInterceptor.intercept`, `requestTarget`)
 
-### rule-248
+### rule-263
 
 **Status:** accepted · **Authority:** [ADR-051][adr-051] (Amendment 1)
 
@@ -2445,7 +2565,7 @@ runs again.
 
 Code: `apps/api/src/common/idempotency.interceptor.ts` (`IdempotencyInterceptor.intercept`)
 
-### rule-249
+### rule-264
 
 **Status:** accepted · **Authority:** [ADR-051][adr-051] (Amendment 1)
 
@@ -2455,7 +2575,7 @@ transaction timeout (5 seconds of the default 15), then replays or runs; past th
 
 Code: `apps/api/src/common/idempotency.interceptor.ts` (`idempotencyKeyWaitMs`); `apps/api/src/adapters/prisma/idempotency-key.repository.ts` (`claim`)
 
-### rule-250
+### rule-265
 
 **Status:** accepted · **Authority:** [ADR-051][adr-051] (Amendment 2)
 
@@ -2464,7 +2584,7 @@ A key is kept 7 days. After that it is never replayed, and the same key runs as 
 
 Code: `apps/api/src/ports/IIdempotencyKeyRepository.ts` (`IDEMPOTENCY_KEY_TTL_MS`)
 
-### rule-251
+### rule-266
 
 **Status:** accepted · **Authority:** [ADR-051][adr-051] (Amendment 2)
 
@@ -2474,7 +2594,7 @@ weight, logged body weight and set structure all match; otherwise it gets 409.
 
 Code: `apps/api/src/programs/lift-records.controller.ts` (`createLiftRecord`)
 
-### rule-252
+### rule-267
 
 **Status:** proposed · **Authority:** [ADR-051][adr-051] (decision 1)
 
@@ -2483,7 +2603,7 @@ same fields returns the stored set with 200; with different fields, 409.
 
 Code: not built yet
 
-### rule-253
+### rule-268
 
 **Status:** proposed · **Authority:** [ADR-051][adr-051] (decisions 2 and 4)
 
@@ -2491,7 +2611,7 @@ Deleted sets leave tombstones kept 90 days; a change cursor older than that gets
 
 Code: not built yet
 
-### rule-254
+### rule-269
 
 **Status:** proposed · **Authority:** [ADR-051][adr-051] (decision 4)
 
@@ -2499,7 +2619,7 @@ A change page holds 500 items by default and at most 1000.
 
 Code: not built yet
 
-### rule-255
+### rule-270
 
 **Status:** proposed · **Authority:** [ADR-051][adr-051] (decision 4)
 
@@ -2507,7 +2627,7 @@ The last change page's cursor is set to the server's time minus 2 minutes.
 
 Code: not built yet
 
-### rule-256
+### rule-271
 
 **Status:** proposed · **Authority:** [ADR-051][adr-051] (decision 6)
 
@@ -2518,7 +2638,7 @@ Code: not built yet
 
 ## Body weight and measurements
 
-### rule-257
+### rule-272
 
 **Status:** accepted · **Authority:** [Body weight history][p-body-weight]
 
@@ -2527,7 +2647,7 @@ it. The latest weigh-in is the one with the latest date, not the last recorded.
 
 Code: `apps/api/src/body-weight/body-weight.controller.ts` (`recordBodyWeight`, `getLatestBodyWeight`); `apps/api/src/adapters/prisma/body-weight.repository.ts` (`getLatestBodyWeight`)
 
-### rule-258
+### rule-273
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2536,27 +2656,28 @@ A weigh-in or measurement date may be at most one day after the server's date; a
 
 Code: `apps/api/src/iso-date-param.ts` (`parseWriteDate`)
 
-### rule-259
+### rule-274
 
 **Status:** accepted · **Authority:** [Body weight history][p-body-weight]
 
 A weigh-in read from a note, or entered at the start of a workout, must be from 50 to 500 lb; in kg,
-from 23 to 227 (each bound converted as weights are converted between units, and rounded to a whole
-kg).
+from 23 to 227 (each bound converted as weights are converted between units, [rule-9](#rule-9), and
+rounded to a whole kg).
 
 Code: `packages/core/src/services/weighInNotes.ts` (`weighInBounds`)
 
-### rule-260
+### rule-275
 
 **Status:** accepted · **Authority:** [Body weight history][p-body-weight]
 
 A set note records a weigh-in when, after trimming, it starts with a number with at most one decimal
 place followed by the end of the note, a comma or a space, and that number is within the weigh-in
-bounds. `181.4` and `183.2, before breakfast` record one; `a grinder`, `1500` and `30` don't.
+bounds ([rule-274](#rule-274)). `150.5` and `152.0, before breakfast` record one; `a grinder`,
+`1500` and `30` don't.
 
 Code: `packages/core/src/services/weighInNotes.ts` (`weightFromNote`)
 
-### rule-261
+### rule-276
 
 **Status:** accepted · **Authority:** [Body weight history][p-body-weight]
 
@@ -2566,7 +2687,7 @@ that already has a weigh-in carries it as recorded.
 
 Code: `packages/core/src/services/weighInNotes.ts` (`findWeighInsInNotes`)
 
-### rule-262
+### rule-277
 
 **Status:** accepted · **Authority:** [Workout logging screen][p-logging]
 
@@ -2574,7 +2695,7 @@ A bodyweight lift's added load is `max(0, total load − body weight)`, rounded 
 
 Code: `packages/core/src/services/bodyWeight.ts` (`offeredAddedLoad`)
 
-### rule-263
+### rule-278
 
 **Status:** accepted · **Authority:** [Workout logging screen][p-logging]
 
@@ -2584,7 +2705,7 @@ minus the body weight.
 
 Code: `packages/view-models/src/workoutLogger/sets.ts` (`formatWarmUpWeight`)
 
-### rule-264
+### rule-279
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
 
@@ -2593,17 +2714,17 @@ mm for skinfolds. Anything else gets 400 and nothing is stored.
 
 Code: `packages/core/src/measurements/validate.ts` (`findMeasurementProblem`); `packages/core/src/measurements/catalog.ts` (`UNITS_BY_VALUE_TYPE`)
 
-### rule-265
+### rule-280
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
 
 A measurement value is checked against its kind's inclusive bounds in the base unit: kg converted to
-lb as weights are converted between units, cm to in at 2.54 cm per in. A value outside them gets 400
-and nothing is stored.
+lb as weights are converted between units ([rule-9](#rule-9)), cm to in at 2.54 cm per in. A value
+outside them gets 400 and nothing is stored.
 
 Code: `packages/core/src/measurements/validate.ts` (`inBaseUnit`, `problemWith`)
 
-### rule-266
+### rule-281
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2614,7 +2735,7 @@ proposal requires bounds without giving them.
 
 Code: `packages/core/src/measurements/catalog.ts` (`MEASUREMENT_KINDS`)
 
-### rule-267
+### rule-282
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
 
@@ -2624,7 +2745,7 @@ flat as half of it, rounded to 0.1.
 
 Code: `packages/view-models/src/measurements.ts` (`flatToAround`, `aroundToFlat`); `packages/core/src/measurements/catalog.ts` (`flatSpan`)
 
-### rule-268
+### rule-283
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]; [Physique explorer][p-physique] (new limb kinds)
 
@@ -2634,7 +2755,7 @@ and recording one form replaces the other.
 
 Code: `packages/core/src/measurements/validate.ts` (`findMeasurementProblem`, `replacedSides`); `packages/core/src/measurements/catalog.ts` (`MEASUREMENT_KINDS`)
 
-### rule-269
+### rule-284
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
 
@@ -2642,7 +2763,7 @@ The length unit is the one the lifter chose, else cm when the weight unit is kg,
 
 Code: `packages/types/src/api.ts` (`resolveLengthUnit`)
 
-### rule-270
+### rule-285
 
 **Status:** proposed · **Authority:** [Body-fat projection by method][p-body-fat-methods]
 
@@ -2654,7 +2775,7 @@ Code: `packages/core/src/measurements/validate.ts` (`problemWith`, `bodyFatMetho
 
 ## Physique and projection
 
-### rule-271
+### rule-286
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 2)
 
@@ -2664,7 +2785,7 @@ side, each above 0, and the body-fat formula and age are set.
 
 Code: `packages/core/src/measurements/bodyFat.ts` (`JACKSON_POLLOCK_7_SITES`, `jacksonPollock7BodyFatPercent`, `bodyFatReadings`)
 
-### rule-272
+### rule-287
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 2)
 
@@ -2676,7 +2797,7 @@ is above 1.1.
 
 Code: `packages/core/src/measurements/bodyFat.ts` (`jacksonPollock7BodyDensity`, `siriBodyFatPercent`)
 
-### rule-273
+### rule-288
 
 **Status:** proposed · **Authority:** [Body-fat projection by method][p-body-fat-methods]
 
@@ -2688,16 +2809,17 @@ not positive. Note: the proposal is a draft.
 
 Code: `packages/core/src/measurements/bodyFat.ts` (`usNavyBodyFatPercent`, `bodyFatReadings`)
 
-### rule-274
+### rule-289
 
 **Status:** proposed · **Authority:** [Body-fat projection by method][p-body-fat-methods]
 
 Relative Fat Mass is `64 − 20 × height / waist`, plus 12 with the female formula, on a date with a
-natural waist recorded and a height chosen as for US Navy. Note: the proposal is a draft.
+natural waist recorded and a height chosen as for US Navy ([rule-288](#rule-288)). Note: the
+proposal is a draft.
 
 Code: `packages/core/src/measurements/bodyFat.ts` (`relativeFatMassPercent`, `bodyFatReadings`)
 
-### rule-275
+### rule-290
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2705,7 +2827,7 @@ A calculated body-fat reading below 2 % or above 70 % is left out as a mismeasur
 
 Code: `packages/core/src/measurements/bodyFat.ts` (`bodyFatReadings`, `BODY_FAT_BOUNDS`)
 
-### rule-276
+### rule-291
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 2)
 
@@ -2715,7 +2837,7 @@ it isn't positive.
 
 Code: `packages/core/src/measurements/physique.ts` (`correctedArmMuscleCircumferenceCm`, `correctedMidThighMuscleCircumferenceCm`)
 
-### rule-277
+### rule-292
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 3, check 1)
 
@@ -2725,17 +2847,17 @@ default.
 
 Code: `packages/core/src/measurements/physique.ts` (`leftRightOf`, `DEFAULT_PHYSIQUE_SETTINGS`)
 
-### rule-278
+### rule-293
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 6)
 
-The page adds the check-with-a-professional note when any limb's left and right on one date differ
-by more than 10 % of the larger side, whatever the lifter's left/right threshold and whether that
-check is on.
+The page adds the check-with-a-professional note when any limb's left and right on one date
+differ by more than 10 % of the larger side, whatever the lifter's left/right threshold
+([rule-292](#rule-292)) and whether that check is on.
 
 Code: `packages/view-models/src/physique.ts` (`hasLargeSideGap`, `PROFESSIONAL_NOTE_GAP_PERCENT`)
 
-### rule-279
+### rule-294
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 3, check 2); source check, [#2350][i-2350] (2026-12-15)
 
@@ -2746,7 +2868,7 @@ default, of that reference.
 
 Code: `packages/core/src/measurements/physique.ts` (`FRAME_FORMULAS`, `frameReferenceCm`, `frameOf`)
 
-### rule-280
+### rule-295
 
 **Status:** accepted · **Authority:** owner decision, [#2274][i-2274] (2026-12-13, decisions 1 and 3); owner decision, [#2350][i-2350] (2026-12-15)
 
@@ -2754,7 +2876,7 @@ The frame check starts with every area off, and is unavailable with the female b
 
 Code: `packages/core/src/measurements/physique.ts` (`DEFAULT_PHYSIQUE_SETTINGS`, `frameOf`)
 
-### rule-281
+### rule-296
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 3, check 3); owner decision, [#2274][i-2274] (2026-12-13, decision 2)
 
@@ -2764,7 +2886,7 @@ lifter set; no band is set by default, and an inverted band counts as unset.
 
 Code: `packages/core/src/measurements/physique.ts` (`PHYSIQUE_RATIOS`, `ratioOf`, `usableBand`)
 
-### rule-282
+### rule-297
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 3, check 4)
 
@@ -2773,7 +2895,7 @@ The change check compares an area's newest reading with its newest reading on or
 
 Code: `packages/core/src/measurements/physique.ts` (`changeOf`, `monthsBefore`)
 
-### rule-283
+### rule-298
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 3, check 4)
 
@@ -2781,7 +2903,7 @@ The change check needs a weigh-in at most 14 days before each of the two reading
 
 Code: `packages/core/src/measurements/physique.ts` (`changeOf`, `MAX_WEIGH_IN_AGE_DAYS`)
 
-### rule-284
+### rule-299
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 3, check 4)
 
@@ -2790,15 +2912,16 @@ grew by less than the threshold, 1 % by default.
 
 Code: `packages/core/src/measurements/physique.ts` (`changeOf`, `DEFAULT_PHYSIQUE_SETTINGS`)
 
-### rule-285
+### rule-300
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 3, check 4)
 
-The change check uses fat-corrected sizes only when the skinfold was taken on both dates.
+The change check uses fat-corrected sizes ([rule-291](#rule-291)) only when the skinfold was taken
+on both dates.
 
 Code: `packages/core/src/measurements/physique.ts` (`changeOf`)
 
-### rule-286
+### rule-301
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique] (section 4)
 
@@ -2808,7 +2931,7 @@ Hamstrings; calf → Calves; hips → Glutes; natural waist → none.
 
 Code: `packages/core/src/measurements/physique.ts` (`PHYSIQUE_FOCUS_AREAS`)
 
-### rule-287
+### rule-302
 
 **Status:** proposed · **Authority:** [Weight projection][p-projection]
 
@@ -2817,7 +2940,7 @@ tracker energy and a calorie target apply only with tracker data on at least 14 
 
 Code: `packages/core/src/projection/constants.ts` (`PROJECTION_WINDOW_DAYS`, `MIN_WEIGH_IN_DAYS`, `MIN_TRACKER_DAYS`)
 
-### rule-288
+### rule-303
 
 **Status:** proposed · **Authority:** [Weight projection][p-projection]
 
@@ -2826,7 +2949,7 @@ most 3 × 365 = 1095 days.
 
 Code: `packages/core/src/projection/constants.ts` (`MAX_HORIZON_DAYS`, `HORIZON_UNIT_DAYS`); `packages/core/src/projection/weightProjection.ts` (`projectionHorizonDays`)
 
-### rule-289
+### rule-304
 
 **Status:** proposed · **Authority:** [Weight projection][p-projection]
 
@@ -2835,7 +2958,7 @@ weigh-in by `1 − 0.9^n` of the difference, where n is the days since the previ
 
 Code: `packages/core/src/projection/weightProjection.ts` (`dailyMeans`, `smoothedTrend`); `packages/core/src/projection/constants.ts` (`TREND_SMOOTHING_FACTOR`)
 
-### rule-290
+### rule-305
 
 **Status:** proposed · **Authority:** [Weight projection][p-projection]
 
@@ -2848,7 +2971,7 @@ Code: `packages/core/src/projection/weightProjection.ts` (`leanShare`, `energyDe
 
 ## Supplements
 
-### rule-291
+### rule-306
 
 **Status:** accepted · **Authority:** [Supplements module][p-supplements]
 
@@ -2857,7 +2980,7 @@ and unverified items are shown but never counted.
 
 Code: `packages/core/src/supplements/placements.ts` (`placements`)
 
-### rule-292
+### rule-307
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2866,7 +2989,7 @@ its slot is a workout slot (pre-, intra- or post-workout), when it applies on no
 
 Code: `packages/core/src/supplements/placements.ts` (`doseAppliesOn`)
 
-### rule-293
+### rule-308
 
 **Status:** accepted · **Authority:** [Supplements module][p-supplements]
 
@@ -2876,7 +2999,7 @@ that day; a dose with a blank amount adds 0. Amounts are summed exactly, as whol
 
 Code: `packages/core/src/supplements/totals.ts` (`ingredientTotals`, `toNanograms`)
 
-### rule-294
+### rule-309
 
 **Status:** accepted · **Authority:** [Supplements module][p-supplements]
 
@@ -2885,16 +3008,16 @@ taurine and glycine don't count.
 
 Code: `packages/core/src/supplements/totals.ts` (`supplementalProtein`)
 
-### rule-295
+### rule-310
 
 **Status:** accepted · **Authority:** [Supplements module][p-supplements]
 
 A late-stimulant advisory flags each counted workout-slot dose containing caffeine on a day type
-whose session time is strictly after the caffeine cutoff.
+whose session time is strictly after the caffeine cutoff ([rule-311](#rule-311)).
 
 Code: `packages/core/src/supplements/advisories.ts` (`lateStimulant`)
 
-### rule-296
+### rule-311
 
 **Status:** proposed · **Authority:** none written; found in code
 
@@ -2903,7 +3026,7 @@ supplements proposal names the lifter's cutoff setting, not its default.
 
 Code: `packages/core/src/supplements/advisories.ts` (`DEFAULT_CAFFEINE_CUTOFF`)
 
-### rule-297
+### rule-312
 
 **Status:** accepted · **Authority:** [Supplements module][p-supplements]
 
@@ -2911,7 +3034,7 @@ A caffeine advisory fires when a day's caffeine from counted doses is 350 mg or 
 
 Code: `packages/core/src/supplements/advisories.ts` (`highCaffeine`, `CAFFEINE_ADVISORY_MG`)
 
-### rule-298
+### rule-313
 
 **Status:** accepted · **Authority:** [Supplements module][p-supplements]
 
@@ -2920,7 +3043,7 @@ mg; exactly 3,400 mg doesn't fire.
 
 Code: `packages/core/src/supplements/advisories.ts` (`highPotassium`, `POTASSIUM_ADVISORY_MG`)
 
-### rule-299
+### rule-314
 
 **Status:** accepted · **Authority:** [Supplements module][p-supplements]
 
@@ -2929,7 +3052,7 @@ slot.
 
 Code: `packages/core/src/supplements/advisories.ts` (`adaptogenAtNight`)
 
-### rule-300
+### rule-315
 
 **Status:** accepted · **Authority:** [Supplements module][p-supplements]
 
