@@ -90,9 +90,15 @@ describe('FocusPoolRow stand-in and new-row notes', () => {
     expect(screen.getByText(/^Stands in for no lift yet/)).toBeInTheDocument();
   });
 
-  it('says nothing about standing in for a lift that follows the selection', () => {
+  it('says nothing about standing in for a lift that follows the selection and stands in for none', () => {
     renderIn([defaultPoolEntry('Upright Row')], defaultPoolEntry('Upright Row'));
-    expect(screen.queryByText(/Stands in for/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/stands in for/i)).not.toBeInTheDocument();
+  });
+
+  it('says a lift planned on its own also stands in, when one is its substitute', () => {
+    const planned = defaultPoolEntry('Arnold Press');
+    renderIn([{ ...defaultPoolEntry('Upright Row'), include: 'rule', ruleLift: 'Squat', ruleInstead: 'Arnold Press' }, planned], planned);
+    expect(screen.getByText('Also stands in for Upright Row.')).toBeInTheDocument();
   });
 
   it('says a new row’s prescription is a starting point, and an existing row’s isn’t', () => {

@@ -203,13 +203,17 @@ export default function FocusPoolRow({
       </div>
       {/* Any lift can join the pool; one that doesn't suit the block is said, not refused (#2702). */}
       {liftOffTarget(lift, block.area, resolveMuscles) && <p className={styles.poolNote}>{offTargetText(lift, block.area)}.</p>}
-      {entry.include === 'swap' && (
+      {entry.include === 'swap' ?
         <p className={styles.poolNote}>
           {standsInFor.length > 0
             ? `Stands in for ${LIFT_LIST.format(standsInFor)}.`
             : 'Stands in for no lift yet: choose it as another lift’s “Instead, do” or overlap swap, or set Include to Follows selection.'}
         </p>
-      )}
+      : standsInFor.length > 0 && (
+          // A lift planned on its own can stand in too; its row says so, as a stand-in's does.
+          <p className={styles.poolNote}>Also stands in for {LIFT_LIST.format(standsInFor)}.</p>
+        )
+      }
       {isNew && (
         <p className={styles.poolNote}>
           These are starting values, the same for every lift added to this block: change them below to suit {lift}.
