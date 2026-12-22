@@ -8,6 +8,7 @@ import { MacrocycleDashboardController } from './macrocycle-dashboard.controller
 import { MacrocycleGenerationController } from './macrocycle-generation.controller';
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
 import { MacrocyclePlanController } from './macrocycle-plan.controller';
+import { AttachNonCycleWorkoutController } from './attach-non-cycle-workout.controller';
 import { ImportController } from './import.controller';
 import { LiftRecordsController } from './lift-records.controller';
 import { RecordedProgramsController } from './recorded-programs.controller';
@@ -44,6 +45,7 @@ import { WorkoutsController } from './workouts.controller';
     ManageLiftsController,
     NonCycleWorkoutsController,
     NonCycleReferenceController,
+    AttachNonCycleWorkoutController,
     ProgramSpecController,
     ProgramDayGroupController,
     ImportController,

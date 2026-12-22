@@ -566,6 +566,15 @@ export interface NonCycleWorkoutResponse {
 }
 
 /**
+ * Request body for `POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/attach`
+ * (#2790): the non-cycle workout whose sets move into that workout of the current macrocycle.
+ * The macrocycle's id travels in the `X-Macrocycle-Id` header, as with any page write.
+ */
+export interface AttachNonCycleWorkoutRequest {
+  nonCycleWorkoutNum: number;
+}
+
+/**
  * What a non-cycle workout shows beside a lift for reference (decision 23): its training max in
  * the active program, and the previous max with the reps last performed at it. Weights are in
  * pounds, the stored unit. `null` when the active program has no max for the lift.
