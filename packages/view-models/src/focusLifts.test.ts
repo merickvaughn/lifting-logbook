@@ -1,6 +1,6 @@
 import { LIFT_CATALOG, buildMuscleTargetResolver, defaultPoolEntry } from '@lifting-logbook/core';
 import type { FocusPoolEntry } from '@lifting-logbook/types';
-import { dropUnusedStandIns, focusLiftOptions, liftOffTarget, offTargetText, outsidePoolText } from './focusLifts';
+import { dropUnusedStandIns, focusLiftGroups, focusLiftOptions, liftOffTarget, offTargetText, outsidePoolText } from './focusLifts';
 
 const own = (...names: string[]) => names.map((name) => ({ name }));
 
@@ -33,6 +33,27 @@ describe('focusLiftOptions (#2702)', () => {
     expect(lifts).not.toContain('Old Curl');
     expect(lifts).not.toContain('Gone Row');
     expect(lifts.filter((lift) => lift === 'Squat')).toHaveLength(1);
+  });
+
+  it('groups the same lifts, in the same order, under headings (#2724)', () => {
+    const input = { exclude: ['Cable Curl'], customLifts: own('Zottman Row', 'Band Curl') };
+    const groups = focusLiftGroups('Biceps', input);
+    expect(groups.map((group) => group.heading)).toEqual(['Trains Biceps', 'Other lifts', 'Your lifts']);
+    // The flat list, untagged, is the groups' lifts in order.
+    expect(groups.flatMap((group) => group.options.map(([lift]) => lift))).toEqual(
+      focusLiftOptions('Biceps', input).map(([lift]) => lift),
+    );
+    expect(groups[0]?.options).toContainEqual(['Hammer Curl', 'Hammer Curl']);
+    expect(groups[2]?.options).toEqual([
+      ['Band Curl', 'Band Curl'],
+      ['Zottman Row', 'Zottman Row'],
+    ]);
+  });
+
+  it('names a quality’s group by the quality, keeps what a lift needs, and leaves out an empty group', () => {
+    const groups = focusLiftGroups('Power', { exclude: [], owned: [] });
+    expect(groups.map((group) => group.heading)).toEqual(['Power lifts', 'Other lifts']);
+    expect(groups[0]?.options.some(([, label]) => label.includes(' · needs '))).toBe(true);
   });
 
   it('leaves out a catalog lift whose id or alias is excluded (#2719)', () => {

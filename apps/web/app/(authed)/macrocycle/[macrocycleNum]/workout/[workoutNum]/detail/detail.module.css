@@ -891,6 +891,16 @@
   flex: 1;
 }
 
+/* A block's selection dropdown under its visible label (#2711). */
+.selLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  max-width: 100%;
+}
+
 .sel {
   font: inherit;
   font-size: var(--font-size-xs);

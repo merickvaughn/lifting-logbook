@@ -62,6 +62,54 @@ describe('FocusPoolRow off-area note', () => {
   });
 });
 
+// #2725: a stand-in names the lifts it stands in for, and a new row says its values are a start.
+describe('FocusPoolRow stand-in and new-row notes', () => {
+  const standIn = { ...defaultPoolEntry('Arnold Press'), include: 'swap' as const };
+  function renderIn(pool: FocusPoolEntry[], entry: FocusPoolEntry, overlap: FocusBlock['overlap'] = 'anyway', isNew = false) {
+    render(
+      <FocusPoolRow block={{ ...block, overlap, pool }} entry={entry} programLifts={['Squat']} unit="lbs" waveIncrements={{ plate: 5, plateVaries: false }} onChange={jest.fn()} onChangeLift={jest.fn()} onRemove={jest.fn()} {...ROW} isNew={isNew} />,
+    );
+  }
+
+  it('names the lifts a stand-in stands in for: a sit-out’s substitute and an overlap swap', () => {
+    const pool = [
+      { ...defaultPoolEntry('Upright Row'), include: 'rule' as const, ruleLift: 'Squat', ruleInstead: 'Arnold Press' },
+      { ...defaultPoolEntry('Face Pull'), swapTo: 'Arnold Press' },
+      standIn,
+    ];
+    renderIn(pool, standIn, 'swap');
+    expect(screen.getByText('Stands in for Upright Row and Face Pull.')).toBeInTheDocument();
+    cleanup();
+    // Without the overlap swap mode, Face Pull's swap does nothing, so only the sit-out counts.
+    renderIn(pool, standIn);
+    expect(screen.getByText('Stands in for Upright Row.')).toBeInTheDocument();
+  });
+
+  it('says a stand-in no lift uses yet stands in for nothing', () => {
+    renderIn([defaultPoolEntry('Upright Row'), standIn], standIn);
+    expect(screen.getByText(/^Stands in for no lift yet/)).toBeInTheDocument();
+  });
+
+  it('says nothing about standing in for a lift that follows the selection and stands in for none', () => {
+    renderIn([defaultPoolEntry('Upright Row')], defaultPoolEntry('Upright Row'));
+    expect(screen.queryByText(/stands in for/i)).not.toBeInTheDocument();
+  });
+
+  it('says a lift planned on its own also stands in, when one is its substitute', () => {
+    const planned = defaultPoolEntry('Arnold Press');
+    renderIn([{ ...defaultPoolEntry('Upright Row'), include: 'rule', ruleLift: 'Squat', ruleInstead: 'Arnold Press' }, planned], planned);
+    expect(screen.getByText('Also stands in for Upright Row.')).toBeInTheDocument();
+  });
+
+  it('says a new row’s prescription is a starting point, and an existing row’s isn’t', () => {
+    renderIn([defaultPoolEntry('Push Press')], defaultPoolEntry('Push Press'), 'anyway', true);
+    expect(screen.getByText(/^These are starting values/)).toBeInTheDocument();
+    cleanup();
+    renderIn([defaultPoolEntry('Push Press')], defaultPoolEntry('Push Press'));
+    expect(screen.queryByText(/starting values/)).not.toBeInTheDocument();
+  });
+});
+
 // #2539: a rule lift can do another pool lift on the days it would be skipped.
 describe('FocusPoolRow rule substitute', () => {
   const pooled = {
