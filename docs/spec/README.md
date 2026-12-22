@@ -36,18 +36,31 @@ Every entry has the same shape: a `###` heading that is its ID, one line with it
 authority, then its statement.
 
 ```markdown
-### requirement-12
+### requirement-37
 
-**Status:** accepted · **Authority:** [J1](../PRD.md#jobs-to-be-done); [Workout logging screen](../proposals/2026-04-29-workout-logging-screen.md)
+**Status:** accepted · **Authority:** [J1][jobs]; [Workout logging screen][p-logging]
 
-The lifter can log the weight and reps of each set of a lift in a workout.
+Working sets are prefilled with the planned weight and reps. The lifter logs each set's weight and
+reps, with an optional note.
 ```
 
-- **Statement.** One to three plain sentences in the present tense, about behaviour a lifter or an
-  API client can observe. Not how the code does it.
+- **Statement.** One to three plain sentences in the present tense. Most entries are behaviour a
+  lifter or an API client can observe; an entry may also name a constraint on how the app is built
+  (for example, that its alert rules are files in the repository).
+  - **One entry is one thing** a single test or check can confirm or refute. Split a statement that
+    lists several separately testable behaviours.
+  - **Say what a control does, not its label.** "The lifter can end the workout early", not "End
+    workout appears". Exact wording belongs in tests.
+  - **No precise values.** A formula, threshold or limit is a rule in `rules.md`, and a measurable
+    target is in `quality.md`; the entry says what the app does and that a rule decides the detail.
 - **Authority.** Where the entry comes from: a PRD job (`J1` to `J5`) or other PRD section, a
-  proposal, an ADR, a standard in [`docs/standards/`](../standards/), or an owner decision. An owner decision is cited by the issue or PR where the owner made it, with its
-  date, for example `owner decision, #1871 (2026-12-10)`. Several authorities may be listed.
+  proposal, an ADR, a standard in [`docs/standards/`](../standards/), or an owner decision. An owner
+  decision is cited by the issue or PR where the owner made it, with its date, for example
+  `owner decision, #1871 (2026-12-10)`. Several authorities may be listed. Links are
+  reference-style (`[ADR-051][adr-051]`), with every label defined once at the end of the file.
+- **Checked by** (optional). `**Checked by:** review`, added to the status line, marks an
+  `accepted` entry that no automated test can confirm: a scope limit, or a constraint such as a
+  runbook existing. The traceability check lists these apart from entries no test cites.
 - **Status.** One of:
 
   | # | Status | Meaning |
@@ -67,9 +80,10 @@ The lifter can log the weight and reps of each set of a lift in a workout.
 A PR that changes what the app must do changes the catalogue in the same PR.
 
 - **Add:** write a new entry with the next unused ID in its file, under the area it belongs to.
-- **Change what an entry requires:** if the change is a correction or a narrowing the owner agreed,
-  edit the statement and add the new authority. If it replaces the requirement with a different
-  one, add a new entry and mark the old one `superseded by <new id>`.
+- **Fix wording:** a correction that leaves what is required unchanged edits the statement in place.
+- **Change what an entry requires,** including narrowing it: add a new entry with the new authority
+  and mark the old one `superseded by <new id>`, so tests that cite the old ID show up as citing a
+  superseded entry.
 - **Retire:** set the status to `retired` and add the authority for retiring it. Keep the heading
   and the statement, so tests and links that cite the ID still find it.
 - **A proposal:** when it is accepted, its acceptance criteria become `proposed` entries; when it
@@ -86,10 +100,11 @@ rather than editing the entry to match, unless the owner decides the behaviour s
 A test names the entries it checks in a comment above its `describe`, `it` or `test`:
 
 ```ts
-// spec: requirement-12, rule-4
+// spec: requirement-37, rule-4
 it('records the weight and reps of each set', () => {
 ```
 
 A traceability check ([#2650](https://github.com/merickvaughn/lifting-logbook/issues/2650)) will
-list `accepted` entries that no test cites, and citations of IDs that don't exist. It reports and
+list `accepted` entries that no test cites (apart from those checked by review), and citations of
+IDs that don't exist. It reports and
 does not block until it has been calibrated (ADR-060 decision 8).

@@ -9,42 +9,37 @@ Precise values (formulas, rounding, thresholds, limits) are business rules and b
 targets belong in `quality.md` ([#2649](https://github.com/merickvaughn/lifting-logbook/issues/2649)).
 An entry here says what the app does and, where a rule decides the detail, says so.
 
-The backfill on 2026-12-21 checked each `accepted` entry against the code at `8ffc5ecc`. Entries
-whose authority is a proposal still marked `accepted` in its file, but whose code has shipped, are
-`accepted` here; [#2738](https://github.com/merickvaughn/lifting-logbook/issues/2738) tracks
-correcting those proposal files.
-
 ## Contents
 
-| # | Area | Entries |
-|---|---|---|
-| 1 | [Accounts and sign-in](#accounts-and-sign-in) | 1-4 |
-| 2 | [Data isolation](#data-isolation) | 5-7 |
-| 3 | [API contract](#api-contract) | 8-14 |
-| 4 | [Programs and macrocycles](#programs-and-macrocycles) | 15-21 |
-| 5 | [Macrocycle dashboard](#macrocycle-dashboard) | 22-27 |
-| 6 | [Workout schedule](#workout-schedule) | 28-32 |
-| 7 | [Workout logging](#workout-logging) | 33-41 |
-| 8 | [Grouped and staged sets](#grouped-and-staged-sets) | 42-46 |
-| 9 | [Timed groups](#timed-groups) | 47-52 |
-| 10 | [Workout timer](#workout-timer) | 53-59 |
-| 11 | [Training maxes](#training-maxes) | 60-71 |
-| 12 | [Onboarding](#onboarding) | 72-77 |
-| 13 | [Strength goals](#strength-goals) | 78-80 |
-| 14 | [Lifts](#lifts) | 81-112 |
-| 15 | [Weekly sets per muscle group](#weekly-sets-per-muscle-group) | 113-116 |
-| 16 | [Focus work](#focus-work) | 117-129 |
-| 17 | [Diet and training phases](#diet-and-training-phases) | 130-131 |
-| 18 | [Supplements](#supplements) | 132-144 |
-| 19 | [Body weight and measurements](#body-weight-and-measurements) | 145-159 |
-| 20 | [Physique](#physique) | 160-168 |
-| 21 | [History](#history) | 169 |
-| 22 | [Import](#import) | 170-185 |
-| 23 | [Export, backups and clearing data](#export-backups-and-clearing-data) | 186-192 |
-| 24 | [Settings](#settings) | 193-196 |
-| 25 | [Mobile and sync](#mobile-and-sync) | 197-203 |
-| 26 | [Operations](#operations) | 204-210 |
-| 27 | [Scope limits](#scope-limits) | 211-216 |
+| # | Area |
+|---|---|
+| 1 | [Accounts and sign-in](#accounts-and-sign-in) |
+| 2 | [Data isolation](#data-isolation) |
+| 3 | [API contract](#api-contract) |
+| 4 | [Programs and macrocycles](#programs-and-macrocycles) |
+| 5 | [Macrocycle dashboard](#macrocycle-dashboard) |
+| 6 | [Workout schedule](#workout-schedule) |
+| 7 | [Workout logging](#workout-logging) |
+| 8 | [Grouped and staged sets](#grouped-and-staged-sets) |
+| 9 | [Timed groups](#timed-groups) |
+| 10 | [Workout timer](#workout-timer) |
+| 11 | [Training maxes](#training-maxes) |
+| 12 | [Onboarding](#onboarding) |
+| 13 | [Strength goals](#strength-goals) |
+| 14 | [Lifts](#lifts) |
+| 15 | [Weekly sets per muscle group](#weekly-sets-per-muscle-group) |
+| 16 | [Focus work](#focus-work) |
+| 17 | [Diet and training phases](#diet-and-training-phases) |
+| 18 | [Supplements](#supplements) |
+| 19 | [Body weight and measurements](#body-weight-and-measurements) |
+| 20 | [Physique](#physique) |
+| 21 | [History](#history) |
+| 22 | [Import](#import) |
+| 23 | [Export, backups and clearing data](#export-backups-and-clearing-data) |
+| 24 | [Settings](#settings) |
+| 25 | [Mobile and sync](#mobile-and-sync) |
+| 26 | [Operations](#operations) |
+| 27 | [Scope limits](#scope-limits) |
 
 ---
 
@@ -61,8 +56,10 @@ sent to sign in.
 
 **Status:** accepted · **Authority:** [ADR-005][adr-005]; [ADR-032][adr-032]
 
-Every API route except the health, readiness and version probes requires a bearer token, which the
-API verifies. A request with a missing or invalid token is refused.
+Every API route except the health, readiness and version probes requires a lifter's bearer token,
+which the API verifies. A request with a missing or invalid token is refused. The one exception is
+the internal supplement sheet mirror, which accepts only a Google-signed service token
+([ADR-047][adr-047]).
 
 ### requirement-3
 
@@ -81,7 +78,7 @@ subscriptions.
 
 ### requirement-5
 
-**Status:** accepted · **Authority:** [ADR-003][adr-003]; [ADR-010][adr-010]
+**Status:** accepted · **Authority:** [ADR-010][adr-010]
 
 A signed-in user can read and change only their own data. Another user's rows are invisible to
 every read and write, including a request that names one by its id.
@@ -95,7 +92,7 @@ refused.
 
 ### requirement-7
 
-**Status:** accepted · **Authority:** [ADR-051][adr-051] (decision 1)
+**Status:** proposed · **Authority:** [ADR-051][adr-051] (decision 1); client-supplied ids are [#1696][i-1696]
 
 A write that supplies an identifier already used by another user's row is refused without
 revealing anything about that row.
@@ -113,7 +110,8 @@ The API is REST over HTTP with JSON bodies. It offers no GraphQL endpoint.
 **Status:** accepted · **Authority:** [ADR-052][adr-052]
 
 Every route a client uses is served under the `/v1` path prefix. The health, readiness and version
-probes are served without a prefix.
+probes are served without a prefix. Until [#1709][i-1709] lands, the other routes are also still
+served without the prefix.
 
 ### requirement-10
 
@@ -133,8 +131,16 @@ matches what the code generates.
 
 **Status:** accepted · **Authority:** [ADR-056][adr-056]
 
-The web and mobile clients check each API response against a shared schema and treat a response
-that doesn't match as a failure.
+The web client checks the API's responses on the logging path (lift records, the workout, training
+maxes and their history) against a shared schema. A read that doesn't match fails; a write that
+doesn't match is reported and its body still used.
+
+### requirement-218
+
+**Status:** proposed · **Authority:** [ADR-056][adr-056] (decision 8); [#1754][i-1754]
+
+The web and mobile clients check every API response they use against a shared schema, not only the
+logging path's.
 
 ### requirement-13
 
@@ -147,8 +153,10 @@ user. An over-limit request gets a rate-limited error body.
 
 **Status:** accepted · **Authority:** [ADR-051][adr-051] (decision 3)
 
-A write sent again with an `Idempotency-Key` the API has already answered returns the first
-response without running again. The same key sent with different content is refused.
+Creating, changing or deleting a logged set, changing a lift in a workout, and creating a focus
+block each accept an `Idempotency-Key`. Sent again with a key the API has already answered, the
+write returns the first response without running again; the same key with different content is
+refused.
 
 ## Programs and macrocycles
 
@@ -161,7 +169,7 @@ the lifter's history and training maxes.
 
 ### requirement-16
 
-**Status:** accepted · **Authority:** [ADR-048][adr-048]
+**Status:** accepted · **Authority:** owner decision, [PR #255][pr-255] (2026-05-15); [ADR-048][adr-048] (the program's length)
 
 The lifter can create, edit and delete their own program in an editor, as rows of day, lift, week,
 sets, reps and load, and can set the program's length.
@@ -222,14 +230,26 @@ with training maxes is offered to start the next macrocycle.
 **Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]; [J3][jobs]
 
 The dashboard lists every week of the macrocycle with its workouts, grouped under mesocycle
-headings when the program has more than one. The current week is open and the others are closed,
-and any week can be opened or closed. A bar shows completed workouts out of the macrocycle's total.
+headings when the program has more than one.
+
+### requirement-219
+
+**Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]
+
+On the dashboard the current week is open and the others are closed, and any week can be opened or
+closed.
+
+### requirement-220
+
+**Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]; [J3][jobs]
+
+The dashboard shows how many of the macrocycle's workouts are completed, out of its total.
 
 ### requirement-25
 
 **Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]; [J3][jobs]
 
-Each workout shows a status: Completed, Upcoming, Missed or Skipped. A missed workout changes no
+Each workout shows whether it is completed, upcoming, missed or skipped. A missed workout changes no
 training max and can still be opened and logged.
 
 ### requirement-26
@@ -243,8 +263,8 @@ training maxes.
 
 **Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]
 
-Selecting a workout opens its detail page, which offers Start Logging, Manage Lifts and, where the
-workout has one, a timed workout.
+Selecting a workout opens its detail page, from which the lifter can start logging it, change its
+lifts and, where the workout has one, start its timed run.
 
 ## Workout schedule
 
@@ -333,8 +353,8 @@ A workout whose working sets are all logged opens read-only.
 
 **Status:** accepted · **Authority:** [Workout logging screen][p-logging]; owner decision, [#2051][i-2051] (2026-12-10)
 
-Finish workout appears once every set is logged. End workout finishes early after a confirmation and
-leaves the unlogged sets unlogged.
+Once every set is logged, the lifter can finish the workout. Before then, the lifter can end it
+early after a confirmation, which leaves the unlogged sets unlogged.
 
 ### requirement-41
 
@@ -443,22 +463,23 @@ no rest after the last set. A group's members run back to back with one rest per
 
 **Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]
 
-The lifter can choose among three duration presets (Standard, Heavy day, Light day) and edit every
-duration.
+The lifter can choose among the timer's duration presets, which include heavier and lighter days,
+and edit every duration.
 
 ### requirement-56
 
 **Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]
 
-The timer alerts by beep, by vibration or silently, with an optional countdown before a set, and
-can count up instead of down.
+The timer alerts by beep, by vibration, by both or silently, with an optional countdown before a
+set. When a rest runs out, it either starts the next set or keeps counting past zero, as the lifter
+chooses.
 
 ### requirement-57
 
 **Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]; [ADR-035][adr-035]
 
-The screen stays awake while the timer runs, and a running timer survives leaving the page and
-coming back.
+By default the screen stays awake while the timer runs, and the lifter can turn that off. A running
+timer survives leaving the page and coming back.
 
 ### requirement-58
 
@@ -472,8 +493,14 @@ actual reps and weight during a timed workout.
 **Status:** accepted · **Authority:** [Workout in progress bar][p-in-progress-bar]
 
 While a timed workout runs, a bar under the navigation of every signed-in page shows the workout's
-name and the time left, says when it is paused, and links back to the workout. The bar is hidden on
-a page that already shows the timer, and disappears when the run ends.
+name and the time left, says when it is paused, and links back to the workout.
+
+### requirement-221
+
+**Status:** accepted · **Authority:** [Workout in progress bar][p-in-progress-bar]
+
+The workout-in-progress bar is hidden on a page that already shows the timer, and disappears when
+the run ends.
 
 ## Training maxes
 
@@ -509,7 +536,7 @@ lifter can undo.
 **Status:** accepted · **Authority:** owner decision, [PR #1185][pr-1185] (2026-11-07)
 
 A rep max calculator takes a weight and reps and shows an estimated one-rep max and the weight for
-1 to 10 reps. It saves nothing.
+each rep count in a range a rule sets. It saves nothing.
 
 ### requirement-65
 
@@ -529,8 +556,8 @@ be made. The lifter can stop being asked about a lift, and can ask again later.
 
 **Status:** accepted · **Authority:** [Missing training max setup][p-missing-tm]
 
-The training maxes page lists lifts without a training max, with Set up and Don't ask again, and a
-list of hidden lifts with Ask again.
+The training maxes page lists lifts without a training max. Each can be set up, or hidden so the app
+stops asking; hidden lifts are listed and can be asked about again.
 
 ### requirement-68
 
@@ -602,7 +629,8 @@ it and can set maxes in Settings.
 
 **Status:** accepted · **Authority:** [Onboarding any-lift max estimation][p-any-lift]
 
-Estimating from a set explains the formula and advises staying under 10 reps.
+Estimating from a set explains the formula and advises keeping the set's reps under the limit a
+rule sets.
 
 ## Strength goals
 
@@ -617,7 +645,8 @@ weight.
 
 **Status:** accepted · **Authority:** [Strength goal tracking][p-goals]
 
-A body-weight goal uses the body weight the lifter enters on the goals page.
+A body-weight goal uses the lifter's latest weigh-in. The goals page can record a weigh-in for
+today.
 
 ### requirement-80
 
@@ -757,15 +786,15 @@ estimate, record or volume.
 
 **Status:** accepted · **Authority:** [Lift how-to video links][p-video-links]
 
-A How to link beside a lift's name, in the logger, the add-workout form and the lift's page, opens a
+A link beside a lift's name, in the logger, the add-workout form and the lift's page, opens a how-to
 video in a new tab: the lifter's own link, else a curated video, else a video search for the lift.
 
 ### requirement-100
 
 **Status:** accepted · **Authority:** [Lift how-to video links][p-video-links]
 
-The lifter can set their own link for any lift, and can clear it. A link that isn't https, or isn't
-safe, is refused.
+The lifter can set their own link for any lift, and can clear it. A link that isn't an `https`
+address with a host, is too long, or holds a character a browser can't use is refused.
 
 ### requirement-101
 
@@ -800,6 +829,8 @@ label the others with what they need.
 **Status:** proposed · **Authority:** [Available equipment][p-equipment] (part 5)
 
 The macrocycle planning agent is told the lifter's equipment and plans only lifts they can do.
+Shipping the agent on a screen needs [requirement-215](#requirement-215) superseded or narrowed
+first.
 
 ### requirement-106
 
@@ -887,12 +918,35 @@ A focus block targets one muscle area or one strength quality.
 
 ### requirement-118
 
-**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; owner decision, [#2672][i-2672] (2026-12-21); owner decision, [#2234][i-2234] (2026-12-13)
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; owner decision, [#2672][i-2672] (2026-12-21)
 
-The lifter sets a block's period (a month, a quarter or the macrocycle's length), how it lines up
-with the calendar, its priority, how its lifts are chosen, what it does when a planned lift already
-trains its area, its progression, its timer, what a deload week does to it, and what happens when it
-ends. A block's status comes from its dates.
+The lifter sets a focus block's period (a month, a quarter or the macrocycle's length) and how it
+lines up with the calendar.
+
+### requirement-222
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+The lifter sets a focus block's priority, how its lifts are chosen, and what it does when a planned
+lift already trains its area.
+
+### requirement-223
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+The lifter sets a focus block's progression and its timer.
+
+### requirement-224
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; owner decision, [#2234][i-2234] (2026-12-13)
+
+The lifter sets what a deload week does to a focus block and what happens when the block ends.
+
+### requirement-225
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+A focus block's status (queued, active or ended) comes from its dates.
 
 ### requirement-119
 
@@ -932,8 +986,9 @@ perceived exertion it shows the target as reps in reserve.
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
-The lifter sets extra sets and focus minutes per day. When a day runs over, an advice card offers to
-trim it or keep everything; a trim applies to that day only, can be undone, and is remembered.
+The lifter sets extra sets and focus minutes per day. When a day's focus work comes to more than
+those, an advice card offers to trim it or keep everything; a trim applies to that day only, can be
+undone, and is remembered.
 
 ### requirement-125
 
@@ -946,9 +1001,26 @@ set to prompt for renewal asks when it is near its end.
 
 **Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
 
-The workout's detail page shows a focus summary. The lifter can place focus work before, after or
-among the program lifts, reorder it by drag or keyboard, and see skipped and trimmed rows with their
-reasons. If the focus plan can't load, the planned lifts still show, with a notice.
+The workout's detail page shows a summary of the day's focus work.
+
+### requirement-226
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+The lifter can place focus work before, after or among the program lifts, and reorder it by drag or
+by keyboard.
+
+### requirement-227
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+Focus rows that were skipped or trimmed still show on the workout, each with its reason.
+
+### requirement-228
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+If the focus plan can't load, the workout's planned lifts still show, with a notice.
 
 ### requirement-127
 
@@ -967,22 +1039,23 @@ A block set to roll over gets its successor, starting the day after it ends, wit
 
 **Status:** accepted · **Authority:** [Strength quality focus][p-qualities]
 
-A training phase that calls for strength or power suggests a matching focus block, from a set
-number of days before it starts, which the lifter sets. The lifter can dismiss it, and a block is
+A training phase that calls for strength or power suggests a matching focus block a number of
+days before the phase starts. The lifter can change that number in Settings; otherwise a default
+applies. The lifter can dismiss it, and a block is
 never created without the lifter confirming it.
 
 ## Diet and training phases
 
 ### requirement-130
 
-**Status:** accepted · **Authority:** owner decision, [#1560][i-1560] (2026-12-03)
+**Status:** accepted · **Authority:** owner decision, [PR #1909][pr-1909] and [PR #1929][pr-1929] (2026-12-09)
 
 The lifter records diet phases and training phases, each with a start date and an optional end
 date. Two phases of one kind never overlap, and starting a new one ends an open one the day before.
 
 ### requirement-131
 
-**Status:** accepted · **Authority:** owner decision, [#1560][i-1560] (2026-12-03)
+**Status:** accepted · **Authority:** owner decision, [PR #1934][pr-1934] (2026-12-09)
 
 The phases in force on a date show on the workout's detail page, in lift history and on the
 calendar.
@@ -1020,15 +1093,23 @@ names its parts.
 
 **Status:** accepted · **Authority:** [Supplements module][p-supplements]
 
-The page shows advisories, never errors, for things such as a stimulant late in the day, a high
-caffeine or potassium total, an activating item at night, or a dose with no amount.
+The page shows advisories, never errors, for these five cases: a stimulant late in the day, a
+daily caffeine total over its limit, a daily potassium total over its limit, an adaptogen at night,
+and a dose with no amount. The limits and the cutoff time are business rules.
 
 ### requirement-137
 
 **Status:** accepted · **Authority:** [Supplements module][p-supplements]
 
-An item's detail shows how to take it, where to buy it, facts, overlaps with other items, why
-athletes take it, how strong the evidence is, cautions and sources.
+An item's detail shows how to take it, where to buy it, its facts and its overlaps with other
+items.
+
+### requirement-229
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]
+
+An item's detail shows why athletes take it, how strong the evidence is, its cautions and its
+sources.
 
 ### requirement-138
 
@@ -1142,9 +1223,21 @@ flat widths. A chart draws a chosen measurement, with one line per side.
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
 
-An API client can list measurements by date range and kind, record several values for a date
-without touching the date's other values, and delete one value. A value out of bounds, in a unit
-that doesn't fit its kind, or breaking the one-form-per-limb rule is refused.
+An API client can list measurements by date range and kind.
+
+### requirement-230
+
+**Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
+
+An API client can record several measurement values for a date without touching that date's other
+values, and can delete one value.
+
+### requirement-231
+
+**Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
+
+A measurement value out of bounds, in a unit that doesn't fit its kind, or breaking the
+one-form-per-limb rule is refused.
 
 ### requirement-154
 
@@ -1156,13 +1249,14 @@ A weigh-in recorded as a measurement is the same weigh-in the body weight endpoi
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique]
 
-With all seven skinfold sites recorded on one date, the app works out body fat from them.
+With every skinfold site its formula needs recorded on one date, the app works out body fat from
+them.
 
 ### requirement-156
 
 **Status:** proposed · **Authority:** [Weight projection][p-projection]
 
-History shows a weight projection for a horizon the lifter picks, up to three years: the projected
+History shows a weight projection for a horizon the lifter picks, up to a maximum: the projected
 weight with its range and weekly rate, a chart, and the split between fat and lean mass. With too
 little history it shows how much more is needed.
 
@@ -1184,7 +1278,8 @@ syncs them from Android Health Connect.
 
 **Status:** proposed · **Authority:** [Weight projection][p-projection]
 
-Download My Data includes daily energy, activity sessions and calorie targets.
+The data download ([requirement-187](#requirement-187)) also includes daily energy, activity
+sessions and calorie targets.
 
 ## Physique
 
@@ -1237,7 +1332,8 @@ block links to that block instead.
 **Status:** accepted · **Authority:** [Physique explorer][p-physique]
 
 The page says its findings are proportion conventions, not a health assessment, and suggests
-checking with a professional when left and right differ widely.
+checking with a professional when left and right differ by more than the asymmetry threshold, a
+business rule.
 
 ### requirement-167
 
@@ -1341,7 +1437,7 @@ The lifter chooses which program an import goes into.
 
 Importing lift records, the lifter sees the sets grouped into macrocycles and can accept or change
 the grouping before saving, including sending sets that belong to no program to workouts outside
-any program. The step is on only when its feature switch is.
+any program.
 
 ### requirement-182
 
@@ -1385,7 +1481,7 @@ in its own folder.
 **Status:** accepted · **Authority:** [Download my data export][p-export]; [Modification load amounts][p-load-amounts]; [Lift how-to video links][p-video-links]; [Available equipment][p-equipment]; [Body weight history][p-body-weight]; [Body measurement tracking][p-measurements]
 
 The download includes the lifter's modification amounts, own video links, equipment, weigh-ins and
-other measurements.
+other measurements. Once it ships, [requirement-159](#requirement-159) adds tracker data.
 
 ### requirement-188
 
@@ -1439,8 +1535,8 @@ The lifter chooses a theme and a light or dark mode.
 
 **Status:** accepted · **Authority:** [Training max precision standard][s-precision]; [J2][jobs]
 
-A workout weight worked out from a training max is rounded to a weight the lifter can load, by the
-lifter's rounding settings. A weight the lifter types is never rounded.
+A workout weight worked out from a training max is one the lifter can load. A weight the lifter
+types is kept as typed. The rounding rules are in the training max precision standard.
 
 ### requirement-196
 
@@ -1452,10 +1548,11 @@ A glossary page defines the training vocabulary, and help links in the app open 
 
 ### requirement-197
 
-**Status:** accepted · **Authority:** [J5][jobs]; [ADR-007][adr-007]
+**Status:** accepted · **Authority:** [J5][jobs]
 
 The lifter's data is kept on the server under their account, so the same logs show on any device
-they sign in from, and the web app works in a phone's browser.
+they sign in from. The web app's pages are usable in a phone's browser; the measure is a quality
+target.
 
 ### requirement-198
 
@@ -1468,15 +1565,22 @@ secure storage, and sends it with every API call.
 
 **Status:** accepted · **Authority:** [ADR-050][adr-050]
 
-The mobile app follows the device's light or dark setting, which the lifter can override, and takes
-its colours from the same design tokens as the web app.
+The mobile app follows the device's light or dark setting and takes its colours from the same
+design tokens as the web app.
 
 ### requirement-200
 
-**Status:** accepted · **Authority:** [ADR-051][adr-051] (decision 1); [J5][jobs]
+**Status:** accepted · **Authority:** [ADR-051][adr-051]; [J5][jobs]
 
-A client can create a logged set with an identifier it made itself. Sending the same set again
-returns the stored set instead of creating a second one.
+Sending the same logged set again, with the same lift, date, set and values, returns the stored set
+instead of creating a second one. The same set with different values is refused as a conflict.
+
+### requirement-217
+
+**Status:** proposed · **Authority:** [ADR-051][adr-051] (decision 1); [#1696][i-1696]
+
+A client can create a logged set with an identifier it made itself, so a set logged offline keeps
+its identity when it is sent.
 
 ### requirement-201
 
@@ -1518,32 +1622,35 @@ Every API log line is structured JSON carrying the active trace and span ids.
 **Status:** accepted · **Authority:** [Grafana Cloud observability stack][p-observability]; [ADR-018][adr-018]; [ADR-020][adr-020]
 
 Telemetry leaves the service through an OpenTelemetry collector to Grafana Cloud, whose
-configuration is kept in the repository. Every error trace and every slow trace is kept.
+configuration is kept in the repository. Every error trace, and every trace slower than the latency
+threshold in the sampling policy ([ADR-020][adr-020]), is kept.
 
 ### requirement-207
 
 **Status:** accepted · **Authority:** [ADR-033][adr-033]
 
-A request or response header appears in logs only if it is on an allowlist, and a user appears in
-telemetry only as a keyed hash of their id.
+Logs and telemetry never carry a credential or a user's raw id. The allowlist of loggable headers
+and the keyed hash that stands in for a user are in [ADR-033][adr-033] and `CLAUDE.md`'s
+Observability section.
 
 ### requirement-208
 
-**Status:** accepted · **Authority:** [On-call readiness][p-on-call]; [ADR-045][adr-045]
+**Status:** accepted · **Authority:** [On-call readiness][p-on-call]; [ADR-045][adr-045] · **Checked by:** review
 
-The API dashboard and alert rules are files in the repository. Alerts fire for a high error rate
-overall or on one route, high latency and no traffic, and each alert links to its runbook.
+The API dashboard and alert rules are files in the repository. Alerts fire when the error rate,
+overall or on one route, or the latency crosses the threshold set in its rule file, and when
+traffic stops. Each alert links to its runbook.
 
 ### requirement-209
 
-**Status:** accepted · **Authority:** [On-call readiness][p-on-call]
+**Status:** accepted · **Authority:** [On-call readiness][p-on-call] · **Checked by:** review
 
 Runbooks exist for a surge of API errors, an unreachable database, an outage of the sign-in
 provider, and rolling back a bad deploy.
 
 ### requirement-210
 
-**Status:** accepted · **Authority:** [ADR-034][adr-034]
+**Status:** accepted · **Authority:** owner decision, [#798][i-798] (2026-07-11); [ADR-020][adr-020]
 
 An error from a write in the browser reaches the telemetry backend through a route on the web app's
 own origin.
@@ -1552,40 +1659,44 @@ own origin.
 
 ### requirement-211
 
-**Status:** accepted · **Authority:** [PRD non-goal: nutrition tracking][non-goals]
+**Status:** accepted · **Authority:** [PRD non-goal: nutrition tracking][non-goals] · **Checked by:** review
 
-The app doesn't log food, meals, calories eaten or macronutrients. The one exception is an optional
-daily calorie target for the weight projection.
+The app doesn't log food, meals, calories eaten or macronutrients. It may store an optional daily
+calorie target for the weight projection
+([requirement-158](#requirement-158)).
 
 ### requirement-212
 
-**Status:** accepted · **Authority:** [PRD non-goal: social and community features][non-goals]
+**Status:** accepted · **Authority:** [PRD non-goal: social and community features][non-goals] · **Checked by:** review
 
 The app has no social features: no sharing, following or leaderboards.
 
 ### requirement-213
 
-**Status:** accepted · **Authority:** [PRD non-goal: wearable data][non-goals]
+**Status:** accepted · **Authority:** [PRD non-goal: wearable data][non-goals] · **Checked by:** review
 
-The app doesn't store heart rate, sleep, heart rate variability or recovery data. Daily energy
-burned, steps and activity sessions from an activity tracker are allowed.
+The app doesn't store heart rate, sleep, heart rate variability or recovery data. It may store
+daily energy burned, steps and activity sessions from an activity tracker
+([requirement-158](#requirement-158)).
 
 ### requirement-214
 
-**Status:** accepted · **Authority:** [PRD non-goal: video or form coaching][non-goals]
+**Status:** accepted · **Authority:** [PRD non-goal: video or form coaching][non-goals] · **Checked by:** review
 
 The app doesn't upload, store or play video, or analyse form. It may link to a video elsewhere.
 
 ### requirement-215
 
-**Status:** accepted · **Authority:** [PRD non-goal: automated programming generation][non-goals]
+**Status:** accepted · **Authority:** [PRD non-goal: automated programming generation][non-goals] · **Checked by:** review
 
 No screen generates a program for the lifter: the lifter chooses or writes the program, and the app
-applies its math.
+applies its math. The macrocycle planning agent ([ADR-016][adr-016]) exists behind the API, but no
+screen calls it; giving it one ([requirement-105](#requirement-105)) supersedes or narrows this
+entry.
 
 ### requirement-216
 
-**Status:** accepted · **Authority:** [PRD non-goal: deload and missed-session recovery][non-goals]
+**Status:** accepted · **Authority:** [PRD non-goal: deload and missed-session recovery][non-goals] · **Checked by:** review
 
 The app doesn't add deload weeks or reset training maxes on its own after missed sessions. Deloads
 come only from the program or the lifter's own choices.
@@ -1648,17 +1759,15 @@ rest of that proposal does.
 [p-physique]: ../proposals/2026-12-13-physique-explorer.md
 [p-qualities]: ../proposals/2026-12-13-strength-quality-focus.md
 
-[adr-003]: ../adr/ADR-003-per-user-data-store-config.md
 [adr-005]: ../adr/ADR-005-authentication-strategy.md
 [adr-006]: ../adr/ADR-006-rest-and-graphql-dual-transport.md
-[adr-007]: ../adr/ADR-007-nextjs-app-router-web-frontend.md
 [adr-010]: ../adr/ADR-010-multi-tenancy-data-isolation.md
+[adr-016]: ../adr/ADR-016-cycle-planning-agent.md
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-018]: ../adr/ADR-018-observability-stack.md
 [adr-020]: ../adr/ADR-020-tail-based-sampling-policy.md
 [adr-032]: ../adr/ADR-032-cloud-run-api-public-invoker.md
 [adr-033]: ../adr/ADR-033-log-header-allowlist.md
-[adr-034]: ../adr/ADR-034-edge-rate-limiting-client-errors.md
 [adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md
 [adr-036]: ../adr/ADR-036-muscle-group-defaults-and-fractional-set-counts.md
 [adr-037]: ../adr/ADR-037-schedule-dates-program-days.md
@@ -1682,11 +1791,14 @@ rest of that proposal does.
 [adr-057]: ../adr/ADR-057-color-mode-as-dark-theme-variants.md
 [adr-059]: ../adr/ADR-059-standing-equipment-swaps.md
 
+[i-798]: https://github.com/merickvaughn/lifting-logbook/issues/798
 [i-1174]: https://github.com/merickvaughn/lifting-logbook/issues/1174
 [i-1188]: https://github.com/merickvaughn/lifting-logbook/issues/1188
 [i-1381]: https://github.com/merickvaughn/lifting-logbook/issues/1381
 [i-1550]: https://github.com/merickvaughn/lifting-logbook/issues/1550
-[i-1560]: https://github.com/merickvaughn/lifting-logbook/issues/1560
+[i-1696]: https://github.com/merickvaughn/lifting-logbook/issues/1696
+[i-1709]: https://github.com/merickvaughn/lifting-logbook/issues/1709
+[i-1754]: https://github.com/merickvaughn/lifting-logbook/issues/1754
 [i-2051]: https://github.com/merickvaughn/lifting-logbook/issues/2051
 [i-2065]: https://github.com/merickvaughn/lifting-logbook/issues/2065
 [i-2234]: https://github.com/merickvaughn/lifting-logbook/issues/2234
@@ -1697,6 +1809,10 @@ rest of that proposal does.
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
+[pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255
 [pr-277]: https://github.com/merickvaughn/lifting-logbook/pull/277
 [pr-1185]: https://github.com/merickvaughn/lifting-logbook/pull/1185
+[pr-1909]: https://github.com/merickvaughn/lifting-logbook/pull/1909
+[pr-1929]: https://github.com/merickvaughn/lifting-logbook/pull/1929
+[pr-1934]: https://github.com/merickvaughn/lifting-logbook/pull/1934
 [pr-2334]: https://github.com/merickvaughn/lifting-logbook/pull/2334

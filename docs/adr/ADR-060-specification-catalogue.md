@@ -116,6 +116,21 @@ domain model's divergences already use append-only IDs (D1, D2, ...) that issues
 - The API contract stays generated from code ([ADR-055](ADR-055-generated-openapi-spec.md)); this
   decision doesn't change it.
 
+## Amendments
+
+**2026-12-21, from the review of [PR #2740](https://github.com/merickvaughn/lifting-logbook/pull/2740).**
+Building `requirements.md` refined three points. `docs/spec/README.md` is where entries are
+maintained, and it holds the detail.
+
+- Decision 3: an authority may also be another PRD section, such as a non-goal, or a standard in
+  `docs/standards/`.
+- Decision 3: an entry may carry `**Checked by:** review` when no automated test can confirm it
+  (a scope limit, or a constraint such as a runbook existing). Decision 8's report lists these
+  separately rather than as uncited.
+- Decision 5: editing an entry's statement in place is only for wording that leaves what is
+  required unchanged. Any change to what is required, narrowing included, is a new entry that
+  supersedes the old one.
+
 ## References
 
 - Fowler, C. [The Phoenix Primitives](https://chadfowler.com/regenerative-software/3mjfruwwuck2d/): the specification, evaluations, boundaries and provenance as what must survive deleting the code.

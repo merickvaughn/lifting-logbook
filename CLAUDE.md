@@ -556,16 +556,10 @@ creates needs one `epic:<slug>` label (`.claude/propose.json` → `github_projec
 
 ### Specification catalogue
 
-`docs/spec/` says what the app must currently do ([ADR-060](docs/adr/ADR-060-specification-catalogue.md);
-how to add, supersede or retire an entry: [`docs/spec/README.md`](docs/spec/README.md)).
-
-- **A PR that changes required behaviour updates the matching catalogue entries in the same PR:** it
-  adds, edits, supersedes or retires them. Where an `accepted` entry and a proposal or ADR disagree
-  about current behaviour, the entry wins.
-- **IDs are append-only.** Never reuse or renumber `requirement-N`, `rule-N`, `use-case-N` or
-  `quality-N`; an entry that stops applying keeps its ID as `retired` or `superseded by <id>`.
-- **Code that contradicts an `accepted` entry is a bug to file,** not a reason to edit the entry,
-  unless the owner decides the behaviour should change.
+`docs/spec/` says what the app must currently do ([ADR-060](docs/adr/ADR-060-specification-catalogue.md)).
+**A PR that changes required behaviour updates the matching catalogue entries in the same PR.** How
+to add, supersede or retire an entry, why IDs are never reused, and what to do when code contradicts
+an entry are in [`docs/spec/README.md`](docs/spec/README.md).
 
 ### ROADMAP.md maintenance
 
