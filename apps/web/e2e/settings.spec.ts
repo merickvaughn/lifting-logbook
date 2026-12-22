@@ -215,7 +215,8 @@ test('clear data asks first, and its confirm button works from the keyboard', as
   expect(clears).toHaveLength(1);
   expect(JSON.parse(clears[0] ?? '{}')).toMatchObject({ counts: { liftRecords: 42, macrocycles: 2, trainingMaxes: 4 } });
   await expect(page.getByText(/From clearing your data on .*: 48 rows\./)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
+  // The button's name says which backup it restores (#2409).
+  await expect(page.getByRole('button', { name: /^Restore, backup from / })).toBeVisible();
 });
 
 test('a clear that fails leaves focus on its confirm button', async ({ page, request }) => {

@@ -67,7 +67,13 @@ describe('SnapshotsController failures (#1309)', () => {
     const err = await controller.restore(USER, 'id').catch((e: unknown) => e);
 
     expect(err).toBeInstanceOf(RequestConflictError);
-    expect(requestErrorBody(err as RequestConflictError)).toMatchObject({ statusCode: 409, code: DATA_CHANGED });
+    // Names the other write and says this restore did nothing, with no "changed" meaning both (#2409).
+    expect(requestErrorBody(err as RequestConflictError)).toMatchObject({
+      statusCode: 409,
+      code: DATA_CHANGED,
+      message:
+        'Another change to your training data was being saved at the same moment, so this restore did nothing. Please try again.',
+    });
     expect(logged).toHaveBeenCalledWith(
       expect.objectContaining({ code, reason: DATA_CHANGED, ...(dbCode ? { dbCode } : {}) }),
       FAILURE_LOG,
@@ -107,7 +113,7 @@ describe('SnapshotsController failures (#1309)', () => {
   });
 
   it('logs a data-changed 409 the service raised as it logs the ones Postgres reports, and not a counts-changed one', async () => {
-    const changed = dataChanged();
+    const changed = dataChanged('clear');
     const { controller, logged } = failingWith(changed);
 
     await expect(controller.clear(USER, { counts: {} as never })).rejects.toBe(changed);
