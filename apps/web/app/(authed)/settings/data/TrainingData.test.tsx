@@ -224,8 +224,12 @@ describe('Settings → Data → Clear data and backups', () => {
     (fetchTrainingDataCounts as jest.Mock).mockResolvedValue(NONE);
     render(<TrainingData />);
 
-    expect(await screen.findByRole('status')).toHaveTextContent('There’s nothing to clear');
+    const nothing = await screen.findByRole('status');
+    expect(nothing).toHaveTextContent('There’s nothing to clear');
     expect(screen.queryByRole('button', { name: 'Clear training data…' })).not.toBeInTheDocument();
+    // On load nothing had focus, and focusing the sentence would scroll the page down to it.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(nothing).not.toHaveFocus();
   });
 
   it('says there’s nothing to clear without a confirmation when the counts are zero by the time Clear is pressed (#2742)', async () => {

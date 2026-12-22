@@ -127,6 +127,9 @@ export default function TrainingData() {
   const nothingToClear = useRef<HTMLParagraphElement>(null);
   const backupsHeading = useRef<HTMLHeadingElement>(null);
   const confirmOpen = useRef(false);
+  // Set when a Clear press (or a clear) is about to replace the button with the sentence, so the
+  // sentence takes focus then and not when the page loads with nothing stored.
+  const sentenceTakesFocus = useRef(false);
 
   /** Re-reads the backups. Returns them, or null if the read failed. */
   const loadSnapshots = useCallback(async (): Promise<DataSnapshotSummary[] | null> => {
@@ -183,9 +186,12 @@ export default function TrainingData() {
   }, [confirming]);
 
   // When the sentence replaces a focused Clear button (after a clear, or when pressing it found
-  // nothing), focus moves to the sentence rather than the page's body (#2742).
+  // nothing), focus moves to the sentence rather than the page's body (#2742). Not on load: the
+  // sentence is lower on the page, and focusing it would scroll the page there.
   useEffect(() => {
-    if (stored && total(stored) === 0 && !confirming && (document.activeElement === null || document.activeElement === document.body)) {
+    if (!sentenceTakesFocus.current || !stored || total(stored) > 0 || confirming) return;
+    sentenceTakesFocus.current = false;
+    if (document.activeElement === null || document.activeElement === document.body) {
       nothingToClear.current?.focus();
     }
   }, [stored, confirming]);
@@ -206,6 +212,7 @@ export default function TrainingData() {
     run('counts', async () => {
       try {
         const counts = await fetchTrainingDataCounts();
+        sentenceTakesFocus.current = total(counts) === 0;
         setStored(counts);
         // Nothing stored: the section says so in Clear's place, with no confirmation to dead-end in.
         if (total(counts) > 0) setConfirming(counts);
@@ -225,6 +232,7 @@ export default function TrainingData() {
     run('clear', async () => {
       try {
         const { snapshot } = await clearTrainingData(counts);
+        sentenceTakesFocus.current = true;
         setConfirming(null);
         setDone(`Cleared ${rows(total(snapshot.counts))}. The backup is kept until ${day(snapshot.expiresAt)}.`);
         await Promise.all([loadSnapshots(), loadStored()]);
