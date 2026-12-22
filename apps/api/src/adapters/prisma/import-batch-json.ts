@@ -193,7 +193,7 @@ function removedMacrocycle(value: Prisma.JsonValue): RemovedMacrocycle | null {
     origin,
     unmatched,
     importedThrough,
-    lengthWeeks,
+    ...(lengthWeeks !== null && { lengthWeeks }),
     schedule: workouts.filter((w): w is RemovedMacrocycle['schedule'][number] => w !== null),
   };
 }
