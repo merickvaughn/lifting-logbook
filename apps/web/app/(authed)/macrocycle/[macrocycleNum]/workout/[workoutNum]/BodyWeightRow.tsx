@@ -6,7 +6,7 @@ import { convertWeight, weighInBounds } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { recordBodyWeight } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
-import { bodyWeightError } from '../../../../history/bodyWeightError';
+import { bodyWeightError } from '@/app/(authed)/history/bodyWeightError';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
