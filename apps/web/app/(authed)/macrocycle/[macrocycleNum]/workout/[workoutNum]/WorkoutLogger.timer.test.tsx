@@ -194,6 +194,42 @@ describe('WorkoutLogger with the timer (#2709)', () => {
     expect(setRow(2)).toHaveAttribute('aria-current', 'step');
   });
 
+  // The scroll padding keeps the row clear of the dock and the bottom strip; the browser applies it.
+  it('brings the next set into view only when the timer moves onto it (#2732)', async () => {
+    const scrolled: Element[] = [];
+    const scrollIntoView = jest.fn(function (this: Element) {
+      scrolled.push(this);
+    });
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+    try {
+      const user = userEvent.setup();
+      const { unmount } = await renderLogger();
+      await user.click(within(setRow(1)).getByRole('button', { name: 'Start timer at set 1' }));
+      scrolled.length = 0;
+      scrollIntoView.mockClear();
+
+      mockCreateLiftRecord.mockResolvedValueOnce(record(1));
+      await user.click(within(setRow(1)).getByRole('button', { name: 'Log set 1' }));
+      await within(setRow(1)).findByText(/200 lbs × 5/);
+      expect(scrolled).toEqual([setRow(2)]);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+
+      // The rest ending and set 2 starting keep the timer on set 2: nothing pulls the page back.
+      await user.click(screen.getByRole('button', { name: 'Skip rest' }));
+      expect(setRow(2)).toHaveAttribute('aria-current', 'step');
+      expect(scrolled).toEqual([setRow(2)]);
+
+      // Coming back to the page with the timer already running doesn't scroll either.
+      unmount();
+      scrolled.length = 0;
+      await renderLogger();
+      expect(setRow(2)).toHaveAttribute('aria-current', 'step');
+      expect(scrolled).toEqual([]);
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it('leaves the timer where it is when another set is logged', async () => {
     const user = userEvent.setup();
     await renderLogger();
