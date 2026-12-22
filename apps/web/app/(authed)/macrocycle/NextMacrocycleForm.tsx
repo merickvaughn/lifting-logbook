@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ApiClientError } from '@lifting-logbook/api-client';
-import { formatWeight } from '@lifting-logbook/core';
+import {
+  formatWeight,
+  macrocycleLengthStepWeeks,
+  MACROCYCLE_LENGTH_MAX_WEEKS,
+  programOwnLengthWeeks,
+  withMacrocycleLength,
+} from '@lifting-logbook/core';
 import type {
   NextMacrocycleMax,
   NextMacrocycleResponse,
@@ -42,7 +48,7 @@ import { LoadedStatus, WhenLoaded } from './StepCard';
 import styles from './NextMacrocycleForm.module.css';
 
 /** The rows of Review that open a step. */
-type Row = 'program' | 'maxes' | 'dates' | 'phase' | 'focus' | 'goals';
+type Row = 'program' | 'length' | 'maxes' | 'dates' | 'phase' | 'focus' | 'goals';
 type Step = 'review' | 'confirm' | Row;
 
 interface Props {
@@ -109,6 +115,9 @@ export default function NextMacrocycleForm({
   const [previewAttempt, setPreviewAttempt] = useState(0);
   // Typed weights, by the lift as the program stores it; a lift with none keeps its suggestion.
   const [edits, setEdits] = useState<Record<string, string>>({});
+  // The length typed in the Length step, in the program's units (#2675), for the program it was
+  // typed for: another program starts at its own length again.
+  const [lengthEdit, setLengthEdit] = useState<{ program: string; value: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
@@ -243,9 +252,23 @@ export default function NextMacrocycleForm({
     return max.suggested?.weight ?? null;
   }
 
+  // The macrocycle's length (#2675): the program's own unless the lifter changed it, in whole
+  // mesocycles for a program built from them and in weeks for a repeating one.
+  const ownWeeks = spec.data ? programOwnLengthWeeks(reviewed, spec.data) : null;
+  const stepWeeks = spec.data ? macrocycleLengthStepWeeks(reviewed, spec.data) : null;
+  const maxUnits = stepWeeks ? Math.floor(MACROCYCLE_LENGTH_MAX_WEEKS / stepWeeks) : 0;
+  const typedLength = lengthEdit?.program === reviewed ? lengthEdit.value : null;
+  const typedUnits = typedLength === null || typedLength.trim() === '' ? null : Number(typedLength);
+  const lengthInvalid =
+    typedUnits !== null && (!Number.isInteger(typedUnits) || typedUnits < 1 || typedUnits > maxUnits);
+  const lengthWeeks =
+    stepWeeks && typedUnits !== null && !lengthInvalid ? typedUnits * stepWeeks : ownWeeks;
+  const changedLength = lengthWeeks !== null && ownWeeks !== null && lengthWeeks !== ownWeeks;
+  const runSpec = spec.data && withMacrocycleLength(spec.data, changedLength ? lengthWeeks : null);
+
   // Typing a year passes through "0002", which isn't a day anything can be dated from.
   const startDay = isIsoDay(startDate) ? startDate : '';
-  const lastDay = spec.data && startDay ? macrocycleLastDay(reviewed, spec.data, schedule, startDay) : null;
+  const lastDay = runSpec && startDay ? macrocycleLastDay(reviewed, runSpec, schedule, startDay) : null;
   // The blocks to list depend on the program's plan too, so the two reads stand or fall together.
   const focusRead = {
     data: spec.data && focusBlocks.data,
@@ -311,7 +334,7 @@ export default function NextMacrocycleForm({
   }
 
   async function start() {
-    if (!startDate || invalidLifts.length > 0) return;
+    if (!startDate || invalidLifts.length > 0 || lengthInvalid) return;
     setStarting(true);
     setError(null);
     let result: StartNextMacrocycleResponse;
@@ -325,6 +348,8 @@ export default function NextMacrocycleForm({
         // The preview said which of the chosen program's own macrocycles this ends, if any.
         ...(switching && alsoEnding && { expectedTargetMacrocycleNum: alsoEnding.macrocycleNum }),
         ...(trainingMaxes && { trainingMaxes }),
+        // Only a changed length is sent, so the program's own still applies otherwise.
+        ...(changedLength && lengthWeeks !== null && { lengthWeeks }),
       });
     } catch (err) {
       if (err instanceof ApiClientError && err.code === 'macrocycle-not-current') {
@@ -441,6 +466,65 @@ export default function NextMacrocycleForm({
             </p>
           )}
         </div>
+        <button type="button" className={buttons.primary} onClick={backToReview}>
+          Back to review
+        </button>
+      </section>
+    );
+  }
+
+  if (step === 'length') {
+    const inputId = `${ids}-length`;
+    const hintId = `${inputId}-hint`;
+    const unitName = stepWeeks && stepWeeks > 1 ? 'Mesocycles' : 'Weeks';
+    return (
+      <section className={styles.card} aria-labelledby={`${ids}-step`}>
+        <SubHeading id={`${ids}-step`} className={styles.heading} ref={stepHeading} tabIndex={-1}>
+          Length of the macrocycle
+        </SubHeading>
+        {spec.failed && (
+          <span className={styles.errorInline} role="alert">
+            {programName}’s plan couldn’t be loaded, so its length can’t be changed.{' '}
+            <button type="button" className={styles.linkButton} onClick={spec.retry}>
+              Try again
+            </button>
+          </span>
+        )}
+        {!spec.data && !spec.failed && <p className={styles.text}>Loading {programName}’s plan…</p>}
+        {spec.data && ownWeeks !== null && stepWeeks !== null && stepWeeks > 0 && (
+          <>
+            <p className={styles.text}>
+              {programName} runs {lengthText(ownWeeks, stepWeeks)}. Change it for this macrocycle only;
+              your next one starts at {programName}’s own length again.
+            </p>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor={inputId}>
+                {unitName}
+              </label>
+              <input
+                id={inputId}
+                type="number"
+                className={styles.input}
+                min={1}
+                max={maxUnits}
+                step={1}
+                inputMode="numeric"
+                value={typedLength ?? String(ownWeeks / stepWeeks)}
+                aria-describedby={hintId}
+                aria-invalid={lengthInvalid || undefined}
+                onChange={(e) => setLengthEdit({ program: reviewed, value: e.target.value })}
+              />
+              <span id={hintId} className={styles.hint} aria-live="polite">
+                {lengthInvalid
+                  ? `Enter a whole number from 1 to ${maxUnits}`
+                  : lengthWeeks !== null &&
+                    `${lengthWeeks} week${lengthWeeks === 1 ? '' : 's'}${
+                      lastDay ? `, last workout ${formatDay(lastDay)}` : ''
+                    }${changedLength ? '' : ` (${programName}’s own length)`}`}
+              </span>
+            </div>
+          </>
+        )}
         <button type="button" className={buttons.primary} onClick={backToReview}>
           Back to review
         </button>
@@ -670,6 +754,29 @@ export default function NextMacrocycleForm({
         </div>
         <div className={styles.row}>
           <div>
+            <dt className={styles.rowLabel}>Length</dt>
+            <dd className={styles.rowValue}>
+              {spec.failed ? (
+                `${programName}’s own length`
+              ) : lengthWeeks === null || !stepWeeks ? (
+                'Loading…'
+              ) : (
+                <>
+                  {lengthText(lengthWeeks, stepWeeks)}
+                  {lastDay && `, last workout ${formatDay(lastDay)}`}
+                  <span className={styles.muted}>
+                    {changedLength && ownWeeks !== null
+                      ? ` (instead of ${lengthText(ownWeeks, stepWeeks)})`
+                      : ` (${programName}’s own)`}
+                  </span>
+                </>
+              )}
+            </dd>
+          </div>
+          {changeButton('length', 'length')}
+        </div>
+        <div className={styles.row}>
+          <div>
             <dt className={styles.rowLabel}>Training maxes</dt>
             <dd className={styles.rowValue}>
               {previewError ? (
@@ -772,6 +879,11 @@ export default function NextMacrocycleForm({
         so they stay changed even if you don’t start the macrocycle.
       </p>
       {endingText && !switching && <p className={styles.text}>{endingText}</p>}
+      {lengthInvalid && (
+        <p className={styles.error} role="alert">
+          Fix the length before you start.
+        </p>
+      )}
       {invalidLifts.length > 0 && (
         <p className={styles.error} role="alert">
           Fix the training max for {invalidLifts.map((m) => m.name).join(', ')} before you start.
@@ -789,7 +901,7 @@ export default function NextMacrocycleForm({
           className={buttons.primary}
           onClick={handleStart}
           // Another program starts from the maxes the lifter reviewed, so they must have loaded.
-          disabled={starting || !startDate || invalidLifts.length > 0 || (switching && !preview)}
+          disabled={starting || !startDate || invalidLifts.length > 0 || lengthInvalid || (switching && !preview)}
         >
           {startLabel}
         </button>
@@ -801,6 +913,12 @@ export default function NextMacrocycleForm({
       </div>
     </section>
   );
+}
+
+/** A length in the program's units: "12 weeks" for a repeating program, "4 mesocycles (12 weeks)" otherwise. */
+function lengthText(weeks: number, stepWeeks: number): string {
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  return stepWeeks > 1 ? `${plural(weeks / stepWeeks, 'mesocycle')} (${plural(weeks, 'week')})` : plural(weeks, 'week');
 }
 
 function PreviewError({ switching, onRetry }: { switching: boolean; onRetry: () => void }) {

@@ -27,6 +27,7 @@ import {
   liftIdFor,
   liftRecordNaturalKey,
   programWorkoutKeys,
+  withMacrocycleLength,
   toUTCMidnight,
   updateMaxes,
   toIsoDate,
@@ -453,6 +454,7 @@ export async function removeLive(
       origin: row.origin,
       unmatched: row.unmatched,
       importedThrough: row.importedThrough ? toIsoDate(row.importedThrough) : null,
+      lengthWeeks: row.lengthWeeks,
       schedule: schedule.map((s) => ({
         workoutNum: s.workoutNum,
         weekNum: s.weekNum,
@@ -542,7 +544,8 @@ export async function applyContinue(
         live,
         range ? toUTCMidnight(range.last) : undefined,
         await repos.liftRecord.getLoggedWorkoutNums(program, live.macrocycleNum),
-        programWorkoutKeys(program, spec).length,
+        // The live macrocycle at the length chosen for it (#2675).
+        programWorkoutKeys(program, withMacrocycleLength(spec, live.lengthWeeks)).length,
       ),
     );
   }
@@ -724,6 +727,7 @@ export async function recreateRemovedLive(
     origin: removed.origin,
     unmatched: removed.unmatched,
     ...(removed.importedThrough ? { importedThrough: day(removed.importedThrough) } : {}),
+    ...(removed.lengthWeeks != null ? { lengthWeeks: removed.lengthWeeks } : {}),
   });
   await repos.macrocycleScheduledWorkout.saveScheduledWorkouts(
     program,

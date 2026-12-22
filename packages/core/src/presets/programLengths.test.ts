@@ -10,6 +10,10 @@ import {
   specRowsForWorkoutDay,
   weekTypeForDate,
   withLengthWeeks,
+  withMacrocycleLength,
+  programOwnLengthWeeks,
+  macrocycleLengthStepWeeks,
+  macrocycleLengthError,
 } from '.';
 import { LiftingProgramSpec } from '../models/LiftingProgramSpec';
 
@@ -162,6 +166,52 @@ describe('programLengthWeeks', () => {
 
   it("lets the registry win over a row-carried length for a built-in", () => {
     expect(programLengthWeeks('rpt', withLengthWeeks(PRESET_BASE_SPECS['rpt'] ?? [], 12))).toBe(8);
+  });
+});
+
+// #2675: a length chosen for one macrocycle rides on its rows and outranks the program's own.
+describe('a macrocycle length chosen in the wizard', () => {
+  const bbb = PRESET_BASE_SPECS['531-bbb'] ?? [];
+  const fiveThreeOne = PRESET_BASE_SPECS['5-3-1'] ?? [];
+
+  it('outranks the registry for a built-in program', () => {
+    expect(programLengthWeeks('leangains', withMacrocycleLength(PRESET_BASE_SPECS['leangains'] ?? [], 16))).toBe(16);
+    expect(programLengthWeeks('5-3-1', withMacrocycleLength(fiveThreeOne, 6))).toBe(6);
+  });
+
+  it("outranks a custom program's own length", () => {
+    expect(programLengthWeeks('some-custom-uuid', withMacrocycleLength(withLengthWeeks(block1, 12), 4))).toBe(4);
+  });
+
+  it('never runs shorter than the block', () => {
+    expect(programLengthWeeks('some-custom-uuid', withMacrocycleLength(block3, 2))).toBe(3);
+  });
+
+  it('leaves the program length alone when none is chosen', () => {
+    expect(programLengthWeeks('rpt', withMacrocycleLength(PRESET_BASE_SPECS['rpt'] ?? [], null))).toBe(8);
+    expect(programOwnLengthWeeks('rpt', withMacrocycleLength(PRESET_BASE_SPECS['rpt'] ?? [], 20))).toBe(8);
+  });
+
+  it('numbers the workouts of the chosen length', () => {
+    const own = programWorkoutKeys('5-3-1', fiveThreeOne).length;
+    expect(programWorkoutKeys('5-3-1', withMacrocycleLength(fiveThreeOne, 6))).toHaveLength(own / 2);
+  });
+
+  it('steps in mesocycles for a mesocycle program and in weeks for a repeating one', () => {
+    expect(macrocycleLengthStepWeeks('531-bbb', bbb)).toBe(4);
+    expect(macrocycleLengthStepWeeks('leangains', PRESET_BASE_SPECS['leangains'] ?? [])).toBe(1);
+    expect(macrocycleLengthStepWeeks('some-custom-uuid', block3)).toBe(3);
+  });
+
+  it('refuses a length below a block, above the limit, or not whole mesocycles', () => {
+    expect(macrocycleLengthError('531-bbb', bbb, 8)).toBeNull();
+    expect(macrocycleLengthError('531-bbb', bbb, 52)).toBeNull();
+    expect(macrocycleLengthError('531-bbb', bbb, 2)).toMatch(/4 to 52 weeks/);
+    expect(macrocycleLengthError('531-bbb', bbb, 10)).toMatch(/multiple of 4/);
+    expect(macrocycleLengthError('5-3-1', fiveThreeOne, 52)).toMatch(/3 to 51 weeks/);
+    expect(macrocycleLengthError('leangains', PRESET_BASE_SPECS['leangains'] ?? [], 53)).toMatch(/1 to 52/);
+    expect(macrocycleLengthError('leangains', PRESET_BASE_SPECS['leangains'] ?? [], 1.5)).not.toBeNull();
+    expect(macrocycleLengthError('some-custom-uuid', [], 4)).toMatch(/no workouts/);
   });
 });
 

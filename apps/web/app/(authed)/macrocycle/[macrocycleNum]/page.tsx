@@ -10,6 +10,7 @@ import {
   type LoggedSetGroup,
   type VolumeSlot,
   type WeeklyVolume,
+  withMacrocycleLength,
 } from '@lifting-logbook/core';
 import {
   fetchMacrocycleDashboard,
@@ -59,7 +60,7 @@ export default async function MacrocycleDashboardPage({
   const requestedMacrocycleNum = Number(macrocycleNumParam);
   const program = await getActiveProgram();
 
-  const [dashboard, specs, maxes, unit, today, volumeInputs, schedule] = await Promise.all([
+  const [dashboard, programSpecs, maxes, unit, today, volumeInputs, schedule] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchTrainingMaxes(program),
@@ -82,6 +83,8 @@ export default async function MacrocycleDashboardPage({
   if (!dashboard || dashboard.macrocycleNum !== requestedMacrocycleNum) {
     notFound();
   }
+  // As this macrocycle runs it, with any length chosen for it (#2675).
+  const specs = withMacrocycleLength(programSpecs, dashboard.lengthWeeks);
 
   // Grid spans the program's full canonical length (leangains 12w → 36 workout
   // days). We eagerly compute planned sets for every tiled workout here: the RSC

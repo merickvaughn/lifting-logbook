@@ -300,6 +300,9 @@ function createInitialState() {
     // Lift field's options read "bench-press (Bench Press)" and fill in the slug (#2328).
     liftCatalog: ['Squat', 'Bench Press', 'Deadlift', 'Overhead Press', 'Barbell Row'],
     noCurrentMacrocycle: false,
+    // The length chosen for the current macrocycle when it started (#2675); undefined runs the
+    // program's own.
+    macrocycleLengthWeeks: undefined,
     // Starting the next macrocycle (#1862) moves the current one's number on.
     macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
     // POST /programs/:p/switch changes it, as on the API, so History can be read after a switch (#1304).
@@ -3175,7 +3178,12 @@ const server = createServer(async (req, res) => {
     state.macrocycleNum = body.program === state.activeProgram ? (current ?? 0) + 1 : 1;
     state.activeProgram = body.program;
     state.noCurrentMacrocycle = false;
-    const dashboard = { ...MACROCYCLE_DASHBOARD, macrocycleNum: state.macrocycleNum };
+    state.macrocycleLengthWeeks = body.lengthWeeks;
+    const dashboard = {
+      ...MACROCYCLE_DASHBOARD,
+      macrocycleNum: state.macrocycleNum,
+      ...(body.lengthWeeks !== undefined && { lengthWeeks: body.lengthWeeks }),
+    };
     json(res, { activeProgram: state.activeProgram, dashboard, endedStatus: current === undefined ? null : 'abandoned' }, 201);
     return;
   }
@@ -3241,6 +3249,7 @@ const server = createServer(async (req, res) => {
         dashboard.completedWorkoutNums = [...new Set(state.keptSets.map((s) => s.workoutNum))].sort((a, b) => a - b);
         for (const workoutNum of dashboard.completedWorkoutNums) dashboard.loggedDates[workoutNum] = keptDate(workoutNum);
         dashboard.macrocycleNum = state.macrocycleNum;
+        if (state.macrocycleLengthWeeks !== undefined) dashboard.lengthWeeks = state.macrocycleLengthWeeks;
         json(res, dashboard);
       }
       return;

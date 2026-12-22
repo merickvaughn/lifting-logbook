@@ -16,6 +16,7 @@ import {
   updateMaxes,
   weekTypeForDate,
   toIsoDate,
+  withMacrocycleLength,
 } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../ports';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
@@ -36,6 +37,7 @@ import {
   notCurrent,
 } from './macrocycle-history.util';
 import { renumberProgram } from './macrocycle-renumbering';
+import { macrocycleProgramSpec } from './macrocycle-spec.util';
 import { progressionSettingsFor } from './effective-slot-map.util';
 import { isCustomProgramId } from './program.pipe';
 import { modificationModesFor, ownMaxesFor, saveOwnMaxes } from '../lifts/lift-modification.util';
@@ -312,7 +314,7 @@ export class MacrocycleGenerationService {
   async startNewMacrocycle(
     repos: MacrocycleRepos,
     program: string,
-    dto: StartNewMacrocycleDto = {},
+    dto: StartNewMacrocycleDto & { lengthWeeks?: number } = {},
     macrocycleId?: string,
     chosen: readonly ChosenMax[] = [],
   ): Promise<MacrocycleGenerationResult> {
@@ -339,7 +341,7 @@ export class MacrocycleGenerationService {
     // number and a new macrocycle can't land on imported history (ADR-042).
     const newMacrocycleNum = await nextMacrocycleNumber(repos, program, dashboard);
 
-    const [programSpec, trainingMaxes, liftRecords, liftOverrides, settings, customLifts] = await Promise.all([
+    const [baseSpec, trainingMaxes, liftRecords, liftOverrides, settings, customLifts] = await Promise.all([
       repos.liftingProgramSpec.getProgramSpec(program),
       repos.trainingMax.getTrainingMaxes(program),
       repos.liftRecord.getLiftRecords(program, sourceMacrocycleNum),
@@ -368,7 +370,12 @@ export class MacrocycleGenerationService {
     });
     // Deliberate: flagged reductions are silently blocked here — they are not surfaced
     // to the caller when advancing a macrocycle. Use recalculateMaxes to review flagged reductions.
-    const ended = await this.endOfMacrocycleMaxes(repos, program, programSpec, trainingMaxes, liftRecords, liftOverrides, settings, customLifts);
+    // Each macrocycle runs its own length (#2675): the closing one and the source of its maxes
+    // theirs, the new one the length chosen for it.
+    const closingSpec = withMacrocycleLength(baseSpec, closingRow.lengthWeeks);
+    const sourceSpec = sourceRow ? withMacrocycleLength(baseSpec, sourceRow.lengthWeeks) : closingSpec;
+    const programSpec = withMacrocycleLength(baseSpec, dto.lengthWeeks);
+    const ended = await this.endOfMacrocycleMaxes(repos, program, sourceSpec, trainingMaxes, liftRecords, liftOverrides, settings, customLifts);
     this.warnSkipped(program, sourceMacrocycleNum, ended.skipped);
 
     // The new row goes first: a concurrent request that took this number makes it throw a 409
@@ -379,13 +386,14 @@ export class MacrocycleGenerationService {
       startDate: toUTCMidnight(newMacrocycle.macrocycleDate),
       status: 'in-progress',
       origin: 'live',
+      ...(dto.lengthWeeks !== undefined ? { lengthWeeks: dto.lengthWeeks } : {}),
     });
     // Every write here shares the request's transaction, so a failure at any step leaves none of
     // them; the order only puts the dashboard, which other reads key on, last.
     const endedStatus = await this.closeMacrocycle(repos, {
       dashboard,
       closingRow,
-      programSpec,
+      programSpec: closingSpec,
       trainingMaxes,
       ended,
       date: newMacrocycle.macrocycleDate,
@@ -414,7 +422,7 @@ export class MacrocycleGenerationService {
   ): Promise<TrainingMax[]> {
     const { program, macrocycleNum } = dashboard;
     const [programSpec, liftRecords, liftOverrides, settings] = await Promise.all([
-      repos.liftingProgramSpec.getProgramSpec(program),
+      macrocycleProgramSpec(repos, program, macrocycleNum),
       repos.liftRecord.getLiftRecords(program, macrocycleNum),
       repos.workoutLiftOverride.getOverridesForMacrocycle(program, macrocycleNum),
       repos.userSettings.getSettings(),
@@ -454,7 +462,7 @@ export class MacrocycleGenerationService {
         { code: 'macrocycle-not-current', fields: { macrocycleNum: null } },
       );
     }
-    const [programSpec, trainingMaxes, liftRecords, liftOverrides, settings, customLifts] = await Promise.all([
+    const [baseSpec, trainingMaxes, liftRecords, liftOverrides, settings, customLifts] = await Promise.all([
       repos.liftingProgramSpec.getProgramSpec(program),
       repos.trainingMax.getTrainingMaxes(program),
       repos.liftRecord.getLiftRecords(program, num),
@@ -462,6 +470,7 @@ export class MacrocycleGenerationService {
       repos.userSettings.getSettings(),
       repos.customLift.list(),
     ]);
+    const programSpec = withMacrocycleLength(baseSpec, closingRow.lengthWeeks);
     const ended = await this.endOfMacrocycleMaxes(repos, program, programSpec, trainingMaxes, liftRecords, liftOverrides, settings, customLifts);
     this.warnSkipped(program, num, ended.skipped);
     return this.closeMacrocycle(repos, { dashboard, closingRow, programSpec, trainingMaxes, ended, date: macrocycleDate });
@@ -550,7 +559,7 @@ export class MacrocycleGenerationService {
       'macrocycle' | 'macrocycleDashboard' | 'macrocycleScheduledWorkout' | 'liftingProgramSpec' | 'userSettings' | 'importBatch'
     >,
     program: string,
-    dto: { macrocycleDate?: string } = {},
+    dto: { macrocycleDate?: string; lengthWeeks?: number } = {},
   ): Promise<MacrocycleGenerationResult> {
     // It creates the first macrocycle row, so it takes the macrocycle lock (decision 13).
     await lockForMacrocycleWrite(repos);
@@ -584,16 +593,18 @@ export class MacrocycleGenerationService {
       programType: defaults.programType,
     };
 
-    const [settings, programSpec] = await Promise.all([
+    const [settings, baseSpec] = await Promise.all([
       repos.userSettings.getSettings(),
       repos.liftingProgramSpec.getProgramSpec(program),
     ]);
+    const programSpec = withMacrocycleLength(baseSpec, dto.lengthWeeks);
     await repos.macrocycle.create({
       program,
       macrocycleNum,
       startDate: toUTCMidnight(macrocycleDate),
       status: 'in-progress',
       origin: 'live',
+      ...(dto.lengthWeeks !== undefined ? { lengthWeeks: dto.lengthWeeks } : {}),
     });
     // Without a schedule, or a seeded spec, this clears any rows a deleted macrocycle left.
     const scheduledWorkouts = await saveScheduledDates(repos, program, dashboard.macrocycleNum, dashboard.macrocycleDate, programSpec, settings.workoutSchedule, this.logger);
@@ -639,7 +650,7 @@ export class MacrocycleGenerationService {
     const row = await repos.macrocycle.findByNumber(program, macrocycleNum);
     if (row) assertMacrocycleWritable(program, row);
     // One after another: the request's queries share one transaction's connection.
-    const programSpec = await repos.liftingProgramSpec.getProgramSpec(program);
+    const programSpec = withMacrocycleLength(await repos.liftingProgramSpec.getProgramSpec(program), row?.lengthWeeks);
     const { workoutSchedule } = await repos.userSettings.getSettings();
     const rows = await repos.macrocycleScheduledWorkout.getScheduledWorkouts(program, macrocycleNum);
     const logged = await repos.liftRecord.getLoggedWorkoutNums(program, macrocycleNum);
@@ -733,7 +744,7 @@ export class MacrocycleGenerationService {
   ): Promise<{ maxes: TrainingMax[]; flagged: MaxReductionFlag[]; skipped: SkippedLift[] }> {
     const dashboard = await repos.macrocycleDashboard.getMacrocycleDashboard(program);
     const [programSpec, trainingMaxes, liftRecords, liftOverrides] = await Promise.all([
-      repos.liftingProgramSpec.getProgramSpec(program),
+      macrocycleProgramSpec(repos, program, dashboard.macrocycleNum),
       repos.trainingMax.getTrainingMaxes(program),
       repos.liftRecord.getLiftRecords(program, dashboard.macrocycleNum),
       repos.workoutLiftOverride.getOverridesForMacrocycle(program, dashboard.macrocycleNum),

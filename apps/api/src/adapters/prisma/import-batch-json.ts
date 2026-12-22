@@ -163,6 +163,8 @@ function removedMacrocycle(value: Prisma.JsonValue): RemovedMacrocycle | null {
   const liftOverrides = absentOrEvery(value['liftOverrides'], workoutLiftOverrides);
   const focus = absentOrEvery(value['focus'], focusState);
   if (!dateOverrides || !skips || !liftOverrides || !focus) return null;
+  const lengthWeeks = value['lengthWeeks'] ?? null;
+  if (lengthWeeks !== null && typeof lengthWeeks !== 'number') return null;
   if (
     !isString(id) ||
     !isString(startDate) ||
@@ -191,6 +193,7 @@ function removedMacrocycle(value: Prisma.JsonValue): RemovedMacrocycle | null {
     origin,
     unmatched,
     importedThrough,
+    lengthWeeks,
     schedule: workouts.filter((w): w is RemovedMacrocycle['schedule'][number] => w !== null),
   };
 }

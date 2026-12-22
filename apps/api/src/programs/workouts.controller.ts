@@ -23,6 +23,8 @@ import { dayGroupLiftKey } from './program-day-group.util';
 import { macrocycleIdFor } from './macrocycle-history.util';
 import { withBuiltInComplexes } from '../lifts/barbell-complex.util';
 
+import { macrocycleProgramSpec } from './macrocycle-spec.util';
+
 @Controller('programs/:program')
 export class WorkoutsController {
   private readonly logger = new Logger(WorkoutsController.name);
@@ -42,16 +44,15 @@ export class WorkoutsController {
       throw new BadRequestException('workoutNum must be a positive integer');
     }
     const repos = await this.factory.forUser(user);
-    const { workout, macrocycleScheduledWorkout, liftingProgramSpec, workoutDateOverride, workoutLiftOverride, workoutSkipOverride } =
+    const { workout, macrocycleScheduledWorkout, workoutDateOverride, workoutLiftOverride, workoutSkipOverride } =
       repos;
     // The shared macrocycle lock, before the current number is read, so the number and the id
     // returned below can't straddle an import's renumbering. While an import holds it, the read
     // still succeeds but returns no id, and the page's writes go without one (#1198).
     const locked = await repos.macrocycle.tryLockShared();
-    const [dashboard, spec] = await Promise.all([
-      currentMacrocycleOrFirst(repos, program),
-      liftingProgramSpec.getProgramSpec(program),
-    ]);
+    const dashboard = await currentMacrocycleOrFirst(repos, program);
+    // As this macrocycle runs it, with any length chosen for it (#2675).
+    const spec = await macrocycleProgramSpec(repos, program, dashboard.macrocycleNum);
     // Read at most once, when the standing swaps or a day group's members need them (#2288).
     let customLiftsRead: Promise<CustomLift[]> | undefined;
     const readCustomLifts = () => (customLiftsRead ??= repos.customLift.list());

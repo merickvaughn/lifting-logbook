@@ -202,6 +202,14 @@ macrocycles are numbered in date order, and history lists them.
 The lifter can start the next macrocycle, on the same or another program, and sees the training
 maxes it will start from before starting it.
 
+### requirement-232
+
+**Status:** accepted · **Authority:** owner decision, [#2675][i-2675] (2026-12-21); [ADR-048][adr-048] (Amendment 1)
+
+Starting the next macrocycle, the lifter can choose how long it runs, with the program's own length
+as the default: whole mesocycles for a program built from them, weeks for a repeating one, at most
+52 weeks. The choice applies to that macrocycle only.
+
 ### requirement-21
 
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 23)
@@ -1796,6 +1804,7 @@ rest of that proposal does.
 [i-1188]: https://github.com/merickvaughn/lifting-logbook/issues/1188
 [i-1381]: https://github.com/merickvaughn/lifting-logbook/issues/1381
 [i-1550]: https://github.com/merickvaughn/lifting-logbook/issues/1550
+[i-2675]: https://github.com/merickvaughn/lifting-logbook/issues/2675
 [i-1696]: https://github.com/merickvaughn/lifting-logbook/issues/1696
 [i-1709]: https://github.com/merickvaughn/lifting-logbook/issues/1709
 [i-1754]: https://github.com/merickvaughn/lifting-logbook/issues/1754

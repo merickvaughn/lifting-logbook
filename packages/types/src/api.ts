@@ -131,6 +131,12 @@ export interface StartNextMacrocycleRequest {
   expectedMacrocycleNum?: number;
   /** The same for `program`'s own current macrocycle, from the preview's `alsoEnding`. */
   expectedTargetMacrocycleNum?: number;
+  /**
+   * How many weeks the new macrocycle runs (#2675), in place of the program's own length: at
+   * least one of the program's blocks, at most 52 weeks, and a whole number of blocks. Omitted
+   * runs the program's own length.
+   */
+  lengthWeeks?: number;
 }
 
 /** Response from POST /macrocycles/next. */
@@ -823,6 +829,8 @@ export interface MacrocycleSummaryResponse {
   /** The dashboard points at it. */
   current: boolean;
   unmatched: boolean;
+  /** The length in weeks chosen for it (#2675). Absent runs the program's own length. */
+  lengthWeeks?: number;
 }
 
 /** Serialized macrocycle dashboard as returned by the API. */
@@ -836,6 +844,11 @@ export interface MacrocycleDashboardResponse {
    * the program, so it is left out (issue #1023).
    */
   weeks: MacrocycleWeekSummary[];
+  /**
+   * The length in weeks chosen for this macrocycle (#2675). Absent runs the program's own length.
+   * A client tiling the program's spec itself applies it (`withMacrocycleLength`).
+   */
+  lengthWeeks?: number;
   currentWeekType: WeekType;
   /**
    * Per-workout metadata for the *whole* macrocycle, in both schedule and no-schedule

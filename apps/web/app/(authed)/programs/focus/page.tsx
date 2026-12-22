@@ -1,4 +1,4 @@
-import { complexIdOf } from '@lifting-logbook/core';
+import { complexIdOf, withMacrocycleLength } from '@lifting-logbook/core';
 import type { FocusArea } from '@lifting-logbook/types';
 import { FOCUS_AREAS } from '@lifting-logbook/types/values';
 import {
@@ -31,7 +31,7 @@ export default async function FocusPage({
   const { block, area } = await searchParams;
   const prefillArea = FOCUS_AREAS.find((a): a is FocusArea => a === area);
   const program = await getActiveProgram();
-  const [dashboard, specs, customLifts, unit, phaseSuggestionDays, owned, defaultIncrement, muscles] = await Promise.all([
+  const [dashboard, programSpecs, customLifts, unit, phaseSuggestionDays, owned, defaultIncrement, muscles] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     fetchCustomLifts(),
@@ -43,6 +43,8 @@ export default async function FocusPage({
     // Without them the catalog's muscles are used, and the loader logs why.
     loadVolumeResolvers('FocusPage'),
   ]);
+  // As the current macrocycle runs it, with any length chosen for it (#2675).
+  const specs = withMacrocycleLength(programSpecs, dashboard?.lengthWeeks);
 
   // A spec row can name a custom lift by its uuid; focus pools and rules name lifts.
   const nameById = new Map(customLifts.map((lift) => [lift.id, lift.name] as const));

@@ -65,6 +65,26 @@ The field is read-time only. No write stores it per row, and a spec file never c
   schedule does. The web reads a custom program's spec uncached for the same reason; a built-in's
   keeps its hour-long revalidation.
 
+## Amendment 1: a length chosen for one macrocycle (#2675, 2026-12-22)
+
+The lifter can choose how long one macrocycle runs, in the next-macrocycle wizard (#2675). The owner
+decided (comment on #2675, 2026-12-21) that the length belongs to the macrocycle, as an override for
+that run, so the program's own length stays the default for every later macrocycle.
+
+The same mechanism carries it: `macrocycle.lengthWeeks` (null runs the program's own) is copied onto
+every row of the spec as `macrocycleLengthWeeks` (`withMacrocycleLength`), and `programLengthWeeks`
+reads it **first**, before the registry, still floored at the block. It has to come before the
+registry, or it could not lengthen a built-in program; that is also why it is a second field rather
+than this ADR's `lengthWeeks`, which stays the program's default and comes after the registry. The
+API applies it in one helper, `macrocycleProgramSpec(repos, program, macrocycleNum)`, at each place
+that schedules, numbers, closes or plans a macrocycle's workouts; the web applies it from the
+`lengthWeeks` the macrocycle responses carry. A length is whole blocks: a program built from
+mesocycles runs whole mesocycles, a repeating program any number of weeks, at most 52.
+
+The tradeoff is this ADR's, again: a reader that forgets to apply the macrocycle's length silently
+gets the program's. The rejected alternative of a new `programLengthWeeks` parameter was rejected for
+the same reason as above.
+
 ## References
 
 - [Prisma — Relation queries (nested `select`)](https://www.prisma.io/docs/orm/prisma-client/queries/relation-queries), used to read a program's length and its rows in one call.

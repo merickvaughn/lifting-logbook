@@ -619,6 +619,8 @@ model Macrocycle {
   unmatched       Boolean   @default(false)
   // A continued imported run's sets dated up to here came from the file (#1180).
   importedThrough DateTime? @db.Date
+  // The length in weeks the lifter chose for this run (#2675), 1-52. Null runs the program's own.
+  lengthWeeks     Int?
   createdAt       DateTime  @default(now())
   // Its number before #1200's migration numbered history by start date, and when that ran, for
   // `macrocycle_renumber_reverse()`. Null on a macrocycle created after it.

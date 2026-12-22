@@ -20,6 +20,8 @@ import { isValidWorkoutNum, workoutKeyForWorkoutNum } from './mappers';
 import { assertMacrocycleWritable, checkMacrocycleId } from './macrocycle-history.util';
 import { RescheduleDto } from './reschedule.dto';
 
+import { macrocycleProgramSpec } from './macrocycle-spec.util';
+
 @Controller('programs/:program')
 export class RescheduleController {
   constructor(
@@ -47,9 +49,10 @@ export class RescheduleController {
     }
 
     const repos = await this.factory.forUser(user);
-    const { macrocycleDashboard, workoutDateOverride, liftingProgramSpec } = repos;
+    const { macrocycleDashboard, workoutDateOverride } = repos;
 
-    const spec = await liftingProgramSpec.getProgramSpec(program);
+    // As the macrocycle runs it, with any length chosen for it (#2675).
+    const spec = await macrocycleProgramSpec(repos, program, macrocycleNum);
     if (spec.length === 0) {
       throw new NotFoundException(`Program '${program}' not found`);
     }
