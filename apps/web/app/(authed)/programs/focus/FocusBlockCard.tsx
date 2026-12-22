@@ -346,7 +346,11 @@ export default function FocusBlockCard({
                     }}
                     onBlur={commitStart}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') e.currentTarget.blur();
+                      if (e.key !== 'Enter') return;
+                      // A date that moves the block hands focus to its card's toggle in the other
+                      // list before this key's keypress, which would then press it shut (#2705).
+                      e.preventDefault();
+                      e.currentTarget.blur();
                     }}
                   />
                 )}

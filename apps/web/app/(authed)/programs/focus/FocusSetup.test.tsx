@@ -1445,7 +1445,10 @@ describe('FocusSetup', () => {
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { start: '2026-11-12', version: 1 }, TODAY));
     // The card moved, so its toggle under Up next is where the lifter lands.
     const upNext = (await screen.findByRole('heading', { name: 'Up next' })).nextElementSibling as HTMLElement;
-    expect(within(upNext).getByRole('button', { name: /^›?\s*Biceps/ })).toHaveFocus();
+    const moved = within(upNext).getByRole('button', { name: /^›?\s*Biceps/ });
+    expect(moved).toHaveFocus();
+    // Still open there: the Enter that saved doesn't also press the toggle focus lands on.
+    expect(moved).toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByText('Saved. Biceps now starts Thu, Nov 12, and is listed under Up next.')).toBeInTheDocument();
   });
 
@@ -1475,6 +1478,7 @@ describe('FocusSetup', () => {
     expect(await screen.findByText(/^Saved\. Back now starts .*, and is listed under Active focus blocks\.$/)).toBeInTheDocument();
     const active = screen.getByRole('heading', { name: 'Active focus blocks · by priority' }).nextElementSibling as HTMLElement;
     await waitFor(() => expect(within(active).getByRole('button', { name: /^›?\s*Back/ })).toHaveFocus());
+    expect(within(active).getByRole('button', { name: /^›?\s*Back/ })).toHaveAttribute('aria-expanded', 'true');
     expect(within(active).getByRole('button', { name: 'Raise priority of Back' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Up next' })).not.toBeInTheDocument();
   });
