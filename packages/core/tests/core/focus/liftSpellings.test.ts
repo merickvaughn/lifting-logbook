@@ -58,3 +58,25 @@ describe('a rule lift across stored spellings', () => {
     expect(result.skipped).toEqual([{ lift: 'A', reason: 'rule', detail: 'bench-press' }]);
   });
 });
+
+// #2719: a pick may spell a pool lift differently from the pool.
+describe('a pick across stored spellings', () => {
+  const pickOf = (pool: ReturnType<typeof entry>[], picks: string[]) =>
+    selectForDay(block({ selection: 'pick', pool }), [], 0, { modes: {}, picks: { sh: picks } }, resolveMuscles);
+
+  it('plans the pool entry once when the pick names its catalog spelling', () => {
+    const pooled = entry('lateral-raise', { sets: 4 });
+    const result = pickOf([pooled, entry('Cable Curl')], ['Lateral Raise']);
+    expect(result.items).toEqual([{ entry: pooled, lift: 'lateral-raise', sets: 4 }]);
+  });
+
+  it('plans it once when the pick names it twice, in two spellings', () => {
+    const result = pickOf([entry('Lateral Raises')], ['Lateral Raise', 'lateral-raise', 'Lateral Raises']);
+    expect(result.items.map((item) => item.lift)).toEqual(['Lateral Raises']);
+  });
+
+  it('picks the exact name when the pool holds two spellings of one lift', () => {
+    const result = pickOf([entry('Lateral Raise'), entry('Lateral Raises')], ['Lateral Raises']);
+    expect(result.items.map((item) => item.lift)).toEqual(['Lateral Raises']);
+  });
+});
