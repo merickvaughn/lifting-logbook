@@ -89,9 +89,16 @@ describe('workoutProgressLabel (#1882)', () => {
     expect(workoutProgressLabel(phase(kind), ordinal)).toBe('Before workout set 7 of 12');
   });
 
-  // A place, not a count: "Workout set 7 of 12 done" read as seven sets done (#2731).
-  it('places a rest after the set it follows', () => {
-    expect(workoutProgressLabel(phase('rest'), ordinal)).toBe('After workout set 7 of 12');
+  // Not a count: "Workout set 7 of 12 done" and "After workout set 7 of 12" both read as seven sets
+  // done (#2731), so a lift's rest names the set it follows.
+  it('names the set a rest follows', () => {
+    expect(workoutProgressLabel(phase('rest'), ordinal)).toBe('Squat Set 2 done');
+  });
+
+  it('places a round’s rest, and a rest-pause stage rest, in the workout', () => {
+    const round = { ...phase('rest'), groupTitle: 'Superset A', round: 1, rounds: 3 };
+    expect(workoutProgressLabel(round, ordinal)).toBe('After workout set 7 of 12');
+    expect(workoutProgressLabel({ ...phase('rest'), stageRest: true }, ordinal)).toBe('After workout set 7 of 12');
   });
 });
 

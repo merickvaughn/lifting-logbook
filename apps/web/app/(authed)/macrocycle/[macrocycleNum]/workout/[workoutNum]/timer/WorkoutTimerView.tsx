@@ -255,7 +255,8 @@ export default function WorkoutTimerView({
           <p className={styles.sessionMeta}>
             {running ?
               // No finished lift after "… sets done", where it read as that lift's count (#1882).
-              `${workoutProgressLabel(phase, setOrdinal)}${phase && !restNamesNextLift(phase) ? ` · ${phaseSubject(phase)}` : ''}`
+              // A lift's own rest already names its lift ("Squat Set 3 done", #2731).
+              `${workoutProgressLabel(phase, setOrdinal)}${phase && !restNamesNextLift(phase) && !(phase.kind === 'rest' && !isRoundRest(phase) && phase.stageRest !== true) ? ` · ${phaseSubject(phase)}` : ''}`
             : queue.length > 0 ?
               `${summary.sets} timed sets · ${formatDuration(summary.totalSeconds)} estimated`
             : 'Not started'}
