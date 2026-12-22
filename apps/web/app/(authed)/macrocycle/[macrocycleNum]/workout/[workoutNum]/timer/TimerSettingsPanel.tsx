@@ -981,8 +981,8 @@ function SoundSettings({
         </Field>
       </div>
       <p className={styles.footNote}>
-        The Alert setting above still decides whether sounds play at all. Sounds are saved on this
-        device only.
+        The Alert setting above still decides whether sounds play at all. Sounds and the voice are
+        saved to your account, so every device you sign in on uses them.
       </p>
     </>
   );
