@@ -482,6 +482,19 @@
   margin: 0 0 var(--space-4);
 }
 
+/* What a selection change did, under the block's dropdown (#2761). */
+.focusStatus {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+/* Kept in the page while empty, so a screen reader hears what is written into it (display: none
+   would take it out of the accessibility tree); this cancels the header's gap so it takes no space. */
+.focusStatus:empty {
+  margin-top: calc(-1 * var(--space-2));
+}
+
 .focusError {
   font-size: var(--font-size-sm);
   color: var(--color-error-text);
