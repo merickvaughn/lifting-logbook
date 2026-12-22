@@ -14,17 +14,21 @@ export default function BusyButton({
   onClick,
   children,
   ref,
+  label,
 }: {
   busy: boolean;
   onClick: () => void;
   children: ReactNode;
   ref?: Ref<HTMLButtonElement>;
+  /** An accessible name that replaces the visible text, which it should start with. */
+  label?: string;
 }) {
   return (
     <button
       ref={ref}
       type="button"
       className={buttons.button}
+      aria-label={label}
       aria-disabled={busy || undefined}
       onClick={busy ? undefined : onClick}
     >
