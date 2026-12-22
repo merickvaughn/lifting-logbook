@@ -9,7 +9,7 @@ from. The decision behind it is [ADR-060](../adr/ADR-060-specification-catalogue
 | # | File | Holds | ID form | State |
 |---|---|---|---|---|
 | 1 | [`requirements.md`](requirements.md) | What the app must do, and constraints on how | `requirement-N` | Written |
-| 2 | `rules.md` | Business rules and invariants, stated precisely enough to test | `rule-N` | To come in [#2647](https://github.com/merickvaughn/lifting-logbook/issues/2647) |
+| 2 | [`rules.md`](rules.md) | Business rules and invariants, stated precisely enough to test | `rule-N` | Written |
 | 3 | `use-cases.md` | What a persona does, step by step, for a job | `use-case-N` | To come in [#2648](https://github.com/merickvaughn/lifting-logbook/issues/2648) |
 | 4 | `quality.md` | Measurable performance, availability, offline, privacy and accessibility targets | `quality-N` | To come in [#2649](https://github.com/merickvaughn/lifting-logbook/issues/2649) |
 
@@ -71,6 +71,12 @@ reps, with an optional note.
   | 4 | `retired` | No longer required, and nothing replaces it |
 
   Only `accepted` entries describe what the shipped app must do.
+- **Code** (rules only). A last line, `Code:`, names the file and symbol that implement the rule,
+  so it can be checked against the code, or says it is not built yet for a `proposed` rule. It is
+  a pointer, not the authority; a renamed file is fixed as a wording edit.
+- A rule found only in the code, with no written source, is `proposed` with the authority
+  `none written; found in code` until the owner confirms it; it then becomes `accepted` with that
+  decision as its authority.
 - Use cases also name their job, persona, and the requirement and rule IDs they exercise. Quality
   entries also say how they are measured.
 - No user data, secrets or production values: only behaviour, rules and targets.

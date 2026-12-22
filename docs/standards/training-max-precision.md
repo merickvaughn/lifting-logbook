@@ -40,6 +40,14 @@ the value *comes from*:
    (45 lb or 20 kg; `atLeastEmptyBar` in `packages/core/src/catalog/emptyBar.ts`,
    [#2094](https://github.com/merickvaughn/lifting-logbook/issues/2094)).
 
+Each category is stated once, precisely enough to test, in the specification catalogue:
+category 1 is [rule-1](../spec/rules.md#rule-1) (full precision) and
+[rule-2](../spec/rules.md#rule-2) (the comparison tolerance); category 2 is
+[rule-3](../spec/rules.md#rule-3), with the exception as [rule-4](../spec/rules.md#rule-4);
+category 3 is [rule-5](../spec/rules.md#rule-5), with the empty bar as
+[rule-6](../spec/rules.md#rule-6). Where this section and those entries differ, the entries hold
+([ADR-060](../adr/ADR-060-specification-catalogue.md)); this standard keeps the reasons.
+
 When adding a new code path that touches a training-max or 1RM weight, identify which of
 these three categories it falls into before deciding whether — and how — to round.
 
@@ -81,8 +89,8 @@ from user-edited rows for the commit API — `${Number(r.weight)}`, no rounding.
 
 ### Good: increment-aware rounding for a computed workout weight
 
-`packages/core/src/services/workout/calculateLiftWeights.ts` calls
-`MROUND(currLiftTm * pct, currLiftIncrement)` — rounds to the program's configured plate
+`packages/view-models/src/workoutPlan.ts`'s `rowWeight()` calls
+`MROUND(weight, spec.increment)` — rounds to the program's configured plate
 increment, not a hardcoded value, and never touches the stored `TrainingMax.weight`.
 
 ### Bad: rounding a directly-entered value

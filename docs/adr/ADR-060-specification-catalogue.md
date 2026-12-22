@@ -131,6 +131,15 @@ maintained, and it holds the detail.
   required unchanged. Any change to what is required, narrowing included, is a new entry that
   supersedes the old one.
 
+**2026-12-22, from building `rules.md` ([#2647](https://github.com/merickvaughn/lifting-logbook/issues/2647)).**
+
+- Decision 3: a rule ends with a `Code:` line naming the file and symbol that implement it, or
+  saying it isn't built yet. It is a pointer for checking the rule against the code, not its
+  authority. Rejected: the code path as the authority, since the code is what a rule judges.
+- Decision 3: a rule whose only source is the code is `proposed`, with the authority `none written;
+  found in code`, until the owner confirms it; it then becomes `accepted` with that owner decision
+  as its authority. This keeps behaviour no one decided from becoming a requirement unseen.
+
 ## References
 
 - Fowler, C. [The Phoenix Primitives](https://chadfowler.com/regenerative-software/3mjfruwwuck2d/): the specification, evaluations, boundaries and provenance as what must survive deleting the code.
