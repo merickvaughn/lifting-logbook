@@ -282,6 +282,16 @@ jobs-to-be-done, non-goals, and v1.0 success metrics.
 
 ---
 
+## Specification
+
+See [spec/](spec/README.md) for the specification catalogue: what the app must currently do,
+each entry with a stable ID, its authority and its status
+([ADR-060](adr/ADR-060-specification-catalogue.md)). It starts with
+[requirements.md](spec/requirements.md); business rules, use cases and quality targets follow in
+the same folder.
+
+---
+
 ## User Guide
 
 See [user-guide.md](user-guide.md) for an end-user walkthrough of every screen in the
