@@ -1038,7 +1038,7 @@ describe('the length of the macrocycle (#2675)', () => {
     expect(screen.getByText(/^6 weeks, last workout/)).toHaveTextContent(formatDay('2027-01-22'));
     await user.click(back());
     expect(row('Length')).toHaveTextContent(`3 mesocycles (6 weeks), last workout ${formatDay('2027-01-22')}`);
-    expect(row('Length')).toHaveTextContent('(instead of 1 mesocycle (2 weeks))');
+    expect(row('Length')).toHaveTextContent('; My Block’s own is 1 mesocycle (2 weeks)');
 
     await user.click(startButton());
     expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ lengthWeeks: 6 }));
@@ -1067,8 +1067,12 @@ describe('the length of the macrocycle (#2675)', () => {
     // A 2-week block fits 26 times in 52 weeks.
     await setLength(user, 'Mesocycles', '27');
     expect(screen.getByLabelText('Mesocycles')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Enter a whole number from 1 to 26')).toBeInTheDocument();
+    const refusal = 'Enter a whole number of mesocycles from 1 to 26: a macrocycle runs at most 52 weeks.';
+    expect(screen.getByText(refusal)).toBeInTheDocument();
     await user.click(back());
+    // The review shows the length typed, not the last one that was valid (#2675's usability test).
+    expect(row('Length')).toHaveTextContent(`27 mesocycles isn’t a length My Block can run. ${refusal}`);
+    expect(row('Length')).not.toHaveTextContent('own)');
     expect(screen.getByRole('alert')).toHaveTextContent('Fix the length before you start.');
     expect(startButton()).toBeDisabled();
 

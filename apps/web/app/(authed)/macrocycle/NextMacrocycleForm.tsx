@@ -264,6 +264,9 @@ export default function NextMacrocycleForm({
   const lengthWeeks =
     stepWeeks && typedUnits !== null && !lengthInvalid ? typedUnits * stepWeeks : ownWeeks;
   const changedLength = lengthWeeks !== null && ownWeeks !== null && lengthWeeks !== ownWeeks;
+  const lengthUnit = stepWeeks && stepWeeks > 1 ? 'mesocycles' : 'weeks';
+  // Says why the bound is what it is, not just the bound.
+  const lengthRefusal = `Enter a whole number of ${lengthUnit} from 1 to ${maxUnits}: a macrocycle runs at most ${MACROCYCLE_LENGTH_MAX_WEEKS} weeks.`;
   const runSpec = spec.data && withMacrocycleLength(spec.data, changedLength ? lengthWeeks : null);
 
   // Typing a year passes through "0002", which isn't a day anything can be dated from.
@@ -514,9 +517,13 @@ export default function NextMacrocycleForm({
                 aria-invalid={lengthInvalid || undefined}
                 onChange={(e) => setLengthEdit({ program: reviewed, value: e.target.value })}
               />
-              <span id={hintId} className={styles.hint} aria-live="polite">
+              <span
+                id={hintId}
+                className={lengthInvalid ? `${styles.hint} ${styles.hintError}` : styles.hint}
+                aria-live="polite"
+              >
                 {lengthInvalid
-                  ? `Enter a whole number from 1 to ${maxUnits}`
+                  ? lengthRefusal
                   : lengthWeeks !== null &&
                     `${lengthWeeks} week${lengthWeeks === 1 ? '' : 's'}${
                       lastDay ? `, last workout ${formatDay(lastDay)}` : ''
@@ -575,7 +582,7 @@ export default function NextMacrocycleForm({
                         aria-invalid={invalid || undefined}
                         onChange={(e) => setEdits((prev) => ({ ...prev, [m.lift]: e.target.value }))}
                       />
-                      <span id={hintId} className={styles.hint}>
+                      <span id={hintId} className={invalid ? `${styles.hint} ${styles.hintError}` : styles.hint}>
                         {invalid ? 'Enter a positive number' : sourceText(m)}
                         {!invalid && value !== null && unit !== 'lbs' && ` · ≈ ${show(value)}`}
                       </span>
@@ -760,13 +767,18 @@ export default function NextMacrocycleForm({
                 `${programName}’s own length`
               ) : lengthWeeks === null || !stepWeeks ? (
                 'Loading…'
+              ) : lengthInvalid ? (
+                // The typed length, not the last valid one, so the review doesn't contradict the field.
+                <span className={styles.hintError}>
+                  {typedLength?.trim()} {lengthUnit} isn’t a length {programName} can run. {lengthRefusal}
+                </span>
               ) : (
                 <>
                   {lengthText(lengthWeeks, stepWeeks)}
                   {lastDay && `, last workout ${formatDay(lastDay)}`}
                   <span className={styles.muted}>
                     {changedLength && ownWeeks !== null
-                      ? ` (instead of ${lengthText(ownWeeks, stepWeeks)})`
+                      ? `; ${programName}’s own is ${lengthText(ownWeeks, stepWeeks)}`
                       : ` (${programName}’s own)`}
                   </span>
                 </>
