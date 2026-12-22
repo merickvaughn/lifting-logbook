@@ -1,5 +1,6 @@
-import { Body, Controller, Headers, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Headers, HttpCode, HttpStatus, Inject, Param, Post } from '@nestjs/common';
 import type {
+  ChangeMacrocycleLengthResponse,
   MacrocycleDashboardResponse,
   RecalculateMaxesResponse,
   RedateMacrocycleResponse,
@@ -17,11 +18,14 @@ import { InitializeMacrocycleDto } from './initialize-macrocycle.dto';
 import { StartNewMacrocycleDto } from './start-new-macrocycle.dto';
 import { RedateMacrocycleDto } from './redate-macrocycle.dto';
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
+import { ChangeMacrocycleLengthDto } from './change-macrocycle-length.dto';
+import { MacrocycleLengthService } from './macrocycle-length.service';
 
 @Controller('programs/:program')
 export class MacrocycleGenerationController {
   constructor(
     private readonly macrocycleGenerationService: MacrocycleGenerationService,
+    private readonly macrocycleLengthService: MacrocycleLengthService,
     @Inject(REPOSITORY_FACTORY) private readonly factory: IRepositoryFactory,
   ) {}
 
@@ -67,6 +71,33 @@ export class MacrocycleGenerationController {
   ): Promise<RedateMacrocycleResponse> {
     const repos = await this.factory.forUser(user);
     return this.macrocycleGenerationService.redateCurrentMacrocycle(repos, program, new Date(dto.today));
+  }
+
+  /**
+   * Changes the current macrocycle's length (#2726), or with `dryRun` says what the change would
+   * do. A macrocycle that isn't the current one is a 409 `macrocycle-not-current`; a shortening
+   * past logged workouts without `loggedPastEnd` is a 400 `logged-past-end`.
+   */
+  @Post('macrocycles/:macrocycleNum/length')
+  @HttpCode(HttpStatus.OK)
+  async changeMacrocycleLength(
+    @Param('program', ParseProgramPipe) program: string,
+    @Param('macrocycleNum') macrocycleNumParam: string,
+    @Body() dto: ChangeMacrocycleLengthDto,
+    @CurrentUser() user: AuthUser,
+  ): Promise<ChangeMacrocycleLengthResponse> {
+    const macrocycleNum = Number.parseInt(macrocycleNumParam, 10);
+    if (!Number.isInteger(macrocycleNum) || macrocycleNum < 1 || String(macrocycleNum) !== macrocycleNumParam) {
+      throw new BadRequestException('macrocycleNum must be a positive integer');
+    }
+    const repos = await this.factory.forUser(user);
+    return this.macrocycleLengthService.changeLength(repos, program, macrocycleNum, {
+      lengthWeeks: dto.lengthWeeks,
+      ...(dto.schedule && { schedule: dto.schedule }),
+      ...(dto.loggedPastEnd && { loggedPastEnd: dto.loggedPastEnd }),
+      today: new Date(dto.today),
+      ...(dto.dryRun !== undefined && { dryRun: dto.dryRun }),
+    });
   }
 
   @Post('training-maxes/recalculate')

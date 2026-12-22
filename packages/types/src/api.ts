@@ -182,6 +182,66 @@ export interface RedateMacrocycleResponse {
   kept: number;
 }
 
+/**
+ * How the schedule follows a changed macrocycle length (#2726). `extend` keeps every workout's
+ * date and number, adding workouts after the last one or dropping the unlogged ones past the new
+ * end; `redistribute` re-dates every unlogged workout from `today` across the new length.
+ */
+export type MacrocycleLengthScheduleChange = 'extend' | 'redistribute';
+
+/**
+ * What happens to workouts logged past a shortened macrocycle's new end (#2726): `keep` leaves
+ * them, numbered as they are, outside the schedule; `move` moves their sets onto the last
+ * unlogged days of the shorter run.
+ */
+export type LoggedPastEndChoice = 'keep' | 'move';
+
+/** Request body for POST /programs/:program/macrocycles/:macrocycleNum/length (#2726). */
+export interface ChangeMacrocycleLengthRequest {
+  /**
+   * The new length in weeks: at least one of the program's blocks, at most 52 weeks, and a whole
+   * number of blocks, as for a new macrocycle (#2675).
+   */
+  lengthWeeks: number;
+  /** Defaults to `extend`. */
+  schedule?: MacrocycleLengthScheduleChange;
+  /**
+   * Required when the new length leaves logged workouts past its end; without it the change is a
+   * 400 `logged-past-end` and nothing is written.
+   */
+  loggedPastEnd?: LoggedPastEndChoice;
+  /** The lifter's local date (YYYY-MM-DD), from which `redistribute` re-dates. */
+  today: string;
+  /** Plans the change and returns what it would do, writing nothing. */
+  dryRun?: boolean;
+}
+
+/** Response from POST /programs/:program/macrocycles/:macrocycleNum/length (#2726). */
+export interface ChangeMacrocycleLengthResponse {
+  macrocycleNum: number;
+  /** The length the macrocycle runs, in weeks, after the change. */
+  lengthWeeks: number;
+  /** Its workouts after the change. */
+  workouts: number;
+  /** Its last workout's date (YYYY-MM-DD) after the change. */
+  lastDate: string | null;
+  /** The workouts logged past the new end, which `loggedPastEnd` decides about; empty when none. */
+  loggedPastEnd: number[];
+  /**
+   * The shortest length, in weeks, that still holds every logged workout; null when the requested
+   * length already does.
+   */
+  shortestHoldingWeeks: number | null;
+  /** Whether the shorter run has enough unlogged days to move `loggedPastEnd` onto. */
+  canMove: boolean;
+  /** Each moved workout's old and new number; empty unless `loggedPastEnd` was `move`. */
+  moved: Array<{ from: number; to: number }>;
+  /** Unlogged workouts the change drops from the end. */
+  dropped: number;
+  /** Whether the change was written: false for a dry run. */
+  applied: boolean;
+}
+
 /** Request body for updating one or more training maxes. */
 export interface UpdateTrainingMaxesRequest {
   maxes: Array<{

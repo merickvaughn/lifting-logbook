@@ -61,6 +61,9 @@ const LIFTER_MESSAGE_CODES = new Set([
   'one-own-modification',
   'macrocycle-not-current',
   'macrocycle-not-found',
+  // A length change that would leave logged workouts past the end, which say what to choose (#2726).
+  'logged-past-end',
+  'logged-past-end-no-room',
   // A swap or remove sent from a page loaded before another change to the workout (#1777).
   'lift-occurrence-not-listed',
   // An add or swap past the lift occurrence cap, which says what to do (#1788).

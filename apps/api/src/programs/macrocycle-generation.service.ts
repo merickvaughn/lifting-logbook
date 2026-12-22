@@ -200,16 +200,7 @@ export function redatedScheduledWorkouts(
     : [];
   if (!workoutSchedule || toDate.length === 0) return { rows: kept, redated: [] };
 
-  // Dated from the Monday of `from`'s week, with a rotating schedule turned to the week it is on
-  // there, then trimmed to `from`: that week holds at most six dates before it. So the work is
-  // bounded by the workouts to date, however far `from` is from the macrocycle's start.
-  const start = toUTCMidnight(macrocycleDate);
-  const from = toUTCMidnight(input.from) > start ? toUTCMidnight(input.from) : start;
-  const weeksIn = Math.round((mondayOf(from).getTime() - mondayOf(start).getTime()) / (7 * 86_400_000));
-  const dates = distributeWorkouts(toDate.length + 7, rotatedBy(workoutSchedule, weeksIn), from)
-    .flatMap((week) => week.workouts)
-    .filter((date) => date >= from)
-    .slice(0, toDate.length);
+  const dates = scheduleDatesFrom(workoutSchedule, macrocycleDate, input.from, toDate.length);
   if (dates.length !== toDate.length) {
     logger.error(
       { program, toDate: toDate.length, dated: dates.length, schedule: workoutSchedule },
@@ -225,6 +216,31 @@ export function redatedScheduledWorkouts(
     rows: [...kept, ...redated].sort((a, b) => a.workoutNum - b.workoutNum),
     redated,
   };
+}
+
+/**
+ * The schedule's first `count` days on or after `fromDate` (or the macrocycle's start, if later),
+ * with the schedule's weeks counted from the macrocycle's first week, so a rotating schedule stays
+ * in step with it (#1032). Fewer when `distributeWorkouts` dates fewer, which the caller checks.
+ *
+ * Dated from the Monday of `from`'s week, with a rotating schedule turned to the week it is on
+ * there, then trimmed to `from`: that week holds at most six dates before it. So the work is
+ * bounded by `count`, however far `from` is from the macrocycle's start.
+ */
+export function scheduleDatesFrom(
+  workoutSchedule: UserWorkoutSchedule,
+  macrocycleDate: Date,
+  fromDate: Date,
+  count: number,
+): Date[] {
+  if (count === 0) return [];
+  const start = toUTCMidnight(macrocycleDate);
+  const from = toUTCMidnight(fromDate) > start ? toUTCMidnight(fromDate) : start;
+  const weeksIn = Math.round((mondayOf(from).getTime() - mondayOf(start).getTime()) / (7 * 86_400_000));
+  return distributeWorkouts(count + 7, rotatedBy(workoutSchedule, weeksIn), from)
+    .flatMap((week) => week.workouts)
+    .filter((date) => date >= from)
+    .slice(0, count);
 }
 
 /** UTC midnight of the Monday of `date`'s week, as `distributeWorkouts` aligns weeks. */

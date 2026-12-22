@@ -32,6 +32,8 @@ interface Props {
   schedule: UserWorkoutSchedule | null;
   /** The dashboard of the macrocycle in progress. */
   children: ReactNode;
+  /** Change length (#2726), shown beside the way to the next macrocycle while this one runs. */
+  lengthControl?: ReactNode;
 }
 
 interface Max {
@@ -70,6 +72,7 @@ export default function EndMacrocycle({
   programs,
   schedule,
   children,
+  lengthControl,
 }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -208,6 +211,8 @@ export default function EndMacrocycle({
   return (
     <>
       {children}
+      {/* Hidden while the next macrocycle's form is open, which may end this one. */}
+      {!open && lengthControl}
       {open ? (
         <NextMacrocycleForm
           fromProgram={program}

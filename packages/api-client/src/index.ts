@@ -73,6 +73,8 @@ import type {
   RecordBodyWeightRequest,
   RecordBodyWeightsRequest,
   RedateMacrocycleResponse,
+  ChangeMacrocycleLengthRequest,
+  ChangeMacrocycleLengthResponse,
   RescheduleRequest,
   RestoreSnapshotResponse,
   PhaseStretchResponse,
@@ -677,6 +679,21 @@ export function createApiClient(config: ApiClientConfig) {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify({ today }),
+        cache: 'no-store',
+      });
+    },
+
+    // Changes the current macrocycle's length (#2726), or says what the change would do with
+    // `dryRun`. A shortening past logged workouts needs `loggedPastEnd`.
+    changeMacrocycleLength(
+      programId: string,
+      macrocycleNum: number,
+      body: ChangeMacrocycleLengthRequest,
+    ): Promise<ChangeMacrocycleLengthResponse> {
+      return request(`/programs/${enc(programId)}/macrocycles/${macrocycleNum}/length`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
         cache: 'no-store',
       });
     },

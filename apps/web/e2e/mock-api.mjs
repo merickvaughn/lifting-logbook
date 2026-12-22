@@ -3285,6 +3285,39 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // POST /programs/:p/macrocycles/:n/length (#2726): changes the current macrocycle's length,
+    // or with `dryRun` says what it would do. The mock logs nothing, so nothing is past the end;
+    // the last workout is the Friday of the last week, from the dashboard's start date.
+    if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'length' && rest.length === 3) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      if (Number(rest[1]) !== state.macrocycleNum || state.noCurrentMacrocycle) {
+        json(res, { statusCode: 409, message: 'Not the current macrocycle', code: 'macrocycle-not-current' }, 409);
+        return;
+      }
+      const weeks = body.lengthWeeks;
+      if (!Number.isInteger(weeks) || weeks < 3 || weeks > 51 || weeks % 3 !== 0) {
+        json(res, { statusCode: 400, message: 'A macrocycle of this program runs 3 to 51 weeks.' }, 400);
+        return;
+      }
+      const last = new Date(`${MACROCYCLE_DASHBOARD.macrocycleStartDate.slice(0, 10)}T00:00:00Z`);
+      last.setUTCDate(last.getUTCDate() + (weeks - 1) * 7 + 4);
+      if (!body.dryRun) state.macrocycleLengthWeeks = weeks === 12 ? undefined : weeks;
+      json(res, {
+        macrocycleNum: state.macrocycleNum,
+        lengthWeeks: weeks,
+        workouts: weeks * 4,
+        lastDate: last.toISOString().slice(0, 10),
+        loggedPastEnd: [],
+        shortestHoldingWeeks: null,
+        canMove: false,
+        moved: [],
+        dropped: 0,
+        applied: !body.dryRun,
+      });
+      return;
+    }
+
     // POST /programs/:p/macrocycles/current/redate (#1032): re-dates the current macrocycle by
     // the saved schedule from the lifter's `today`, or unschedules it when none is saved.
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[1] === 'current' && rest[2] === 'redate') {

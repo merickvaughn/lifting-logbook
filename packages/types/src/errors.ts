@@ -62,6 +62,8 @@ export type UnprocessableErrorCode = 'idempotency-key-reused';
 export type BadRequestErrorCode =
   | 'breakdown-mismatch'
   | 'continue-refused'
+  | 'logged-past-end'
+  | 'logged-past-end-no-room'
   | 'macrocycle-id-required'
   | 'one-own-modification'
   | 'program-reserved';

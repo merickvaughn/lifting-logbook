@@ -1990,6 +1990,30 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
             expect(res.statusCode).toBe(400);
           },
         );
+
+        // #2726: the writes a shortening makes, on each backend: the logged sets past the new end
+        // move onto its last unlogged day, and the date changes past it go.
+        it('shortening moves the workouts logged past the end and clears the dates past it', async () => {
+          const { send, bundle } = await startScheduled('length-e2e-move');
+          const lastWorkout = (await bundle.macrocycleScheduledWorkout.getScheduledWorkouts(SEED_PROGRAM, 1)).length;
+          await bundle.liftRecord.appendLiftRecords(SEED_PROGRAM, [
+            { program: SEED_PROGRAM, macrocycleNum: 1, workoutNum: lastWorkout, date: new Date('2026-08-07T00:00:00Z'), lift: 'Squat', setNum: 1, weight: 200, reps: 5, notes: '' },
+          ]);
+          expect((await send('PATCH', `${API}/programs/${SEED_PROGRAM}/macrocycles/1/workouts/${lastWorkout - 1}/reschedule`, { newDate: '2026-08-10' })).statusCode).toBe(204);
+
+          const dry = await send('POST', `${API}/programs/${SEED_PROGRAM}/macrocycles/1/length`, { lengthWeeks: 3, today: '2026-05-21', dryRun: true });
+          expect(dry.statusCode).toBe(200);
+          const { workouts } = dry.json() as { workouts: number };
+          const res = await send('POST', `${API}/programs/${SEED_PROGRAM}/macrocycles/1/length`, { lengthWeeks: 3, today: '2026-05-21', loggedPastEnd: 'move' });
+          expect(res.statusCode).toBe(200);
+          expect(res.json()).toMatchObject({ applied: true, moved: [{ from: lastWorkout, to: workouts }] });
+
+          const records = await bundle.liftRecord.getLiftRecords(SEED_PROGRAM, 1);
+          expect(records.map((r) => r.workoutNum)).toEqual([workouts]);
+          expect(await bundle.workoutDateOverride.getOverridesForMacrocycle(SEED_PROGRAM, 1)).toEqual(new Map());
+          const rows = await bundle.macrocycleScheduledWorkout.getScheduledWorkouts(SEED_PROGRAM, 1);
+          expect(Math.max(...rows.map((r) => r.workoutNum))).toBe(workouts);
+        });
       });
     });
 

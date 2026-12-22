@@ -224,6 +224,14 @@ export interface ILiftRecordRepository {
   moveWorkoutSets(program: string, macrocycleNum: number, workoutNum: number, date: Date): Promise<number>;
 
   /**
+   * Gives the sets logged in each workout of `moves`' keys its value's workout number instead, in
+   * one macrocycle (#2726), as a shortened macrocycle moves the workouts logged past its new end
+   * onto its last days. The caller picks targets that hold no sets and are no source, so no set
+   * merges into another. Returns the number of sets moved.
+   */
+  renumberWorkoutSets(program: string, macrocycleNum: number, moves: ReadonlyMap<number, number>): Promise<number>;
+
+  /**
    * Each macrocycle's first and last record date, keyed by number, for the program, or for
    * just `macrocycleNum` when given. Numbers with no records are absent. A grouped query, so a
    * list of macrocycles reads no sets.
