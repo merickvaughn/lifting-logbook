@@ -35,6 +35,7 @@ import { Stepper } from '@/components/form/Stepper';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
 import { onVoicesChanged, speak, supportsSpeech } from '@/lib/timerSpeech';
 import type { RunningPhaseChange } from '@/lib/useWorkoutTimer';
+import { rovingKeyDown } from '@/lib/rovingKeys';
 import styles from './timer.module.css';
 
 interface Props {
@@ -417,13 +418,14 @@ export default function TimerSettingsPanel({
       </p>
 
       <h2 className={styles.sectionTitle}>Preset</h2>
-      <div className={styles.presetRow} role="radiogroup" aria-label="Duration preset">
-        {Object.keys(settings.presets).map((name) => (
+      <div className={styles.presetRow} role="radiogroup" aria-label="Duration preset" onKeyDown={(e) => rovingKeyDown(e, 'radio')}>
+        {Object.keys(settings.presets).map((name, index) => (
           <button
             key={name}
             type="button"
             role="radio"
             aria-checked={settings.preset === name}
+            tabIndex={settings.preset === name || (index === 0 && !activePreset) ? 0 : -1}
             className={`${styles.preset} ${settings.preset === name ? styles.presetActive : ''} focus-ring`}
             onClick={() => onChange({ ...clone(settings), preset: name }, changed('Preset', name))}
           >
