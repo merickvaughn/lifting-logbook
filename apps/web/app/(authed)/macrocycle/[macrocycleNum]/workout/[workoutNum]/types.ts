@@ -39,8 +39,6 @@ export interface WorkoutLoggerProps {
   customLifts?: readonly CustomLiftName[];
   hasBodyweightComponent: boolean;
   isReadOnly: boolean;
-  /** Whether the workout can be timed (not completed or skipped), so a work/rest note links to its timer (#2150). */
-  timerAvailable?: boolean;
   /**
    * Body weight in lbs already recorded for this workout's date, if any.
    * page.tsx normalizes from the stored per-record unit so this is always lbs —

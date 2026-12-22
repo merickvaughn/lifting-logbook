@@ -83,25 +83,26 @@ beforeEach(() => {
 });
 
 describe('ComplexCard (#1496)', () => {
-  it('shows a timed complex’s timing and its weight once, and links to the page that times its rounds (#1556)', () => {
+  // Its rounds are timed on the page, by the timer the card runs inside (#2709); with none, it
+  // offers no way to time them and no link away.
+  it('shows a timed complex’s timing and its weight once (#1556)', () => {
     const timed = { ...BEAR, interval: { workSeconds: 60, restSeconds: 30, rounds: 10 } };
     renderCard(slot({ complex: timed, workWeights: [65, 65, 65] }));
 
     expect(screen.getByText('Intervals: 60 s work, 30 s rest, up to 10 rounds')).toBeInTheDocument();
     expect(screen.getByText(/Rounds at 65 lbs/)).toBeInTheDocument();
     expect(screen.queryByText(/Planned:/)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Time the rounds' })).toHaveAttribute(
-      'href',
-      '/macrocycle/2/workout/3/detail',
-    );
+    expect(screen.queryByRole('link', { name: /Time the rounds/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '▶ Time the rounds' })).not.toBeInTheDocument();
   });
 
-  it('leaves out the timer link on a workout the details page no longer times', () => {
+  it('offers no way to time the rounds on a workout the timer doesn’t run for', () => {
     const timed = { ...BEAR, interval: { workSeconds: 60, restSeconds: 30, rounds: 10 } };
     renderCard(slot({ complex: timed, workWeights: [65], timerAvailable: false }));
 
     expect(screen.getByText(/Rounds at 65 lbs/)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Time the rounds' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Time the rounds/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '▶ Time the rounds' })).not.toBeInTheDocument();
   });
 
   it('says rounds planned at one weight once, with their count (#1966)', () => {

@@ -225,8 +225,8 @@ export function timerGrouping(
 export function timerPositions(
   workoutLifts: readonly WorkoutLiftResponse[],
   focus: FocusDayPlanResponse | null,
+  { at }: TimerGrouping = timerGrouping(workoutLifts, focus),
 ): Record<string, number> {
-  const { at } = timerGrouping(workoutLifts, focus);
   const positions: Record<string, number> = {};
   workoutLifts.forEach(({ lift, occurrence }, i) => {
     const index = at[i];

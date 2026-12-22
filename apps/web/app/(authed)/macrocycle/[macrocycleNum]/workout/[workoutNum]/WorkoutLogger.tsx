@@ -83,7 +83,6 @@ export default function WorkoutLogger({
   customLifts,
   hasBodyweightComponent,
   isReadOnly: everySetLogged,
-  timerAvailable = false,
   initialBodyWeight,
   unit,
   ownMaxes,
@@ -129,10 +128,6 @@ export default function WorkoutLogger({
   const workoutDate = useWorkoutDate(workout, date, isReadOnly);
   // The timer, when it runs on this page (#2709): each set's ▶ starts it there.
   const timer = useTimerRowState();
-  // Where a work/rest note links to time its rounds (#2150), while the workout can still be timed
-  // and the timer doesn't run here.
-  const timerHref =
-    timerAvailable && !isReadOnly && timer === null ? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail` : undefined;
   const [viewMode, setViewMode] = useState<'per-lift' | 'overview'>('per-lift');
   // Closing the overview takes its button away, so focus goes to the one that opens it (#2512).
   const overviewClosed = useRef(false);
@@ -446,7 +441,6 @@ export default function WorkoutLogger({
       workoutNum,
       date: workoutDate.date,
       unit,
-      ...(timerHref !== undefined && { timerHref }),
       ...(timerPositions?.[occurrenceKey(lift)] !== undefined && { timerIndex: timerPositions[occurrenceKey(lift)] }),
       onLogged: (key, record, setNum) => handleLogged(lift, key, record, setNum),
       onEditStart: (key) => {
@@ -513,6 +507,9 @@ export default function WorkoutLogger({
     const next = zone && nextZoneSet(shownMembers, loggedSets, (lift, setNum) => isDropped(lift, setNum, state));
     const cappedGroup = cappedOf(group);
     const isOverTime = cappedGroup && (() => zones.isOverTime(cappedGroup));
+    // The timer runs the group round by round from its first lift's first round (#2709).
+    const leadIndex = group.members[0] && timerPositions?.[occurrenceKey(group.members[0])];
+    const firstRound = timer === null || leadIndex === undefined ? null : timer.setIndexOf(leadIndex, 'Round 1');
     return (
       <SupersetCard
         key={group.label}
@@ -530,7 +527,7 @@ export default function WorkoutLogger({
         })}
         dayNumber={dayNumber}
         isReadOnly={isReadOnly}
-        {...(timerHref !== undefined && { timerHref })}
+        {...(timer !== null && firstRound !== null && !isReadOnly && { onTimeRounds: () => timer.startAtSet(firstRound) })}
         busy={ungroup.isBusy(group.label)}
         error={ungroup.errorFor(group.label)}
         renderMember={(member) => {

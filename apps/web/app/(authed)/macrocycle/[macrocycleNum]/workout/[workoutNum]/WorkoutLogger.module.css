@@ -178,7 +178,7 @@
 .bottomStrip {
   position: fixed;
   /* On the timer's dock while it shows, which sets its height here (#2709); else the screen's edge. */
-  bottom: var(--timer-dock-room);
+  bottom: var(--timer-dock-room, 0px);
   left: 0;
   right: 0;
   display: flex;

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, clickOnceHydrated, type Page } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts (#746).
@@ -66,9 +66,12 @@ test('the timer keeps running after a set is logged, on a workout that then coun
   await expect(sets.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
   // The page as the server now renders it, with a set logged: the run is still here.
   await page.reload();
-  await page.getByRole('button', { name: 'Go to Squat' }).click();
+  // The first click after a reload can land before hydration and be lost (#2656).
+  await clickOnceHydrated(
+    page.getByRole('button', { name: 'Go to Squat' }),
+    sets.getByRole('button', { name: 'Start timer at set 2' }),
+  );
   await expect(dock).toBeVisible();
-  await expect(sets.getByRole('button', { name: 'Start timer at set 2' })).toBeVisible();
   await expect(sets.locator('li[aria-current="step"]')).toContainText('Set 1');
 });
 

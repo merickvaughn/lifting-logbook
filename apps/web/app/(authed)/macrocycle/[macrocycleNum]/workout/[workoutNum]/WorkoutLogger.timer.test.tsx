@@ -72,7 +72,6 @@ function props(overrides: Partial<WorkoutLoggerProps> = {}): WorkoutLoggerProps 
     lifts: [SQUAT],
     hasBodyweightComponent: false,
     isReadOnly: false,
-    timerAvailable: true,
     initialBodyWeight: null,
     unit: 'lbs',
     ownMaxes: {},
@@ -212,6 +211,32 @@ describe('WorkoutLogger with the timer (#2709)', () => {
 
     expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
     expect(setRow(1)).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('times a group done work/rest from its card, at its first lift’s first round', async () => {
+    const user = userEvent.setup();
+    const timing = { kind: 'workrest' as const, workSeconds: 20, restSeconds: 10, rounds: 1 };
+    const round = [{ setNum: 1, totalLoad: 95, reps: 10, amrap: false }];
+    const member = (lift: string) => ({ lift, isBodyweightComponent: false, warmUpSets: [], workingSets: round, group: 'A', groupTiming: timing });
+    const plan = (lift: string) => ({ lift, group: 'A', sets: [{ type: 'work' as const, setLabel: 'Round 1', spec: '10 × 95 lbs' }] });
+    render(
+      <WorkoutTimerProvider lifts={[plan('Bench Press'), plan('Barbell Row')]} program="5-3-1" macrocycleNum={1} workoutNum={1}>
+        <WorkoutLogger
+          {...props({
+            lifts: [member('Bench Press'), member('Barbell Row')],
+            timerPositions: { '0:Bench Press': 0, '0:Barbell Row': 1 },
+          })}
+        />
+      </WorkoutTimerProvider>,
+    );
+    await settleTimerStorage();
+
+    await user.click(screen.getByRole('button', { name: '▶ Time the rounds' }));
+
+    expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
+    const current = document.querySelectorAll('li[aria-current="step"]');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toContainElement(screen.getByRole('button', { name: 'Start timer at Bench Press set 1' }));
   });
 
   it('logs a set with a drop during a timed run', async () => {

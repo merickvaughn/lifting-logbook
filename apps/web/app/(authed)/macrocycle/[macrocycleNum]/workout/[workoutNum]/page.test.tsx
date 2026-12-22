@@ -59,7 +59,6 @@ jest.mock('./WorkoutLogger', () => ({
     customLifts,
     offset,
     dayNumber,
-    timerAvailable,
     openLift,
     date,
     timerPositions,
@@ -69,7 +68,6 @@ jest.mock('./WorkoutLogger', () => ({
     date: string;
     lifts: LiftData[];
     isReadOnly: boolean;
-    timerAvailable?: boolean;
     macrocycleId?: string;
     ownMaxes: Record<string, number> | null;
     modifications?: unknown;
@@ -88,7 +86,6 @@ jest.mock('./WorkoutLogger', () => ({
       data-complexes={JSON.stringify(complexes ?? [])}
       data-lifts={JSON.stringify(lifts)}
       data-readonly={String(isReadOnly)}
-      data-timer-available={String(timerAvailable)}
       data-timer-positions={JSON.stringify(timerPositions ?? null)}
       data-macrocycle-id={macrocycleId ?? ''}
       data-own-maxes={JSON.stringify(ownMaxes)}
@@ -1483,16 +1480,18 @@ describe('WorkoutLoggingPage — a work/rest lift (#2150)', () => {
     expect(lifts[0]?.workingSets.map((s) => s.prefillReps)).toEqual([undefined, undefined, undefined, undefined]);
   });
 
-  // The logger links a work/rest note to the timer only where the workout can be timed.
+  // The logger's timer times a work/rest lift's rounds (#2709), on a workout that isn't skipped.
   it.each([
-    [false, 'true'],
-    [true, 'false'],
-  ])('tells the logger whether the workout can be timed (skipped: %p)', async (skipped, available) => {
+    [false, true],
+    [true, false],
+  ])('hands the timer the lift’s rounds (skipped: %p)', async (skipped, timed) => {
     seedWorkout(thruster(), { skipped, specOverrides: { sets: 3, reps: 10, progression: 'linear' } });
     const element = (await WorkoutLoggingPage({
       params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
     })) as ReactElement;
-    expect(renderToStaticMarkup(element)).toContain(`data-timer-available="${available}"`);
+    const html = renderToStaticMarkup(element);
+    if (timed) expect(attrOf(html, 'data-timer-lifts')[0][1]).toEqual(expect.arrayContaining(['Round 1', 'Round 4']));
+    else expect(html).not.toContain('data-timer-lifts');
   });
 });
 
@@ -1595,8 +1594,8 @@ describe('WorkoutLoggingPage — the timer runs in the logger (#2709)', () => {
   // The details page stops timing once a set is logged; the logger keeps its timer through every
   // Log, and a Log that took it away would remount the logger and lose its place.
   it.each([
-    ['partly', [{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }, { lift: 'Bench Press', planned: true, sets: [] }]],
-    ['fully', [{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }]],
+    ['partly', [{ lift: 'Squat', planned: true, sets: [LOGGED_SET] }, { lift: 'Bench Press', planned: true, sets: [] }]],
+    ['fully', [{ lift: 'Squat', planned: true, sets: [LOGGED_SET] }]],
   ])('keeps the timer on a %s logged workout', async (_, lifts) => {
     seedWorkout(lifts);
 
@@ -1605,6 +1604,28 @@ describe('WorkoutLoggingPage — the timer runs in the logger (#2709)', () => {
     expect(attrOf(html, 'data-timer-lifts')[0]).toEqual(['Squat', expect.arrayContaining(['Set 1'])]);
     expect(attrOf(html, 'data-timer-positions')).toMatchObject({ '0:Squat': 0 });
   });
+
+  // A logged focus set comes back as an extra unplanned lift. The run is anchored on its lift's
+  // place in the plan, and a plan that reorders ends it, so a Log must leave the plan as it was.
+  it.each(['before', 'after'] as const)(
+    'leaves the timer’s plan as it was when a focus set is logged, with focus work %s',
+    async (placement) => {
+      const plan = () => focusPlan({ dayState: { ...emptyFocusDayState(), placement } });
+      const squat = { lift: 'Squat', planned: true, sets: [] };
+      seedWorkout([squat]);
+      mockedFocusPlan.mockResolvedValueOnce(plan());
+      const before = await render();
+      const raise = { id: 'raise-1', setNum: 1, weight: 25, reps: 12, amrap: false, notes: '' };
+      seedWorkout([squat, { lift: 'Lateral Raise', planned: false, sets: [raise] }]);
+      mockedFocusPlan.mockResolvedValueOnce(plan());
+
+      const after = await render();
+
+      expect(attrOf(after, 'data-timer-lifts')).toEqual(attrOf(before, 'data-timer-lifts'));
+      expect(attrOf(after, 'data-timer-positions')).toEqual(attrOf(before, 'data-timer-positions'));
+      expect(attrOf(after, 'data-timer-positions')).toHaveProperty(['0:Lateral Raise']);
+    },
+  );
 
   it('runs no timer on a skipped workout', async () => {
     seedWorkout([{ lift: 'Squat', planned: true, sets: [] }], { skipped: true });

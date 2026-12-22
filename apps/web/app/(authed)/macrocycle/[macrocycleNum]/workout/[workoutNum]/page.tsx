@@ -209,8 +209,14 @@ export default async function WorkoutLoggingPage({
   // none, so logging a set never changes whether the timer is here, which would remount the logger
   // and lose its place.
   const timerAvailable = !workout.skipped;
+  // The timer plans what the workout plans. A lift logged off the plan, a focus lift among them,
+  // comes back as an extra `planned: false` lift once it has a set, so it was never in the run's
+  // plan; leaving it out keeps the plan as it was through a Log. A run is anchored on its lift's
+  // place in the plan, and one whose plan reorders ends (`reanchorIndex`).
+  const timerWorkout = { ...workout, lifts: workout.lifts.filter((lift) => lift.planned) };
+  const grouping = timerGrouping(timerWorkout.lifts, focus.plan);
   // Each lift's place in the timer's plan.
-  const positions = timerAvailable ? timerPositions(workout.lifts, focus.plan) : undefined;
+  const positions = timerAvailable ? timerPositions(timerWorkout.lifts, focus.plan, grouping) : undefined;
   workout.lifts.forEach((wl, liftIndex) => {
     const spec = liftSpecs[liftIndex];
     const planned = planComplex(wl.lift, spec, (l) => maxFor(l)?.weight, complexList, unit);
@@ -434,7 +440,6 @@ export default async function WorkoutLoggingPage({
     ...(customLifts.length > 0 && { customLifts: customLifts.map(toCustomLiftName) }),
     hasBodyweightComponent,
     isReadOnly,
-    timerAvailable,
     initialBodyWeight,
     unit,
     ownMaxes,
@@ -450,13 +455,13 @@ export default async function WorkoutLoggingPage({
   const timerLifts =
     timerAvailable
       ? toTimerLiftPlans(
-          withBodyweights(buildLiftDetails(workout, specs, maxes, progressions, complexList, unit), customLifts, initialBodyWeight),
+          withBodyweights(buildLiftDetails(timerWorkout, specs, maxes, progressions, complexList, unit), customLifts, initialBodyWeight),
           unit,
           customLifts,
           focus.plan,
         )
       : null;
-  if (timerLifts && positions) props.timerPositions = positions;
+  if (positions) props.timerPositions = positions;
   const logger = <WorkoutLogger {...props} />;
 
   const savedMessage = savedLiftMessage(saved, workout.lifts, customLifts);
@@ -469,7 +474,7 @@ export default async function WorkoutLoggingPage({
       {timerLifts ? (
         <WorkoutTimerProvider
           lifts={timerLifts}
-          grouping={timerGrouping(workout.lifts, focus.plan)}
+          grouping={grouping}
           program={program}
           macrocycleNum={macrocycleNum}
           macrocycleId={workout.macrocycleId}

@@ -165,7 +165,7 @@ export interface ComplexSlot {
    */
   ordinal: number;
   logged: LoggedComplexSet[];
-  /** Whether the details page times the workout (`isTimeable`), so the card links a timed complex there. */
+  /** Whether the page's timer runs for the workout (not skipped, #2709), so a timed complex's card offers to time its rounds. */
   timerAvailable: boolean;
   /** The complex's place in the timer's plan, when the timer runs on the logger (#2709). */
   timerIndex?: number;
