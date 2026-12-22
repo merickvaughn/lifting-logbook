@@ -568,7 +568,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
                 so no button moves under the lifter's finger as it changes (#2660). */}
             <div className={styles.bulkStatus}>
               <span>{selectedText}</span>
-              <span id="supp-remove-confirm" role="status">
+              <span role="status">
                 {confirmRemove === removeKey && rowCount > 0 ? `Tap Remove again to remove ${plural(itemIds.length)}.` : ''}
               </span>
               {writeError && <span role="alert">{writeError}</span>}
