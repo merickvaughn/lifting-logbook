@@ -177,7 +177,8 @@ export default function FocusWorkout({
   const needsReplan = useRef(false);
   // A selection change says what it did once the re-planned day arrives (#2761): the block and
   // the option chosen, held until then. A failed save drops it; the alert says what happened.
-  const [status, setStatus] = useState('');
+  // Said under that block's dropdown, where the lifter is looking.
+  const [status, setStatus] = useState<{ blockId: string; text: string } | null>(null);
   const announce = useRef<{ blockId: string; choice: string } | null>(null);
 
   useEffect(() => {
@@ -188,10 +189,12 @@ export default function FocusWorkout({
     if (group === undefined) return;
     const lifts = group.items.length;
     const sets = group.items.reduce((sum, item) => sum + item.sets, 0);
-    setStatus(
-      `${group.block.area}: ${pendingAnnounce.choice}. ${lifts} ${lifts === 1 ? 'lift' : 'lifts'}, ${sets} ${sets === 1 ? 'set' : 'sets'}. ` +
+    setStatus({
+      blockId: pendingAnnounce.blockId,
+      text:
+        `${group.block.area}: ${pendingAnnounce.choice}. ${lifts} ${lifts === 1 ? 'lift' : 'lifts'}, ${sets} ${sets === 1 ? 'set' : 'sets'}. ` +
         `Focus work is now ${plan.sets} sets · ${toMinutes(plan.seconds)} min.`,
-    );
+    });
   }, [plan]);
 
   function save(next: FocusDayState, replan: boolean) {
@@ -199,7 +202,7 @@ export default function FocusWorkout({
     if (replan) needsReplan.current = true;
     setState(next);
     setError(null);
-    setStatus('');
+    setStatus(null);
     setSaving((n) => n + 1);
     saveQueue.current = saveQueue.current.then(async () => {
       try {
@@ -369,6 +372,10 @@ export default function FocusWorkout({
             </select>
           </label>
         </div>
+        {/* Always in the page, so a screen reader hears what is written into it (#2761). */}
+        <p className={styles.focusStatus} role="status">
+          {status?.blockId === block.id ? status.text : ''}
+        </p>
         {overlapText && <p className={styles.fgNote}>{overlapText}</p>}
         {deloadText && <p className={styles.fgNote}>{deloadText}</p>}
         {/* A Skip deload plans nothing, so there is nothing to pick. */}
@@ -655,10 +662,6 @@ export default function FocusWorkout({
           </button>
         </p>
       )}
-      {/* Always in the page, so a screen reader hears what is written into it (#2761). */}
-      <p className={styles.focusStatus} role="status">
-        {status}
-      </p>
       {error && (
         <p className={styles.focusError} role="alert">
           {error}

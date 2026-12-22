@@ -534,6 +534,27 @@ describe('FocusWorkout — focus block controls', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Shoulders: Focus block default (Rules). 2 lifts, 6 sets.');
     });
 
+    // The usability test found one line, above the placement control, off screen from the dropdown.
+    it('says it under the changed block’s dropdown, and only there', async () => {
+      const biceps = focusBlock({ id: 'b-biceps', series: 'b-biceps', area: 'Biceps', pool: [poolEntry('Hammer Curl')] });
+      const twoBlocks = (bicepsItems = [planItem('Hammer Curl')]) =>
+        focusPlan({ groups: [planGroup(), planGroup({ block: biceps, items: bicepsItems })], sets: 9, seconds: 900 });
+      const { rerender } = render(<FocusWorkout {...props} plan={twoBlocks()} />);
+      expect(screen.getAllByRole('status')).toHaveLength(2);
+
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How lifts are chosen today for Biceps' }), 'pick');
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      rerender(<FocusWorkout {...props} plan={twoBlocks([])} />);
+
+      const [shoulders, bicepsStatus] = screen.getAllByRole('status');
+      expect(shoulders).toBeEmptyDOMElement();
+      expect(bicepsStatus).toHaveTextContent('Biceps: I pick today. 0 lifts, 0 sets.');
+      // Next to its own dropdown: the two share the block's heading area.
+      const head = screen.getByRole('heading', { name: 'Biceps' }).parentElement?.parentElement;
+      expect(head).toContainElement(bicepsStatus ?? null);
+      expect(head).toContainElement(screen.getByRole('combobox', { name: 'How lifts are chosen today for Biceps' }));
+    });
+
     it('says nothing in the status region when the save fails, and the alert says why', async () => {
       mockedSave.mockRejectedValue(new Error('API down'));
       const { rerender } = render(<FocusWorkout {...props} plan={focusPlan()} />);
