@@ -56,7 +56,12 @@ describe('clearTrainingData (#1309)', () => {
 
     const err = await clearTrainingData(bundle, counts(1), new Date()).catch((e: unknown) => e);
 
-    expect(requestErrorBody(err as RequestConflictError)).toMatchObject({ statusCode: 409, code: 'data-changed' });
+    expect(requestErrorBody(err as RequestConflictError)).toMatchObject({
+      statusCode: 409,
+      code: 'data-changed',
+      message:
+        'Another change to your training data was being saved at the same moment, so this clear did nothing. Please try again.',
+    });
     expect(create).not.toHaveBeenCalled();
     expect(clear).not.toHaveBeenCalled();
   });
