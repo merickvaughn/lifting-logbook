@@ -16,6 +16,8 @@ const STEPS: Record<'tab' | 'radio', Record<string, 1 | -1>> = {
  * one Tab stop.
  */
 export function rovingKeyDown(e: KeyboardEvent<HTMLElement>, role: 'tab' | 'radio') {
+  // Modified arrows belong to the browser and assistive tech: Alt+Left is Back, for one.
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(`[role="${role}"]:not(:disabled)`));
   const index = items.findIndex((item) => item === e.target);
   if (index === -1) return;

@@ -67,6 +67,15 @@ describe('rovingKeyDown — tab list (#2261)', () => {
     await user.keyboard('{ArrowDown}');
     expect(tab('A')).toHaveFocus();
   });
+
+  it('leaves modified arrows to the browser, such as Alt+Left for Back', async () => {
+    const user = userEvent.setup();
+    render(<Group role="tab" />);
+    tab('A').focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}{Control>}{ArrowRight}{/Control}{Meta>}{ArrowLeft}{/Meta}{Shift>}{ArrowRight}{/Shift}');
+    expect(tab('A')).toHaveFocus();
+    expect(tab('A')).toHaveAttribute('aria-selected', 'true');
+  });
 });
 
 describe('rovingKeyDown — radio group (#2631)', () => {
