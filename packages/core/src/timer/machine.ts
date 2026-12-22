@@ -5,7 +5,7 @@
 
 import { phaseKey, reanchorIndex } from './anchor';
 import { phaseEndedAt, phaseRemaining } from './clock';
-import { snapshotClassifications } from './queue';
+import { currentSetOf, doneThroughIndex, snapshotClassifications } from './queue';
 import type { TimerCue } from './alerts';
 import type {
   TimerBehavior,
@@ -37,6 +37,12 @@ export type TimerEvent =
    * paused unless `paused: false` asks for the next phase to start running (#2397).
    */
   | { type: 'next'; paused?: boolean }
+  /**
+   * The lifter logged a set (#2709): when the run is on that set (its prep, its work or a
+   * rest-pause stage, or the rest leading to it), moves to the first phase after it, its rest as
+   * a rule, keeping a pause. Past the last phase, ends the session. On any other phase, a no-op.
+   */
+  | { type: 'finishSet'; setIndex: number }
   /** Steps back one phase, keeping a pause (#2397). No-op at the start. */
   | { type: 'previous' }
   | { type: 'togglePause' }
@@ -142,6 +148,18 @@ export function reduceTimerRun(
     // across Reset and a rebuilt plan; Skip can also ask to start running (#2397).
     case 'next':
       return startAt(run, ctx, run ? run.idx + 1 : 0, undefined, event.paused ?? run?.pausedAt != null);
+
+    case 'finishSet': {
+      const active = activeTimerPhase(ctx.queue, run);
+      if (!run || !active) return run;
+      // On the set, or on the rest that leads to it (a lifter who started it early); once on its
+      // own rest, the timer is on the next set. An activation isn't the set. The set is done at the
+      // first phase that counts it done: its rest, as a rule.
+      const { phase, index } = active;
+      if (phase.kind === 'activation' || currentSetOf(phase)?.setIndex !== event.setIndex) return run;
+      const after = ctx.queue.findIndex((p, i) => i > index && doneThroughIndex(p) >= event.setIndex);
+      return startAt(run, ctx, after < 0 ? ctx.queue.length : after, undefined, run.pausedAt !== null);
+    }
 
     case 'previous':
       return run && run.idx > 0 ? startAt(run, ctx, run.idx - 1, undefined, run.pausedAt !== null) : run;

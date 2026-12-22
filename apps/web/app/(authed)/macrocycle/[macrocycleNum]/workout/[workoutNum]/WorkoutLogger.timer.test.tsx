@@ -178,6 +178,35 @@ describe('WorkoutLogger with the timer (#2709)', () => {
     expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
   });
 
+  it('starts the set’s rest when the set the timer is on is logged (the owner’s decision)', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Start timer at set 1' }));
+    const dock = screen.getByRole('region', { name: 'Workout timer' });
+    expect(within(dock).queryByText(/^Rest/)).not.toBeInTheDocument();
+
+    mockCreateLiftRecord.mockResolvedValueOnce(record(1));
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Log set 1' }));
+    await within(setRow(1)).findByText(/200 lbs × 5/);
+
+    expect(within(dock).getByText(/^Rest/)).toBeInTheDocument();
+    // During a set's rest the timer is on the set it leads to.
+    expect(setRow(2)).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('leaves the timer where it is when another set is logged', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Start timer at set 1' }));
+
+    mockCreateLiftRecord.mockResolvedValueOnce(record(2));
+    await user.click(within(setRow(2)).getByRole('button', { name: 'Log set 2' }));
+    await within(setRow(2)).findByText(/200 lbs × 5/);
+
+    expect(within(screen.getByRole('region', { name: 'Workout timer' })).queryByText(/^Rest/)).not.toBeInTheDocument();
+    expect(setRow(1)).toHaveAttribute('aria-current', 'step');
+  });
+
   it('times a lift done work/rest from its note, at its first round', async () => {
     const user = userEvent.setup();
     const rounds = [1, 2].map((setNum) => ({ setNum, totalLoad: 65, reps: 10, amrap: false }));
@@ -256,6 +285,9 @@ describe('WorkoutLogger with the timer (#2709)', () => {
       undefined,
     );
     expect(await within(setRow(2)).findByText(/200 lbs × 5, then 190 lbs × 6/)).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
+    // Set 2 is the last set the timer queues, so logging it finishes the timed workout, as a Skip
+    // past it does.
+    expect(screen.queryByRole('region', { name: 'Workout timer' })).not.toBeInTheDocument();
+    expect(screen.getByText('Every timed set is done')).toBeInTheDocument();
   });
 });

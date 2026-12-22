@@ -39,6 +39,8 @@ export interface TimerRowState {
   startAtSet: (setIndex: number) => void;
   /** Starts the session from the beginning. */
   startSession: () => void;
+  /** A set was logged (#2709): if the timer is on it, goes on to its rest. */
+  finishSet: (setIndex: number) => void;
   /** "4 sets · 12:20 including rest", or `null` when nothing is timed. */
   planSummary: string | null;
   /**
@@ -121,7 +123,7 @@ export default function WorkoutTimerProvider({
   const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer: UseWorkoutTimerResult = useWorkoutTimer(lifts, workout);
   usePublishWorkoutInProgress(timer, workout, title ?? `Workout ${workoutNum}`);
-  const { effectiveLifts, phase, running, finished, queue, settings, startAtSet, startAt } = timer;
+  const { effectiveLifts, phase, running, finished, queue, settings, startAtSet, startAt, finishSet } = timer;
 
   const summary = useMemo(() => queueSummary(queue), [queue]);
 
@@ -151,13 +153,14 @@ export default function WorkoutTimerProvider({
         if (!running) playStartChime(settings);
         startAt(0);
       },
+      finishSet,
       planSummary:
         summary.sets > 0 ?
           `${summary.sets} sets · ${formatDuration(summary.totalSeconds)} including rest`
         : null,
       setIndexOf: (liftIndex, setLabel) => setIndexes.get(setKey(liftIndex, setLabel)) ?? null,
     }),
-    [running, finished, phase, startAtSet, startAt, settings, summary, setIndexes],
+    [running, finished, phase, startAtSet, startAt, finishSet, settings, summary, setIndexes],
   );
 
   return (

@@ -50,7 +50,7 @@ import {
   workRestPrefill,
 } from '@lifting-logbook/view-models';
 import { effectiveDateOf, sessionDateOf } from '@/lib/workoutStatus';
-import { hasLoggedFocusWork, withFocusLifts } from './focusLifts';
+import { hasLoggedFocusWork, isLoggedFocusLift, withFocusLifts } from './focusLifts';
 import WorkoutLogger from './WorkoutLogger';
 import styles from './WorkoutLogger.module.css';
 import type { ComplexSlot, LiftData, LoggedSet, WorkingSetData, WorkoutLoggerProps } from './types';
@@ -209,11 +209,14 @@ export default async function WorkoutLoggingPage({
   // none, so logging a set never changes whether the timer is here, which would remount the logger
   // and lose its place.
   const timerAvailable = !workout.skipped;
-  // The timer plans what the workout plans. A lift logged off the plan, a focus lift among them,
-  // comes back as an extra `planned: false` lift once it has a set, so it was never in the run's
-  // plan; leaving it out keeps the plan as it was through a Log. A run is anchored on its lift's
-  // place in the plan, and one whose plan reorders ends (`reanchorIndex`).
-  const timerWorkout = { ...workout, lifts: workout.lifts.filter((lift) => lift.planned) };
+  // A logged focus lift comes back as an extra lift, which would take its focus entry's place in
+  // the timer's plan; folded back out, as the logger's list does, the plan stays as it was through
+  // a Log. A run is anchored on its lift's place in the plan, and one whose plan reorders ends
+  // (`reanchorIndex`). (`planned` won't do: it is false for any lift with a set logged.)
+  const plan = focus.plan;
+  const timerWorkout = plan
+    ? { ...workout, lifts: workout.lifts.filter((lift) => !isLoggedFocusLift(lift, plan, workout.lifts)) }
+    : workout;
   const grouping = timerGrouping(timerWorkout.lifts, focus.plan);
   // Each lift's place in the timer's plan.
   const positions = timerAvailable ? timerPositions(timerWorkout.lifts, focus.plan, grouping) : undefined;

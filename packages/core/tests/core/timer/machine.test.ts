@@ -184,6 +184,70 @@ describe('reduceTimerRun', () => {
     });
   });
 
+  describe('finishSet: logging the set the timer is on (#2709)', () => {
+    // Set 1 is flat set 1, after the warm-up.
+    const SET_1 = 1;
+    const ctx = context();
+    const work = ctx.queue.findIndex((p) => p.kind === 'set' && p.setIndex === SET_1);
+    const ownRest = ctx.queue.findIndex((p) => p.kind === 'rest' && p.setIndex === SET_1);
+
+    it('moves from the set to its rest', () => {
+      const next = reduceTimerRun(started(work, ctx), { type: 'finishSet', setIndex: SET_1 }, ctx);
+      expect(next).toMatchObject({ idx: ownRest, pausedAt: null });
+      expect(ctx.queue[ownRest]?.kind).toBe('rest');
+    });
+
+    it('moves from its prep, and from the rest leading to it, to its rest', () => {
+      const prep = ctx.queue.findIndex((p) => p.kind === 'prep' && p.setIndex === SET_1);
+      const restBefore = ctx.queue.findIndex((p) => p.kind === 'rest' && p.setIndex === SET_1 - 1);
+      for (const from of [prep, restBefore]) {
+        expect(from).toBeGreaterThanOrEqual(0);
+        expect(reduceTimerRun(started(from, ctx), { type: 'finishSet', setIndex: SET_1 }, ctx)?.idx).toBe(ownRest);
+      }
+    });
+
+    it('keeps a pause', () => {
+      const paused = reduceTimerRun(started(work, ctx), { type: 'togglePause' }, ctx);
+      const next = reduceTimerRun(paused, { type: 'finishSet', setIndex: SET_1 }, context({ now: T0 + 5_000 }));
+      expect(next).toMatchObject({ idx: ownRest, pausedAt: T0 + 5_000 });
+    });
+
+    it('leaves the run alone on another set, on the set’s own rest, on an activation and with no run', () => {
+      const onWork = started(work, ctx);
+      expect(reduceTimerRun(onWork, { type: 'finishSet', setIndex: SET_1 + 1 }, ctx)).toBe(onWork);
+      const onRest = started(ownRest, ctx);
+      expect(reduceTimerRun(onRest, { type: 'finishSet', setIndex: SET_1 }, ctx)).toBe(onRest);
+      const onActivation = started(indexOf(ctx.queue, 'activation'), ctx);
+      expect(reduceTimerRun(onActivation, { type: 'finishSet', setIndex: 0 }, ctx)).toBe(onActivation);
+      expect(reduceTimerRun(null, { type: 'finishSet', setIndex: SET_1 }, ctx)).toBeNull();
+    });
+
+    it('ends the session on the last set', () => {
+      const last = ctx.queue.length - 1;
+      const lastPhase = ctx.queue[last];
+      expect(lastPhase?.kind).toBe('set');
+      const finished = reduceTimerRun(started(last, ctx), { type: 'finishSet', setIndex: lastPhase?.setIndex ?? -1 }, ctx);
+      expect(finished).toBeNull();
+    });
+
+    it('moves from a rest-pause stage past the set’s other stages to its rest', () => {
+      const plan: TimerLiftPlan[] = [
+        {
+          lift: 'Bench Press',
+          sets: [
+            { type: 'work', setLabel: 'Set 1', spec: '8 × 185 lbs', setStyle: 'rest_pause', stages: [{ spec: '3 × 185 lbs', restSeconds: 20 }, { spec: '2 × 185 lbs' }] },
+            { type: 'work', setLabel: 'Set 2', spec: '5 × 200 lbs' },
+          ],
+        },
+      ];
+      const staged = context({ queue: buildTimerQueue(plan, defaultTimerSettings()), lifts: plan });
+      const stageRest = staged.queue.findIndex((p) => p.kind === 'rest' && p.stageRest === true);
+      const setRest = staged.queue.findIndex((p) => p.kind === 'rest' && p.setIndex === 0 && p.stageRest !== true);
+      expect(stageRest).toBeLessThan(setRest);
+      expect(reduceTimerRun(started(stageRest, staged), { type: 'finishSet', setIndex: 0 }, staged)?.idx).toBe(setRest);
+    });
+  });
+
   it('ends on end', () => {
     expect(reduce(started(0), [{ type: 'end' }])).toBeNull();
   });

@@ -196,11 +196,18 @@
 /* The set the timer is on (#2709), marked as on the details page: a bar down its left edge. A
    logged set keeps its green, so the mark never reads as "logged". */
 .setRowCurrent {
-  box-shadow: inset 3px 0 0 var(--color-accent-mark);
+  box-shadow: inset 5px 0 0 var(--color-accent-mark);
 }
 
 .setRowCurrent:not(.setRowLogged) {
   background: var(--color-accent-soft);
+}
+
+/* A logged row keeps its own colors, so a frame marks it as the timer's set (#2709). */
+.setRowCurrent.setRowLogged {
+  box-shadow:
+    inset 5px 0 0 var(--color-accent-mark),
+    inset 0 0 0 2px var(--color-accent-mark);
 }
 
 /* Starts the timer at the set (#2709). As tall as the row's other controls, for a thumb in the gym. */

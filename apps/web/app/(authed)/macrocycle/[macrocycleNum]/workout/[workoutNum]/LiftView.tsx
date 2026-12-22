@@ -124,7 +124,11 @@ export function WorkingSetItem({
       timer={
         timer === null || setIndex === null
           ? undefined
-          : { current: timer.activeSetIndex === setIndex, onStart: () => timer.startAtSet(setIndex) }
+          : {
+              current: timer.activeSetIndex === setIndex,
+              onStart: () => timer.startAtSet(setIndex),
+              onLogged: () => timer.finishSet(setIndex),
+            }
       }
       lift={lift.lift}
       occurrence={lift.occurrence}

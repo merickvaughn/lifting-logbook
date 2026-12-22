@@ -83,6 +83,11 @@ export interface WorkoutTimerControls {
   skipStayPaused: () => void;
   /** Steps back one phase, keeping a pause (#2397). No-op at the start. */
   previous: () => void;
+  /**
+   * A set was logged (#2709): if the timer is on it, goes on to its rest, ending the session past
+   * the last phase. Otherwise nothing.
+   */
+  finishSet: (setIndex: number) => void;
   togglePause: () => void;
   /** Adds or removes seconds from the current rest phase. */
   nudge: (seconds: number) => void;
@@ -446,9 +451,12 @@ export function useWorkoutTimer(
       if (next === previous) return;
       // Last whole second an alert fired for belongs to the phase it fired in.
       if (startedNewPhase(previous, next)) alertedAtRef.current = -1;
-      // A skip or a tick past the last phase is the workout finishing, which the surfaces say
-      // rather than going quietly back to Ready (#1921).
-      const ranOut = previous !== null && next === null && (event.type === 'next' || event.type === 'tick');
+      // A skip, a tick or a logged last set past the last phase is the workout finishing, which
+      // the surfaces say rather than going quietly back to Ready (#1921, #2709).
+      const ranOut =
+        previous !== null &&
+        next === null &&
+        (event.type === 'next' || event.type === 'tick' || event.type === 'finishSet');
       setFinished(ranOut);
       if (ranOut) setAnnouncement(WORKOUT_FINISHED_LABEL);
       commitRun(next);
@@ -482,6 +490,10 @@ export function useWorkoutTimer(
   const next = useCallback(() => dispatch({ type: 'next', paused: false }), [dispatch]);
   const skipStayPaused = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
   const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
+  const finishSet = useCallback(
+    (setIndex: number) => dispatch({ type: 'finishSet', setIndex }),
+    [dispatch],
+  );
   // The phase stays the same, so say the pause or resume: otherwise a lifter pressing Pause hears
   // nothing until they go back to the heading (#2310).
   const togglePause = useCallback(() => {
@@ -621,6 +633,7 @@ export function useWorkoutTimer(
     next,
     skipStayPaused,
     previous,
+    finishSet,
     togglePause,
     nudge,
     reset,

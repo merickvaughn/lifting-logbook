@@ -1592,10 +1592,11 @@ describe('WorkoutLoggingPage — the timer runs in the logger (#2709)', () => {
   });
 
   // The details page stops timing once a set is logged; the logger keeps its timer through every
-  // Log, and a Log that took it away would remount the logger and lose its place.
+  // Log, and a Log that took it away would remount the logger and lose its place. The API marks a
+  // lift with a set logged `planned: false`, on the plan or not.
   it.each([
-    ['partly', [{ lift: 'Squat', planned: true, sets: [LOGGED_SET] }, { lift: 'Bench Press', planned: true, sets: [] }]],
-    ['fully', [{ lift: 'Squat', planned: true, sets: [LOGGED_SET] }]],
+    ['partly', [{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }, { lift: 'Bench Press', planned: true, sets: [] }]],
+    ['fully', [{ lift: 'Squat', planned: false, sets: [LOGGED_SET] }]],
   ])('keeps the timer on a %s logged workout', async (_, lifts) => {
     seedWorkout(lifts);
 
@@ -1616,7 +1617,9 @@ describe('WorkoutLoggingPage — the timer runs in the logger (#2709)', () => {
       mockedFocusPlan.mockResolvedValueOnce(plan());
       const before = await render();
       const raise = { id: 'raise-1', setNum: 1, weight: 25, reps: 12, amrap: false, notes: '' };
-      seedWorkout([squat, { lift: 'Lateral Raise', planned: false, sets: [raise] }]);
+      // Squat logged too: a planned lift with a set comes back `planned: false` and stays in the plan.
+      const squatLogged = { lift: 'Squat', planned: false, sets: [LOGGED_SET] };
+      seedWorkout([squatLogged, { lift: 'Lateral Raise', planned: false, sets: [raise] }]);
       mockedFocusPlan.mockResolvedValueOnce(plan());
 
       const after = await render();

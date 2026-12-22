@@ -81,9 +81,10 @@ export default function WorkingSetRow({
 }: {
   /**
    * The timer's hold on this set, when the timer runs on the logger (#2709): whether it is the set
-   * the timer is on, and a ▶ that starts the timer here. Absent when the timer doesn't queue it.
+   * the timer is on, a ▶ that starts the timer here, and what a Log of it tells the timer. Absent
+   * when the timer doesn't queue it.
    */
-  timer?: { current: boolean; onStart: () => void } | undefined;
+  timer?: { current: boolean; onStart: () => void; onLogged: () => void } | undefined;
   lift: string;
   /**
    * No program plans the set (#1745, a non-cycle workout): it logs no `plannedWeight`, and its
@@ -319,6 +320,8 @@ export default function WorkingSetRow({
       entry.clearDraft();
       focus.moveTo('edit');
       onLogged(record);
+      // Logging the set the timer is on finishes it: the timer goes on to its rest (#2709).
+      timer?.onLogged();
       // The row stays mounted, now showing the logged set, so an Edit after this opens a live form.
       setSubmitting(false);
     } catch (err) {

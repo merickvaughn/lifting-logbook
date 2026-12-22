@@ -64,6 +64,9 @@ test('the timer keeps running after a set is logged, on a workout that then coun
 
   await sets.getByRole('button', { name: 'Log set 1' }).click();
   await expect(sets.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
+  // Logging the set the timer is on starts its rest, which leads to set 2 (the owner's decision).
+  await expect(dock).toContainText(/Up next/i);
+  await expect(sets.locator('li[aria-current="step"]')).toContainText('Set 2');
   // The page as the server now renders it, with a set logged: the run is still here.
   await page.reload();
   // The first click after a reload can land before hydration and be lost (#2656).
@@ -72,7 +75,7 @@ test('the timer keeps running after a set is logged, on a workout that then coun
     sets.getByRole('button', { name: 'Start timer at set 2' }),
   );
   await expect(dock).toBeVisible();
-  await expect(sets.locator('li[aria-current="step"]')).toContainText('Set 1');
+  await expect(sets.locator('li[aria-current="step"]')).toContainText('Set 2');
 });
 
 test('a run started on the details page carries over to the logger, and back (#2709)', async ({ page }) => {
