@@ -2353,6 +2353,40 @@ const server = createServer(async (req, res) => {
     json(res, state.snapshots);
     return;
   }
+  // A backup's restore, delete and sets download (#2742), so a usability run and an e2e test can
+  // take them. Restore adds the backup's counts back and removes it, as the API does.
+  const snapshotPath = url.pathname.match(/^\/users\/me\/snapshots\/([^/]+)(\/restore|\/lift-records\/parts|\/lift-records)?$/);
+  if (snapshotPath) {
+    const [, id, action = ''] = snapshotPath;
+    const snapshot = state.snapshots.find((s) => s.id === decodeURIComponent(id));
+    if (method === 'DELETE' && action === '') {
+      state.snapshots = state.snapshots.filter((s) => s !== snapshot);
+      noContent(res);
+      return;
+    }
+    if (!snapshot) {
+      json(res, { statusCode: 404, message: 'Backup not found.' }, 404);
+      return;
+    }
+    if (method === 'POST' && action === '/restore') {
+      state.snapshots = state.snapshots.filter((s) => s !== snapshot);
+      state.trainingDataCounts = Object.fromEntries(
+        Object.entries(state.trainingDataCounts).map(([key, n]) => [key, n + snapshot.counts[key]]),
+      );
+      json(res, { restored: snapshot.counts });
+      return;
+    }
+    if (method === 'GET' && action === '/lift-records/parts') {
+      const rows = snapshot.counts.liftRecords;
+      json(res, { rows, parts: rows > 0 ? [{ part: 1, rows, from: '2026-11-02', to: '2026-12-14' }] : [], split: 'mock-split' });
+      return;
+    }
+    if (method === 'GET' && action === '/lift-records') {
+      res.writeHead(200, { 'Content-Type': 'text/csv', 'Access-Control-Allow-Origin': '*' });
+      res.end('Date,Lift,Weight,Reps\n2026-12-14,Squat,225,5\n');
+      return;
+    }
+  }
 
   // -------------------------------------------------------------------------
   // GET /supplements (#1376): a small stack, product names and amounts only

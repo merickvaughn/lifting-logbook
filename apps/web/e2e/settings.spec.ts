@@ -223,6 +223,28 @@ test('clear data asks first, and its confirm button works from the keyboard', as
   await expect(page.getByRole('button', { name: /^Restore, backup from / })).toBeVisible();
 });
 
+test('a restored backup says what came back under Backups, and Clear returns (#2742)', async ({ page }) => {
+  await page.goto('/settings/data');
+  await page.getByRole('button', { name: 'Clear training data…' }).click();
+  await page.getByRole('button', { name: 'Clear 48 rows' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'There’s nothing to clear' })).toBeVisible();
+
+  // The backup's sets can be listed for download.
+  await page.getByRole('button', { name: /^Download sets, backup from / }).click();
+  const backups = page.getByRole('region', { name: 'Backups' });
+  await expect(backups.getByText('42 sets.')).toBeVisible();
+
+  await page.getByRole('button', { name: /^Restore, backup from / }).click();
+
+  await expect(backups.getByRole('status')).toHaveText(
+    'Restored 42 logged sets, 2 macrocycles and 4 training maxes. A backup can be restored once, so it’s no longer listed below. Your training is back in History.',
+  );
+  await expect(page.getByText('No backups.')).toBeVisible();
+  // Something is stored again, so Clear is back in place of the nothing-to-clear sentence.
+  await expect(page.getByRole('button', { name: 'Clear training data…' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'There’s nothing to clear' })).toHaveCount(0);
+});
+
 test('a clear that fails leaves focus on its confirm button', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withClearError=true`);
   await page.goto('/settings/data');
