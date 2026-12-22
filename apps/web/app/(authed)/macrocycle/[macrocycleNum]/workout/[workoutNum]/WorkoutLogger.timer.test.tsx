@@ -221,7 +221,7 @@ describe('WorkoutLogger with the timer (#2709)', () => {
 
     const stages = within(screen.getByRole('group', { name: 'Set 2 stages' }));
     await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
-    await user.type(stages.getByLabelText(/^Set \d+ stage 2 reps$/), '6');
+    await user.type(stages.getByLabelText(/^Set \d+ drop 1 reps$/), '6');
     mockCreateLiftRecord.mockResolvedValueOnce(record(2, { setStyle: 'drop', stages: [{ weight: 190, reps: 6 }] }));
     await user.click(within(setRow(2)).getByRole('button', { name: /^Log set \d+$/ }));
 
