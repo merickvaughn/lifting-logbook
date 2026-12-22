@@ -1047,6 +1047,18 @@ rest-pause** on the set form, and on a set's edit, log its stages.
 | **Reference line** | `nonCycleReference` (`packages/core/src/services/maxes/nonCycleReference.ts`): the active program's training max for the lift, and the reps last done at the previous max | **Derived** per request (`GET /programs/:program/non-cycle-reference`) |
 | **Finish workout reset** | `nonCycleMaxResets` (`packages/view-models/src/nonCycleMaxReset.ts`): `proposeMaxReset` per lift, read against the active program's first training-week row that moves the lift's max and its training max, as a lift the day added at its whole max. Only sets that move a max (`movesLiftMax`: no complex sets or later occurrences), aren't held, and were done on or after the day before the max was last set count (that day is UTC, a set's day the lifter's own), and only a raise is offered. A set finds its lift by another spelling when only one of the program's lifts has it. A custom lift's set, stored under its id or its name, finds the program's row for that custom lift under either (#1750), and never a catalog lift. Bodyweight lifts are left out | **Derived** in the browser, from the program and maxes read when Finish is pressed (`readNonCycleMaxReset`). **Yes** writes the active program's max (`PATCH /programs/:program/training-maxes`); either answer sets `holdsMax` on the sets read, so they aren't asked about again |
 
+A non-cycle workout can join the program's current macrocycle
+([#2790](https://github.com/merickvaughn/lifting-logbook/issues/2790)): a lifter who starts a
+macrocycle on a past date, having trained in the meantime, moves each of those workouts into one of
+its workouts with nothing logged (**Add to your macrocycle** on the workout's page,
+`POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/attach`). The sets are
+moved, not copied: each keeps its date and every other field, and only its program, macrocycle and
+workout number change, so History and PRs count it once. From then on the end-of-macrocycle pass
+reads them as it reads any set of that workout, a held set staying held, and a lift the day doesn't
+plan shows as a lift logged outside the plan. A workout dated before the macrocycle's start can't
+join it, and a skipped target loses its skip ([rule-316](spec/rules.md#rule-316),
+[rule-317](spec/rules.md#rule-317)).
+
 `non-cycle` is a reserved program id, so no catalog slug may take it
 (`apps/api/src/programs/reserved-program.registry.spec.ts`), and `ReservedProgramGuard` refuses it
 with a 400 on every `:program` route except the two lift-record writes. An import keeps a row whose

@@ -7,6 +7,7 @@ import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { createTestApp } from '../testing/create-test-app';
 
 /** Moving a logged non-cycle workout into the current macrocycle (#2790), in-memory adapters. */
+// spec: rule-316
 describe('Attach a non-cycle workout to the current macrocycle (e2e, in-memory adapters)', () => {
   const PROGRAM = '5-3-1';
   let app: NestFastifyApplication;
@@ -131,6 +132,16 @@ describe('Attach a non-cycle workout to the current macrocycle (e2e, in-memory a
     expect(res.json()).toMatchObject({ code: 'macrocycle-id-required' });
   });
 
+  it('refuses a macrocycle that is no longer the current one', async () => {
+    const { inject, macrocycleId, nonCycle, attach } = await setUp();
+    expect((await inject('POST', `/programs/${PROGRAM}/macrocycles`, {}, macrocycleId)).statusCode).toBe(201);
+    const workout = await nonCycle(isoDay(-1));
+    const res = await attach(1, workout.workoutNum);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'macrocycle-not-current' });
+  });
+
+  // spec: rule-317
   it('clears a skip saved for the workout, since the lifter did it', async () => {
     const { inject, repos, macrocycleId, nonCycle, attach } = await setUp();
     expect((await inject('POST', `/programs/${PROGRAM}/macrocycles/1/workouts/3/skip`, {}, macrocycleId)).statusCode).toBe(204);

@@ -2127,6 +2127,27 @@ Note: decision 23 of [Import macrocycle assignment][p-macro-import] says only "n
 
 Code: `apps/api/src/programs/non-cycle.util.ts` (`latestNonCycleDay`, `nonCycleDate`)
 
+### rule-316
+
+**Status:** accepted · **Authority:** owner request, [#2790][i-2790] (2026-12-22)
+
+A non-cycle workout can be moved whole into a workout of the program's current macrocycle that has
+no sets logged. Its sets keep every field but their program, macrocycle and workout number, and the
+non-cycle workout no longer exists. The move gets 409 `workout-has-sets` when the target has sets,
+400 when the target isn't one of the macrocycle's workouts, 400 `workout-before-macrocycle` when the
+non-cycle workout is dated before the macrocycle's start, and 409 `macrocycle-not-current` when the
+macrocycle isn't the current one. In each refused case nothing is written.
+
+Code: `apps/api/src/programs/attach-non-cycle-workout.controller.ts` (`AttachNonCycleWorkoutController`)
+
+### rule-317
+
+**Status:** accepted · **Authority:** owner request, [#2790][i-2790] (2026-12-22)
+
+Moving a non-cycle workout into a skipped workout clears that workout's skip.
+
+Code: `apps/api/src/programs/attach-non-cycle-workout.controller.ts` (`AttachNonCycleWorkoutController`)
+
 ## Workout timer
 
 ### rule-218
@@ -3097,6 +3118,7 @@ Code: `packages/core/src/supplements/advisories.ts` (`missingAmount`)
 [i-269]: https://github.com/merickvaughn/lifting-logbook/issues/269
 [i-2748]: https://github.com/merickvaughn/lifting-logbook/issues/2748
 [i-2749]: https://github.com/merickvaughn/lifting-logbook/issues/2749
+[i-2790]: https://github.com/merickvaughn/lifting-logbook/issues/2790
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md
