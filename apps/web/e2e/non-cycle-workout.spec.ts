@@ -494,6 +494,23 @@ test('moves a workout into an empty workout of the current macrocycle and opens 
   expect((await request.get(`${MOCK_API}/v1/non-cycle-workouts/1`)).status()).toBe(404);
 });
 
+test('moves a logged workout in from an empty workout’s page, naming where it was (#2790)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
+  await page.goto('/macrocycle/1/workout/2/detail');
+  await main(page).getByRole('button', { name: 'Use a workout you already logged' }).click();
+  const logged = main(page).getByRole('combobox', { name: 'Logged workout' });
+  await expect(logged.getByRole('option')).toHaveText(['Tue, Nov 10 · 3 sets · a non-cycle workout, in no macrocycle']);
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain('That workout is a non-cycle workout, in no macrocycle now');
+    void dialog.accept();
+  });
+  await main(page).getByRole('button', { name: 'Move into this workout' }).click();
+  await expect(main(page).getByRole('status').filter({ hasText: 'Moved.' })).toHaveText(
+    'Moved. Workout 2 now has the 3 sets logged on Tue, Nov 10.',
+  );
+  expect((await request.get(`${MOCK_API}/v1/non-cycle-workouts/1`)).status()).toBe(404);
+});
+
 // The + Workout form offered only a few preset lifts, so Thruster and Clean and Press couldn't be
 // picked (#2117). The mock serves core's PICKER_LIFT_NAMES, which the real API serves.
 async function box(locator: Locator) {

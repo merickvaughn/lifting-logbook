@@ -3382,6 +3382,9 @@ const server = createServer(async (req, res) => {
         : [...kept, ...added];
       json(res, {
         ...WORKOUT,
+        // As the API: the macrocycle's stable id, which a write to the workout sends (#1198), and
+        // without which the page offers no move of a logged workout into it (#2790).
+        macrocycleId: 'mc-2',
         workoutNum,
         date,
         ...(overrideDate !== undefined && { overrideDate }),
@@ -3392,21 +3395,45 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // GET /programs/:p/macrocycles/:macrocycleNum/attachable-workouts (#2790): the mock holds
+    // logged workouts only as non-cycle ones, so it offers those, newest first, without the
+    // real API's start-date filter.
+    if (method === 'GET' && rest[0] === 'macrocycles' && rest[2] === 'attachable-workouts') {
+      const byWorkout = new Map();
+      for (const r of state.nonCycleRecords) byWorkout.set(r.workoutNum, [...(byWorkout.get(r.workoutNum) ?? []), r]);
+      json(
+        res,
+        [...byWorkout]
+          .map(([workoutNum, sets]) => ({
+            macrocycleId: NON_CYCLE_MACROCYCLE_ID,
+            program: 'non-cycle',
+            macrocycleNum: 1,
+            workoutNum,
+            date: sets[0].date,
+            sets: sets.length,
+          }))
+          .sort((a, b) => b.date.localeCompare(a.date) || b.workoutNum - a.workoutNum),
+      );
+      return;
+    }
+
     // POST /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/attach (#2790): moves a
-    // non-cycle workout's sets into the workout, which the dashboard then counts as logged.
+    // logged workout's sets into the workout, which the dashboard then counts as logged. The mock
+    // holds logged workouts only as non-cycle ones, so another source is a 404.
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'attach') {
       const workoutNum = Number(rest[3]);
-      const { nonCycleWorkoutNum } = await readBody(req);
-      const moving = state.nonCycleRecords.filter((r) => r.workoutNum === nonCycleWorkoutNum);
+      const { sourceMacrocycleId, sourceWorkoutNum } = await readBody(req);
+      const moving =
+        sourceMacrocycleId === NON_CYCLE_MACROCYCLE_ID ? state.nonCycleRecords.filter((r) => r.workoutNum === sourceWorkoutNum) : [];
       if (moving.length === 0) {
-        json(res, { statusCode: 404, message: `Non-cycle workout ${nonCycleWorkoutNum} not found` }, 404);
+        json(res, { statusCode: 404, message: `Workout ${sourceWorkoutNum} not found` }, 404);
         return;
       }
       if (state.keptSets.some((s) => s.workoutNum === workoutNum)) {
         json(res, { statusCode: 409, code: 'workout-has-sets', message: `Workout ${workoutNum} already has sets logged.` }, 409);
         return;
       }
-      state.nonCycleRecords = state.nonCycleRecords.filter((r) => r.workoutNum !== nonCycleWorkoutNum);
+      state.nonCycleRecords = state.nonCycleRecords.filter((r) => r.workoutNum !== sourceWorkoutNum);
       for (const r of moving) {
         state.keptSets.push({ ...r, id: `r-${nextLiftRecordId++}`, program: decodeURIComponent(parts[1]), macrocycleNum: Number(rest[1]), workoutNum });
       }
