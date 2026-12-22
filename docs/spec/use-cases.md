@@ -592,9 +592,10 @@ spreadsheet they kept before using the app.
 - 6a. The lifter asks a language model for grouping suggestions: the app sends each set's date,
   lift, set number, weight and reps; the import's date and whether the file is the app's own
   export; the programs it knows, with their lengths and workout counts; and its own suggested
-  grouping with what it flagged there (lone sessions, unnumbered ones, conflicts). The lifter's own lift and program names are replaced by placeholders, and each set's
-  notes are sent only if the lifter opts in. Only a file too large to send whole has some sessions
-  cut to their top set per lift. The lifter can ignore what comes back.
+  grouping with what it flagged there (lone sessions, unnumbered ones, conflicts). The lifter's own
+  lift and program names are replaced by placeholders, and each set's notes are sent only if the
+  lifter opts in. Only a file too large to send whole has some sessions cut to their top set per
+  lift. The lifter can ignore what comes back.
 - 6b. The file is still too large after that cut: the app sends nothing and says so.
 - 6c. The last suggested macrocycle is still running: the lifter continues it as the current
   macrocycle.
