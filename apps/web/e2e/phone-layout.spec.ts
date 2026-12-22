@@ -278,6 +278,46 @@ for (const path of ['/settings/progression', '/macrocycle/1/program']) {
   });
 }
 
+// The editor's week rows were a 695 px table scrolling inside a 277 px box (#2682). On a phone
+// each row wraps its labelled fields instead.
+test('the program editor shows every field of a week row without scrolling sideways (#2682)', async ({ page }) => {
+  await page.goto('/programs?clone=531', { timeout: 90_000 });
+  const sets = page.getByLabel(/Week 1 sets$/).first();
+  await expect(sets).toBeVisible();
+  // The first lift's Week 1 row, by the name its fields share ("Squat #1 Day 1 Week 1 …").
+  const prefix = (await sets.getAttribute('aria-label'))?.replace(/ sets$/, '') ?? '';
+  for (const field of ['increment', 'warmup percents', 'load percent', 'holds max', 'last set']) {
+    const box = await page.getByLabel(`${prefix} ${field}`, { exact: true }).boundingBox();
+    if (box === null) throw new Error(`${field} is not rendered`);
+    expect(box.x, field).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, field).toBeLessThanOrEqual(375);
+  }
+  // The box the table scrolls in.
+  const { scrollWidth, clientWidth } = await sets.evaluate((input) => {
+    const box = input.closest('table')?.parentElement;
+    return { scrollWidth: box?.scrollWidth ?? Infinity, clientWidth: box?.clientWidth ?? 0 };
+  });
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+});
+
+// "Sets per week" followed a block with no bottom margin and sat flush against it (#2682).
+test('the macrocycle program page spaces every section heading alike (#2682)', async ({ page }) => {
+  await page.goto('/macrocycle/1/program');
+  await expect(page.getByRole('heading', { level: 2, name: 'Sets per week' })).toBeVisible();
+  const gaps = await page.locator('main h2[class*="sectionLabel"]').evaluateAll((headings) =>
+    headings.map((h) => {
+      const before = h.previousElementSibling;
+      if (!before) return null;
+      return Math.round(h.getBoundingClientRect().top - before.getBoundingClientRect().bottom);
+    }),
+  );
+  const measured = gaps.filter((gap): gap is number => gap !== null);
+  expect(measured.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(measured).size).toBe(1);
+  expect(measured[0]).toBeGreaterThanOrEqual(16);
+});
+
 // Focus work's two pages, with their controls open (#2235).
 test('/programs/focus fits the screen with a block open', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);
