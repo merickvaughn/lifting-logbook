@@ -32,8 +32,9 @@ Words are not defined here. The [glossary](../glossary.md) and the
 
 ## An entry
 
-Every entry has the same shape: a `###` heading that is its ID, one line with its status and
-authority, then its statement.
+Every entry starts the same way: a `###` heading that is its ID and one line with its status and
+authority. A requirement, rule or quality entry then has its statement; a use case has the fields
+listed below in place of one.
 
 ```markdown
 ### requirement-37
