@@ -22,6 +22,8 @@ interface EditControls {
   busy: boolean;
   onToggle: () => void;
   onStart?: () => void;
+  /** Focuses the selection bar's first button, from a ticked row (#2667, #2710). */
+  onGoToActions: () => void;
 }
 
 function Row({ row, onOpen, edit }: { row: RowModel; onOpen: (row: RowModel, opener: HTMLElement) => void; edit?: EditControls }) {
@@ -73,10 +75,19 @@ function Row({ row, onOpen, edit }: { row: RowModel; onOpen: (row: RowModel, ope
             <input
               type="checkbox"
               aria-label={`Select ${row.item.name}${row.slot && row.item.status === 'active' ? `, ${SLOT_LABEL[row.slot]}` : ''}`}
+              // Which item the row is, so focus can come back to a row after a write (#2660).
+              data-item-id={row.item.id}
               checked={edit.selected}
               onChange={edit.onToggle}
             />
           </label>
+          {/* The selection bar comes after every row in the Tab order, so a ticked row offers a way
+              there, hidden until focused like Skip to main content (#2667, #2710). */}
+          {edit.selected && (
+            <button type="button" className={styles.goToActions} onClick={edit.onGoToActions}>
+              Go to actions
+            </button>
+          )}
           {edit.onStart && (
             <button type="button" className={styles.startButton} disabled={edit.busy} onClick={edit.onStart} aria-label={`Start ${row.item.name}`}>
               Start
@@ -147,9 +158,12 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   // The bulk bar's button that opened a dialog, and the Edit stack/Done toggle, for focus when the bar goes.
   const bulkOpener = useRef<HTMLElement | null>(null);
   const modeToggle = useRef<HTMLButtonElement>(null);
+  // The bar's first button, where Go to actions lands, and the page, to find rows' checkboxes in.
+  const firstBulkButton = useRef<HTMLButtonElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   // Where focus goes once a dismissed form, bulk dialog or detail panel has gone: until it and any
   // panel under it leave the page, a modal dialog makes everything behind it inert, so focusing it
-  // at once would fail (#2333).
+  // at once would fail (#2333). After a bulk write it also waits for the bar to go (#2660).
   const afterClose = useRef<HTMLElement | null>(null);
   const openForm = (mode: FormMode, el: HTMLElement | null) => {
     formOpener.current = el;
@@ -177,7 +191,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
     if (form || dialog || openId || !afterClose.current) return;
     afterClose.current.focus();
     afterClose.current = null;
-  }, [form, dialog, openId]);
+  }, [form, dialog, openId, selected]);
 
   // A tick belongs to a row as it was: after a day-type switch, a refresh, Start or an edit, a row
   // that's gone or now shows another slot or status is unticked rather than left selected unseen.
@@ -203,21 +217,34 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
     setWriteError(undefined);
   };
   /**
-   * After a write that empties the selection, the bar goes, so focus moves to Done and the result is
-   * announced. `deferFocus` is for a write made from a bulk dialog: the modal dialog makes Done inert
-   * until it has left the page, so focus waits for `afterClose` rather than failing now (#2333).
+   * Where focus goes once a write has acted on the items in `gone`: the checkbox of the nearest row
+   * of another item, after their last row or else before their first, so the lifter stays where they
+   * were on the page (#2660). By item, as Remove, a status change and Combine change every row of an
+   * item, so an unticked row of a ticked item can go too. Done, at the top, only when no row is left.
    */
-  const finishBulk = (message: string, { deferFocus = false } = {}) => {
+  const focusAfter = (gone: ReadonlySet<string>): HTMLElement | null => {
+    const boxes = [...(pageRef.current?.querySelectorAll<HTMLInputElement>('input[data-item-id]') ?? [])];
+    const isGone = (box: HTMLInputElement) => gone.has(box.dataset.itemId ?? '');
+    const after = boxes.slice(boxes.findLastIndex(isGone) + 1).find((b) => !isGone(b));
+    return after ?? boxes.slice(0, boxes.findIndex(isGone)).findLast((b) => !isGone(b)) ?? modeToggle.current;
+  };
+  /**
+   * After a write that empties the selection, the bar goes, so focus moves to the nearest row and the
+   * result is announced. Focus waits for `afterClose`, once the bar has left the page (its scroll
+   * padding would scroll the row clear of a bar that's going) and any bulk dialog has too (a modal
+   * dialog makes the page inert until it leaves, #2333).
+   */
+  const finishBulk = (message: string) => {
+    afterClose.current = focusAfter(new Set(selectedRows.map((r) => r.item.id)));
     clearSelection();
     setAnnouncement(message);
-    if (deferFocus) afterClose.current = modeToggle.current;
-    else modeToggle.current?.focus();
   };
   const controls = (r: RowModel): EditControls | undefined =>
     editing
       ? {
           selected: selected.has(selectionKey(r)),
           busy: writing,
+          onGoToActions: () => firstBulkButton.current?.focus(),
           onToggle: () => {
             const key = selectionKey(r);
             setSelected((prev) => {
@@ -231,6 +258,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
               ? () =>
                   void write('supplements.start', { itemId: r.item.id }, () => setSupplementStatus([r.item.id], 'active', localToday()), {
                     done: `Started ${r.item.name}.`,
+                    item: r.item.id,
                   })
               : undefined,
         }
@@ -238,24 +266,24 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
 
   /**
    * Runs a write, then refreshes; on failure reports it and leaves the selection as it was.
-   * `clear` empties the selection on success (Start keeps it).
+   * `clear` empties the selection on success; Start keeps it, and passes the started `item`'s id.
    */
   async function write(
     op: string,
     ctx: Record<string, unknown>,
     run: () => Promise<unknown>,
-    { done, clear = false }: { done: string; clear?: boolean },
+    { done, clear = false, item }: { done: string; clear?: boolean; item?: string },
   ) {
     setWriting(true);
     setWriteError(undefined);
     try {
       await run();
       router.refresh();
-      // Either way the button tapped can go (the bar, or a started row's Start), so focus moves to Done.
+      // Either way the button tapped can go (the bar, or a started row's Start), so focus moves to the nearest row.
       if (clear) finishBulk(done);
       else {
         setAnnouncement(done);
-        modeToggle.current?.focus();
+        focusAfter(new Set(item === undefined ? [] : [item]))?.focus();
       }
     } catch (err) {
       logClientError(op, err, ctx);
@@ -290,7 +318,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
   };
   const dialogDone = (message: string) => {
     setDialog(null);
-    finishBulk(message, { deferFocus: true });
+    finishBulk(message);
   };
   const openItem = stack.items.find((i) => i.id === openId);
   const noWorkout = !view.dayType.sessionTime && view.workout.count === 0;
@@ -324,6 +352,7 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
     // The next tap or click anywhere here, dialogs included, clears the last message. Not in the
     // capture phase: that renders before a ticked checkbox's change is handled, which undoes the tick.
     <div
+      ref={pageRef}
       onClick={() => {
         setAnnouncement('');
         setCountOnly(false);
@@ -534,12 +563,21 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
         </p>
         {editing && (writeError || rowCount > 0) && (
           <div className={styles.bulkBar} role="region" aria-label="Selected items">
-            <span>{selectedText}</span>
-            {writeError && <span role="alert">{writeError}</span>}
+            {/* The text that changes, the count, Remove's second-tap prompt and an error, has a line
+                of its own above the buttons: the bar is pinned to the window's foot and grows upward,
+                so no button moves under the lifter's finger as it changes (#2660). */}
+            <div className={styles.bulkStatus}>
+              <span>{selectedText}</span>
+              <span id="supp-remove-confirm" role="status">
+                {confirmRemove === removeKey && rowCount > 0 ? `Tap Remove again to remove ${plural(itemIds.length)}.` : ''}
+              </span>
+              {writeError && <span role="alert">{writeError}</span>}
+            </div>
             <span className={styles.bulkButtons}>
               {rowCount > 0 && (
                 <>
                   <button
+                    ref={firstBulkButton}
                     type="button"
                     disabled={writing}
                     onClick={(e) => {
@@ -565,18 +603,21 @@ export default function SupplementsView({ stack, historyDate }: { stack: Stack; 
                   <button type="button" disabled={writing} onClick={() => void markAll('pending')}>
                     Mark pending
                   </button>
-                  {/* Remove takes the whole item, every dose, so it counts items, not rows. */}
+                  {/* Remove takes the whole item, every dose, so it counts items, not rows. Its label
+                      and size stay put after the first tap, so the second lands on it (#2660); the
+                      line above says what the second tap does, and so does its name. */}
                   <button
                     type="button"
-                    className={styles.removeButton}
+                    className={confirmRemove === removeKey ? `${styles.removeButton} ${styles.removeArmed}` : styles.removeButton}
                     disabled={writing}
+                    aria-label={confirmRemove === removeKey ? `Tap again to remove ${plural(itemIds.length)}` : undefined}
                     onClick={(e) => {
                       // The second click of a double-click isn't a second, deliberate tap.
                       if (e.detail > 1) return;
                       void removeAll();
                     }}
                   >
-                    {confirmRemove === removeKey ? `Tap again to remove ${plural(itemIds.length)}` : 'Remove'}
+                    Remove
                   </button>
                 </>
               )}

@@ -173,12 +173,14 @@ describe('bulk actions', () => {
     expect(refresh).toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await barGone();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus());
+    // The row after the ones moved, not Done at the top of the page (#2660).
+    await waitFor(() => expect(checkbox('Creatine monohydrate', 'Pre-workout')).toHaveFocus());
   });
 
   it('Move to… with no day type ticked means every day, and needs one for a workout slot', async () => {
     await user.click(within(bar()).getByRole('button', { name: 'Move to…' }));
     const dialog = screen.getByRole('dialog');
+    await user.selectOptions(within(dialog).getByLabelText('Slot'), 'pm');
     await user.click(within(dialog).getByRole('button', { name: 'Move' }));
     expect(moveSupplementDoses).toHaveBeenCalledWith(expect.objectContaining({ to: 'pm', dayTypes: [] }), DATE);
     expect(moveSupplementDoses).toHaveBeenCalledTimes(1);
@@ -278,7 +280,80 @@ describe('bulk actions', () => {
   });
 });
 
+describe('the selection bar keeps its place, and the page keeps the lifter’s (#2660, #2667, #2710)', () => {
+  it('Remove keeps its label after the first tap; the line above, and its name, say what the second does', async () => {
+    await enterEditMode();
+    await tick('Nutricost Pre-X');
+    await tick('Quest protein (vanilla milkshake)');
+    const remove = within(bar()).getByRole('button', { name: 'Remove' });
+    await user.click(remove);
+    expect(remove).toHaveTextContent(/^Remove$/);
+    expect(remove).toHaveAccessibleName('Tap again to remove 2 items');
+    expect(within(bar()).getByRole('status')).toHaveTextContent('Tap Remove again to remove 2 items.');
+    await user.click(within(bar()).getByRole('button', { name: 'Clear' }));
+    await tick('Fish oil');
+    expect(within(bar()).getByRole('status')).toHaveTextContent(/^$/);
+  });
+
+  it('after Remove, focus goes to the nearest row of another item, past an unticked row of the removed one', async () => {
+    await enterEditMode();
+    // Creatine's Throughout the day row is next, but Remove takes the whole item.
+    await tick('Creatine monohydrate', 'Pre-workout');
+    await user.click(within(bar()).getByRole('button', { name: 'Remove' }));
+    await user.click(within(bar()).getByRole('button', { name: 'Tap again to remove 1 item' }));
+    await announced('Removed 1 item.');
+    expect(checkbox('L-Citrulline malate')).toHaveFocus();
+  });
+
+  it('focus goes to Done when no other item has a row', async () => {
+    await enterEditMode({ ...STACK, items: [item('fish-oil', 'Fish oil', { doses: [dose('am', '1,000 mg')] })] });
+    await tick('Fish oil');
+    await user.click(within(bar()).getByRole('button', { name: 'Mark pending' }));
+    await announced('Marked 1 item pending.');
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
+  });
+
+  it('a ticked row is followed by Go to actions, which takes focus to the bar’s first button', async () => {
+    await enterEditMode();
+    expect(screen.queryByRole('button', { name: 'Go to actions' })).toBeNull();
+    await tick('Nutricost Pre-X');
+    checkbox('Nutricost Pre-X').focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Go to actions' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(within(bar()).getByRole('button', { name: 'Move to…' })).toHaveFocus();
+  });
+});
+
 describe('Move to… on a stack', () => {
+  const slotOf = (dialog: HTMLElement) => within(dialog).getByLabelText<HTMLSelectElement>('Slot');
+
+  it('starts Slot at the ticked row’s own slot (#2667)', async () => {
+    await enterEditMode();
+    await tick('Fish oil');
+    await user.click(within(bar()).getByRole('button', { name: 'Move to…' }));
+    const dialog = screen.getByRole('dialog');
+    expect(slotOf(dialog)).toHaveValue('am');
+    expect(dialog).not.toHaveTextContent('different slots');
+  });
+
+  it('starts Slot at the rows’ slot when they share one, and at the first row’s, saying so, when they don’t (#2667)', async () => {
+    await enterEditMode();
+    await tick('Nutricost Pre-X');
+    await tick('Quest protein (vanilla milkshake)');
+    await user.click(within(bar()).getByRole('button', { name: 'Move to…' }));
+    expect(slotOf(screen.getByRole('dialog'))).toHaveValue('pre');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(bar()).getByRole('button', { name: 'Clear' }));
+
+    await tick('Fish oil');
+    await tick('Magnesium glycinate');
+    await user.click(within(bar()).getByRole('button', { name: 'Move to…' }));
+    const dialog = screen.getByRole('dialog');
+    expect(slotOf(dialog)).toHaveValue('am');
+    expect(slotOf(dialog)).toHaveAccessibleDescription('These rows are in different slots, so Slot starts at the first row’s.');
+  });
+
   it('moves one of two doses an item has in one slot, not both', async () => {
     // Pre-workout on lift days and on rest days: two doses in one slot, one row on each day.
     const stack: Stack = {
@@ -288,6 +363,7 @@ describe('Move to… on a stack', () => {
     await enterEditMode(stack);
     await tick('Beta-alanine');
     await user.click(within(bar()).getByRole('button', { name: 'Move to…' }));
+    await user.selectOptions(within(screen.getByRole('dialog')).getByLabelText('Slot'), 'pm');
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Move' }));
     expect(moveSupplementDoses).toHaveBeenCalledWith(
       { itemIds: ['beta'], doses: [{ itemId: 'beta', index: 0, slot: 'pre' }], to: 'pm', dayTypes: [] },
@@ -325,13 +401,14 @@ describe('Move to… on a stack', () => {
 });
 
 describe('Start', () => {
-  it('moves a pending item to active in one tap, and moves focus to Done', async () => {
+  it('moves a pending item to active in one tap, and moves focus to the nearest other row', async () => {
     await enterEditMode();
     await user.click(screen.getByRole('button', { name: 'Start Hydrolyzed collagen peptides' }));
     expect(setSupplementStatus).toHaveBeenCalledWith(['collagen'], 'active', DATE);
     await announced('Started Hydrolyzed collagen peptides.');
     expect(refresh).toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus());
+    // Pending is the last card, so the nearest row is the one before it (#2660).
+    await waitFor(() => expect(checkbox('Ashwagandha')).toHaveFocus());
   });
 });
 
@@ -562,15 +639,15 @@ describe('after a bulk action or a split (#2333, #2340)', () => {
     expect(announcement()).toHaveClass('srOnly');
   };
   /**
-   * Records how many dialogs were on the page each time `toggle` (Done, later Edit stack) was focused. jsdom
-   * doesn't make the page inert behind a modal dialog, so this stands in for the browser, where focusing
-   * Done while a dialog is still there does nothing and focus falls to the page body.
+   * Records how many dialogs were on the page each time one of `targets` (a row, later Edit stack) was
+   * focused. jsdom doesn't make the page inert behind a modal dialog, so this stands in for the browser,
+   * where focusing the page while a dialog is still there does nothing and focus falls to the page body.
    */
-  const dialogsWhenFocused = (toggle: HTMLElement) => {
+  const dialogsWhenFocused = (...targets: HTMLElement[]) => {
     const seen: number[] = [];
     const focus = HTMLElement.prototype.focus;
     jest.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options) {
-      if (this === toggle) seen.push(document.querySelectorAll('dialog').length);
+      if (targets.includes(this)) seen.push(document.querySelectorAll('dialog').length);
       focus.call(this, options);
     });
     return seen;
@@ -646,20 +723,20 @@ describe('after a bulk action or a split (#2333, #2340)', () => {
     expect(announcement().textContent).toBe('');
   });
 
-  it('moves focus to Done only once a bulk dialog or the detail panel has left the page', async () => {
+  it('moves focus to the nearest row, or Edit stack, only once a bulk dialog or the detail panel has left the page', async () => {
     await enterEditMode(WITH_MIX);
-    const seen = dialogsWhenFocused(screen.getByRole('button', { name: 'Done' }));
+    const seen = dialogsWhenFocused(checkbox('Creatine monohydrate', 'Pre-workout'), checkbox('Glycine'), screen.getByRole('button', { name: 'Done' }));
     await tick('Nutricost Pre-X');
     await tick('Quest protein (vanilla milkshake)');
     await user.click(within(bar()).getByRole('button', { name: 'Combine into mix…' }));
     await user.type(screen.getByLabelText('Mix name'), 'Shake');
     await user.click(screen.getByRole('button', { name: 'Combine' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus());
+    await waitFor(() => expect(checkbox('Creatine monohydrate', 'Pre-workout')).toHaveFocus());
 
     await tick('Fish oil');
     await user.click(within(bar()).getByRole('button', { name: 'Move to…' }));
     await user.click(screen.getByRole('button', { name: 'Move' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus());
+    await waitFor(() => expect(checkbox('Glycine')).toHaveFocus());
 
     await user.click(screen.getByRole('button', { name: 'Done' }));
     await user.click(screen.getByRole('button', { name: /^Broth/ }));

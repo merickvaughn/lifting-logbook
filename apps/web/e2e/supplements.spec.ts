@@ -660,7 +660,7 @@ test('renaming an item to a name the catalog lacks doesn’t move the edit form�
   expect((await manufacturer.boundingBox())?.y).toBe(before?.y);
 });
 
-test('on a phone the Edit stack selection bar takes two lines and hides no Pending row (#2320)', async ({ page }) => {
+test('on a phone the Edit stack selection bar’s buttons take two lines and it hides no Pending row (#2320)', async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto('/supplements');
   await enterEditStack(page);
@@ -668,15 +668,18 @@ test('on a phone the Edit stack selection bar takes two lines and hides no Pendi
   const bar = page.getByRole('region', { name: 'Selected items' });
   await expect(bar).toContainText('1 selected');
 
-  // Two lines at most: two button heights, the gap between them and the bar's padding.
+  // The count's line (#2660), then two lines of buttons at most: two button heights, the gaps
+  // between the three lines, and the bar's padding.
   const barBox = await bar.boundingBox();
   const buttonBox = await bar.getByRole('button', { name: 'Clear' }).boundingBox();
-  if (!barBox || !buttonBox) throw new Error('the bar or Clear has no box');
-  const { padding, rowGap } = await bar.evaluate((el) => {
+  const countBox = await bar.getByText('1 selected').boundingBox();
+  if (!barBox || !buttonBox || !countBox) throw new Error('the bar, its count or Clear has no box');
+  const { padding, gap, buttonGap } = await bar.evaluate((el) => {
     const s = getComputedStyle(el);
-    return { padding: parseFloat(s.paddingTop) + parseFloat(s.paddingBottom), rowGap: parseFloat(s.rowGap) || 0 };
+    const buttons = getComputedStyle(el.children[1]);
+    return { padding: parseFloat(s.paddingTop) + parseFloat(s.paddingBottom), gap: parseFloat(s.rowGap) || 0, buttonGap: parseFloat(buttons.rowGap) || 0 };
   });
-  expect(barBox.height).toBeLessThanOrEqual(2 * buttonBox.height + rowGap + padding + 1);
+  expect(barBox.height).toBeLessThanOrEqual(countBox.height + gap + 2 * buttonBox.height + buttonGap + padding + 1);
 
   // A guard, not the fix's proof: the bar is sticky in the page's flow, so at the page's end it rests
   // below the last card, and with this small stack the row cleared even the old four-line bar. The
@@ -756,11 +759,13 @@ async function expectShownUntilNextTap(page: Page, text: string) {
   await expect(message).toHaveText('');
 }
 
-test('after Combine, Add to a mix, Move, Remove and Split, focus is on Edit stack / Done and the result shows (#2333, #2340)', async ({ page }) => {
+test('after Combine, Add to a mix, Move and Remove focus is on the nearest row, after Split on Edit stack, and the result shows (#2333, #2340, #2660)', async ({ page }) => {
   await page.goto('/supplements');
   await enterEditStack(page);
   const bar = page.getByRole('region', { name: 'Selected items' });
   const done = page.getByRole('button', { name: 'Done' });
+  const collagen = page.getByRole('checkbox', { name: /^Select Hydrolyzed collagen peptides/ });
+  const shake = page.getByRole('checkbox', { name: /^Select Shake/ });
 
   await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
   await page.getByRole('checkbox', { name: /^Select Quest protein/ }).check();
@@ -769,7 +774,8 @@ test('after Combine, Add to a mix, Move, Remove and Split, focus is on Edit stac
   await combine.getByLabel('Mix name').fill('Shake');
   await combine.getByRole('button', { name: 'Combine' }).click();
   await expect(combine).toBeHidden();
-  await expect(done).toBeFocused();
+  // The row after the last one combined.
+  await expect(collagen).toBeFocused();
   await expectShownUntilNextTap(page, 'Combined 2 items into a mix.');
 
   await page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ }).check();
@@ -777,22 +783,24 @@ test('after Combine, Add to a mix, Move, Remove and Split, focus is on Edit stac
   const add = page.getByRole('dialog', { name: 'Add to Shake' });
   await add.getByRole('button', { name: 'Add to Shake' }).click();
   await expect(add).toBeHidden();
-  await expect(done).toBeFocused();
+  await expect(shake.first()).toBeFocused();
   await expectShownUntilNextTap(page, 'Added Nutricost Pre-X to Shake.');
 
-  await page.getByRole('checkbox', { name: /^Select Shake/ }).first().check();
+  await shake.first().check();
   await bar.getByRole('button', { name: 'Move to…' }).click();
   const move = page.getByRole('dialog', { name: 'Move 1 row' });
+  await move.getByLabel('Slot').selectOption('pm');
   await move.getByRole('button', { name: 'Move' }).click();
   await expect(move).toBeHidden();
-  await expect(done).toBeFocused();
+  await expect(collagen).toBeFocused();
   await expectShownUntilNextTap(page, 'Moved 1 row.');
 
-  await page.getByRole('checkbox', { name: /^Select Hydrolyzed collagen peptides/ }).check();
+  await collagen.check();
   await bar.getByRole('button', { name: 'Remove' }).click();
   await bar.getByRole('button', { name: 'Tap again to remove 1 item' }).click();
   await expect(bar).toBeHidden();
-  await expect(done).toBeFocused();
+  // Pending was the last card, so the row before it.
+  await expect(shake.last()).toBeFocused();
   await expectShownUntilNextTap(page, 'Removed 1 item.');
 
   await done.click();
@@ -903,3 +911,127 @@ test('on a phone the last row scrolls clear of the selection bar and its message
   await expect(page.getByRole('button', { name: 'Start Hydrolyzed collagen peptides' })).toHaveCount(0);
   await clear();
 });
+
+for (const viewport of [{ width: 1280, height: 800 }, PHONE]) {
+  test(`Edit stack: more ticks and Remove’s first tap don’t move Remove, so a second tap in place removes, at ${viewport.width}px (#2660)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/supplements');
+    await enterEditStack(page);
+    const bar = page.getByRole('region', { name: 'Selected items' });
+    const remove = bar.getByRole('button', { name: /remove/i });
+    // Measured from the top of the page each time, where the bar is pinned to the window's foot.
+    const removeBox = async () => {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      return remove.boundingBox();
+    };
+    const rows = ['Select Glycine', /^Select Quest protein/, /^Select Nutricost Pre-X/, /^Select Hydrolyzed collagen peptides/];
+    await page.getByRole('checkbox', { name: rows[0] }).check();
+    const first = await removeBox();
+    if (!first) throw new Error('Remove has no box');
+    for (const name of rows.slice(1)) {
+      await page.getByRole('checkbox', { name }).check();
+      expect(await removeBox()).toEqual(first);
+    }
+
+    await remove.click();
+    await expect(remove).toHaveAccessibleName('Tap again to remove 4 items');
+    await expect(bar.getByRole('status')).toHaveText('Tap Remove again to remove 4 items.');
+    expect(await removeBox()).toEqual(first);
+    // The second tap where the first one landed: it removes, rather than landing on Clear.
+    await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
+    await expect(bar).toBeHidden();
+    await expect(page.getByRole('checkbox', { name: 'Select Glycine' })).toHaveCount(0);
+    await expect(page.getByText('Removed 4 items.')).toBeVisible();
+  });
+}
+
+test('Edit stack: after Remove the page stays where the lifter was, with focus on a row (#2660)', async ({ page }) => {
+  // A short phone window: the mock's few rows all sit in the page's last screenful at 812px, where
+  // the page's getting shorter (the row and the bar go) would itself pull the window up, which isn't
+  // a jump. And a row whose next row is in view, as in a real list: focusing an off-screen row
+  // scrolls to it, as it should.
+  await page.setViewportSize({ width: 375, height: 520 });
+  await page.goto('/supplements');
+  await enterEditStack(page);
+  const row = page.getByRole('checkbox', { name: /^Select Nutricost Pre-X/ });
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await row.check();
+  const rowHeight = (await page.getByRole('listitem').filter({ has: row }).boundingBox())?.height ?? 0;
+  const bar = page.getByRole('region', { name: 'Selected items' });
+  await bar.getByRole('button', { name: 'Remove' }).click();
+  const before = await page.evaluate(() => window.scrollY);
+  // Far enough down that a jump to the top would show, and far enough up that the page can keep it.
+  expect(before).toBeGreaterThan(rowHeight);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(before + 300);
+
+  await bar.getByRole('button', { name: 'Tap again to remove 1 item' }).click();
+  await expect(bar).toBeHidden();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: /^Select Quest protein/ })).toBeFocused();
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThanOrEqual(rowHeight);
+});
+
+test('on a phone a pending row’s name gets at least half the row in Edit stack (#2660)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await enterEditStack(page);
+  const row = page.getByRole('region', { name: 'Pending' }).getByRole('listitem').first();
+  const rowBox = await row.boundingBox();
+  const nameBox = await row.getByText('Hydrolyzed collagen peptides').boundingBox();
+  if (!rowBox || !nameBox) throw new Error('the pending row or its name has no box');
+  expect(nameBox.width).toBeGreaterThanOrEqual(rowBox.width / 2);
+});
+
+test('Edit stack: from rows ticked by keyboard, Go to actions reaches the selection bar in a fixed few presses (#2667, #2710)', async ({ page }) => {
+  await page.goto('/supplements');
+  await enterEditStack(page);
+  const bar = page.getByRole('region', { name: 'Selected items' });
+  for (const name of [/^Select Nutricost Pre-X/, 'Select Glycine']) {
+    const box = page.getByRole('checkbox', { name });
+    await box.focus();
+    await page.keyboard.press('Space');
+    await expect(box).toBeChecked();
+  }
+  // From the last row ticked: Tab, Enter, Tab to Combine into mix…, wherever the row is.
+  await page.keyboard.press('Tab');
+  const go = page.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: 'Select Glycine' }) }).getByRole('button', { name: 'Go to actions' });
+  await expect(go).toBeFocused();
+  // Named on screen while focused, like Skip to main content, not a 1px box.
+  await expect(go).toBeInViewport({ ratio: 1 });
+  expect((await go.boundingBox())?.width).toBeGreaterThan(24);
+  await page.keyboard.press('Enter');
+  await expect(bar.getByRole('button', { name: 'Move to…' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(bar.getByRole('button', { name: 'Combine into mix…' })).toBeFocused();
+});
+
+test('Edit stack is at most five Tab presses past the site navigation (#2710)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/supplements');
+  const edit = page.getByRole('button', { name: 'Edit stack' });
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link').last().focus();
+  for (let tabs = 0; tabs < 5 && !(await edit.evaluate((el) => el === document.activeElement)); tabs++) await page.keyboard.press('Tab');
+  await expect(edit).toBeFocused();
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the Combine dialog’s main button shows a focus ring at least 2px thick by keyboard, ${colorScheme} theme (#2716)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/supplements');
+    await enterEditStack(page);
+    await page.getByRole('checkbox', { name: 'Select Glycine' }).check();
+    await page.getByRole('checkbox', { name: /^Select Quest protein/ }).check();
+    await page.getByRole('region', { name: 'Selected items' }).getByRole('button', { name: 'Combine into mix…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Combine into a mix' });
+    await dialog.getByLabel('Mix name').fill('Shake');
+    const combine = dialog.getByRole('button', { name: 'Combine' });
+    for (let i = 0; i < 8 && !(await combine.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    await expect(combine).toBeFocused();
+    const ring = await combine.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { style: s.outlineStyle, width: parseFloat(s.outlineWidth) };
+    });
+    expect(ring.style).not.toBe('none');
+    expect(ring.width).toBeGreaterThanOrEqual(2);
+  });
+}

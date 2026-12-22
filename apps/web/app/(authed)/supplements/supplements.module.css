@@ -138,24 +138,45 @@ label:has(.aiTag) :is(input, select) { border-color: var(--color-ai); box-shadow
 .startButton { background: var(--color-accent); color: var(--color-on-accent); border: 0; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .editButton { border: 1px solid var(--color-border-strong); background: none; color: inherit; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .row:has(.rowControls) { display: flex; align-items: center; }
+/* On a phone a row's controls take a line under its text, so the name keeps the row's width rather
+   than wrapping into a narrow column beside them (#2660). */
+@media (max-width: 480px) {
+  .row:has(.rowControls) { flex-wrap: wrap; }
+  .row:has(.rowControls) .rowButton { flex-basis: 100%; }
+  .rowControls { margin-left: auto; padding-bottom: 0.5rem; }
+}
+/* From a ticked row to the selection bar: hidden until focused, like Skip to main content (#2667, #2710). */
+.goToActions { border: 1px solid var(--color-border-strong); border-radius: 6px; padding: 0.25rem 0.6rem; min-height: 24px; font: inherit; color: inherit; }
+.goToActions:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* The app's focus ring on a dialog's buttons and the filled main action, which the browser's own
+   ring barely marks (WCAG 2.2 SC 2.4.13, #2716). */
+.formButtons button:focus-visible, .primary:focus-visible, .goToActions:focus-visible { outline: 2px solid var(--color-accent-mark); outline-offset: 2px; }
 /* The last change's message and the selection bar (#2379). */
 .pinned { position: sticky; bottom: 0.5rem; display: grid; gap: 0.5rem; }
 .saved { justify-self: start; margin: 0; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-success-bg); color: var(--color-text); }
 /* Room for them when a focused control is scrolled into view, so it never ends up behind them
-   (WCAG 2.2 SC 2.4.11, #2378). Sized for the tallest of each from 320 to 1280 px wide: a two-line
-   message, the bar at 127 px, and the bar with a message or an error at 186 px. */
+   (WCAG 2.2 SC 2.4.11, #2378). Sized for the tallest of each from 320 to 1280 px wide, all at
+   320 px with its status line (#2660), plus the 0.5rem the pinned area sits above the window's
+   foot: a two-line message; the bar at 156 px with Remove's prompt; the bar with an error at
+   195 px, or with a message at 230 px; and the bar with both at about 270 px. */
 html:has(.saved) { scroll-padding-bottom: 5rem; }
-html:has(.bulkBar) { scroll-padding-bottom: 9rem; }
-html:has(.saved + .bulkBar), html:has(.bulkBar [role='alert']) { scroll-padding-bottom: 12.5rem; }
-.bulkBar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--color-text-heading); color: var(--color-bg); }
+html:has(.bulkBar) { scroll-padding-bottom: 10.5rem; }
+html:has(.saved + .bulkBar), html:has(.bulkBar [role='alert']) { scroll-padding-bottom: 15rem; }
+html:has(.saved + .bulkBar [role='alert']) { scroll-padding-bottom: 17.5rem; }
+/* The count, Remove's prompt and an error sit on a line above the buttons, so the buttons don't
+   move when that text changes (#2660). */
+.bulkBar { display: grid; gap: 0.4rem; padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--color-text-heading); color: var(--color-bg); }
+.bulkStatus { display: flex; flex-wrap: wrap; gap: 0 0.75rem; }
 .bulkButtons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .bulkBar button { background: none; color: inherit; border: 1px solid currentColor; border-radius: 6px; padding: 0.25rem 0.6rem; cursor: pointer; font: inherit; }
 .bulkBar .removeButton { color: var(--color-error-text); background: var(--color-bg); }
-/* On a phone the count and the buttons share one wrapping row, a little tighter, so the bar takes
-   two lines rather than four and covers less of the page (#2320). Buttons stay at least 24 px (WCAG 2.2 SC 2.5.8). */
+/* After the first tap: filled, the same size, so the second tap knows it's armed. */
+.bulkBar .removeArmed { color: var(--color-bg); background: var(--color-error-text); border-color: var(--color-error-text); }
+/* On a phone the buttons are a little tighter, so they take two lines rather than four and the bar
+   covers less of the page (#2320). Buttons stay at least 24 px (WCAG 2.2 SC 2.5.8). */
 @media (max-width: 480px) {
-  .bulkBar { gap: 0.4rem 0.3rem; padding: 0.5rem; font-size: 0.8125rem; }
-  .bulkButtons { display: contents; }
+  .bulkBar { gap: 0.3rem; padding: 0.5rem; font-size: 0.8125rem; }
+  .bulkButtons { gap: 0.4rem 0.3rem; }
   .bulkBar button { padding: 0.2rem 0.35rem; min-height: 24px; }
 }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
