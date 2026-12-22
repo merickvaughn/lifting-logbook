@@ -163,7 +163,7 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
         </label>
         {rowSlots.length > 1 && (
           <p id="supp-move-slots" className={styles.muted}>
-            These rows are in different slots, so Slot starts at the first row’s.
+            These rows are in different slots. Slot shows the first row’s: choose where they should all go.
           </p>
         )}
         {hasDayTypes ? (

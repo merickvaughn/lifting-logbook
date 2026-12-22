@@ -351,7 +351,7 @@ describe('Move to… on a stack', () => {
     await user.click(within(bar()).getByRole('button', { name: 'Move to…' }));
     const dialog = screen.getByRole('dialog');
     expect(slotOf(dialog)).toHaveValue('am');
-    expect(slotOf(dialog)).toHaveAccessibleDescription('These rows are in different slots, so Slot starts at the first row’s.');
+    expect(slotOf(dialog)).toHaveAccessibleDescription('These rows are in different slots. Slot shows the first row’s: choose where they should all go.');
   });
 
   it('moves one of two doses an item has in one slot, not both', async () => {
