@@ -930,8 +930,8 @@ export default function ProgramEditor({
                             return (
                               <Fragment key={week}>
                               <tr>
-                                <td>{WEEK_LABELS[week]}</td>
-                                <td>
+                                <td className={styles.specWeek}>{WEEK_LABELS[week]}</td>
+                                <td data-label={WEEK_COLUMNS[1]}>
                                   <NumberField
                                     className={styles.specInput}
                                     min={1}
@@ -941,7 +941,7 @@ export default function ProgramEditor({
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'sets', v)}
                                   />
                                 </td>
-                                <td>
+                                <td data-label={WEEK_COLUMNS[2]}>
                                   <NumberField
                                     className={styles.specInput}
                                     min={1}
@@ -951,7 +951,7 @@ export default function ProgramEditor({
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'reps', v)}
                                   />
                                 </td>
-                                <td>
+                                <td data-label={WEEK_COLUMNS[3]}>
                                   <input
                                     type="checkbox"
                                     checked={p.amrap}
@@ -959,7 +959,7 @@ export default function ProgramEditor({
                                     onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'amrap', e.target.checked)}
                                   />
                                 </td>
-                                <td>
+                                <td data-label={WEEK_COLUMNS[4]}>
                                   <NumberField
                                     className={styles.specInput}
                                     min={0}
@@ -969,7 +969,7 @@ export default function ProgramEditor({
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'increment', v)}
                                   />
                                 </td>
-                                <td>
+                                <td data-label={WEEK_COLUMNS[5]}>
                                   <input
                                     className={styles.specInput}
                                     style={{ width: '120px' }}
@@ -980,7 +980,7 @@ export default function ProgramEditor({
                                     placeholder="0.4,0.5,0.6"
                                   />
                                 </td>
-                                <td>
+                                <td data-label={WEEK_COLUMNS[6]}>
                                   <LoadPctField
                                     className={styles.specInput}
                                     value={p.loadPct}
@@ -988,7 +988,7 @@ export default function ProgramEditor({
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'loadPct', v)}
                                   />
                                 </td>
-                                <td>
+                                <td data-label={WEEK_COLUMNS[7]}>
                                   <input
                                     type="checkbox"
                                     checked={p.holdsMax === true}
@@ -997,7 +997,7 @@ export default function ProgramEditor({
                                     onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'holdsMax', e.target.checked)}
                                   />
                                 </td>
-                                <td>
+                                <td data-label={WEEK_COLUMNS[8]}>
                                   <select
                                     value={plan?.style ?? ''}
                                     title="How this week's last working set goes on past its first stage"
