@@ -684,17 +684,20 @@ export function createApiClient(config: ApiClientConfig) {
     },
 
     // Changes the current macrocycle's length (#2726), or says what the change would do with
-    // `dryRun`. A shortening past logged workouts needs `loggedPastEnd`.
+    // `dryRun`. A shortening past logged workouts needs `loggedPastEnd`. `signal` lets the dashboard
+    // abort a check the lifter has typed past.
     changeMacrocycleLength(
       programId: string,
       macrocycleNum: number,
       body: ChangeMacrocycleLengthRequest,
+      signal?: AbortSignal,
     ): Promise<ChangeMacrocycleLengthResponse> {
       return request(`/programs/${enc(programId)}/macrocycles/${macrocycleNum}/length`, {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify(body),
         cache: 'no-store',
+        ...(signal && { signal }),
       });
     },
 

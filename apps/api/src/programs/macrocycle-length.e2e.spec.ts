@@ -89,6 +89,18 @@ describe('changing a running macrocycle length (e2e, in-memory adapters)', () =>
     expect((await dashboard()).lengthWeeks).toBeUndefined();
   });
 
+  it('a dry run on a macrocycle with no row (an older revision started it) adds none; saving does', async () => {
+    const { repos, change } = await seededUser();
+    // The in-memory delete drops the dashboard with the row, so the dashboard is put back.
+    const started = await repos.macrocycleDashboard.getMacrocycleDashboard('5-3-1');
+    await repos.macrocycle.delete('5-3-1', [1]);
+    await repos.macrocycleDashboard.saveMacrocycleDashboard(started);
+    expect((await change({ lengthWeeks: 15, dryRun: true })).status).toBe(200);
+    expect(await repos.macrocycle.findByNumber('5-3-1', 1)).toBeNull();
+    expect((await change({ lengthWeeks: 15 })).status).toBe(200);
+    expect((await repos.macrocycle.findByNumber('5-3-1', 1))?.lengthWeeks).toBe(15);
+  });
+
   it('shortens with nothing logged past the end: drops the unlogged workouts past it', async () => {
     const { repos, change, rows } = await seededUser();
     const n = workoutsAt(9);

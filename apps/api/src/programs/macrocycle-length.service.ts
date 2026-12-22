@@ -22,9 +22,9 @@ import { InvalidRequestError } from '../ports/errors';
 import { ScheduledWorkout } from '../ports/IMacrocycleScheduledWorkoutRepository';
 import {
   assertMacrocycleWritable,
-  ensureCurrentRow,
   lockForMacrocycleWrite,
   lockForRenumbering,
+  macrocycleIdFor,
   notCurrent,
 } from './macrocycle-history.util';
 import { assertMacrocycleLength } from './macrocycle-spec.util';
@@ -240,9 +240,10 @@ export class MacrocycleLengthService {
 
   /**
    * Changes the current macrocycle's length (#2726), or with `dryRun` says what the change would
-   * do. Takes the macrocycle lock exclusively, as re-dating does: which workouts move or keep
-   * their rows depends on what is logged, skipped and rescheduled, so none of those may land
-   * between the reads and the writes. Every write shares the request's transaction.
+   * do. A change takes the macrocycle lock exclusively, as re-dating does: which workouts move or
+   * keep their rows depends on what is logged, skipped and rescheduled, so none of those may land
+   * between the reads and the writes. A dry run holds it shared and writes nothing, not even a
+   * missing macrocycle row. Every write shares the request's transaction.
    */
   async changeLength(
     repos: LengthRepos,
@@ -257,14 +258,18 @@ export class MacrocycleLengthService {
     },
   ): Promise<ChangeMacrocycleLengthResponse> {
     await lockForMacrocycleWrite(repos);
-    await lockForRenumbering(repos);
+    // A dry run only reads, so the shared lock keeps its reads consistent without holding up the
+    // lifter's other writes while they type.
+    if (!input.dryRun) await lockForRenumbering(repos);
     const dashboard = await repos.macrocycleDashboard.getMacrocycleDashboard(program);
     // Only the macrocycle in progress changes length; a stale page is a 409.
     if (dashboard.macrocycleNum !== macrocycleNum) throw notCurrent(program, dashboard.macrocycleNum);
     await assertMacrocycleLength(repos, program, input.lengthWeeks);
     const row = await repos.macrocycle.findByNumber(program, macrocycleNum);
     if (row) assertMacrocycleWritable(program, row);
-    const current = row ?? (await ensureCurrentRow(repos, dashboard));
+    // A macrocycle started without a row (an older API revision) runs the program's length; its row
+    // is made only when the change is saved.
+    const currentLengthWeeks = row?.lengthWeeks ?? null;
 
     // One read after another: the request's queries share one transaction's connection.
     const spec = await repos.liftingProgramSpec.getProgramSpec(program);
@@ -286,7 +291,7 @@ export class MacrocycleLengthService {
       input.lengthWeeks,
       {
         macrocycleDate: dashboard.macrocycleDate,
-        currentWorkouts: programWorkoutKeys(program, withMacrocycleLength(spec, current.lengthWeeks)).length,
+        currentWorkouts: programWorkoutKeys(program, withMacrocycleLength(spec, currentLengthWeeks)).length,
         rows,
         logged,
         skipped,
@@ -330,7 +335,7 @@ export class MacrocycleLengthService {
     // A length equal to the program's own is stored as none, so the macrocycle follows the program.
     const own = programOwnLengthWeeks(program, spec);
     const stored = input.lengthWeeks === own ? null : input.lengthWeeks;
-    const id = row?.id ?? (await repos.macrocycle.findByNumber(program, macrocycleNum))?.id;
+    const id = row?.id ?? (await macrocycleIdFor(repos, dashboard));
     if (!id) throw new InternalServerErrorException('The macrocycle has no row to store its length on.');
     await repos.macrocycle.update(id, { lengthWeeks: stored });
     if (plan.moves.size > 0) await repos.liftRecord.renumberWorkoutSets(program, macrocycleNum, plan.moves);
@@ -349,7 +354,7 @@ export class MacrocycleLengthService {
       {
         program,
         macrocycleNum,
-        fromWeeks: current.lengthWeeks,
+        fromWeeks: currentLengthWeeks,
         toWeeks: input.lengthWeeks,
         schedule,
         loggedPastEnd: plan.loggedPastEnd.length,

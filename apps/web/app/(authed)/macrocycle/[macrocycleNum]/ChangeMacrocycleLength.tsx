@@ -63,9 +63,11 @@ export default function ChangeMacrocycleLength({
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(initialValue);
   const [schedule, setSchedule] = useState<MacrocycleLengthScheduleChange>('extend');
-  const [loggedChoice, setLoggedChoice] = useState<LoggedPastEndChoice | null>(null);
+  // The choice holds only for the workouts it was made about, so a new length asks again.
+  const [loggedChoice, setLoggedChoice] = useState<{ forPastEnd: string; value: LoggedPastEndChoice } | null>(null);
   const [preview, setPreview] = useState<{ key: string; data: ChangeMacrocycleLengthResponse } | null>(null);
-  const [previewFailed, setPreviewFailed] = useState<string | null>(null);
+  // A failed check, kept with the length and schedule it was for, as the preview is.
+  const [previewFailed, setPreviewFailed] = useState<{ key: string; message: string } | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -76,28 +78,39 @@ export default function ChangeMacrocycleLength({
   const changed = weeks !== null && weeks !== currentWeeks;
   const key = `${weeks}:${schedule}`;
   const current = preview?.key === key ? preview.data : null;
+  const failed = previewFailed?.key === key ? previewFailed.message : null;
 
-  // Checks each valid, changed length once the lifter stops typing.
+  // Checks each valid, changed length once the lifter stops typing. A check the lifter has typed
+  // past is aborted, so it doesn't keep running on the server.
   useEffect(() => {
     if (!open || !changed || weeks === null) return;
     let cancelled = false;
+    const controller = new AbortController();
+    const checked = `${weeks}:${schedule}`;
     const timer = setTimeout(() => {
-      changeMacrocycleLength(program, macrocycleNum, { lengthWeeks: weeks, schedule, today, dryRun: true }).then(
+      changeMacrocycleLength(
+        program,
+        macrocycleNum,
+        { lengthWeeks: weeks, schedule, today, dryRun: true },
+        controller.signal,
+      ).then(
         (data) => {
           if (cancelled) return;
-          setPreview({ key: `${weeks}:${schedule}`, data });
+          setPreview({ key: checked, data });
           setPreviewFailed(null);
         },
         (err: unknown) => {
+          // An aborted check was cancelled first, so its rejection isn't reported.
           if (cancelled) return;
           logClientError('changeMacrocycleLength', err, { program, macrocycleNum, dryRun: true });
-          setPreviewFailed(writeFailureMessage(err, 'The change couldn’t be checked.'));
+          setPreviewFailed({ key: checked, message: writeFailureMessage(err, 'The change couldn’t be checked.') });
         },
       );
     }, PREVIEW_DELAY_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      controller.abort();
     };
   }, [open, changed, weeks, schedule, program, macrocycleNum, today, previewAttempt]);
 
@@ -123,14 +136,22 @@ export default function ChangeMacrocycleLength({
   const pastEnd = current?.loggedPastEnd ?? [];
   const shortest = current?.shortestHoldingWeeks ?? null;
   const needsChoice = pastEnd.length > 0;
-  const choice = needsChoice ? loggedChoice : null;
+  const pastEndKey = pastEnd.join(',');
+  // A Move chosen for a length with room doesn't carry over to one without.
+  const choice =
+    needsChoice &&
+    loggedChoice?.forPastEnd === pastEndKey &&
+    (loggedChoice.value !== 'move' || current?.canMove === true)
+      ? loggedChoice.value
+      : null;
+  const choose = (value: LoggedPastEndChoice) => setLoggedChoice({ forPastEnd: pastEndKey, value });
   const ready = changed && current !== null && !parsed.invalid && (!needsChoice || choice !== null) && !saving;
   // Why Save can't be pressed yet, said beside it rather than left to a dimmed button.
   const blocker = parsed.invalid
     ? 'Fix the length to save.'
     : !changed
       ? 'Enter a different length to save.'
-      : previewFailed && !current
+      : failed && !current
         ? 'The change has to be checked before it can be saved.'
         : !current
           ? 'Checking the change…'
@@ -202,7 +223,7 @@ export default function ChangeMacrocycleLength({
         ? `${weeks} week${weeks === 1 ? '' : 's'} (the length it runs now)`
         : current
           ? `${weeks} weeks, last workout ${current.lastDate ? formatDay(current.lastDate) : 'not dated'}`
-          : previewFailed
+          : failed
             ? `${weeks} weeks`
             : `${weeks} weeks, checking the last workout…`;
   const lastLogged = pastEnd.length === 1 ? `Workout ${pastEnd[0]} is` : `Workouts ${pastEnd.join(', ')} are`;
@@ -217,9 +238,9 @@ export default function ChangeMacrocycleLength({
         logged.{scheduled ? ' You’ll choose how your schedule follows.' : ''}
       </p>
       <MacrocycleLengthField id={`${ids}-length`} stepWeeks={stepWeeks} value={value} onChange={setValue} hint={hint} />
-      {previewFailed && changed && (
+      {failed && changed && (
         <span className={form.errorInline} role="alert">
-          {previewFailed}{' '}
+          {failed}{' '}
           <button type="button" className={form.linkButton} onClick={() => setPreviewAttempt((n) => n + 1)}>
             Try again
           </button>
@@ -269,7 +290,7 @@ export default function ChangeMacrocycleLength({
               type="radio"
               name={`${ids}-logged`}
               checked={choice === 'keep'}
-              onChange={() => setLoggedChoice('keep')}
+              onChange={() => choose('keep')}
             />
             Keep as extra
           </label>
@@ -284,7 +305,7 @@ export default function ChangeMacrocycleLength({
               checked={choice === 'move'}
               disabled={!current.canMove}
               aria-describedby={`${ids}-move-hint`}
-              onChange={() => setLoggedChoice('move')}
+              onChange={() => choose('move')}
             />
             Move onto the last scheduled days
           </label>

@@ -75,7 +75,12 @@ describe('ChangeMacrocycleLength', () => {
     renderControl();
     const user = await openWithLength('5');
     await waitFor(() => expect(screen.getByText(/15 weeks, last workout/)).toBeInTheDocument());
-    expect(change).toHaveBeenCalledWith('5-3-1', 2, { lengthWeeks: 15, schedule: 'extend', today: '2026-10-01', dryRun: true });
+    expect(change).toHaveBeenCalledWith(
+      '5-3-1',
+      2,
+      { lengthWeeks: 15, schedule: 'extend', today: '2026-10-01', dryRun: true },
+      expect.any(AbortSignal),
+    );
     expect(screen.getByRole('radio', { name: 'Extend the end' })).toBeChecked();
     expect(screen.queryByText(/logged past week/)).not.toBeInTheDocument();
 
@@ -99,7 +104,7 @@ describe('ChangeMacrocycleLength', () => {
         schedule: 'redistribute',
         today: '2026-10-01',
         dryRun: true,
-      }),
+      }, expect.any(AbortSignal)),
     );
   });
 
@@ -188,6 +193,38 @@ describe('ChangeMacrocycleLength', () => {
     const user = await openWithLength('5');
     await user.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/15 weeks, last workout/)).toBeInTheDocument();
+  });
+
+  it('a failed check is shown only for its own length', async () => {
+    change.mockRejectedValueOnce(new Error('down')).mockReturnValue(new Promise(() => {}));
+    renderControl();
+    const user = await openWithLength('5');
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    const field = screen.getByRole('spinbutton', { name: 'Mesocycles (3 weeks each)' });
+    await user.clear(field);
+    await user.type(field, '6');
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save length' })).toHaveAccessibleDescription('Checking the change…');
+  });
+
+  it('a Move chosen for one length is not carried to a length with no room to move', async () => {
+    change.mockImplementation(async (_p: string, _n: number, body: { lengthWeeks: number }) =>
+      body.lengthWeeks === 6
+        ? response({ lengthWeeks: 6, loggedPastEnd: [29], shortestHoldingWeeks: 9, canMove: true })
+        : response({ lengthWeeks: 3, loggedPastEnd: [29], shortestHoldingWeeks: 9, canMove: false }),
+    );
+    renderControl();
+    const user = await openWithLength('2');
+    await user.click(await screen.findByRole('radio', { name: 'Move onto the last scheduled days' }));
+    const field = screen.getByRole('spinbutton', { name: 'Mesocycles (3 weeks each)' });
+    await user.clear(field);
+    await user.type(field, '1');
+    const move = await screen.findByRole('radio', { name: 'Move onto the last scheduled days' });
+    await waitFor(() => expect(move).toBeDisabled());
+    expect(move).not.toBeChecked();
+    const save = screen.getByRole('button', { name: 'Save length' });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription('Choose what happens to the logged workouts to save.');
   });
 
   it('Cancel puts the length back and closes', async () => {
