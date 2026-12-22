@@ -47,11 +47,10 @@ describe('Add to your macrocycle (#2790)', () => {
 
   it('says the workout belongs to no macrocycle, that the sets move once, and the date they keep', () => {
     renderIt('2026-12-14');
-    const hint = screen.getByRole('combobox', { name: 'Workout' }).getAttribute('aria-describedby');
-    const text = document.getElementById(hint!)?.textContent;
-    expect(text).toContain('belongs to no macrocycle');
-    expect(text).toContain('count once');
-    expect(text).toContain('Mon, Dec 14');
+    const select = screen.getByRole('combobox', { name: 'Workout' });
+    expect(select).toHaveAccessibleDescription(expect.stringContaining('belongs to no macrocycle'));
+    expect(select).toHaveAccessibleDescription(expect.stringContaining('count once'));
+    expect(select).toHaveAccessibleDescription(expect.stringContaining('Mon, Dec 14'));
   });
 
   it('offers the last workout dated before the day when none is dated on it', () => {

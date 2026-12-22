@@ -50,8 +50,11 @@ describe('Attach a logged workout to the current macrocycle (e2e, in-memory adap
     expect(
       (await inject('POST', `/programs/${PROGRAM}/macrocycles/initialize`, { macrocycleDate: isoDay(-10) })).statusCode,
     ).toBe(201);
-    const idOf = async (macrocycleNum: number) =>
-      (await (await repos()).macrocycle.findByNumber(PROGRAM, macrocycleNum))!.id;
+    const idOf = async (macrocycleNum: number) => {
+      const row = await (await repos()).macrocycle.findByNumber(PROGRAM, macrocycleNum);
+      if (!row) throw new Error(`No macrocycle ${macrocycleNum}`);
+      return row.id;
+    };
     const macrocycleId = await idOf(1);
     /** A non-cycle workout of two squat sets and a held curl set, three days ago. */
     const nonCycle = async (date = isoDay(-3)): Promise<NonCycleWorkoutResponse> => {
@@ -154,6 +157,7 @@ describe('Attach a logged workout to the current macrocycle (e2e, in-memory adap
     const workout = await nonCycle();
     const bundle = await repos();
     const [set] = await bundle.liftRecord.getLiftRecords(NON_CYCLE_PROGRAM, 1, workout.workoutNum);
+    if (!set) throw new Error('The non-cycle workout has no sets');
     const imported = await bundle.macrocycle.create({
       program: 'gzclp',
       macrocycleNum: 1,
@@ -161,7 +165,7 @@ describe('Attach a logged workout to the current macrocycle (e2e, in-memory adap
       status: 'completed',
       origin: 'imported',
     });
-    await bundle.liftRecord.appendLiftRecords('gzclp', [{ ...set!, program: 'gzclp', macrocycleNum: 1, workoutNum: 1 }]);
+    await bundle.liftRecord.appendLiftRecords('gzclp', [{ ...set, program: 'gzclp', macrocycleNum: 1, workoutNum: 1 }]);
 
     const res = await attach(1, { macrocycleId: imported.id, workoutNum: 1 });
     expect(res.statusCode).toBe(409);
