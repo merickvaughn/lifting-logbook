@@ -255,15 +255,15 @@ describe('WorkoutTimerView', () => {
     const user = userEvent.setup();
     await renderView();
     await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(screen.queryByRole('button', { name: 'Skip, stay paused' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /, stay paused$/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Pause' }));
 
     const before = screen.getByText(/^Paused ·/).textContent;
-    await user.click(screen.getByRole('button', { name: 'Skip, stay paused' }));
+    await user.click(screen.getByRole('button', { name: /, stay paused$/ }));
     // A new phase, still paused.
     expect(screen.getByText(/^Paused ·/).textContent).not.toBe(before);
 
-    await user.click(screen.getByRole('button', { name: 'Skip and start' }));
+    await user.click(screen.getByRole('button', { name: / and start$/ }));
     expect(screen.queryByText(/^Paused ·/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
@@ -275,8 +275,8 @@ describe('WorkoutTimerView', () => {
       await user.click(screen.getByRole('button', { name: 'Start' }));
 
       // Prepare, then the warm-up, then its rest.
-      await user.click(screen.getByRole('button', { name: 'Skip' }));
-      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
+      await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
 
       // The count alone: a lift after it read as that lift's count.
       expect(screen.getByText('1 of 2 workout sets done')).toBeInTheDocument();
@@ -346,8 +346,8 @@ describe('WorkoutTimerView', () => {
         const rendered = await renderView();
         await user.click(screen.getByRole('button', { name: 'Start' }));
         // Prepare, then the warm-up, then its rest ("Between warm-ups", 1:30).
-        await user.click(screen.getByRole('button', { name: 'Skip' }));
-        await user.click(screen.getByRole('button', { name: 'Skip' }));
+        await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
+        await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
         await user.click(screen.getByRole('button', { name: 'Pause' }));
         await user.click(screen.getByRole('tab', { name: 'Settings' }));
         return { user, container: rendered.container };
@@ -447,7 +447,7 @@ describe('WorkoutTimerView', () => {
       await renderView();
       await user.click(screen.getByRole('button', { name: 'Start' }));
       const running = window.localStorage.getItem(TIMER_STORAGE_KEY);
-      for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: /^Skip/ }));
+      for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: /^(Skip|End set)/ }));
 
       expect(screen.getByText('Done')).toBeInTheDocument();
       expect(within(screen.getByRole('tabpanel')).getByText('Every timed set is done')).toBeInTheDocument();
@@ -463,7 +463,7 @@ describe('WorkoutTimerView', () => {
       const finishedBlob = window.localStorage.getItem(TIMER_STORAGE_KEY);
       window.localStorage.setItem(TIMER_STORAGE_KEY, running ?? '');
       window.dispatchEvent(new StorageEvent('storage', { key: TIMER_STORAGE_KEY }));
-      expect(await screen.findByRole('button', { name: 'Skip' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ })).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Start Logging' })).not.toBeInTheDocument();
       window.localStorage.setItem(TIMER_STORAGE_KEY, finishedBlob ?? '');
       window.dispatchEvent(new StorageEvent('storage', { key: TIMER_STORAGE_KEY }));
@@ -494,7 +494,7 @@ describe('WorkoutTimerView', () => {
       const user = userEvent.setup();
       const { unmount } = await renderView();
       await user.click(screen.getByRole('button', { name: 'Start' }));
-      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
       // A warm-up set is half a minute by default; ten seconds of it pass.
       now = T0 + 10_000;
       await act(async () => {
@@ -1098,8 +1098,8 @@ describe('WorkoutTimerView', () => {
       expect(screen.getByText(`Prepare, ${name}`)).toBeInTheDocument();
 
       // Prepare, then the set, then its rest, which says what comes next.
-      await user.click(screen.getByRole('button', { name: 'Skip' }));
-      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
+      await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
       expect(screen.getByText(`Up next: ${name} · Set 2 · 160 lbs × 3`)).toBeInTheDocument();
 
       expect(container).not.toHaveTextContent(stored);

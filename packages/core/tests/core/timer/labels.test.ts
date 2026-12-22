@@ -137,7 +137,10 @@ describe('shared session copy', () => {
 
   it('labels the primary control by run state and phase', () => {
     expect(primaryActionLabel(false, null, false)).toBe('Start');
-    expect(primaryActionLabel(true, phase('set'), false)).toBe('Skip');
+    // Names what it ends, so it can't be read as a set row's Skip (#2730).
+    expect(primaryActionLabel(true, phase('set'), false)).toBe('End set');
+    expect(primaryActionLabel(true, phase('prep'), false)).toBe('Skip prep');
+    expect(primaryActionLabel(true, phase('activation'), false)).toBe('Skip activation');
     expect(primaryActionLabel(true, phase('rest'), false)).toBe('Skip rest');
     expect(primaryActionLabel(true, phase('rest'), true)).toBe('Start next set');
   });

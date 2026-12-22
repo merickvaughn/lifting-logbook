@@ -33,6 +33,7 @@
 }
 
 .dockRing {
+  position: relative;
   padding: 0;
   border: none;
   background: none;
@@ -40,6 +41,24 @@
   flex-shrink: 0;
   line-height: 0;
   border-radius: 50%;
+}
+
+/* The ring's "opens the timer" mark (#2730), on its top-right edge. */
+.expandMark {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12px;
+  line-height: 1;
 }
 
 .dockMeta {
@@ -127,9 +146,32 @@
 
 /* Skip and stay paused, shown while paused (#2397): the icon alone, a full touch target wide. */
 .dockBtnIcon {
+  position: relative;
   min-width: 44px;
   font-size: var(--font-size-sm);
   line-height: 1;
+}
+
+/* The icon button's name, shown above it on hover and keyboard focus (#2730). Right-aligned to the
+   button, so it stays on a phone's screen. */
+.tip {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  right: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold, 600);
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.dockBtnIcon:hover .tip,
+.dockBtnIcon:focus-visible .tip {
+  visibility: visible;
 }
 
 /* The skip icons sit on the text's middle, beside the words they go with. */
@@ -328,7 +370,12 @@
   color: var(--color-text);
 }
 
+/* A full touch target tall: the bare link was 21 px, under WCAG 2.2's 24 px minimum (#2730). */
 .sheetLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-2);
   font-size: var(--font-size-sm);
   color: var(--color-accent-text);
 }

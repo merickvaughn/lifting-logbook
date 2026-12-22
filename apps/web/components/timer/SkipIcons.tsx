@@ -33,12 +33,18 @@ export function SkipStayPausedIcon() {
   );
 }
 
-/** What the main button does while paused, for its accessible name. */
+/**
+ * What the main button does while paused, for its accessible name: "End set and start". Not "and
+ * resume", which a search for the Resume button beside it would also find.
+ */
 export function skipAndStartName(label: string): string {
   return label.startsWith('Start') ? label : `${label} and start`;
 }
 
-/** The name of the button that skips and keeps the pause. */
-export function skipStayPausedName(isRest: boolean): string {
-  return `${isRest ? 'Skip rest' : 'Skip'}, stay paused`;
+/**
+ * The name of the button that skips and keeps the pause, from the label of what it skips, which is
+ * `primaryActionLabel` for a phase not run over: "End set, stay paused", "Skip rest, stay paused".
+ */
+export function skipStayPausedName(label: string): string {
+  return `${label}, stay paused`;
 }
