@@ -50,6 +50,22 @@ export default function WorkoutTimerDock({
   // Escape hides the stay-paused button's name until focus and the pointer leave it: on a phone it
   // covers the bar's lift line (WCAG 2.2 SC 1.4.13, #2730).
   const [tipDismissed, setTipDismissed] = useState(false);
+  // Shown on hover too, while focus may be elsewhere, so Escape is heard from the whole page then.
+  const [tipHovered, setTipHovered] = useState(false);
+  useEffect(() => {
+    if (!tipHovered) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTipDismissed(true);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [tipHovered]);
+  // The button goes when the run resumes, with no mouseleave or blur, so both reset with it.
+  useEffect(() => {
+    if (paused) return;
+    setTipHovered(false);
+    setTipDismissed(false);
+  }, [paused]);
 
   const sheetRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
@@ -248,7 +264,11 @@ export default function WorkoutTimerDock({
                   if (e.key === 'Escape') setTipDismissed(true);
                 }}
                 onBlur={() => setTipDismissed(false)}
-                onMouseLeave={() => setTipDismissed(false)}
+                onMouseEnter={() => setTipHovered(true)}
+                onMouseLeave={() => {
+                  setTipHovered(false);
+                  setTipDismissed(false);
+                }}
               >
                 <SkipStayPausedIcon />
                 <span

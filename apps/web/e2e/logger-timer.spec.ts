@@ -125,6 +125,14 @@ test("the paused bar's icon button shows its name on focus, and Escape hides it 
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
   await expect(tip).toBeVisible();
+
+  // On hover, with focus elsewhere, Escape hides it too.
+  await dock.getByRole('button', { name: 'Resume' }).focus();
+  await stay.hover();
+  await expect(tip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await expect(dock.getByRole('button', { name: 'Resume' })).toBeFocused();
 });
 
 test.describe('on a phone', () => {
