@@ -5,8 +5,8 @@ to change an entry) is in [README.md](README.md); the decision behind it is
 [ADR-060](../adr/ADR-060-specification-catalogue.md).
 
 Precise values (formulas, rounding, thresholds, limits) are business rules and belong in
-[`rules.md`](rules.md); measurable
-targets belong in `quality.md` ([#2649](https://github.com/merickvaughn/lifting-logbook/issues/2649)).
+[`rules.md`](rules.md); measurable targets belong in `quality.md`
+([#2649](https://github.com/merickvaughn/lifting-logbook/issues/2649)).
 An entry here says what the app does and, where a rule decides the detail, says so.
 
 ## Contents
@@ -536,7 +536,7 @@ lifter can undo.
 **Status:** accepted · **Authority:** owner decision, [PR #1185][pr-1185] (2026-11-07)
 
 A rep max calculator takes a weight and reps and shows an estimated one-rep max and the weight for
-each rep count in a range a rule sets ([rule-12](rules.md#rule-12)). It saves nothing.
+each rep count in a range a rule sets ([rule-15](rules.md#rule-15)). It saves nothing.
 
 ### requirement-65
 
@@ -630,7 +630,7 @@ it and can set maxes in Settings.
 **Status:** accepted · **Authority:** [Onboarding any-lift max estimation][p-any-lift]
 
 Estimating from a set explains the formula and advises keeping the set's reps under the limit a
-rule sets ([rule-13](rules.md#rule-13)).
+rule sets ([rule-18](rules.md#rule-18)).
 
 ## Strength goals
 
@@ -697,7 +697,7 @@ resolves to a lift is refused.
 When an import names a lift in the lifter's own spelling, the lifter can choose to remember that
 spelling as an alternative name for the lift they matched it to; later imports then resolve it.
 A spelling that already resolves to a lift is not saved, and never fails the import
-([rule-82](rules.md#rule-82)).
+([rule-103](rules.md#rule-103)).
 
 ### requirement-233
 
@@ -811,7 +811,7 @@ video in a new tab: the lifter's own link, else a curated video, else a video se
 
 The lifter can set their own link for any lift, and can clear it. A link that isn't an `https`
 address with a host, is too long, or holds a character a browser can't use is refused
-([rule-87](rules.md#rule-87), [rule-88](rules.md#rule-88)).
+([rule-108](rules.md#rule-108), [rule-109](rules.md#rule-109)).
 
 ### requirement-101
 
@@ -1113,7 +1113,7 @@ names its parts.
 The page shows advisories, never errors, for these five cases: a stimulant late in the day, a
 daily caffeine total over its limit, a daily potassium total over its limit, an adaptogen at night,
 and a dose with no amount. The limits and the cutoff time are business rules
-([rule-252](rules.md#rule-252) to [rule-255](rules.md#rule-255)).
+([rule-295](rules.md#rule-295) to [rule-298](rules.md#rule-298)).
 
 ### requirement-137
 
@@ -1268,14 +1268,14 @@ A weigh-in recorded as a measurement is the same weigh-in the body weight endpoi
 **Status:** accepted · **Authority:** [Physique explorer][p-physique]
 
 With every skinfold site its formula needs recorded on one date, the app works out body fat from
-them ([rule-231](rules.md#rule-231)).
+them ([rule-271](rules.md#rule-271)).
 
 ### requirement-156
 
 **Status:** proposed · **Authority:** [Weight projection][p-projection]
 
 History shows a weight projection for a horizon the lifter picks, up to a maximum
-([rule-245](rules.md#rule-245)): the projected weight with its range and weekly rate, a chart, and
+([rule-288](rules.md#rule-288)): the projected weight with its range and weekly rate, a chart, and
 the split between fat and lean mass. With too little history it shows how much more is needed.
 
 ### requirement-157
@@ -1347,11 +1347,19 @@ block links to that block instead.
 
 ### requirement-166
 
+**Status:** superseded by [requirement-234](#requirement-234) · **Authority:** [Physique explorer][p-physique]
+
+The page says its findings are proportion conventions, not a health assessment, and suggests
+checking with a professional when left and right differ by more than the asymmetry threshold, a
+business rule.
+
+### requirement-234
+
 **Status:** accepted · **Authority:** [Physique explorer][p-physique]
 
 The page says its findings are proportion conventions, not a health assessment, and suggests
 checking with a professional when left and right differ by more than a fixed threshold, a business
-rule ([rule-238](rules.md#rule-238)). That threshold is not the lifter's own left-right setting.
+rule ([rule-278](rules.md#rule-278)). That threshold is not the lifter's own left-right setting.
 
 ### requirement-167
 
@@ -1555,7 +1563,7 @@ The lifter chooses a theme and a light or dark mode.
 
 A workout weight worked out from a training max is one the lifter can load. A weight the lifter
 types is kept as typed. The rounding rules are [rule-1](rules.md#rule-1) to
-[rule-6](rules.md#rule-6).
+[rule-8](rules.md#rule-8).
 
 ### requirement-196
 

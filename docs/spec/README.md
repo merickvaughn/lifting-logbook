@@ -67,7 +67,7 @@ reps, with an optional note.
   |---|---|---|
   | 1 | `accepted` | The shipped app must do this |
   | 2 | `proposed` | Agreed, not shipped yet: an accepted proposal's criteria wait here |
-  | 3 | `superseded by <id>` | Replaced by another entry, which says what holds now |
+  | 3 | `superseded by <id>` | Replaced by another entry, which says what holds now. The id links to that entry: `superseded by [requirement-232](#requirement-232)` |
   | 4 | `retired` | No longer required, and nothing replaces it |
 
   Only `accepted` entries describe what the shipped app must do.
