@@ -3,6 +3,7 @@ import {
   classifyLiftRecordRows,
   liftRecordNaturalKey,
   programWorkoutKeys,
+  withMacrocycleLength,
 } from '@lifting-logbook/core';
 import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import type { ConflictErrorCode, MacrocycleStatus, TrainingDataCounts } from '@lifting-logbook/types';
@@ -334,7 +335,7 @@ export async function closeRestoredMacrocycle(
   const last = sets.reduce<Date | null>((latest, r) => (!latest || r.date > latest ? r.date : latest), null);
   let status: MacrocycleStatus = row.status;
   if (!row.statusChosen) {
-    status = closingStatus(new Set(sets.map((r) => r.workoutNum)), await programWorkouts(repos, program));
+    status = closingStatus(new Set(sets.map((r) => r.workoutNum)), await programWorkouts(repos, program, row.lengthWeeks));
   }
   macrocycles[index] = { ...row, endDate: last ?? row.startDate, status };
 }
@@ -350,9 +351,12 @@ async function hasDashboard(repos: Repos, program: string): Promise<boolean> {
   }
 }
 
-/** How many workouts the program has: none for a custom program deleted since, which closes as `unknown`. */
-async function programWorkouts(repos: Repos, program: string): Promise<number> {
-  return programWorkoutKeys(program, await repos.liftingProgramSpec.getProgramSpec(program)).length;
+/**
+ * How many workouts the macrocycle has, at the length chosen for it (#2675; absent in a snapshot
+ * from before then): none for a custom program deleted since, which closes as `unknown`.
+ */
+async function programWorkouts(repos: Repos, program: string, lengthWeeks: number | null | undefined): Promise<number> {
+  return programWorkoutKeys(program, withMacrocycleLength(await repos.liftingProgramSpec.getProgramSpec(program), lengthWeeks)).length;
 }
 
 /**

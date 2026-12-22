@@ -121,4 +121,11 @@ export interface LiftingProgramSpec {
    * get it. Absent runs one block.
    */
   lengthWeeks?: number;
+  /**
+   * The length in weeks the lifter chose for one macrocycle of the program (#2675), copied onto
+   * every row when that macrocycle's spec is read (`withMacrocycleLength`). It belongs to the
+   * macrocycle, not the program or the row, and outranks both the built-in registry and the
+   * custom program's `lengthWeeks`. Absent runs the program's own length.
+   */
+  macrocycleLengthWeeks?: number;
 }

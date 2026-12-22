@@ -15,7 +15,8 @@ import {
   FOCUS_SELECTIONS,
 } from '@lifting-logbook/types/values';
 import { GROUP_KIND_LABELS, groupKindOf, rangeLabel } from '@lifting-logbook/core';
-import { FOCUS_STYLE_LABELS, focusLiftOptions, offTargetText, outsidePoolText } from '@lifting-logbook/view-models';
+import { FOCUS_STYLE_LABELS, focusLiftGroups, offTargetText, outsidePoolText } from '@lifting-logbook/view-models';
+import { SelectOptions } from '@/components/form/Select';
 import { saveFocusDayState } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -70,6 +71,9 @@ const PLACEMENTS: readonly [FocusPlacement, string][] = [
   ['after', 'After'],
   ['interleave', 'Interleave'],
 ];
+
+/** The visible label of a block's selection dropdown (#2711), which its accessible name starts with. */
+const SELECTION_LABEL_TEXT = 'How lifts are chosen today';
 
 /** One focus block's lifts today, as list rows, without the area tag. */
 function focusRows(
@@ -322,20 +326,24 @@ export default function FocusWorkout({
           <span className={styles.fgMeta}>
             {rangeLabel(block)} · priority {rank}
           </span>
-          <select
-            className={styles.sel}
-            aria-label={`${block.area} selection today`}
-            value={override}
-            disabled={locked}
-            onChange={(e) => setMode(block.id, FOCUS_SELECTIONS.find((mode) => mode === e.target.value))}
-          >
-            <option value="">Focus block default ({FOCUS_SELECTION_LABEL[block.selection]})</option>
-            {FOCUS_SELECTIONS.map((mode) => (
-              <option key={mode} value={mode}>
-                {FOCUS_SELECTION_LABEL[mode]} today
-              </option>
-            ))}
-          </select>
+          {/* A visible label, which the accessible name starts with (#2711, WCAG 2.5.3). */}
+          <label className={styles.selLabel}>
+            <span aria-hidden="true">{SELECTION_LABEL_TEXT}</span>
+            <select
+              className={styles.sel}
+              aria-label={`${SELECTION_LABEL_TEXT} for ${block.area}`}
+              value={override}
+              disabled={locked}
+              onChange={(e) => setMode(block.id, FOCUS_SELECTIONS.find((mode) => mode === e.target.value))}
+            >
+              <option value="">Focus block default ({FOCUS_SELECTION_LABEL[block.selection]})</option>
+              {FOCUS_SELECTIONS.map((mode) => (
+                <option key={mode} value={mode}>
+                  {FOCUS_SELECTION_LABEL[mode]} today
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         {overlapText && <p className={styles.fgNote}>{overlapText}</p>}
         {deloadText && <p className={styles.fgNote}>{deloadText}</p>}
@@ -346,6 +354,14 @@ export default function FocusWorkout({
             <span className={styles.fieldHint}>
               {picks.length === 0 ? 'Nothing picked yet. Tap a lift to do it today:' : 'Today (tap to add or remove):'}
             </span>
+            {/* Picking replaces the planner's choice; say how to get it back (#2725). */}
+            {picks.length === 0 && (
+              <span className={styles.fieldHint}>
+                {block.selection === 'pick'
+                  ? 'This block is set to I pick, so the planner chooses nothing. Choose another option above for today, or change the block on Programs → Focus.'
+                  : `To let the planner choose instead, set ${SELECTION_LABEL_TEXT.toLowerCase()} back to Focus block default.`}
+              </span>
+            )}
             {/* The pool's lifts, then any other lift picked today (#2702). */}
             {[...suggested, ...picks.filter((lift) => !suggested.includes(lift))].map((lift) => {
               const on = picks.includes(lift);
@@ -375,21 +391,20 @@ export default function FocusWorkout({
               }}
             >
               <option value="">Another lift…</option>
-              {focusLiftOptions(block.area, {
-                // A pool lift the planner chooses by its own setting isn't offered: one its rule keeps
-                // out today would plan nothing, or its substitute. Off and "Only in its place" lifts are.
-                exclude: [
-                  ...block.pool.filter((entry) => entry.include !== 'off' && entry.include !== 'swap').map((entry) => entry.lift),
-                  ...suggested,
-                  ...picks,
-                  ...group.items.map((item) => item.lift),
-                ],
-                customLifts,
-              }).map(([lift, label]) => (
-                <option key={lift} value={lift}>
-                  {label}
-                </option>
-              ))}
+              {/* Under headings, so the block's lifts and the rest don't read as one list (#2724). */}
+              <SelectOptions
+                options={focusLiftGroups(block.area, {
+                  // A pool lift the planner chooses by its own setting isn't offered: one its rule keeps
+                  // out today would plan nothing, or its substitute. Off and "Only in its place" lifts are.
+                  exclude: [
+                    ...block.pool.filter((entry) => entry.include !== 'off' && entry.include !== 'swap').map((entry) => entry.lift),
+                    ...suggested,
+                    ...picks,
+                    ...group.items.map((item) => item.lift),
+                  ],
+                  customLifts,
+                })}
+              />
             </select>
           </div>
         )}

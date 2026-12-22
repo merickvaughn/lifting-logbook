@@ -18,6 +18,7 @@ import {
   withoutStaleLastReps,
   sessionsFrom,
   withWaveStarts,
+  withMacrocycleLength,
   type LiftingProgramSpec,
 } from '@lifting-logbook/core';
 import type { FocusBlock, FocusBlockResponse, FocusPoolEntry, FocusTarget, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
@@ -29,6 +30,7 @@ import { MAX_WORKOUT_NUM } from '../programs/lift-record.limits';
 import { isValidWorkoutNum } from '../programs/mappers';
 import { currentMacrocycleOrFirst, resolveWorkoutDay, workoutDayRows } from '../programs/workout-day.util';
 import { dayLiftsOf, loadStandingSwaps, plannedOverrides } from '../programs/standing-swaps.util';
+import { macrocycleProgramSpec } from '../programs/macrocycle-spec.util';
 
 const logger = new Logger('FocusBlocks');
 
@@ -401,7 +403,7 @@ const recordsSessions = (block: Pick<StoredFocusBlock, 'progression' | 'pool'>):
  * `style`, which progresses from its last session the same way (Amendment 15).
  */
 export async function recordFocusSessions(
-  repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec' | 'workoutLiftOverride'>,
+  repos: Pick<RepositoryBundle, 'focus' | 'liftRecord' | 'customLift' | 'liftingProgramSpec' | 'macrocycle' | 'workoutLiftOverride'>,
   blocks: StoredFocusBlock[],
   today: string,
   workout: Pick<LiftRecord, 'program' | 'macrocycleNum' | 'workoutNum'>,
@@ -470,7 +472,7 @@ const isDeloadDay = (dayRows: readonly LiftingProgramSpec[]): boolean =>
  * A program that no longer exists has no rows, so no deload week.
  */
 async function deloadWeekLookup(
-  repos: Pick<RepositoryBundle, 'liftingProgramSpec'>,
+  repos: Pick<RepositoryBundle, 'liftingProgramSpec' | 'macrocycle'>,
   blocks: readonly StoredFocusBlock[],
   records: readonly LiftRecord[],
 ): Promise<(record: LiftRecord) => boolean> {
@@ -478,23 +480,42 @@ async function deloadWeekLookup(
     return () => false;
   }
   const specs = await specsOf(repos, records);
-  return ({ program, workoutNum }) => isDeloadDay(workoutDayRows(program, workoutNum, specs.get(program) ?? []).dayRows);
+  return (record) =>
+    isDeloadDay(workoutDayRows(record.program, record.workoutNum, specs.get(specKey(record)) ?? []).dayRows);
 }
 
 /** The programs read for a list of records, so the two lookups on one plan read share one read. */
 const specsRead = new WeakMap<readonly LiftRecord[], Promise<Map<string, LiftingProgramSpec[]>>>();
 
-/** Each record's program, as it is now, by name. */
+/** A record's macrocycle, the key {@link specsOf} reads by. */
+const specKey = ({ program, macrocycleNum }: Pick<LiftRecord, 'program' | 'macrocycleNum'>): string =>
+  JSON.stringify([program, macrocycleNum]);
+
+/**
+ * Each record's program, as it is now, by its macrocycle ({@link specKey}): with the length chosen
+ * for that macrocycle (#2675), so a workout past the program's own length still has its day.
+ */
 function specsOf(
-  repos: Pick<RepositoryBundle, 'liftingProgramSpec'>,
+  repos: Pick<RepositoryBundle, 'liftingProgramSpec' | 'macrocycle'>,
   records: readonly LiftRecord[],
 ): Promise<Map<string, LiftingProgramSpec[]>> {
   const read = specsRead.get(records);
   if (read) return read;
+  const macrocycles = new Map(records.map((record) => [specKey(record), record] as const));
+  // Each program's spec once, and each macrocycle's row for its length.
   const programs = [...new Set(records.map((record) => record.program))];
   const specs = Promise.all(
     programs.map(async (program) => [program, await repos.liftingProgramSpec.getProgramSpec(program)] as const),
-  ).then((pairs) => new Map(pairs));
+  ).then(async (read) => {
+    const byProgram = new Map(read);
+    const pairs = await Promise.all(
+      [...macrocycles].map(async ([key, { program, macrocycleNum }]) => {
+        const row = await repos.macrocycle.findByNumber(program, macrocycleNum);
+        return [key, withMacrocycleLength(byProgram.get(program) ?? [], row?.lengthWeeks)] as const;
+      }),
+    );
+    return new Map(pairs);
+  });
   specsRead.set(records, specs);
   return specs;
 }
@@ -507,7 +528,7 @@ function specsOf(
  * style lift (#2540): an area's double progression counts every set.
  */
 export async function plannedByProgramLookup(
-  repos: Pick<RepositoryBundle, 'liftingProgramSpec' | 'workoutLiftOverride'>,
+  repos: Pick<RepositoryBundle, 'liftingProgramSpec' | 'macrocycle' | 'workoutLiftOverride'>,
   blocks: readonly Pick<FocusBlock, 'area' | 'pool'>[],
   records: readonly LiftRecord[],
   customs: readonly { id: string; name: string }[],
@@ -516,8 +537,7 @@ export async function plannedByProgramLookup(
     return () => false;
   }
   const specs = await specsOf(repos, records);
-  const macrocycleKey = ({ program, macrocycleNum }: LiftRecord) => JSON.stringify([program, macrocycleNum]);
-  const macrocycles = new Map(records.map((record) => [macrocycleKey(record), record] as const));
+  const macrocycles = new Map(records.map((record) => [specKey(record), record] as const));
   const overrides = new Map(
     await Promise.all(
       [...macrocycles].map(
@@ -528,8 +548,8 @@ export async function plannedByProgramLookup(
   );
   const nameById = new Map(customs.map((lift) => [lift.id, lift.name] as const));
   return (record) => {
-    const { dayRows } = workoutDayRows(record.program, record.workoutNum, specs.get(record.program) ?? []);
-    const changes = overrides.get(macrocycleKey(record))?.get(record.workoutNum) ?? [];
+    const { dayRows } = workoutDayRows(record.program, record.workoutNum, specs.get(specKey(record)) ?? []);
+    const changes = overrides.get(specKey(record))?.get(record.workoutNum) ?? [];
     return resolveDayPrescriptions(dayRows, changes).planned.some(({ lift }) =>
       isSameLift(nameById.get(lift) ?? lift, record.lift),
     );
@@ -573,7 +593,7 @@ export async function loadFocusWorkoutContext(
     return { swapFor, logged: records.length > 0 };
   });
   const [spec, storedOverrides, scheduledWorkouts, settings, customLifts, { swapFor, logged }] = await Promise.all([
-    repos.liftingProgramSpec.getProgramSpec(program),
+    macrocycleProgramSpec(repos, program, macrocycleNum),
     repos.workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum),
     repos.macrocycleScheduledWorkout.getScheduledWorkouts(program, macrocycleNum),
     repos.userSettings.getSettings(),

@@ -5,6 +5,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
+import { macrocycleProgramSpec } from './macrocycle-spec.util';
 import { buildMacrocycleDashboardResponse, scheduleCoverage, toMacrocycleSummaryResponse } from './mappers';
 import { dashboardOrNull, datesAsRead, statusAsRead } from './macrocycle-history.util';
 import { loadStandingSwaps, plannedOverridesForMacrocycle } from './standing-swaps.util';
@@ -28,17 +29,15 @@ export class MacrocycleDashboardController {
     const {
       macrocycleDashboard,
       macrocycleScheduledWorkout,
-      liftingProgramSpec,
       liftRecord,
       workoutDateOverride,
       workoutSkipOverride,
       workoutLiftOverride,
     } = repos;
 
-    const [dashboard, programSpec] = await Promise.all([
-      macrocycleDashboard.getMacrocycleDashboard(program),
-      liftingProgramSpec.getProgramSpec(program),
-    ]);
+    const dashboard = await macrocycleDashboard.getMacrocycleDashboard(program);
+    // As this macrocycle runs it, with any length chosen for it (#2675).
+    const programSpec = await macrocycleProgramSpec(repos, program, dashboard.macrocycleNum);
     const [scheduledWorkouts, loggedSetCounts, overrideMap, skippedNums, storedOverrides, swapFor] = await Promise.all([
       macrocycleScheduledWorkout.getScheduledWorkouts(program, dashboard.macrocycleNum),
       // Counts per workout and lift, grouped in SQL: the full records were fetched before and

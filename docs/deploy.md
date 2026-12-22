@@ -1367,6 +1367,37 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261221120000_focus_block_macrocycle_length'"
 ```
 
+#### The macrocycle length migration (#2675)
+
+`20261222120000_macrocycle_length_weeks` adds `macrocycle.lengthWeeks`, null for every stored
+macrocycle, and a CHECK that a set length is 1 to 52 weeks. It rewrites no row. Null runs the
+program's own length, so every existing macrocycle keeps its length. The old API revision never
+reads or writes the column, so it keeps working while the new one starts; it reads a macrocycle the
+new revision started with a chosen length at its program's length. It locks `macrocycle` briefly,
+waiting up to 40 seconds behind an import, and pages that read macrocycles wait behind it for that
+long; deploy outside training hours if an import is likely. It runs in one transaction, so a failure changes nothing: mark it rolled
+back as above, naming this migration, and re-run the failed deploy jobs.
+
+To reverse it after it succeeded, in this order:
+
+1. Count the macrocycles with a chosen length. Dropping the column puts each back at its program's
+   length: nothing logged is renumbered, but its last workout day can move.
+2. Deploy API and web revisions from before #2675, since the current API reads the column.
+3. Run `down.sql` as the migrator (see [Connecting as the migrator](#connecting-as-the-migrator)) and
+   delete the migration's row from `_prisma_migrations`, in one transaction, so a later deploy applies
+   it again.
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
+  -c "BEGIN" \
+  -c "ALTER TABLE macrocycle NO FORCE ROW LEVEL SECURITY" \
+  -c "SELECT count(*) FROM macrocycle WHERE \"lengthWeeks\" IS NOT NULL" \
+  -c "ROLLBACK"
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261222120000_macrocycle_length_weeks/down.sql \
+  -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261222120000_macrocycle_length_weeks'"
+```
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role

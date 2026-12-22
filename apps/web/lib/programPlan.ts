@@ -61,7 +61,9 @@ export function resolveProgramPlanMeta(
   specs: LiftingProgramSpecResponse[],
 ): ProgramLengthMeta {
   const registered = PROGRAM_LENGTHS[program];
-  if (registered) return registered;
+  // A built-in keeps its block and phase style, but runs any length chosen for this macrocycle
+  // (#2675), which the page puts on `specs`.
+  if (registered) return { ...registered, lengthWeeks: programLengthWeeks(program, specs) };
   return {
     lengthWeeks: programLengthWeeks(program, specs),
     mesocycleWeeks: baseSpecMesocycleWeeks(specs),

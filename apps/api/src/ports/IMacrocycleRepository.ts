@@ -15,10 +15,12 @@ export interface MacrocycleRow {
   unmatched: boolean;
   /** A continued imported run's sets dated up to here came from a file (#1180). */
   importedThrough: Date | null;
+  /** The length in weeks the lifter chose for this run (#2675); null runs the program's own. */
+  lengthWeeks: number | null;
 }
 
 /** The fields {@link IMacrocycleRepository.update} can change; those left out stay as they are. */
-export type MacrocycleChanges = Partial<Pick<MacrocycleRow, 'startDate' | 'endDate' | 'status' | 'statusChosen' | 'unmatched'>>;
+export type MacrocycleChanges = Partial<Pick<MacrocycleRow, 'startDate' | 'endDate' | 'status' | 'statusChosen' | 'unmatched' | 'lengthWeeks'>>;
 
 export interface NewMacrocycle {
   program: string;
@@ -32,6 +34,8 @@ export interface NewMacrocycle {
   unmatched?: boolean;
   /** Absent means null. A run an import continues as current sets it to its last session (#1180). */
   importedThrough?: Date;
+  /** Absent means null: the program's own length (#2675). */
+  lengthWeeks?: number;
 }
 
 export interface IMacrocycleRepository {

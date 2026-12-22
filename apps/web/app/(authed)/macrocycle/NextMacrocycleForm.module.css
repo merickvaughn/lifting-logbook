@@ -118,6 +118,13 @@
   color: var(--color-text);
 }
 
+/* A field the lifter must fix before starting: its border and its hint turn the error color,
+   so the problem doesn't read as ordinary help text (#2675's usability test). */
+.input[aria-invalid='true'] {
+  border-color: var(--color-error);
+  box-shadow: 0 0 0 1px var(--color-error);
+}
+
 /* A loaded step's parts, which sit inside one wrapper. */
 .stack {
   display: flex;
@@ -135,6 +142,11 @@
   margin-top: var(--space-1);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+}
+
+/* After .hint, which it overrides on an invalid field's hint. */
+.hintError {
+  color: var(--color-error-text);
 }
 
 .table {

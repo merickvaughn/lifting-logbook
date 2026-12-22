@@ -75,12 +75,12 @@ function currentRow(dashboard: MacrocycleDashboard): NewMacrocycle {
 export async function ensureCurrentRow(
   repos: Pick<RepositoryBundle, 'macrocycle'>,
   dashboard: MacrocycleDashboard,
-): Promise<Pick<MacrocycleRow, 'startDate' | 'status' | 'statusChosen'>> {
+): Promise<Pick<MacrocycleRow, 'startDate' | 'status' | 'statusChosen' | 'lengthWeeks'>> {
   const row = await repos.macrocycle.findByNumber(dashboard.program, dashboard.macrocycleNum);
   if (row) return row;
   const created = currentRow(dashboard);
   await repos.macrocycle.ensure([created]);
-  return { ...created, statusChosen: false };
+  return { ...created, statusChosen: false, lengthWeeks: null };
 }
 
 function readOnly(program: string, macrocycleNum: number): RequestConflictError {

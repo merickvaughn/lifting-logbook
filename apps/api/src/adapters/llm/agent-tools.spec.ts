@@ -143,6 +143,15 @@ describe('agent-tools', () => {
       expect(repos.liftingProgramSpec.getProgramSpec).toHaveBeenCalledWith('5-3-1');
     });
 
+    // #2675: the planned macrocycle's chosen length rides on the rows.
+    it('gives get_program_spec the planned macrocycle length', async () => {
+      const repos = mkRepos();
+      (repos.macrocycle.findByNumber as jest.Mock).mockResolvedValue({ ...macrocycleRow(), lengthWeeks: 6 });
+      const result = await dispatchTool('get_program_spec', {}, repos, REQ);
+      expect(repos.macrocycle.findByNumber).toHaveBeenCalledWith('5-3-1', 3);
+      expect(result.data).toEqual([{ lift: 'Squat', macrocycleLengthWeeks: 6 }]);
+    });
+
     it('routes get_macrocycle_dashboard', async () => {
       const repos = mkRepos();
       await dispatchTool('get_macrocycle_dashboard', {}, repos, REQ);

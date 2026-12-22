@@ -1,3 +1,4 @@
+import { withMacrocycleLength } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../../ports/factory';
 import { MacrocycleRow } from '../../ports/IMacrocycleRepository';
 import {
@@ -97,8 +98,10 @@ export async function dispatchTool(
         return { ok: true, data: maxes };
       }
       case 'get_program_spec': {
+        // As the planned macrocycle runs it, if a length was chosen for it (#2675).
         const spec = await repos.liftingProgramSpec.getProgramSpec(request.program);
-        return { ok: true, data: spec };
+        const planned = await repos.macrocycle.findByNumber(request.program, request.macrocycleNum);
+        return { ok: true, data: withMacrocycleLength(spec, planned?.lengthWeeks) };
       }
       case 'get_macrocycle_dashboard': {
         const dash = await repos.macrocycleDashboard.getMacrocycleDashboard(request.program);

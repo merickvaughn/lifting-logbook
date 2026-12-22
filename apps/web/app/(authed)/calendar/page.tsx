@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { BodyWeightResponse } from '@lifting-logbook/types';
 import { fetchBodyWeights, fetchMacrocycleDashboard, fetchPhaseStretches, fetchProgramSpec } from '@/lib/api';
-import { addDaysUTC, parseIsoDate, toIsoDate } from '@lifting-logbook/core';
+import { addDaysUTC, parseIsoDate, toIsoDate, withMacrocycleLength } from '@lifting-logbook/core';
 import { getActiveProgram } from '@/lib/active-program';
 import { calendarWindow, datedProgramPhases, type DatedPhase } from '@/lib/focusCalendar';
 import { getPreferredUnit } from '@/lib/preferences';
@@ -27,7 +27,7 @@ export default async function CalendarPage() {
   // window later, so from that day's window start every weigh-in the calendar can draw is read.
   const bodyWeightsFrom = calendarWindow(toIsoDate(addDaysUTC(parseIsoDate(today), -1))).start;
   let bodyWeightsFailed = false;
-  const [dashboard, specs, unit, bodyWeights, phaseStretches] = await Promise.all([
+  const [dashboard, programSpecs, unit, bodyWeights, phaseStretches] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     getPreferredUnit(),
@@ -45,6 +45,8 @@ export default async function CalendarPage() {
       return null;
     }),
   ]);
+  // As the current macrocycle runs it, with any length chosen for it (#2675).
+  const specs = withMacrocycleLength(programSpecs, dashboard?.lengthWeeks);
 
   let phases: DatedPhase[] = [];
   if (dashboard) {

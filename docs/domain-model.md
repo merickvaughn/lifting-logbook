@@ -590,6 +590,14 @@ row it returns (`LiftingProgramSpec.lengthWeeks`, `withLengthWeeks`), and the sp
 it on. So every `programLengthWeeks(program, spec)` reader, in the API and on the web, tiles a
 custom block to the same length without a separate lookup ([#1552](https://github.com/merickvaughn/lifting-logbook/issues/1552)).
 
+One macrocycle can run a length of its own, chosen when it starts and stored as
+`macrocycle.lengthWeeks` (null runs the program's length). It rides on that macrocycle's spec rows as
+`macrocycleLengthWeeks` (`withMacrocycleLength`), which `programLengthWeeks` reads before the table
+above, still never below the block. The API reads a macrocycle's spec through
+`macrocycleProgramSpec`, and the web applies the `lengthWeeks` the macrocycle responses carry. A
+chosen length is whole blocks, at most 52 weeks ([#2675](https://github.com/merickvaughn/lifting-logbook/issues/2675),
+ADR-048 Amendment 1).
+
 `programLengths.ts` owns the canonical mapping and the helpers that keep the web grid
 and the API in lockstep: `expandSpecToLength`, `mesocycleWeekForProgramWeek`,
 `programWorkoutKeys` (the `workoutNum ↔ (week, offset)` mapping: the tiled program's

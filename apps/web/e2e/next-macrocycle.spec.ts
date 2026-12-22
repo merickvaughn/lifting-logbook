@@ -24,6 +24,28 @@ test('starts the next macrocycle on the same program in one click and shows the 
   await expect(page.getByRole('heading', { name: 'Macrocycle 2', exact: true })).toBeVisible();
 });
 
+// #2675: the lifter runs 5/3/1 for two mesocycles this time, and the new macrocycle's dashboard
+// lists six weeks, not twelve.
+test('starts a macrocycle of a chosen length, which its dashboard follows', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset`);
+  await page.goto('/macrocycle/1');
+
+  await page.getByRole('button', { name: 'Start next macrocycle…' }).click();
+  const lengthRow = page.locator('dl > div').filter({ has: page.getByRole('term').filter({ hasText: 'Length' }) });
+  await expect(lengthRow).toContainText('4 mesocycles (12 weeks)');
+  await page.getByRole('button', { name: 'Change length' }).click();
+  await page.getByLabel('Mesocycles').fill('2');
+  await expect(page.getByText(/^6 weeks, last workout/)).toBeVisible();
+  await page.getByRole('button', { name: 'Back to review' }).click();
+  await expect(lengthRow).toContainText('2 mesocycles (6 weeks)');
+  await page.getByRole('button', { name: 'End Macrocycle 1 and start the next' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Macrocycle 2 has started' })).toBeVisible();
+  await page.getByRole('link', { name: 'Go to Macrocycle 2' }).click();
+  await expect(page.getByRole('heading', { name: 'Week 6' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Week 7' })).toHaveCount(0);
+});
+
 // #2317: switch program, change one max, confirm, and land on the new program's macrocycle.
 test('switches program, starts from an edited max, and opens the new macrocycle', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset`);

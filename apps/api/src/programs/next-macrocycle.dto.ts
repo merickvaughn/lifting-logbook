@@ -6,13 +6,14 @@ import {
   IsInt,
   IsOptional,
   Matches,
+  Max,
   MaxLength,
   Min,
   NotEquals,
   ValidateNested,
 } from 'class-validator';
 import type { StartNextMacrocycleRequest } from '@lifting-logbook/types';
-import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
+import { CUSTOM_PROGRAM_LENGTH_MAX, CUSTOM_PROGRAM_LENGTH_MIN, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { TrainingMaxEntryDto } from './update-training-maxes.dto';
 import { PROGRAM_MAX_LENGTH, PROGRAM_PATTERN } from './program.pipe';
 
@@ -66,4 +67,11 @@ export class StartNextMacrocycleDto implements StartNextMacrocycleRequest {
   @IsInt()
   @Min(1)
   expectedTargetMacrocycleNum?: number;
+
+  /** The service also refuses a length that isn't a whole number of the program's blocks. */
+  @IsOptional()
+  @IsInt()
+  @Min(CUSTOM_PROGRAM_LENGTH_MIN)
+  @Max(CUSTOM_PROGRAM_LENGTH_MAX)
+  lengthWeeks?: number;
 }

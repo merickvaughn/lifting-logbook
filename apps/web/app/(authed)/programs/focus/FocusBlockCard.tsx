@@ -45,6 +45,7 @@ import {
   SELECTION_HINTS,
   SELECTION_LABELS,
   dropUnusedStandIns,
+  focusLiftGroups,
   focusLiftOptions,
   focusRuleLines,
   isUsableStart,
@@ -74,7 +75,10 @@ export function focusBlockCardId(id: string): string {
   return `focus-block-card-${id}`;
 }
 
-/** One active focus block: its header with priority controls, and its editor when open. */
+/**
+ * One focus block: its header with priority controls (or, under Up next, its Remove), and its
+ * editor when open.
+ */
 export default function FocusBlockCard({
   block,
   today,
@@ -91,6 +95,7 @@ export default function FocusBlockCard({
   customLifts,
   muscleOverrides,
   poolSaved = null,
+  queued,
   onToggle,
   onMove,
   onPatch,
@@ -121,6 +126,11 @@ export default function FocusBlockCard({
   muscleOverrides?: readonly LiftMetadataResponse[] | undefined;
   /** A stored change to one of its pool lifts' settings, confirmed under the pool's heading (#2559). */
   poolSaved?: string | null;
+  /**
+   * For a block under Up next, what its header says after its dates: "queued", or "auto-roll from
+   * Shoulders". It has no priority yet, and its Remove sits in the header (#2705).
+   */
+  queued?: string;
   onToggle: () => void;
   onMove: (delta: -1 | 1) => void;
   onPatch: (patch: UpdateFocusBlockRequest) => void;
@@ -151,8 +161,12 @@ export default function FocusBlockCard({
     setStartDraft(null);
   }
   const usableDraft = startDraft !== null && startDraft !== block.start && isUsableStart(block, startDraft, today);
-  /** Saving this date moves the block to Up next, taking its card and this field away. */
-  const draftLeaves = usableDraft && blockStatus({ ...block, start: startDraft }, today) !== 'active';
+  /**
+   * Saving this date moves the block between the running list and Up next (#2705), taking this
+   * card and field away from where they are.
+   */
+  const draftStatus = usableDraft ? blockStatus({ ...block, start: startDraft }, today) : null;
+  const draftLeaves = draftStatus !== null && draftStatus !== blockStatus(block, today);
   const latestCommit = useRef(commitStart);
   useEffect(() => {
     latestCommit.current = commitStart;
@@ -174,11 +188,17 @@ export default function FocusBlockCard({
   // Built once per change, not per pool row: every lift not in the pool, the block's first, judged
   // by the lifter's muscles as the planner judges them (#2702).
   const resolveMuscles = useMemo(() => buildMuscleTargetResolver(muscleOverrides ?? []), [muscleOverrides]);
-  const liftChoices = useMemo(
-    () => focusLiftOptions(area, { exclude: block.pool.map((entry) => entry.lift), owned, customLifts, resolveMuscles }),
-    [area, block.pool, owned, customLifts, resolveMuscles],
+  const liftChoiceInput = useMemo(
+    () => ({ exclude: block.pool.map((entry) => entry.lift), owned, customLifts, resolveMuscles }),
+    [block.pool, owned, customLifts, resolveMuscles],
   );
+  const liftChoices = useMemo(() => focusLiftOptions(area, liftChoiceInput), [area, liftChoiceInput]);
+  // "+ Add lift…" lists the same lifts under headings (#2724); a substitute's list is already a group.
+  const liftGroups = useMemo(() => focusLiftGroups(area, liftChoiceInput), [area, liftChoiceInput]);
   const poolFull = block.pool.length >= MAX_POOL;
+  // Lifts added on this visit, whose rows say their prescription is a starting point (#2725).
+  const [addedHere, setAddedHere] = useState<ReadonlySet<string>>(() => new Set());
+  const markAdded = (lift: string) => setAddedHere((before) => new Set(before).add(lift));
   /** Saves a row's change, dropping a stand-in its old substitute added that nothing uses now. */
   const changeRow = (index: number, next: FocusPoolEntry, added?: FocusPoolEntry) => {
     const before = block.pool[index];
@@ -216,10 +236,17 @@ export default function FocusBlockCard({
           <AreaDot area={area} />
           <span className={styles.blockName}>{area}</span>
           <span className={styles.blockMeta}>
-            {focusPeriodName(block.period)} · {rangeLabel(block)}
+            {queued ? `${rangeLabel(block)} · ${queued}` : `${focusPeriodName(block.period)} · ${rangeLabel(block)}`}
           </span>
         </button>
-        <span className={styles.priority}>
+        {queued ?
+          <ConfirmRemove
+            label="Remove"
+            name={`${area} (${rangeLabel(block)})`}
+            buttonName={`Remove ${area} (${rangeLabel(block)})`}
+            onConfirm={onRemove}
+          />
+        : <span className={styles.priority}>
           <span>P{rank}</span>
           <button
             type="button"
@@ -240,6 +267,7 @@ export default function FocusBlockCard({
             ↓
           </button>
         </span>
+        }
       </div>
 
       {sameArea > 1 && (
@@ -287,7 +315,7 @@ export default function FocusBlockCard({
               label="Starts"
               hint={
                 draftLeaves ?
-                  'Not saved yet. Press Enter or leave the date to save it; the block then moves to Up next.'
+                  `Not saved yet. Press Enter or leave the date to save it; the block then moves to ${draftStatus === 'active' ? 'Active focus blocks' : 'Up next'}.`
                 : forMacrocycle ?
                   `Any day up to the macrocycle’s last workout, ${shortDate(range.end)}`
                 : block.align === 'calendar' ?
@@ -325,7 +353,11 @@ export default function FocusBlockCard({
                     }}
                     onBlur={commitStart}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') e.currentTarget.blur();
+                      if (e.key !== 'Enter') return;
+                      // A date that moves the block hands focus to its card's toggle in the other
+                      // list before this key's keypress, which would then press it shut (#2705).
+                      e.preventDefault();
+                      e.currentTarget.blur();
                     }}
                   />
                 )}
@@ -400,8 +432,12 @@ export default function FocusBlockCard({
                   waveIncrements={waveIncrements}
                   onChange={(next) => changeRow(index, next)}
                   onChangeLift={(next) => setPool(block.pool.map((other) => (other.lift === next.lift ? next : other)))}
-                  onAddLift={(next, added) => changeRow(index, next, added)}
+                  onAddLift={(next, added) => {
+                    markAdded(added.lift);
+                    changeRow(index, next, added);
+                  }}
                   liftChoices={poolFull ? [] : liftChoices}
+                  isNew={addedHere.has(entry.lift)}
                   resolveMuscles={resolveMuscles}
                   onRemove={() => {
                     // Focus was on the lift's own button, which goes with it.
@@ -439,14 +475,16 @@ export default function FocusBlockCard({
                 <Select
                   label={`Add a lift to the ${area} pool`}
                   value=""
-                  // Every lift, the area's or quality's first, then the lifter's own (#2702).
+                  // Every lift, the area's or quality's first, then the lifter's own (#2702), under headings (#2724).
                   options={[
                     ['', '+ Add lift…'] as const,
-                    ...liftChoices,
+                    ...liftGroups,
                   ]}
                   onChange={(lift) => {
                     // Starts as the block's own lifts would: a quality's reps, no made-up weight for a hold.
-                    if (lift) setPool([...block.pool, focusPoolEntryFor(lift, area)]);
+                    if (!lift) return;
+                    markAdded(lift);
+                    setPool([...block.pool, focusPoolEntryFor(lift, area)]);
                   }}
                 />
               </div>
@@ -531,7 +569,10 @@ export default function FocusBlockCard({
               </div>
             </Field>
 
-            <ConfirmRemove label="Remove this focus block" name={`${area} (${rangeLabel(block)})`} danger onConfirm={onRemove} />
+            {/* A queued block's Remove is in its header already. */}
+            {!queued && (
+              <ConfirmRemove label="Remove this focus block" name={`${area} (${rangeLabel(block)})`} danger onConfirm={onRemove} />
+            )}
           </>
         )}
       </div>

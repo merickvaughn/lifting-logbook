@@ -156,6 +156,8 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'endDate',
     'id',
     'importedThrough',
+    // Nullable, so a snapshot from before #2675 restores a macrocycle at its program's own length.
+    'lengthWeeks',
     'macrocycleNum',
     'origin',
     'program',

@@ -215,9 +215,11 @@ describe('FocusSetup', () => {
     expect(mocks.list).toHaveBeenCalledWith(TODAY);
 
     const toggles = screen.getAllByRole('button', { expanded: false });
+    // The queued Back block opens too, under Up next (#2705).
     expect(toggles.map((t) => t.textContent)).toEqual([
       expect.stringContaining('Shoulders'),
       expect.stringContaining('Biceps'),
+      expect.stringContaining('Back'),
     ]);
     expect(screen.getByRole('button', { name: 'Raise priority of Shoulders' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Lower priority of Biceps' })).toBeDisabled();
@@ -255,9 +257,10 @@ describe('FocusSetup', () => {
     it('brings a block that has not started into view under Up next, as a physique finding links it (#2276)', async () => {
       renderPage('roll');
       await screen.findByRole('button', { name: /^Biceps.*Monthly/ });
-      const row = screen.getByText('Q1 2027 · auto-roll from Shoulders').closest('li');
-      await waitFor(() => expect(row).toHaveFocus());
-      expect(scrollIntoView.mock.contexts[0]).toBe(row);
+      // Its card under Up next comes into view, closed, with focus on its toggle (#2705).
+      const toggle = screen.getByRole('button', { name: /^›?\s*Back.*Q1 2027 · auto-roll from Shoulders/ });
+      await waitFor(() => expect(toggle).toHaveFocus());
+      expect(scrollIntoView.mock.contexts[0]).toBe(toggle.closest('li'));
       expect(screen.queryAllByRole('button', { expanded: true })).toEqual([]);
     });
   });
@@ -628,25 +631,25 @@ describe('FocusSetup', () => {
   });
 
   describe('the + Add lift… order with saved equipment (#2550)', () => {
-    async function addLabels(owned?: readonly EquipmentItem[]) {
+    /** The add list's groups (#2724): each heading with its options' labels. */
+    async function addGroups(owned?: readonly EquipmentItem[]) {
       const user = userEvent.setup();
       renderPage(undefined, undefined, owned);
       await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
-      return within(screen.getByRole('combobox', { name: 'Add a lift to the Biceps pool' }))
-        .getAllByRole('option')
-        .slice(1)
-        .map((option) => option.textContent ?? '');
+      const add = screen.getByRole('combobox', { name: 'Add a lift to the Biceps pool' });
+      return [...add.querySelectorAll('optgroup')].map((group) => ({
+        heading: group.label,
+        labels: [...group.querySelectorAll('option')].map((option) => option.textContent ?? ''),
+      }));
     }
     const needs = (label: string) => label.includes(' · needs ');
     /**
-     * The area's lifts come first, then the rest, and in each group every lift the equipment allows
-     * comes before every lift that says what it needs.
+     * The area's lifts come first, under their heading, then the rest, and in each group every lift
+     * the equipment allows comes before every lift that says what it needs.
      */
-    function areaFirstThenDoableFirst(labels: readonly string[]) {
-      const isArea = (label: string) => label.includes(' · Biceps');
-      const area = labels.filter(isArea);
-      const rest = labels.filter((label) => !isArea(label));
-      expect(labels).toEqual([...area, ...rest]);
+    function areaFirstThenDoableFirst(groups: readonly { heading: string; labels: string[] }[]) {
+      expect(groups.map((group) => group.heading)).toEqual(['Trains Biceps', 'Other lifts']);
+      const [area = [], rest = []] = groups.map((group) => group.labels);
       for (const group of [area, rest]) {
         const firstNeeds = group.findIndex(needs);
         if (firstNeeds >= 0) expect(group.slice(firstNeeds).every(needs)).toBe(true);
@@ -655,9 +658,9 @@ describe('FocusSetup', () => {
     }
 
     it('lists what the saved list can do first in each group, and says what each other lift needs', async () => {
-      const { area, rest } = areaFirstThenDoableFirst(await addLabels(['dumbbells']));
-      expect(area[0]).toBe('Hammer Curl · Biceps');
-      expect(area).toContain('Cable Curl · Biceps · needs a cable stack');
+      const { area, rest } = areaFirstThenDoableFirst(await addGroups(['dumbbells']));
+      expect(area[0]).toBe('Hammer Curl');
+      expect(area).toContain('Cable Curl · needs a cable stack');
       expect(rest[0]).toBe('Goblet Squat');
       expect(rest).toContain('Back Squat · needs a barbell and a squat rack');
     });
@@ -667,14 +670,14 @@ describe('FocusSetup', () => {
       const available = LIFT_CATALOG.filter((lift) => lift.name !== 'Lateral Raise');
       const groups: readonly string[] = FOCUS_AREA_MUSCLES.Biceps;
       const trainsBiceps = (lift: (typeof LIFT_CATALOG)[number]) => lift.muscles.primary.some((muscle) => groups.includes(muscle));
-      expect(await addLabels()).toEqual([
-        ...available.filter(trainsBiceps).map((lift) => `${lift.name} · Biceps`),
-        ...available.filter((lift) => !trainsBiceps(lift)).map((lift) => lift.name),
+      expect(await addGroups()).toEqual([
+        { heading: 'Trains Biceps', labels: available.filter(trainsBiceps).map((lift) => lift.name) },
+        { heading: 'Other lifts', labels: available.filter((lift) => !trainsBiceps(lift)).map((lift) => lift.name) },
       ]);
     });
 
     it('lists bodyweight lifts first among the other lifts for a saved empty list', async () => {
-      const { area, rest } = areaFirstThenDoableFirst(await addLabels([]));
+      const { area, rest } = areaFirstThenDoableFirst(await addGroups([]));
       expect(area.every(needs)).toBe(true);
       expect(rest[0]).toBe('Reverse Lunge');
       expect(rest.indexOf('Push-up')).toBeLessThan(rest.findIndex(needs));
@@ -688,7 +691,8 @@ describe('FocusSetup', () => {
     await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
     const add = screen.getByRole('combobox', { name: 'Add a lift to the Biceps pool' });
     const options = within(add).getAllByRole('option');
-    expect(options.at(-1)?.textContent).toBe('Band Curl · your lift');
+    expect(options.at(-1)?.textContent).toBe('Band Curl');
+    expect(options.at(-1)?.closest('optgroup')?.label).toBe('Your lifts');
     expect(options).toHaveLength(LIFT_CATALOG.length + 1);
     await user.selectOptions(add, 'Band Curl');
     await waitFor(() =>
@@ -698,6 +702,11 @@ describe('FocusSetup', () => {
         TODAY,
       ),
     );
+    // #2725: the new row says its prescription is a starting point; the lift already there doesn't.
+    expect(
+      await screen.findByText('These are starting values, the same for every lift added to this block: change them below to suit Band Curl.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/to suit Lateral Raise/)).not.toBeInTheDocument();
   });
 
   // #2559: a pool lift's settings save with no Save button, so the block says when one is stored.
@@ -895,11 +904,12 @@ describe('FocusSetup', () => {
         expect(mocks.update).toHaveBeenCalledWith('bi', { area: 'Grip', ...focusSettingsFor('Grip'), version: 1 }, TODAY),
       );
       expect(screen.getByRole('radiogroup', { name: 'When planned work trains the same muscles' })).toBeInTheDocument();
-      // Lifts tagged with the quality come first in "+ Add lift…".
+      // Lifts tagged with the quality come first in "+ Add lift…", under the quality's heading (#2724).
       // The substitute lists offer it too (#2702), so the "+ Add lift…" list is found by its label.
       const add = screen.getByRole('combobox', { name: 'Add a lift to the Grip pool' }) as HTMLSelectElement;
       expect(add.options[0]?.text).toBe('+ Add lift…');
-      expect(within(add).getByRole('option', { name: 'Barbell Hold · Grip' })).toBe(add.options[1]);
+      expect(within(add).getByRole('option', { name: 'Barbell Hold' })).toBe(add.options[1]);
+      expect(add.options[1]?.closest('optgroup')?.label).toBe('Grip lifts');
     });
 
     // #2702: a lift added to a quality's pool starts at the quality's reps, as its own lifts do.
@@ -1440,9 +1450,73 @@ describe('FocusSetup', () => {
 
     await user.keyboard('{Enter}');
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { start: '2026-11-12', version: 1 }, TODAY));
-    // The card went, so the block's Up next row is where the lifter lands.
-    expect(document.getElementById('focus-queued-bi')).toHaveFocus();
+    // The card moved, so its toggle under Up next is where the lifter lands.
+    const upNext = (await screen.findByRole('heading', { name: 'Up next' })).nextElementSibling as HTMLElement;
+    const moved = within(upNext).getByRole('button', { name: /^›?\s*Biceps/ });
+    expect(moved).toHaveFocus();
+    // Still open there: the Enter that saved doesn't also press the toggle focus lands on.
+    expect(moved).toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByText('Saved. Biceps now starts Thu, Nov 12, and is listed under Up next.')).toBeInTheDocument();
+  });
+
+  // #2705: a block under Up next opens like a running one, so a start moved by mistake can be put back.
+  it('opens a block under Up next and moves it back to the running list with a start of today (#2705)', async () => {
+    const user = userEvent.setup();
+    stored = stored.map((b) => (b.id === 'roll' ? { ...b, align: 'custom' } : b));
+    renderPage();
+    const upNext = (await screen.findByRole('heading', { name: 'Up next' })).nextElementSibling as HTMLElement;
+    // A custom quarter is named by its dates.
+    const toggle = within(upNext).getByRole('button', { name: /^›?\s*Back.*Jan 1 – Mar 31 · auto-roll from Shoulders/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(upNext).getByRole('button', { name: 'Remove Back (Jan 1 – Mar 31)' })).toBeInTheDocument();
+    // No priority until it runs.
+    expect(within(upNext).queryByRole('button', { name: /priority of Back/ })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    // This week's plans don't include a block that hasn't started, so they say nothing of its overlap.
+    await waitFor(() => expect(mocks.plan).toHaveBeenCalled());
+    expect(within(upNext).queryByText(/planned this week|^This week, /)).not.toBeInTheDocument();
+    expect(within(upNext).getByText('Per-lift rules below also apply.')).toBeInTheDocument();
+    const date = within(upNext).getByLabelText('Start date');
+    date.focus();
+    fireEvent.change(date, { target: { value: TODAY } });
+    expect(
+      screen.getByText('Not saved yet. Press Enter or leave the date to save it; the block then moves to Active focus blocks.'),
+    ).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('roll', expect.objectContaining({ start: TODAY }), TODAY));
+    expect(await screen.findByText(/^Saved\. Back now starts .*, and is listed under Active focus blocks\.$/)).toBeInTheDocument();
+    const active = screen.getByRole('heading', { name: 'Active focus blocks · by priority' }).nextElementSibling as HTMLElement;
+    await waitFor(() => expect(within(active).getByRole('button', { name: /^›?\s*Back/ })).toHaveFocus());
+    expect(within(active).getByRole('button', { name: /^›?\s*Back/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(active).getByRole('button', { name: 'Raise priority of Back' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Up next' })).not.toBeInTheDocument();
+  });
+
+  it('brings a moved block’s header into view, not its whole open card (#2705)', async () => {
+    const user = userEvent.setup();
+    const scrolled = jest.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    try {
+      stored = stored.map((b) => (b.id === 'roll' ? { ...b, align: 'custom' } : b));
+      renderPage();
+      const upNext = (await screen.findByRole('heading', { name: 'Up next' })).nextElementSibling as HTMLElement;
+      await user.click(within(upNext).getByRole('button', { name: /^›?\s*Back/ }));
+      const date = within(upNext).getByLabelText('Start date');
+      date.focus();
+      fireEvent.change(date, { target: { value: TODAY } });
+      await user.keyboard('{Enter}');
+
+      const active = screen.getByRole('heading', { name: 'Active focus blocks · by priority' }).nextElementSibling as HTMLElement;
+      const moved = await within(active).findByRole('button', { name: /^›?\s*Back/ });
+      await waitFor(() => expect(scrolled.mock.contexts).toContain(moved));
+      // An open card is taller than a phone's screen; "nearest" on all of it lands on its bottom.
+      expect(scrolled.mock.contexts).not.toContain(moved.closest('li'));
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
   });
 
   it('still re-reads the focus blocks when a newer save discards the re-read', async () => {
@@ -1479,7 +1553,9 @@ describe('FocusSetup', () => {
     stored = stored.map((b) => (b.id === 'bi' ? { ...b, align: 'custom', start: '2026-10-12' } : b));
     stored = [...stored, block({ id: 'bi-next', series: 's2', area: 'Biceps', align: 'custom', start: '2026-11-12', priority: 4 })];
     renderPage();
-    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    // The running Biceps card, not its queued follow-on's under Up next (#2705).
+    const active = (await screen.findByRole('heading', { name: 'Active focus blocks · by priority' })).nextElementSibling as HTMLElement;
+    await user.click(await within(active).findByRole('button', { name: /^›?\s*Biceps/ }));
     const date = screen.getByLabelText('Start date');
     fireEvent.change(date, { target: { value: '2026-10-20' } });
     fireEvent.blur(date);

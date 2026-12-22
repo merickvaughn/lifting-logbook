@@ -21,9 +21,11 @@ import {
   fetchProgramSpec,
   fetchStrengthGoals,
   getNextMacrocycle,
+  startNextMacrocycle,
   upsertStrengthGoal,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import { formatDay } from '@/lib/formatSchedule';
 import NextMacrocycleForm from './NextMacrocycleForm';
 
 // The training phase, focus blocks and strength goals steps (#2318).
@@ -78,6 +80,7 @@ const mocks = {
   saveGoal: jest.mocked(upsertStrengthGoal),
   removeGoal: jest.mocked(deleteStrengthGoal),
   log: jest.mocked(logClientError),
+  start: jest.mocked(startNextMacrocycle),
 };
 
 const maxOf = (program: string, weight: number): NextMacrocycleResponse => ({
@@ -1001,5 +1004,112 @@ describe('a read that fails (#2318)', () => {
 
     await user.click(retry);
     await waitFor(() => expect(row(label)).toHaveTextContent(shown));
+  });
+});
+
+describe('the length of the macrocycle (#2675)', () => {
+  async function setLength(user: ReturnType<typeof userEvent.setup>, label: 'Mesocycles' | 'Weeks', value: string) {
+    await openStep(user, 'length');
+    const field = await screen.findByLabelText(label);
+    await user.clear(field);
+    await user.type(field, value);
+  }
+
+  it('defaults to the program length, and sends none when it is left alone', async () => {
+    mocks.start.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    renderForm();
+    // SPEC is a 2-week block, which the custom program runs once.
+    await waitFor(() => expect(row('Length')).toHaveTextContent('1 mesocycle (2 weeks), last workout'));
+    expect(row('Length')).toHaveTextContent('(My Block’s own)');
+
+    await user.click(startButton());
+    expect(mocks.start).toHaveBeenCalledWith(expect.not.objectContaining({ lengthWeeks: expect.anything() }));
+  });
+
+  // #2675 review: a custom program's own length needn't be whole blocks.
+  it('gives an own length that is not whole mesocycles in weeks, never as a fraction', async () => {
+    mocks.start.mockReturnValue(new Promise(() => {}));
+    mocks.spec.mockResolvedValue(SPEC.map((r) => ({ ...r, lengthWeeks: 5 })));
+    const user = userEvent.setup();
+    renderForm();
+    await waitFor(() => expect(row('Length')).toHaveTextContent('5 weeks, last workout'));
+    expect(row('Length')).not.toHaveTextContent('mesocycle');
+
+    await openStep(user, 'length');
+    expect(screen.getByLabelText('Mesocycles')).toHaveValue(null);
+    expect(screen.getByText(/^5 weeks, last workout/)).toHaveTextContent('(My Block’s own length)');
+    await user.click(back());
+    await user.click(startButton());
+    expect(mocks.start).toHaveBeenCalledWith(expect.not.objectContaining({ lengthWeeks: expect.anything() }));
+  });
+
+  it('takes whole mesocycles for a program built from them, and sends the weeks', async () => {
+    mocks.start.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    renderForm();
+    await waitFor(() => expect(row('Length')).toHaveTextContent('1 mesocycle'));
+
+    await setLength(user, 'Mesocycles', '3');
+    // From Monday Dec 14, week 6's Friday.
+    expect(screen.getByText(/^6 weeks, last workout/)).toHaveTextContent(formatDay('2027-01-22'));
+    await user.click(back());
+    expect(row('Length')).toHaveTextContent(`3 mesocycles (6 weeks), last workout ${formatDay('2027-01-22')}`);
+    expect(row('Length')).toHaveTextContent('; My Block’s own is 1 mesocycle (2 weeks)');
+
+    await user.click(startButton());
+    expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ lengthWeeks: 6 }));
+  });
+
+  it('takes weeks for a repeating program', async () => {
+    mocks.start.mockReturnValue(new Promise(() => {}));
+    mocks.spec.mockResolvedValue([{ week: 1, offset: 0, lift: 'Squat', order: 1 } as unknown as LiftingProgramSpecResponse]);
+    const user = userEvent.setup();
+    renderForm({ fromProgram: 'rpt' });
+    await waitFor(() => expect(row('Length')).toHaveTextContent('8 weeks, last workout'));
+
+    await setLength(user, 'Weeks', '16');
+    await user.click(back());
+    expect(row('Length')).toHaveTextContent('16 weeks');
+
+    await user.click(startButton());
+    expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ program: 'rpt', lengthWeeks: 16 }));
+  });
+
+  it('refuses a length out of bounds until it is fixed', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await waitFor(() => expect(row('Length')).toHaveTextContent('1 mesocycle'));
+
+    // A 2-week block fits 26 times in 52 weeks.
+    await setLength(user, 'Mesocycles', '27');
+    expect(screen.getByLabelText('Mesocycles')).toHaveAttribute('aria-invalid', 'true');
+    const refusal = 'Enter a whole number of mesocycles from 1 to 26: a macrocycle runs at most 52 weeks.';
+    expect(screen.getByText(refusal)).toBeInTheDocument();
+    await user.click(back());
+    // The review shows the length typed, not the last one that was valid (#2675's usability test).
+    expect(row('Length')).toHaveTextContent(`27 mesocycles isn’t a length My Block can run. ${refusal}`);
+    expect(row('Length')).not.toHaveTextContent('own)');
+    expect(screen.getByRole('alert')).toHaveTextContent('Fix the length before you start.');
+    expect(startButton()).toBeDisabled();
+
+    await setLength(user, 'Mesocycles', '26');
+    await user.click(back());
+    expect(startButton()).toBeEnabled();
+  });
+
+  it('starts another program at its own length again', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await waitFor(() => expect(row('Length')).toHaveTextContent('1 mesocycle'));
+    await setLength(user, 'Mesocycles', '3');
+    await user.click(back());
+    expect(row('Length')).toHaveTextContent('3 mesocycles');
+
+    await openStep(user, 'program');
+    await user.click(screen.getByLabelText('Reverse Pyramid Training (Lyle/Eric Helms)'));
+    await user.click(back());
+    await waitFor(() => expect(row('Length')).toHaveTextContent('8 weeks'));
+    expect(row('Length')).toHaveTextContent('own)');
   });
 });

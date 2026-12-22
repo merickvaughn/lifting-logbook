@@ -26,6 +26,7 @@ import {
   withSetStructure,
   normalizeAmrap,
   noScheduleWorkoutDateUTC,
+  chosenMacrocycleLengthWeeks,
   programLengthWeeks,
   programWorkoutKeys,
   toIsoDate,
@@ -78,7 +79,14 @@ export const toMacrocycleSummaryResponse = (
   origin: row.origin,
   current,
   unmatched: row.unmatched,
+  ...(row.lengthWeeks !== null && { lengthWeeks: row.lengthWeeks }),
 });
+
+/** The response's `lengthWeeks`: the length chosen for the macrocycle whose spec this is (#2675). */
+const chosenLength = (spec: ReadonlyArray<{ macrocycleLengthWeeks?: number }>): { lengthWeeks?: number } => {
+  const lengthWeeks = chosenMacrocycleLengthWeeks(spec);
+  return lengthWeeks === undefined ? {} : { lengthWeeks };
+};
 
 export const toStrengthGoalResponse = (g: StrengthGoalEntry): StrengthGoalResponse => ({
   lift: g.lift,
@@ -249,13 +257,16 @@ export const toStartedMacrocycleResponse = (started: {
   programSpec: LiftingProgramSpec[];
   scheduledWorkouts: ScheduledWorkout[];
 }): MacrocycleDashboardResponse =>
-  toMacrocycleDashboardResponse(
-    started.dashboard,
-    weekTypeForDate(started.dashboard.program, started.dashboard.macrocycleDate, started.programSpec, {
-      scheduled: started.scheduledWorkouts,
-      overrides: new Map(),
-    }),
-  );
+  ({
+    ...toMacrocycleDashboardResponse(
+      started.dashboard,
+      weekTypeForDate(started.dashboard.program, started.dashboard.macrocycleDate, started.programSpec, {
+        scheduled: started.scheduledWorkouts,
+        overrides: new Map(),
+      }),
+    ),
+    ...chosenLength(started.programSpec),
+  });
 
 /**
  * What {@link buildMacrocycleDashboardResponse} builds a response from besides the
@@ -268,7 +279,7 @@ export interface MacrocycleDashboardInputs {
    * builder (`programWorkoutKeys(d.program, spec)`), so a caller can't hand it some
    * other numbering (#1023).
    */
-  spec: ReadonlyArray<{ week: WeekNumber; offset: number }>;
+  spec: ReadonlyArray<{ week: WeekNumber; offset: number; macrocycleLengthWeeks?: number }>;
   /** The macrocycle's scheduled rows; empty in no-schedule mode. */
   scheduled: readonly ScheduledWorkout[];
   /** Rescheduled dates, by `workoutNum`. */
@@ -335,16 +346,19 @@ export function buildMacrocycleDashboardResponse(
   const completedList = [...completedWorkoutNums].sort((a, b) => a - b);
 
   if (scheduled.length === 0) {
-    return toMacrocycleDashboardResponse(
-      d,
-      currentWeekType,
-      dateOverrides,
-      skippedList,
-      completedList,
-      liftOverrides,
-      loggedSetCounts,
-      loggedDates,
-    );
+    return {
+      ...toMacrocycleDashboardResponse(
+        d,
+        currentWeekType,
+        dateOverrides,
+        skippedList,
+        completedList,
+        liftOverrides,
+        loggedSetCounts,
+        loggedDates,
+      ),
+      ...chosenLength(spec),
+    };
   }
 
   const scheduledDates = new Map(scheduled.map((sw) => [sw.workoutNum, sw.scheduledDate]));
@@ -377,6 +391,7 @@ export function buildMacrocycleDashboardResponse(
     macrocycleNum: d.macrocycleNum,
     macrocycleStartDate: toIsoDate(d.macrocycleDate),
     weeks,
+    ...chosenLength(spec),
     currentWeekType,
     dateOverrides,
     loggedDates,

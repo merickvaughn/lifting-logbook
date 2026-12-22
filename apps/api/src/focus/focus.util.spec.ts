@@ -4,6 +4,7 @@ import { InMemoryCustomLiftRepository } from '../adapters/in-memory/custom-lift.
 import { InMemoryFocusRepository } from '../adapters/in-memory/focus.adapter';
 import { InMemoryLiftRecordRepository } from '../adapters/in-memory/lift-record.adapter';
 import { InMemoryLiftingProgramSpecRepository } from '../adapters/in-memory/lifting-program-spec.adapter';
+import { InMemoryMacrocycleRepository } from '../adapters/in-memory/macrocycle.adapter';
 import { InMemoryWorkoutLiftOverrideRepository } from '../adapters/in-memory/workout-lift-override.adapter';
 import { FocusBlockConflictError, FocusBlockNotFoundError } from '../ports/errors';
 import type { RepositoryBundle } from '../ports/factory';
@@ -276,6 +277,7 @@ describe('recordFocusSessions', () => {
       liftRecord: new InMemoryLiftRecordRepository(new Map([['5-3-1', [set(1), set(2)]]])),
       customLift: new InMemoryCustomLiftRepository('u'),
       liftingProgramSpec: new InMemoryLiftingProgramSpecRepository(),
+      macrocycle: new InMemoryMacrocycleRepository(),
       workoutLiftOverride: new InMemoryWorkoutLiftOverrideRepository(),
     };
   });
