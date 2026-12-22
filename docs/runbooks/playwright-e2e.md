@@ -123,6 +123,17 @@ How it works: specs import `test` and `expect` from [`apps/web/e2e/fixtures.ts`]
 
 Evidence, from [#2422](https://github.com/merickvaughn/lifting-logbook/issues/2422): on 2026-12-15 one of 275 tests in a full local run failed, `skip-link.spec.ts` at phone size. The skip link was on screen before Tab was pressed, because the page had lost the stylesheet that hides it. Every other request of that page load returned 200, and the spec then passed 4 of 4 alone. Several sessions were running suites at the time. About 20 minutes later the machine had only 497 sockets in `TIME_WAIT`, but Windows had logged running out of TCP ports (event 4231) at 08:56:59 that morning, 12 minutes before the failure was filed. From [#2473](https://github.com/merickvaughn/lifting-logbook/issues/2473), late the same day: `import-assign.spec.ts` waited 30 s for **Next** because its import request had failed with "Failed to fetch", and passed five times alone. No event was logged then, and the browser's reason was lost with the trace. These tests aren't what uses up the ports: two overlapping runs peaked at 1,243 of the 16,384.
 
+From [#2686](https://github.com/merickvaughn/lifting-logbook/issues/2686), 2026-12-21: a full two-worker run failed 1 of 444 with `page.goto: net::ERR_NO_BUFFER_SPACE`, and a one-worker run on a branch without the per-worker mock router failed the same way, so neither the router nor a second worker causes it. Sampled every second on ANGSTROM-B, the TCP sockets in use peaked at:
+
+| # | Run | Result | Peak sockets | Of them in `TIME_WAIT` |
+|---|---|---|---|---|
+| 1 | Full suite, one worker, without the router | 451 passed (9.7m) | 1,257 | 1,065 |
+| 2 | Full suite, one worker, with the router | 451 passed (8.2m) | 1,328 | 1,168 |
+| 3 | Full suite, two workers, three runs in a row | 451 passed each (6.9m, 5.7m, 6.9m) | 1,513, 2,016, 1,657 | 1,303, 1,806, 1,454 |
+| 4 | Full unit suite (`npm test` from the repo root), and 150 s after it | 15 of 15 tasks | 1,903 | 1,742 |
+
+The router adds about 100 sockets in `TIME_WAIT` to a run (row 2 against row 1), and the highest peak, 2,016, is about a seventh of the roughly 14,800 ports Windows leaves free. So this can't be prevented from the repo: what uses up the ports is something else on the machine, tracked in [dev-env#1701](https://github.com/brownm09/dev-env/issues/1701). Windows logged TCP port exhaustion (event 4231) on 11 of the 14 days before 2026-12-21, and UDP port exhaustion (event 4266) as well.
+
 ## Running on more than one worker (`--workers=N`)
 
 The suite runs on one worker by default. `--workers=N` is safe and nothing refuses it, because each worker has a mock API of its own: `npx playwright test e2e/calendar.spec.ts e2e/focus.spec.ts --workers=2` from `apps/web`. Two workers is the count that was tested; more can still help, since `fullyParallel` spreads a file's tests across workers, but all workers share one `next dev`, so gains shrink as you add them.
