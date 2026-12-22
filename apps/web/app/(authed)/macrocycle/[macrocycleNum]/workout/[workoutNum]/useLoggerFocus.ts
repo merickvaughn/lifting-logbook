@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { occurrenceKey, positionOfLift, type LiftData, type LoggerPosition } from '@lifting-logbook/view-models';
 import type { GroupMade } from './groupMade';
 
-/** Where focus goes once the page has it: a group or a lift's position, by a lift, or a complex's card. */
-export type FocusTarget = GroupMade['focus'] | { kind: 'lift'; key: string };
+/**
+ * Where focus goes once the page has it: a group or a lift's position, by a lift, or a complex's
+ * card; or, for a lift removed for today (#2669), the position shown once the page no longer has it.
+ */
+export type FocusTarget = GroupMade['focus'] | { kind: 'lift'; key: string } | { kind: 'removed'; key: string };
 
 /**
  * Which of the logger's positions is shown, and what the last grouping or ungrouping did (#1744):
@@ -44,6 +47,13 @@ export function useLoggerFocus(
       heading.focus();
       return;
     }
+    if (pending.kind === 'removed') {
+      // The lift's place is the next lift's once it has gone, or the one before's if it was last.
+      if (lifts.some((l) => occurrenceKey(l) === pending.key)) return;
+      setPending(null);
+      setFocusRequest((n) => n + 1);
+      return;
+    }
     const at = positionOfLift(positions, lifts, pending.key, pending.kind);
     if (at === -1) return;
     setPending(null);
@@ -52,7 +62,11 @@ export function useLoggerFocus(
   }, [positions, pending, lifts, complexes]);
   useEffect(() => {
     if (focusRequest === 0) return;
-    container.current?.querySelector<HTMLElement>('[data-position-heading]')?.focus();
+    // With no position left, the day's + Lift, so focus never falls to the page (#2669).
+    (
+      container.current?.querySelector<HTMLElement>('[data-position-heading]') ??
+      container.current?.querySelector<HTMLElement>('[data-day-add-lift]')
+    )?.focus();
   }, [focusRequest]);
 
   return {

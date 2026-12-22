@@ -13,6 +13,13 @@ import {
 import { selectOnFocus } from '@/lib/selectOnFocus';
 import styles from './SetRows.module.css';
 
+/**
+ * What a drop and a rest-pause are, shown once beside the stage buttons and read as their
+ * description (#2183, #2673): the logger and the non-cycle page say it in the same words.
+ */
+export const STAGE_HINT =
+  'Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a rest-pause more reps at the same weight after a short rest. A set takes drops or rest-pauses, not both. For a saved set, use its Edit.';
+
 /** Where focus goes once a stage is added or removed: a stage's reps input, or a style's add button. */
 type FocusTarget = { stageId: number } | { add: SetStyle };
 
@@ -25,7 +32,8 @@ type FocusTarget = { stageId: number } | { add: SetStyle };
  *
  * Adding a stage moves focus to its reps input. Removing one moves it to the stage before's reps
  * input, else the next stage's, else the add button for the style the set had, since the focused
- * button goes with its row.
+ * button goes with its row. A Log or Save the form refuses for a stage moves focus to the input its
+ * error names (#2681), so a phone user needn't find the marked field.
  */
 export default function StageRows({
   setNum,
@@ -57,8 +65,19 @@ export default function StageRows({
   // Held by ref, not found through an attribute: a stage's id is from the module's counter, so it
   // must stay out of the HTML, where the server's ids wouldn't match the browser's.
   const repsInputs = useRef(new Map<number, HTMLInputElement>());
+  const weightInputs = useRef(new Map<number, HTMLInputElement>());
   const addButtons = useRef(new Map<SetStyle, HTMLButtonElement>());
   const focusNext = useRef<FocusTarget | null>(null);
+
+  // Each refusal is a new `invalid`, so a second Log refused for the same input moves focus again;
+  // a render for another reason leaves focus where the lifter put it since.
+  const focusedInvalid = useRef<InvalidStageInput | undefined>(undefined);
+  useEffect(() => {
+    if (!invalid || invalid === focusedInvalid.current) return;
+    focusedInvalid.current = invalid;
+    const stage = stages[invalid.index];
+    if (stage) (invalid.field === 'weight' ? weightInputs : repsInputs).current.get(stage.id)?.focus();
+  }, [invalid, stages]);
 
   // Once the stages an add or remove made are on screen: a render before then leaves `stages` as it was.
   useEffect(() => {
@@ -103,6 +122,11 @@ export default function StageRows({
         return (
           <div key={stage.id} className={styles.stageRow}>
             <span className={styles.stageLabel}>{label}</span>
+            {/* Before the weight and reps, which it comes before: after the reps box it read as the
+                reps coming 15 s later (#2673). */}
+            {setStyle === 'rest_pause' && stage.restSeconds !== undefined && (
+              <span className={styles.inputSep}>{stageRestText(stage.restSeconds)} rest,</span>
+            )}
             {setStyle === 'rest_pause' ? (
               <span className={styles.inputSep}>{setWeight} lbs ×</span>
             ) : (
@@ -118,6 +142,10 @@ export default function StageRows({
                   disabled={disabled}
                   aria-label={`${setName} ${n} weight in lbs`}
                   aria-invalid={isInvalid('weight') || undefined}
+                  ref={(el) => {
+                    if (el) weightInputs.current.set(stage.id, el);
+                    else weightInputs.current.delete(stage.id);
+                  }}
                 />
                 <span className={styles.inputSep}>lbs ×</span>
               </>
@@ -139,9 +167,6 @@ export default function StageRows({
                 else repsInputs.current.delete(stage.id);
               }}
             />
-            {setStyle === 'rest_pause' && stage.restSeconds !== undefined && (
-              <span className={styles.inputSep}>{stageRestText(stage.restSeconds)}</span>
-            )}
             <button
               className={styles.cancelBtn}
               type="button"

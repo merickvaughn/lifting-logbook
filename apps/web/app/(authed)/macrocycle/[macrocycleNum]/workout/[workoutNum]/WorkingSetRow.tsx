@@ -78,7 +78,10 @@ export default function WorkingSetRow({
   deleteSet,
   onDeleted,
   timer,
+  stageHint,
 }: {
+  /** The id of the text that says what a drop and a rest-pause are, read with the stage controls (#2673). */
+  stageHint?: string | undefined;
   /**
    * The timer's hold on this set, when the timer runs on the logger (#2709): whether it is the set
    * the timer is on, a ▶ that starts the timer here, and what a Log of it tells the timer. Absent
@@ -573,6 +576,7 @@ export default function WorkingSetRow({
           increment={increment}
           disabled={submitting}
           invalid={invalidStage}
+          describedBy={stageHint}
           onChange={(entries) => {
             setStageEntries(entries);
             setStagesTyped(true);
