@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { PRESET_BASE_SPECS, programWorkoutKeys, withMacrocycleLength } from '@lifting-logbook/core';
+import { buildLiftRecordsPreImage, liftRecordNaturalKey, PRESET_BASE_SPECS, programWorkoutKeys, withMacrocycleLength } from '@lifting-logbook/core';
+import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import type { ChangeMacrocycleLengthResponse, MacrocycleDashboardResponse } from '@lifting-logbook/types';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
@@ -168,6 +169,48 @@ describe('changing a running macrocycle length (e2e, in-memory adapters)', () =>
       // The skip on the day it moved onto goes, and nothing is left past the end.
       expect(await repos.workoutSkipOverride.getSkipsForMacrocycle('5-3-1', 1)).toEqual(new Set());
       expect(Math.max(...(await rows()).map((r) => r.workoutNum))).toBe(n);
+    });
+
+    it('move: the workout keeps its lift changes, focus choices and import key on its new day', async () => {
+      const { repos, change, log } = await seededUser();
+      const n = workoutsAt(6);
+      const from = pastNum();
+      await log(from, '2026-10-26');
+      await repos.workoutLiftOverride.upsertOverride('5-3-1', 1, from, { lift: 'Squat', action: 'replace', replacedBy: 'Front Squat' });
+      await repos.workoutLiftOverride.upsertOverride('5-3-1', 1, n, { lift: 'Bench Press', action: 'remove' });
+      const choices = { ...emptyFocusDayState(), dismissed: true };
+      await repos.focus.saveDayState('5-3-1', 1, from, choices);
+      await repos.focus.saveDayState('5-3-1', 1, from + 1, choices); // a later unlogged workout, cleared
+      const key = (workoutNum: number) =>
+        liftRecordNaturalKey({ macrocycleNum: 1, workoutNum, date: day('2026-10-26'), lift: 'Squat', setNum: 1 });
+      await repos.importBatch.save({
+        id: 'batch-move',
+        userId: '',
+        program: '5-3-1',
+        destination: 'lift-records',
+        preImage: buildLiftRecordsPreImage(await repos.liftRecord.getLiftRecords('5-3-1', 1)),
+        createdAt: new Date(),
+      });
+
+      const res = await change({ lengthWeeks: 6, loggedPastEnd: 'move', expectedLoggedPastEnd: [from] });
+      expect(res.body).toMatchObject({ moved: [{ from, to: n }] });
+      const overrides = await repos.workoutLiftOverride.getOverridesForMacrocycle('5-3-1', 1);
+      expect(overrides.get(n)).toEqual([expect.objectContaining({ lift: 'Squat', action: 'replace', replacedBy: 'Front Squat' })]);
+      expect(overrides.get(from) ?? []).toEqual([]);
+      const states = await repos.focus.getDayStatesForMacrocycle('5-3-1', 1);
+      expect([...states.keys()]).toEqual([n]);
+      const batches = await repos.importBatch.listWithKeysOn('5-3-1', 'lift-records', { on: [1] });
+      expect(Object.keys(batches.find((b) => b.id === 'batch-move')?.preImage ?? {})).toEqual([key(n)]);
+    });
+
+    it('a workout logged past the end since the check is a 409 that writes nothing', async () => {
+      const { repos, change, log } = await seededUser();
+      await log(pastNum(), '2026-10-26');
+      await log(pastNum() + 1, '2026-10-27');
+      const res = await change({ lengthWeeks: 6, loggedPastEnd: 'move', expectedLoggedPastEnd: [pastNum()] });
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ code: 'length-plan-changed' });
+      expect((await repos.macrocycle.findByNumber('5-3-1', 1))?.lengthWeeks).toBeNull();
     });
 
     it('move is refused when the shorter run has too few unlogged days', async () => {

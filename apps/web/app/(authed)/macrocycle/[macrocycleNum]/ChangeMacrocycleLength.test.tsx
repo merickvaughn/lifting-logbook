@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PRESET_BASE_SPECS } from '@lifting-logbook/core';
 import type { ChangeMacrocycleLengthResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import { changeMacrocycleLength } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import ChangeMacrocycleLength from './ChangeMacrocycleLength';
@@ -86,7 +87,12 @@ describe('ChangeMacrocycleLength', () => {
 
     change.mockResolvedValueOnce(response({ applied: true }));
     await user.click(screen.getByRole('button', { name: 'Save length' }));
-    expect(change).toHaveBeenLastCalledWith('5-3-1', 2, { lengthWeeks: 15, schedule: 'extend', today: '2026-10-01' });
+    expect(change).toHaveBeenLastCalledWith('5-3-1', 2, {
+      lengthWeeks: 15,
+      schedule: 'extend',
+      today: '2026-10-01',
+      expectedLoggedPastEnd: [],
+    });
     expect(await screen.findByRole('status')).toHaveTextContent('Saved: Macrocycle 2 now runs 5 mesocycles (15 weeks).');
     expect(mockRefresh).toHaveBeenCalled();
     // Focus goes back to the button the form replaced.
@@ -146,6 +152,7 @@ describe('ChangeMacrocycleLength', () => {
       schedule: 'extend',
       today: '2026-10-01',
       loggedPastEnd: 'move',
+      expectedLoggedPastEnd: [29],
     });
   });
 
@@ -225,6 +232,24 @@ describe('ChangeMacrocycleLength', () => {
     const save = screen.getByRole('button', { name: 'Save length' });
     expect(save).toBeDisabled();
     expect(save).toHaveAccessibleDescription('Choose what happens to the logged workouts to save.');
+  });
+
+  it('a save refused because workouts were logged since the check sends what it saw, and checks again', async () => {
+    change
+      .mockResolvedValueOnce(response({ lengthWeeks: 6, loggedPastEnd: [29], shortestHoldingWeeks: 9, canMove: true }))
+      .mockRejectedValueOnce(
+        new ApiClientError('Workouts were logged since you checked this change. Check it again before saving.', 409, 'length-plan-changed'),
+      )
+      .mockResolvedValue(response({ lengthWeeks: 6, loggedPastEnd: [29, 30], shortestHoldingWeeks: 12, canMove: true }));
+    renderControl();
+    const user = await openWithLength('2');
+    await user.click(await screen.findByRole('radio', { name: 'Keep as extra' }));
+    await user.click(screen.getByRole('button', { name: 'Save length' }));
+    expect(change).toHaveBeenNthCalledWith(2, '5-3-1', 2, expect.objectContaining({ loggedPastEnd: 'keep', expectedLoggedPastEnd: [29] }));
+    expect(await screen.findByText(/Check it again before saving/)).toBeInTheDocument();
+    // Checked again, it asks about both workouts, and the earlier choice doesn't carry over.
+    expect(await screen.findByRole('group', { name: 'Workouts 29, 30 are logged past week 6' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Keep as extra' })).not.toBeChecked();
   });
 
   it('Cancel puts the length back and closes', async () => {

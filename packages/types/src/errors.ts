@@ -45,6 +45,7 @@ export type ConflictErrorCode =
   | 'macrocycle-moved'
   | 'macrocycle-not-current'
   | 'macrocycle-read-only'
+  | 'length-plan-changed'
   | 'overwrite-counts-changed'
   | 'overwrite-undo-backup-gone'
   | 'overwrite-undo-later-overwrite'

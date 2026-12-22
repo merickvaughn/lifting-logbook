@@ -97,6 +97,7 @@ export class MacrocycleGenerationController {
       ...(dto.loggedPastEnd && { loggedPastEnd: dto.loggedPastEnd }),
       today: new Date(dto.today),
       ...(dto.dryRun !== undefined && { dryRun: dto.dryRun }),
+      ...(dto.expectedLoggedPastEnd && { expectedLoggedPastEnd: dto.expectedLoggedPastEnd }),
     });
   }
 

@@ -13,6 +13,7 @@ import type {
   LoggedPastEndChoice,
   MacrocycleLengthScheduleChange,
 } from '@lifting-logbook/types';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import { changeMacrocycleLength } from '@/lib/client-api';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
@@ -38,6 +39,9 @@ interface Props {
 
 /** How long after the last key press a length is checked. */
 const PREVIEW_DELAY_MS = 300;
+
+/** A refused save that means what is logged past the end changed since the check. */
+const STALE_CHECK_CODES: ReadonlySet<string> = new Set(['length-plan-changed', 'logged-past-end', 'logged-past-end-no-room']);
 
 /**
  * The dashboard's Change length (#2726): the wizard's Length field for the macrocycle in
@@ -169,6 +173,8 @@ export default function ChangeMacrocycleLength({
         schedule,
         today,
         ...(choice && { loggedPastEnd: choice }),
+        // What the lifter saw, so a workout logged since is a refusal rather than a silent move.
+        expectedLoggedPastEnd: pastEnd,
       });
       // The card's own line gives the new last workout once the page reloads, so this says only
       // what changed, and can't disagree with it.
@@ -178,6 +184,12 @@ export default function ChangeMacrocycleLength({
     } catch (err) {
       logClientError('changeMacrocycleLength', err, { program, macrocycleNum });
       setSaveError(writeFailureMessage(err, 'The length couldn’t be changed. Nothing was changed; try again.'));
+      // The check is out of date when what is logged past the end changed: check again, so the form
+      // asks about the workouts the save would really keep or move.
+      if (err instanceof ApiClientError && err.code !== undefined && STALE_CHECK_CODES.has(err.code)) {
+        setPreview(null);
+        setPreviewAttempt((n) => n + 1);
+      }
     } finally {
       setSaving(false);
     }
@@ -222,7 +234,10 @@ export default function ChangeMacrocycleLength({
       : !changed
         ? `${weeks} week${weeks === 1 ? '' : 's'} (the length it runs now)`
         : current
-          ? `${weeks} weeks, last workout ${current.lastDate ? formatDay(current.lastDate) : 'not dated'}`
+          ? `${weeks} weeks, last workout ${current.lastDate ? formatDay(current.lastDate) : 'not dated'}${
+              // A moved workout keeps the day it was logged, so the scheduled last day may change.
+              choice === 'move' ? ' as scheduled, before the logged workouts move' : ''
+            }`
           : failed
             ? `${weeks} weeks`
             : `${weeks} weeks, checking the last workout…`;

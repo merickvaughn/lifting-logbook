@@ -6930,6 +6930,7 @@
           "idempotency-key-reused",
           "import-in-progress",
           "import-undo-refused",
+          "length-plan-changed",
           "lift-alias-not-found",
           "lift-modification-exists",
           "lift-modification-not-found",
@@ -8133,6 +8134,12 @@
           },
           "loggedPastEnd": {
             "$ref": "#/components/schemas/LoggedPastEndChoice"
+          },
+          "expectedLoggedPastEnd": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
           },
           "today": {
             "type": "string"

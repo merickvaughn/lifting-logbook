@@ -416,6 +416,7 @@ const _focusRepo: IFocusRepository = {
   getDayState: () => Promise.resolve(null),
   getDayStatesForMacrocycle: () => Promise.resolve(new Map()),
   saveDayState: (_program, _macrocycleNum, _workoutNum, state) => Promise.resolve(state),
+  deleteDayStates: (): Promise<void> => Promise.resolve(),
 };
 
 const _macrocycleRepo: IMacrocycleRepository = {

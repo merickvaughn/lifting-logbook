@@ -210,6 +210,13 @@ export interface ChangeMacrocycleLengthRequest {
    * 400 `logged-past-end` and nothing is written.
    */
   loggedPastEnd?: LoggedPastEndChoice;
+  /**
+   * The workouts logged past the new end when the lifter checked the change (the dry run's
+   * `loggedPastEnd`). When given and the save finds others, as when a workout was logged since,
+   * the change is a 409 `length-plan-changed` and nothing is written, so a move the lifter didn't
+   * see can't happen.
+   */
+  expectedLoggedPastEnd?: number[];
   /** The lifter's local date (YYYY-MM-DD), from which `redistribute` re-dates. */
   today: string;
   /** Plans the change and returns what it would do, writing nothing. */
