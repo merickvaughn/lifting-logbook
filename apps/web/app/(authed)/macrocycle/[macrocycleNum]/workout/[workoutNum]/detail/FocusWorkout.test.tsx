@@ -546,13 +546,10 @@ describe('FocusWorkout — focus block controls', () => {
       await waitFor(() => expect(refresh).toHaveBeenCalled());
       rerender(<FocusWorkout {...props} plan={twoBlocks([])} />);
 
-      const [shoulders, bicepsStatus] = screen.getAllByRole('status');
-      expect(shoulders).toBeEmptyDOMElement();
-      expect(bicepsStatus).toHaveTextContent('Biceps: I pick today. 0 lifts, 0 sets.');
-      // Next to its own dropdown: the two share the block's heading area.
-      const head = screen.getByRole('heading', { name: 'Biceps' }).parentElement?.parentElement;
-      expect(head).toContainElement(bicepsStatus ?? null);
-      expect(head).toContainElement(screen.getByRole('combobox', { name: 'How lifts are chosen today for Biceps' }));
+      // Next to its own dropdown: the status in the Biceps block's header says it; the Shoulders one doesn't.
+      const headOf = (area: string) => screen.getByRole('combobox', { name: `How lifts are chosen today for ${area}` }).closest('.fgHead');
+      expect(headOf('Biceps')?.querySelector('[role="status"]')).toHaveTextContent('Biceps: I pick today. 0 lifts, 0 sets.');
+      expect(headOf('Shoulders')?.querySelector('[role="status"]')).toBeEmptyDOMElement();
     });
 
     it('says nothing in the status region when the save fails, and the alert says why', async () => {
