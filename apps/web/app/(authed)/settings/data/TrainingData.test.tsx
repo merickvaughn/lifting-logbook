@@ -220,15 +220,33 @@ describe('Settings → Data → Clear data and backups', () => {
     expect(await screen.findByText(/From clearing your data on/)).toBeInTheDocument();
   });
 
-  it('says there’s nothing to clear when every count is zero', async () => {
-    const user = userEvent.setup();
+  it('says there’s nothing to clear in Clear’s place when nothing is stored, before anything is pressed (#2742)', async () => {
     (fetchTrainingDataCounts as jest.Mock).mockResolvedValue(NONE);
     render(<TrainingData />);
 
-    await user.click(screen.getByRole('button', { name: 'Clear training data…' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('There’s nothing to clear');
+    expect(screen.queryByRole('button', { name: 'Clear training data…' })).not.toBeInTheDocument();
+  });
 
-    expect(await screen.findByRole('heading', { name: 'There’s nothing to clear' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Clear \d/ })).not.toBeInTheDocument();
+  it('says there’s nothing to clear without a confirmation when the counts are zero by the time Clear is pressed (#2742)', async () => {
+    const user = userEvent.setup();
+    (fetchTrainingDataCounts as jest.Mock).mockResolvedValueOnce(counts).mockResolvedValue(NONE);
+    render(<TrainingData />);
+
+    await user.click(await screen.findByRole('button', { name: 'Clear training data…' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('There’s nothing to clear');
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Clear/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps Clear when what’s stored can’t be read on load, and reports it', async () => {
+    const failure = new Error('API down');
+    (fetchTrainingDataCounts as jest.Mock).mockRejectedValueOnce(failure).mockResolvedValue(counts);
+    render(<TrainingData />);
+
+    await waitFor(() => expect(logClientError).toHaveBeenCalledWith('fetchTrainingDataCounts', failure));
+    expect(screen.getByRole('button', { name: 'Clear training data…' })).toBeInTheDocument();
   });
 
   it('shows the current counts when they changed before the clear ran', async () => {
@@ -287,7 +305,7 @@ describe('Settings → Data → Clear data and backups', () => {
     const status = await screen.findByRole('status');
     // Says the backup was used up, and where the training went (#2409).
     expect(status).toHaveTextContent(
-      'Restored 1,104 rows. A backup can be restored once, so it’s no longer listed below. Your training is back in History.',
+      'Restored 1,100 logged sets, 3 macrocycles and 1 training max. A backup can be restored once, so it’s no longer listed below. Your training is back in History.',
     );
     expect(within(status).getByRole('link', { name: 'History' })).toHaveAttribute('href', '/history');
     expect(await screen.findByText(/No backups/)).toBeInTheDocument();
@@ -429,6 +447,52 @@ describe('Settings → Data → Clear data and backups', () => {
     const restores = await screen.findAllByRole('button', { name: /^Restore, backup from November 1, 2026 at / });
     expect(restores).toHaveLength(2);
     expect(restores[0]?.getAttribute('aria-label')).not.toBe(restores[1]?.getAttribute('aria-label'));
+  });
+
+  it('shows the time in two same-day backups’ own lines, so they differ on screen (#2742)', async () => {
+    const later: DataSnapshotSummary = { ...snapshot, id: 'snap-2', createdAt: '2026-11-01T15:30:00.000Z' };
+    (fetchSnapshots as jest.Mock).mockResolvedValue([later, snapshot]);
+    render(<TrainingData />);
+
+    const lines = await screen.findAllByText(/^From clearing your data on November 1, 2026 at /);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]?.textContent).not.toBe(lines[1]?.textContent);
+  });
+
+  it('says what a backup holds, not only a row total (#2742)', async () => {
+    (fetchSnapshots as jest.Mock).mockResolvedValue([{ ...snapshot, counts: { ...counts, trainingMaxHistory: 4 } }]);
+    render(<TrainingData />);
+
+    expect(
+      await screen.findByText(
+        'From clearing your data on November 1, 2026: 1,200 logged sets, 3 macrocycles, 1 training max and 4 other rows. Kept until December 1, 2026.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says, before any restore, that restoring adds back and replaces nothing logged since (#2742)', async () => {
+    (fetchSnapshots as jest.Mock).mockResolvedValue([snapshot]);
+    render(<TrainingData />);
+
+    await screen.findByRole('button', { name: RESTORE });
+    expect(screen.getByText(/adds its training back alongside anything you’ve logged since, and replaces none of it/)).toBeInTheDocument();
+  });
+
+  it('shows a failed restore inside that backup’s row, not in the Clear section (#2742)', async () => {
+    const user = userEvent.setup();
+    const older: DataSnapshotSummary = { ...snapshot, id: 'snap-0', createdAt: '2026-10-20T12:00:00.000Z' };
+    (fetchSnapshots as jest.Mock).mockResolvedValue([snapshot, older]);
+    (restoreSnapshot as jest.Mock).mockRejectedValue(new Error('API down'));
+    render(<TrainingData />);
+
+    await user.click(await screen.findByRole('button', { name: RESTORE }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('API down');
+    const [row, otherRow] = screen.getAllByRole('listitem');
+    expect(row).toContainElement(alert);
+    expect(otherRow).not.toContainElement(alert);
+    expect(screen.getByRole('region', { name: 'Clear training data' })).not.toContainElement(alert);
   });
 
   it('shows and reports a backup list that couldn’t be read', async () => {

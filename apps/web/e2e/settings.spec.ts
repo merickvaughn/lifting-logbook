@@ -214,7 +214,11 @@ test('clear data asks first, and its confirm button works from the keyboard', as
   await expect(page.getByRole('status').filter({ hasText: 'Cleared 48 rows. The backup is kept until' })).toBeVisible();
   expect(clears).toHaveLength(1);
   expect(JSON.parse(clears[0] ?? '{}')).toMatchObject({ counts: { liftRecords: 42, macrocycles: 2, trainingMaxes: 4 } });
-  await expect(page.getByText(/From clearing your data on .*: 48 rows\./)).toBeVisible();
+  // The backup's line says what it holds (#2742).
+  await expect(page.getByText(/From clearing your data on .*: 42 logged sets, 2 macrocycles and 4 training maxes\./)).toBeVisible();
+  // With everything cleared, the page says so in Clear's place (#2742).
+  await expect(page.getByRole('status').filter({ hasText: 'There’s nothing to clear' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Clear training data…' })).toHaveCount(0);
   // The button's name says which backup it restores (#2409).
   await expect(page.getByRole('button', { name: /^Restore, backup from / })).toBeVisible();
 });
