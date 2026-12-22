@@ -190,6 +190,15 @@ export const TIMER_AUDIO_SESSIONS = ['mix', 'duck', 'through'] as const;
 /** One of {@link TIMER_AUDIO_SESSIONS}. */
 export type TimerAudioSession = (typeof TIMER_AUDIO_SESSIONS)[number];
 
+/**
+ * What the timer says as a phase starts (#2712): `name`, the phase alone ("Rest", "Set 2"), or
+ * `full`, the phase and what it holds ("Rest, 2 minutes", "Squat, Set 2, 180 lbs for 10").
+ */
+export const TIMER_SPEECH = ['name', 'full'] as const;
+
+/** One of {@link TIMER_SPEECH}. */
+export type TimerSpeech = (typeof TIMER_SPEECH)[number];
+
 /** What one phase kind sounds like (#1584). */
 export interface TimerPhaseSound {
   /** Played when a phase of this kind reaches zero. */
@@ -214,6 +223,12 @@ export interface TimerBehavior {
   volume: number;
   /** How sounds share the phone's audio with music; see {@link TimerAudioSession}. */
   audioSession: TimerAudioSession;
+  /** Say each phase aloud as it starts (#2712). Follows the alert mode and volume, as a sound does. */
+  speak: boolean;
+  /** What is said: the phase's name, or the phase and what it holds; see {@link TimerSpeech}. */
+  speech: TimerSpeech;
+  /** The phase's end sound still plays before the voice; off, the voice takes its place. */
+  keepBeep: boolean;
   /** Rest keeps counting past zero instead of auto-starting the next set. */
   countUp: boolean;
   /** Hold a screen wake lock while a run is active. */

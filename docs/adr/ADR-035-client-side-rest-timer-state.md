@@ -862,6 +862,87 @@ no activation until #2617 clears it.
 `import.e2e.spec.ts` (an older export), `activation-migration.db.e2e.spec.ts` (the migration as a
 role like the migrator); `apps/web/app/(authed)/programs/ProgramEditor.activation.test.tsx`.
 
+## Amendment 11 — louder sounds, and the phase said aloud (2026-12-21, [#2712](https://github.com/merickvaughn/lifting-logbook/issues/2712))
+
+### Context
+
+On Chrome on Android the owner couldn't hear the timer across the gym, and asked for the phase to be
+read aloud. Even at volume 100, Amendment 6's sounds peaked at a gain of 0.5 or less, mostly around
+750–1050 Hz, which a phone speaker plays quietly.
+
+### Decision
+
+1. **Louder, higher.** Amendment 6's sounds stay, rebuilt so that a cue's tones sounding together
+   peak at 0.8–1.0 at volume 100. The tones that carry the bells, tick, start, beeps and chime sit at
+   1.5–3 kHz. A bell's two faint upper partials stay above that range, because they are what make it
+   a bell. A new cue fades out whatever the last cue is still playing, so two cues never add up past
+   1 and clip. **Volume** defaults to 100. A saved volume is kept.
+2. **The phase said aloud, through `speechSynthesis`.** This reverses Amendment 6's rejected option 2
+   in part. The voice says a phase as it starts. The **countdown stays on beeps**, since a voice that
+   lags a few hundred milliseconds is still too late for 3-2-1, which is why option 2 was rejected.
+   A phase start can take that lag. Settings, all in `ll.timer.v1`:
+   - **Say the phase aloud**, on by default.
+   - **What to say**: Phase name, or Phase and what's next (the default). The words are built in
+     core (`phaseSpeech`).
+   - **Keep the beep**, on by default.
+3. **The voice follows the end sound.** With Keep the beep on, the voice waits for the end sound's
+   length (`cueSeconds`). With it off, the voice replaces the end sound, but only when two things
+   hold:
+   - **The run moves on.** A rest counting up past zero starts nothing, so its end sound still
+     plays, as Amendment 6's decision 1 requires.
+   - **The voice will be heard.** `willSpeak` checks the setting, the alert mode and the volume, that
+     a voice is installed, and that the page has had a tap. Chrome refuses to speak before a tap, and
+     a phone with no voice data says nothing. Neither raises an error the page can see, so an end
+     sound is never dropped on a guess.
+4. **When the timer speaks.** Only for a phase the lifter tapped into, or one that ended just now:
+   - A tick catching up on phases that ended while the tab was hidden says nothing, as it plays no
+     sound.
+   - A run restored from storage says nothing, and neither does a run that a rebuilt queue
+     moves (a reanchor after a settings change, a server sync or another tab).
+   - Pause and End stop the voice. Unmounting doesn't, since the timer page and the workout page
+     each drive the same run.
+   - A phase skipped to while paused is said with "Paused" first.
+
+### Alternatives considered
+
+| # | Option | Why not |
+|---|---|---|
+| 1 | Only raise the default volume | The old sounds were quiet at 100 too: low gain, at frequencies a phone speaker plays quietly. |
+| 2 | A limiter on the master output | It compresses a single cue near full scale, and its look-ahead is browser-specific. Fading out the last cue stops the overlap at its source. |
+| 3 | Speak the countdown too | The lag Amendment 6 measured makes a spoken 3-2-1 late. |
+| 4 | Recorded voice clips | One clip per lift and set label, and Amendment 6's shipping and decoding cost. |
+| 5 | Replace the beep whenever Keep the beep is off | A silent phase start, on a phone with no voice or before the first tap, and at the end of a counted-up rest. |
+
+### Consequences
+
+- Each phase start may speak with the lifter's music playing. The voice uses the system's speech
+  output, which `navigator.audioSession` doesn't govern.
+- Two tabs with the same run both speak, as both already beep.
+- On the Android emulator's Chrome 133, `getVoices()` was empty, since no voice data was installed.
+  The timer beeps there, and the setting says the browser has no voice.
+- Reverting this amendment removes the three settings. The normalized blob simply drops them. Volume
+  stays at whatever the lifter saved, so a lifter who never moved it keeps 100 under the old default
+  of 70.
+
+### Verification
+
+- `packages/core/tests/core/timer/labels.test.ts` → "phaseSpeech (#2712)", "spokenDuration".
+- `settings.test.ts`: the defaults, and saved values kept.
+- `apps/web/lib/__tests__/timerAlerts.test.ts`:
+  - every sound near full scale and below clipping;
+  - the carried tones in 1.5–3 kHz;
+  - a new cue fades the last, skipping tones already finished, and a tone that refuses the fade
+    doesn't stop the next cue.
+- `timerSpeech.test.ts`: the conditions `willSpeak` checks (no voice, no tap, Silent, volume 0),
+  cancelling, and the wait for the beep.
+- `useWorkoutTimer.test.tsx` → "saying the phase aloud (#2712)":
+  - after the end sound, or in its place;
+  - a count-up rest keeps its sound;
+  - hidden-tab catch-up, a restored run and a rebuilt queue are silent;
+  - unmounting one surface leaves the voice going;
+  - Pause and Reset.
+- `apps/web/e2e/timer.spec.ts` → "the timer says each phase aloud, and the voice settings persist".
+
 ## References
 
 - [Screen Wake Lock API](https://www.w3.org/TR/screen-wake-lock/) — W3C spec; §3.3 defines the
@@ -869,6 +950,9 @@ role like the migrator); `apps/web/app/(authed)/programs/ProgramEditor.activatio
 - [MDN — `OscillatorNode`](https://developer.mozilla.org/en-US/docs/Web/API/OscillatorNode) — the
   beep primitive and the user-gesture requirement for resuming a suspended `AudioContext`
 - [MDN — `Navigator.vibrate()`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/vibrate)
+- [Web Speech API — speech synthesis](https://webaudio.github.io/web-speech-api/#tts-section) and
+  [HTML — `UserActivation`](https://html.spec.whatwg.org/multipage/interaction.html#the-useractivation-interface)
+  — Amendment 11's spoken phase, and the tap Chrome requires before it speaks
 - [W3C Audio Session](https://w3c.github.io/audio-session/) and
   [MDN — `AudioSession.type`](https://developer.mozilla.org/docs/Web/API/AudioSession/type) — the
   `ambient` / `transient` / `playback` types behind Amendment 6's music setting

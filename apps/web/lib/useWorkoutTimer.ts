@@ -18,8 +18,11 @@ import {
   startedNewPhase,
   TIMER_STORAGE_KEY,
   timerTickCue,
+  phaseSpeech,
+  WORKOUT_DONE_SPEECH,
 } from '@lifting-logbook/core';
 import type {
+  TimerCue,
   TimerEvent,
   TimerLiftPlan,
   TimerPhase,
@@ -28,6 +31,8 @@ import type {
   TimerWakeLock,
   TimerWorkoutKey,
 } from '@lifting-logbook/core';
+import { cueSeconds } from './timerAlerts';
+import { cancelSpeech, speak, willSpeak } from './timerSpeech';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerSettings';
 import { webTimerAlerts } from './webTimerAlerts';
 
@@ -121,6 +126,13 @@ export const WORKOUT_FINISHED_LABEL = 'Every timed set is done';
 
 /** What both surfaces say when the current countdown is reset (#2187), before the phase. */
 export const RESET_ANNOUNCEMENT = 'Countdown reset';
+
+/**
+ * Whether the phase a run moves to is said aloud (#2712): `'now'` for the lifter's own tap,
+ * `{ after }` once that end sound has played, `'silent'` when nobody tapped and nothing just
+ * ended (a catch-up tick, a rebuilt queue).
+ */
+type TimerVoice = 'silent' | 'now' | { after: TimerCue };
 
 /** What both surfaces say on a pause or a resume (#2310), before the phase. */
 export const PAUSED_ANNOUNCEMENT = 'Paused';
@@ -349,6 +361,15 @@ export function useWorkoutTimer(
     settingsRef.current = settings;
   }, [settings]);
 
+  // The phase said aloud (#2712), after `afterCue` (the end sound that led into it) so the voice
+  // doesn't talk over the bell.
+  const sayAloud = useCallback((text: string, afterCue: TimerCue | null) => {
+    const behavior = settingsRef.current.behavior;
+    if (behavior.speak) speak(text, behavior, afterCue ? cueSeconds(afterCue) : 0);
+  }, []);
+  // No cancel on unmount: the timer page and the workout page each run this hook on the same run,
+  // so moving between them must not cut off a phase's words. End and Reset stop the voice.
+
   // ---------------------------------------------------------------------------
   // Persistence
   // ---------------------------------------------------------------------------
@@ -438,8 +459,16 @@ export function useWorkoutTimer(
   // Every control is an event for `reduceTimerRun`. Its identity changes only when
   // the queue, the plan or the workout does — not on a pause or a nudge — which the
   // per-tick-stable context in `WorkoutTimerProvider` relies on.
+  //
+  // `voice` says whether the phase the run moves to is said aloud (#2712), and when. Returns
+  // whether the run moved on to a new phase or ran out.
   const dispatch = useCallback(
-    (event: TimerEvent, now: number = Date.now()) => {
+    (
+      event: TimerEvent,
+      now: number = Date.now(),
+      // A tap speaks; the clock and a rebuilt queue speak only when told to.
+      voice: TimerVoice = event.type === 'tick' || event.type === 'reanchor' ? 'silent' : 'now',
+    ): boolean => {
       const previous = runRef.current;
       const next = reduceTimerRun(previous, event, {
         queue,
@@ -448,9 +477,10 @@ export function useWorkoutTimer(
         behavior: settingsRef.current.behavior,
         now,
       });
-      if (next === previous) return;
+      if (next === previous) return false;
+      const began = next !== null && startedNewPhase(previous, next);
       // Last whole second an alert fired for belongs to the phase it fired in.
-      if (startedNewPhase(previous, next)) alertedAtRef.current = -1;
+      if (began) alertedAtRef.current = -1;
       // A skip, a tick or a logged last set past the last phase is the workout finishing, which
       // the surfaces say rather than going quietly back to Ready (#1921, #2709).
       const ranOut =
@@ -459,9 +489,21 @@ export function useWorkoutTimer(
         (event.type === 'next' || event.type === 'tick' || event.type === 'finishSet');
       setFinished(ranOut);
       if (ranOut) setAnnouncement(WORKOUT_FINISHED_LABEL);
+      // Ending the timer, pausing, or anything that leaves no phase stops the voice.
+      if (next === null || (next.pausedAt !== null && previous?.pausedAt == null)) cancelSpeech();
+      const sayable = voice !== 'silent';
+      const afterCue = typeof voice === 'object' ? voice.after : null;
+      if (ranOut && sayable) sayAloud(WORKOUT_DONE_SPEECH, afterCue);
+      const started = began ? activeTimerPhase(queue, next) : null;
+      if (started && sayable) {
+        // Skip and Previous keep a pause, so say it, as the announcement does (#2397).
+        const words = phaseSpeech(started.phase, settingsRef.current.behavior.speech);
+        sayAloud(next?.pausedAt != null ? `${PAUSED_ANNOUNCEMENT}. ${words}` : words, afterCue);
+      }
       commitRun(next);
+      return began || ranOut;
     },
-    [queue, lifts, workout, commitRun],
+    [queue, lifts, workout, commitRun, sayAloud],
   );
 
   const startAt = useCallback(
@@ -482,7 +524,8 @@ export function useWorkoutTimer(
   useEffect(() => {
     if (!run || !anchored) return;
     if (anchored.exact && anchored.index === run.idx) return;
-    dispatch({ type: 'reanchor' });
+    // Nobody tapped: a rebuilt queue (a settings sync, another tab) moving the run says nothing.
+    dispatch({ type: 'reanchor' }, Date.now(), 'silent');
   }, [anchored, run, dispatch]);
 
   // The main button moves on and runs, as it always has; while paused, a second button keeps the
@@ -554,10 +597,20 @@ export function useWorkoutTimer(
         behavior,
       });
       alertedAtRef.current = cue.alertedAt;
-      if (cue.sound) webTimerAlerts.play(cue.sound, behavior);
-      if (cue.vibrate !== null) webTimerAlerts.vibrate(behavior.alert, cue.vibrate);
+      // A phase's end sound leads into the next phase, which is said aloud after it (#2712). With
+      // Keep the beep off the voice takes its place, but only when the run moves on and the voice
+      // will be heard: a rest counting up past zero starts nothing, and a browser may have no
+      // voice or not be allowed to speak yet, so the beep plays then. Countdown ticks play always.
+      const ending = cue.sound !== null && cue.alertedAt === 0;
+      const voiced = ending && willSpeak(behavior);
+      const replaced = voiced && !behavior.keepBeep;
       // The same `now`, so the phase the cue just ended is the one the tick settles.
-      dispatch({ type: 'tick' }, now);
+      // A tick catching up on phases that ended while the tab was hidden plays no sound, so it
+      // says nothing either.
+      const voice: TimerVoice = !cue.sound || !ending ? 'silent' : replaced ? 'now' : { after: cue.sound };
+      const moved = dispatch({ type: 'tick' }, now, voice);
+      if (cue.sound && !(replaced && moved)) webTimerAlerts.play(cue.sound, behavior);
+      if (cue.vibrate !== null) webTimerAlerts.vibrate(behavior.alert, cue.vibrate);
     };
   }, [queue, dispatch]);
 

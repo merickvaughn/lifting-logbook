@@ -26,12 +26,14 @@ import type {
   TimerPresetDurations,
   TimerSettings,
   TimerSound,
+  TimerSpeech,
 } from '@lifting-logbook/core';
 import { Field } from '@/components/form/Field';
 import { Seg } from '@/components/form/Seg';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
+import { onVoicesChanged, speak, supportsSpeech } from '@/lib/timerSpeech';
 import type { RunningPhaseChange } from '@/lib/useWorkoutTimer';
 import styles from './timer.module.css';
 
@@ -256,27 +258,32 @@ function ToggleRow({
   hint,
   checked,
   onChange,
+  unavailable = false,
 }: {
   label: string;
   hint: string;
   checked: boolean;
   /** `what` names the change for the Saved message. */
   onChange: (next: boolean, what: string) => void;
+  /** This device can't do it: the switch reads off and can't be pressed; the setting is kept. */
+  unavailable?: boolean;
 }) {
+  const on = checked && !unavailable;
   return (
     <Field label={label} hint={hint}>
       {/* The state in words beside the switch; the switch itself already says it to a screen
           reader through aria-checked (#2030). */}
       <span className={styles.switchRow}>
         <span className={styles.switchState} aria-hidden="true">
-          {checked ? 'On' : 'Off'}
+          {unavailable ? 'Unavailable' : on ? 'On' : 'Off'}
         </span>
         <button
           type="button"
           role="switch"
-          aria-checked={checked}
+          aria-checked={on}
+          disabled={unavailable}
           aria-label={label}
-          className={`${styles.switch} ${checked ? styles.switchOn : ''} focus-ring`}
+          className={`${styles.switch} ${on ? styles.switchOn : ''} focus-ring`}
           onClick={() => onChange(!checked, changed(label, checked ? 'off' : 'on'))}
         />
       </span>
@@ -744,6 +751,19 @@ const AUDIO_SESSION_LABELS = Object.fromEntries(AUDIO_SESSION_OPTIONS) as Record
 
 const countdownText = (seconds: number) => (seconds === 0 ? 'Off' : `${seconds} s`);
 
+/** What the timer says as a phase starts (#2712), as the "What to say" choice names it. */
+const SPEECH_OPTIONS = [
+  ['name', 'Phase name'],
+  ['full', 'Phase and what’s next'],
+] as const satisfies readonly (readonly [TimerSpeech, string])[];
+
+const SPEECH_LABELS = Object.fromEntries(SPEECH_OPTIONS) as Record<TimerSpeech, string>;
+/** What the voice's Preview says, in each choice's words. */
+const VOICE_SAMPLE: Record<TimerSpeech, string> = {
+  name: 'Get ready',
+  full: 'Get ready: Squat, Set 1',
+};
+
 function SoundSettings({
   settings,
   onChange,
@@ -755,6 +775,14 @@ function SoundSettings({
   // Read after mount: the server render has no `navigator`, and hydration must match it.
   const [musicSetting, setMusicSetting] = useState(false);
   useEffect(() => setMusicSetting(supportsAudioSession()), []);
+  // Read after mount too; until then the voice reads as available, as it is in most browsers.
+  // Chrome loads its voices after the page, and a phone may have none installed (#2712).
+  const [canSpeak, setCanSpeak] = useState(true);
+  useEffect(() => {
+    const read = () => setCanSpeak(supportsSpeech());
+    read();
+    return onVoicesChanged(read);
+  }, []);
 
   /**
    * Previews play whatever the Alert setting says, since the lifter asked for the
@@ -788,6 +816,7 @@ function SoundSettings({
               max={100}
               step={5}
               aria-label="Volume"
+              aria-valuetext={`${behavior.volume}%`}
               className={`${styles.volume} focus-ring`}
               value={behavior.volume}
               onChange={(e) => setBehavior({ volume: Number(e.target.value) }, changed('Volume', `${e.target.value}%`))}
@@ -822,6 +851,53 @@ function SoundSettings({
           </Field>
         )}
       </div>
+
+      {/* The phase said aloud (#2712). */}
+      <section className={styles.card} aria-label="Voice">
+        <h3 className={styles.soundTitle}>Voice</h3>
+        <ToggleRow
+          label="Say the phase aloud"
+          hint={
+            canSpeak ?
+              'As each set, rest or countdown starts, at the volume above'
+            : 'This browser has no voice to speak with, so the timer beeps instead'
+          }
+          checked={behavior.speak}
+          unavailable={!canSpeak}
+          onChange={(speak, what) => setBehavior({ speak }, what)}
+        />
+        {behavior.speak && canSpeak && (
+          <>
+            <Field label="What to say">
+              <span className={styles.soundControl}>
+                <Seg
+                  label="What to say"
+                  options={SPEECH_OPTIONS}
+                  value={behavior.speech}
+                  onChange={(speech) => setBehavior({ speech }, changed('What to say', SPEECH_LABELS[speech]))}
+                />
+                {/* Says a sample at the chosen volume; a tap here also lets Chrome speak later. */}
+                <button
+                  type="button"
+                  className={`${styles.microBtn} focus-ring`}
+                  aria-label="Preview voice"
+                  onClick={() =>
+                    speak(VOICE_SAMPLE[behavior.speech], { ...behavior, alert: 'Beep' })
+                  }
+                >
+                  Preview
+                </button>
+              </span>
+            </Field>
+            <ToggleRow
+              label="Keep the beep"
+              hint="On, each phase’s end sound plays before the voice. Off, the voice replaces it; countdown ticks still play"
+              checked={behavior.keepBeep}
+              onChange={(keepBeep, what) => setBehavior({ keepBeep }, what)}
+            />
+          </>
+        )}
+      </section>
 
       {TIMER_PHASE_KINDS.map((kind) => {
         const copy = PHASE_SOUND_COPY[kind];
@@ -905,8 +981,8 @@ function SoundSettings({
         </Field>
       </div>
       <p className={styles.footNote}>
-        The Alert setting above still decides whether sounds play at all. Sounds are saved on this
-        device only.
+        The Alert setting above still decides whether sounds play at all. Sounds and the voice are
+        saved to your account, so every device you sign in on uses them.
       </p>
     </>
   );

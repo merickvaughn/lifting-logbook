@@ -247,6 +247,52 @@ test('sound settings persist across a reload (#1584)', async ({ page }) => {
   await expect(page.getByRole('status', { name: 'Rest countdown' })).toHaveText('4 s');
 });
 
+// #2712: each phase is said aloud as it starts, and the voice settings survive a reload. The
+// browser's voice is replaced by a recorder, so the test reads what would have been said.
+test('the timer says each phase aloud, and the voice settings persist', async ({ page }) => {
+  await page.addInitScript(() => {
+    const said: string[] = [];
+    (window as unknown as { __said: string[] }).__said = said;
+    class Utterance {
+      volume = 1;
+      constructor(public text: string) {}
+    }
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: Utterance });
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      // One voice, as a browser with voice data installed has; with none the timer only beeps.
+      value: Object.assign(new EventTarget(), {
+        speak: (u: Utterance) => said.push(u.text),
+        cancel: () => undefined,
+        getVoices: () => [{ name: 'English' }],
+      }),
+    });
+  });
+  const said = () => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+
+  await page.goto('/macrocycle/1/workout/1/timer');
+  await page.getByRole('button', { name: 'Start' }).click();
+  // This workout opens on an activation drill: "Squat, Hip Airplane".
+  await expect.poll(said).toEqual([expect.stringMatching(/^Squat, /)]);
+  await page.getByRole('button', { name: 'Skip' }).click();
+  // Each phase is said once, as it starts.
+  await expect.poll(async () => (await said()).length).toBe(2);
+
+  const settings = page.getByRole('tab', { name: 'Settings' });
+  const name = page.getByRole('radio', { name: 'Phase name' });
+  await clickOnceHydrated(settings, name);
+  await name.click();
+  await page.getByRole('button', { name: 'Preview voice' }).click();
+  await expect.poll(async () => (await said()).at(-1)).toBe('Get ready');
+  await page.getByRole('switch', { name: 'Keep the beep' }).click();
+
+  await page.reload();
+  await clickOnceHydrated(settings, name);
+  await expect(name).toBeChecked();
+  await expect(page.getByRole('switch', { name: 'Keep the beep' })).not.toBeChecked();
+  await expect(page.getByRole('slider', { name: 'Volume' })).toHaveValue('100');
+});
+
 // #2399: both links say Timer settings, so both open the Settings tab.
 test('Timer settings opens the Settings tab, from the workout page and from the sheet', async ({ page }) => {
   const settingsTab = page.getByRole('tab', { name: 'Settings' });

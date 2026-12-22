@@ -420,8 +420,28 @@ describe('normalizeTimerSettings', () => {
       expect(sounds.prep.end).toBe('bell');
       expect(sounds.set.end).toBe('bell-2');
       expect(done).toBe('bell-3');
-      expect(volume).toBe(70);
+      // Full volume by default (#2712): phone speakers play the cues quietly.
+      expect(volume).toBe(100);
       expect(audioSession).toBe('mix');
+    });
+
+    it('says each phase and what it holds, after its beep, by default (#2712)', () => {
+      const { speak, speech, keepBeep } = defaultTimerSettings().behavior;
+      expect(speak).toBe(true);
+      expect(speech).toBe('full');
+      expect(keepBeep).toBe(true);
+    });
+
+    it('keeps a saved voice setting and defaults each bad field on its own (#2712)', () => {
+      const saved = normalizeTimerSettings({ behavior: { speak: false, speech: 'name', keepBeep: false } }).behavior;
+      expect([saved.speak, saved.speech, saved.keepBeep]).toEqual([false, 'name', false]);
+      const bad = normalizeTimerSettings({ behavior: { speak: 'yes', speech: 'everything', keepBeep: 0 } }).behavior;
+      expect([bad.speak, bad.speech, bad.keepBeep]).toEqual([true, 'full', true]);
+    });
+
+    it('keeps a lifter’s saved volume when the default changes (#2712)', () => {
+      expect(normalizeTimerSettings({ behavior: { volume: 70 } }).behavior.volume).toBe(70);
+      expect(normalizeTimerSettings({ behavior: { volume: 0 } }).behavior.volume).toBe(0);
     });
 
     it('keeps valid per-phase sounds and defaults each bad field on its own', () => {
@@ -464,7 +484,7 @@ describe('normalizeTimerSettings', () => {
     it('clamps volume to 0–100 and defaults an unknown music setting', () => {
       expect(normalizeTimerSettings({ behavior: { volume: 140 } }).behavior.volume).toBe(100);
       expect(normalizeTimerSettings({ behavior: { volume: -3 } }).behavior.volume).toBe(0);
-      expect(normalizeTimerSettings({ behavior: { volume: 'loud' } }).behavior.volume).toBe(70);
+      expect(normalizeTimerSettings({ behavior: { volume: 'loud' } }).behavior.volume).toBe(100);
       expect(normalizeTimerSettings({ behavior: { audioSession: 'through' } }).behavior.audioSession).toBe(
         'through',
       );

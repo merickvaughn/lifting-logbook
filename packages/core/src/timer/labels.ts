@@ -1,5 +1,5 @@
 import { formatDuration } from './clock';
-import type { TimerPhase, TimerPhaseKind } from './types';
+import type { TimerPhase, TimerPhaseKind, TimerSpeech } from './types';
 
 /**
  * Copy shared by the timer page and the workout-detail dock, and by mobile's
@@ -142,6 +142,66 @@ export function primaryActionLabel(
   if (phase?.kind !== 'rest') return 'Skip';
   return overrun ? 'Start next set' : 'Skip rest';
 }
+
+/** A length said aloud: "2 minutes", "1 minute 30 seconds", "45 seconds". */
+export function spokenDuration(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(whole / 60);
+  const rest = whole % 60;
+  const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  if (minutes === 0) return unit(rest, 'second');
+  return rest === 0 ? unit(minutes, 'minute') : `${unit(minutes, 'minute')} ${unit(rest, 'second')}`;
+}
+
+/**
+ * A set's prescription said aloud, as a lifter says it: "300 lbs × 5" (the queue's order) and
+ * "5 × 300 lbs" both as "300 lbs for 5", since a voice reads "×" as "times". The side that is a
+ * bare count, or AMRAP, is the reps.
+ */
+function spokenSpec(spec: string): string {
+  const [left, right, ...rest] = spec.replace(/\s+/g, ' ').split('×').map((side) => side.trim());
+  if (!left || !right || rest.length > 0) return spec;
+  const reps = /^(\d+|AMRAP)$/i;
+  if (reps.test(right)) return `${left} for ${right}`;
+  if (reps.test(left)) return `${right} for ${left}`;
+  return `${left} for ${right}`;
+}
+
+/** What starts, by name: "Rest", "Set 2", "Get ready", or an activation's movement (#2712). */
+const PHASE_SPOKEN_NAME = {
+  prep: () => 'Get ready',
+  set: (phase) => phase.set.setLabel,
+  // A round's rest carries a sentence for the screen ("Every 60 seconds: next round starts by
+  // itself"), too long to say between rounds, so it is said as plain "Rest".
+  rest: (phase) => (isRoundRest(phase) ? 'Rest' : phase.label),
+  activation: (phase) => phase.set.setLabel,
+} satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
+
+/** What starts, and what it holds: the lift and the set to do, or the rest's length and what's next. */
+const PHASE_SPOKEN_FULL = {
+  prep: (phase) => `Get ready: ${liftLabel(phase)}, ${phase.set.setLabel}`,
+  set: (phase) => {
+    const spec = spokenSpec(phase.set.spec);
+    return `${liftLabel(phase)}, ${phase.set.setLabel}${spec ? `, ${spec}` : ''}`;
+  },
+  rest: (phase) => {
+    const name = PHASE_SPOKEN_NAME.rest(phase);
+    // A round whose work ran past its slot has no rest left, so no length is said.
+    const rest = phase.dur > 0 ? `${name}, ${spokenDuration(phase.dur)}` : name;
+    return phase.next && restNamesNextLift(phase)
+      ? `${rest}. Up next: ${liftLabel(phase.next)}, ${phase.next.setLabel}`
+      : rest;
+  },
+  activation: (phase) => `${liftLabel(phase)}, ${phase.set.setLabel}`,
+} satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
+
+/** What the timer says as a phase starts (#2712), in the lifter's chosen {@link TimerSpeech}. */
+export function phaseSpeech(phase: TimerPhase, speech: TimerSpeech): string {
+  return (speech === 'name' ? PHASE_SPOKEN_NAME : PHASE_SPOKEN_FULL)[phase.kind](phase);
+}
+
+/** Said when the last phase ends and the timed workout is done. */
+export const WORKOUT_DONE_SPEECH = 'Workout done';
 
 /**
  * Ending a session clears the run on both surfaces, so it gets one name.

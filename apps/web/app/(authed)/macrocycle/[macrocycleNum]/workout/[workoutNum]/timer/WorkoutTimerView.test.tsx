@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
+import { speak, supportsSpeech } from '@/lib/timerSpeech';
 import { TIMER_STORAGE_KEY } from '@lifting-logbook/core';
 import { readWorkoutInProgress } from '@/lib/workoutInProgress';
 import { timerStorage } from '@/lib/timerSettings';
@@ -33,6 +34,16 @@ jest.mock('@/lib/timerAlerts', () => ({
   buzz: jest.fn(),
   requestWakeLock: jest.fn(async () => null),
   releaseWakeLock: jest.fn(async () => undefined),
+  cueSeconds: jest.fn(() => 0),
+}));
+
+// The voice (#2712): jsdom has none, so the panel's choices are tested against a browser that has one.
+jest.mock('@/lib/timerSpeech', () => ({
+  supportsSpeech: jest.fn(() => true),
+  onVoicesChanged: jest.fn(() => () => undefined),
+  willSpeak: jest.fn(() => false),
+  speak: jest.fn(() => false),
+  cancelSpeech: jest.fn(),
 }));
 
 const LIFTS: TimerLiftPlan[] = [
@@ -718,8 +729,94 @@ describe('WorkoutTimerView', () => {
 
         expect(jest.mocked(playSound)).toHaveBeenLastCalledWith(
           'bell',
-          expect.objectContaining({ alert: 'Beep', volume: 70 }),
+          expect.objectContaining({ alert: 'Beep', volume: 100 }),
         );
+      });
+
+      describe('the voice (#2712)', () => {
+        afterEach(() => {
+          jest.mocked(supportsSpeech).mockReturnValue(true);
+        });
+
+        it('says the phase aloud by default, saying what’s next and keeping the beep', async () => {
+          const user = userEvent.setup();
+          await renderView();
+          await user.click(screen.getByRole('tab', { name: 'Settings' }));
+
+          const voice = screen.getByRole('region', { name: 'Voice' });
+          expect(within(voice).getByRole('switch', { name: 'Say the phase aloud' })).toBeChecked();
+          expect(within(voice).getByRole('radio', { name: 'Phase and what’s next' })).toBeChecked();
+          expect(within(voice).getByRole('switch', { name: 'Keep the beep' })).toBeChecked();
+          expect(screen.getByRole('slider', { name: 'Volume' })).toHaveValue('100');
+        });
+
+        it('saves what to say and whether the beep stays', async () => {
+          const user = userEvent.setup();
+          await renderView();
+          await user.click(screen.getByRole('tab', { name: 'Settings' }));
+          const voice = screen.getByRole('region', { name: 'Voice' });
+
+          await user.click(within(voice).getByRole('radio', { name: 'Phase name' }));
+          await user.click(within(voice).getByRole('switch', { name: 'Keep the beep' }));
+
+          const behavior = await storedBehavior();
+          expect(behavior).toMatchObject({ speak: true, speech: 'name', keepBeep: false });
+        });
+
+        it('hides the voice’s choices while it is off, and saves that', async () => {
+          const user = userEvent.setup();
+          await renderView();
+          await user.click(screen.getByRole('tab', { name: 'Settings' }));
+          const voice = screen.getByRole('region', { name: 'Voice' });
+
+          await user.click(within(voice).getByRole('switch', { name: 'Say the phase aloud' }));
+
+          expect(within(voice).queryByRole('radiogroup', { name: 'What to say' })).toBeNull();
+          expect(within(voice).queryByRole('switch', { name: 'Keep the beep' })).toBeNull();
+          expect((await storedBehavior()).speak).toBe(false);
+        });
+
+        it('says where the browser has no voice, and offers no choices it can’t keep', async () => {
+          jest.mocked(supportsSpeech).mockReturnValue(false);
+          const user = userEvent.setup();
+          await renderView();
+          await user.click(screen.getByRole('tab', { name: 'Settings' }));
+          const voice = screen.getByRole('region', { name: 'Voice' });
+
+          expect(
+            within(voice).getByText('This browser has no voice to speak with, so the timer beeps instead'),
+          ).toBeInTheDocument();
+          expect(within(voice).queryByRole('radiogroup', { name: 'What to say' })).toBeNull();
+          // The switch doesn't read On beside a sentence saying it can't (usability test, #2712).
+          const toggle = within(voice).getByRole('switch', { name: 'Say the phase aloud' });
+          expect(toggle).not.toBeChecked();
+          expect(toggle).toBeDisabled();
+          expect(within(voice).getByText('Unavailable')).toBeInTheDocument();
+        });
+
+        it('says a sample at the chosen volume on Preview, in the chosen words', async () => {
+          const user = userEvent.setup();
+          await renderView();
+          await user.click(screen.getByRole('tab', { name: 'Settings' }));
+          const voice = screen.getByRole('region', { name: 'Voice' });
+          jest.mocked(speak).mockClear();
+
+          await user.click(within(voice).getByRole('button', { name: 'Preview voice' }));
+          await user.click(within(voice).getByRole('radio', { name: 'Phase name' }));
+          await user.click(within(voice).getByRole('button', { name: 'Preview voice' }));
+
+          expect(jest.mocked(speak).mock.calls.map(([text, behavior]) => [text, behavior.volume])).toEqual([
+            ['Get ready: Squat, Set 1', 100],
+            ['Get ready', 100],
+          ]);
+        });
+
+        it('reads the volume as a percentage to a screen reader', async () => {
+          const user = userEvent.setup();
+          await renderView();
+          await user.click(screen.getByRole('tab', { name: 'Settings' }));
+          expect(screen.getByRole('slider', { name: 'Volume' })).toHaveAttribute('aria-valuetext', '100%');
+        });
       });
 
       it('renders the alert, toggle and duration rows as the shared labelled rows (#1077)', async () => {
