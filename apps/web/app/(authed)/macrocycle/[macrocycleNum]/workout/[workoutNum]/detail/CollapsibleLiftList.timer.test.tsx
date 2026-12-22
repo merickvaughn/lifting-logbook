@@ -227,8 +227,8 @@ describe('CollapsibleLiftList with the timer', () => {
     expect(rowFor('Set 2')?.className).not.toContain('setRowDone');
 
     // Prep, then the set, then its rest: Set 1 is done, and said so in words.
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: 'Skip prep' }));
+    await user.click(screen.getByRole('button', { name: 'End set' }));
     expect(rowFor('Set 1')?.className).toContain('setRowDone');
     expect(rowFor('Set 1')).toHaveTextContent('done');
     expect(rowFor('Warm-up 1')?.className).not.toContain('setRowDone');
@@ -248,7 +248,7 @@ describe('CollapsibleLiftList with the timer', () => {
     // Set 1's prep, back to the warm-up's rest, then the warm-up.
     await user.click(sheet.getByRole('button', { name: 'Previous' }));
     await user.click(sheet.getByRole('button', { name: 'Previous' }));
-    await user.click(sheet.getByRole('button', { name: /^Skip/ }));
+    await user.click(sheet.getByRole('button', { name: /^End set/ }));
 
     const rowFor = (label: string) => screen.getByText(label).closest('div[class*="setRow"]');
     expect(rowFor('Warm-up 1')?.className).toContain('setRowDone');
