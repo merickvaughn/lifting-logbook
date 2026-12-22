@@ -480,6 +480,25 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
     });
   });
 
+  // A disabled button drops a browser's focus to the page, so it is only marked unavailable.
+  it('keeps focus on Remove from today while the remove is written, and ignores a second press (#2669)', async () => {
+    const user = userEvent.setup();
+    let finish: (value: Awaited<ReturnType<typeof upsertLiftOverride>>) => void = () => undefined;
+    mockUpsertLiftOverride.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(), makeLift({ lift: 'Bench Press' })] })} />);
+
+    const remove = screen.getByRole('button', { name: 'Remove from today' });
+    remove.focus();
+    await user.keyboard('{Enter}');
+
+    expect(remove).toHaveFocus();
+    expect(remove).toHaveAttribute('aria-disabled', 'true');
+    expect(remove).not.toBeDisabled();
+    await user.keyboard('{Enter}');
+    expect(mockUpsertLiftOverride).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ action: 'remove', lift: 'Back Squat' }));
+  });
+
   it('keeps focus on Remove from today when the remove fails (#2669)', async () => {
     const user = userEvent.setup();
     mockUpsertLiftOverride.mockRejectedValue(new Error('network'));

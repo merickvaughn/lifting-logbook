@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
 import type { LiftModificationResponse, WeightUnit } from '@lifting-logbook/types';
 import { DEFAULT_WEIGHT_INCREMENT } from '@lifting-logbook/types/values';
 import {
@@ -245,13 +244,6 @@ export default function LiftView({
     timer === null || context.timerIndex === undefined ? null : timer.setIndexOf(context.timerIndex, 'Round 1');
   // The set lists' headings, a level under the lift's, so a screen reader can jump between them (#1877).
   const SetsHeading = inGroup ? 'h4' : 'h3';
-  // A failed Remove from today leaves focus on the button (#2669): it was disabled while the
-  // write ran, which drops focus to the page in a browser.
-  const removeButton = useRef<HTMLButtonElement>(null);
-  const removeError = edits?.error;
-  useEffect(() => {
-    if (removeError) removeButton.current?.focus();
-  }, [removeError]);
   return (
     <div className={styles.liftView}>
       <Heading className={styles.liftName} tabIndex={-1} {...(!inGroup && { 'data-position-heading': '' })}>
@@ -280,12 +272,13 @@ export default function LiftView({
             </button>
           )}
           {edits.onRemove && (
+            // Marked unavailable while a change is written or loaded, not disabled: a disabled button
+            // drops a browser's focus to the page until the reload moves it on (#2669).
             <button
-              ref={removeButton}
               className={styles.editBtn}
               type="button"
-              onClick={edits.onRemove}
-              disabled={edits.busy}
+              onClick={edits.busy ? undefined : edits.onRemove}
+              aria-disabled={edits.busy || undefined}
             >
               {/* "from today": it takes the lift off this workout only, not the program (#2636). */}
               {edits.removing ? '…' : 'Remove from today'}
