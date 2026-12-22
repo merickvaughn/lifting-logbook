@@ -117,6 +117,25 @@ describe('focusLanes', () => {
     ]);
   });
 
+  it('labels a macrocycle series as lasting the macrocycle, with no start day (#2672)', () => {
+    const lanes = focusLanes(
+      [
+        makeBlock({
+          period: 'macrocycle',
+          align: 'custom',
+          start: '2026-10-12',
+          macrocycleStart: '2026-10-12',
+          end: '2027-01-08',
+          rangeStart: '2026-10-12',
+          rangeEnd: '2027-01-08',
+        }),
+      ],
+      WINDOW,
+    );
+    expect(lanes.map((l) => l.label)).toEqual(['For the macrocycle']);
+    expect(lanes[0]?.blocks.map((b) => [b.rangeStart, b.rangeEnd])).toEqual([['2026-10-12', '2027-01-08']]);
+  });
+
   it('ranks a series that has not started by its queued priority, and an ended series last', () => {
     const lanes = focusLanes(
       [

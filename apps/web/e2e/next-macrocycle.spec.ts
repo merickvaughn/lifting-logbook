@@ -77,10 +77,19 @@ test('begins a phase, adds a focus block and sets a goal from the form, then sta
   await page.getByRole('button', { name: 'Add a focus block' }).click();
   const form = page.getByRole('region', { name: /^New .* focus block$/ });
   await form.getByRole('combobox', { name: 'Area or quality' }).selectOption('Calves');
+  // #2672: a quarter to begin with, or the program's duration, to the macrocycle's last workout.
+  const length = form.getByRole('group', { name: 'Length' });
+  await expect(length.getByRole('radio', { name: /^A quarter, to / })).toBeChecked();
+  const programLength = length.getByRole('radio', { name: /^For the program’s duration, to / });
+  // "… to Fri, Jan 1": the block's list entry ends on the same day, as "– Jan 1".
+  const label = (await length.locator('label').filter({ hasText: /^For the program’s duration, to / }).textContent()) ?? '';
+  const lastWorkout = label.replace(/^.*, /, '');
+  expect(lastWorkout).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
+  await programLength.check();
   await form.getByRole('button', { name: 'Save focus block' }).click();
   await expect(page.getByText(/^Saved the Calves focus block/)).toBeVisible();
   await page.getByRole('button', { name: 'Back to review' }).click();
-  await expect(rowOf('Focus blocks')).toContainText('Calves');
+  await expect(rowOf('Focus blocks')).toContainText(new RegExp(`Calves, .* – ${lastWorkout} `));
 
   await page.getByRole('button', { name: 'Change strength goals' }).click();
   await page.getByRole('button', { name: 'Absolute (lbs/kg)' }).first().click();

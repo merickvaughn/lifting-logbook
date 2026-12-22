@@ -659,6 +659,53 @@ describe('ImportWizard', () => {
     );
   });
 
+  // The header said "Step 7 of 7 · Done" after the import was undone, while the page said
+  // "Import undone" (#2209). The last step keeps its place and is named for what happened.
+  it('names the last step Undone once the import is undone', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue(TM_PREVIEW);
+    mockCommit.mockResolvedValue({
+      ok: true,
+      data: { destination: 'training-maxes', created: 2, updated: 1, skipped: 0, batchId: 'batch-2209' },
+    });
+    mockUndo.mockResolvedValue({ batchId: 'batch-2209', restored: 3, skipped: 0, flagged: [] });
+
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await navigateToReview(user, new File(['Date Updated,Lift,Weight\n1/1/2026,Squat,300'], 'tm.csv', { type: 'text/csv' }));
+    await nextToPreview(user); // Review → Preview
+    await user.click(screen.getByRole('button', { name: 'Commit import' }));
+    await screen.findByText('Import complete');
+    expect(screen.getByText('Step 7 of 7 · Done')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Undo this import' }));
+    await screen.findByText('Import undone');
+
+    expect(screen.getByText('Step 7 of 7 · Undone')).toBeInTheDocument();
+    expect(screen.queryByText('Step 7 of 7 · Done')).not.toBeInTheDocument();
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Undone');
+  });
+
+  // A file with no column information reached Map columns showing only "No column information
+  // available for this file.", which read as a dead end (#2210). It says what Next does instead.
+  it('says a training-max file with nothing to map goes on to Review', async () => {
+    const user = userEvent.setup();
+    mockPreview.mockResolvedValue({ ...TM_PREVIEW, columnMappings: null });
+
+    render(<ImportWizard programs={PROGRAMS} customLifts={[]} />);
+    await user.upload(
+      screen.getByLabelText('CSV file'),
+      new File(['Date Updated,Lift,Weight\n1/1/2026,Squat,300'], 'tm.csv', { type: 'text/csv' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' })); // Classify → Map columns
+    await screen.findByRole('heading', { name: 'Map columns' });
+
+    expect(screen.getByText("This file's columns need no mapping. Choose Next to review its rows.")).toBeInTheDocument();
+    expect(screen.queryByText(/No column information/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next' })); // Map columns → Review
+    expect(await screen.findByRole('heading', { name: 'Review' })).toBeInTheDocument();
+  });
+
   describe('rows spelling one lift differently (#1135)', () => {
     const COLLISION_PREVIEW: ImportPreviewResponse = {
       ...TM_PREVIEW,

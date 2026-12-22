@@ -705,7 +705,7 @@ export default function FocusSetup({
       <nav aria-label="Breadcrumb">{crumb}</nav>
       <h1 className={styles.title}>Focus work</h1>
       <p className={styles.sub}>
-        Extra work added to every workout for a month or quarter, on a calendar separate from the program.
+        Extra work added to every workout for a month, a quarter or a whole macrocycle, on a calendar separate from the program.
       </p>
     </>
   );

@@ -88,6 +88,10 @@ export function BulkDialog({
 
 const itemsOf = (rows: RowModel[]) => [...new Map(rows.map((r) => [r.item.id, r.item])).values()];
 
+/** When an item is taken, for the Combine choice: "Morning, Pre-workout", or "no set time". */
+const timesOf = (item: { doses: { slot: SupplementSlot }[] }) =>
+  [...new Set(item.doses.map((d) => SLOT_OPTION_LABEL[d.slot]))].join(', ') || 'no set time';
+
 /**
  * `Move to…`: each selected row is one time an item is taken (a dose, after FHIR Dosage), so only
  * those doses move, named by position in one `doses/move`. An item can have two doses in one slot
@@ -183,8 +187,8 @@ const listNames = (names: string[]) =>
 
 /**
  * `Combine into mix…`: a Composite, after the pattern — the API makes one new item holding the
- * selected ones as parts, so totals and overlaps still count each part. Takes the name only; the
- * mix takes the first part's doses.
+ * selected ones as parts, so totals and overlaps still count each part. Takes the name, and which
+ * part's doses and place the mix takes (#2345).
  *
  * With a mix among the selection, the others join that mix instead (#2314): no name, and it keeps
  * its name, doses and place. Any other mix selected is merged in: its parts join, and it goes.
@@ -211,6 +215,10 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
    */
   const mode = mixes.length > 1 && !target ? 'pick' : target && joining.length > 0 ? 'add' : !target && items.length > 1 ? 'create' : 'needSecond';
   const [name, setName] = useState('');
+  // A new mix takes the doses and place of the item chosen here, the first in page order until the
+  // lifter picks another (#2345). The API takes them from the first id it's given.
+  const [anchorId, setAnchorId] = useState<string | undefined>();
+  const anchor = items.find((i) => i.id === anchorId) ?? items[0];
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   // Where focus starts: the name to type, or with one mix to add to, the button that adds.
@@ -230,7 +238,8 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
         router.refresh();
         onDone(`Added ${joining.length === 1 ? listNames(joining.map((i) => i.name)) : `${joining.length} items`} to ${target.name}.`);
       } else {
-        await createSupplementMix(name.trim(), items.map((i) => i.id), localToday());
+        // The chosen item first: the mix takes its doses and place.
+        await createSupplementMix(name.trim(), [...items].sort((a, b) => Number(b === anchor) - Number(a === anchor)).map((i) => i.id), localToday());
         router.refresh();
         onDone(`Combined ${items.length} items into a mix.`);
       }
@@ -302,8 +311,19 @@ export function CombineDialog({ stack, rows, onCancel, onDone }: Omit<Props, 'on
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
+            <fieldset>
+              <legend>Takes the doses and times of</legend>
+              {/* Each with its times, so the choice says where the mix will go (#2345 usability). */}
+              {items.map((i) => (
+                <label key={i.id} className={styles.check}>
+                  <input type="radio" name="supp-combine-anchor" checked={i === anchor} onChange={() => setAnchorId(i.id)} /> {i.name} —{' '}
+                  {timesOf(i)}
+                </label>
+              ))}
+            </fieldset>
             <p className={styles.muted}>
-              The mix takes the doses and place of {items[0]?.name}. Open the mix and choose Split to get them back as separate items.
+              The mix takes the doses and times of {anchor?.name}, the first listed unless you choose another. Open the mix and choose
+              Split to get them back as separate items.
             </p>
           </>
         )}

@@ -205,17 +205,27 @@ describe('groups import (e2e, in-memory adapters)', () => {
     expect((await groups()).map((g) => g.name)).toContain('Zercher Pair');
   });
 
-  it('shows a deleted custom lift in a kept group as deleted, not by its id', async () => {
+  // A deleted lift is kept (#1137), so the kept group names it (#2568), not by its id.
+  it('shows a deleted custom lift in a kept group by its name', async () => {
     const lift = (await json('POST', '/lifts/custom', { name: 'Gone Lift', classification: 'accessory' })).json<{ id: string }>();
     const created = await json('POST', '/lifts/groups', { name: 'Leftover', lifts: ['Gone Lift', 'Squat'] });
     expect(created.statusCode).toBe(201);
     expect((await inject({ method: 'DELETE', url: `/lifts/custom/${lift.id}`, headers: auth })).statusCode).toBe(204);
 
-    const res = await upload('preview', 'Saved Group,Position,Lift\nLeftover,1,Dip\nLeftover,2,Squat\n', 'groups');
+    const res = await upload(
+      'preview',
+      'Saved Group,Position,Lift\nLeftover,1,Dip\nLeftover,2,Squat\nFresh,1,Gone Lift\nFresh,2,Squat\n',
+      'groups',
+    );
 
     expect(res.statusCode).toBe(200);
-    const delta = res.json<ImportPreviewResponse>().preview?.deltas.find((d) => d.label === 'Leftover');
-    expect(delta).toMatchObject({ kind: 'skip', before: 'Deleted lift, Squat' });
+    const deltas = res.json<ImportPreviewResponse>().preview?.deltas;
+    expect(deltas?.find((d) => d.label === 'Leftover')).toMatchObject({ kind: 'skip', before: 'Gone Lift, Squat' });
+    // A name still resolves against live lifts only, so the deleted one isn't on the account.
+    expect(deltas?.find((d) => d.label === 'Fresh')).toMatchObject({
+      kind: 'skip',
+      message: expect.stringContaining('no lift named "Gone Lift"'),
+    });
     const group = created.json<SavedGroupResponse>();
     expect((await inject({ method: 'DELETE', url: `/lifts/groups/${group.id}`, headers: auth })).statusCode).toBe(204);
   });

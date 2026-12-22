@@ -406,16 +406,23 @@ describe('complexes import (e2e, in-memory adapters)', () => {
     ]);
   });
 
-  it('shows a deleted custom lift in a kept complex as deleted, not by its id (#1742)', async () => {
+  // A deleted lift is kept (#1137), so the kept complex names it (#2568), not by its id (#1742).
+  it('shows a deleted custom lift in a kept complex by its name', async () => {
     const lift = (await json('POST', '/lifts/custom', { name: 'Gone Lift', classification: 'accessory' })).json<{ id: string }>();
     const body = { name: 'Leftover', components: [{ lift: 'Gone Lift', reps: 2 }, { lift: 'Squat', reps: 2 }] };
     expect((await json('POST', '/lifts/complexes', body)).statusCode).toBe(201);
     expect((await inject({ method: 'DELETE', url: `/lifts/custom/${lift.id}`, headers: auth })).statusCode).toBe(204);
 
-    const res = await upload('preview', 'Complex,Component,Lift,Reps\nLeftover,1,Dip,2\nLeftover,2,Squat,2\n', 'complexes');
+    const res = await upload(
+      'preview',
+      'Complex,Component,Lift,Reps\nLeftover,1,Dip,2\nLeftover,2,Squat,2\nFresh,1,Gone Lift,2\nFresh,2,Squat,2\n',
+      'complexes',
+    );
 
     expect(res.json<ImportPreviewResponse>().preview?.deltas).toEqual([
-      expect.objectContaining({ kind: 'skip', before: 'Deleted lift × 2, Squat × 2', after: 'Dip × 2, Squat × 2' }),
+      expect.objectContaining({ kind: 'skip', before: 'Gone Lift × 2, Squat × 2', after: 'Dip × 2, Squat × 2' }),
+      // A name still resolves against live lifts only, so the deleted one isn't on the account.
+      expect.objectContaining({ label: 'Fresh', kind: 'skip', message: expect.stringContaining('no lift named "Gone Lift"') }),
     ]);
   });
 });

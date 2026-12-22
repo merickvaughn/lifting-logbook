@@ -1,7 +1,7 @@
 'use client';
 
 import type { CustomLiftResponse } from '@lifting-logbook/types';
-import { IMPORT_STEP_LABELS, ImportStep } from '@lifting-logbook/view-models/import';
+import { ImportStep, importStepLabel } from '@lifting-logbook/view-models/import';
 import { Wizard, WizardHeaderLine } from '@/components/wizard/Wizard';
 import { ImportActions } from './ImportActions';
 import { AnalyzingStep } from './steps/AnalyzingStep';
@@ -45,7 +45,7 @@ export function ImportWizard({
       title="Import a file"
       progressLabel="Import progress"
       wide
-      steps={model.steps.map((s) => IMPORT_STEP_LABELS[s])}
+      steps={model.steps.map((s) => importStepLabel(s, state.undoResult !== null))}
       current={model.steps.indexOf(step)}
       headerExtra={
         currentTab && (

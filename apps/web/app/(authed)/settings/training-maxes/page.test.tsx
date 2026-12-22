@@ -13,6 +13,7 @@ jest.mock('@/lib/active-program', () => ({
   getUserSettings: jest.fn().mockResolvedValue({}),
 }));
 jest.mock('@/lib/preferences', () => ({ getPreferredUnit: jest.fn().mockResolvedValue('lbs') }));
+jest.mock('./actions', () => ({ saveTrainingMaxes: jest.fn() }));
 
 // Stub the client components so the test isolates what the page fetches and passes down.
 jest.mock('./MissingTrainingMaxes', () => ({ __esModule: true, default: () => null }));
@@ -28,13 +29,14 @@ jest.mock('./TrainingMaxImports', () => ({
   ),
 }));
 
-import { fetchCustomLifts, fetchTrainingMaxImportBatches } from '@/lib/api';
+import { fetchCustomLifts, fetchTrainingMaxes, fetchTrainingMaxImportBatches } from '@/lib/api';
 import MissingTrainingMaxes from './MissingTrainingMaxes';
 import TrainingMaxesForm from './TrainingMaxesForm';
 import MaxHistory from './MaxHistory';
 import TrainingMaxesPage from './page';
 
 const mockedFetchImports = fetchTrainingMaxImportBatches as unknown as jest.Mock;
+const mockedFetchMaxes = fetchTrainingMaxes as unknown as jest.Mock;
 const BATCH = { id: 'tm-1', program: '5-3-1', createdAt: '2026-11-21T18:04:09.000Z' };
 
 describe('TrainingMaxesPage — training-max imports (#1405)', () => {
@@ -110,5 +112,41 @@ describe('TrainingMaxesPage — custom lift names (#1291)', () => {
       expect.any(Error),
     );
     error.mockRestore();
+  });
+
+  describe('a deleted custom lift (#2568)', () => {
+    const KEPT = { id: 'c-1', name: 'Zercher Squat' };
+    const DELETED = { id: 'c-2', name: 'Yoke Walk', archivedAt: '2026-12-01T00:00:00.000Z' };
+    // The real form, given what the page passes it, so the rows show the names the page reads.
+    const renderForm = async () => {
+      const { default: RealForm } = jest.requireActual<{ default: typeof TrainingMaxesForm }>('./TrainingMaxesForm');
+      return renderToStaticMarkup(<RealForm {...((await formProps()) as unknown as Parameters<typeof TrainingMaxesForm>[0])} />);
+    };
+    beforeEach(() => {
+      // As the API answers: deleted lifts only when asked for.
+      mockedFetchCustomLifts.mockImplementation(async (options?: { includeArchived?: boolean }) =>
+        options?.includeArchived ? [KEPT, DELETED] : [KEPT],
+      );
+    });
+    afterEach(() => {
+      mockedFetchCustomLifts.mockReset().mockResolvedValue([]);
+      mockedFetchMaxes.mockReset().mockResolvedValue([]);
+    });
+
+    it("names the deleted lift's training max row, not by its id", async () => {
+      mockedFetchMaxes.mockResolvedValue([{ lift: DELETED.id, weight: 135, unit: 'lbs', dateUpdated: '2026-11-01' }]);
+      const html = await renderForm();
+      expect(html).toContain('Yoke Walk');
+      expect(html).not.toContain('>c-2<');
+    });
+
+    it('gives the deleted lift no row when it has no training max', async () => {
+      mockedFetchMaxes.mockResolvedValue([{ lift: KEPT.id, weight: 225, unit: 'lbs', dateUpdated: '2026-11-01' }]);
+      const html = await renderForm();
+      expect(html).toContain('Zercher Squat');
+      expect(html).not.toContain('Yoke Walk');
+      // Marked deleted, as every page marks one, so a picker would leave it out (#1293).
+      expect((await formProps()).customLifts).toEqual([KEPT, { id: DELETED.id, name: DELETED.name, archived: true }]);
+    });
   });
 });

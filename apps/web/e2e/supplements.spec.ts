@@ -498,6 +498,38 @@ test('Export downloads a dated CSV of the ticked columns, one row per item (#221
 
 const PHONE = { width: 375, height: 812 };
 
+test('Export previews the fullest item as Copy as text writes it, five lines at most on a phone, with no sideways scroll at 320px (#2246)', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export your supplements' });
+  const preview = dialog.getByRole('region', { name: 'Preview: the item that fills the most of these columns, as Copy as text writes it' });
+  // The default columns: Manufacturer, Short note and Long note are blank, so they have no line;
+  // Purpose falls back to the catalog's use.
+  await expect(preview).toHaveText(
+    'Nutricost Pre-X\n  Compound: 300 mg caffeine\n  Purpose: Alertness and focus before a hard session\n  Dosage: Pre-workout 1 scoop (Lift day)\n  Timing: 30–60 min before',
+    { useInnerText: true },
+  );
+
+  // Every column ticked: the text is longer than five lines, and the box still stands five lines tall at most.
+  await dialog.getByRole('button', { name: 'Tick all' }).click();
+  await expect(preview).toContainText('Ingredients: Caffeine 300 mg');
+  const size = await preview.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const chrome = [s.paddingTop, s.paddingBottom, s.borderTopWidth, s.borderBottomWidth].reduce((sum, v) => sum + parseFloat(v), 0);
+    return { lines: (el.getBoundingClientRect().height - chrome) / parseFloat(s.lineHeight), scrolls: el.scrollHeight > el.clientHeight };
+  });
+  expect(size.lines).toBeLessThanOrEqual(5.05);
+  expect(size.scrolls).toBe(true);
+
+  // Reflow (WCAG 2.2 SC 1.4.10): at 320px neither the preview nor the dialog scrolls sideways.
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const box of [preview, dialog]) {
+    const { scrollWidth, clientWidth } = await box.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  }
+});
+
 for (const viewport of [{ width: 1280, height: 800 }, PHONE]) {
   test(`a name the catalog lacks doesn't move the fields below Name, at ${viewport.width}px (#2223)`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -525,6 +557,32 @@ test('on a phone the detail panel keeps × on the title’s line (#2224)', async
   // The × starts on the title's first line, to its right.
   expect(Math.abs(close.y - title.y)).toBeLessThan(8);
   expect(close.x).toBeGreaterThanOrEqual(title.x + title.width);
+});
+
+test('at 320px the detail panel keeps × on the title’s line, for an item and a mix, with Edit under the title (#2341)', async ({ page, request }) => {
+  const created = await request.post(`${MOCK_API}/v1/supplements/mixes?today=2026-12-01`, {
+    data: { name: 'Morning shake', itemIds: ['quest', 'glycine'] },
+  });
+  expect(created.ok()).toBe(true);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/supplements');
+  for (const name of ['Nutricost Pre-X', 'Morning shake']) {
+    await page.getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
+    const detail = page.getByRole('dialog', { name });
+    const title = await detail.getByRole('heading', { name }).boundingBox();
+    const close = await detail.getByRole('button', { name: 'Close' }).boundingBox();
+    const edit = await detail.getByRole('button', { name: 'Edit' }).boundingBox();
+    if (!title || !close || !edit) throw new Error(`${name}: the title, × or Edit has no box`);
+    // The × shares the title's line: their vertical ranges overlap, and it sits to the title's right.
+    expect(close.y, name).toBeLessThan(title.y + title.height);
+    expect(close.y + close.height, name).toBeGreaterThan(title.y);
+    expect(close.x, name).toBeGreaterThanOrEqual(title.x + title.width);
+    // Edit is on a line under the title, inside the panel.
+    expect(edit.y, name).toBeGreaterThanOrEqual(title.y + title.height);
+    expect(edit.x + edit.width, name).toBeLessThanOrEqual(320);
+    await detail.getByRole('button', { name: 'Close' }).click();
+    await expect(detail).toBeHidden();
+  }
 });
 
 test('on a phone the form’s Add and Save are in view as it opens (#2224)', async ({ page }) => {
@@ -761,7 +819,8 @@ test('Tab and Shift+Tab stay inside the Combine dialog (#2344)', async ({ page }
       if (!active || active === document.body) return 'none';
       return document.querySelector('dialog[open]')?.contains(active) ? active.getAttribute('aria-label') || active.textContent || active.tagName : 'outside';
     });
-  // Four stops (×, Mix name, Combine, Cancel): two full rounds each way, so each end is crossed twice.
+  // Five stops (×, Mix name, the radios saying whose place the mix takes, Combine, Cancel), the
+  // radios an INPUT like Mix name: eight presses cross each end at least once each way.
   for (const key of ['Tab', 'Shift+Tab']) {
     const stops: string[] = [];
     for (let i = 0; i < 8; i++) {

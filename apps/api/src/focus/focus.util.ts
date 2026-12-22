@@ -131,6 +131,17 @@ export async function saveBlockEdit(
     ? { ...patch, pool: withWaveStarts(wavePrior(blocks, before), withoutStaleLastReps(before.pool, patch.pool), waveDay(patch.start ?? before.start, today)) }
     : patch;
   const after: FocusBlock = { ...before, ...edit };
+  // A macrocycle block is made with its macrocycle's dates, which a PATCH doesn't carry, and it
+  // can't start after its end (#2672). Checked under the lock, against the block as it now is.
+  if (after.period === 'macrocycle') {
+    if (before.period !== 'macrocycle') {
+      throw new InvalidRequestError("period can only be set to 'macrocycle' when the block is created");
+    }
+    // ISO dates compare correctly as strings.
+    if (after.end !== undefined && after.start > after.end) {
+      throw new InvalidRequestError(`start must be on or before the macrocycle's last workout, ${after.end}`);
+    }
+  }
 
   const followOn = await lockedFollowOn(focus, blocks, before, after, today);
   // Only the successor (the block on the day after) takes the block's settings (Amendment 4);

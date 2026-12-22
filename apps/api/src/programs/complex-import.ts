@@ -24,7 +24,7 @@ type PlannedComplex = PlannedCreate<CreateBarbellComplexInput>;
 /**
  * A complex for the preview: its components, then its timing and own max when it has them. `nameOf`
  * names a component's lift: the file's lift as written for the complex the file brings, or
- * {@link storedLiftName} for the account's own, so a deleted custom lift reads as deleted.
+ * {@link storedLiftName} for the account's own, so a deleted custom lift keeps its name (#2568).
  */
 function describe(
   { components, interval, trainingMax }: Omit<CreateBarbellComplexInput, 'name'>,
@@ -122,12 +122,14 @@ function resolveComponents(
  * silently: that file was imported already.
  */
 async function planComplexes(rows: readonly ComplexImportRow[], repos: RepositoryBundle): Promise<PlannedComplex[]> {
-  const [customLifts, aliases, stored, groups] = await Promise.all([
-    repos.customLift.list(),
+  const [allCustomLifts, aliases, stored, groups] = await Promise.all([
+    repos.customLift.list({ includeArchived: true }),
     repos.liftAlias.list(),
     repos.barbellComplex.list().then(withBuiltInComplexes),
     repos.savedGroup.list(),
   ]);
+  // Names resolve against live lifts; a stored complex's component deleted since is still named (#2568).
+  const customLifts = allCustomLifts.filter((lift) => !lift.archivedAt);
   const slotMap = buildImportSlotMap(customLifts, aliases);
   const { exact: byName, lower: byLowerName } = firstByName(stored);
   const created = new Map<string, string>();
@@ -143,7 +145,7 @@ async function planComplexes(rows: readonly ComplexImportRow[], repos: Repositor
       return { delta: { ...base, kind: 'skip', message: `"${existing.name}" is the name of a complex that comes with the app; rename it in the file to import it` } };
     }
     if (existing) {
-      const before = describe(existing, (lift) => storedLiftName(lift, customLifts));
+      const before = describe(existing, (lift) => storedLiftName(lift, allCustomLifts));
       const identical =
         unknown.length === 0 &&
         sameComponents(existing.components, resolved) &&

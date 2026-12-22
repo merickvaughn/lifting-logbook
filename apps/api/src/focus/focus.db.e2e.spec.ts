@@ -45,7 +45,9 @@ const USER_KEYS = 'db-e2e-focus-keys';
 const USER_KEYS_OTHER = 'db-e2e-focus-keys-other';
 // The strength quality tests' user (#2306).
 const USER_QUALITY = 'db-e2e-focus-quality';
-const USERS = [USER_QUALITY, USER_OWNER, USER_OTHER, USER_SUCCESSOR, USER_RACE, USER_DATES, USER_KEYS, USER_KEYS_OTHER];
+// The macrocycle block test's user (#2672), whose macrocycle no other test reads.
+const USER_MACRO = 'db-e2e-focus-macrocycle';
+const USERS = [USER_MACRO, USER_QUALITY, USER_OWNER, USER_OTHER, USER_SUCCESSOR, USER_RACE, USER_DATES, USER_KEYS, USER_KEYS_OTHER];
 const PROGRAM = '5-3-1';
 const TODAY = '2026-10-25';
 
@@ -82,6 +84,8 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.userSettings.deleteMany({ where: { userId: { in: USERS } } });
   await prisma.liftRecord.deleteMany({ where: { userId: { in: USERS } } });
   await prisma.idempotencyKey.deleteMany({ where: { userId: { in: USERS } } });
+  await prisma.macrocycleScheduledWorkout.deleteMany({ where: { userId: { in: USERS } } });
+  await prisma.macrocycle.deleteMany({ where: { userId: { in: USERS } } });
 }
 
 describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
@@ -197,6 +201,35 @@ describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
     expect(list.find((block) => block.id === blockId)?.deload).toBe('skip');
     await expect(prisma.focusBlock.update({ where: { id: blockId }, data: { deload: 'half' } })).rejects.toThrow(
       /focus_block_deload_check/,
+    );
+  });
+
+  it("stores a macrocycle block's dates, and reads its end from its macrocycle's schedule (#2672)", async () => {
+    const macro = as(USER_MACRO);
+    const body = blockBody({ period: 'macrocycle', align: 'custom', start: '2026-11-02', macrocycleStart: '2026-11-02', end: '2027-01-22' });
+    const created = await macro('POST', `/focus/blocks?today=${TODAY}`, body);
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json() as FocusBlockResponse;
+    const row = await prisma.focusBlock.findUnique({ where: { id } });
+    expect(row).toMatchObject({ period: 'macrocycle', macrocycleStart: new Date('2026-11-02'), end: new Date('2027-01-22') });
+
+    await prisma.macrocycle.create({
+      data: { userId: USER_MACRO, program: PROGRAM, macrocycleNum: 4, startDate: new Date('2026-11-02'), status: 'in-progress', origin: 'live' },
+    });
+    await prisma.macrocycleScheduledWorkout.createMany({
+      data: [
+        { userId: USER_MACRO, program: PROGRAM, macrocycleNum: 4, workoutNum: 1, weekNum: 1, scheduledDate: new Date('2026-11-02') },
+        { userId: USER_MACRO, program: PROGRAM, macrocycleNum: 4, workoutNum: 2, weekNum: 16, scheduledDate: new Date('2027-02-19') },
+      ],
+    });
+    const listed = (await macro('GET', `/focus/blocks?today=${TODAY}`)).json() as FocusBlockResponse[];
+    expect(listed).toMatchObject([{ id, end: '2027-02-19', rangeEnd: '2027-02-19' }]);
+
+    // A quarter drops the dates, as the CHECK requires.
+    expect((await macro('PATCH', `/focus/blocks/${id}?today=${TODAY}`, { period: 'quarterly' })).statusCode).toBe(200);
+    expect(await prisma.focusBlock.findUnique({ where: { id } })).toMatchObject({ period: 'quarterly', macrocycleStart: null, end: null });
+    await expect(prisma.focusBlock.update({ where: { id }, data: { end: new Date('2027-01-22') } })).rejects.toThrow(
+      /focus_block_macrocycle_dates_check/,
     );
   });
 

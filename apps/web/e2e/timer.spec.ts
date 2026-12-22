@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, clickOnceHydrated } from './fixtures';
 
 // Mock API base. Host pinned to 127.0.0.1 (not localhost): IPv4-only dev servers + Windows
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts so concurrent
@@ -207,13 +207,16 @@ test('timer settings persist and change the plan estimate', async ({ page }) => 
   const estimate = page.getByText(/\d+ timed sets · \d+:\d{2} estimated/);
   const before = await estimate.textContent();
 
-  await page.getByRole('tab', { name: 'Settings' }).click();
-  await page.getByRole('radio', { name: 'Heavy day' }).click();
+  const settings = page.getByRole('tab', { name: 'Settings' });
+  const heavy = page.getByRole('radio', { name: 'Heavy day' });
+  // The first click after a load or reload can come before hydration and be lost (#2715).
+  await clickOnceHydrated(settings, heavy);
+  await heavy.click();
 
   // Reload: the preset was written to localStorage, so it survives.
   await page.reload();
-  await page.getByRole('tab', { name: 'Settings' }).click();
-  await expect(page.getByRole('radio', { name: 'Heavy day' })).toBeChecked();
+  await clickOnceHydrated(settings, heavy);
+  await expect(heavy).toBeChecked();
 
   await page.getByRole('tab', { name: 'Timer' }).click();
   await expect(estimate).not.toHaveText(before ?? '');
@@ -221,15 +224,18 @@ test('timer settings persist and change the plan estimate', async ({ page }) => 
 
 test('sound settings persist across a reload (#1584)', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/timer');
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  const settings = page.getByRole('tab', { name: 'Settings' });
+  const restEnd = page.getByRole('combobox', { name: 'Rest end sound' });
+  // The first click after a load or reload can come before hydration and be lost (#2715).
+  await clickOnceHydrated(settings, restEnd);
 
-  await page.getByRole('combobox', { name: 'Rest end sound' }).selectOption('chime');
+  await restEnd.selectOption('chime');
   await page.getByRole('button', { name: 'Increase Rest countdown' }).click();
   await page.getByRole('button', { name: 'Preview Rest end sound' }).click();
 
   await page.reload();
-  await page.getByRole('tab', { name: 'Settings' }).click();
-  await expect(page.getByRole('combobox', { name: 'Rest end sound' })).toHaveValue('chime');
+  await clickOnceHydrated(settings, restEnd);
+  await expect(restEnd).toHaveValue('chime');
   await expect(page.getByRole('status', { name: 'Rest countdown' })).toHaveText('4 s');
 });
 

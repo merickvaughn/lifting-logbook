@@ -540,6 +540,10 @@ model FocusBlock {
   period      String
   align       String
   start       DateTime @db.Date
+  // For period 'macrocycle' only (#2672): the start date of the macrocycle the block lasts for, and
+  // its last day as saved, which the API replaces on read with that macrocycle's last workout.
+  macrocycleStart DateTime? @db.Date
+  end             DateTime? @db.Date
   selection   String
   overlap     String
   // What a deload week does to the block's work: none, reduce or skip (#2234).

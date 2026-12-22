@@ -1334,6 +1334,39 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261220050000_custom_lift_archived_at'"
 ```
 
+#### The focus block macrocycle length migration (#2672)
+
+`20261221120000_focus_block_macrocycle_length` adds `focus_block.macrocycleStart` and
+`focus_block.end`, null for every stored block, adds `'macrocycle'` to the periods `focus_block`
+allows, and adds a CHECK that a block has both dates exactly when its period is `'macrocycle'`. It
+rewrites no row. The old API revision never reads or writes the new columns, so it keeps working
+while the new one starts; it can't create a macrocycle block, and reads one made by the new revision
+as a custom month. It locks `focus_block` briefly, waiting up to 40 seconds, and runs in one
+transaction, so a failure changes nothing: mark it rolled back as above, naming this migration, and
+re-run the failed deploy jobs.
+
+To reverse it after it succeeded, in this order:
+
+1. Count the macrocycle blocks, and delete or edit them deliberately (switching one to Monthly or
+   Quarterly on Programs → Focus keeps it as an ordinary block).
+2. Deploy API and web revisions from before #2672, since the current API reads the new columns. The
+   old revision can't make a macrocycle block, so none appears after this step.
+3. Run `down.sql` as the migrator (see [Connecting as the migrator](#connecting-as-the-migrator)) and
+   delete the migration's row from `_prisma_migrations`, in one transaction, so a later deploy applies
+   it again. It refuses while any macrocycle block exists, with a `focus_block_period_check`
+   violation.
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
+  -c "BEGIN" \
+  -c "ALTER TABLE focus_block NO FORCE ROW LEVEL SECURITY" \
+  -c "SELECT count(*) FROM focus_block WHERE period = 'macrocycle'" \
+  -c "ROLLBACK"
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f apps/api/prisma/migrations/20261221120000_focus_block_macrocycle_length/down.sql \
+  -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261221120000_focus_block_macrocycle_length'"
+```
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role

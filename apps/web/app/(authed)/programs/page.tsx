@@ -50,7 +50,7 @@ export default async function ProgramsPage({
       </p>
       <p className={styles.focusLink}>
         <Link href="/programs/focus">Focus work</Link>: extra accessory work for one muscle area or
-        strength quality, a month or quarter at a time, on top of your program.
+        strength quality, for a month, a quarter or a whole macrocycle, on top of your program.
       </p>
       {/* Complexes are kept in Settings, so name them here where they are planned (#2089). */}
       <p className={styles.focusLink}>

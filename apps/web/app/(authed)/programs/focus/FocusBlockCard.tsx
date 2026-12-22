@@ -28,6 +28,7 @@ import {
   focusPoolEntryFor,
   focusSettingsFor,
   formatDuration,
+  isIsoDate,
   rangeLabel,
   storedIdListing,
 } from '@lifting-logbook/core';
@@ -48,10 +49,11 @@ import {
   focusRuleLines,
   isUsableStart,
   runLabel,
+  shortDate,
   suggestDeload,
   type OwnLift,
 } from '@lifting-logbook/view-models';
-import { focusAreaKey, focusTargetOptions } from '@/lib/focusDisplay';
+import { focusAreaKey, focusPeriodName, focusTargetOptions } from '@/lib/focusDisplay';
 import { sharedWork } from '@/lib/focusWorkout';
 import ConfirmRemove from './ConfirmRemove';
 import FocusPoolRow, { type WaveIncrements } from './FocusPoolRow';
@@ -131,14 +133,21 @@ export default function FocusBlockCard({
   const quality = isStrengthQuality(area);
   const shared = sharedWork(area);
   const unitLabel = block.period === 'quarterly' ? 'quarter' : 'month';
+  const forMacrocycle = block.period === 'macrocycle';
   // Auto-roll moves on to another area unless the user picks this one again.
   const nextArea = block.nextArea ?? FOCUS_AREAS.find((other) => other !== area) ?? area;
 
   const [startDraft, setStartDraft] = useState<string | null>(null);
+  // A macrocycle block's start past its end, which wasn't saved: said, not silently undone (#2672).
+  const [refusedStart, setRefusedStart] = useState<string | null>(null);
+  // Only while it is still a macrocycle block whose end the date is past.
+  const pastEnd = forMacrocycle && refusedStart !== null && refusedStart > range.end ? refusedStart : null;
   function commitStart() {
     if (startDraft !== null && startDraft !== block.start && isUsableStart(block, startDraft, today)) {
       onPatch({ start: startDraft });
     }
+    // ISO dates compare correctly as strings; `pastEnd` checks it is still past the end.
+    setRefusedStart(startDraft !== null && isIsoDate(startDraft) ? startDraft : null);
     setStartDraft(null);
   }
   const usableDraft = startDraft !== null && startDraft !== block.start && isUsableStart(block, startDraft, today);
@@ -207,7 +216,7 @@ export default function FocusBlockCard({
           <AreaDot area={area} />
           <span className={styles.blockName}>{area}</span>
           <span className={styles.blockMeta}>
-            {block.period === 'quarterly' ? 'Quarterly' : 'Monthly'} · {rangeLabel(block)}
+            {focusPeriodName(block.period)} · {rangeLabel(block)}
           </span>
         </button>
         <span className={styles.priority}>
@@ -263,9 +272,12 @@ export default function FocusBlockCard({
             <Field label="Period" hint={`Runs ${runLabel(range.start, range.end)}`}>
               <Seg
                 label="Period"
+                // A macrocycle block is made in the next macrocycle's setup; here it can only switch
+                // to a month or a quarter (#2672).
                 options={[
                   ['quarterly', 'Quarterly'],
                   ['monthly', 'Monthly'],
+                  ...(forMacrocycle ? ([['macrocycle', 'For the macrocycle']] as const) : []),
                 ]}
                 value={block.period}
                 onChange={(period) => onPatch({ period })}
@@ -276,31 +288,41 @@ export default function FocusBlockCard({
               hint={
                 draftLeaves ?
                   'Not saved yet. Press Enter or leave the date to save it; the block then moves to Up next.'
+                : forMacrocycle ?
+                  `Any day up to the macrocycle’s last workout, ${shortDate(range.end)}`
                 : block.align === 'calendar' ?
                   `Aligned to calendar ${unitLabel}s`
                 : `Runs one ${unitLabel} from this date`
               }
             >
               <div className={styles.row}>
-                <Seg
-                  label="Starts"
-                  options={[
-                    ['calendar', 'Calendar'],
-                    ['custom', 'Custom date'],
-                  ]}
-                  value={block.align}
-                  onChange={(align) => onPatch({ align })}
-                />
+                {!forMacrocycle && (
+                  <Seg
+                    label="Starts"
+                    options={[
+                      ['calendar', 'Calendar'],
+                      ['custom', 'Custom date'],
+                    ]}
+                    value={block.align}
+                    onChange={(align) => onPatch({ align })}
+                  />
+                )}
                 {block.align === 'custom' && (
                   <input
                     type="date"
                     className={`${styles.dateInput} focus-ring`}
                     aria-label="Start date"
+                    max={forMacrocycle ? range.end : undefined}
+                    aria-invalid={pastEnd !== null || undefined}
+                    aria-describedby={pastEnd !== null ? `${bodyId}-past-end` : undefined}
                     // A date input reports a complete value on every keystroke of the
                     // year ("0002-…", "0020-…"), so the value saves once it rests, or
                     // on blur or Enter, and only when it is a date the block can run from.
                     value={startDraft ?? block.start}
-                    onChange={(e) => setStartDraft(e.target.value)}
+                    onChange={(e) => {
+                      setStartDraft(e.target.value);
+                      setRefusedStart(null);
+                    }}
                     onBlur={commitStart}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') e.currentTarget.blur();
@@ -308,6 +330,12 @@ export default function FocusBlockCard({
                   />
                 )}
               </div>
+              {pastEnd !== null && (
+                <p id={`${bodyId}-past-end`} className={styles.alert} role="alert">
+                  Not saved: {shortDate(pastEnd)} is after the macrocycle’s last workout, {shortDate(range.end)}.
+                  Choose a day up to then.
+                </p>
+              )}
             </Field>
             <Field
               label="Selection"
@@ -467,12 +495,20 @@ export default function FocusBlockCard({
               </div>
             </div>
 
-            <Field label="When it ends" hint="A summary of volume and PRs is shown either way.">
+            <Field
+              label="When it ends"
+              hint={
+                forMacrocycle ?
+                  // A macrocycle block gets no renewal prompt (#2672).
+                  'Let it end: the next macrocycle’s setup is where you add what follows. Auto-roll: the next area runs a month from the day after. A summary of volume and PRs is shown either way.'
+                : 'A summary of volume and PRs is shown either way.'
+              }
+            >
               <div className={styles.row}>
                 <Seg
                   label="When it ends"
                   options={[
-                    ['prompt', 'Prompt me'],
+                    ['prompt', forMacrocycle ? 'Let it end' : 'Prompt me'],
                     ['autoroll', 'Auto-roll'],
                   ]}
                   value={block.onEnd}
