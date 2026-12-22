@@ -1,0 +1,1818 @@
+# Requirements
+
+What Lifting Logbook must do, and the constraints on how. The scheme (IDs, fields, statuses, how
+to change an entry) is in [README.md](README.md); the decision behind it is
+[ADR-060](../adr/ADR-060-specification-catalogue.md).
+
+Precise values (formulas, rounding, thresholds, limits) are business rules and belong in
+`rules.md` ([#2647](https://github.com/merickvaughn/lifting-logbook/issues/2647)); measurable
+targets belong in `quality.md` ([#2649](https://github.com/merickvaughn/lifting-logbook/issues/2649)).
+An entry here says what the app does and, where a rule decides the detail, says so.
+
+## Contents
+
+| # | Area |
+|---|---|
+| 1 | [Accounts and sign-in](#accounts-and-sign-in) |
+| 2 | [Data isolation](#data-isolation) |
+| 3 | [API contract](#api-contract) |
+| 4 | [Programs and macrocycles](#programs-and-macrocycles) |
+| 5 | [Macrocycle dashboard](#macrocycle-dashboard) |
+| 6 | [Workout schedule](#workout-schedule) |
+| 7 | [Workout logging](#workout-logging) |
+| 8 | [Grouped and staged sets](#grouped-and-staged-sets) |
+| 9 | [Timed groups](#timed-groups) |
+| 10 | [Workout timer](#workout-timer) |
+| 11 | [Training maxes](#training-maxes) |
+| 12 | [Onboarding](#onboarding) |
+| 13 | [Strength goals](#strength-goals) |
+| 14 | [Lifts](#lifts) |
+| 15 | [Weekly sets per muscle group](#weekly-sets-per-muscle-group) |
+| 16 | [Focus work](#focus-work) |
+| 17 | [Diet and training phases](#diet-and-training-phases) |
+| 18 | [Supplements](#supplements) |
+| 19 | [Body weight and measurements](#body-weight-and-measurements) |
+| 20 | [Physique](#physique) |
+| 21 | [History](#history) |
+| 22 | [Import](#import) |
+| 23 | [Export, backups and clearing data](#export-backups-and-clearing-data) |
+| 24 | [Settings](#settings) |
+| 25 | [Mobile and sync](#mobile-and-sync) |
+| 26 | [Operations](#operations) |
+| 27 | [Scope limits](#scope-limits) |
+
+---
+
+## Accounts and sign-in
+
+### requirement-1
+
+**Status:** accepted · **Authority:** [ADR-005][adr-005]; [J5][jobs]
+
+A person signs in through the hosted sign-in page. A signed-out visitor to any signed-in screen is
+sent to sign in.
+
+### requirement-2
+
+**Status:** accepted · **Authority:** [ADR-005][adr-005]; [ADR-032][adr-032]
+
+Every API route except the health, readiness and version probes requires a lifter's bearer token,
+which the API verifies. A request with a missing or invalid token is refused. The one exception is
+the internal supplement sheet mirror, which accepts only a Google-signed service token
+([ADR-047][adr-047]).
+
+### requirement-3
+
+**Status:** accepted · **Authority:** [ADR-032][adr-032]
+
+The API accepts browser calls only from an explicit list of allowed origins.
+
+### requirement-4
+
+**Status:** accepted · **Authority:** [PRD non-goal: commercial SaaS][non-goals]
+
+Accounts exist for a known, small set of users. The app has no self-serve signup, billing or
+subscriptions.
+
+## Data isolation
+
+### requirement-5
+
+**Status:** accepted · **Authority:** [ADR-010][adr-010]
+
+A signed-in user can read and change only their own data. Another user's rows are invisible to
+every read and write, including a request that names one by its id.
+
+### requirement-6
+
+**Status:** accepted · **Authority:** [ADR-010][adr-010]
+
+If the database cannot tell which user a request belongs to, a read returns no rows and a write is
+refused.
+
+### requirement-7
+
+**Status:** proposed · **Authority:** [ADR-051][adr-051] (decision 1); client-supplied ids are [#1696][i-1696]
+
+A write that supplies an identifier already used by another user's row is refused without
+revealing anything about that row.
+
+## API contract
+
+### requirement-8
+
+**Status:** accepted · **Authority:** [ADR-006][adr-006]
+
+The API is REST over HTTP with JSON bodies. It offers no GraphQL endpoint.
+
+### requirement-9
+
+**Status:** accepted · **Authority:** [ADR-052][adr-052]
+
+Every route a client uses is served under the `/v1` path prefix. The health, readiness and version
+probes are served without a prefix. Until [#1709][i-1709] lands, the other routes are also still
+served without the prefix.
+
+### requirement-10
+
+**Status:** accepted · **Authority:** [ADR-053][adr-053]
+
+A failed request returns one error body shape, with a human-readable message and a kebab-case error
+code from a fixed list.
+
+### requirement-11
+
+**Status:** accepted · **Authority:** [ADR-055][adr-055]
+
+The API publishes an OpenAPI description of every route, and the committed description always
+matches what the code generates.
+
+### requirement-12
+
+**Status:** accepted · **Authority:** [ADR-056][adr-056]
+
+The web client checks the API's responses on the logging path (lift records, the workout, training
+maxes and their history) against a shared schema. A read that doesn't match fails; a write that
+doesn't match is reported and its body still used.
+
+### requirement-218
+
+**Status:** proposed · **Authority:** [ADR-056][adr-056] (decision 8); [#1754][i-1754]
+
+The web and mobile clients check every API response they use against a shared schema, not only the
+logging path's.
+
+### requirement-13
+
+**Status:** accepted · **Authority:** [ADR-054][adr-054]
+
+The API limits request volume per signed-in user, and per client address for requests without a
+user. An over-limit request gets a rate-limited error body.
+
+### requirement-14
+
+**Status:** accepted · **Authority:** [ADR-051][adr-051] (decision 3)
+
+Creating, changing or deleting a logged set, changing a lift in a workout, and creating a focus
+block each accept an `Idempotency-Key`. Sent again with a key the API has already answered, the
+write returns the first response without running again; the same key with different content is
+refused.
+
+## Programs and macrocycles
+
+### requirement-15
+
+**Status:** accepted · **Authority:** [PRD overview: program support][prd-overview]; [J2][jobs]
+
+The lifter can browse the built-in program catalogue and choose a program. Choosing a program keeps
+the lifter's history and training maxes.
+
+### requirement-16
+
+**Status:** accepted · **Authority:** owner decision, [PR #255][pr-255] (2026-05-15); [ADR-048][adr-048] (the program's length)
+
+The lifter can create, edit and delete their own program in an editor, as rows of day, lift, week,
+sets, reps and load, and can set the program's length.
+
+### requirement-17
+
+**Status:** accepted · **Authority:** [Initial training max discovery][p-discovery]
+
+Each program week is a training, test or deload week, and the current macrocycle reports the type
+of its current week.
+
+### requirement-18
+
+**Status:** accepted · **Authority:** [Initial training max discovery][p-discovery]
+
+A deload week never moves a training max. A test week sets the training max from the lifter's
+attempt instead of adding the usual increment.
+
+### requirement-19
+
+**Status:** accepted · **Authority:** [ADR-042][adr-042]; [Import macrocycle assignment][p-macro-import]
+
+The lifter can start a macrocycle of their program. Each macrocycle keeps a stable id, a program's
+macrocycles are numbered in date order, and history lists them.
+
+### requirement-20
+
+**Status:** accepted · **Authority:** owner decision, [#1550][i-1550] (2026-12-01); owner decision, [PR #2334][pr-2334] (2026-12-14)
+
+The lifter can start the next macrocycle, on the same or another program, and sees the training
+maxes it will start from before starting it.
+
+### requirement-21
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 23)
+
+The lifter can log a workout that belongs to no program. It appears in history, changes no
+program, and cannot be dated in the future.
+
+## Macrocycle dashboard
+
+### requirement-22
+
+**Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]; [ADR-038][adr-038]
+
+The macrocycle page opens the active macrocycle's dashboard. A macrocycle number other than the
+current one shows a not-found page.
+
+### requirement-23
+
+**Status:** accepted · **Authority:** owner decision, [#1550][i-1550] (2026-12-01)
+
+With no current macrocycle, a lifter with no training maxes is sent to onboarding, and a lifter
+with training maxes is offered to start the next macrocycle.
+
+### requirement-24
+
+**Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]; [J3][jobs]
+
+The dashboard lists every week of the macrocycle with its workouts, grouped under mesocycle
+headings when the program has more than one.
+
+### requirement-219
+
+**Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]
+
+On the dashboard the current week is open and the others are closed, and any week can be opened or
+closed.
+
+### requirement-220
+
+**Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]; [J3][jobs]
+
+The dashboard shows how many of the macrocycle's workouts are completed, out of its total.
+
+### requirement-25
+
+**Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]; [J3][jobs]
+
+Each workout shows whether it is completed, upcoming, missed or skipped. A missed workout changes no
+training max and can still be opened and logged.
+
+### requirement-26
+
+**Status:** accepted · **Authority:** [J2][jobs]; [Cycle dashboard screen][p-dashboard]
+
+Before a session, each workout shows its planned sets with weights worked out from the lifter's
+training maxes.
+
+### requirement-27
+
+**Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]
+
+Selecting a workout opens its detail page, from which the lifter can start logging it, change its
+lifts and, where the workout has one, start its timed run.
+
+## Workout schedule
+
+### requirement-28
+
+**Status:** accepted · **Authority:** [Workout scheduling override][p-schedule]; [ADR-037][adr-037]
+
+The lifter can set no schedule, fixed training days, or rotating weekly patterns. The schedule
+gives the program's workouts dates without changing their numbers.
+
+### requirement-29
+
+**Status:** accepted · **Authority:** [Workout scheduling override][p-schedule]
+
+Each workout in a macrocycle has a scheduled date, shown on the dashboard and on the workout.
+
+### requirement-30
+
+**Status:** accepted · **Authority:** [Workout scheduling override][p-schedule]; [ADR-037][adr-037]
+
+Saving a schedule re-dates the current macrocycle's remaining workouts, unless the lifter clears
+the option to do so.
+
+### requirement-31
+
+**Status:** accepted · **Authority:** owner decision, [PR #185][pr-185] (2026-05-06); owner decision, [PR #277][pr-277] (2026-05-17)
+
+The lifter can reschedule a workout, skip it with a reason, and undo the skip.
+
+### requirement-32
+
+**Status:** accepted · **Authority:** [Workout scheduling override][p-schedule] (phase 4)
+
+The lifter can change the date a workout is logged on, and every view then shows the logged date.
+
+## Workout logging
+
+### requirement-33
+
+**Status:** accepted · **Authority:** [J1][jobs]; [Workout logging screen][p-logging]
+
+The logger shows one lift at a time with a marker per lift, and an overview of the whole workout.
+The lifter can jump to any lift from either.
+
+### requirement-34
+
+**Status:** accepted · **Authority:** [J4][jobs]; [Workout logging screen][p-logging]; [Body weight history][p-body-weight]
+
+When a workout has a lift with a body-weight component and no weigh-in is recorded for the
+workout's date, the logger asks for body weight before showing the lifts, and saves it as that
+date's weigh-in.
+
+### requirement-35
+
+**Status:** accepted · **Authority:** [J4][jobs]; [Body weight history][p-body-weight]
+
+For a lift with a body-weight component, the app shows the added weight to load, worked out from the
+weigh-in on the workout's own date, and says body weight is not logged when that date has none.
+
+### requirement-36
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]
+
+Warm-up sets are shown for reference and are not logged.
+
+### requirement-37
+
+**Status:** accepted · **Authority:** [J1][jobs]; [Workout logging screen][p-logging]
+
+Working sets are prefilled with the planned weight and reps. The lifter logs each set's weight and
+reps, with an optional note.
+
+### requirement-38
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]
+
+The lifter can reopen a logged set, change it and save it, or delete it.
+
+### requirement-39
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]
+
+A workout whose working sets are all logged opens read-only.
+
+### requirement-40
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; owner decision, [#2051][i-2051] (2026-12-10)
+
+Once every set is logged, the lifter can finish the workout. Before then, the lifter can end it
+early after a confirmation, which leaves the unlogged sets unlogged.
+
+### requirement-41
+
+**Status:** accepted · **Authority:** owner decision, [PR #186][pr-186] (2026-05-06); [ADR-059][adr-059]
+
+The lifter can add, replace or remove lifts in one workout through Manage Lifts, without changing
+the program.
+
+## Grouped and staged sets
+
+### requirement-42
+
+**Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]
+
+The lifter can group lifts as a superset (two lifts) or a circuit (three or more), for this workout
+only or for every occurrence of the program day. A group shows as one card that runs its rounds in
+order, and the lifter can ungroup it.
+
+### requirement-43
+
+**Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]
+
+A program row can name a group, through the program editor or a program file.
+
+### requirement-44
+
+**Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]
+
+The lifter can save named groups in Settings and add a saved group to a workout.
+
+### requirement-45
+
+**Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]
+
+A logged set carries its group, and history says which lifts it was grouped with and in which
+round.
+
+### requirement-46
+
+**Status:** accepted · **Authority:** [Grouped and staged sets][p-grouped]
+
+The lifter can log a drop set or a rest-pause set as one set with later stages, each with its own
+weight and reps, and a program row can plan stages on its last set. A complex's sets cannot have
+stages.
+
+## Timed groups
+
+### requirement-47
+
+**Status:** accepted · **Authority:** [Timed groups][p-timed-groups]; [Tabata work-rest timing][p-tabata]
+
+A program row can give its group a timing: a time cap, a round every fixed interval, or rounds of
+work then rest. Every member of a group carries the same timing. Only work-then-rest timing may be
+given to a single lift; the other timings need a group.
+
+### requirement-48
+
+**Status:** accepted · **Authority:** [Timed groups][p-timed-groups]
+
+A capped group runs a clock from its first logged set. Sets logged after the cap are marked over
+time, the group counts as done when the clock ends, and the lifter can add a round while it runs.
+
+### requirement-49
+
+**Status:** accepted · **Authority:** [Timed groups][p-timed-groups]; owner decision, [#2065][i-2065] (2026-12-10)
+
+A capped group's lifts progress by the total reps done inside the cap.
+
+### requirement-50
+
+**Status:** accepted · **Authority:** [Timed groups][p-timed-groups]
+
+An interval group is logged round by round.
+
+### requirement-51
+
+**Status:** accepted · **Authority:** [Tabata work-rest timing][p-tabata]
+
+The timer runs each work-then-rest round at the planned lengths, not the lifter's own rest and
+preparation settings.
+
+### requirement-52
+
+**Status:** accepted · **Authority:** [Tabata work-rest timing][p-tabata]
+
+After a work-then-rest run, the logger shows one reps entry per round, prefilled from the last
+matching workout.
+
+## Workout timer
+
+### requirement-53
+
+**Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]
+
+The lifter can start a timed workout from the workout detail page. The timer page has a dial and a
+settings tab, and the detail page shows a docked small timer.
+
+### requirement-54
+
+**Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]; [Grouped and staged sets][p-grouped]
+
+The timer runs each set as preparation, set and rest, in planned order, with warm-ups optional and
+no rest after the last set. A group's members run back to back with one rest per round.
+
+### requirement-55
+
+**Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]
+
+The lifter can choose among the timer's duration presets, which include heavier and lighter days,
+and edit every duration.
+
+### requirement-56
+
+**Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]
+
+The timer alerts by beep, by vibration, by both or silently, with an optional countdown before a
+set. When a rest runs out, it either starts the next set or keeps counting past zero, as the lifter
+chooses.
+
+### requirement-57
+
+**Status:** accepted · **Authority:** [Workout rest timer][p-rest-timer]; [ADR-035][adr-035]
+
+By default the screen stays awake while the timer runs, and the lifter can turn that off. A running
+timer survives leaving the page and coming back.
+
+### requirement-58
+
+**Status:** accepted · **Authority:** owner decision, [#2709][i-2709] (2026-12-21)
+
+Each set in the logger has a control that starts the timer at that set, so the lifter can log
+actual reps and weight during a timed workout.
+
+### requirement-59
+
+**Status:** accepted · **Authority:** [Workout in progress bar][p-in-progress-bar]
+
+While a timed workout runs, a bar under the navigation of every signed-in page shows the workout's
+name and the time left, says when it is paused, and links back to the workout.
+
+### requirement-221
+
+**Status:** accepted · **Authority:** [Workout in progress bar][p-in-progress-bar]
+
+The workout-in-progress bar is hidden on a page that already shows the timer, and disappears when
+the run ends.
+
+## Training maxes
+
+### requirement-60
+
+**Status:** accepted · **Authority:** [J2][jobs]; [Training max management][p-tm]
+
+The lifter can see each lift's training max with its unit and the date it was last updated, edit
+any of them in place, and save all edits at once. A lift with no training max can be given one.
+
+### requirement-61
+
+**Status:** accepted · **Authority:** [Training max management][p-tm]
+
+A training max that is not a positive number is refused, and nothing is saved.
+
+### requirement-62
+
+**Status:** accepted · **Authority:** [Training max management][p-tm]
+
+When a training max is stored in a unit other than the lifter's preferred one, the app also shows
+it converted, and saves it in its stored unit.
+
+### requirement-63
+
+**Status:** accepted · **Authority:** [ADR-017][adr-017]; [Smart file import][p-smart-import]
+
+The training maxes page shows each lift's training max history, and the training-max imports the
+lifter can undo.
+
+### requirement-64
+
+**Status:** accepted · **Authority:** owner decision, [PR #1185][pr-1185] (2026-11-07)
+
+A rep max calculator takes a weight and reps and shows an estimated one-rep max and the weight for
+each rep count in a range a rule sets. It saves nothing.
+
+### requirement-65
+
+**Status:** accepted · **Authority:** [J2][jobs]; [PRD success metric: training max updated correctly][metrics]; [Lift progression types][p-progression]
+
+After a session, each lift's training max moves by the lift's progression and the week's type, as
+the rules for that progression say.
+
+### requirement-66
+
+**Status:** accepted · **Authority:** [Missing training max setup][p-missing-tm]
+
+The API lists lifts that have logged sets but no training max, each with an estimate when one can
+be made. The lifter can stop being asked about a lift, and can ask again later.
+
+### requirement-67
+
+**Status:** accepted · **Authority:** [Missing training max setup][p-missing-tm]
+
+The training maxes page lists lifts without a training max. Each can be set up, or hidden so the app
+stops asking; hidden lifts are listed and can be asked about again.
+
+### requirement-68
+
+**Status:** accepted · **Authority:** [Missing training max setup][p-missing-tm]
+
+Finishing a workout that included lifts with no training max offers to set them up. A failure to
+look them up never stops the lifter leaving the workout.
+
+### requirement-69
+
+**Status:** accepted · **Authority:** [Missing training max setup][p-missing-tm]
+
+An import's result lists the lifts it wrote sets for that still have no training max, except those
+the lifter said not to ask about.
+
+### requirement-70
+
+**Status:** accepted · **Authority:** [Missing training max setup][p-missing-tm]
+
+A suggested training max is never saved until the lifter confirms it.
+
+### requirement-71
+
+**Status:** proposed · **Authority:** [Missing training max setup][p-missing-tm]
+
+Where progression meets a lift with no training max, the lifter sees a screen that offers to set
+one up.
+
+## Onboarding
+
+### requirement-72
+
+**Status:** accepted · **Authority:** [Onboarding program-first lift seeding][p-seeding]; [Available equipment][p-equipment]
+
+A new lifter is taken through choosing how to enter maxes, their equipment (when offered),
+choosing a program, entering lifts and confirming training maxes.
+
+### requirement-73
+
+**Status:** accepted · **Authority:** [Initial training max discovery][p-discovery]; [Onboarding any-lift max estimation][p-any-lift]
+
+The lifter enters maxes by estimating from a recent set, testing a max, typing a one-rep max,
+typing training maxes, or importing a file.
+
+### requirement-74
+
+**Status:** accepted · **Authority:** [Onboarding program-first lift seeding][p-seeding]; [Onboarding any-lift max estimation][p-any-lift]
+
+The lifts step starts with the chosen program's lifts when it is empty, and keeps the lifter's
+edits when they go back and choose again. The lifter can add any catalogue or custom lift and remove
+any row. Importing a file replaces the seeded rows.
+
+### requirement-75
+
+**Status:** accepted · **Authority:** [Onboarding program-first lift seeding][p-seeding]
+
+The lifter continues from the lifts step only with at least one row, each with a weight above zero
+and, for methods that use a set, reps above zero.
+
+### requirement-76
+
+**Status:** accepted · **Authority:** [Onboarding any-lift max estimation][p-any-lift]
+
+Confirming shows the training max for each lift, saves them for the chosen program and starts the
+first macrocycle. If saving the maxes fails after the macrocycle starts, the lifter still reaches
+it and can set maxes in Settings.
+
+### requirement-77
+
+**Status:** accepted · **Authority:** [Onboarding any-lift max estimation][p-any-lift]
+
+Estimating from a set explains the formula and advises keeping the set's reps under the limit a
+rule sets.
+
+## Strength goals
+
+### requirement-78
+
+**Status:** accepted · **Authority:** [Strength goal tracking][p-goals]
+
+The lifter can set, change and remove a goal per lift: an absolute weight, or a multiple of body
+weight.
+
+### requirement-79
+
+**Status:** accepted · **Authority:** [Strength goal tracking][p-goals]
+
+A body-weight goal uses the lifter's latest weigh-in. The goals page can record a weigh-in for
+today.
+
+### requirement-80
+
+**Status:** accepted · **Authority:** [Strength goal tracking][p-goals]; [J3][jobs]
+
+Each goal shows progress as the training max as a percentage of the goal.
+
+## Lifts
+
+### requirement-81
+
+**Status:** accepted · **Authority:** [Lift library exercise tagging][p-tagging]; [Lift movement profiles][p-profiles]; [Strength quality focus][p-qualities]
+
+The app has a built-in catalogue of lifts. Each has a name, a role (compound or accessory), default
+primary and secondary muscles, a movement profile and the strength qualities it trains.
+
+### requirement-82
+
+**Status:** accepted · **Authority:** [Stable lift ids migration][p-stable-ids]
+
+A catalogue lift's id never changes once released.
+
+### requirement-83
+
+**Status:** accepted · **Authority:** [Lift library exercise tagging][p-tagging]
+
+Built-in programs name catalogue lifts, and a lift id the app doesn't know is refused.
+
+### requirement-84
+
+**Status:** accepted · **Authority:** [Stable lift ids migration][p-stable-ids]
+
+A lift written another way (an abbreviation, an alias, another spelling) resolves to the right
+lift wherever the lifter types or imports one. API responses give both a lift's id and its display
+name.
+
+### requirement-85
+
+**Status:** accepted · **Authority:** [ADR-049][adr-049]; [Lift modifications][p-modifications]
+
+The lifter can add their own alternative names for a lift. An alternative name that already
+resolves to a lift is refused.
+
+### requirement-86
+
+**Status:** accepted · **Authority:** [Custom lifts][p-custom-lifts]; [Lift movement profiles][p-profiles]
+
+The lifter can create, list, rename and delete their own lifts, each with a movement profile they
+can edit.
+
+### requirement-87
+
+**Status:** accepted · **Authority:** [Stable lift ids migration][p-stable-ids]
+
+Renaming a custom lift keeps its history, training max and settings. Deleting one that has history
+archives it: it still shows in history but leaves the lift pickers.
+
+### requirement-88
+
+**Status:** accepted · **Authority:** [ADR-036][adr-036] (Amendment 5)
+
+A new custom lift, or a rename, that uses a catalogue lift's name, id or alias is refused.
+
+### requirement-89
+
+**Status:** accepted · **Authority:** [Weekly sets per muscle group][p-weekly-sets]; [ADR-036][adr-036]
+
+The lifter can override a lift's primary and secondary muscles. The lift editor shows the muscles
+in effect, where they come from, and a reset.
+
+### requirement-90
+
+**Status:** accepted · **Authority:** [Lift progression types][p-progression]; [ADR-043][adr-043]
+
+The lifter sets each lift's progression in Settings: linear, double, gated on a set of as many reps
+as possible, a percentage wave, or manual. A default progression and rep range apply to lifts with
+none of their own.
+
+### requirement-91
+
+**Status:** accepted · **Authority:** [Lift progression types][p-progression]
+
+The API refuses an unknown progression type, or a rep range whose low end is above its high end.
+
+### requirement-92
+
+**Status:** accepted · **Authority:** [Lift modifications][p-modifications]; [ADR-041][adr-041]
+
+The lifter can define named modifications of a lift (such as wide grip), each with a description
+and a choice: it moves no training max, the lift's training max, or a training max of its own.
+Deleting a modification that is in use archives it.
+
+### requirement-93
+
+**Status:** accepted · **Authority:** [Lift modifications][p-modifications]
+
+A logged set records which modifications were on. The app refuses a modification that isn't the
+lifter's or isn't for that set's lift, and two modifications with their own training max on one
+set.
+
+### requirement-94
+
+**Status:** accepted · **Authority:** [Lift modifications][p-modifications]
+
+The logger shows a toggle for each active modification of a lift, and an Add button. A toggle
+changes only sets not yet logged; turning on a modification with its own training max turns off
+another and re-plans the warm-ups and unlogged sets.
+
+### requirement-95
+
+**Status:** accepted · **Authority:** [Lift modifications][p-modifications]
+
+A logged set shows its modifications by name in the logger and in lift history.
+
+### requirement-96
+
+**Status:** accepted · **Authority:** [Lift modifications][p-modifications]
+
+A program row can say which modifications start on.
+
+### requirement-97
+
+**Status:** accepted · **Authority:** [Modification load amounts][p-load-amounts]
+
+A modification can take an amount (such as a vest's weight), with an optional default. A set
+records an amount per modification; an amount for a modification that is off or takes none, or a
+negative amount, is refused.
+
+### requirement-98
+
+**Status:** accepted · **Authority:** [Modification load amounts][p-load-amounts]
+
+A recorded amount shows beside the modification's name and changes no training max, plan,
+estimate, record or volume.
+
+### requirement-99
+
+**Status:** accepted · **Authority:** [Lift how-to video links][p-video-links]
+
+A link beside a lift's name, in the logger, the add-workout form and the lift's page, opens a how-to
+video in a new tab: the lifter's own link, else a curated video, else a video search for the lift.
+
+### requirement-100
+
+**Status:** accepted · **Authority:** [Lift how-to video links][p-video-links]
+
+The lifter can set their own link for any lift, and can clear it. A link that isn't an `https`
+address with a host, is too long, or holds a character a browser can't use is refused.
+
+### requirement-101
+
+**Status:** accepted · **Authority:** [Lift how-to video links][p-video-links]
+
+The app sends no request to a video site until the lifter follows the link.
+
+### requirement-102
+
+**Status:** accepted · **Authority:** [Available equipment][p-equipment]
+
+The lifter can tick the equipment they own from a fixed checklist in Settings, or say they have
+everything. A lifter who has saved no list is treated as owning everything.
+
+### requirement-103
+
+**Status:** accepted · **Authority:** [Available equipment][p-equipment]; [ADR-059][adr-059]
+
+A program lift the lifter can't do with their equipment is marked with what it needs, and lifts
+they can do are offered as swaps. Accepting a swap saves it as a standing swap, which leaves alone
+any workout that has logged sets or lift changes.
+
+### requirement-104
+
+**Status:** accepted · **Authority:** [Available equipment][p-equipment]
+
+Lift pickers for focus pools and for adding a workout list the lifts the lifter can do first, and
+label the others with what they need.
+
+### requirement-105
+
+**Status:** proposed · **Authority:** [Available equipment][p-equipment] (part 5)
+
+The macrocycle planning agent is told the lifter's equipment and plans only lifts they can do.
+Shipping the agent on a screen needs [requirement-215](#requirement-215) superseded or narrowed
+first.
+
+### requirement-106
+
+**Status:** accepted · **Authority:** [Barbell complexes][p-complexes]
+
+The lifter can create, edit and delete a complex: a name and an ordered list of lifts with reps.
+Built-in complexes are listed read-only for every lifter, and their names are refused for the
+lifter's own.
+
+### requirement-107
+
+**Status:** accepted · **Authority:** [Barbell complexes][p-complexes]
+
+A program row can plan a complex. The workout names the lift that limits its weight, or shows the
+complex unplanned with an offer to set the missing training max.
+
+### requirement-108
+
+**Status:** accepted · **Authority:** [Barbell complexes][p-complexes]
+
+A complex is logged as one card, one tap per round, saving one set per lift per round, each marked
+with the complex and round.
+
+### requirement-109
+
+**Status:** accepted · **Authority:** [Barbell complexes][p-complexes]
+
+A set done in a complex never moves or estimates a lift's training max.
+
+### requirement-110
+
+**Status:** accepted · **Authority:** [Barbell complexes][p-complexes] (addenda)
+
+A complex can carry interval timing (work, rest and a round cap), which the timer counts.
+
+### requirement-111
+
+**Status:** accepted · **Authority:** [Barbell complexes][p-complexes] (addenda)
+
+A complex can have a training max of its own, which replaces the limiting lift's, and moves only
+when the lifter edits it or agrees at Finish workout.
+
+### requirement-112
+
+**Status:** accepted · **Authority:** [Barbell complexes][p-complexes] (addendum)
+
+A complex can be done in a workout outside any program.
+
+## Weekly sets per muscle group
+
+### requirement-113
+
+**Status:** accepted · **Authority:** [Weekly sets per muscle group][p-weekly-sets]
+
+The app shows a program's weekly sets per muscle group in the program details, the program editor,
+the current program page and the dashboard's open week.
+
+### requirement-114
+
+**Status:** accepted · **Authority:** [Weekly sets per muscle group][p-weekly-sets]
+
+The dashboard's open week shows planned and done sets. Skipping a workout lowers planned, a lift
+change in a workout updates both, and logging raises done.
+
+### requirement-115
+
+**Status:** accepted · **Authority:** [Weekly sets per muscle group][p-weekly-sets]
+
+The lifter can switch the table to movement patterns.
+
+### requirement-116
+
+**Status:** accepted · **Authority:** [Weekly sets per muscle group][p-weekly-sets]
+
+The table shows one column when every week is the same, and lists lifts with no muscles as not
+counted.
+
+## Focus work
+
+### requirement-117
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; [Physique explorer][p-physique]; [Strength quality focus][p-qualities]
+
+A focus block targets one muscle area or one strength quality.
+
+### requirement-118
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; owner decision, [#2672][i-2672] (2026-12-21)
+
+The lifter sets a focus block's period (a month, a quarter or the macrocycle's length) and how it
+lines up with the calendar.
+
+### requirement-222
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+The lifter sets a focus block's priority, how its lifts are chosen, and what it does when a planned
+lift already trains its area.
+
+### requirement-223
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+The lifter sets a focus block's progression and its timer.
+
+### requirement-224
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; owner decision, [#2234][i-2234] (2026-12-13)
+
+The lifter sets what a deload week does to a focus block and what happens when the block ends.
+
+### requirement-225
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+A focus block's status (queued, active or ended) comes from its dates.
+
+### requirement-119
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; owner decision, [#2702][i-2702] (2026-12-21); [Strength quality focus][p-qualities]
+
+The lifter can add any lift to a block's pool. A new quality block starts with lifts that train
+that quality, and a same-area block that follows another starts with a copy of its pool.
+
+### requirement-120
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]; owner decision, [#2540][i-2540] (2026-12-19)
+
+Each pool lift has a rule for when it is included, and can follow a catalogue program's progression
+style instead of the block's.
+
+### requirement-121
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+The lifter can change which pool lifts run on a given day from the workout's detail page.
+
+### requirement-122
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+When a planned lift already trains a block's area, the workout names that lift and applies the
+block's choice: swap, reduce, skip, or do it anyway.
+
+### requirement-123
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+Under double progression a focus lift shows last session's reps. Under progression by rate of
+perceived exertion it shows the target as reps in reserve.
+
+### requirement-124
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+The lifter sets extra sets and focus minutes per day. When a day's focus work comes to more than
+those, an advice card offers to trim it or keep everything; a trim applies to that day only, can be
+undone, and is remembered.
+
+### requirement-125
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+On the focus page the lifter adds, orders, cancels and renews blocks and sees what is next. A block
+set to prompt for renewal asks when it is near its end.
+
+### requirement-126
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+The workout's detail page shows a summary of the day's focus work.
+
+### requirement-226
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+The lifter can place focus work before, after or among the program lifts, and reorder it by drag or
+by keyboard.
+
+### requirement-227
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+Focus rows that were skipped or trimmed still show on the workout, each with its reason.
+
+### requirement-228
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+If the focus plan can't load, the workout's planned lifts still show, with a notice.
+
+### requirement-127
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+The calendar shows the program and focus blocks over time, with a marker for today. An ended block's
+card shows its sessions, sets, volume and personal records.
+
+### requirement-128
+
+**Status:** accepted · **Authority:** [Focus work accessory blocks][p-focus]
+
+A block set to roll over gets its successor, starting the day after it ends, without duplicates.
+
+### requirement-129
+
+**Status:** accepted · **Authority:** [Strength quality focus][p-qualities]
+
+A training phase that calls for strength or power suggests a matching focus block a number of
+days before the phase starts. The lifter can change that number in Settings; otherwise a default
+applies. The lifter can dismiss it, and a block is
+never created without the lifter confirming it.
+
+## Diet and training phases
+
+### requirement-130
+
+**Status:** accepted · **Authority:** owner decision, [PR #1909][pr-1909] and [PR #1929][pr-1929] (2026-12-09)
+
+The lifter records diet phases and training phases, each with a start date and an optional end
+date. Two phases of one kind never overlap, and starting a new one ends an open one the day before.
+
+### requirement-131
+
+**Status:** accepted · **Authority:** owner decision, [PR #1934][pr-1934] (2026-12-09)
+
+The phases in force on a date show on the workout's detail page, in lift history and on the
+calendar.
+
+## Supplements
+
+### requirement-132
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]
+
+The lifter sets day types (such as lift day and rest day), each with an optional session time.
+
+### requirement-133
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]
+
+The supplements page shows today's stack by when to take it, around the workout and through the
+day, with a protein total and a list of pending items the lifter can start with one tap.
+
+### requirement-134
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]
+
+An item has one or more doses, each with a time slot, amount, servings and the day types it applies
+to.
+
+### requirement-135
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]
+
+The lifter can combine items into a mix, choosing where the mix goes, and split a mix back. A mix
+names its parts.
+
+### requirement-136
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]
+
+The page shows advisories, never errors, for these five cases: a stimulant late in the day, a
+daily caffeine total over its limit, a daily potassium total over its limit, an adaptogen at night,
+and a dose with no amount. The limits and the cutoff time are business rules.
+
+### requirement-137
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]
+
+An item's detail shows how to take it, where to buy it, its facts and its overlaps with other
+items.
+
+### requirement-229
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]
+
+An item's detail shows why athletes take it, how strong the evidence is, its cautions and its
+sources.
+
+### requirement-138
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]
+
+The lifter edits an item in a form whose autofill writes only fields the lifter hasn't typed in.
+The lifter can select several items to move, combine, mark active or pending, or remove, and can
+replace an item with a suggested overlap. Removed items can be restored.
+
+### requirement-139
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]
+
+The app keeps a log of stack changes and answers what the lifter was taking on any date, linked
+from lift history.
+
+### requirement-140
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]; owner decision, [#1381][i-1381] (2026-11-18)
+
+Typing an item's name offers matches from a shared catalogue and from product labels in the
+National Institutes of Health's Dietary Supplement Label Database.
+
+### requirement-141
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]; owner decision, [#1381][i-1381] (2026-11-18)
+
+The lifter can ask a language model to suggest an item's details from its name. The result is saved
+unverified, and counts toward no total or advisory until the lifter confirms it.
+
+### requirement-142
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]; [ADR-040][adr-040]
+
+The lifter can import a stack from a Google Sheets link or a file.
+
+### requirement-143
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]; [ADR-047][adr-047]
+
+Once the lifter links a Google Sheet, the stack is copied to it one way. A failure to copy never
+blocks a change to the stack.
+
+### requirement-144
+
+**Status:** accepted · **Authority:** [Supplements module][p-supplements]
+
+The lifter can export the stack as text, and sees a preview before copying it.
+
+## Body weight and measurements
+
+### requirement-145
+
+**Status:** accepted · **Authority:** [Body weight history][p-body-weight]
+
+Weigh-ins belong to the lifter, one per date, whatever program is running. An API client can list
+weigh-ins for a date range, record or replace a date's weigh-in, delete one, and read the latest by
+date.
+
+### requirement-146
+
+**Status:** accepted · **Authority:** [Body weight history][p-body-weight]; [Body measurement tracking][p-measurements]
+
+History has a weight chart and a list of weigh-ins, newest first, in the lifter's unit, where the
+lifter adds, edits and deletes weigh-ins. The calendar shows body weight over time.
+
+### requirement-147
+
+**Status:** accepted · **Authority:** [Body weight history][p-body-weight]
+
+The lifter can have the app find weigh-ins written in the notes of body-weight lift sets. It lists
+what it found, leaves conflicting and already-recorded dates unticked, and saves only what the
+lifter ticks.
+
+### requirement-148
+
+**Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]; [Physique explorer][p-physique]
+
+The lifter can record body weight, height, arm span, body fat, circumferences and lengths of the
+body and limbs, and skinfolds, from a fixed list of kinds.
+
+### requirement-149
+
+**Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
+
+The form to record measurements is dated, every field is optional, and every field says how to
+take the measurement.
+
+### requirement-150
+
+**Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
+
+A limb can be recorded as one value or as left and right values. On one date a limb has one form or
+the other, never both.
+
+### requirement-151
+
+**Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
+
+Chest, natural waist, pant waist and hips can be entered around or flat. A flat entry is saved as
+the circumference, and the form shows what will be saved.
+
+### requirement-152
+
+**Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
+
+A table shows each measurement's latest value with its date, and can show the four flat kinds as
+flat widths. A chart draws a chosen measurement, with one line per side.
+
+### requirement-153
+
+**Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
+
+An API client can list measurements by date range and kind.
+
+### requirement-230
+
+**Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
+
+An API client can record several measurement values for a date without touching that date's other
+values, and can delete one value.
+
+### requirement-231
+
+**Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
+
+A measurement value out of bounds, in a unit that doesn't fit its kind, or breaking the
+one-form-per-limb rule is refused.
+
+### requirement-154
+
+**Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]
+
+A weigh-in recorded as a measurement is the same weigh-in the body weight endpoints show.
+
+### requirement-155
+
+**Status:** accepted · **Authority:** [Physique explorer][p-physique]
+
+With every skinfold site its formula needs recorded on one date, the app works out body fat from
+them.
+
+### requirement-156
+
+**Status:** proposed · **Authority:** [Weight projection][p-projection]
+
+History shows a weight projection for a horizon the lifter picks, up to a maximum: the projected
+weight with its range and weekly rate, a chart, and the split between fat and lean mass. With too
+little history it shows how much more is needed.
+
+### requirement-157
+
+**Status:** proposed · **Authority:** [Weight projection][p-projection]
+
+Once activity-tracker data exists, the lifter can ask what the projection would be at a daily
+calorie intake they enter.
+
+### requirement-158
+
+**Status:** proposed · **Authority:** [Weight projection][p-projection]
+
+The app stores daily energy burned, activity sessions and a dated calorie target, and the mobile app
+syncs them from Android Health Connect.
+
+### requirement-159
+
+**Status:** proposed · **Authority:** [Weight projection][p-projection]
+
+The data download ([requirement-187](#requirement-187)) also includes daily energy, activity
+sessions and calorie targets.
+
+## Physique
+
+### requirement-160
+
+**Status:** accepted · **Authority:** [Physique explorer][p-physique]
+
+The physique page flags areas that look out of balance by four checks: left against right,
+proportion to frame, ratio between areas, and change over time. Each finding gives the numbers, the
+reference it was checked against, and that reference's source.
+
+### requirement-161
+
+**Status:** accepted · **Authority:** [Physique explorer][p-physique]; owner decision, [#2350][i-2350] (2026-12-14)
+
+The lifter can change every check's thresholds and windows, or turn a check off. The frame check is
+off by default for every area.
+
+### requirement-162
+
+**Status:** accepted · **Authority:** [Physique explorer][p-physique]
+
+The app asks the lifter's age once, when a method needs it, and keeps it with the physique
+settings.
+
+### requirement-163
+
+**Status:** accepted · **Authority:** [Physique explorer][p-physique]
+
+The page shows a front and back body map, shading each area by its largest finding, usable by
+keyboard and labelled in text. Every area also appears in a list.
+
+### requirement-164
+
+**Status:** accepted · **Authority:** [Physique explorer][p-physique]
+
+When there are too few measurements for a check, no finding appears and the page lists the
+measurements needed.
+
+### requirement-165
+
+**Status:** accepted · **Authority:** [Physique explorer][p-physique]
+
+A finding for a focus area offers to start a focus block, opening the focus page filled in, with
+nothing saved until the lifter saves. A finding for an area that already has a current or queued
+block links to that block instead.
+
+### requirement-166
+
+**Status:** accepted · **Authority:** [Physique explorer][p-physique]
+
+The page says its findings are proportion conventions, not a health assessment, and suggests
+checking with a professional when left and right differ by more than the asymmetry threshold, a
+business rule.
+
+### requirement-167
+
+**Status:** accepted · **Authority:** [Physique explorer][p-physique]
+
+The mobile app has a physique page.
+
+### requirement-168
+
+**Status:** accepted · **Authority:** [Physique explorer][p-physique]
+
+Measurements, age and physique settings are never sent to a language model.
+
+## History
+
+### requirement-169
+
+**Status:** accepted · **Authority:** [J3][jobs]; [ADR-017][adr-017]; [Import macrocycle assignment][p-macro-import]
+
+History shows logged sets by lift, a timeline of training max changes, the program's macrocycles
+with the imports that can be undone, and measurements.
+
+## Import
+
+### requirement-170
+
+**Status:** accepted · **Authority:** [Smart file import][p-smart-import]; [Download my data export][p-export]
+
+The lifter brings a CSV file in from one import page, and the app works out what the file holds:
+lift records, training maxes, strength goals, a program, complexes, custom lifts, groups, day groups
+or equipment.
+
+### requirement-171
+
+**Status:** accepted · **Authority:** [Smart file import][p-smart-import]
+
+The app shows what it decided a file is, how sure it is, why, and what else it could be. When it
+isn't sure, the lifter picks the destination or skips the file; the app never routes it alone.
+
+### requirement-172
+
+**Status:** accepted · **Authority:** [Smart file import][p-smart-import]
+
+The lifter can map a file's columns to the fields the app expects, and override the app's guesses.
+
+### requirement-173
+
+**Status:** accepted · **Authority:** [ADR-040][adr-040]
+
+The lifter can import from a Google Sheets link instead of a file, choosing which tabs.
+
+### requirement-174
+
+**Status:** accepted · **Authority:** [Smart file import][p-smart-import]; [Stable lift ids migration][p-stable-ids]
+
+Before anything is saved, the lifter sees a preview of what the import would add, change and skip,
+with before and after values for changes. A row that repeats an earlier row in the file shows as
+skipped.
+
+### requirement-175
+
+**Status:** accepted · **Authority:** [Smart file import][p-smart-import]; [Import macrocycle assignment][p-macro-import]; [Lift modifications][p-modifications]
+
+The lifter can review lift rows before saving: leave rows out, point a lift name at the lift they
+mean, or map it to a new modification of a lift, and the app remembers that spelling.
+
+### requirement-176
+
+**Status:** accepted · **Authority:** [Smart file import][p-smart-import]; [Stable lift ids migration][p-stable-ids]
+
+Importing the same file twice creates no duplicates, even when it spells a lift several ways.
+
+### requirement-177
+
+**Status:** accepted · **Authority:** [Smart file import][p-smart-import]
+
+The app refuses a file over its size or row limit, and says so.
+
+### requirement-178
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]
+
+The lifter can run an import as a dry run, which reports what saving would do without saving.
+
+### requirement-179
+
+**Status:** accepted · **Authority:** [Smart file import][p-smart-import]
+
+The lifter can see their imports and undo one, including training-max imports. An undo leaves alone
+any row edited since the import.
+
+### requirement-180
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]
+
+The lifter chooses which program an import goes into.
+
+### requirement-181
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]
+
+Importing lift records, the lifter sees the sets grouped into macrocycles and can accept or change
+the grouping before saving, including sending sets that belong to no program to workouts outside
+any program.
+
+### requirement-182
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]
+
+The lifter can continue an imported run of a program as the current macrocycle.
+
+### requirement-183
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]
+
+While macrocycles are being renumbered or an import is running, the app refuses a conflicting
+request with a conflict error rather than writing to the wrong macrocycle.
+
+### requirement-184
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]; owner decision, [#1174][i-1174] (2026-11-06)
+
+The lifter can ask a language model for suggestions on grouping an import. The app sends it only a
+reduced summary with the lifter's own names masked, and the lifter can ignore what it suggests.
+
+### requirement-185
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]
+
+The lifter can have an import replace existing data (all of it, only imported data, or a date
+range), and sees what would be removed before confirming.
+
+## Export, backups and clearing data
+
+### requirement-186
+
+**Status:** accepted · **Authority:** [Download my data export][p-export]; [J5][jobs]
+
+The lifter can download all their data from Settings as one zip: a CSV per kind of data and one
+JSON file with everything, its schema version and the time of export. Another program's data goes
+in its own folder.
+
+### requirement-187
+
+**Status:** accepted · **Authority:** [Download my data export][p-export]; [Modification load amounts][p-load-amounts]; [Lift how-to video links][p-video-links]; [Available equipment][p-equipment]; [Body weight history][p-body-weight]; [Body measurement tracking][p-measurements]
+
+The download includes the lifter's modification amounts, own video links, equipment, weigh-ins and
+other measurements. Once it ships, [requirement-159](#requirement-159) adds tracker data.
+
+### requirement-188
+
+**Status:** accepted · **Authority:** [Download my data export][p-export]
+
+Each exported CSV can be imported again and is recognised as the right kind. An account with no data
+still gets a valid zip. Only the signed-in user's own data is exported.
+
+### requirement-189
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 22)
+
+The lifter can download lift records alone, in parts that each fit one import.
+
+### requirement-190
+
+**Status:** accepted · **Authority:** owner decision, [#1188][i-1188] (2026-11-07)
+
+A second download while one is still being prepared is refused with a message to wait.
+
+### requirement-191
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]; [ADR-044][adr-044]
+
+Before an import overwrites data or the lifter clears data, the app saves a backup of what it
+removes, and the lifter can restore, download or delete it until it expires. If the backup fails,
+nothing is removed. Expired backups are deleted automatically.
+
+### requirement-192
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]; [ADR-044][adr-044]
+
+The lifter can clear their training data, after seeing counts of what will go.
+
+## Settings
+
+### requirement-193
+
+**Status:** accepted · **Authority:** [Training max management][p-tm]; [Body measurement tracking][p-measurements]
+
+The lifter chooses pounds or kilograms. Lengths follow the weight unit unless the lifter picks a
+length unit, and changing either changes only what is shown.
+
+### requirement-194
+
+**Status:** accepted · **Authority:** [ADR-057][adr-057]
+
+The lifter chooses a theme and a light or dark mode.
+
+### requirement-195
+
+**Status:** accepted · **Authority:** [Training max precision standard][s-precision]; [J2][jobs]
+
+A workout weight worked out from a training max is one the lifter can load. A weight the lifter
+types is kept as typed. The rounding rules are in the training max precision standard.
+
+### requirement-196
+
+**Status:** accepted · **Authority:** [ADR-038][adr-038]
+
+A glossary page defines the training vocabulary, and help links in the app open the matching entry.
+
+## Mobile and sync
+
+### requirement-197
+
+**Status:** accepted · **Authority:** [J5][jobs]
+
+The lifter's data is kept on the server under their account, so the same logs show on any device
+they sign in from. The web app's pages are usable in a phone's browser; the measure is a quality
+target.
+
+### requirement-198
+
+**Status:** accepted · **Authority:** [ADR-050][adr-050]
+
+The mobile app signs in with the same accounts as the web app, keeps the session in the device's
+secure storage, and sends it with every API call.
+
+### requirement-199
+
+**Status:** accepted · **Authority:** [ADR-050][adr-050]
+
+The mobile app follows the device's light or dark setting and takes its colours from the same
+design tokens as the web app.
+
+### requirement-200
+
+**Status:** accepted · **Authority:** [ADR-051][adr-051]; [J5][jobs]
+
+Sending the same logged set again, with the same lift, date, set and values, returns the stored set
+instead of creating a second one. The same set with different values is refused as a conflict.
+
+### requirement-217
+
+**Status:** proposed · **Authority:** [ADR-051][adr-051] (decision 1); [#1696][i-1696]
+
+A client can create a logged set with an identifier it made itself, so a set logged offline keeps
+its identity when it is sent.
+
+### requirement-201
+
+**Status:** proposed · **Authority:** [ADR-051][adr-051] (decisions 2 and 4)
+
+A client can ask for every logged set changed or deleted since a point it last read, in pages. A
+point too old to answer gets a response telling the client to start over.
+
+### requirement-202
+
+**Status:** proposed · **Authority:** [J5][jobs]; [PRD success metric: mobile availability][metrics]; [ADR-051][adr-051]
+
+The mobile app lets the lifter log a workout while offline and sends it when the connection
+returns, with no manual export.
+
+### requirement-203
+
+**Status:** accepted · **Authority:** [ADR-050][adr-050]
+
+The mobile app's screens take their data from the same view-model functions as the web app.
+
+## Operations
+
+### requirement-204
+
+**Status:** accepted · **Authority:** [Grafana Cloud observability stack][p-observability]; [ADR-018][adr-018]
+
+The API emits a trace for each HTTP request, and the web server's traces carry their identity
+through to the API.
+
+### requirement-205
+
+**Status:** accepted · **Authority:** [Grafana Cloud observability stack][p-observability]; [ADR-018][adr-018]
+
+Every API log line is structured JSON carrying the active trace and span ids.
+
+### requirement-206
+
+**Status:** accepted · **Authority:** [Grafana Cloud observability stack][p-observability]; [ADR-018][adr-018]; [ADR-020][adr-020]
+
+Telemetry leaves the service through an OpenTelemetry collector to Grafana Cloud, whose
+configuration is kept in the repository. Every error trace, and every trace slower than the latency
+threshold in the sampling policy ([ADR-020][adr-020]), is kept.
+
+### requirement-207
+
+**Status:** accepted · **Authority:** [ADR-033][adr-033]
+
+Logs and telemetry never carry a credential or a user's raw id. The allowlist of loggable headers
+and the keyed hash that stands in for a user are in [ADR-033][adr-033] and `CLAUDE.md`'s
+Observability section.
+
+### requirement-208
+
+**Status:** accepted · **Authority:** [On-call readiness][p-on-call]; [ADR-045][adr-045] · **Checked by:** review
+
+The API dashboard and alert rules are files in the repository. Alerts fire when the error rate,
+overall or on one route, or the latency crosses the threshold set in its rule file, and when
+traffic stops. Each alert links to its runbook.
+
+### requirement-209
+
+**Status:** accepted · **Authority:** [On-call readiness][p-on-call] · **Checked by:** review
+
+Runbooks exist for a surge of API errors, an unreachable database, an outage of the sign-in
+provider, and rolling back a bad deploy.
+
+### requirement-210
+
+**Status:** accepted · **Authority:** owner decision, [#798][i-798] (2026-07-11); [ADR-020][adr-020]
+
+An error from a write in the browser reaches the telemetry backend through a route on the web app's
+own origin.
+
+## Scope limits
+
+### requirement-211
+
+**Status:** accepted · **Authority:** [PRD non-goal: nutrition tracking][non-goals] · **Checked by:** review
+
+The app doesn't log food, meals, calories eaten or macronutrients. It may store an optional daily
+calorie target for the weight projection
+([requirement-158](#requirement-158)).
+
+### requirement-212
+
+**Status:** accepted · **Authority:** [PRD non-goal: social and community features][non-goals] · **Checked by:** review
+
+The app has no social features: no sharing, following or leaderboards.
+
+### requirement-213
+
+**Status:** accepted · **Authority:** [PRD non-goal: wearable data][non-goals] · **Checked by:** review
+
+The app doesn't store heart rate, sleep, heart rate variability or recovery data. It may store
+daily energy burned, steps and activity sessions from an activity tracker
+([requirement-158](#requirement-158)).
+
+### requirement-214
+
+**Status:** accepted · **Authority:** [PRD non-goal: video or form coaching][non-goals] · **Checked by:** review
+
+The app doesn't upload, store or play video, or analyse form. It may link to a video elsewhere.
+
+### requirement-215
+
+**Status:** accepted · **Authority:** [PRD non-goal: automated programming generation][non-goals] · **Checked by:** review
+
+No screen generates a program for the lifter: the lifter chooses or writes the program, and the app
+applies its math. The macrocycle planning agent ([ADR-016][adr-016]) exists behind the API, but no
+screen calls it; giving it one ([requirement-105](#requirement-105)) supersedes or narrows this
+entry.
+
+### requirement-216
+
+**Status:** accepted · **Authority:** [PRD non-goal: deload and missed-session recovery][non-goals] · **Checked by:** review
+
+The app doesn't add deload weeks or reset training maxes on its own after missed sessions. Deloads
+come only from the program or the lifter's own choices.
+
+## Proposals reviewed with nothing current
+
+Every proposal with status `shipped` or `accepted` is cited above, except these.
+
+| # | Proposal | Why nothing is current |
+|---|---|---|
+| 1 | [Onboarding guide](../proposals/2026-05-08-onboarding-guide.md) | A guide for developers joining the project (`docs/onboarding.md`); it describes no app behaviour |
+
+Phase 5 of [Workout scheduling override][p-schedule] (a workouts-per-week override in the program
+editor) was never built, and the proposal contradicts itself about it, so it gives no entry; the
+rest of that proposal does.
+
+<!-- Sources -->
+
+[jobs]: ../PRD.md#jobs-to-be-done
+[non-goals]: ../PRD.md#non-goals
+[metrics]: ../PRD.md#success-metrics
+[prd-overview]: ../PRD.md#overview
+[s-precision]: ../standards/training-max-precision.md
+
+[p-tagging]: ../proposals/2026-04-13-lift-library-exercise-tagging.md
+[p-dashboard]: ../proposals/2026-04-29-cycle-dashboard-screen.md
+[p-goals]: ../proposals/2026-04-29-strength-goal-tracking.md
+[p-tm]: ../proposals/2026-04-29-training-max-management.md
+[p-logging]: ../proposals/2026-04-29-workout-logging-screen.md
+[p-discovery]: ../proposals/2026-04-30-initial-training-max-discovery.md
+[p-observability]: ../proposals/2026-05-08-grafana-cloud-observability-stack.md
+[p-on-call]: ../proposals/2026-05-08-on-call-readiness.md
+[p-schedule]: ../proposals/2026-05-17-workout-scheduling-override.md
+[p-custom-lifts]: ../proposals/2026-06-03-custom-lifts.md
+[p-profiles]: ../proposals/2026-06-03-lift-movement-profiles.md
+[p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
+[p-smart-import]: ../proposals/2026-06-09-smart-file-import.md
+[p-seeding]: ../proposals/2026-06-28-onboarding-program-first-lift-seeding.md
+[p-export]: ../proposals/2026-08-26-download-my-data-export.md
+[p-rest-timer]: ../proposals/2026-08-28-workout-rest-timer.md
+[p-weekly-sets]: ../proposals/2026-09-25-weekly-sets-per-muscle-group.md
+[p-focus]: ../proposals/2026-10-24-focus-work-accessory-blocks.md
+[p-modifications]: ../proposals/2026-11-05-lift-modifications.md
+[p-stable-ids]: ../proposals/2026-11-05-stable-lift-ids-migration.md
+[p-macro-import]: ../proposals/2026-11-06-import-macrocycle-assignment.md
+[p-progression]: ../proposals/2026-11-10-lift-progression-types.md
+[p-missing-tm]: ../proposals/2026-11-12-missing-training-max-setup.md
+[p-supplements]: ../proposals/2026-11-18-supplements-module.md
+[p-complexes]: ../proposals/2026-11-27-barbell-complexes.md
+[p-body-weight]: ../proposals/2026-12-03-body-weight-history.md
+[p-grouped]: ../proposals/2026-12-06-grouped-and-staged-sets.md
+[p-measurements]: ../proposals/2026-12-08-body-measurement-tracking.md
+[p-load-amounts]: ../proposals/2026-12-10-modification-load-amounts.md
+[p-timed-groups]: ../proposals/2026-12-10-timed-groups.md
+[p-projection]: ../proposals/2026-12-10-weight-projection.md
+[p-in-progress-bar]: ../proposals/2026-12-10-workout-in-progress-bar.md
+[p-tabata]: ../proposals/2026-12-11-tabata-work-rest-timing.md
+[p-equipment]: ../proposals/2026-12-13-available-equipment.md
+[p-video-links]: ../proposals/2026-12-13-lift-how-to-video-links.md
+[p-physique]: ../proposals/2026-12-13-physique-explorer.md
+[p-qualities]: ../proposals/2026-12-13-strength-quality-focus.md
+
+[adr-005]: ../adr/ADR-005-authentication-strategy.md
+[adr-006]: ../adr/ADR-006-rest-and-graphql-dual-transport.md
+[adr-010]: ../adr/ADR-010-multi-tenancy-data-isolation.md
+[adr-016]: ../adr/ADR-016-cycle-planning-agent.md
+[adr-017]: ../adr/ADR-017-training-max-history-table.md
+[adr-018]: ../adr/ADR-018-observability-stack.md
+[adr-020]: ../adr/ADR-020-tail-based-sampling-policy.md
+[adr-032]: ../adr/ADR-032-cloud-run-api-public-invoker.md
+[adr-033]: ../adr/ADR-033-log-header-allowlist.md
+[adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md
+[adr-036]: ../adr/ADR-036-muscle-group-defaults-and-fractional-set-counts.md
+[adr-037]: ../adr/ADR-037-schedule-dates-program-days.md
+[adr-038]: ../adr/ADR-038-training-time-vocabulary.md
+[adr-040]: ../adr/ADR-040-google-sheets-link-import.md
+[adr-041]: ../adr/ADR-041-lift-modification-storage.md
+[adr-042]: ../adr/ADR-042-macrocycle-table-and-numbering.md
+[adr-043]: ../adr/ADR-043-lift-progression-resolution-and-storage.md
+[adr-044]: ../adr/ADR-044-data-snapshots-and-expiry-job.md
+[adr-045]: ../adr/ADR-045-monitoring-source-of-truth.md
+[adr-047]: ../adr/ADR-047-supplement-sheet-mirror.md
+[adr-048]: ../adr/ADR-048-custom-program-length-on-spec-rows.md
+[adr-049]: ../adr/ADR-049-per-lifter-lift-aliases.md
+[adr-050]: ../adr/ADR-050-mobile-client-architecture.md
+[adr-051]: ../adr/ADR-051-offline-logging-and-sync.md
+[adr-052]: ../adr/ADR-052-api-route-versioning.md
+[adr-053]: ../adr/ADR-053-api-error-body-and-codes.md
+[adr-054]: ../adr/ADR-054-api-rate-limiting.md
+[adr-055]: ../adr/ADR-055-generated-openapi-spec.md
+[adr-056]: ../adr/ADR-056-api-response-validation.md
+[adr-057]: ../adr/ADR-057-color-mode-as-dark-theme-variants.md
+[adr-059]: ../adr/ADR-059-standing-equipment-swaps.md
+
+[i-798]: https://github.com/merickvaughn/lifting-logbook/issues/798
+[i-1174]: https://github.com/merickvaughn/lifting-logbook/issues/1174
+[i-1188]: https://github.com/merickvaughn/lifting-logbook/issues/1188
+[i-1381]: https://github.com/merickvaughn/lifting-logbook/issues/1381
+[i-1550]: https://github.com/merickvaughn/lifting-logbook/issues/1550
+[i-1696]: https://github.com/merickvaughn/lifting-logbook/issues/1696
+[i-1709]: https://github.com/merickvaughn/lifting-logbook/issues/1709
+[i-1754]: https://github.com/merickvaughn/lifting-logbook/issues/1754
+[i-2051]: https://github.com/merickvaughn/lifting-logbook/issues/2051
+[i-2065]: https://github.com/merickvaughn/lifting-logbook/issues/2065
+[i-2234]: https://github.com/merickvaughn/lifting-logbook/issues/2234
+[i-2350]: https://github.com/merickvaughn/lifting-logbook/issues/2350
+[i-2540]: https://github.com/merickvaughn/lifting-logbook/issues/2540
+[i-2672]: https://github.com/merickvaughn/lifting-logbook/issues/2672
+[i-2702]: https://github.com/merickvaughn/lifting-logbook/issues/2702
+[i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
+[pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
+[pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
+[pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255
+[pr-277]: https://github.com/merickvaughn/lifting-logbook/pull/277
+[pr-1185]: https://github.com/merickvaughn/lifting-logbook/pull/1185
+[pr-1909]: https://github.com/merickvaughn/lifting-logbook/pull/1909
+[pr-1929]: https://github.com/merickvaughn/lifting-logbook/pull/1929
+[pr-1934]: https://github.com/merickvaughn/lifting-logbook/pull/1934
+[pr-2334]: https://github.com/merickvaughn/lifting-logbook/pull/2334

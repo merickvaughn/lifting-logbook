@@ -66,6 +66,9 @@ docs/glossary.md     — Training vocabulary (macrocycle, mesocycle/block, micro
                        app labels say "lift", not "exercise"; catalog copy keeps its authors'
                        words) and the other meanings of "cycle", "wave" and "phase"; mirrored
                        in-app at /glossary (packages/view-models/src/glossary.ts)
+docs/spec/           — Specification catalogue: what the app must currently do, as entries with
+                       append-only IDs (requirement-N, rule-N, use-case-N, quality-N), each with
+                       its authority and status (ADR-060; docs/spec/README.md)
 scripts/             — Repository automation scripts
 archive/             — Frozen, unbuilt code kept for reference; nothing imports it (see archive/*/README.md)
 ```
@@ -296,7 +299,8 @@ If `--format json` is not supported by the installed `gh` version, fall back to 
     - **Project journal** (`sessions/lifting-logbook/`): write or update this session's **stub** per the global journal workflow (see [Engineering Journal](#engineering-journal)) — PR merged, decisions made
     - **Meta journal** (`sessions/meta/`): update if `CLAUDE.md` was modified or a new platform constraint was discovered
     - **ROADMAP.md**: if this PR completes a work stream listed in a milestone's Active Work table, move that row to the milestone's Shipped table; if the Active Work table becomes empty, replace it with `| *(all shipped)* | | |`
-    - **Proposal Status**: if this PR ships, accepts, or declines a proposal, update the `**Status:**` field in the matching `docs/proposals/*.md` file **and** its ROADMAP.md Proposals-table row in the same PR, so the proposal file and the roadmap never diverge
+    - **Proposal Status**: if this PR ships, accepts, or declines a proposal, update the `**Status:**` field in the matching `docs/proposals/*.md` file **and** its ROADMAP.md Proposals-table row in the same PR, so the proposal file and the roadmap never diverge. Accepting a proposal also adds its acceptance criteria to the [specification catalogue](docs/spec/README.md) as `proposed` entries, and shipping it makes those entries `accepted` ([ADR-060](docs/adr/ADR-060-specification-catalogue.md) decision 5)
+    - **Specification catalogue**: if this PR changes what the app must do, it adds, edits, supersedes or retires the matching entries in `docs/spec/` (see [Specification catalogue](#specification-catalogue))
 13. Write the stub's `<!-- next-session-context -->` block and display it as the closing output of the session
 
 ### Waiting on a deploy
@@ -546,7 +550,16 @@ creates needs one `epic:<slug>` label (`.claude/propose.json` → `github_projec
 - The master template is at `dev-env/claude/templates/proposal.md` — do not duplicate it here
 - Statuses: `draft` → `accepted` → `shipped` | `declined`
 - Update the `**Status:**` field in the proposal file when status changes
+- When a proposal is `accepted`, add its acceptance criteria to the specification catalogue as
+  `proposed` entries; when it is `shipped`, make those entries `accepted` (ADR-060 decision 5)
 - Update the linked issue's milestone or labels to match if scope changes
+
+### Specification catalogue
+
+`docs/spec/` says what the app must currently do ([ADR-060](docs/adr/ADR-060-specification-catalogue.md)).
+**A PR that changes required behaviour updates the matching catalogue entries in the same PR.** How
+to add, supersede or retire an entry, why IDs are never reused, and what to do when code contradicts
+an entry are in [`docs/spec/README.md`](docs/spec/README.md).
 
 ### ROADMAP.md maintenance
 
