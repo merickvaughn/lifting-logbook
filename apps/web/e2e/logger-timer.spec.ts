@@ -102,6 +102,31 @@ test('a run started on the details page carries over to the logger, and back (#2
   expect(await dockPhase(page)).toBe(onLogger);
 });
 
+// WCAG 2.2 SC 1.4.13: the icon button's name shows on keyboard focus, and Escape hides it without
+// moving focus, since on a phone it covers the bar's lift line (#2730).
+test("the paused bar's icon button shows its name on focus, and Escape hides it (#2730)", async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
+  await page.getByRole('region', { name: 'Working sets' }).getByRole('button', { name: 'Start timer at set 1' }).click();
+  const dock = page.getByRole('region', { name: 'Workout timer' });
+  await dock.getByRole('button', { name: 'Pause' }).click();
+  await dock.getByRole('button', { name: 'Resume' }).focus();
+  await page.keyboard.press('Tab');
+  const stay = dock.getByRole('button', { name: 'Skip prep, stay paused' });
+  await expect(stay).toBeFocused();
+  const tip = stay.locator('[data-tip]');
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText('Skip prep, stay paused');
+
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await expect(stay).toBeFocused();
+  // Shown again the next time it takes focus.
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(tip).toBeVisible();
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 

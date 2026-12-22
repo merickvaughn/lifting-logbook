@@ -47,6 +47,9 @@ export default function WorkoutTimerDock({
 }: Props) {
   const { phase, running, paused, remaining, progress, overrun, setOrdinal } = timer;
   const [expanded, setExpanded] = useState(false);
+  // Escape hides the stay-paused button's name until focus and the pointer leave it: on a phone it
+  // covers the bar's lift line (WCAG 2.2 SC 1.4.13, #2730).
+  const [tipDismissed, setTipDismissed] = useState(false);
 
   const sheetRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
@@ -241,9 +244,18 @@ export default function WorkoutTimerDock({
                 className={`${styles.dockBtn} ${styles.dockBtnIcon} focus-ring`}
                 onClick={timer.skipStayPaused}
                 aria-label={stayPausedName}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setTipDismissed(true);
+                }}
+                onBlur={() => setTipDismissed(false)}
+                onMouseLeave={() => setTipDismissed(false)}
               >
                 <SkipStayPausedIcon />
-                <span className={styles.tip} aria-hidden="true" data-tip>
+                <span
+                  className={`${styles.tip} ${tipDismissed ? styles.tipDismissed : ''}`}
+                  aria-hidden="true"
+                  data-tip
+                >
                   {stayPausedName}
                 </span>
               </button>
