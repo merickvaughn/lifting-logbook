@@ -297,8 +297,15 @@ test('help links, back links and Remove dose are at least 24px in both direction
   await expectTappable(glossary, 'program page help link');
   await expectTappable(page.getByRole('link', { name: /^(Set up focus work|Edit focus blocks)$/ }), 'focus work link');
 
+  // The plan page shares the program page's back-link rule.
+  await page.goto('/macrocycle/1/plan', { timeout: 90_000 });
+  await expectTappable(page.getByRole('link', { name: '← Back to macrocycle' }), 'plan page Back to macrocycle');
+
   await page.goto('/macrocycle/1/workout/1/detail/manage-lifts/edit/Squat', { timeout: 90_000 });
   await expectTappable(page.getByRole('link', { name: /^← Back to / }), 'Back to Manage Lifts');
+
+  await page.goto('/macrocycle/1/workout/1/detail/manage-lifts/pick?action=add', { timeout: 90_000 });
+  await expectTappable(page.getByRole('link', { name: '← Back to Manage Lifts' }), 'pick page Back to Manage Lifts');
 
   await page.goto('/history');
   await expectTappable(page.getByRole('link', { name: 'Record a non-cycle workout' }), 'Record a non-cycle workout');
