@@ -132,15 +132,27 @@ export function restNamesNextLift(phase: TimerPhase): boolean {
   return phase.kind === 'rest' && phase.next != null && !isRoundRest(phase);
 }
 
-/** The primary control's label, for both surfaces. */
+/**
+ * The primary control's label, for both surfaces. It names the phase it ends (#2730): a bare "Skip"
+ * read like a set row's "Skip set N today", which drops the set. A set's is "End set", not "Skip
+ * set", for the same reason: it ends the set's countdown and logs nothing.
+ */
 export function primaryActionLabel(
   running: boolean,
   phase: TimerPhase | null,
   overrun: boolean,
 ): string {
   if (!running) return 'Start';
-  if (phase?.kind !== 'rest') return 'Skip';
-  return overrun ? 'Start next set' : 'Skip rest';
+  switch (phase?.kind) {
+    case 'rest':
+      return overrun ? 'Start next set' : 'Skip rest';
+    case 'prep':
+      return 'Skip prep';
+    case 'activation':
+      return 'Skip activation';
+    default:
+      return 'End set';
+  }
 }
 
 /** A length said aloud: "2 minutes", "1 minute 30 seconds", "45 seconds". */

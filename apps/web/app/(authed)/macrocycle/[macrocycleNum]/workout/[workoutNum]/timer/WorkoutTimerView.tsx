@@ -328,7 +328,7 @@ export default function WorkoutTimerView({
               type="button"
               className={`${styles.btnSecondary} focus-ring`}
               onClick={timer.skipStayPaused}
-              aria-label={skipStayPausedName(phase.kind === 'rest')}
+              aria-label={skipStayPausedName(primaryActionLabel(true, phase, false))}
             >
               <SkipStayPausedIcon /> Stay paused
             </button>

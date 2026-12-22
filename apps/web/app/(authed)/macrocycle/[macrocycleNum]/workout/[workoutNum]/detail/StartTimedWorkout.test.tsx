@@ -61,7 +61,7 @@ describe('StartTimedWorkout restart', () => {
     );
     await settleTimerStorage();
     await user.click(screen.getByRole('button', { name: /Start timed workout/ }));
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
     now = T0 + 20_000;
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     return user;

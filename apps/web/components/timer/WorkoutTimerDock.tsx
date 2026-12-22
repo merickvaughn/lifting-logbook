@@ -47,6 +47,25 @@ export default function WorkoutTimerDock({
 }: Props) {
   const { phase, running, paused, remaining, progress, overrun, setOrdinal } = timer;
   const [expanded, setExpanded] = useState(false);
+  // Escape hides the stay-paused button's name until focus and the pointer leave it: on a phone it
+  // covers the bar's lift line (WCAG 2.2 SC 1.4.13, #2730).
+  const [tipDismissed, setTipDismissed] = useState(false);
+  // Shown on hover too, while focus may be elsewhere, so Escape is heard from the whole page then.
+  const [tipHovered, setTipHovered] = useState(false);
+  useEffect(() => {
+    if (!tipHovered) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTipDismissed(true);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [tipHovered]);
+  // The button goes when the run resumes, with no mouseleave or blur, so both reset with it.
+  useEffect(() => {
+    if (paused) return;
+    setTipHovered(false);
+    setTipDismissed(false);
+  }, [paused]);
 
   const sheetRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
@@ -163,7 +182,7 @@ export default function WorkoutTimerDock({
   const label = phaseLabel(phase, paused);
   const sub = phaseSubLabel(phase);
   const nextLabel = primaryActionLabel(true, phase, overrun);
-  const stayPausedName = skipStayPausedName(phase.kind === 'rest');
+  const stayPausedName = skipStayPausedName(primaryActionLabel(true, phase, false));
 
   return (
     <>
@@ -186,6 +205,11 @@ export default function WorkoutTimerDock({
               kind={phase.kind}
               overrun={overrun}
             />
+            {/* The ring alone didn't say it opens anything (#2730): an "open upward" mark, the
+                sheet's "⌄ Back to workout" turned over. The button's name says it in words. */}
+            <span className={styles.expandMark} aria-hidden="true" data-expand-mark>
+              ⌃
+            </span>
           </button>
 
           {/* Clicking the text opens the sheet too, a bigger target than the ring. It isn't a second
@@ -228,16 +252,32 @@ export default function WorkoutTimerDock({
               {paused ? 'Resume' : 'Pause'}
             </button>
             {/* While paused, skipping can keep the pause too (#2397). The bar has no room for words
-                on a phone, so the icon alone, named and with a tooltip. */}
+                on a phone, so the icon alone, named, with its name shown above it on hover and on
+                keyboard focus (#2730); a `title` showed on hover only. */}
             {paused && (
               <button
                 type="button"
                 className={`${styles.dockBtn} ${styles.dockBtnIcon} focus-ring`}
                 onClick={timer.skipStayPaused}
                 aria-label={stayPausedName}
-                title={stayPausedName}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setTipDismissed(true);
+                }}
+                onBlur={() => setTipDismissed(false)}
+                onMouseEnter={() => setTipHovered(true)}
+                onMouseLeave={() => {
+                  setTipHovered(false);
+                  setTipDismissed(false);
+                }}
               >
                 <SkipStayPausedIcon />
+                <span
+                  className={`${styles.tip} ${tipDismissed ? styles.tipDismissed : ''}`}
+                  aria-hidden="true"
+                  data-tip
+                >
+                  {stayPausedName}
+                </span>
               </button>
             )}
             <button
