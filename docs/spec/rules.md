@@ -2131,22 +2131,29 @@ Code: `apps/api/src/programs/non-cycle.util.ts` (`latestNonCycleDay`, `nonCycleD
 
 **Status:** accepted · **Authority:** owner request, [#2790][i-2790] (2026-12-22)
 
-A non-cycle workout can be moved whole into a workout of the program's current macrocycle that has
-no sets logged. Its sets keep every field but their program, macrocycle and workout number, and the
-non-cycle workout no longer exists. The move gets 409 `workout-has-sets` when the target has sets,
-400 when the target isn't one of the macrocycle's workouts, 400 `workout-before-macrocycle` when the
-non-cycle workout is dated before the macrocycle's start, and 409 `macrocycle-not-current` when the
-macrocycle isn't the current one. In each refused case nothing is written.
+A logged workout can be moved whole into a workout of the program's current macrocycle that has no
+sets logged. The workout is a non-cycle workout or a workout of another of the user's macrocycles,
+in any program. Its sets keep every field but their program, macrocycle and workout number, and
+the workout is gone from where it was; that macrocycle keeps its dates, status and the training
+maxes its end set. The move gets 409 `workout-has-sets` when the target has sets, 400 when the
+target isn't one of the macrocycle's workouts or the workout is already in this macrocycle, 400
+`workout-before-macrocycle` when the workout is dated before the macrocycle's start, 409
+`macrocycle-not-current` when the macrocycle isn't the current one, 409 `macrocycle-read-only` when
+the workout's macrocycle is imported, and 404 when the workout or its macrocycle isn't the user's.
+In each refused case nothing is written. Every place the app offers or confirms a move names the
+macrocycle the workout belongs to now, or says it belongs to none.
 
-Code: `apps/api/src/programs/attach-non-cycle-workout.controller.ts` (`AttachNonCycleWorkoutController`)
+Code: `apps/api/src/programs/attach-workout.controller.ts` (`AttachWorkoutController`),
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/loggedWorkouts.ts`
+(`belongsTo`)
 
 ### rule-317
 
 **Status:** accepted · **Authority:** owner request, [#2790][i-2790] (2026-12-22)
 
-Moving a non-cycle workout into a skipped workout clears that workout's skip.
+Moving a logged workout into a skipped workout clears that workout's skip.
 
-Code: `apps/api/src/programs/attach-non-cycle-workout.controller.ts` (`AttachNonCycleWorkoutController`)
+Code: `apps/api/src/programs/attach-workout.controller.ts` (`AttachWorkoutController`)
 
 ## Workout timer
 

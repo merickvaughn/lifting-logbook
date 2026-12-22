@@ -17,6 +17,7 @@ const row = (program: string, macrocycleNum: number, workoutNum: number) => ({
   sets: 3,
 });
 
+// spec: rule-316
 describe('which macrocycle a logged workout belongs to (#2790)', () => {
   it('says a non-cycle workout is in no macrocycle', () => {
     expect(belongsTo(row('non-cycle', 1, 4), '5-3-1', new Map())).toBe('a non-cycle workout, in no macrocycle');

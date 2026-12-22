@@ -165,6 +165,7 @@ describe('Attach a logged workout to the current macrocycle (e2e, in-memory adap
 
     const res = await attach(1, { macrocycleId: imported.id, workoutNum: 1 });
     expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'macrocycle-read-only' });
     expect(await (await repos()).liftRecord.getLiftRecords('gzclp', 1, 1)).toHaveLength(1);
   });
 
