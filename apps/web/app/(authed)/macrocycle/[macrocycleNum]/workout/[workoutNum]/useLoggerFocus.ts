@@ -41,6 +41,10 @@ export function useLoggerFocus(
   // Whether the reload after a removal has been seen running, so its end can be told apart from
   // a render before it starts.
   const sawRefresh = useRef(false);
+  // Each target starts unseen, so one replaced mid-reload doesn't let the next fire early.
+  useEffect(() => {
+    sawRefresh.current = false;
+  }, [pending]);
 
   useEffect(() => {
     if (!pending) return;
@@ -54,8 +58,8 @@ export function useLoggerFocus(
     }
     if (pending.kind === 'removed') {
       // The lift's place is the next lift's once it has gone, or the one before's if it was last.
-      // A reload that ends with the lift still listed focuses its heading, not the page body,
-      // where its disabled Remove from today left focus.
+      // A reload that ends with the lift still listed focuses its heading, so the announced
+      // removal still moves focus somewhere it can be seen.
       if (refreshing) {
         sawRefresh.current = true;
         return;
