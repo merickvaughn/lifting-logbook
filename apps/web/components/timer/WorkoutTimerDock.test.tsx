@@ -363,13 +363,17 @@ describe('WorkoutTimerDock', () => {
 
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
       expect(document.body.style.paddingBottom).toBe('96px');
-      // A focused control, ring and all, scrolls into view above the dock, not under it (SC 2.4.11).
-      expect(document.documentElement.style.scrollPaddingBottom).toBe('104px');
+      // A focused control, ring and all, scrolls into view above the dock, not under it (SC 2.4.11),
+      // and above a bar the page fixes on the dock, such as the logger's strip (#2709).
+      expect(document.documentElement.style.scrollPaddingBottom).toBe('calc(104px + var(--bottom-strip-room, 0px))');
+      // The dock's height, which the logger's strip sits on (#2709).
+      expect(document.documentElement.style.getPropertyValue('--timer-dock-room')).toBe('96px');
 
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
       await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
       expect(document.body.style.paddingBottom).toBe('');
       expect(document.documentElement.style.scrollPaddingBottom).toBe('');
+      expect(document.documentElement.style.getPropertyValue('--timer-dock-room')).toBe('');
     } finally {
       height.mockRestore();
     }

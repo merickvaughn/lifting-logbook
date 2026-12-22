@@ -39,8 +39,6 @@ export interface WorkoutLoggerProps {
   customLifts?: readonly CustomLiftName[];
   hasBodyweightComponent: boolean;
   isReadOnly: boolean;
-  /** Whether the workout can be timed (not completed or skipped), so a work/rest note links to its timer (#2150). */
-  timerAvailable?: boolean;
   /**
    * Body weight in lbs already recorded for this workout's date, if any.
    * page.tsx normalizes from the stored per-record unit so this is always lbs —
@@ -76,4 +74,9 @@ export interface WorkoutLoggerProps {
   complexes?: ComplexSlot[];
   /** The stored lift to open on (#2293). Absent, or not in the workout, it opens on the first. */
   openLift?: string;
+  /**
+   * Each lift's place in the timer's plan by `occurrenceKey`, when the timer runs here (#2709): a
+   * set's ▶ starts the timer at that set. Absent when the workout can't be timed.
+   */
+  timerPositions?: Readonly<Record<string, number>>;
 }

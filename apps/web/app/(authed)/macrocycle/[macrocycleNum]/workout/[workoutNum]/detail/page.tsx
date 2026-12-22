@@ -177,7 +177,8 @@ export default async function WorkoutDetailPage({
             href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}`}
             className={styles.btnSecondary}
           >
-            Start Logging (untimed)
+            {/* The timer runs in the logger too, so a run started here carries over (#2709). */}
+            Start Logging
           </Link>
         )}
       </section>

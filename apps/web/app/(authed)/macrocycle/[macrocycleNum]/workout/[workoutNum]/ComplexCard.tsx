@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { complexSetKey, formatWeight } from '@lifting-logbook/core';
 import type { CreateLiftRecordRequest, LiftRecordResponse, WeightUnit } from '@lifting-logbook/types';
@@ -59,10 +58,10 @@ function byRound(logged: readonly LoggedComplexSet[]): [number, LoggedComplexSet
  * its sets. Weights are entered in lbs, as every logged set's are.
  *
  * A non-cycle workout (#1571) passes `saveSet`, which starts the workout with the first set, and
- * `onRemoved`, which keeps its own list of the workout's sets in step with removed rounds, and
- * renders the card inside a `WorkoutTimerProvider`, where **Time the rounds** starts the timer on
- * the page rather than linking to the details page. `timerLiftIndex` is the complex's place in
- * that timer's plan. The workout logger passes `onSaved` and `onRemoved` to keep the rounds saved on
+ * `onRemoved`, which keeps its own list of the workout's sets in step with removed rounds. Both
+ * pages render the card inside a `WorkoutTimerProvider` (the logger since #2709), where **Time the
+ * rounds** starts the timer on the page. `timerLiftIndex` is the complex's place in that timer's
+ * plan. The workout logger passes `onSaved` and `onRemoved` to keep the rounds saved on
  * this visit for Finish workout's complex-max reset (#1594).
  */
 export default function ComplexCard({
@@ -395,12 +394,11 @@ export default function ComplexCard({
       : (workWeights[0] !== undefined || slot.timerAvailable) && (
           <p className={styles.complexNote}>
             {workWeights[0] !== undefined && <>Rounds at {formatWeight(workWeights[0], 'lbs', unit)}. </>}
-            {slot.timerAvailable &&
-              (timer ?
-                <button type="button" className={rowStyles.editBtn} onClick={startTimer}>
-                  ▶ Time the rounds
-                </button>
-              : <Link href={`/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail`}>Time the rounds</Link>)}
+            {slot.timerAvailable && timer && (
+              <button type="button" className={rowStyles.editBtn} onClick={startTimer}>
+                ▶ Time the rounds
+              </button>
+            )}
           </p>
         )
       }

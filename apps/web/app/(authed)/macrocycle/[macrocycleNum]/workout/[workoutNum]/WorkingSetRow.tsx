@@ -77,7 +77,14 @@ export default function WorkingSetRow({
   updateSet,
   deleteSet,
   onDeleted,
+  timer,
 }: {
+  /**
+   * The timer's hold on this set, when the timer runs on the logger (#2709): whether it is the set
+   * the timer is on, a ▶ that starts the timer here, and what a Log of it tells the timer. Absent
+   * when the timer doesn't queue it.
+   */
+  timer?: { current: boolean; onStart: () => void; onLogged: () => void } | undefined;
   lift: string;
   /**
    * No program plans the set (#1745, a non-cycle workout): it logs no `plannedWeight`, and its
@@ -313,6 +320,8 @@ export default function WorkingSetRow({
       entry.clearDraft();
       focus.moveTo('edit');
       onLogged(record);
+      // Logging the set the timer is on finishes it: the timer goes on to its rest (#2709).
+      timer?.onLogged();
       // The row stays mounted, now showing the logged set, so an Edit after this opens a live form.
       setSubmitting(false);
     } catch (err) {
@@ -422,7 +431,11 @@ export default function WorkingSetRow({
       ? formatLoggedWeight(loggedRecord, bodyWeight, isBodyweightComponent, unit)
       : formatWorkingWeight(set.totalLoad, bodyWeight, isBodyweightComponent, unit).display;
     return (
-      <li ref={focus.row} className={`${styles.setRow} ${styles.setRowLogged}`}>
+      <li
+        ref={focus.row}
+        className={`${styles.setRow} ${styles.setRowLogged}${timer?.current ? ` ${styles.setRowCurrent}` : ''}`}
+        aria-current={timer?.current ? 'step' : undefined}
+      >
         {/* For the eye only: the logger's status line says it to a screen reader. */}
         {isSaved && (
           <span className={styles.savedTag} aria-hidden="true">
@@ -430,6 +443,7 @@ export default function WorkingSetRow({
           </span>
         )}
         <span className={styles.setNum}>{setTitle}</span>
+        {timer?.current && <span className={styles.srOnly}> (the timer is on this set)</span>}
         {/* The check mark and colour mark it logged to the eye; the text says so to a screen reader (#1877). */}
         <span className={styles.setCheck} aria-hidden="true">
           ✓
@@ -470,7 +484,11 @@ export default function WorkingSetRow({
   // weight (#1628), so the form says which it is.
   const editsTotal = isEdit && isBodyweightComponent && loggedRecord.loggedBodyWeight === undefined;
   return (
-    <li ref={focus.row} className={styles.setRow}>
+    <li
+      ref={focus.row}
+      className={`${styles.setRow}${timer?.current ? ` ${styles.setRowCurrent}` : ''}`}
+      aria-current={timer?.current ? 'step' : undefined}
+    >
       <form
         className={styles.setForm}
         onSubmit={isEdit ? handleSave : handleLog}
@@ -478,6 +496,19 @@ export default function WorkingSetRow({
         onKeyDown={handleEscape}
       >
         <span className={styles.setNum}>{setTitle}</span>
+        {timer?.current && <span className={styles.srOnly}> (the timer is on this set)</span>}
+        {/* Starts the timer here, beside the set's own Log (#2709). Focus stays on the row: the
+            lifter's next step is the set, then its reps, here. */}
+        {timer && !isEdit && (
+          <button
+            type="button"
+            className={`${styles.setPlay} focus-ring`}
+            aria-label={`Start timer at ${setName}`}
+            onClick={timer.onStart}
+          >
+            <span aria-hidden="true">▶</span>
+          </button>
+        )}
         {set.amrap && (
           <AmrapBadge
             setName={setName}

@@ -177,7 +177,8 @@
 
 .bottomStrip {
   position: fixed;
-  bottom: 0;
+  /* On the timer's dock while it shows, which sets its height here (#2709); else the screen's edge. */
+  bottom: var(--timer-dock-room, 0px);
   left: 0;
   right: 0;
   display: flex;
@@ -194,7 +195,12 @@
 /* Keep a control tabbed to clear of the strip, which is fixed over the page (WCAG 2.4.11, #2670).
    The strip is about 69px tall; its "Next:" line can wrap on a phone, to about 95px at three lines. */
 html:has(.bottomStrip) {
-  scroll-padding-bottom: 6rem;
+  --bottom-strip-room: 6rem;
+  /* The timer's dock sets its own height here while it shows (`WorkoutTimerDock`), and the page's
+     scroll padding to its height plus this strip's room, so the strip sits on the dock and a
+     control tabbed to clears both (#2709). */
+  --timer-dock-room: 0px;
+  scroll-padding-bottom: var(--bottom-strip-room);
 }
 
 /* Two lines in the height the strip's 44px buttons need. */
