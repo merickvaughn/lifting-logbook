@@ -959,7 +959,7 @@ about 45 kg in the workout ([#2585](https://github.com/merickvaughn/lifting-logb
 **Decision.** A focus pool's weights are stored in lbs, as the app stores training maxes and logged
 weights. Every screen converts them to the lifter's unit with core's `formatWeight(value, 'lbs',
 unit)`: the Focus page's Weight, Training max and Raise per wave steppers, the wave's week list, and
-the workout. Core plans in lbs and its `increment` is in lbs. A unit change leaves the stored
+the workout. Core plans from the stored numbers, so its planned weights are in lbs too. A unit change leaves the stored
 numbers alone, so the same load shows in the new unit. `FocusPoolRow.units.test.tsx` checks that the
 Focus page and the workout show the same kg weight for the same stored value.
 
