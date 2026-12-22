@@ -928,7 +928,8 @@ export default function FocusSetup({
                 first
                 last
                 sameArea={1}
-                detected={detectedFor(block.id)}
+                // This week's plans hold only running blocks, so they can't say what this one overlaps.
+                detected={null}
                 programLifts={programLifts}
                 unit={unit}
                 waveIncrements={waveIncrements}

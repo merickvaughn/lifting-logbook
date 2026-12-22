@@ -1466,6 +1466,10 @@ describe('FocusSetup', () => {
     expect(within(upNext).queryByRole('button', { name: /priority of Back/ })).not.toBeInTheDocument();
 
     await user.click(toggle);
+    // This week's plans don't include a block that hasn't started, so they say nothing of its overlap.
+    await waitFor(() => expect(mocks.plan).toHaveBeenCalled());
+    expect(within(upNext).queryByText(/planned this week|^This week, /)).not.toBeInTheDocument();
+    expect(within(upNext).getByText('Per-lift rules below also apply.')).toBeInTheDocument();
     const date = within(upNext).getByLabelText('Start date');
     date.focus();
     fireEvent.change(date, { target: { value: TODAY } });
