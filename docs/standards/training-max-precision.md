@@ -13,32 +13,31 @@ increments (commonly 2.5 and 1.25 lbs) produce values with up to 2 decimal place
 `316.25`. Whether a code path may round that value — and how — depends entirely on where
 the value *comes from*:
 
-1. **Directly-known values** — a value the user typed, imported from a file, or that is
-   already stored — **must be persisted, compared, and displayed at full precision**. Do
-   not call `Math.round()`, `toFixed(0)`, or similar on these. If a comparison needs
-   tolerance for floating-point noise from upstream arithmetic, round to **2 decimal
-   places**, never coarser — 1 decimal place is not sufficient (see Why, below).
-2. **Formula-derived estimates** — a 1RM estimated from a weight×reps set (Brzycki
-   formula), or a training max derived from that estimate at a fixed percentage — are
-   approximations by nature, and this repo's convention is to **floor down to the nearest
-   plate increment** (`floorToIncrement()` in `packages/core/src/constants/config.ts`,
-   default 2.5 lbs) rather than round to nearest. Floor, not round: a lifter should never
-   be told to load slightly more than their estimate supports.
+The rules themselves, with their values, are stated once in the specification catalogue
+([ADR-060](../adr/ADR-060-specification-catalogue.md)); this standard says why.
 
-   One exception: progressing a row that plans a share of the max (`progressedMax()`,
-   [#1840](https://github.com/merickvaughn/lifting-logbook/issues/1840)) rounds the new training
-   max *up* to the increment. It is chosen so the planned weight, rounded as category 3 is, comes
-   out exactly one increment heavier. Flooring there returned the old max on light lifts, so
-   they never progressed.
-3. **Computed per-workout target weights** — a percentage of a training max, generated
-   while planning a specific set (e.g. "70% of your squat TM this week") — must round to
-   the nearest *loadable* plate combination. This is the one case where rounding to a
-   coarser value than the stored training max is not just acceptable but required — you
-   cannot load a bar to a non-plate weight. Use `MROUND()` (`packages/core/src/constants/config.ts`),
-   which rounds to the program spec's configured `increment` field, not a hardcoded value.
-   A barbell lift's planned weight is also never below the empty bar in the lifter's unit
-   (45 lb or 20 kg; `atLeastEmptyBar` in `packages/core/src/catalog/emptyBar.ts`,
-   [#2094](https://github.com/merickvaughn/lifting-logbook/issues/2094)).
+1. **Directly-known values** — a value the user typed, imported from a file, or that is
+   already stored — are kept as they are: [rule-1](../spec/rules.md#rule-1). Don't call
+   `Math.round()`, `toFixed(0)`, or similar on these. A comparison may need a tolerance for
+   floating-point noise from upstream arithmetic, and that tolerance must not hide a real change
+   a lifter made: [rule-2](../spec/rules.md#rule-2) (see Why, below).
+2. **Formula-derived estimates** — a 1RM estimated from a weight×reps set, or a training max
+   taken as a fixed share of that estimate — are approximations by nature, so they floor
+   rather than round to nearest: [rule-3](../spec/rules.md#rule-3). Floor, not round: a lifter
+   should never be told to load slightly more than their estimate supports.
+
+   One exception: progressing a row that plans a share of the max rounds the new training max
+   *up*, so the planned weight comes out exactly one increment heavier:
+   [rule-4](../spec/rules.md#rule-4)
+   ([#1840](https://github.com/merickvaughn/lifting-logbook/issues/1840)). Flooring there
+   returned the old max on light lifts, so they never progressed.
+3. **Computed per-workout target weights** — a percentage of a training max, generated while
+   planning a specific set — round to a *loadable* weight: [rule-5](../spec/rules.md#rule-5).
+   This is the one case where rounding coarser than the stored training max is required — you
+   cannot load a bar to a non-plate weight — and it uses the program row's increment, not a
+   hardcoded value. A barbell lift's set planned from a program row also never drops below the
+   empty bar: [rule-6](../spec/rules.md#rule-6) to [rule-8](../spec/rules.md#rule-8)
+   ([#2094](https://github.com/merickvaughn/lifting-logbook/issues/2094)).
 
 When adding a new code path that touches a training-max or 1RM weight, identify which of
 these three categories it falls into before deciding whether — and how — to round.
@@ -81,8 +80,8 @@ from user-edited rows for the commit API — `${Number(r.weight)}`, no rounding.
 
 ### Good: increment-aware rounding for a computed workout weight
 
-`packages/core/src/services/workout/calculateLiftWeights.ts` calls
-`MROUND(currLiftTm * pct, currLiftIncrement)` — rounds to the program's configured plate
+`packages/view-models/src/workoutPlan.ts`'s `rowWeight()` calls
+`MROUND(weight, spec.increment)` — rounds to the program's configured plate
 increment, not a hardcoded value, and never touches the stored `TrainingMax.weight`.
 
 ### Bad: rounding a directly-entered value
