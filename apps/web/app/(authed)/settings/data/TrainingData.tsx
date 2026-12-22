@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import type { DataSnapshotSummary, LiftRecordExportPartsResponse, TrainingDataCounts } from '@lifting-logbook/types';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import {
@@ -48,6 +49,18 @@ function day(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
+/**
+ * Which backup a button acts on, for its accessible name: the day, plus the time when another
+ * listed backup was made the same day, so every backup's buttons read differently (#2409).
+ */
+function backupName(snapshot: DataSnapshotSummary, all: DataSnapshotSummary[]): string {
+  const when = day(snapshot.createdAt);
+  const sameDay = all.some((s) => s.id !== snapshot.id && day(s.createdAt) === when);
+  if (!sameDay) return `backup from ${when}`;
+  const time = new Date(snapshot.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return `backup from ${when} at ${time}`;
+}
+
 function CountList({ counts }: { counts: TrainingDataCounts }) {
   return (
     <ul>
@@ -79,7 +92,7 @@ export default function TrainingData() {
   const [confirming, setConfirming] = useState<TrainingDataCounts | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<ReactNode>(null);
   // Each listing gets its own number, so listing again starts a fresh PartsList.
   const [downloads, setDownloads] = useState<Record<string, { key: number; listing: LiftRecordExportPartsResponse }>>({});
   const listings = useRef(0);
@@ -180,7 +193,13 @@ export default function TrainingData() {
     run(`restore:${snapshot.id}`, async () => {
       try {
         const { restored } = await restoreSnapshot(snapshot.id);
-        setDone(`Restored ${rows(total(restored))}.`);
+        // The backup leaves the list once restored, so say why and where the training went (#2409).
+        setDone(
+          <>
+            Restored {rows(total(restored))}. A backup can be restored once, so it’s no longer listed
+            below. Your training is back in <Link href="/history">History</Link>.
+          </>,
+        );
       } catch (err) {
         logClientError('restoreSnapshot', err, { snapshot: snapshot.id });
         setError(writeFailure(err, 'Couldn’t restore this backup. Please try again.'));
@@ -275,6 +294,7 @@ export default function TrainingData() {
           <ul>
             {snapshots.map((s) => {
               const download = downloads[s.id];
+              const name = backupName(s, snapshots);
               return (
               <li key={s.id} data-snapshot={s.id}>
                 {s.kind === 'overwrite' ? (
@@ -292,15 +312,27 @@ export default function TrainingData() {
                 )}
                 {s.kind !== 'overwrite' && (
                   <>
-                    <BusyButton onClick={() => restore(s)} busy={busy !== null}>
+                    <BusyButton
+                      onClick={() => restore(s)}
+                      busy={busy !== null}
+                      label={`${busy === `restore:${s.id}` ? 'Restoring' : 'Restore'}, ${name}`}
+                    >
                       {busy === `restore:${s.id}` ? 'Restoring…' : 'Restore'}
                     </BusyButton>{' '}
                   </>
                 )}
-                <BusyButton onClick={() => listParts(s)} busy={busy !== null}>
+                <BusyButton
+                  onClick={() => listParts(s)}
+                  busy={busy !== null}
+                  label={`${busy === `parts:${s.id}` ? 'Reading sets' : 'Download sets'}, ${name}`}
+                >
                   {busy === `parts:${s.id}` ? 'Reading sets…' : 'Download sets'}
                 </BusyButton>{' '}
-                <BusyButton onClick={() => remove(s)} busy={busy !== null}>
+                <BusyButton
+                  onClick={() => remove(s)}
+                  busy={busy !== null}
+                  label={`${busy === `delete:${s.id}` ? 'Deleting' : 'Delete'}, ${name}`}
+                >
                   {busy === `delete:${s.id}` ? 'Deleting…' : 'Delete'}
                 </BusyButton>
                 {download && (

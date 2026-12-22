@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { BarbellComplexResponse, CustomProgramSummaryResponse, UserWorkoutSchedule } from '@lifting-logbook/types';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import type { EditorDeepLink } from '@/lib/program-editor-link';
+import { rovingKeyDown } from '@/lib/rovingKeys';
 import BrowseTab from './BrowseTab';
 import EditorTab from './EditorTab';
 import styles from './programs.module.css';
@@ -44,12 +45,13 @@ export default function ProgramsTabs({
 
   return (
     <>
-      <div className={styles.tabs} role="tablist" aria-label="Program views">
+      <div className={styles.tabs} role="tablist" aria-label="Program views" onKeyDown={(e) => rovingKeyDown(e, 'tab')}>
         <button
           type="button"
           role="tab"
           id="programs-tab-browse"
           aria-selected={activeTab === 'browse'}
+          tabIndex={activeTab === 'browse' ? 0 : -1}
           aria-controls="programs-panel"
           className={`${styles.tab} ${activeTab === 'browse' ? styles.tabActive : ''}`}
           onClick={() => setActiveTab('browse')}
@@ -61,6 +63,7 @@ export default function ProgramsTabs({
           role="tab"
           id="programs-tab-editor"
           aria-selected={activeTab === 'editor'}
+          tabIndex={activeTab === 'editor' ? 0 : -1}
           aria-controls="programs-panel"
           className={`${styles.tab} ${activeTab === 'editor' ? styles.tabActive : ''}`}
           onClick={() => setActiveTab('editor')}

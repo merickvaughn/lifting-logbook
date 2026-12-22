@@ -69,7 +69,7 @@ export async function clearTrainingData(
   const data = await repos.trainingData.read();
   // A row added between the lock and the read would be saved without being locked, so another
   // write could still change it before the delete.
-  if (TRAINING_TABLES.some((table) => data[table].length !== counts[table])) throw dataChanged();
+  if (TRAINING_TABLES.some((table) => data[table].length !== counts[table])) throw dataChanged('clear');
   let snapshot: StoredSnapshotSummary;
   try {
     snapshot = await repos.dataSnapshot.create({
@@ -89,7 +89,7 @@ export async function clearTrainingData(
   // Every row read is locked, so only a row added since can make a count differ. It isn't in
   // the snapshot, so it's a 409 and the transaction rolls back rather than deleting it unsaved.
   const cleared = await repos.trainingData.clear();
-  if (TRAINING_TABLES.some((table) => cleared[table] !== data[table].length)) throw dataChanged();
+  if (TRAINING_TABLES.some((table) => cleared[table] !== data[table].length)) throw dataChanged('clear');
   return snapshot;
 }
 
@@ -102,11 +102,15 @@ export function countRows(data: TrainingData): TrainingDataCounts {
 /** The 409's code, and the failure log's `reason`, for a write committed alongside (#1309). */
 export const DATA_CHANGED = 'data-changed' satisfies ConflictErrorCode;
 
-/** A write committed while clear or restore ran, which rolls it back (#1309). */
-export function dataChanged(): RequestConflictError {
-  return new RequestConflictError('Your data changed while this ran, so nothing changed. Please try again.', {
-    code: DATA_CHANGED,
-  });
+/**
+ * A write committed while clear or restore ran, which rolls it back (#1309). The message names the
+ * other write and says this one did nothing, so "changed" can't read as both (#2409).
+ */
+export function dataChanged(action: 'clear' | 'restore' | 'download'): RequestConflictError {
+  return new RequestConflictError(
+    `Another change to your training data was being saved at the same moment, so this ${action} did nothing. Please try again.`,
+    { code: DATA_CHANGED },
+  );
 }
 
 /** Moves every numbered row of `program` by `move`, which returns the row's new numbers. */

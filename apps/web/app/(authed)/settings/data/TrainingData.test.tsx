@@ -47,6 +47,10 @@ const snapshot: DataSnapshotSummary = {
   expiresAt: '2026-12-01T12:00:00.000Z',
   counts,
 };
+// Each backup button's accessible name says which backup it acts on (#2409).
+const RESTORE = 'Restore, backup from November 1, 2026';
+const DOWNLOAD = 'Download sets, backup from November 1, 2026';
+const DELETE = 'Delete, backup from November 1, 2026';
 
 describe('Settings → Data → Clear data and backups', () => {
   let confirm: jest.SpyInstance;
@@ -178,10 +182,10 @@ describe('Settings → Data → Clear data and backups', () => {
     (restoreSnapshot as jest.Mock).mockReturnValue(new Promise(() => {}));
     render(<TrainingData />);
 
-    await user.click(await screen.findByRole('button', { name: 'Restore' }));
-    expect(screen.getByRole('button', { name: 'Restoring…' })).not.toBeDisabled();
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
-    await user.click(screen.getByRole('button', { name: 'Download sets' }));
+    await user.click(await screen.findByRole('button', { name: RESTORE }));
+    expect(screen.getByRole('button', { name: 'Restoring, backup from November 1, 2026' })).not.toBeDisabled();
+    await user.click(screen.getByRole('button', { name: DELETE }));
+    await user.click(screen.getByRole('button', { name: DOWNLOAD }));
 
     expect(confirm).not.toHaveBeenCalled();
     expect(deleteSnapshot).not.toHaveBeenCalled();
@@ -194,7 +198,7 @@ describe('Settings → Data → Clear data and backups', () => {
     (fetchSnapshotLiftRecordParts as jest.Mock).mockRejectedValue(new DOMException('The operation timed out.', 'TimeoutError'));
     render(<TrainingData />);
 
-    await user.click(await screen.findByRole('button', { name: 'Download sets' }));
+    await user.click(await screen.findByRole('button', { name: DOWNLOAD }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Reading this backup’s sets took too long');
@@ -252,10 +256,10 @@ describe('Settings → Data → Clear data and backups', () => {
       await user.click(await screen.findByRole('button', { name: 'Clear 1,204 rows' }));
     }, undefined],
     ['restore', 'restoreSnapshot', restoreSnapshot, async (user: ReturnType<typeof userEvent.setup>) => {
-      await user.click(await screen.findByRole('button', { name: 'Restore' }));
+      await user.click(await screen.findByRole('button', { name: RESTORE }));
     }, { snapshot: 'snap-1' }],
     ['delete', 'deleteSnapshot', deleteSnapshot, async (user: ReturnType<typeof userEvent.setup>) => {
-      await user.click(await screen.findByRole('button', { name: 'Delete' }));
+      await user.click(await screen.findByRole('button', { name: DELETE }));
     }, { snapshot: 'snap-1' }],
   ])('shows and logs once a failed %s', async (_name, op, endpoint, act, context) => {
     const user = userEvent.setup();
@@ -277,10 +281,15 @@ describe('Settings → Data → Clear data and backups', () => {
     (restoreSnapshot as jest.Mock).mockResolvedValue({ restored: { ...counts, liftRecords: 1_100 } });
     render(<TrainingData />);
 
-    await user.click(await screen.findByRole('button', { name: 'Restore' }));
+    await user.click(await screen.findByRole('button', { name: RESTORE }));
 
     expect(restoreSnapshot).toHaveBeenCalledWith('snap-1');
-    expect(await screen.findByRole('status')).toHaveTextContent('Restored 1,104 rows.');
+    const status = await screen.findByRole('status');
+    // Says the backup was used up, and where the training went (#2409).
+    expect(status).toHaveTextContent(
+      'Restored 1,104 rows. A backup can be restored once, so it’s no longer listed below. Your training is back in History.',
+    );
+    expect(within(status).getByRole('link', { name: 'History' })).toHaveAttribute('href', '/history');
     expect(await screen.findByText(/No backups/)).toBeInTheDocument();
     // The Restore button left with its backup.
     expect(screen.getByRole('heading', { name: 'Backups' })).toHaveFocus();
@@ -293,7 +302,7 @@ describe('Settings → Data → Clear data and backups', () => {
     (restoreSnapshot as jest.Mock).mockReturnValue(new Promise((resolve) => (finish = resolve)));
     render(<TrainingData />);
 
-    await user.click(await screen.findByRole('button', { name: 'Restore' }));
+    await user.click(await screen.findByRole('button', { name: RESTORE }));
     const clear = screen.getByRole('button', { name: 'Clear training data…' });
     clear.focus();
     finish({ restored: counts });
@@ -313,7 +322,7 @@ describe('Settings → Data → Clear data and backups', () => {
     await user.click(await screen.findByRole('button', { name: 'Clear 1,204 rows' }));
     const cancel = screen.getByRole('button', { name: 'Cancel' });
     // A control outside the confirmation, which a lifter could tab to while the clear runs.
-    const restore = screen.getByRole('button', { name: 'Restore' });
+    const restore = screen.getByRole('button', { name: RESTORE });
     restore.focus();
     finish({ snapshot });
 
@@ -333,13 +342,13 @@ describe('Settings → Data → Clear data and backups', () => {
     (downloadSnapshotLiftRecords as jest.Mock).mockRejectedValue(new Error('List the parts again and download each one.'));
     render(<TrainingData />);
 
-    await user.click(await screen.findByRole('button', { name: 'Download sets' }));
+    await user.click(await screen.findByRole('button', { name: DOWNLOAD }));
     const buttons = await screen.findAllByRole('button', { name: 'Download sets' });
     await user.click(buttons[buttons.length - 1] as HTMLElement);
     expect(await screen.findByRole('alert')).toHaveTextContent('List the parts again');
 
     // The backup's own button lists the parts again.
-    await user.click(screen.getAllByRole('button', { name: 'Download sets' })[0] as HTMLElement);
+    await user.click(screen.getByRole('button', { name: DOWNLOAD }));
 
     await waitFor(() => expect(fetchSnapshotLiftRecordParts).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
@@ -351,10 +360,10 @@ describe('Settings → Data → Clear data and backups', () => {
     (restoreSnapshot as jest.Mock).mockRejectedValue(new Error('Couldn’t restore this backup.'));
     render(<TrainingData />);
 
-    await user.click(await screen.findByRole('button', { name: 'Restore' }));
+    await user.click(await screen.findByRole('button', { name: RESTORE }));
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Restore' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', { name: RESTORE })).toHaveFocus());
   });
 
   it('downloads a backup’s sets', async () => {
@@ -368,7 +377,7 @@ describe('Settings → Data → Clear data and backups', () => {
     (downloadSnapshotLiftRecords as jest.Mock).mockResolvedValue(new Blob(['csv']));
     render(<TrainingData />);
 
-    await user.click(await screen.findByRole('button', { name: 'Download sets' }));
+    await user.click(await screen.findByRole('button', { name: DOWNLOAD }));
     expect(fetchSnapshotLiftRecordParts).toHaveBeenCalledWith('snap-1');
     // The part list's own button, under the backup.
     const buttons = await screen.findAllByRole('button', { name: 'Download sets' });
@@ -384,7 +393,7 @@ describe('Settings → Data → Clear data and backups', () => {
     confirm.mockReturnValue(false);
     render(<TrainingData />);
 
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await user.click(await screen.findByRole('button', { name: DELETE }));
 
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('can’t be undone'));
     expect(deleteSnapshot).not.toHaveBeenCalled();
@@ -392,12 +401,34 @@ describe('Settings → Data → Clear data and backups', () => {
     confirm.mockReturnValue(true);
     (deleteSnapshot as jest.Mock).mockResolvedValue(undefined);
     (fetchSnapshots as jest.Mock).mockResolvedValue([]);
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: DELETE }));
 
     expect(deleteSnapshot).toHaveBeenCalledWith('snap-1');
     expect(await screen.findByRole('status')).toHaveTextContent('Backup deleted.');
     await waitFor(() => expect(screen.getByText(/No backups/)).toBeInTheDocument());
     expect(screen.getByRole('heading', { name: 'Backups' })).toHaveFocus();
+  });
+
+  it('names each backup’s buttons by its date, so two backups’ buttons read differently (#2409)', async () => {
+    const older: DataSnapshotSummary = { ...snapshot, id: 'snap-0', createdAt: '2026-10-20T12:00:00.000Z' };
+    (fetchSnapshots as jest.Mock).mockResolvedValue([snapshot, older]);
+    render(<TrainingData />);
+
+    for (const date of ['November 1, 2026', 'October 20, 2026']) {
+      expect(await screen.findByRole('button', { name: `Restore, backup from ${date}` })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: `Download sets, backup from ${date}` })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: `Delete, backup from ${date}` })).toBeInTheDocument();
+    }
+  });
+
+  it('adds the time to the names of two backups made the same day', async () => {
+    const later: DataSnapshotSummary = { ...snapshot, id: 'snap-2', createdAt: '2026-11-01T15:30:00.000Z' };
+    (fetchSnapshots as jest.Mock).mockResolvedValue([later, snapshot]);
+    render(<TrainingData />);
+
+    const restores = await screen.findAllByRole('button', { name: /^Restore, backup from November 1, 2026 at / });
+    expect(restores).toHaveLength(2);
+    expect(restores[0]?.getAttribute('aria-label')).not.toBe(restores[1]?.getAttribute('aria-label'));
   });
 
   it('shows and reports a backup list that couldn’t be read', async () => {
@@ -419,10 +450,10 @@ describe('Settings → Data → Clear data and backups', () => {
     const row = (await screen.findByText(/From an import that replaced stored history/)).closest('li');
     if (!row) throw new Error('expected the backup in a list item');
     expect(row).toHaveTextContent('Undo that import from History’s Macrocycles tab to put it back.');
-    expect(within(row).queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: 'Download sets' })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: RESTORE })).not.toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: DOWNLOAD })).toBeInTheDocument();
 
-    await user.click(within(row).getByRole('button', { name: 'Delete' }));
+    await user.click(within(row).getByRole('button', { name: DELETE }));
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('can’t be undone after that'));
     expect(deleteSnapshot).not.toHaveBeenCalled();
   });

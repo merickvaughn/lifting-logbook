@@ -204,7 +204,7 @@ export class SnapshotsController {
         { action, ...failure, ...(collided ? { reason: DATA_CHANGED } : {}), durationMs: Date.now() - started },
         FAILURE_LOG,
       );
-      if (collided) throw dataChanged();
+      if (collided) throw dataChanged(action);
       if (failure.code === 'P2028') {
         throw new ServiceUnavailableException('This took too long, so nothing changed. Please try again in a moment.');
       }

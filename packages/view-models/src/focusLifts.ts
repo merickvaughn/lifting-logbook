@@ -2,6 +2,7 @@ import {
   LIFT_CATALOG,
   buildMuscleTargetResolver,
   focusPoolEntryFor,
+  liftIdFor,
   suitsFocusTarget,
   type CatalogLift,
   type FocusMuscleResolver,
@@ -45,7 +46,9 @@ export function focusLiftOptions(
   { exclude, owned, customLifts = [], resolveMuscles = catalogMuscles }: FocusLiftOptionsInput,
 ): (readonly [string, string])[] {
   const left = new Set(exclude);
-  const available = LIFT_CATALOG.filter((lift) => !left.has(lift.name));
+  // A pool can hold a catalog lift by its id or an alias (#2719), so catalog lifts are left out by id.
+  const leftIds = new Set(exclude.map(liftIdFor));
+  const available = LIFT_CATALOG.filter((lift) => !leftIds.has(lift.id));
   const near = new Set(available.filter((lift) => suitsFocusTarget(lift.name, target, resolveMuscles)));
   const rest = available.filter((lift) => !near.has(lift));
   const doableFirst = (lifts: readonly CatalogLift[], tag: string) => {

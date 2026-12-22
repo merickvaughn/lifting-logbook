@@ -149,7 +149,9 @@ function rotationStart(rotationIndex: number, size: number, workoutsPerWeek: num
  * instead. `workoutsPerWeek` keeps a lift's turn from always falling on a day that plans it; 0 when
  * the week isn't known.
  *
- * Lift names are compared exactly; the caller passes planned lifts and pool lifts by name.
+ * Lift names are compared exactly, except that a rule lift matches a planned lift by any spelling,
+ * and a pick names a pool lift by any spelling (#2719); the caller passes planned lifts and pool
+ * lifts by name.
  */
 export function selectForDay(
   block: FocusBlock,
@@ -215,7 +217,11 @@ export function selectForDay(
       break;
     }
     case 'pick': {
-      const picks = own(dayState?.picks, block.id) ?? [];
+      // A pick can name a pool lift by another spelling (#2719): `Lateral Raise` for a pool's
+      // `lateral-raise`. It picks that entry, the exact name first, rather than planning a second lift.
+      const poolNameFor = (pick: string) =>
+        (block.pool.find((entry) => entry.lift === pick) ?? block.pool.find((entry) => isSameLift(entry.lift, pick)))?.lift ?? pick;
+      const picks = (own(dayState?.picks, block.id) ?? []).map(poolNameFor);
       chosen = eligible.filter((entry) => {
         const substitute = substitutes.get(entry);
         return (

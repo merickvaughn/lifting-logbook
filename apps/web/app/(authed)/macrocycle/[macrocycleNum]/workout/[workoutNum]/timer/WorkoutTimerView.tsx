@@ -36,6 +36,7 @@ import {
   useWorkoutTimer,
 } from '@/lib/useWorkoutTimer';
 import { usePublishWorkoutInProgress } from '@/lib/workoutInProgress';
+import { rovingKeyDown } from '@/lib/rovingKeys';
 import TimerSettingsPanel from './TimerSettingsPanel';
 import styles from './timer.module.css';
 
@@ -204,12 +205,13 @@ export default function WorkoutTimerView({
         <Link href={`${workoutHref}/detail`} className={styles.backLink}>
           ‹ Workout {workoutNum} · Week {week}
         </Link>
-        <div className={styles.tabs} role="tablist" aria-label="Timer views">
+        <div className={styles.tabs} role="tablist" aria-label="Timer views" onKeyDown={(e) => rovingKeyDown(e, 'tab')}>
           <button
             type="button"
             role="tab"
             id="timer-tab-live"
             aria-selected={tab === 'live'}
+            tabIndex={tab === 'live' ? 0 : -1}
             aria-controls="timer-panel-live"
             className={`${styles.tab} ${tab === 'live' ? styles.tabActive : ''} focus-ring`}
             onClick={() => switchTab('live')}
@@ -221,6 +223,7 @@ export default function WorkoutTimerView({
             role="tab"
             id="timer-tab-settings"
             aria-selected={tab === 'settings'}
+            tabIndex={tab === 'settings' ? 0 : -1}
             aria-controls="timer-panel-settings"
             className={`${styles.tab} ${tab === 'settings' ? styles.tabActive : ''} focus-ring`}
             onClick={() => switchTab('settings')}
