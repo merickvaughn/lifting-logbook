@@ -6,7 +6,15 @@ import {
   Logger,
   Param,
 } from '@nestjs/common';
-import { LiftRecord, applyDayGroups, complexIdOf, liftIdFor, liftOccurrenceKey, toIsoDate } from '@lifting-logbook/core';
+import {
+  LiftRecord,
+  applyDayGroups,
+  complexIdOf,
+  liftIdFor,
+  liftOccurrenceKey,
+  toIsoDate,
+  withMacrocycleLength,
+} from '@lifting-logbook/core';
 import type { CustomLift, WorkoutResponse } from '@lifting-logbook/types';
 import { rowGroupOptOut } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -22,8 +30,6 @@ import { dayLiftsOf, loadStandingSwaps, plannedOverrides, standingSwapStates } f
 import { dayGroupLiftKey } from './program-day-group.util';
 import { macrocycleIdFor } from './macrocycle-history.util';
 import { withBuiltInComplexes } from '../lifts/barbell-complex.util';
-
-import { macrocycleProgramSpec } from './macrocycle-spec.util';
 
 @Controller('programs/:program')
 export class WorkoutsController {
@@ -44,15 +50,17 @@ export class WorkoutsController {
       throw new BadRequestException('workoutNum must be a positive integer');
     }
     const repos = await this.factory.forUser(user);
-    const { workout, macrocycleScheduledWorkout, workoutDateOverride, workoutLiftOverride, workoutSkipOverride } =
+    const { workout, macrocycleScheduledWorkout, liftingProgramSpec, workoutDateOverride, workoutLiftOverride, workoutSkipOverride } =
       repos;
     // The shared macrocycle lock, before the current number is read, so the number and the id
     // returned below can't straddle an import's renumbering. While an import holds it, the read
     // still succeeds but returns no id, and the page's writes go without one (#1198).
     const locked = await repos.macrocycle.tryLockShared();
     const dashboard = await currentMacrocycleOrFirst(repos, program);
-    // As this macrocycle runs it, with any length chosen for it (#2675).
-    const spec = await macrocycleProgramSpec(repos, program, dashboard.macrocycleNum);
+    // As this macrocycle runs it, with any length chosen for it (#2675). The row is read once,
+    // for the length here and the id returned below.
+    const row = await repos.macrocycle.findByNumber(program, dashboard.macrocycleNum);
+    const spec = withMacrocycleLength(await liftingProgramSpec.getProgramSpec(program), row?.lengthWeeks);
     // Read at most once, when the standing swaps or a day group's members need them (#2288).
     let customLiftsRead: Promise<CustomLift[]> | undefined;
     const readCustomLifts = () => (customLiftsRead ??= repos.customLift.list());
@@ -151,7 +159,8 @@ export class WorkoutsController {
     // dashboard card derives its date from (issue #745).
     const macrocycleStartDate = 'macrocycleDate' in dashboard ? dashboard.macrocycleDate : undefined;
 
-    const macrocycleId = locked && 'macrocycleDate' in dashboard ? await macrocycleIdFor(repos, dashboard) : undefined;
+    const macrocycleId =
+      locked && 'macrocycleDate' in dashboard ? (row?.id ?? (await macrocycleIdFor(repos, dashboard))) : undefined;
     // A planned complex slot takes the sets logged in its complex, which name it (#1496). Read only
     // for a day that plans one.
     const complexNames = planned.some(({ lift }) => complexIdOf(lift) !== undefined)

@@ -18,6 +18,7 @@ import {
   withoutStaleLastReps,
   sessionsFrom,
   withWaveStarts,
+  withMacrocycleLength,
   type LiftingProgramSpec,
 } from '@lifting-logbook/core';
 import type { FocusBlock, FocusBlockResponse, FocusPoolEntry, FocusTarget, LiftRecord, StoredFocusBlock } from '@lifting-logbook/types';
@@ -501,11 +502,20 @@ function specsOf(
   const read = specsRead.get(records);
   if (read) return read;
   const macrocycles = new Map(records.map((record) => [specKey(record), record] as const));
+  // Each program's spec once, and each macrocycle's row for its length.
+  const programs = [...new Set(records.map((record) => record.program))];
   const specs = Promise.all(
-    [...macrocycles].map(
-      async ([key, { program, macrocycleNum }]) => [key, await macrocycleProgramSpec(repos, program, macrocycleNum)] as const,
-    ),
-  ).then((pairs) => new Map(pairs));
+    programs.map(async (program) => [program, await repos.liftingProgramSpec.getProgramSpec(program)] as const),
+  ).then(async (read) => {
+    const byProgram = new Map(read);
+    const pairs = await Promise.all(
+      [...macrocycles].map(async ([key, { program, macrocycleNum }]) => {
+        const row = await repos.macrocycle.findByNumber(program, macrocycleNum);
+        return [key, withMacrocycleLength(byProgram.get(program) ?? [], row?.lengthWeeks)] as const;
+      }),
+    );
+    return new Map(pairs);
+  });
   specsRead.set(records, specs);
   return specs;
 }
@@ -527,8 +537,7 @@ export async function plannedByProgramLookup(
     return () => false;
   }
   const specs = await specsOf(repos, records);
-  const macrocycleKey = specKey;
-  const macrocycles = new Map(records.map((record) => [macrocycleKey(record), record] as const));
+  const macrocycles = new Map(records.map((record) => [specKey(record), record] as const));
   const overrides = new Map(
     await Promise.all(
       [...macrocycles].map(
@@ -539,8 +548,8 @@ export async function plannedByProgramLookup(
   );
   const nameById = new Map(customs.map((lift) => [lift.id, lift.name] as const));
   return (record) => {
-    const { dayRows } = workoutDayRows(record.program, record.workoutNum, specs.get(macrocycleKey(record)) ?? []);
-    const changes = overrides.get(macrocycleKey(record))?.get(record.workoutNum) ?? [];
+    const { dayRows } = workoutDayRows(record.program, record.workoutNum, specs.get(specKey(record)) ?? []);
+    const changes = overrides.get(specKey(record))?.get(record.workoutNum) ?? [];
     return resolveDayPrescriptions(dayRows, changes).planned.some(({ lift }) =>
       isSameLift(nameById.get(lift) ?? lift, record.lift),
     );

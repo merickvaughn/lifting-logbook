@@ -1374,7 +1374,8 @@ macrocycle, and a CHECK that a set length is 1 to 52 weeks. It rewrites no row. 
 program's own length, so every existing macrocycle keeps its length. The old API revision never
 reads or writes the column, so it keeps working while the new one starts; it reads a macrocycle the
 new revision started with a chosen length at its program's length. It locks `macrocycle` briefly,
-waiting up to 40 seconds, and runs in one transaction, so a failure changes nothing: mark it rolled
+waiting up to 40 seconds behind an import, and pages that read macrocycles wait behind it for that
+long; deploy outside training hours if an import is likely. It runs in one transaction, so a failure changes nothing: mark it rolled
 back as above, naming this migration, and re-run the failed deploy jobs.
 
 To reverse it after it succeeded, in this order:

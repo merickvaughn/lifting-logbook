@@ -512,7 +512,9 @@ export default function NextMacrocycleForm({
                 max={maxUnits}
                 step={1}
                 inputMode="numeric"
-                value={typedLength ?? String(ownWeeks / stepWeeks)}
+                // A custom program's own length needn't be whole blocks: then the field starts
+                // empty, which keeps that length, rather than showing a fraction.
+                value={typedLength ?? (ownWeeks % stepWeeks === 0 ? String(ownWeeks / stepWeeks) : '')}
                 aria-describedby={hintId}
                 aria-invalid={lengthInvalid || undefined}
                 onChange={(e) => setLengthEdit({ program: reviewed, value: e.target.value })}
@@ -765,8 +767,10 @@ export default function NextMacrocycleForm({
             <dd className={styles.rowValue}>
               {spec.failed ? (
                 `${programName}’s own length`
-              ) : lengthWeeks === null || !stepWeeks ? (
+              ) : !spec.data || lengthWeeks === null ? (
                 'Loading…'
+              ) : !stepWeeks ? (
+                'No workouts to schedule'
               ) : lengthInvalid ? (
                 // The typed length, not the last valid one, so the review doesn't contradict the field.
                 <span className={styles.hintError}>
@@ -930,7 +934,10 @@ export default function NextMacrocycleForm({
 /** A length in the program's units: "12 weeks" for a repeating program, "4 mesocycles (12 weeks)" otherwise. */
 function lengthText(weeks: number, stepWeeks: number): string {
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  return stepWeeks > 1 ? `${plural(weeks / stepWeeks, 'mesocycle')} (${plural(weeks, 'week')})` : plural(weeks, 'week');
+  // A length that isn't whole mesocycles (a custom program's own) is given in weeks alone.
+  return stepWeeks > 1 && weeks % stepWeeks === 0
+    ? `${plural(weeks / stepWeeks, 'mesocycle')} (${plural(weeks, 'week')})`
+    : plural(weeks, 'week');
 }
 
 function PreviewError({ switching, onRetry }: { switching: boolean; onRetry: () => void }) {

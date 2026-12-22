@@ -11,6 +11,12 @@
 -- inserts leave it null, so it runs against the migrated schema. While both serve, the old revision
 -- reads a macrocycle the new one started with a chosen length at its program's length.
 --
+-- Lock wait: 40s, past an import's 30-second transaction on this table (ADR-042), as the earlier
+-- "macrocycle" migrations use. While this waits behind an import, requests that read "macrocycle"
+-- queue behind it too, so pages can stall for up to that long; the ADD and the CHECK themselves
+-- take milliseconds once the lock is held. A wait that runs out fails the migration, which then
+-- changes nothing.
+--
 -- Rollback: down.sql in this directory.
 
 SET LOCAL lock_timeout = '40s';

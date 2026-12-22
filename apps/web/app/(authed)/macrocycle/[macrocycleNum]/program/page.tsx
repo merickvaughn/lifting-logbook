@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { expandComplexSlots } from '@lifting-logbook/core';
+import { expandComplexSlots, withMacrocycleLength } from '@lifting-logbook/core';
 import { notFound, redirect } from 'next/navigation';
 import { fetchCustomPrograms, fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
 import { catalogProgramFor, liftDisplayName } from '@lifting-logbook/view-models';
@@ -65,8 +65,9 @@ export default async function MacrocycleProgramPage({
 
   // A row planning a complex is listed by the complex's name (#1495).
   const complexes = await loadComplexes(specs, 'MacrocycleProgramPage');
+  // The duration is this macrocycle's, with any length chosen for it (#2675).
   const { durationWeeks, frequency, exercises, warmUpSets, workingSets } =
-    deriveProgramSummary(specs, program, complexes);
+    deriveProgramSummary(withMacrocycleLength(specs, dashboard.lengthWeeks), program, complexes);
 
   return (
     <section className={styles.container}>

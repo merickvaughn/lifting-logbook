@@ -11,7 +11,7 @@ import {
   MACROCYCLE_ORIGINS,
   MACROCYCLE_STATUSES,
 } from '@lifting-logbook/types/values';
-import { Weekday } from '@lifting-logbook/core';
+import { MACROCYCLE_LENGTH_MAX_WEEKS, Weekday } from '@lifting-logbook/core';
 import { Prisma } from '@prisma/client';
 import { BatchMacrocycles, ContinuedRun, RemovedMacrocycle, StatusChoice } from '../../ports/IImportBatchRepository';
 
@@ -164,7 +164,11 @@ function removedMacrocycle(value: Prisma.JsonValue): RemovedMacrocycle | null {
   const focus = absentOrEvery(value['focus'], focusState);
   if (!dateOverrides || !skips || !liftOverrides || !focus) return null;
   const lengthWeeks = value['lengthWeeks'] ?? null;
+  // The column's own CHECK: a whole number of weeks, 1 to 52 (#2675).
   if (lengthWeeks !== null && typeof lengthWeeks !== 'number') return null;
+  if (lengthWeeks !== null && !(Number.isInteger(lengthWeeks) && lengthWeeks >= 1 && lengthWeeks <= MACROCYCLE_LENGTH_MAX_WEEKS)) {
+    return null;
+  }
   if (
     !isString(id) ||
     !isString(startDate) ||

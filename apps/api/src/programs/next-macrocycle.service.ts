@@ -9,13 +9,12 @@ import type {
 import {
   currentMaxLookup,
   liftIdFor,
-  macrocycleLengthError,
   toIsoDate,
   type MacrocycleDashboard,
   type TrainingMax,
 } from '@lifting-logbook/core';
 import { RepositoryBundle } from '../ports';
-import { InvalidRequestError, RequestConflictError } from '../ports/errors';
+import { RequestConflictError } from '../ports/errors';
 import { dashboardOrNull, lockForMacrocycleWrite, notCurrent } from './macrocycle-history.util';
 import { liftNamesOf } from './effective-slot-map.util';
 import {
@@ -145,11 +144,9 @@ export class NextMacrocycleService {
     const { fromProgram, program, macrocycleDate } = dto;
     const chosen: readonly ChosenMax[] = dto.trainingMaxes ?? [];
     await assertOwnsProgram(repos, program);
+    // The generation service refuses a length the program can't run (#2675); on a switch that
+    // comes after the old program's macrocycle ends, and the request's transaction undoes it.
     const { lengthWeeks } = dto;
-    if (lengthWeeks !== undefined) {
-      const refused = macrocycleLengthError(program, await repos.liftingProgramSpec.getProgramSpec(program), lengthWeeks);
-      if (refused) throw new InvalidRequestError(refused);
-    }
     await lockForMacrocycleWrite(repos);
     const { activeProgram } = await repos.userSettings.getSettings();
     if (activeProgram && activeProgram !== fromProgram) throw activeProgramChanged();

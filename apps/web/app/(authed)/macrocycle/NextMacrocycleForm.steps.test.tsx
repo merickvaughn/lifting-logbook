@@ -1027,6 +1027,23 @@ describe('the length of the macrocycle (#2675)', () => {
     expect(mocks.start).toHaveBeenCalledWith(expect.not.objectContaining({ lengthWeeks: expect.anything() }));
   });
 
+  // #2675 review: a custom program's own length needn't be whole blocks.
+  it('gives an own length that is not whole mesocycles in weeks, never as a fraction', async () => {
+    mocks.start.mockReturnValue(new Promise(() => {}));
+    mocks.spec.mockResolvedValue(SPEC.map((r) => ({ ...r, lengthWeeks: 5 })));
+    const user = userEvent.setup();
+    renderForm();
+    await waitFor(() => expect(row('Length')).toHaveTextContent('5 weeks, last workout'));
+    expect(row('Length')).not.toHaveTextContent('mesocycle');
+
+    await openStep(user, 'length');
+    expect(screen.getByLabelText('Mesocycles')).toHaveValue(null);
+    expect(screen.getByText(/^5 weeks, last workout/)).toHaveTextContent('(My Block’s own length)');
+    await user.click(back());
+    await user.click(startButton());
+    expect(mocks.start).toHaveBeenCalledWith(expect.not.objectContaining({ lengthWeeks: expect.anything() }));
+  });
+
   it('takes whole mesocycles for a program built from them, and sends the weeks', async () => {
     mocks.start.mockReturnValue(new Promise(() => {}));
     const user = userEvent.setup();

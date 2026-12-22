@@ -37,7 +37,7 @@ import {
   notCurrent,
 } from './macrocycle-history.util';
 import { renumberProgram } from './macrocycle-renumbering';
-import { macrocycleProgramSpec } from './macrocycle-spec.util';
+import { assertMacrocycleLength, macrocycleProgramSpec } from './macrocycle-spec.util';
 import { progressionSettingsFor } from './effective-slot-map.util';
 import { isCustomProgramId } from './program.pipe';
 import { modificationModesFor, ownMaxesFor, saveOwnMaxes } from '../lifts/lift-modification.util';
@@ -328,6 +328,8 @@ export class MacrocycleGenerationService {
     } else {
       await lockForMacrocycleWrite(repos);
     }
+    // Before anything is written: a length the program can't run is a 400 (#2675).
+    await assertMacrocycleLength(repos, program, dto.lengthWeeks);
     const dashboard = await repos.macrocycleDashboard.getMacrocycleDashboard(program);
     // A second tab or a repeated request can't end a second macrocycle (#1862). The lock is
     // shared, so this doesn't cover two starts that arrive at the same instant.
@@ -563,6 +565,7 @@ export class MacrocycleGenerationService {
   ): Promise<MacrocycleGenerationResult> {
     // It creates the first macrocycle row, so it takes the macrocycle lock (decision 13).
     await lockForMacrocycleWrite(repos);
+    await assertMacrocycleLength(repos, program, dto.lengthWeeks);
     // Guard: fail fast if a macrocycle already exists for this user+program
     try {
       await repos.macrocycleDashboard.getMacrocycleDashboard(program);

@@ -79,9 +79,16 @@ export function programLengthWeeks(
 ): number {
   // A length chosen for this macrocycle (#2675) comes first, floored at the block like a custom
   // program's own length.
-  const chosen = spec.find((row) => row.macrocycleLengthWeeks !== undefined)?.macrocycleLengthWeeks;
+  const chosen = chosenMacrocycleLengthWeeks(spec);
   if (chosen !== undefined) return Math.max(chosen, baseSpecMesocycleWeeks(spec));
   return programOwnLengthWeeks(program, spec);
+}
+
+/** The length chosen for the macrocycle whose spec this is (#2675), if one was. */
+export function chosenMacrocycleLengthWeeks(
+  spec: ReadonlyArray<{ macrocycleLengthWeeks?: number }>,
+): number | undefined {
+  return spec.find((row) => row.macrocycleLengthWeeks !== undefined)?.macrocycleLengthWeeks;
 }
 
 /**

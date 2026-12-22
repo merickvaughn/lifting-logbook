@@ -26,6 +26,7 @@ import {
   withSetStructure,
   normalizeAmrap,
   noScheduleWorkoutDateUTC,
+  chosenMacrocycleLengthWeeks,
   programLengthWeeks,
   programWorkoutKeys,
   toIsoDate,
@@ -83,7 +84,7 @@ export const toMacrocycleSummaryResponse = (
 
 /** The response's `lengthWeeks`: the length chosen for the macrocycle whose spec this is (#2675). */
 const chosenLength = (spec: ReadonlyArray<{ macrocycleLengthWeeks?: number }>): { lengthWeeks?: number } => {
-  const lengthWeeks = spec.find((row) => row.macrocycleLengthWeeks !== undefined)?.macrocycleLengthWeeks;
+  const lengthWeeks = chosenMacrocycleLengthWeeks(spec);
   return lengthWeeks === undefined ? {} : { lengthWeeks };
 };
 
