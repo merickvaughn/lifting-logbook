@@ -10,7 +10,7 @@ from. The decision behind it is [ADR-060](../adr/ADR-060-specification-catalogue
 |---|---|---|---|---|
 | 1 | [`requirements.md`](requirements.md) | What the app must do, and constraints on how | `requirement-N` | Written |
 | 2 | [`rules.md`](rules.md) | Business rules and invariants, stated precisely enough to test | `rule-N` | Written |
-| 3 | `use-cases.md` | What a persona does, step by step, for a job | `use-case-N` | To come in [#2648](https://github.com/merickvaughn/lifting-logbook/issues/2648) |
+| 3 | [`use-cases.md`](use-cases.md) | What a persona does, step by step, for a job | `use-case-N` | Written |
 | 4 | `quality.md` | Measurable performance, availability, offline, privacy and accessibility targets | `quality-N` | To come in [#2649](https://github.com/merickvaughn/lifting-logbook/issues/2649) |
 
 A requirement says what the app does ("the lifter can log a set's weight and reps"). A rule says

@@ -4,23 +4,23 @@ This document maps every critical user flow to its test coverage across the API 
 
 ## Critical User Flows
 
-| Flow | API (in-mem) | API (DB) | Frontend |
-|---|---|---|---|
-| Log a workout (lift records) | ✅ | ✅ | ✅ |
-| Onboarding — initialize first macrocycle | ❌ | ✅ | ✅ |
-| Advance a macrocycle | ✅ | ✅ | ✅ |
-| Recalculate training maxes | ✅ | ✅ | ❌ |
-| Reschedule a workout | ✅ | ✅ | ✅ |
-| Manage lifts (overrides) | ✅ | ✅ | ❌ |
-| Training max history / mark PR | ✅ | ✅ | ✅ |
-| Strength goals | ✅ | ✅ | ✅ |
-| Import lift records (CSV) | ❌ | ✅ | ❌ |
-| Body weight logging | ✅ | ✅† | ❌ |
-| History page — lift records + TM history together | ✅ each | ✅ | ✅ |
-| User settings (`GET`/`PATCH /users/me/settings`) | ✅ | ✅ | ❌ |
-| Custom programs (`GET`/`POST /programs/custom`) | ✅‡ | ✅ | ✅ |
-| Switch program (`POST /programs/:p/switch`) | ✅ | ✅ | ✅ |
-| Set up a missing training max (Settings, Finish workout, import result) | ✅ | ✅ | ✅ |
+| Flow | API (in-mem) | API (DB) | Frontend | Use case |
+|---|---|---|---|---|
+| Log a workout (lift records) | ✅ | ✅ | ✅ | [use-case-1](../spec/use-cases.md#use-case-1) |
+| Onboarding — initialize first macrocycle | ❌ | ✅ | ✅ | [use-case-8](../spec/use-cases.md#use-case-8) |
+| Advance a macrocycle | ✅ | ✅ | ✅ | [use-case-9](../spec/use-cases.md#use-case-9) |
+| Recalculate training maxes | ✅ | ✅ | ❌ | [use-case-6](../spec/use-cases.md#use-case-6) |
+| Reschedule a workout | ✅ | ✅ | ✅ | [use-case-3](../spec/use-cases.md#use-case-3) |
+| Manage lifts (overrides) | ✅ | ✅ | ❌ | [use-case-2](../spec/use-cases.md#use-case-2) |
+| Training max history / mark PR | ✅ | ✅ | ✅ | [use-case-7](../spec/use-cases.md#use-case-7), [use-case-5](../spec/use-cases.md#use-case-5) |
+| Strength goals | ✅ | ✅ | ✅ | [use-case-11](../spec/use-cases.md#use-case-11) |
+| Import lift records (CSV) | ❌ | ✅ | ❌ | [use-case-12](../spec/use-cases.md#use-case-12) |
+| Body weight logging | ✅ | ✅† | ❌ | [use-case-13](../spec/use-cases.md#use-case-13) |
+| History page — lift records + TM history together | ✅ each | ✅ | ✅ | [use-case-15](../spec/use-cases.md#use-case-15) |
+| User settings (`GET`/`PATCH /users/me/settings`) | ✅ | ✅ | ❌ | [use-case-16](../spec/use-cases.md#use-case-16) |
+| Custom programs (`GET`/`POST /programs/custom`) | ✅‡ | ✅ | ✅ | [use-case-18](../spec/use-cases.md#use-case-18) |
+| Switch program (`POST /programs/:p/switch`) | ✅ | ✅ | ✅ | [use-case-19](../spec/use-cases.md#use-case-19) |
+| Set up a missing training max (Settings, Finish workout, import result) | ✅ | ✅ | ✅ | [use-case-17](../spec/use-cases.md#use-case-17) |
 
 **†** Body weight has no Prisma adapter. `BODY_WEIGHT_REPOSITORY` is always wired to `InMemoryBodyWeightRepository` — even when `DATABASE_URL` is set. The DB-spec test exercises the HTTP contract but cannot make DB-level persistence assertions.
 
