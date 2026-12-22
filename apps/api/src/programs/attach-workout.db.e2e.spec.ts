@@ -1,4 +1,4 @@
-// Real-Postgres E2E suite for moving a non-cycle workout into the current macrocycle (#2790).
+// Real-Postgres E2E suite for moving a logged workout into the current macrocycle (#2790).
 //
 // Postgres comes from jest.global-setup.js, which exposes LIFTING_TC_DATABASE_URL (the
 // restricted lifting_app role) and LIFTING_TC_OWNER_DATABASE_URL (the owner). Cleanup and the
@@ -21,8 +21,8 @@ const APP_DB_URL = APP_ROLE_URL ?? '';
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
 
 const PROGRAM = '5-3-1';
-const USER_ALICE = 'attach-non-cycle-db-alice';
-const USER_BOB = 'attach-non-cycle-db-bob';
+const USER_ALICE = 'attach-workout-db-alice';
+const USER_BOB = 'attach-workout-db-bob';
 const USERS = [USER_ALICE, USER_BOB];
 
 async function cleanup(owner: PrismaClient): Promise<void> {
@@ -94,7 +94,7 @@ describeOrSkip('POST workouts/:workoutNum/attach (full app, lifting_app role)', 
       USER_ALICE,
       'POST',
       `/programs/${PROGRAM}/macrocycles/1/workouts/2/attach`,
-      { nonCycleWorkoutNum: workout.workoutNum },
+      { sourceMacrocycleId: workout.macrocycleId, sourceWorkoutNum: workout.workoutNum },
       macrocycleId,
     );
     expect(res.statusCode).toBe(204);
@@ -110,13 +110,17 @@ describeOrSkip('POST workouts/:workoutNum/attach (full app, lifting_app role)', 
 
   it('can’t move another user’s workout: it is a 404 and their sets stay where they were', async () => {
     const { workout } = await setUp(USER_BOB);
-    // Alice's macrocycle and id, Bob's non-cycle workout number: row-level security hides it.
+    // Alice's macrocycle and id, Bob's non-cycle macrocycle id and workout: row-level security
+    // hides them, so Alice is never offered the workout and can't name it.
     const aliceId = ((await injectAs(USER_ALICE, 'GET', `/programs/${PROGRAM}/workouts/1`)).json() as { macrocycleId: string }).macrocycleId;
+    const offered = await injectAs(USER_ALICE, 'GET', `/programs/${PROGRAM}/macrocycles/1/attachable-workouts`);
+    expect(offered.statusCode).toBe(200);
+    expect(offered.json()).toEqual([]);
     const res = await injectAs(
       USER_ALICE,
       'POST',
       `/programs/${PROGRAM}/macrocycles/1/workouts/3/attach`,
-      { nonCycleWorkoutNum: workout.workoutNum },
+      { sourceMacrocycleId: workout.macrocycleId, sourceWorkoutNum: workout.workoutNum },
       aliceId,
     );
     expect(res.statusCode).toBe(404);

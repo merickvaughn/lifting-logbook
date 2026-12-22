@@ -1666,7 +1666,7 @@ describe('createApiClient', () => {
         ['upsertLiftOverride', () => client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a')],
         ['deleteLiftOverride', () => client.deleteLiftOverride('5-3-1', 1, 2, 'Dips', 'mc-a')],
         ['saveFocusDayState', () => client.saveFocusDayState('5-3-1', 2, emptyFocusDayState(), 'mc-a')],
-        ['attachNonCycleWorkout', () => client.attachNonCycleWorkout('5-3-1', 1, 2, 7, 'mc-a')],
+        ['attachWorkout', () => client.attachWorkout('5-3-1', 1, 2, { sourceMacrocycleId: 'mc-n', sourceWorkoutNum: 7 }, 'mc-a')],
       ];
       for (const [name, call] of calls) {
         await call();
@@ -1702,13 +1702,21 @@ describe('createApiClient', () => {
       expect(lastCall()[0]).toMatch(/\/lift-overrides\/Bench%20Press$/);
     });
 
-    it('posts the non-cycle workout to move to the target workout’s attach route (#2790)', async () => {
+    it('posts the workout to move to the target workout’s attach route (#2790)', async () => {
       ok();
-      await makeClient().attachNonCycleWorkout('5-3-1', 1, 2, 7, 'mc-a');
+      await makeClient().attachWorkout('5-3-1', 1, 2, { sourceMacrocycleId: 'mc-n', sourceWorkoutNum: 7 }, 'mc-a');
       const [url, init] = lastCall();
       expect(url).toBe('http://api.test/v1/programs/5-3-1/macrocycles/1/workouts/2/attach');
       expect(init.method).toBe('POST');
-      expect(JSON.parse(init.body as string)).toEqual({ nonCycleWorkoutNum: 7 });
+      expect(JSON.parse(init.body as string)).toEqual({ sourceMacrocycleId: 'mc-n', sourceWorkoutNum: 7 });
+    });
+
+    it('reads the workouts that could move into a macrocycle (#2790)', async () => {
+      ok();
+      await makeClient().fetchAttachableWorkouts('5-3-1', 3);
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/macrocycles/3/attachable-workouts');
+      expect(init.method ?? 'GET').toBe('GET');
     });
 
     it('sends no id header when the caller has none', async () => {

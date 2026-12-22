@@ -4669,11 +4669,61 @@
         }
       }
     },
+    "/v1/programs/{program}/macrocycles/{macrocycleNum}/attachable-workouts": {
+      "get": {
+        "operationId": "AttachWorkoutController_attachable",
+        "tags": [
+          "AttachWorkout"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "macrocycleNum",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttachableWorkoutResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/programs/{program}/macrocycles/{macrocycleNum}/workouts/{workoutNum}/attach": {
       "post": {
-        "operationId": "AttachNonCycleWorkoutController_attach",
+        "operationId": "AttachWorkoutController_attach",
         "tags": [
-          "AttachNonCycleWorkout"
+          "AttachWorkout"
         ],
         "parameters": [
           {
@@ -4714,7 +4764,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AttachNonCycleWorkoutDto"
+                "$ref": "#/components/schemas/AttachWorkoutDto"
               }
             }
           }
@@ -7803,15 +7853,50 @@
           "stored"
         ]
       },
-      "AttachNonCycleWorkoutDto": {
+      "AttachWorkoutDto": {
         "type": "object",
         "properties": {
-          "nonCycleWorkoutNum": {
+          "sourceMacrocycleId": {
+            "type": "string"
+          },
+          "sourceWorkoutNum": {
             "type": "number"
           }
         },
         "required": [
-          "nonCycleWorkoutNum"
+          "sourceMacrocycleId",
+          "sourceWorkoutNum"
+        ]
+      },
+      "AttachableWorkoutResponse": {
+        "type": "object",
+        "properties": {
+          "macrocycleId": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          },
+          "macrocycleNum": {
+            "type": "number"
+          },
+          "workoutNum": {
+            "type": "number"
+          },
+          "date": {
+            "type": "string"
+          },
+          "sets": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "macrocycleId",
+          "program",
+          "macrocycleNum",
+          "workoutNum",
+          "date",
+          "sets"
         ]
       },
       "BarbellComplexResponse": {
