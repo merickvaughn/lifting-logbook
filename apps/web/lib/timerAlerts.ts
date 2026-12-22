@@ -134,7 +134,7 @@ const whistleNote = (i: number): Tone => ({
  * start, sit between 1.5 and 3 kHz, where a phone's speaker is loudest. `beep` and `tick` are the
  * timer's original set-end and countdown tones, raised an octave or so.
  */
-export const RECIPES: Record<Exclude<TimerCue, 'none'>, Tone[]> = {
+const RECIPES: Record<Exclude<TimerCue, 'none'>, Tone[]> = {
   beep: [{ hz: 1880, at: 0, dur: 0.4, peak: 0.9 }],
   'double-beep': [
     { hz: 1760, at: 0, dur: 0.12, peak: 0.9 },
@@ -188,13 +188,15 @@ function scheduleTone(ctx: AudioContext, tone: Tone, scale: number): Sounding {
 
   oscillator.start(start);
   oscillator.stop(end + 0.02);
-  return { oscillator, gain };
+  return { oscillator, gain, end: end + 0.02 };
 }
 
 /** A tone that may still be playing: what a new cue fades out. */
 interface Sounding {
   oscillator: OscillatorNode;
   gain: GainNode;
+  /** The context time the tone stops by itself. */
+  end: number;
 }
 
 /**
@@ -206,13 +208,20 @@ let sounding: Sounding[] = [];
 
 function fadeOutSounding(ctx: AudioContext): void {
   const now = ctx.currentTime;
-  for (const { oscillator, gain } of sounding) {
-    gain.gain.cancelScheduledValues(now);
-    gain.gain.setValueAtTime(gain.gain.value, now);
-    gain.gain.exponentialRampToValueAtTime(GAIN_FLOOR, now + 0.015);
-    oscillator.stop(now + 0.02);
-  }
+  // Cleared first, so a node that refuses the fade is never tried again.
+  const last = sounding;
   sounding = [];
+  for (const { oscillator, gain, end } of last) {
+    if (end <= now) continue; // Already stopped by itself.
+    try {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(Math.max(GAIN_FLOOR, gain.gain.value), now);
+      gain.gain.exponentialRampToValueAtTime(GAIN_FLOOR, now + 0.015);
+      oscillator.stop(now + 0.02);
+    } catch {
+      // A node that can't be faded still stops on its own schedule; the new cue plays anyway.
+    }
+  }
 }
 
 /**

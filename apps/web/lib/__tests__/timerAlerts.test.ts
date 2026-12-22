@@ -26,7 +26,13 @@ interface FakeGain {
 let oscillators: FakeOscillator[];
 let gains: FakeGain[];
 
+/** The context the module made, so a test can move its clock. */
+const contexts: FakeAudioContext[] = [];
+
 class FakeAudioContext {
+  constructor() {
+    contexts.push(this);
+  }
   state = 'running';
   currentTime = 0;
   destination = {};
@@ -154,12 +160,13 @@ describe('playSound', () => {
   it.each(['bell', 'bell-2', 'bell-3', 'tick', 'start', 'beep', 'double-beep', 'chime'] as const)(
     'pitches %s where a phone speaker is loudest',
     (sound) => {
-      const { RECIPES } = load();
-      const carried = RECIPES[sound].filter((tone) => tone.peak >= 0.1);
+      load().playSound(sound, BEHAVIOR);
+      // Each oscillator feeds the gain created with it, so the two lists line up.
+      const carried = oscillators.map((oscillator) => oscillator.frequency.value).filter((_, i) => (peaks()[i] ?? 0) >= 0.1);
       expect(carried.length).toBeGreaterThan(0);
-      for (const tone of carried) {
-        expect(tone.hz).toBeGreaterThanOrEqual(1500);
-        expect(tone.hz).toBeLessThanOrEqual(3000);
+      for (const hz of carried) {
+        expect(hz).toBeGreaterThanOrEqual(1500);
+        expect(hz).toBeLessThanOrEqual(3000);
       }
     },
   );
@@ -179,6 +186,34 @@ describe('playSound', () => {
     for (const oscillator of first.oscillators) expect(oscillator.stop).toHaveBeenCalledTimes(2);
     // The new cue's own tones are left to ring.
     for (const node of gains.slice(first.gains.length)) expect(node.gain.cancelScheduledValues).not.toHaveBeenCalled();
+  });
+
+  // One stale node refusing the fade must not silence every later cue (review round 2).
+  it('plays the next cue when a tone from the last one refuses to fade, and never tries it again', () => {
+    const { playSound } = load();
+    playSound('beep', BEHAVIOR);
+    const stale = oscillators[0];
+    stale.stop.mockImplementation(() => {
+      throw new Error('InvalidStateError');
+    });
+
+    playSound('tick', BEHAVIOR);
+    expect(oscillators).toHaveLength(2);
+    expect(oscillators[1].start).toHaveBeenCalled();
+
+    playSound('tick', BEHAVIOR);
+    expect(oscillators).toHaveLength(3);
+    // Twice: its own scheduled stop, then the failed fade. Not again for the third cue.
+    expect(stale.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves alone the tones of a cue that has already finished', () => {
+    const { playSound } = load();
+    playSound('tick', BEHAVIOR);
+    const done = gains[0];
+    for (const ctx of contexts) ctx.currentTime = 5; // long after the tick's 0.09 s
+    playSound('tick', BEHAVIOR);
+    expect(done.gain.cancelScheduledValues).not.toHaveBeenCalled();
   });
 
   it('says how long a cue sounds', () => {

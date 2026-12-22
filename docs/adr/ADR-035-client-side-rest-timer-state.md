@@ -897,8 +897,10 @@ read aloud. Even at volume 100, Amendment 6's sounds peaked at a gain of 0.5 or 
 4. **When the timer speaks.** Only for a phase the lifter tapped into, or one that ended just now:
    - A tick catching up on phases that ended while the tab was hidden says nothing, as it plays no
      sound.
-   - A run restored from storage says nothing.
-   - Pause and End stop the voice.
+   - A run restored from storage says nothing, and neither does a run that a rebuilt queue
+     moves (a reanchor after a settings change, a server sync or another tab).
+   - Pause and End stop the voice. Unmounting doesn't, since the timer page and the workout page
+     each drive the same run.
    - A phase skipped to while paused is said with "Paused" first.
 
 ### Alternatives considered
@@ -929,13 +931,15 @@ read aloud. Even at volume 100, Amendment 6's sounds peaked at a gain of 0.5 or 
 - `apps/web/lib/__tests__/timerAlerts.test.ts`:
   - every sound near full scale and below clipping;
   - the carried tones in 1.5–3 kHz;
-  - a new cue fades the last.
+  - a new cue fades the last, skipping tones already finished, and a tone that refuses the fade
+    doesn't stop the next cue.
 - `timerSpeech.test.ts`: the conditions `willSpeak` checks (no voice, no tap, Silent, volume 0),
   cancelling, and the wait for the beep.
 - `useWorkoutTimer.test.tsx` → "saying the phase aloud (#2712)":
   - after the end sound, or in its place;
   - a count-up rest keeps its sound;
-  - hidden-tab catch-up and a restored run are silent;
+  - hidden-tab catch-up, a restored run and a rebuilt queue are silent;
+  - unmounting one surface leaves the voice going;
   - Pause and Reset.
 - `apps/web/e2e/timer.spec.ts` → "the timer says each phase aloud, and the voice settings persist".
 

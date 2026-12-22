@@ -830,6 +830,35 @@ describe('saying the phase aloud (#2712)', () => {
     expect(cancelSpeech).toHaveBeenCalled();
   });
 
+  // A settings change (here, or synced from the server or another tab) rebuilds the queue and
+  // may move the run, but nobody tapped into that phase (review round 2).
+  it('says nothing when a rebuilt queue moves the run', async () => {
+    const { result } = await render();
+    act(() => result.current.startAtSet(0)); // the warm-up set
+    jest.mocked(speak).mockClear();
+
+    act(() => {
+      const next = { ...result.current.settings };
+      next.behavior = { ...next.behavior, skipWarmups: true };
+      result.current.updateSettings(next);
+    });
+
+    expect(result.current.phase).toMatchObject({ kind: 'prep', set: { setLabel: 'Set 1' } });
+    expect(speak).not.toHaveBeenCalled();
+  });
+
+  // The timer page and the workout page each run this hook on the same run, so leaving one must
+  // not cut off the words the other goes on with (review round 2).
+  it('leaves the voice going when one of the timer’s surfaces unmounts', async () => {
+    const { result, unmount } = await render();
+    act(() => result.current.startAt(1));
+    jest.mocked(cancelSpeech).mockClear();
+
+    unmount();
+
+    expect(cancelSpeech).not.toHaveBeenCalled();
+  });
+
   it('says nothing for a run restored from storage, since nothing just started', async () => {
     const first = await render();
     act(() => first.result.current.startAt(1));
