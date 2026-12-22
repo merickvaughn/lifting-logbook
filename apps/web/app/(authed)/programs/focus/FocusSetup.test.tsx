@@ -1513,8 +1513,9 @@ describe('FocusSetup', () => {
     stored = stored.map((b) => (b.id === 'bi' ? { ...b, align: 'custom', start: '2026-10-12' } : b));
     stored = [...stored, block({ id: 'bi-next', series: 's2', area: 'Biceps', align: 'custom', start: '2026-11-12', priority: 4 })];
     renderPage();
-    // The running Biceps card, listed before its queued follow-on's (#2705).
-    await user.click((await screen.findAllByRole('button', { name: /^›?\s*Biceps/ }))[0]!);
+    // The running Biceps card, not its queued follow-on's under Up next (#2705).
+    const active = (await screen.findByRole('heading', { name: 'Active focus blocks · by priority' })).nextElementSibling as HTMLElement;
+    await user.click(await within(active).findByRole('button', { name: /^›?\s*Biceps/ }));
     const date = screen.getByLabelText('Start date');
     fireEvent.change(date, { target: { value: '2026-10-20' } });
     fireEvent.blur(date);
