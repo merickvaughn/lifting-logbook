@@ -23,6 +23,23 @@ describe('BodyWeightRow', () => {
     expect(screen.getByLabelText('Body weight (lbs)')).toHaveValue(176.4);
   });
 
+  it('shows a weigh-in in the lifter’s unit exactly as recorded, unrounded', () => {
+    render(<BodyWeightRow date="2026-12-21" weighIn={{ weight: 181.45, unit: 'lbs' }} unit="lbs" onSaved={() => {}} />);
+    expect(screen.getByLabelText('Body weight (lbs)')).toHaveValue(181.45);
+  });
+
+  it('sends nothing when the shown weigh-in is saved unchanged, so a converted one isn’t rounded', async () => {
+    const user = userEvent.setup();
+    const onSaved = jest.fn();
+    render(<BodyWeightRow date="2026-12-21" weighIn={{ weight: 80.33, unit: 'kg' }} unit="lbs" onSaved={onSaved} />);
+
+    await user.click(screen.getByRole('button', { name: 'Save body weight' }));
+
+    expect(screen.getByText('Saved')).toBeInTheDocument();
+    expect(mockRecord).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it('is empty when the date has no weigh-in', () => {
     render(<BodyWeightRow date="2026-12-21" unit="kg" onSaved={() => {}} />);
     expect(screen.getByLabelText('Body weight (kg)')).toHaveValue(null);

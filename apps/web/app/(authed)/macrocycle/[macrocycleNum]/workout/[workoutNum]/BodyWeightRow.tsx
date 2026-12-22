@@ -9,11 +9,14 @@ import { bodyWeightError } from '../../../../history/bodyWeightError';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
-/** A weigh-in as the field shows it: in the lifter's unit, to a tenth. */
+/**
+ * A weigh-in as the field shows it: as recorded when in the lifter's unit (History takes two
+ * decimals, and a recorded weight is never rounded), else converted to a tenth.
+ */
 function shownWeight(weighIn: { weight: number; unit: WeightUnit } | undefined, unit: WeightUnit): string {
   if (!weighIn) return '';
-  const weight = weighIn.unit === unit ? weighIn.weight : convertWeight(weighIn.weight, weighIn.unit, unit);
-  return String(Math.round(weight * 10) / 10);
+  if (weighIn.unit === unit) return String(weighIn.weight);
+  return String(Math.round(convertWeight(weighIn.weight, weighIn.unit, unit) * 10) / 10);
 }
 
 /**
@@ -54,6 +57,11 @@ export default function BodyWeightRow({
       return;
     }
     setError(null);
+    // Unchanged: it is already the date's weigh-in, and rewriting a converted one would round it.
+    if (weighIn && input === recorded) {
+      setSaved(true);
+      return;
+    }
     setSaving(true);
     try {
       await recordBodyWeight({ date, weight, unit });
