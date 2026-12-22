@@ -234,7 +234,7 @@ describe('CollapsibleLiftList with the timer', () => {
     expect(rowFor('Warm-up 1')?.className).not.toContain('setRowDone');
     // The timer's count names the set's place, which agrees with the list (#2731).
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
-    expect(screen.getByText('Workout set 2 of 3 done')).toBeInTheDocument();
+    expect(screen.getByText('After workout set 2 of 3')).toBeInTheDocument();
   });
 
   it('ticks a set before the start once Previous steps back to it and the timer runs it (#2731)', async () => {

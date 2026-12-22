@@ -159,6 +159,21 @@ describe('reduceTimerRun', () => {
       expect(doneFromIndex(ctx.queue, back)).toBe(0);
     });
 
+    // The usability test of PR #2731: Previous onto the rest after set 0 ticked set 0, which the
+    // lifter hadn't run. A start on a set's rest is after that set.
+    it('leaves a set not done while Previous is only on its rest', () => {
+      const ctx = context();
+      const run = reduceTimerRun(null, { type: 'startAtSet', setIndex: 1 }, ctx);
+      const restBefore = ctx.queue.findIndex((p) => p.kind === 'rest' && p.setIndex === 0);
+      let on = run;
+      while (on && on.idx > restBefore) on = reduceTimerRun(on, { type: 'previous' }, ctx);
+      expect(on?.idx).toBe(restBefore);
+      expect(doneFromIndex(ctx.queue, on)).toBe(1);
+      const onSet = reduceTimerRun(on, { type: 'previous' }, ctx);
+      expect(pick(ctx.queue, onSet?.idx ?? -1).kind).toBe('set');
+      expect(doneFromIndex(ctx.queue, onSet)).toBe(0);
+    });
+
     it('is the first set for a run saved before it', () => {
       const ctx = context();
       const fresh = reduceTimerRun(null, { type: 'startAtSet', setIndex: 2 }, ctx);

@@ -89,8 +89,9 @@ describe('workoutProgressLabel (#1882)', () => {
     expect(workoutProgressLabel(phase(kind), ordinal)).toBe('Before workout set 7 of 12');
   });
 
-  it('says during a rest that the set it follows is done', () => {
-    expect(workoutProgressLabel(phase('rest'), ordinal)).toBe('Workout set 7 of 12 done');
+  // A place, not a count: "Workout set 7 of 12 done" read as seven sets done (#2731).
+  it('places a rest after the set it follows', () => {
+    expect(workoutProgressLabel(phase('rest'), ordinal)).toBe('After workout set 7 of 12');
   });
 });
 

@@ -116,8 +116,9 @@ export function workoutProgressLabel(
   ordinal: { current: number; total: number },
 ): string {
   // The set's place, not a count of sets done: a run started partway didn't do the sets before it,
-  // which the details list leaves unticked (#2731).
-  if (phase?.kind === 'rest') return `Workout set ${ordinal.current} of ${ordinal.total} done`;
+  // which the details list leaves unticked (#2731). "Workout set 5 of 12 done" still read as five
+  // sets done, so a rest says where it falls, as a prep does.
+  if (phase?.kind === 'rest') return `After workout set ${ordinal.current} of ${ordinal.total}`;
   // An activation or a prep comes before the set, so it isn't called one (#2313).
   if (phase?.kind === 'activation' || phase?.kind === 'prep') {
     return `Before workout set ${ordinal.current} of ${ordinal.total}`;

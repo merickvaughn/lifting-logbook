@@ -442,7 +442,7 @@ describe('WorkoutTimerDock', () => {
 
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
     const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
-    expect(within(sheet).getByText('Workout set 1 of 2 done')).toBeInTheDocument();
+    expect(within(sheet).getByText('After workout set 1 of 2')).toBeInTheDocument();
     expect(within(sheet).getByText('Up next: Bench Press · Set 2 · 3 × 230 lbs')).toBeInTheDocument();
     expect(within(sheet).queryByText('Bench Press', { exact: true })).not.toBeInTheDocument();
     expect(within(sheet).queryByText('TM: 285 lbs')).not.toBeInTheDocument();

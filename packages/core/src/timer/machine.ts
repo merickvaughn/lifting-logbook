@@ -87,14 +87,16 @@ export function activeTimerPhase(
 }
 
 /**
- * The flat index of the first set a list ticks as done (#2731): the set the lifter started the run
- * at, read through the queue as it is now. The sets before it weren't done by the timer. 0 with no
- * run, or a run saved before `startedFrom`.
+ * The flat index of the first set a list ticks as done (#2731): the first set the run reached at or
+ * after where it started, read through the queue as it is now. The sets before it weren't done by
+ * the timer. A start on a set's rest, where Previous can move it, is after that set, so the set
+ * isn't ticked until the run steps back onto it. 0 with no run, or a run saved before `startedFrom`.
  */
 export function doneFromIndex(queue: readonly TimerPhase[], run: TimerRunState | null): number {
   const key = run?.startedFrom;
   if (!key) return 0;
-  return queue[reanchorIndex(queue, key).index]?.setIndex ?? 0;
+  const start = queue[reanchorIndex(queue, key).index];
+  return start ? doneThroughIndex(start) + 1 : 0;
 }
 
 /** A rest that hands over to the next phase on a fixed clock: an interval's or work/rest round's. */
