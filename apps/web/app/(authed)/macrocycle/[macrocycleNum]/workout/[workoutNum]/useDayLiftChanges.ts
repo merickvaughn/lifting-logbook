@@ -52,7 +52,8 @@ export function useDayLiftChanges(
       clearLiftDrafts(lift);
       changed();
     },
-    async remove(lift: LiftData) {
+    /** Removes `lift` from today; whether it was, so the logger can say so (#2669). */
+    async remove(lift: LiftData): Promise<boolean> {
       const key = occurrenceKey(lift);
       const { program, macrocycleNum, macrocycleId, workoutNum } = workout;
       setRemoving(key);
@@ -68,6 +69,7 @@ export function useDayLiftChanges(
         );
         clearLiftDrafts(lift);
         changed();
+        return true;
       } catch (err) {
         logClientError('upsertLiftOverride', err, {
           action: 'remove',
@@ -77,8 +79,9 @@ export function useDayLiftChanges(
           lift: lift.lift,
           occurrence: lift.occurrence,
         });
-        if (followMovedMacrocycle(err)) return;
+        if (followMovedMacrocycle(err)) return false;
         setError({ key, message: writeFailureMessage(err, `Failed to remove ${liftName(lift.lift)}. Try again.`) });
+        return false;
       } finally {
         setRemoving(null);
       }

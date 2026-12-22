@@ -397,6 +397,8 @@ function createInitialState() {
     rowGroupLifts: ['Squat', 'deadlift'],
     // Lifts and complex slots (`complex:<id>`) `add` overrides put on a workout, by workout number.
     addedLifts: {},
+    // Lifts `remove` overrides take off a workout, by workout number (#2669).
+    removedLifts: {},
     // /__reset?withGroups=true (#1744): the sets logged in workout 1's lifts are kept, with their
     // `setGroup`, and listed in the workout response as the API lists them, so a reload shows them.
     keepSets: false,
@@ -3363,9 +3365,12 @@ const server = createServer(async (req, res) => {
       const date = keptDate(workoutNum) ?? (moved ? overrideDate : state.journey && day ? day : WORKOUT.date);
       // A lift or complex added to the workout is planned for it, as the API plans an `add`.
       const added = (state.addedLifts[workoutNum] ?? []).map((lift) => ({ lift, planned: true, sets: [] }));
+      // A lift a `remove` took off the workout is left out, as the API leaves it out (#2669).
+      const removed = state.removedLifts[workoutNum] ?? [];
+      const kept = planned.filter((l) => !removed.includes(l.lift));
       const lifts = state.complexSlot
-        ? [...planned, { lift: COMPLEX_SLOT, planned: true, sets: state.complexSets }, ...added]
-        : [...planned, ...added];
+        ? [...kept, { lift: COMPLEX_SLOT, planned: true, sets: state.complexSets }, ...added]
+        : [...kept, ...added];
       json(res, {
         ...WORKOUT,
         workoutNum,
@@ -3646,7 +3651,8 @@ const server = createServer(async (req, res) => {
 
     // POST /programs/:p/macrocycles/:m/workouts/:w/lift-overrides (#1579, #1744): an `ungroup`
     // takes a program-day group apart for the workout, and an `add` of a lift or a complex slot plans
-    // it in the workout (#2555). The mock applies no other override.
+    // it in the workout (#2555), and a `remove` takes a lift off it (#2669). The mock applies no
+    // other override.
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'lift-overrides' && rest.length === 5) {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
@@ -3670,6 +3676,9 @@ const server = createServer(async (req, res) => {
       }
       if (body.action === 'add' && typeof body.lift === 'string') {
         state.addedLifts[workoutNum] = [...(state.addedLifts[workoutNum] ?? []), body.lift];
+      }
+      if (body.action === 'remove' && typeof body.lift === 'string') {
+        state.removedLifts[workoutNum] = [...(state.removedLifts[workoutNum] ?? []), body.lift];
       }
       json(res, body, 201);
       return;

@@ -294,6 +294,56 @@
 
 .specTable th { background: var(--color-surface); font-weight: 600; }
 
+/* At phone width the nine columns don't fit, so each week becomes a block of labelled fields that
+   wrap, with nothing to scroll sideways (#2682). The cells carry their column name in `data-label`,
+   and every input keeps an aria-label naming its lift, day, week and field. */
+@media (max-width: 600px) {
+  .specTable,
+  .specTable tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .specTable thead {
+    display: none;
+  }
+
+  .specTable tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--color-border, #e5e7eb);
+  }
+
+  .specTable td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+    border: 0;
+    padding: 0;
+    text-align: left;
+  }
+
+  .specTable td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
+
+  /* The week's name heads its block; the last-set plan's row spans the whole width. */
+  .specTable .specWeek,
+  .specTable td[colspan] {
+    flex-basis: 100%;
+  }
+
+  .specTable .specWeek {
+    font-weight: 600;
+  }
+}
+
 .specInput {
   width: 56px;
   padding: 0.125rem 0.25rem;

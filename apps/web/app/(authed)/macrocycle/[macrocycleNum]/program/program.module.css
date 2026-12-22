@@ -103,7 +103,10 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--color-text-muted);
-  margin-bottom: var(--space-3);
+  /* The top margin collapses with the block above, so every section starts the same distance below
+     the last, whether that block ends in a margin (the data list) or not (the lift list, the set
+     counts) (#2682). */
+  margin: var(--space-5) 0 var(--space-3);
 }
 
 .focusNote {

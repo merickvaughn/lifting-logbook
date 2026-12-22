@@ -48,6 +48,8 @@ export default function DayChanges({
             className={rowStyles.modAdd}
             type="button"
             disabled={refreshing}
+            // Where focus goes once the day's last lift is removed (#2669).
+            data-day-add-lift=""
             onClick={() => changes.open({ kind: 'lift' })}
           >
             + Lift

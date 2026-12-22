@@ -44,6 +44,7 @@ import GroupPicker, { type MadePairing } from './GroupPicker';
 import LiftView, { WorkingSetItem, type LiftDayEdits, type LiftModificationsProps, type SetContext } from './LiftView';
 import MaxResetDialog from './MaxResetDialog';
 import MissingMaxDialog from './MissingMaxDialog';
+import { STAGE_HINT } from './StageRows';
 import SupersetCard from './SupersetCard';
 import type { WorkoutLoggerProps } from './types';
 import { useDayEdits } from './useDayEdits';
@@ -186,7 +187,7 @@ export default function WorkoutLogger({
 
   const positions = useMemo(() => loggerPositions(lifts, groups), [lifts, groups]);
   // Which position is shown, what the last grouping did, and where focus goes once the page has it.
-  const focus = useLoggerFocus(positions, lifts, complexes, openLift);
+  const focus = useLoggerFocus(positions, lifts, complexes, openLift, changes.refreshing);
   const { container, shownPosition, setShownPosition, shownComplex, setShownComplex } = focus;
 
   const ungroup = useUngroup({
@@ -314,6 +315,7 @@ export default function WorkoutLogger({
   const canEndEarly = !isReadOnly && (setCount.logged > 0 || roundsSaved) && !allSetsLogged(lifts, state);
   const endEarlyNoteId = useId();
   const endEarlyFooterId = useId();
+  const stageHintId = useId();
   // Says a saved round is kept, since the count is of sets only.
   const setsLoggedText = `${setCount.logged} of ${setCount.planned} sets logged${roundsSaved ? ', complex rounds saved' : ''}`;
   function handleEndEarly() {
@@ -417,7 +419,13 @@ export default function WorkoutLogger({
       ...(nextSetNum(shownLift) !== undefined && { onAddSet: () => handleAddSet(lift) }),
       ...(!lift.focus && {
         onSwap: () => changes.open({ kind: 'swap', lift }),
-        onRemove: () => void changes.remove(lift),
+        onRemove: () =>
+          void changes.remove(lift).then((removed) => {
+            // Said, and focus kept off the page body, since the lift's card goes with its button (#2669).
+            if (removed) {
+              focus.announce(`Removed ${liftName(lift.lift)} from today.`, { kind: 'removed', key: occurrenceKey(lift) });
+            }
+          }),
       }),
       ...(!lift.focus &&
         !grouped.has(occurrenceKey(lift)) && {
@@ -444,6 +452,7 @@ export default function WorkoutLogger({
       date: workoutDate.date,
       unit,
       ...(timerPositions?.[occurrenceKey(lift)] !== undefined && { timerIndex: timerPositions[occurrenceKey(lift)] }),
+      ...(!isReadOnly && { stageHint: stageHintId }),
       onLogged: (key, record, setNum) => handleLogged(lift, key, record, setNum),
       onEditStart: (key) => {
         // Cleared, so saving the same set twice is announced twice.
@@ -681,6 +690,13 @@ export default function WorkoutLogger({
 
       {position?.kind === 'lift' && lifts[position.index] && liftView(lifts[position.index] as LiftData, false)}
       {position?.kind === 'group' && groupCard(position.group)}
+      {/* Once, under the shown lift's sets, rather than under each set's Add a drop and Add a
+          rest-pause (#2673); each set's stage controls read it as their description. */}
+      {!isReadOnly && position && (
+        <p id={stageHintId} className={styles.stageHint}>
+          {STAGE_HINT}
+        </p>
+      )}
       <LiveStatus className={styles.srOnly}>{focus.status}</LiveStatus>
 
       <DayChanges workout={workout} changes={changes} isReadOnly={isReadOnly} liftName={liftName} groupPicker={groupPicker} />

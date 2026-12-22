@@ -435,6 +435,83 @@ describe('WorkoutLogger — Swap, Remove and + Lift (#1579)', () => {
     expect(readDraft(draftKey)).toBeNull();
   });
 
+  // The lift's card goes with the button that had focus (#2669).
+  describe('after a lift is removed for today', () => {
+    const bench = makeLift({ lift: 'Bench Press' });
+
+    /** Removes the lift shown, from the keyboard, and reloads the page without it. */
+    function removeShown(lifts: LiftData[], after: LiftData[]) {
+      const user = userEvent.setup();
+      const { rerender } = render(<WorkoutLogger {...makeProps({ lifts })} />);
+      return {
+        user,
+        async remove() {
+          screen.getByRole('button', { name: 'Remove from today' }).focus();
+          await user.keyboard('{Enter}');
+          await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+          rerender(<WorkoutLogger {...makeProps({ lifts: after })} />);
+        },
+      };
+    }
+
+    it('says so, and focuses the next lift’s heading', async () => {
+      const { remove } = removeShown([makeLift(), bench], [bench]);
+      await remove();
+
+      expect(await screen.findByText('Removed Back Squat from today.')).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Bench Press' })).toHaveFocus());
+    });
+
+    it('focuses the lift before’s heading when it was the last', async () => {
+      const { user, remove } = removeShown([bench, makeLift()], [bench]);
+      await user.click(screen.getByRole('button', { name: 'Go to Back Squat' }));
+      await remove();
+
+      expect(await screen.findByText('Removed Back Squat from today.')).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Bench Press' })).toHaveFocus());
+    });
+
+    it('focuses + Lift when it was the day’s only lift', async () => {
+      const { remove } = removeShown([makeLift()], []);
+      await remove();
+
+      expect(await screen.findByText('Removed Back Squat from today.')).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('button', { name: '+ Lift' })).toHaveFocus());
+    });
+  });
+
+  // A disabled button drops a browser's focus to the page, so it is only marked unavailable.
+  it('keeps focus on Remove from today while the remove is written, and ignores a second press (#2669)', async () => {
+    const user = userEvent.setup();
+    let finish: (value: Awaited<ReturnType<typeof upsertLiftOverride>>) => void = () => undefined;
+    mockUpsertLiftOverride.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(), makeLift({ lift: 'Bench Press' })] })} />);
+
+    const remove = screen.getByRole('button', { name: 'Remove from today' });
+    remove.focus();
+    await user.keyboard('{Enter}');
+
+    expect(remove).toHaveFocus();
+    expect(remove).toHaveAttribute('aria-disabled', 'true');
+    expect(remove).not.toBeDisabled();
+    await user.keyboard('{Enter}');
+    expect(mockUpsertLiftOverride).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ action: 'remove', lift: 'Back Squat' }));
+  });
+
+  it('keeps focus on Remove from today when the remove fails (#2669)', async () => {
+    const user = userEvent.setup();
+    mockUpsertLiftOverride.mockRejectedValue(new Error('network'));
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(), makeLift({ lift: 'Bench Press' })] })} />);
+
+    screen.getByRole('button', { name: 'Remove from today' }).focus();
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to remove Back Squat. Try again.');
+    expect(screen.getByRole('button', { name: 'Remove from today' })).toHaveFocus();
+    expect(screen.queryByText(/^Removed /)).not.toBeInTheDocument();
+  });
+
   it('says so when a remove fails, and logs it', async () => {
     const user = userEvent.setup();
     mockUpsertLiftOverride.mockRejectedValue(new Error('network'));
