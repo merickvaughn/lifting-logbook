@@ -231,8 +231,10 @@ export const {
   createNonCycleWorkout,
   deleteNonCycleWorkout,
   fetchNonCycleReference,
-  // Moves a non-cycle workout into the current macrocycle (#2790).
-  attachNonCycleWorkout,
+  // Moves a non-cycle workout or another macrocycle's workout into the current macrocycle, and
+  // lists the workouts that could move (#2790).
+  attachWorkout,
+  fetchAttachableWorkouts,
   // The offer to set up a missing training max (#1246) reads its list and writes maxes and
   // "Don't ask again" from the settings page, the workout logger and the import result.
   fetchMissingTrainingMaxes,

@@ -936,6 +936,7 @@ export default function NonCycleWorkout({
         <AttachToMacrocycle
           offer={attachOffer}
           workoutNum={workout.workoutNum}
+          nonCycleMacrocycleId={workout.macrocycleId}
           date={workout.date}
           sets={records.length}
           onMoved={forget}
