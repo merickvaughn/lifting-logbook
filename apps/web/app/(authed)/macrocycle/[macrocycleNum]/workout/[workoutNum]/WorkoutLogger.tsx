@@ -187,7 +187,7 @@ export default function WorkoutLogger({
 
   const positions = useMemo(() => loggerPositions(lifts, groups), [lifts, groups]);
   // Which position is shown, what the last grouping did, and where focus goes once the page has it.
-  const focus = useLoggerFocus(positions, lifts, complexes, openLift);
+  const focus = useLoggerFocus(positions, lifts, complexes, openLift, changes.refreshing);
   const { container, shownPosition, setShownPosition, shownComplex, setShownComplex } = focus;
 
   const ungroup = useUngroup({

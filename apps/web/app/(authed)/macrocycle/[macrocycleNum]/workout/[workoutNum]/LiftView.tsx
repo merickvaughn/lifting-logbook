@@ -248,7 +248,7 @@ export default function LiftView({
   // A failed Remove from today leaves focus on the button (#2669): it was disabled while the
   // write ran, which drops focus to the page in a browser.
   const removeButton = useRef<HTMLButtonElement>(null);
-  const removeError = edits?.error ?? null;
+  const removeError = edits?.error;
   useEffect(() => {
     if (removeError) removeButton.current?.focus();
   }, [removeError]);

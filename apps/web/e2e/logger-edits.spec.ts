@@ -37,6 +37,20 @@ test('typing in a clicked weight or reps field replaces its number, and a second
   expect((await posted).postDataJSON()).toMatchObject({ weight: 227, reps: 4 });
 });
 
+// In the browser, not only jsdom: the button is disabled while the remove is written, which drops
+// a browser's focus to the page body until the reload lands (#2669).
+test('removing a lift for today says so and focuses the next lift’s heading', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
+
+  await page.getByRole('button', { name: 'Remove from today' }).focus();
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByText('Removed Squat from today.')).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Go to Squat' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 2, name: 'Deadlift' })).toBeFocused();
+});
+
 test('adds a set, logs it held, drops the sets left and finishes', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
 

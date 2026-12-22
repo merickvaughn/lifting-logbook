@@ -20,6 +20,8 @@ export function useLoggerFocus(
   lifts: readonly LiftData[],
   complexes: readonly unknown[],
   openLift?: string,
+  /** The page is reloading with a change to the day's lifts (`useDayLiftChanges`). */
+  refreshing = false,
 ) {
   const [shownPosition, setPosition] = useState(() => {
     const opened = lifts.find((l) => l.lift === openLift);
@@ -36,6 +38,9 @@ export function useLoggerFocus(
   const [pending, setPending] = useState<FocusTarget | null>(null);
   const [focusRequest, setFocusRequest] = useState(0);
   const container = useRef<HTMLDivElement>(null);
+  // Whether the reload after a removal has been seen running, so its end can be told apart from
+  // a render before it starts.
+  const sawRefresh = useRef(false);
 
   useEffect(() => {
     if (!pending) return;
@@ -49,7 +54,14 @@ export function useLoggerFocus(
     }
     if (pending.kind === 'removed') {
       // The lift's place is the next lift's once it has gone, or the one before's if it was last.
-      if (lifts.some((l) => occurrenceKey(l) === pending.key)) return;
+      // A reload that ends with the lift still listed focuses its heading, not the page body,
+      // where its disabled Remove from today left focus.
+      if (refreshing) {
+        sawRefresh.current = true;
+        return;
+      }
+      if (lifts.some((l) => occurrenceKey(l) === pending.key) && !sawRefresh.current) return;
+      sawRefresh.current = false;
       setPending(null);
       setFocusRequest((n) => n + 1);
       return;
@@ -59,7 +71,7 @@ export function useLoggerFocus(
     setPending(null);
     setShownPosition(at);
     setFocusRequest((n) => n + 1);
-  }, [positions, pending, lifts, complexes]);
+  }, [positions, pending, lifts, complexes, refreshing]);
   useEffect(() => {
     if (focusRequest === 0) return;
     // With no position left, the day's + Lift, so focus never falls to the page (#2669).
