@@ -353,6 +353,13 @@
   gap: var(--space-2);
 }
 
+/* A stage's weight and reps, kept on one line when the row wraps (#2673). */
+.stageLoad {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .stageLabel {
   min-width: 48px;
   font-size: var(--font-size-sm);
