@@ -215,7 +215,7 @@ function fadeOutSounding(ctx: AudioContext): void {
     if (end <= now) continue; // Already stopped by itself.
     try {
       gain.gain.cancelScheduledValues(now);
-      gain.gain.setValueAtTime(Math.max(GAIN_FLOOR, gain.gain.value), now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
       gain.gain.exponentialRampToValueAtTime(GAIN_FLOOR, now + 0.015);
       oscillator.stop(now + 0.02);
     } catch {

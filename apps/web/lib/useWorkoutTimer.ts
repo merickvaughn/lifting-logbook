@@ -122,15 +122,15 @@ export const WORKOUT_FINISHED_LABEL = 'Every timed set is done';
 /** What both surfaces say when the current countdown is reset (#2187), before the phase. */
 export const RESET_ANNOUNCEMENT = 'Countdown reset';
 
-/** What both surfaces say on a pause or a resume (#2310), before the phase. */
-export const PAUSED_ANNOUNCEMENT = 'Paused';
-
 /**
  * Whether the phase a run moves to is said aloud (#2712): `'now'` for the lifter's own tap,
  * `{ after }` once that end sound has played, `'silent'` when nobody tapped and nothing just
  * ended (a catch-up tick, a rebuilt queue).
  */
 type TimerVoice = 'silent' | 'now' | { after: TimerCue };
+
+/** What both surfaces say on a pause or a resume (#2310), before the phase. */
+export const PAUSED_ANNOUNCEMENT = 'Paused';
 export const RESUMED_ANNOUNCEMENT = 'Resumed';
 
 /** A settings change that changed the length of the phase running at the time (#2633). */
@@ -457,7 +457,12 @@ export function useWorkoutTimer(
   // `voice` says whether the phase the run moves to is said aloud (#2712), and when. Returns
   // whether the run moved on to a new phase or ran out.
   const dispatch = useCallback(
-    (event: TimerEvent, now: number = Date.now(), voice: TimerVoice = 'now'): boolean => {
+    (
+      event: TimerEvent,
+      now: number = Date.now(),
+      // A tap speaks; the clock and a rebuilt queue speak only when told to.
+      voice: TimerVoice = event.type === 'tick' || event.type === 'reanchor' ? 'silent' : 'now',
+    ): boolean => {
       const previous = runRef.current;
       const next = reduceTimerRun(previous, event, {
         queue,

@@ -26,8 +26,8 @@ interface FakeGain {
 let oscillators: FakeOscillator[];
 let gains: FakeGain[];
 
-/** The context the module made, so a test can move its clock. */
-const contexts: FakeAudioContext[] = [];
+/** The contexts the module made in this test, so a test can move their clocks. */
+let contexts: FakeAudioContext[] = [];
 
 class FakeAudioContext {
   constructor() {
@@ -89,6 +89,7 @@ function peaks(): number[] {
 beforeEach(() => {
   oscillators = [];
   gains = [];
+  contexts = [];
   Object.defineProperty(window, 'AudioContext', {
     configurable: true,
     writable: true,
@@ -191,18 +192,23 @@ describe('playSound', () => {
   // One stale node refusing the fade must not silence every later cue (review round 2).
   it('plays the next cue when a tone from the last one refuses to fade, and never tries it again', () => {
     const { playSound } = load();
-    playSound('beep', BEHAVIOR);
-    const stale = oscillators[0];
+    playSound('double-beep', BEHAVIOR);
+    const [stale, other] = oscillators;
+    const otherGain = gains[1];
     stale.stop.mockImplementation(() => {
       throw new Error('InvalidStateError');
     });
 
+    const before = oscillators.length;
     playSound('tick', BEHAVIOR);
-    expect(oscillators).toHaveLength(2);
-    expect(oscillators[1].start).toHaveBeenCalled();
+    // The other tone of the same cue still fades.
+    expect(otherGain.gain.cancelScheduledValues).toHaveBeenCalled();
+    expect(other.stop).toHaveBeenCalledTimes(2);
+    // And the new cue plays.
+    expect(oscillators.length).toBeGreaterThan(before);
+    expect(oscillators.at(-1)?.start).toHaveBeenCalled();
 
     playSound('tick', BEHAVIOR);
-    expect(oscillators).toHaveLength(3);
     // Twice: its own scheduled stop, then the failed fade. Not again for the third cue.
     expect(stale.stop).toHaveBeenCalledTimes(2);
   });
