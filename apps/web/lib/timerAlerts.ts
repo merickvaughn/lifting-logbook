@@ -73,7 +73,7 @@ function wantsBuzz(mode: TimerAlertMode): boolean {
  * at volume 100. A tone rings down from its peak over `dur`, like a struck bell,
  * unless it sets `hold`, which keeps it at its peak and then releases, like a buzzer.
  */
-export interface Tone {
+interface Tone {
   hz: number;
   at: number;
   dur: number;
@@ -170,7 +170,7 @@ const GAIN_FLOOR = 0.0001;
  * Schedules one tone. Gain is ramped rather than switched, because an instant
  * amplitude step produces an audible click at both ends of the tone.
  */
-function scheduleTone(ctx: AudioContext, tone: Tone, scale: number): void {
+function scheduleTone(ctx: AudioContext, tone: Tone, scale: number): Sounding {
   const oscillator = ctx.createOscillator();
   const gain = ctx.createGain();
   oscillator.type = tone.wave ?? 'sine';
@@ -188,6 +188,31 @@ function scheduleTone(ctx: AudioContext, tone: Tone, scale: number): void {
 
   oscillator.start(start);
   oscillator.stop(end + 0.02);
+  return { oscillator, gain };
+}
+
+/** A tone that may still be playing: what a new cue fades out. */
+interface Sounding {
+  oscillator: OscillatorNode;
+  gain: GainNode;
+}
+
+/**
+ * The last cue's tones. Each cue alone peaks below 1, but two at once could add up past it and
+ * clip (#2712), so a new cue fades out whatever the last one is still playing: a quick ramp,
+ * since a hard stop clicks.
+ */
+let sounding: Sounding[] = [];
+
+function fadeOutSounding(ctx: AudioContext): void {
+  const now = ctx.currentTime;
+  for (const { oscillator, gain } of sounding) {
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(gain.gain.value, now);
+    gain.gain.exponentialRampToValueAtTime(GAIN_FLOOR, now + 0.015);
+    oscillator.stop(now + 0.02);
+  }
+  sounding = [];
 }
 
 /**
@@ -253,7 +278,8 @@ export function playSound(
     if (ctx.state === 'suspended') void ctx.resume();
     if (behavior.volume <= 0) return;
     const scale = Math.min(100, behavior.volume) / 100;
-    for (const tone of RECIPES[cue]) scheduleTone(ctx, tone, scale);
+    fadeOutSounding(ctx);
+    sounding = RECIPES[cue].map((tone) => scheduleTone(ctx, tone, scale));
   } catch {
     // Audio is an enhancement; a refused or exhausted context must not break the tick.
   }

@@ -252,7 +252,12 @@ test('the timer says each phase aloud, and the voice settings persist', async ({
     Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: Utterance });
     Object.defineProperty(window, 'speechSynthesis', {
       configurable: true,
-      value: { speak: (u: Utterance) => said.push(u.text), cancel: () => undefined },
+      // One voice, as a browser with voice data installed has; with none the timer only beeps.
+      value: Object.assign(new EventTarget(), {
+        speak: (u: Utterance) => said.push(u.text),
+        cancel: () => undefined,
+        getVoices: () => [{ name: 'English' }],
+      }),
     });
   });
   const said = () => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
@@ -269,6 +274,8 @@ test('the timer says each phase aloud, and the voice settings persist', async ({
   const name = page.getByRole('radio', { name: 'Phase name' });
   await clickOnceHydrated(settings, name);
   await name.click();
+  await page.getByRole('button', { name: 'Preview voice' }).click();
+  await expect.poll(async () => (await said()).at(-1)).toBe('Get ready');
   await page.getByRole('switch', { name: 'Keep the beep' }).click();
 
   await page.reload();

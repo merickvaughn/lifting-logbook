@@ -153,17 +153,27 @@ export function spokenDuration(seconds: number): string {
   return rest === 0 ? unit(minutes, 'minute') : `${unit(minutes, 'minute')} ${unit(rest, 'second')}`;
 }
 
-/** A set's prescription said aloud: "5 × 300 lbs" as "300 lbs for 5", as a lifter says it. */
+/**
+ * A set's prescription said aloud, as a lifter says it: "300 lbs × 5" (the queue's order) and
+ * "5 × 300 lbs" both as "300 lbs for 5", since a voice reads "×" as "times". The side that is a
+ * bare count, or AMRAP, is the reps.
+ */
 function spokenSpec(spec: string): string {
-  const match = /^(\S+)\s*×\s*(.+)$/.exec(spec.trim());
-  return match ? `${match[2]} for ${match[1]}` : spec;
+  const [left, right, ...rest] = spec.replace(/\s+/g, ' ').split('×').map((side) => side.trim());
+  if (!left || !right || rest.length > 0) return spec;
+  const reps = /^(\d+|AMRAP)$/i;
+  if (reps.test(right)) return `${left} for ${right}`;
+  if (reps.test(left)) return `${right} for ${left}`;
+  return `${left} for ${right}`;
 }
 
 /** What starts, by name: "Rest", "Set 2", "Get ready", or an activation's movement (#2712). */
 const PHASE_SPOKEN_NAME = {
   prep: () => 'Get ready',
   set: (phase) => phase.set.setLabel,
-  rest: (phase) => phase.label,
+  // A round's rest carries a sentence for the screen ("Every 60 seconds: next round starts by
+  // itself"), too long to say between rounds, so it is said as plain "Rest".
+  rest: (phase) => (isRoundRest(phase) ? 'Rest' : phase.label),
   activation: (phase) => phase.set.setLabel,
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
 
@@ -175,8 +185,12 @@ const PHASE_SPOKEN_FULL = {
     return `${liftLabel(phase)}, ${phase.set.setLabel}${spec ? `, ${spec}` : ''}`;
   },
   rest: (phase) => {
-    const rest = `${phase.label}, ${spokenDuration(phase.dur)}`;
-    return phase.next ? `${rest}. Up next: ${liftLabel(phase.next)}, ${phase.next.setLabel}` : rest;
+    const name = PHASE_SPOKEN_NAME.rest(phase);
+    // A round whose work ran past its slot has no rest left, so no length is said.
+    const rest = phase.dur > 0 ? `${name}, ${spokenDuration(phase.dur)}` : name;
+    return phase.next && restNamesNextLift(phase)
+      ? `${rest}. Up next: ${liftLabel(phase.next)}, ${phase.next.setLabel}`
+      : rest;
   },
   activation: (phase) => `${liftLabel(phase)}, ${phase.set.setLabel}`,
 } satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;

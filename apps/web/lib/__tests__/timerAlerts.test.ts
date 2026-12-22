@@ -14,7 +14,12 @@ interface FakeOscillator {
 }
 
 interface FakeGain {
-  gain: { setValueAtTime: jest.Mock; exponentialRampToValueAtTime: jest.Mock };
+  gain: {
+    value: number;
+    setValueAtTime: jest.Mock;
+    exponentialRampToValueAtTime: jest.Mock;
+    cancelScheduledValues: jest.Mock;
+  };
   connect: jest.Mock;
 }
 
@@ -39,7 +44,12 @@ class FakeAudioContext {
   }
   createGain(): FakeGain {
     const gain = {
-      gain: { setValueAtTime: jest.fn(), exponentialRampToValueAtTime: jest.fn() },
+      gain: {
+        value: 0.5,
+        setValueAtTime: jest.fn(),
+        exponentialRampToValueAtTime: jest.fn(),
+        cancelScheduledValues: jest.fn(),
+      },
       connect: jest.fn(),
     };
     gains.push(gain);
@@ -153,6 +163,23 @@ describe('playSound', () => {
       }
     },
   );
+
+  // Each cue alone stays below 1, but two at once (a double-tapped Preview, a tap on Start while
+  // the bell rings) would add up past it and clip, so a new cue fades out the last (#2712).
+  it('fades out a cue still sounding when the next one starts, so the two never stack', () => {
+    const { playSound } = load();
+    playSound('bell-2', BEHAVIOR);
+    const first = { gains: [...gains], oscillators: [...oscillators] };
+    playSound('bell-2', BEHAVIOR);
+
+    for (const node of first.gains) {
+      expect(node.gain.cancelScheduledValues).toHaveBeenCalled();
+      expect(node.gain.exponentialRampToValueAtTime).toHaveBeenLastCalledWith(0.0001, expect.any(Number));
+    }
+    for (const oscillator of first.oscillators) expect(oscillator.stop).toHaveBeenCalledTimes(2);
+    // The new cue's own tones are left to ring.
+    for (const node of gains.slice(first.gains.length)) expect(node.gain.cancelScheduledValues).not.toHaveBeenCalled();
+  });
 
   it('says how long a cue sounds', () => {
     const { cueSeconds } = load();

@@ -165,10 +165,36 @@ describe('phaseSpeech (#2712)', () => {
     expect(phaseSpeech(phase('prep'), 'full')).toBe('Get ready: Squat, Set 2');
   });
 
+  // The queue writes weight first ("120 lbs × 5", apps/web/lib/timerPlan.ts), which a voice read
+  // as "120 pounds times 5" on the Android emulator.
+  it('says the queue’s weight-first prescription without “times”', () => {
+    const set = (spec: string) => phaseSpeech({ ...phase('set'), set: { ...phase('set').set, spec } }, 'full');
+    expect(set('120 lbs × 5')).toBe('Squat, Set 2, 120 lbs for 5');
+    expect(set('120\xa0lbs\xa0×\xa05')).toBe('Squat, Set 2, 120 lbs for 5');
+    expect(set('BW × AMRAP')).toBe('Squat, Set 2, BW for AMRAP');
+    expect(set('5 × 225 lbs')).toBe('Squat, Set 2, 225 lbs for 5');
+    expect(set('5')).toBe('Squat, Set 2, 5');
+  });
+
   it('says a rest’s length and the set it leads to', () => {
     const rest = { ...phase('rest', { lift: 'Bench Press', setLabel: 'Set 1', spec: '5 × 200 lbs' }), label: 'Rest', dur: 120 };
     expect(phaseSpeech(rest, 'full')).toBe('Rest, 2 minutes. Up next: Bench Press, Set 1');
     expect(phaseSpeech({ ...rest, next: null }, 'full')).toBe('Rest, 2 minutes');
+  });
+
+  it('says a round’s rest as plain Rest, with no length when none is left', () => {
+    const round = {
+      ...phase('rest'),
+      label: 'Every 60 seconds: next round starts by itself',
+      groupTitle: 'Circuit A',
+      round: 1,
+      rounds: 3,
+      dur: 20,
+    };
+    expect(phaseSpeech(round, 'name')).toBe('Rest');
+    // The round's next lift isn't named: the rest belongs to the whole round, as on screen.
+    expect(phaseSpeech(round, 'full')).toBe('Rest, 20 seconds');
+    expect(phaseSpeech({ ...round, dur: 0 }, 'full')).toBe('Rest');
   });
 
   it('says a lift by its display name', () => {

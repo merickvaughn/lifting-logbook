@@ -24,8 +24,9 @@ const mockSentinels: { released: boolean }[] = [];
 
 jest.mock('../timerAlerts', () => ({
   playSound: jest.fn(),
-  // A cue's length, so the voice waits for it (#2712); a fixed 1.5 s keeps the tests readable.
-  cueSeconds: jest.fn((cue: string) => (cue === 'none' ? 0 : 1.5)),
+  // A cue's length, so the voice waits for it (#2712): one per sound, so a test can tell which
+  // sound the voice waited for.
+  cueSeconds: jest.fn((cue: string) => ({ none: 0, bell: 1.6, 'bell-2': 2, 'bell-3': 2.4 })[cue] ?? 0.4),
   buzz: jest.fn(),
   requestWakeLock: jest.fn(async () => {
     const sentinel = { released: false, release: jest.fn(async () => undefined) };
@@ -696,8 +697,8 @@ describe('saying the phase aloud (#2712)', () => {
 
     expect(result.current.phase?.kind).toBe('prep');
     expect(cues()).toContain('bell');
-    // The voice waits out the bell (the mocked 1.5 s), then says the phase and what it holds.
-    expect(said()).toEqual([['Get ready: Bench Press, Set 1', 1.5]]);
+    // The voice waits out rest's bell (mocked at 1.6 s), then says the phase and what it holds.
+    expect(said()).toEqual([['Get ready: Bench Press, Set 1', 1.6]]);
   });
 
   it('says the phase by name alone when that is the choice', async () => {
@@ -733,14 +734,73 @@ describe('saying the phase aloud (#2712)', () => {
 
   it('still plays the end sound when there will be no voice, even with Keep the beep off', async () => {
     jest.mocked(willSpeak).mockReturnValue(false);
-    await withBehavior({ keepBeep: false });
+    await withBehavior({ keepBeep: false, countUp: false });
     const { result } = await render();
     act(() => result.current.startAt(2));
     jest.mocked(playSound).mockClear();
 
     act(() => advance((result.current.duration + 1) * 1000));
 
+    expect(result.current.phase?.kind).toBe('prep');
     expect(cues()).toContain('bell');
+  });
+
+  // A rest counting up past zero (the default) starts nothing: the lifter taps Start next set.
+  it('plays the end of a rest counting up even with Keep the beep off, and says the next phase at once', async () => {
+    await withBehavior({ keepBeep: false });
+    const { result } = await render();
+    act(() => result.current.startAt(2));
+    jest.mocked(playSound).mockClear();
+    jest.mocked(speak).mockClear();
+
+    act(() => advance((result.current.duration + 3) * 1000));
+    expect(result.current.phase?.kind).toBe('rest');
+    expect(cues()).toContain('bell');
+    expect(speak).not.toHaveBeenCalled();
+
+    act(() => result.current.next());
+    // No sound is left over to wait for.
+    expect(said()).toEqual([['Get ready: Bench Press, Set 1', 0]]);
+  });
+
+  it('says nothing for phases that ended while the tab was hidden, as it plays no sound for them', async () => {
+    await withBehavior({ countUp: false });
+    const { result } = await render();
+    act(() => result.current.startAt(1)); // a set, then a rest
+    jest.mocked(speak).mockClear();
+
+    act(() => {
+      jest.setSystemTime(Date.now() + (result.current.duration + 5) * 1000);
+    });
+    act(() => advance(200));
+
+    expect(result.current.phase?.kind).toBe('rest');
+    expect(speak).not.toHaveBeenCalled();
+  });
+
+  it('stops the voice on Pause, and says a phase skipped to while paused is paused', async () => {
+    const { result } = await render();
+    act(() => result.current.startAt(1));
+    jest.mocked(cancelSpeech).mockClear();
+    jest.mocked(speak).mockClear();
+
+    act(() => result.current.togglePause());
+    expect(cancelSpeech).toHaveBeenCalled();
+    expect(speak).not.toHaveBeenCalled();
+
+    act(() => result.current.skipStayPaused());
+    expect(said()).toEqual([['Paused. Rest, 1 minute 30 seconds. Up next: Bench Press, Set 1', 0]]);
+  });
+
+  it('says a phase once when Reset restarts it, and not again later', async () => {
+    const { result } = await render();
+    act(() => result.current.startAt(1));
+    jest.mocked(speak).mockClear();
+
+    act(() => result.current.reset());
+    act(() => advance(2000));
+
+    expect(said()).toEqual([['Bench Press, Warm-up 1, 135 lbs for 5', 0]]);
   });
 
   it('says nothing with the setting off', async () => {
@@ -759,7 +819,7 @@ describe('saying the phase aloud (#2712)', () => {
     act(() => advance((result.current.duration + 1) * 1000));
 
     expect(cues()).toContain('bell-3');
-    expect(said()).toEqual([['Workout done', 1.5]]);
+    expect(said()).toEqual([['Workout done', 2.4]]);
   });
 
   it('stops the voice when the timer is ended', async () => {

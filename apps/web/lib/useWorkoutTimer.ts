@@ -348,16 +348,11 @@ export function useWorkoutTimer(
     settingsRef.current = settings;
   }, [settings]);
 
-  // The phase said aloud (#2712). A phase the run moved to is said once, from the effect that
-  // announces it; a run restored from storage isn't, since nothing just started. The end sound
-  // that led into it is kept so the voice waits for it, rather than talking over the bell.
-  const sayPhaseRef = useRef(false);
-  const endCueRef = useRef<TimerCue | null>(null);
-  const sayAloud = useCallback((text: string) => {
+  // The phase said aloud (#2712), after `afterCue` (the end sound that led into it) so the voice
+  // doesn't talk over the bell.
+  const sayAloud = useCallback((text: string, afterCue: TimerCue | null) => {
     const behavior = settingsRef.current.behavior;
-    const after = endCueRef.current;
-    endCueRef.current = null;
-    if (behavior.speak) speak(text, behavior, after ? cueSeconds(after) : 0);
+    if (behavior.speak) speak(text, behavior, afterCue ? cueSeconds(afterCue) : 0);
   }, []);
   // Nothing goes on being said once the timer is gone.
   useEffect(() => cancelSpeech, []);
@@ -451,8 +446,14 @@ export function useWorkoutTimer(
   // Every control is an event for `reduceTimerRun`. Its identity changes only when
   // the queue, the plan or the workout does — not on a pause or a nudge — which the
   // per-tick-stable context in `WorkoutTimerProvider` relies on.
+  //
+  // `voice` says what a `tick` may say (#2712): a tick says the phase it moves to only when the
+  // phase before ended just now, with `endCue` the sound to wait for; a tick catching up on
+  // phases that ended while the tab was hidden says nothing, as it plays no sound. Every other
+  // event is the lifter's own tap and is said at once. Returns whether the run moved on to a new
+  // phase or ran out.
   const dispatch = useCallback(
-    (event: TimerEvent, now: number = Date.now()) => {
+    (event: TimerEvent, now: number = Date.now(), voice?: { endCue: TimerCue | null }): boolean => {
       const previous = runRef.current;
       const next = reduceTimerRun(previous, event, {
         queue,
@@ -461,19 +462,28 @@ export function useWorkoutTimer(
         behavior: settingsRef.current.behavior,
         now,
       });
-      if (next === previous) return;
+      if (next === previous) return false;
+      const began = next !== null && startedNewPhase(previous, next);
       // Last whole second an alert fired for belongs to the phase it fired in.
-      if (startedNewPhase(previous, next)) alertedAtRef.current = -1;
+      if (began) alertedAtRef.current = -1;
       // A skip or a tick past the last phase is the workout finishing, which the surfaces say
       // rather than going quietly back to Ready (#1921).
       const ranOut = previous !== null && next === null && (event.type === 'next' || event.type === 'tick');
       setFinished(ranOut);
       if (ranOut) setAnnouncement(WORKOUT_FINISHED_LABEL);
-      if (next !== null && startedNewPhase(previous, next)) sayPhaseRef.current = true;
-      if (ranOut) sayAloud(WORKOUT_DONE_SPEECH);
-      // Ending the timer, or anything else that leaves no phase, stops the voice too.
-      if (next === null && !ranOut) cancelSpeech();
+      // Ending the timer, pausing, or anything that leaves no phase stops the voice.
+      if (next === null || (next.pausedAt !== null && previous?.pausedAt == null)) cancelSpeech();
+      const sayable = event.type !== 'tick' || voice !== undefined;
+      const afterCue = voice?.endCue ?? null;
+      if (ranOut && sayable) sayAloud(WORKOUT_DONE_SPEECH, afterCue);
+      const started = began ? activeTimerPhase(queue, next) : null;
+      if (started && sayable) {
+        // Skip and Previous keep a pause, so say it, as the announcement does (#2397).
+        const words = phaseSpeech(started.phase, settingsRef.current.behavior.speech);
+        sayAloud(next?.pausedAt != null ? `${PAUSED_ANNOUNCEMENT}. ${words}` : words, afterCue);
+      }
       commitRun(next);
+      return began || ranOut;
     },
     [queue, lifts, workout, commitRun, sayAloud],
   );
@@ -565,15 +575,16 @@ export function useWorkoutTimer(
       });
       alertedAtRef.current = cue.alertedAt;
       // A phase's end sound leads into the next phase, which is said aloud after it (#2712). With
-      // Keep the beep off the voice takes its place, unless there will be no voice: then it beeps,
-      // so no phase starts silently. Countdown ticks play either way.
+      // Keep the beep off the voice takes its place, but only when the run moves on and the voice
+      // will be heard: a rest counting up past zero starts nothing, and a browser may have no
+      // voice or not be allowed to speak yet, so the beep plays then. Countdown ticks play always.
       const ending = cue.sound !== null && cue.alertedAt === 0;
       const voiced = ending && willSpeak(behavior);
-      if (cue.sound && !(voiced && !behavior.keepBeep)) webTimerAlerts.play(cue.sound, behavior);
-      if (ending) endCueRef.current = voiced && behavior.keepBeep ? cue.sound : null;
-      if (cue.vibrate !== null) webTimerAlerts.vibrate(behavior.alert, cue.vibrate);
+      const replaced = voiced && !behavior.keepBeep;
       // The same `now`, so the phase the cue just ended is the one the tick settles.
-      dispatch({ type: 'tick' }, now);
+      const moved = dispatch({ type: 'tick' }, now, ending ? { endCue: replaced ? null : cue.sound } : undefined);
+      if (cue.sound && !(replaced && moved)) webTimerAlerts.play(cue.sound, behavior);
+      if (cue.vibrate !== null) webTimerAlerts.vibrate(behavior.alert, cue.vibrate);
     };
   }, [queue, dispatch]);
 
@@ -614,11 +625,7 @@ export function useWorkoutTimer(
     // running (#2397).
     const paused = runRef.current?.pausedAt != null;
     setAnnouncement(`${paused ? `${PAUSED_ANNOUNCEMENT}: ` : ''}${phase.label}, ${phaseSubject(phase)}`);
-    if (sayPhaseRef.current) {
-      sayPhaseRef.current = false;
-      sayAloud(phaseSpeech(phase, settingsRef.current.behavior.speech));
-    }
-  }, [phase, sayAloud]);
+  }, [phase]);
 
   // ---------------------------------------------------------------------------
   // Derived view
