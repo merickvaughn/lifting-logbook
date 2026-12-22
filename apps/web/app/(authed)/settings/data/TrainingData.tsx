@@ -124,6 +124,7 @@ export default function TrainingData() {
   const listings = useRef(0);
   const confirmHeading = useRef<HTMLHeadingElement>(null);
   const clearButton = useRef<HTMLButtonElement>(null);
+  const nothingToClear = useRef<HTMLParagraphElement>(null);
   const backupsHeading = useRef<HTMLHeadingElement>(null);
   const confirmOpen = useRef(false);
 
@@ -180,6 +181,14 @@ export default function TrainingData() {
       }
     }
   }, [confirming]);
+
+  // When the sentence replaces a focused Clear button (after a clear, or when pressing it found
+  // nothing), focus moves to the sentence rather than the page's body (#2742).
+  useEffect(() => {
+    if (stored && total(stored) === 0 && !confirming && (document.activeElement === null || document.activeElement === document.body)) {
+      nothingToClear.current?.focus();
+    }
+  }, [stored, confirming]);
 
   async function run(action: string, fn: () => Promise<void>) {
     setError(null);
@@ -300,7 +309,7 @@ export default function TrainingData() {
           settings and modifications, body weight, strength goals, focus blocks and settings.
         </p>
         {!confirming && stored && total(stored) === 0 && (
-          <p role="status">There’s nothing to clear: no sets, macrocycles or training maxes are stored.</p>
+          <p ref={nothingToClear} tabIndex={-1} role="status">There’s nothing to clear: no sets, macrocycles or training maxes are stored.</p>
         )}
         {!confirming && !(stored && total(stored) === 0) && (
           <BusyButton ref={clearButton} onClick={openClear} busy={busy !== null}>

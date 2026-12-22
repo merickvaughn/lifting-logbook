@@ -235,7 +235,10 @@ describe('Settings → Data → Clear data and backups', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Clear training data…' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('There’s nothing to clear');
+    const nothing = await screen.findByRole('status');
+    expect(nothing).toHaveTextContent('There’s nothing to clear');
+    // The button that had focus has gone, so focus moves to the sentence in its place.
+    await waitFor(() => expect(nothing).toHaveFocus());
     expect(screen.queryByRole('group')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Clear/ })).not.toBeInTheDocument();
   });
