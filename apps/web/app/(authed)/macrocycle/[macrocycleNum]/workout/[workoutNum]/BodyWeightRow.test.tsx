@@ -83,6 +83,23 @@ describe('BodyWeightRow', () => {
     expect(mockRecord).not.toHaveBeenCalled();
   });
 
+  it('suggests the tenth of a weight with a missed decimal point', async () => {
+    const user = userEvent.setup();
+    render(<BodyWeightRow date="2026-12-21" unit="lbs" onSaved={() => {}} />);
+
+    await user.type(screen.getByLabelText('Body weight (lbs)'), '1832{Enter}');
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a body weight from 50 to 500 lbs. Did you mean 183.2?');
+  });
+
+  it('links to the past weigh-ins in History', () => {
+    render(<BodyWeightRow date="2026-12-21" unit="lbs" onSaved={() => {}} />);
+    expect(screen.getByRole('link', { name: 'Past weigh-ins' })).toHaveAttribute(
+      'href',
+      '/history?tab=measurements#weight-heading',
+    );
+  });
+
   it('shows a failed save by the field and reports it', async () => {
     const user = userEvent.setup();
     const err = new Error('network');

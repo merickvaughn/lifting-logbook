@@ -144,8 +144,19 @@
 }
 
 .bodyWeightStatus {
+  min-width: 3.5em;
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  font-weight: 600;
+  color: var(--color-success-text);
+}
+
+.bodyWeightHistory {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-left: auto;
+  font-size: var(--font-size-sm);
+  color: var(--color-accent);
 }
 
 .bodyWeightRow > [role='alert'] {

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { convertWeight, weighInBounds } from '@lifting-logbook/core';
 import type { WeightUnit } from '@lifting-logbook/types';
@@ -53,7 +54,10 @@ export default function BodyWeightRow({
     const weight = Number(input);
     setSaved(false);
     if (input.trim() === '' || !Number.isFinite(weight) || weight < min || weight > max) {
-      setError(`Enter a body weight from ${min} to ${max} ${unit}.`);
+      // A missed decimal point (1832 for 183.2) is the likely slip at the gym: offer the tenth.
+      const tenth = weight / 10;
+      const hint = weight > max && tenth >= min && tenth <= max ? ` Did you mean ${tenth}?` : '';
+      setError(`Enter a body weight from ${min} to ${max} ${unit}.${hint}`);
       return;
     }
     setError(null);
@@ -106,7 +110,11 @@ export default function BodyWeightRow({
         {saving ? 'Saving…' : 'Save'}
       </button>
       {/* Seen here; the logger's status line says it (#1945: no second, empty live region). */}
-      {saved && <span className={styles.bodyWeightStatus}>Saved</span>}
+      {/* Always laid out, so "Saved" appearing doesn't move the page. */}
+      <span className={styles.bodyWeightStatus}>{saved ? 'Saved' : ''}</span>
+      <Link href="/history?tab=measurements#weight-heading" className={`${styles.bodyWeightHistory} focus-ring`}>
+        Past weigh-ins
+      </Link>
       {error && (
         <p id="workout-body-weight-error" role="alert" className={rowStyles.setError}>
           {error}
