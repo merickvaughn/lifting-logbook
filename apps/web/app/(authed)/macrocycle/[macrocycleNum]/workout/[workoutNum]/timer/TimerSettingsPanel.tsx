@@ -26,12 +26,14 @@ import type {
   TimerPresetDurations,
   TimerSettings,
   TimerSound,
+  TimerSpeech,
 } from '@lifting-logbook/core';
 import { Field } from '@/components/form/Field';
 import { Seg } from '@/components/form/Seg';
 import { Select } from '@/components/form/Select';
 import { Stepper } from '@/components/form/Stepper';
 import { playSound, supportsAudioSession } from '@/lib/timerAlerts';
+import { supportsSpeech } from '@/lib/timerSpeech';
 import type { RunningPhaseChange } from '@/lib/useWorkoutTimer';
 import styles from './timer.module.css';
 
@@ -744,6 +746,14 @@ const AUDIO_SESSION_LABELS = Object.fromEntries(AUDIO_SESSION_OPTIONS) as Record
 
 const countdownText = (seconds: number) => (seconds === 0 ? 'Off' : `${seconds} s`);
 
+/** What the timer says as a phase starts (#2712), as the "What to say" choice names it. */
+const SPEECH_OPTIONS = [
+  ['name', 'Phase name'],
+  ['full', 'Phase and what’s next'],
+] as const satisfies readonly (readonly [TimerSpeech, string])[];
+
+const SPEECH_LABELS = Object.fromEntries(SPEECH_OPTIONS) as Record<TimerSpeech, string>;
+
 function SoundSettings({
   settings,
   onChange,
@@ -755,6 +765,9 @@ function SoundSettings({
   // Read after mount: the server render has no `navigator`, and hydration must match it.
   const [musicSetting, setMusicSetting] = useState(false);
   useEffect(() => setMusicSetting(supportsAudioSession()), []);
+  // Read after mount too; until then the voice reads as available, as it is in most browsers.
+  const [canSpeak, setCanSpeak] = useState(true);
+  useEffect(() => setCanSpeak(supportsSpeech()), []);
 
   /**
    * Previews play whatever the Alert setting says, since the lifter asked for the
@@ -822,6 +835,39 @@ function SoundSettings({
           </Field>
         )}
       </div>
+
+      {/* The phase said aloud (#2712). */}
+      <section className={styles.card} aria-label="Voice">
+        <h3 className={styles.soundTitle}>Voice</h3>
+        <ToggleRow
+          label="Say the phase aloud"
+          hint={
+            canSpeak ?
+              'As each set, rest or countdown starts, at the volume above'
+            : 'This browser can’t speak, so the timer beeps instead'
+          }
+          checked={behavior.speak}
+          onChange={(speak, what) => setBehavior({ speak }, what)}
+        />
+        {behavior.speak && canSpeak && (
+          <>
+            <Field label="What to say">
+              <Seg
+                label="What to say"
+                options={SPEECH_OPTIONS}
+                value={behavior.speech}
+                onChange={(speech) => setBehavior({ speech }, changed('What to say', SPEECH_LABELS[speech]))}
+              />
+            </Field>
+            <ToggleRow
+              label="Keep the beep"
+              hint="The phase’s sound plays first; off, the voice takes its place"
+              checked={behavior.keepBeep}
+              onChange={(keepBeep, what) => setBehavior({ keepBeep }, what)}
+            />
+          </>
+        )}
+      </section>
 
       {TIMER_PHASE_KINDS.map((kind) => {
         const copy = PHASE_SOUND_COPY[kind];

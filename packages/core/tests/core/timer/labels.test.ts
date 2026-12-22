@@ -1,8 +1,11 @@
 import {
   END_SESSION_LABEL,
   TIMER_PHASE_KINDS,
+  WORKOUT_DONE_SPEECH,
   liftLabel,
   phaseLabel,
+  phaseSpeech,
+  spokenDuration,
   phaseSubLabel,
   primaryActionLabel,
   queueRowDetail,
@@ -141,5 +144,53 @@ describe('shared session copy', () => {
 
   it('names ending a session the same way on both surfaces', () => {
     expect(END_SESSION_LABEL).toBe('End timer');
+  });
+});
+
+describe('phaseSpeech (#2712)', () => {
+  it.each(EVERY_KIND)('says something for a %s phase in either form', (kind) => {
+    expect(phaseSpeech(phase(kind), 'name')).not.toBe('');
+    expect(phaseSpeech(phase(kind), 'full')).not.toBe('');
+  });
+
+  it('says only the phase by name', () => {
+    expect(phaseSpeech({ ...phase('rest'), label: 'Rest' }, 'name')).toBe('Rest');
+    expect(phaseSpeech(phase('set'), 'name')).toBe('Set 2');
+    expect(phaseSpeech(phase('prep'), 'name')).toBe('Get ready');
+    expect(phaseSpeech(phase('activation'), 'name')).toBe('Hip Airplane');
+  });
+
+  it('says a set’s lift and its weight and reps, as a lifter says them', () => {
+    expect(phaseSpeech(phase('set'), 'full')).toBe('Squat, Set 2, 225 lbs for 5');
+    expect(phaseSpeech(phase('prep'), 'full')).toBe('Get ready: Squat, Set 2');
+  });
+
+  it('says a rest’s length and the set it leads to', () => {
+    const rest = { ...phase('rest', { lift: 'Bench Press', setLabel: 'Set 1', spec: '5 × 200 lbs' }), label: 'Rest', dur: 120 };
+    expect(phaseSpeech(rest, 'full')).toBe('Rest, 2 minutes. Up next: Bench Press, Set 1');
+    expect(phaseSpeech({ ...rest, next: null }, 'full')).toBe('Rest, 2 minutes');
+  });
+
+  it('says a lift by its display name', () => {
+    expect(phaseSpeech({ ...phase('set'), lift: 'lift_123', name: 'Zercher Squat' }, 'full')).toBe(
+      'Zercher Squat, Set 2, 225 lbs for 5',
+    );
+  });
+
+  it('says a workout done', () => {
+    expect(WORKOUT_DONE_SPEECH).toBe('Workout done');
+  });
+});
+
+describe('spokenDuration', () => {
+  it.each([
+    [45, '45 seconds'],
+    [1, '1 second'],
+    [60, '1 minute'],
+    [90, '1 minute 30 seconds'],
+    [240, '4 minutes'],
+    [0, '0 seconds'],
+  ])('says %i s as %s', (seconds, words) => {
+    expect(spokenDuration(seconds)).toBe(words);
   });
 });

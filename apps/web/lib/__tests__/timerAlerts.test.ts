@@ -117,7 +117,49 @@ describe('playSound', () => {
   it('scales every tone by the volume', () => {
     load().playSound('beep', BEHAVIOR);
     load().playSound('beep', { ...BEHAVIOR, volume: 50 });
-    expect(peaks()).toEqual([0.5, 0.25]);
+    expect(peaks()).toEqual([0.9, 0.45]);
+  });
+
+  // Phone speakers play the cues quietly, so each one comes close to full scale (#2712).
+  it('plays every sound near full scale at full volume', () => {
+    for (const sound of TIMER_SOUNDS.filter((cue) => cue !== 'none')) {
+      gains = [];
+      load().playSound(sound, BEHAVIOR);
+      const spans = gains.map((node, i) => ({
+        start: node.gain.setValueAtTime.mock.calls[0][1] as number,
+        end: node.gain.exponentialRampToValueAtTime.mock.calls.at(-1)[1] as number,
+        peak: peaks()[i] ?? 0,
+      }));
+      const loudest = Math.max(
+        ...spans.map(({ start }) =>
+          spans.filter((span) => span.start <= start && start < span.end).reduce((sum, span) => sum + span.peak, 0),
+        ),
+      );
+      expect([sound, loudest >= 0.8]).toEqual([sound, true]);
+    }
+  });
+
+  // A phone's speaker is loudest from 1.5 to 3 kHz (#2712). The shipped set-end sounds (the bells),
+  // the countdown tick and the Start tone sit there; a bell's faint upper partials may not.
+  it.each(['bell', 'bell-2', 'bell-3', 'tick', 'start', 'beep', 'double-beep', 'chime'] as const)(
+    'pitches %s where a phone speaker is loudest',
+    (sound) => {
+      const { RECIPES } = load();
+      const carried = RECIPES[sound].filter((tone) => tone.peak >= 0.1);
+      expect(carried.length).toBeGreaterThan(0);
+      for (const tone of carried) {
+        expect(tone.hz).toBeGreaterThanOrEqual(1500);
+        expect(tone.hz).toBeLessThanOrEqual(3000);
+      }
+    },
+  );
+
+  it('says how long a cue sounds', () => {
+    const { cueSeconds } = load();
+    expect(cueSeconds('none')).toBe(0);
+    expect(cueSeconds('beep')).toBeCloseTo(0.4);
+    // A bell struck twice rings out after the second strike.
+    expect(cueSeconds('bell-2')).toBeCloseTo(0.4 + 1.6);
   });
 
   it('plays nothing at volume 0, or when the alert mode is Vibrate or Silent', () => {

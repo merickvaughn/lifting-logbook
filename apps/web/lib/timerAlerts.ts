@@ -73,7 +73,7 @@ function wantsBuzz(mode: TimerAlertMode): boolean {
  * at volume 100. A tone rings down from its peak over `dur`, like a struck bell,
  * unless it sets `hold`, which keeps it at its peak and then releases, like a buzzer.
  */
-interface Tone {
+export interface Tone {
   hz: number;
   at: number;
   dur: number;
@@ -86,8 +86,11 @@ interface Tone {
  * A bell's partials: a fundamental plus the inharmonic overtones (×2, ×2.76, ×5.4)
  * that make a struck metal bar sound like a bell rather than a beep. The upper
  * partials die away faster, as they do on a real bell.
+ *
+ * Pitched where a phone's small speaker is loudest, 1.5 to 3 kHz (#2712): the fundamental and
+ * its octave carry the sound, and the two upper partials, out of that range, stay faint.
  */
-const BELL_HZ = 660;
+const BELL_HZ = 1500;
 
 /** Seconds between the strikes of a Bell ×2 or ×3. */
 const BELL_GAP = 0.4;
@@ -103,10 +106,10 @@ function bellStrikes(count: number): Tone[] {
     const at = strike * BELL_GAP;
     const ringOut = strike === count - 1;
     const partials: [ratio: number, peak: number, dur: number][] = [
-      [1, 0.4, 1.6],
-      [2, 0.2, 1.2],
-      [2.76, 0.12, 0.8],
-      [5.4, 0.06, 0.4],
+      [1, 0.55, 1.6],
+      [2, 0.28, 1.2],
+      [2.76, 0.08, 0.8],
+      [5.4, 0.04, 0.4],
     ];
     for (const [ratio, peak, dur] of partials) {
       tones.push({ hz: BELL_HZ * ratio, at, dur: ringOut ? dur : Math.min(dur, BELL_GAP), peak });
@@ -120,36 +123,45 @@ const whistleNote = (i: number): Tone => ({
   hz: i % 2 === 0 ? 2600 : 3000,
   at: i * 0.07,
   dur: 0.07,
-  peak: 0.3,
+  peak: 0.9,
   hold: true,
 });
 
 /**
- * How each cue is built. The peaks of one cue's simultaneous tones stay below 1 at
- * volume 100, so nothing clips. `beep` and `tick` are the timer's original set-end and
- * countdown tones.
+ * How each cue is built. At volume 100 the peaks of one cue's simultaneous tones add up to
+ * between 0.8 and 1 (#2712): near full scale, so a phone's speaker plays them as loud as it can,
+ * and never over 1, so nothing clips. The tones a lifter hears most, the bells, the tick and the
+ * start, sit between 1.5 and 3 kHz, where a phone's speaker is loudest. `beep` and `tick` are the
+ * timer's original set-end and countdown tones, raised an octave or so.
  */
-const RECIPES: Record<Exclude<TimerCue, 'none'>, Tone[]> = {
-  beep: [{ hz: 940, at: 0, dur: 0.4, peak: 0.5 }],
+export const RECIPES: Record<Exclude<TimerCue, 'none'>, Tone[]> = {
+  beep: [{ hz: 1880, at: 0, dur: 0.4, peak: 0.9 }],
   'double-beep': [
-    { hz: 880, at: 0, dur: 0.12, peak: 0.5 },
-    { hz: 880, at: 0.2, dur: 0.12, peak: 0.5 },
+    { hz: 1760, at: 0, dur: 0.12, peak: 0.9 },
+    { hz: 1760, at: 0.2, dur: 0.12, peak: 0.9 },
   ],
   bell: bellStrikes(1),
   'bell-2': bellStrikes(2),
   'bell-3': bellStrikes(3),
   chime: [
-    { hz: 784, at: 0, dur: 0.6, peak: 0.35 },
-    { hz: 1047, at: 0.15, dur: 0.8, peak: 0.35 },
+    { hz: 1568, at: 0, dur: 0.6, peak: 0.45 },
+    { hz: 2093, at: 0.15, dur: 0.8, peak: 0.45 },
   ],
+  // A square wave is loud for its peak, and a buzzer is meant to be low.
   buzzer: [
-    { hz: 180, at: 0, dur: 0.6, peak: 0.2, wave: 'square', hold: true },
-    { hz: 184, at: 0, dur: 0.6, peak: 0.2, wave: 'square', hold: true },
+    { hz: 180, at: 0, dur: 0.6, peak: 0.42, wave: 'square', hold: true },
+    { hz: 184, at: 0, dur: 0.6, peak: 0.42, wave: 'square', hold: true },
   ],
   whistle: Array.from({ length: 6 }, (_, i) => whistleNote(i)),
-  tick: [{ hz: 760, at: 0, dur: 0.09, peak: 0.5 }],
-  start: [{ hz: 880, at: 0, dur: 0.06, peak: 0.5 }],
+  tick: [{ hz: 2000, at: 0, dur: 0.09, peak: 0.9 }],
+  start: [{ hz: 2400, at: 0, dur: 0.06, peak: 0.9 }],
 };
+
+/** How long a cue sounds, in seconds: when its last tone ends. Nothing for `none`. */
+export function cueSeconds(cue: TimerCue): number {
+  if (cue === 'none') return 0;
+  return Math.max(0, ...RECIPES[cue].map((tone) => tone.at + tone.dur));
+}
 
 /** `exponentialRampToValueAtTime` rejects a target of zero, so ramps end here. */
 const GAIN_FLOOR = 0.0001;

@@ -24,6 +24,8 @@ const mockSentinels: { released: boolean }[] = [];
 
 jest.mock('../timerAlerts', () => ({
   playSound: jest.fn(),
+  // A cue's length, so the voice waits for it (#2712); a fixed 1.5 s keeps the tests readable.
+  cueSeconds: jest.fn((cue: string) => (cue === 'none' ? 0 : 1.5)),
   buzz: jest.fn(),
   requestWakeLock: jest.fn(async () => {
     const sentinel = { released: false, release: jest.fn(async () => undefined) };
@@ -36,6 +38,16 @@ jest.mock('../timerAlerts', () => ({
 }));
 
 import { buzz, playSound, requestWakeLock } from '../timerAlerts';
+
+// The voice (#2712). `willSpeak` is false by default, as in a browser with no voice; a test that
+// wants one says so.
+jest.mock('../timerSpeech', () => ({
+  speak: jest.fn(() => true),
+  cancelSpeech: jest.fn(),
+  willSpeak: jest.fn(() => false),
+}));
+
+import { cancelSpeech, speak, willSpeak } from '../timerSpeech';
 
 // The server copy of the settings (#962). Null by default: the local settings stand.
 jest.mock('../client-api', () => ({
@@ -653,6 +665,121 @@ describe('alerts', () => {
     // was told the mode, so the decision is provably reaching the alert layer.
     for (const call of jest.mocked(playSound).mock.calls) expect(call[1].alert).toBe('Silent');
     for (const call of jest.mocked(buzz).mock.calls) expect(call[0]).toBe('Silent');
+  });
+});
+
+describe('saying the phase aloud (#2712)', () => {
+  const cues = () => jest.mocked(playSound).mock.calls.map(([cue]) => cue);
+  const said = () => jest.mocked(speak).mock.calls.map(([text, , delay]) => [text, delay ?? 0]);
+
+  beforeEach(() => {
+    jest.mocked(willSpeak).mockReturnValue(true);
+  });
+  afterEach(() => {
+    jest.mocked(willSpeak).mockReturnValue(false);
+  });
+
+  async function withBehavior(patch: Partial<TimerSettings['behavior']>) {
+    const settings = await timerStorage.loadSettings();
+    Object.assign(settings.behavior, patch);
+    await timerStorage.saveSettings(settings);
+  }
+
+  it('says the phase a run moves to, after the sound that ended the last one', async () => {
+    await withBehavior({ countUp: false }); // so the rest runs out and the run moves on
+    const { result } = await render();
+    act(() => result.current.startAt(2)); // the rest before Set 1's prep
+    jest.mocked(speak).mockClear();
+    jest.mocked(playSound).mockClear();
+
+    act(() => advance((result.current.duration + 1) * 1000));
+
+    expect(result.current.phase?.kind).toBe('prep');
+    expect(cues()).toContain('bell');
+    // The voice waits out the bell (the mocked 1.5 s), then says the phase and what it holds.
+    expect(said()).toEqual([['Get ready: Bench Press, Set 1', 1.5]]);
+  });
+
+  it('says the phase by name alone when that is the choice', async () => {
+    await withBehavior({ speech: 'name' });
+    const { result } = await render();
+    act(() => result.current.startAt(0));
+    expect(said()).toEqual([['Get ready', 0]]);
+  });
+
+  it('says the phase a lifter starts or skips to at once, with no sound to wait for', async () => {
+    const { result } = await render();
+    act(() => result.current.startAt(1));
+    act(() => result.current.next());
+    expect(said()).toEqual([
+      ['Bench Press, Warm-up 1, 135 lbs for 5', 0],
+      ['Rest, 1 minute 30 seconds. Up next: Bench Press, Set 1', 0],
+    ]);
+  });
+
+  it('lets the voice take the end sound’s place when Keep the beep is off, but keeps the ticks', async () => {
+    await withBehavior({ keepBeep: false, countUp: false });
+    const { result } = await render();
+    act(() => result.current.startAt(2));
+    jest.mocked(playSound).mockClear();
+    jest.mocked(speak).mockClear();
+
+    act(() => advance((result.current.duration + 1) * 1000));
+
+    expect(cues()).not.toContain('bell');
+    expect(cues()).toContain('tick');
+    expect(said()).toEqual([['Get ready: Bench Press, Set 1', 0]]);
+  });
+
+  it('still plays the end sound when there will be no voice, even with Keep the beep off', async () => {
+    jest.mocked(willSpeak).mockReturnValue(false);
+    await withBehavior({ keepBeep: false });
+    const { result } = await render();
+    act(() => result.current.startAt(2));
+    jest.mocked(playSound).mockClear();
+
+    act(() => advance((result.current.duration + 1) * 1000));
+
+    expect(cues()).toContain('bell');
+  });
+
+  it('says nothing with the setting off', async () => {
+    await withBehavior({ speak: false });
+    const { result } = await render();
+    act(() => result.current.startAt(0));
+    act(() => result.current.next());
+    expect(speak).not.toHaveBeenCalled();
+  });
+
+  it('says the workout is done after its sound when the last set ends', async () => {
+    const { result } = await render();
+    act(() => result.current.startAt(result.current.queue.length - 1));
+    jest.mocked(speak).mockClear();
+
+    act(() => advance((result.current.duration + 1) * 1000));
+
+    expect(cues()).toContain('bell-3');
+    expect(said()).toEqual([['Workout done', 1.5]]);
+  });
+
+  it('stops the voice when the timer is ended', async () => {
+    const { result } = await render();
+    act(() => result.current.startAt(0));
+    jest.mocked(cancelSpeech).mockClear();
+    act(() => result.current.end());
+    expect(cancelSpeech).toHaveBeenCalled();
+  });
+
+  it('says nothing for a run restored from storage, since nothing just started', async () => {
+    const first = await render();
+    act(() => first.result.current.startAt(1));
+    first.unmount();
+    jest.mocked(speak).mockClear();
+
+    const { result } = await render();
+
+    expect(result.current.phase?.kind).toBe('set');
+    expect(speak).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,5 @@
 import { formatDuration } from './clock';
-import type { TimerPhase, TimerPhaseKind } from './types';
+import type { TimerPhase, TimerPhaseKind, TimerSpeech } from './types';
 
 /**
  * Copy shared by the timer page and the workout-detail dock, and by mobile's
@@ -142,6 +142,52 @@ export function primaryActionLabel(
   if (phase?.kind !== 'rest') return 'Skip';
   return overrun ? 'Start next set' : 'Skip rest';
 }
+
+/** A length said aloud: "2 minutes", "1 minute 30 seconds", "45 seconds". */
+export function spokenDuration(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(whole / 60);
+  const rest = whole % 60;
+  const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  if (minutes === 0) return unit(rest, 'second');
+  return rest === 0 ? unit(minutes, 'minute') : `${unit(minutes, 'minute')} ${unit(rest, 'second')}`;
+}
+
+/** A set's prescription said aloud: "5 × 300 lbs" as "300 lbs for 5", as a lifter says it. */
+function spokenSpec(spec: string): string {
+  const match = /^(\S+)\s*×\s*(.+)$/.exec(spec.trim());
+  return match ? `${match[2]} for ${match[1]}` : spec;
+}
+
+/** What starts, by name: "Rest", "Set 2", "Get ready", or an activation's movement (#2712). */
+const PHASE_SPOKEN_NAME = {
+  prep: () => 'Get ready',
+  set: (phase) => phase.set.setLabel,
+  rest: (phase) => phase.label,
+  activation: (phase) => phase.set.setLabel,
+} satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
+
+/** What starts, and what it holds: the lift and the set to do, or the rest's length and what's next. */
+const PHASE_SPOKEN_FULL = {
+  prep: (phase) => `Get ready: ${liftLabel(phase)}, ${phase.set.setLabel}`,
+  set: (phase) => {
+    const spec = spokenSpec(phase.set.spec);
+    return `${liftLabel(phase)}, ${phase.set.setLabel}${spec ? `, ${spec}` : ''}`;
+  },
+  rest: (phase) => {
+    const rest = `${phase.label}, ${spokenDuration(phase.dur)}`;
+    return phase.next ? `${rest}. Up next: ${liftLabel(phase.next)}, ${phase.next.setLabel}` : rest;
+  },
+  activation: (phase) => `${liftLabel(phase)}, ${phase.set.setLabel}`,
+} satisfies Record<TimerPhaseKind, (phase: TimerPhase) => string>;
+
+/** What the timer says as a phase starts (#2712), in the lifter's chosen {@link TimerSpeech}. */
+export function phaseSpeech(phase: TimerPhase, speech: TimerSpeech): string {
+  return (speech === 'name' ? PHASE_SPOKEN_NAME : PHASE_SPOKEN_FULL)[phase.kind](phase);
+}
+
+/** Said when the last phase ends and the timed workout is done. */
+export const WORKOUT_DONE_SPEECH = 'Workout done';
 
 /**
  * Ending a session clears the run on both surfaces, so it gets one name.

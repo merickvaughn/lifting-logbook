@@ -1,6 +1,6 @@
 import type { LiftClassification } from '@lifting-logbook/types';
 import { lookupByStoredId } from '../catalog/liftIdentity';
-import { TIMER_AUDIO_SESSIONS, TIMER_PHASE_KINDS, TIMER_SOUNDS } from './types';
+import { TIMER_AUDIO_SESSIONS, TIMER_PHASE_KINDS, TIMER_SOUNDS, TIMER_SPEECH } from './types';
 import type {
   TimerAudioSession,
   TimerBehavior,
@@ -10,6 +10,7 @@ import type {
   TimerPresetDurations,
   TimerSettings,
   TimerSound,
+  TimerSpeech,
 } from './types';
 
 /**
@@ -152,8 +153,13 @@ function defaultSounds(): Record<TimerPhaseKind, TimerPhaseSound> {
 const DEFAULT_BEHAVIOR: Omit<TimerBehavior, 'sounds'> = {
   alert: 'Both',
   done: 'bell-3',
-  volume: 70,
+  // Full: phone speakers play the cues quietly, and the slider still turns them down (#2712).
+  volume: 100,
   audioSession: 'mix',
+  // The owner's defaults (#2712): the phase and what it holds is said, after its beep.
+  speak: true,
+  speech: 'full',
+  keepBeep: true,
   countUp: true,
   awake: true,
   skipWarmups: false,
@@ -397,6 +403,10 @@ function toAudioSession(value: unknown): TimerAudioSession {
     : DEFAULT_BEHAVIOR.audioSession;
 }
 
+function toSpeech(value: unknown): TimerSpeech {
+  return (TIMER_SPEECH as readonly unknown[]).includes(value) ? (value as TimerSpeech) : DEFAULT_BEHAVIOR.speech;
+}
+
 /** A whole number clamped to `[0, max]`, or `null` when `value` isn't a finite number. */
 function toBounded(value: unknown, max: number): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
@@ -494,6 +504,9 @@ export function normalizeTimerSettings(raw: unknown): TimerSettings {
       done: toSound(rawBehavior.done, DEFAULT_BEHAVIOR.done),
       volume: toBounded(rawBehavior.volume, 100) ?? DEFAULT_BEHAVIOR.volume,
       audioSession: toAudioSession(rawBehavior.audioSession),
+      speak: toBool(rawBehavior.speak, DEFAULT_BEHAVIOR.speak),
+      speech: toSpeech(rawBehavior.speech),
+      keepBeep: toBool(rawBehavior.keepBeep, DEFAULT_BEHAVIOR.keepBeep),
       countUp: toBool(rawBehavior.countUp, DEFAULT_BEHAVIOR.countUp),
       awake: toBool(rawBehavior.awake, DEFAULT_BEHAVIOR.awake),
       skipWarmups: toBool(rawBehavior.skipWarmups, DEFAULT_BEHAVIOR.skipWarmups),
