@@ -356,8 +356,11 @@ export default function FocusSetup({
     const card = movedList.current && document.getElementById(focusBlockCardId(movedList.current));
     if (!card) return;
     movedList.current = null;
-    card.scrollIntoView?.({ block: 'nearest' });
-    if (document.activeElement === document.body) card.querySelector<HTMLElement>('[aria-controls]')?.focus({ preventScroll: true });
+    // The header, not the card: an open card is taller than a phone's screen, and bringing all of
+    // it "nearest" lands on its bottom, away from the name and list it moved to (#2705).
+    const toggle = card.querySelector<HTMLElement>('[aria-controls]');
+    toggle?.scrollIntoView?.({ block: 'nearest' });
+    if (document.activeElement === document.body) toggle?.focus({ preventScroll: true });
   }, [blocks]);
 
   /**

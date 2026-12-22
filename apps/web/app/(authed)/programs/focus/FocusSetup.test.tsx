@@ -1483,6 +1483,31 @@ describe('FocusSetup', () => {
     expect(screen.queryByRole('heading', { name: 'Up next' })).not.toBeInTheDocument();
   });
 
+  it('brings a moved block’s header into view, not its whole open card (#2705)', async () => {
+    const user = userEvent.setup();
+    const scrolled = jest.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    try {
+      stored = stored.map((b) => (b.id === 'roll' ? { ...b, align: 'custom' } : b));
+      renderPage();
+      const upNext = (await screen.findByRole('heading', { name: 'Up next' })).nextElementSibling as HTMLElement;
+      await user.click(within(upNext).getByRole('button', { name: /^›?\s*Back/ }));
+      const date = within(upNext).getByLabelText('Start date');
+      date.focus();
+      fireEvent.change(date, { target: { value: TODAY } });
+      await user.keyboard('{Enter}');
+
+      const active = screen.getByRole('heading', { name: 'Active focus blocks · by priority' }).nextElementSibling as HTMLElement;
+      const moved = await within(active).findByRole('button', { name: /^›?\s*Back/ });
+      await waitFor(() => expect(scrolled.mock.contexts).toContain(moved));
+      // An open card is taller than a phone's screen; "nearest" on all of it lands on its bottom.
+      expect(scrolled.mock.contexts).not.toContain(moved.closest('li'));
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
   it('still re-reads the focus blocks when a newer save discards the re-read', async () => {
     const user = userEvent.setup();
     mocks.update.mockRejectedValueOnce(new Error('API 400'));
