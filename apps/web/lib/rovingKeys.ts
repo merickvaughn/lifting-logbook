@@ -16,10 +16,8 @@ const STEPS: Record<'tab' | 'radio', Record<string, 1 | -1>> = {
  * one Tab stop.
  */
 export function rovingKeyDown(e: KeyboardEvent<HTMLElement>, role: 'tab' | 'radio') {
-  const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(`[role="${role}"]`)).filter(
-    (el) => !(el as HTMLButtonElement).disabled,
-  );
-  const index = items.indexOf(e.target as HTMLElement);
+  const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(`[role="${role}"]:not(:disabled)`));
+  const index = items.findIndex((item) => item === e.target);
   if (index === -1) return;
   const step = STEPS[role][e.key];
   const nextIndex =
