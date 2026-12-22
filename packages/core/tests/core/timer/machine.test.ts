@@ -3,6 +3,7 @@ import {
   activeTimerPhase,
   buildTimerQueue,
   defaultTimerSettings,
+  doneFromIndex,
   phaseKey,
   phaseRemaining,
   reduceTimerRun,
@@ -128,6 +129,47 @@ describe('reduceTimerRun', () => {
     const floored = reduce(run, Array.from({ length: 40 }, () => ({ type: 'nudge', seconds: -30 }) as TimerEvent), ctx);
     expect(floored?.bonus).toBe(-dur);
     expect(reduceTimerRun(floored, { type: 'nudge', seconds: -30 }, ctx)).toBe(floored);
+  });
+
+  describe('where the lifter started the run (#2731)', () => {
+    const setPhase = (ctx: TimerMachineContext, setIndex: number) =>
+      ctx.queue.findIndex((p) => p.setIndex === setIndex && p.kind !== 'activation');
+
+    it('is the phase a start or a set’s ▶ began at, and the sets before it are not done', () => {
+      const ctx = context();
+      const run = reduceTimerRun(null, { type: 'startAtSet', setIndex: 1 }, ctx);
+      expect(run?.startedFrom).toEqual(phaseKey(pick(ctx.queue, setPhase(ctx, 1))));
+      expect(doneFromIndex(ctx.queue, run)).toBe(1);
+      expect(doneFromIndex(ctx.queue, started(0, ctx))).toBe(0);
+    });
+
+    it('stays put as the run moves on, and a later ▶ starts it again', () => {
+      const ctx = context();
+      const run = reduceTimerRun(null, { type: 'startAtSet', setIndex: 1 }, ctx);
+      const on = reduce(run, [{ type: 'next' }, { type: 'next' }, { type: 'tick' }], ctx);
+      expect(doneFromIndex(ctx.queue, on)).toBe(1);
+      const jumped = reduceTimerRun(on, { type: 'startAtSet', setIndex: 2 }, ctx);
+      expect(doneFromIndex(ctx.queue, jumped)).toBe(2);
+    });
+
+    it('moves back when Previous steps before it', () => {
+      const ctx = context();
+      const run = reduceTimerRun(null, { type: 'startAtSet', setIndex: 1 }, ctx);
+      const back = reduce(run, [{ type: 'previous' }, { type: 'previous' }], ctx);
+      expect(doneFromIndex(ctx.queue, back)).toBe(0);
+    });
+
+    it('is the first set for a run saved before it', () => {
+      const ctx = context();
+      const fresh = reduceTimerRun(null, { type: 'startAtSet', setIndex: 2 }, ctx);
+      if (!fresh) throw new Error('did not start');
+      const saved: TimerRunState = { ...fresh };
+      delete saved.startedFrom;
+      const next = reduceTimerRun(saved, { type: 'next' }, ctx);
+      expect(next?.startedFrom).toBeUndefined();
+      expect(doneFromIndex(ctx.queue, next)).toBe(0);
+      expect(doneFromIndex(ctx.queue, null)).toBe(0);
+    });
   });
 
   describe('reset (#2187)', () => {

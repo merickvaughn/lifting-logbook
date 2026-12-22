@@ -115,7 +115,9 @@ export function workoutProgressLabel(
   phase: TimerPhase | null,
   ordinal: { current: number; total: number },
 ): string {
-  if (phase?.kind === 'rest') return `${ordinal.current} of ${ordinal.total} workout sets done`;
+  // The set's place, not a count of sets done: a run started partway didn't do the sets before it,
+  // which the details list leaves unticked (#2731).
+  if (phase?.kind === 'rest') return `Workout set ${ordinal.current} of ${ordinal.total} done`;
   // An activation or a prep comes before the set, so it isn't called one (#2313).
   if (phase?.kind === 'activation' || phase?.kind === 'prep') {
     return `Before workout set ${ordinal.current} of ${ordinal.total}`;

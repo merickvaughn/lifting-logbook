@@ -87,6 +87,11 @@ interface Props {
    * `EquipmentSwapsProvider` around the list when any is marked.
    */
   equipment?: readonly SlotEquipment[] | undefined;
+  /**
+   * Each of `liftDetails`' logged working sets, by position: their set numbers (#2731). A row of
+   * one shows as logged, whatever the timer did.
+   */
+  loggedSetNums?: readonly (readonly number[])[] | undefined;
   /** What to render, in order. Defaults to every planned lift in plan order. */
   rows?: LiftListRow[];
   reorder?: LiftListReorder;
@@ -121,6 +126,7 @@ function SetRow({
   setLabel,
   spec,
   timer,
+  logged = false,
 }: {
   /** The lift as shown, which the ▶'s label names. */
   name: string;
@@ -129,27 +135,37 @@ function SetRow({
   setLabel: string;
   spec: string;
   timer: TimerRowState | null;
+  /** The set is logged (#2731). */
+  logged?: boolean;
 }) {
   const setIndex = timer === null || timerIndex === undefined ? null : timer.setIndexOf(timerIndex, setLabel);
   // Starting from a set sends focus to the bar's Pause, as Start timed workout does (#2575).
   const focusPause = useFocusTimerPause(timer?.running ?? false);
 
   const isActive = timer != null && setIndex != null && timer.activeSetIndex === setIndex;
-  const isDone = timer != null && setIndex != null && setIndex <= timer.doneThroughIndex;
+  // Only the sets the timer ran: a run started at a later set didn't do the ones before it (#2731).
+  const timerDone =
+    timer != null && setIndex != null && setIndex >= timer.doneFromIndex && setIndex <= timer.doneThroughIndex;
 
   const className = [
     styles.setRow,
     isActive ? styles.setRowActive : '',
-    isDone ? styles.setRowDone : '',
+    // A logged set isn't dimmed, so its Logged tag keeps its contrast.
+    logged ? styles.setRowLogged
+    : timerDone ? styles.setRowDone
+    : '',
   ]
     .filter(Boolean)
     .join(' ');
 
   return (
-    // The current set is said in words, not by its colour alone (#1977).
+    // The current set is said in words, not by its colour alone (#1977), and so is a done one.
     <div className={className} aria-current={isActive ? 'step' : undefined}>
       <span className={styles.setLabel}>{setLabel}</span>
       {isActive && <span className={styles.srOnly}>current set</span>}
+      {logged ?
+        <span className={styles.loggedTag}>Logged</span>
+      : timerDone && <span className={styles.srOnly}>done</span>}
       <span className={styles.setSpec}>{spec}</span>
       {timer != null && setIndex != null && (
         <button
@@ -175,6 +191,7 @@ function PlannedPanel({
   unit,
   timer,
   program,
+  logged,
 }: {
   detail: LiftDetail;
   name: string;
@@ -182,8 +199,11 @@ function PlannedPanel({
   unit: WeightUnit;
   timer: TimerRowState | null;
   program: string | undefined;
+  /** The lift's logged working sets, by set number (#2731). */
+  logged: readonly number[];
 }) {
   const { activationMovement: movement, plannedSets, complex } = detail;
+  const workSets = plannedSets.filter((s) => s.type === 'work');
   const setRow = (s: PlannedSet) => (
     <SetRow
       key={s.setLabel}
@@ -192,10 +212,12 @@ function PlannedPanel({
       setLabel={s.setLabel}
       spec={`${formatPlannedWeight(s, detail, unit)} × ${s.reps}`}
       timer={timer}
+      // Working set N logs as set N. A complex logs a set per lift per round, so its rounds aren't
+      // matched to those (as the page's own count leaves them out).
+      logged={complex === undefined && s.type === 'work' && logged.includes(workSets.indexOf(s) + 1)}
     />
   );
   const warmUpSets = plannedSets.filter((s) => s.type === 'warmup');
-  const workSets = plannedSets.filter((s) => s.type === 'work');
   // Gated on `plannedSets`: with no training max there is nothing to time,
   // so the queue emits no activation for such a lift (its plan entry is
   // kept, empty, to hold its position). Ungated, the block rendered
@@ -279,6 +301,7 @@ export default function CollapsibleLiftList({
   unit,
   program,
   equipment,
+  loggedSetNums,
   rows,
   reorder,
 }: Props) {
@@ -451,6 +474,7 @@ export default function CollapsibleLiftList({
               unit={unit}
               timer={timer}
               program={program}
+              logged={loggedSetNums?.[row.liftIndex] ?? []}
             />
           );
         } else {

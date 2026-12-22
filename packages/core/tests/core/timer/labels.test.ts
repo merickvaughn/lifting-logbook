@@ -90,7 +90,7 @@ describe('workoutProgressLabel (#1882)', () => {
   });
 
   it('says during a rest that the set it follows is done', () => {
-    expect(workoutProgressLabel(phase('rest'), ordinal)).toBe('7 of 12 workout sets done');
+    expect(workoutProgressLabel(phase('rest'), ordinal)).toBe('Workout set 7 of 12 done');
   });
 });
 

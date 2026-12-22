@@ -209,7 +209,8 @@ describe('CollapsibleLiftList with the timer', () => {
     ).toBeInTheDocument();
   });
 
-  it('marks the running set active and finished sets done', async () => {
+  // A run started at a later set didn't do the sets before it, so they aren't ticked (#2731).
+  it('marks the running set active, and leaves the sets before where the timer started not done', async () => {
     const user = userEvent.setup();
     renderList({ withTimer: true });
 
@@ -221,8 +222,57 @@ describe('CollapsibleLiftList with the timer', () => {
       screen.getByText(label).closest('div[class*="setRow"]');
 
     expect(rowFor('Set 1')?.className).toContain('setRowActive');
-    expect(rowFor('Warm-up 1')?.className).toContain('setRowDone');
+    expect(rowFor('Warm-up 1')?.className).not.toContain('setRowDone');
+    expect(rowFor('Warm-up 1')).not.toHaveTextContent('done');
     expect(rowFor('Set 2')?.className).not.toContain('setRowDone');
+
+    // Prep, then the set, then its rest: Set 1 is done, and said so in words.
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(rowFor('Set 1')?.className).toContain('setRowDone');
+    expect(rowFor('Set 1')).toHaveTextContent('done');
+    expect(rowFor('Warm-up 1')?.className).not.toContain('setRowDone');
+    // The timer's count names the set's place, which agrees with the list (#2731).
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    expect(screen.getByText('Workout set 2 of 3 done')).toBeInTheDocument();
+  });
+
+  it('ticks a set before the start once Previous steps back to it and the timer runs it (#2731)', async () => {
+    const user = userEvent.setup();
+    renderList({ withTimer: true });
+
+    await user.click(liftHeader());
+    await user.click(screen.getByRole('button', { name: 'Start timer at Bench Press Set 1' }));
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Workout timer' }));
+    // Set 1's prep, back to the warm-up's rest, then the warm-up.
+    await user.click(sheet.getByRole('button', { name: 'Previous' }));
+    await user.click(sheet.getByRole('button', { name: 'Previous' }));
+    await user.click(sheet.getByRole('button', { name: /^Skip/ }));
+
+    const rowFor = (label: string) => screen.getByText(label).closest('div[class*="setRow"]');
+    expect(rowFor('Warm-up 1')?.className).toContain('setRowDone');
+  });
+
+  // A set logged in the logger shows as logged here, whatever the timer did (#2731).
+  it('marks the logged working sets Logged, with or without the timer', async () => {
+    const user = userEvent.setup();
+    render(
+      <CollapsibleLiftList
+        liftDetails={LIFT_DETAILS}
+        macrocycleNum={1}
+        workoutNum={1}
+        unit="lbs"
+        loggedSetNums={[[2]]}
+      />,
+    );
+    await user.click(liftHeader());
+
+    const rowFor = (label: string) => screen.getByText(label).closest('div[class*="setRow"]');
+    expect(rowFor('Set 2')).toHaveTextContent('Logged');
+    expect(rowFor('Set 2')?.className).toContain('setRowLogged');
+    expect(rowFor('Set 1')).not.toHaveTextContent('Logged');
+    expect(rowFor('Warm-up 1')).not.toHaveTextContent('Logged');
   });
 
   // During a rest the set just done is done, and the set the rest leads to is current (#1921).

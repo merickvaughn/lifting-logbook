@@ -60,6 +60,8 @@ interface Props {
   customLifts?: readonly CustomLiftName[] | undefined;
   /** What each planned lift says about equipment and swaps, by position (#2288). */
   equipment?: readonly SlotEquipment[] | undefined;
+  /** Each planned lift's logged working sets, by position (#2731). */
+  loggedSetNums?: readonly (readonly number[])[] | undefined;
   plan: FocusDayPlanResponse;
 }
 
@@ -150,6 +152,7 @@ export default function FocusWorkout({
   liftDetails,
   customLifts,
   equipment,
+  loggedSetNums,
   plan,
 }: Props) {
   const router = useRouter();
@@ -404,7 +407,7 @@ export default function FocusWorkout({
     );
   }
 
-  const listProps = { liftDetails, customLifts, macrocycleNum, workoutNum, unit, program, equipment };
+  const listProps = { liftDetails, customLifts, macrocycleNum, workoutNum, unit, program, equipment, loggedSetNums };
 
   /** The heading's id is `${ids}-${key}`, which the module's `aria-labelledby` names. */
   function moduleHead(

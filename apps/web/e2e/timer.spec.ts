@@ -49,6 +49,43 @@ test('a running workout shows a bar on other pages that links back to it', async
   await expect(bar).toBeHidden();
 });
 
+// #2731: the details page shows what was done, not where the timer is. Starting the timer partway
+// ticks none of the sets before it, and a set logged in the logger shows as Logged.
+test('the details page ticks no set before where the timer started, and marks a set logged in the logger', async ({
+  page,
+  request,
+}) => {
+  // The mock keeps the sets logged in workout 1, and lists them in the workout as the API does.
+  await request.get(`${MOCK_API}/__reset?withGroups=true`);
+  await page.goto('/macrocycle/1/workout/1/detail');
+  const startSet2 = page.getByRole('button', { name: 'Start timer at Squat Set 2' });
+  const squat = page.getByRole('button', { name: /^Squat .*working$/ });
+  await clickOnceHydrated(squat, startSet2);
+  const row = (label: string) => page.locator('[class*="setRow"]').filter({ hasText: new RegExp(`^${label}`) }).first();
+
+  // Starting at Set 2 leaves the warm-ups and Set 1, which weren't done, unticked.
+  const dock = page.getByRole('button', { name: 'Expand timer' });
+  await startSet2.click();
+  await expect(dock).toBeVisible();
+  await expect(row('Set 2')).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('[class*="setRowDone"]')).toHaveCount(0);
+
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  await expect(sets.getByLabel('Weight in lbs').first()).not.toHaveValue('');
+  const posted = page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/lift-records'));
+  await sets.getByRole('button', { name: 'Log' }).first().click();
+  expect((await posted).postDataJSON()).toMatchObject({ lift: 'Squat', setNum: 1 });
+
+  // A logged set makes the workout done, so its page has no timer, and lists what was logged.
+  await page.goto('/macrocycle/1/workout/1/detail');
+  await squat.click();
+  await expect(row('Set 1')).toContainText('Logged');
+  await expect(row('Set 2')).not.toContainText('Logged');
+  await expect(row('Warm-up 1')).not.toContainText('Logged');
+});
+
 test('start a timed workout — dock appears, expands, pauses and ends', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/detail');
 
