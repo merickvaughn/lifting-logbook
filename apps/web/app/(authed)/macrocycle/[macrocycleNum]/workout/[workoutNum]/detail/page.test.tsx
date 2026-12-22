@@ -95,6 +95,13 @@ jest.mock('./RescheduleForm', () => ({
   default: ({ currentDate }: { currentDate: string }) => <div>{`reschedule-form from ${currentDate}`}</div>,
 }));
 jest.mock('./SkipForm', () => ({ __esModule: true, default: () => <div>skip-form</div> }));
+jest.mock('./loggedWorkouts', () => ({ loadLoggedWorkouts: jest.fn().mockResolvedValue([]) }));
+jest.mock('./UseLoggedWorkout', () => ({
+  __esModule: true,
+  default: ({ workouts }: { workouts: { belongsTo: string }[] }) => (
+    <div>{`use-logged-workout: ${workouts.map((w) => w.belongsTo).join(', ')}`}</div>
+  ),
+}));
 // Reads the timer's state, which the provider stub above doesn't supply; covered in CollapsibleLiftList.timer.test.tsx.
 jest.mock('./SetPlayHint', () => ({ __esModule: true, default: () => null }));
 
@@ -107,6 +114,7 @@ import {
   fetchPhaseStretches,
 } from '@/lib/api';
 import WorkoutDetailPage from './page';
+import { loadLoggedWorkouts } from './loggedWorkouts';
 
 const mockedWorkout = fetchWorkout as unknown as jest.Mock;
 const mockedSpec = fetchProgramSpec as unknown as jest.Mock;
@@ -294,6 +302,44 @@ describe('WorkoutDetailPage — accessory classification', () => {
       expect.any(Error),
     );
     errSpy.mockRestore();
+  });
+});
+
+describe('WorkoutDetailPage — use a workout already logged (#2790)', () => {
+  const mockedLogged = loadLoggedWorkouts as unknown as jest.Mock;
+  const offered = [{ macrocycleId: 'mc-n', workoutNum: 3, date: '2026-10-28', sets: 4, belongsTo: 'a non-cycle workout, in no macrocycle' }];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedCustomLifts.mockResolvedValue([]);
+    mockedFocusPlan.mockResolvedValue(focusPlan({ groups: [] }));
+    mockedLogged.mockResolvedValue(offered);
+  });
+
+  it('offers the logged workouts on an empty workout of the current macrocycle', async () => {
+    seedWorkout(['Squat']);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), macrocycleId: 'mc-1' });
+    expect(await renderPage()).toContain('use-logged-workout: a non-cycle workout, in no macrocycle');
+    expect(mockedLogged).toHaveBeenCalledWith('5-3-1', 1, 'WorkoutDetailPage');
+  });
+
+  it('offers none, and reads none, once the workout has sets', async () => {
+    seedWorkout(['Squat']);
+    const workout = await mockedWorkout();
+    mockedWorkout.mockResolvedValue({
+      ...workout,
+      macrocycleId: 'mc-1',
+      lifts: [{ lift: 'Squat', planned: true, sets: [{ setNum: 1, weight: 200, reps: 5 }] }],
+    });
+    expect(await renderPage()).not.toContain('use-logged-workout');
+    expect(mockedLogged).not.toHaveBeenCalled();
+  });
+
+  it('offers nothing when there is nothing to move in', async () => {
+    seedWorkout(['Squat']);
+    mockedWorkout.mockResolvedValue({ ...(await mockedWorkout()), macrocycleId: 'mc-1' });
+    mockedLogged.mockResolvedValue([]);
+    expect(await renderPage()).not.toContain('use-logged-workout');
   });
 });
 

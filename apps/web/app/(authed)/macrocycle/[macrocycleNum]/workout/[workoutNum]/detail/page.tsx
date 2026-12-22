@@ -20,6 +20,8 @@ import SetPlayHint from './SetPlayHint';
 import StartTimedWorkout from './StartTimedWorkout';
 import RescheduleForm from './RescheduleForm';
 import SkipForm from './SkipForm';
+import UseLoggedWorkout from './UseLoggedWorkout';
+import { loadLoggedWorkouts } from './loggedWorkouts';
 import styles from './detail.module.css';
 import type { Metadata } from 'next';
 import { pageTitle, titleNumber } from '@/lib/page-title';
@@ -87,11 +89,15 @@ export default async function WorkoutDetailPage({
     timerAvailable ?
       loadFocusPlan(program, workoutNum, 'WorkoutDetailPage', sessionDate)
     : Promise.resolve({ plan: null, failed: false });
-  const [focus, timerLifts, stretches, marker] = await Promise.all([
+  const actualSets = workout.lifts.reduce((acc, wl) => acc + wl.sets.length, 0);
+  // A workout with nothing logged can take one logged elsewhere (#2790); the plan is always the
+  // current macrocycle's, the only one a workout can move into.
+  const [focus, timerLifts, stretches, marker, loggedWorkouts] = await Promise.all([
     focusLoad,
     timerAvailable ? plan.timerLifts(focusLoad.then((f) => f.plan)) : Promise.resolve([]),
     stretchesLoad,
     markerLoad,
+    actualSets === 0 && macrocycleId ? loadLoggedWorkouts(program, macrocycleNum, 'WorkoutDetailPage') : Promise.resolve([]),
   ]);
   // One per `workout.lifts` entry, read by its index, as `buildLiftDetails` maps those one to one
   // and takes its `progressions` the same way.
@@ -101,7 +107,6 @@ export default async function WorkoutDetailPage({
   const tag = stretches ? phaseTag(stretches, sessionDate) : null;
 
   const plannedSets = liftDetails.reduce((acc, d) => acc + d.warmUpCount + d.workCount, 0);
-  const actualSets = workout.lifts.reduce((acc, wl) => acc + wl.sets.length, 0);
   // A complex logs a set per lift per round, so its planned rounds can't be compared with those.
   const plannedWork = liftDetails.some((d) => d.complex) ? 0 : liftDetails.reduce((acc, d) => acc + d.workCount, 0);
   const loggedSets = actualSets < plannedWork ? `${actualSets} of ${plannedWork}` : actualSets;
@@ -265,6 +270,15 @@ export default async function WorkoutDetailPage({
           workoutNum={workoutNum}
           currentDate={sessionDate}
         />
+        {loggedWorkouts.length > 0 && macrocycleId && (
+          <UseLoggedWorkout
+            program={program}
+            macrocycleNum={macrocycleNum}
+            macrocycleId={macrocycleId}
+            workoutNum={workoutNum}
+            workouts={loggedWorkouts}
+          />
+        )}
         {status !== 'completed' && (
           <SkipForm
             program={program}
