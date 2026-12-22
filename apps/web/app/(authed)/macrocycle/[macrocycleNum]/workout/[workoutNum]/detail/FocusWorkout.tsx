@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useRef, useState, useTransition, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useTransition, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type {
@@ -175,12 +175,31 @@ export default function FocusWorkout({
   // Set by any change to which lifts run, or to the order the timer queues them in; the
   // page re-plans once the queue drains.
   const needsReplan = useRef(false);
+  // A selection change says what it did once the re-planned day arrives (#2761): the block and
+  // the option chosen, held until then. A failed save drops it; the alert says what happened.
+  const [status, setStatus] = useState('');
+  const announce = useRef<{ blockId: string; choice: string } | null>(null);
+
+  useEffect(() => {
+    const pendingAnnounce = announce.current;
+    if (pendingAnnounce === null) return;
+    announce.current = null;
+    const group = plan.groups.find((g) => g.block.id === pendingAnnounce.blockId);
+    if (group === undefined) return;
+    const lifts = group.items.length;
+    const sets = group.items.reduce((sum, item) => sum + item.sets, 0);
+    setStatus(
+      `${group.block.area}: ${pendingAnnounce.choice}. ${lifts} ${lifts === 1 ? 'lift' : 'lifts'}, ${sets} ${sets === 1 ? 'set' : 'sets'}. ` +
+        `Focus work is now ${plan.sets} sets · ${toMinutes(plan.seconds)} min.`,
+    );
+  }, [plan]);
 
   function save(next: FocusDayState, replan: boolean) {
     const seq = ++latestSave.current;
     if (replan) needsReplan.current = true;
     setState(next);
     setError(null);
+    setStatus('');
     setSaving((n) => n + 1);
     saveQueue.current = saveQueue.current.then(async () => {
       try {
@@ -189,6 +208,7 @@ export default function FocusWorkout({
         logClientError('saveFocusDayState', e, { program, macrocycleNum, workoutNum });
         if (followMovedMacrocycle(e)) return;
         if (seq === latestSave.current) {
+          announce.current = null;
           setState(saved.current);
           setError(writeFailureMessage(e, 'Couldn’t save your focus work changes. Please try again.'));
         }
@@ -244,7 +264,14 @@ export default function FocusWorkout({
     const modes = { ...state.modes };
     if (mode === undefined) delete modes[blockId];
     else modes[blockId] = mode;
+    const block = groups.find((g) => g.block.id === blockId)?.block;
+    // Worded as the dropdown's options are.
+    const choice =
+      mode !== undefined ? `${FOCUS_SELECTION_LABEL[mode]} today`
+      : block !== undefined ? `Focus block default (${FOCUS_SELECTION_LABEL[block.selection]})`
+      : 'Focus block default';
     save({ ...state, modes }, true);
+    announce.current = { blockId, choice };
   }
 
   function togglePick(blockId: string, lift: string) {
@@ -628,6 +655,10 @@ export default function FocusWorkout({
           </button>
         </p>
       )}
+      {/* Always in the page, so a screen reader hears what is written into it (#2761). */}
+      <p className={styles.focusStatus} role="status">
+        {status}
+      </p>
       {error && (
         <p className={styles.focusError} role="alert">
           {error}
