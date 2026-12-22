@@ -278,6 +278,37 @@ for (const path of ['/settings/progression', '/macrocycle/1/program']) {
   });
 }
 
+// Controls a tester measured under 24 px at this width (#2282): each is now 24 by 24 at least.
+test('help links, back links and Remove dose are at least 24px in both directions (#2282)', async ({ page }) => {
+  const expectTappable = async (locator: Locator, what: string) => {
+    await expect(locator).toBeVisible();
+    const box = await locator.boundingBox();
+    if (box === null) throw new Error(`${what} is not rendered`);
+    expect(box.width, `${what} width`).toBeGreaterThanOrEqual(24);
+    expect(box.height, `${what} height`).toBeGreaterThanOrEqual(24);
+  };
+  const glossary = page.getByRole('link', { name: /^What does “.+” mean\?$/ }).first();
+
+  await page.goto('/settings/training-maxes');
+  await expectTappable(glossary, 'Training Maxes help link');
+
+  await page.goto('/macrocycle/1/program', { timeout: 90_000 });
+  await expectTappable(page.getByRole('link', { name: '← Back to macrocycle' }), 'Back to macrocycle');
+  await expectTappable(glossary, 'program page help link');
+  await expectTappable(page.getByRole('link', { name: /^(Set up focus work|Edit focus blocks)$/ }), 'focus work link');
+
+  await page.goto('/macrocycle/1/workout/1/detail/manage-lifts/edit/Squat', { timeout: 90_000 });
+  await expectTappable(page.getByRole('link', { name: /^← Back to / }), 'Back to Manage Lifts');
+
+  await page.goto('/history');
+  await expectTappable(page.getByRole('link', { name: 'Record a non-cycle workout' }), 'Record a non-cycle workout');
+
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: '+ Add a pending item' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '+ Add another time' }).click();
+  await expectTappable(page.getByRole('button', { name: 'Remove dose 1' }), 'Remove dose');
+});
+
 // Focus work's two pages, with their controls open (#2235).
 test('/programs/focus fits the screen with a block open', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withFocusBlocks=true`);

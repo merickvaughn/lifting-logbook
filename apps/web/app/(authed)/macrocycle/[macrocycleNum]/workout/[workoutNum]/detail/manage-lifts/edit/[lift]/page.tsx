@@ -107,7 +107,15 @@ export default async function EditLiftPage({
     <div style={{ maxWidth: '600px', margin: '0 auto', padding: '1.5rem 1rem' }}>
       <Link
         href={workoutHref ?? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail/manage-lifts`}
-        style={{ fontSize: '0.875rem', color: 'var(--color-accent-text)', textDecoration: 'none' }}
+        // At least 24px tall, the smallest target size (WCAG 2.2, 2.5.8; #2282).
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          minHeight: '24px',
+          fontSize: '0.875rem',
+          color: 'var(--color-accent-text)',
+          textDecoration: 'none',
+        }}
       >
         {workoutHref ? '← Back to workout' : '← Back to Manage Lifts'}
       </Link>

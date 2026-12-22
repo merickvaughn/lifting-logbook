@@ -30,6 +30,10 @@
 .pageIntro a {
   color: var(--color-accent-text);
   text-decoration: underline;
+  /* At least 24px tall, the smallest target size (WCAG 2.2, 2.5.8; #2282). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 
 /* Which of the lifter's programs History shows (#1300). */

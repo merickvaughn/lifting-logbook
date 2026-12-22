@@ -67,6 +67,8 @@
 .form textarea { min-height: 4rem; resize: vertical; }
 .form fieldset { border: 1px solid var(--color-border); border-radius: 8px; padding: 0.5rem 0.75rem; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .doseRow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr) auto; gap: 0.5rem; align-items: end; }
+/* The × that removes a dose: 24 by 24 px at least, the WCAG 2.2 target size (SC 2.5.8, #2282). */
+.doseRow > button { min-width: 24px; min-height: 24px; }
 .dayTypes { grid-column: 1 / -1; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 /* 24 px tall at least, for the tick-boxes and radios they hold: the WCAG 2.2 target size (SC 2.5.8, #2344). */
 .form .check { display: flex; align-items: center; gap: 0.25rem; min-height: 24px; }
