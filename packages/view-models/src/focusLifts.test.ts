@@ -35,6 +35,14 @@ describe('focusLiftOptions (#2702)', () => {
     expect(lifts.filter((lift) => lift === 'Squat')).toHaveLength(1);
   });
 
+  it('leaves out a catalog lift whose id or alias is excluded (#2719)', () => {
+    const byId = focusLiftOptions('Shoulders', { exclude: ['lateral-raise'] }).map(([lift]) => lift);
+    expect(byId).not.toContain('Lateral Raise');
+    const byAlias = focusLiftOptions('Shoulders', { exclude: ['Lateral Raises'] }).map(([lift]) => lift);
+    expect(byAlias).not.toContain('Lateral Raise');
+    expect(byAlias).toContain('Face Pull');
+  });
+
   it('sorts and tags by the lifter’s muscles where they changed a lift', () => {
     const resolveMuscles = buildMuscleTargetResolver([{ lift: 'Bench Press', muscleGroups: ['Biceps'] }]);
     const options = focusLiftOptions('Biceps', { exclude: [], resolveMuscles });
