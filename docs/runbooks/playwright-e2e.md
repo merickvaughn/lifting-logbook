@@ -123,6 +123,16 @@ How it works: specs import `test` and `expect` from [`apps/web/e2e/fixtures.ts`]
 
 Evidence, from [#2422](https://github.com/merickvaughn/lifting-logbook/issues/2422): on 2026-12-15 one of 275 tests in a full local run failed, `skip-link.spec.ts` at phone size. The skip link was on screen before Tab was pressed, because the page had lost the stylesheet that hides it. Every other request of that page load returned 200, and the spec then passed 4 of 4 alone. Several sessions were running suites at the time. About 20 minutes later the machine had only 497 sockets in `TIME_WAIT`, but Windows had logged running out of TCP ports (event 4231) at 08:56:59 that morning, 12 minutes before the failure was filed. From [#2473](https://github.com/merickvaughn/lifting-logbook/issues/2473), late the same day: `import-assign.spec.ts` waited 30 s for **Next** because its import request had failed with "Failed to fetch", and passed five times alone. No event was logged then, and the browser's reason was lost with the trace. These tests aren't what uses up the ports: two overlapping runs peaked at 1,243 of the 16,384.
 
+The per-worker mock router (#2657) doesn't change that. From [#2686](https://github.com/merickvaughn/lifting-logbook/issues/2686), on 2026-12-21, the full suite of 451 tests was run three times on the same machine while a 2-second sampler counted TCP sockets in `TIME_WAIT`. Each run passed with no `ERR_NO_BUFFER_SPACE`:
+
+| # | Run | Peak sockets in `TIME_WAIT` | Share of 16,384 ports |
+|---|---|---|---|
+| 1 | One worker, before the router (`f5d65393`) | 1,211 | 7% |
+| 2 | One worker, with the router (`a3342be9`) | 1,072 | 7% |
+| 3 | Two workers, with the router (`a3342be9`) | 1,982 | 12% |
+
+The router added nothing measurable, since both of its sides keep their connections open, and a second worker roughly doubles the count but stays far below the limit. Windows still logged running out of TCP ports (event 4231) on 2026-12-19 and 2026-12-20 and UDP ports (4266) on 2026-12-21, outside these runs, so the shortage comes from something else on the machine. Finding it is [dev-env#1701](https://github.com/brownm09/dev-env/issues/1701); until then, the steps above are what to do.
+
 ## Running on more than one worker (`--workers=N`)
 
 The suite runs on one worker by default. `--workers=N` is safe and nothing refuses it, because each worker has a mock API of its own: `npx playwright test e2e/calendar.spec.ts e2e/focus.spec.ts --workers=2` from `apps/web`. Two workers is the count that was tested; more can still help, since `fullyParallel` spreads a file's tests across workers, but all workers share one `next dev`, so gains shrink as you add them.
