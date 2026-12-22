@@ -47,7 +47,7 @@ import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import ComplexCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/ComplexCard';
 import GroupPicker, { type MadePairing } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/GroupPicker';
 import MaxResetDialog from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/MaxResetDialog';
-import StageRows from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/StageRows';
+import StageRows, { STAGE_HINT } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/StageRows';
 import { useRefreshAfterWrite } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useRefreshAfterWrite';
 import { useUngroup } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useUngroup';
 import { clearWorkoutDrafts } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/workoutDraftStorage';
@@ -788,8 +788,7 @@ export default function NonCycleWorkout({
         {/* What the stage buttons above Save set add (#2183). Below the saved message, which a
             phone must show without scrolling (#2138). The stage controls read it as their description. */}
         <p id={`${ids}-stage-hint`} className={styles.hint}>
-          Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a
-          rest-pause more reps at the same weight after a short rest. For a saved set, use its Edit.
+          {STAGE_HINT}
         </p>
       </form>
 

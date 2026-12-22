@@ -59,6 +59,8 @@ export interface SetContext {
   unit: WeightUnit;
   /** The lift's place in the timer's plan, when the timer runs on the logger (#2709). */
   timerIndex?: number;
+  /** The id of the logger's one hint saying what a drop and a rest-pause are (#2673). */
+  stageHint?: string;
   /** `setNum` names the set on the logger's status line (#1877). */
   onLogged: (key: string, record: LoggedSet, setNum: number) => void;
   onEditStart: (key: string) => void;
@@ -169,6 +171,7 @@ export function WorkingSetItem({
       setGroup={setGroup}
       {...(isOverTime && { isOverTime })}
       liftLabel={liftLabel}
+      stageHint={context.stageHint}
     />
   );
 }
@@ -269,7 +272,14 @@ export default function LiftView({
             </button>
           )}
           {edits.onRemove && (
-            <button className={styles.editBtn} type="button" onClick={edits.onRemove} disabled={edits.busy}>
+            // Marked unavailable while a change is written or loaded, not disabled: a disabled button
+            // drops a browser's focus to the page until the reload moves it on (#2669).
+            <button
+              className={styles.editBtn}
+              type="button"
+              onClick={edits.busy ? undefined : edits.onRemove}
+              aria-disabled={edits.busy || undefined}
+            >
               {/* "from today": it takes the lift off this workout only, not the program (#2636). */}
               {edits.removing ? '…' : 'Remove from today'}
             </button>

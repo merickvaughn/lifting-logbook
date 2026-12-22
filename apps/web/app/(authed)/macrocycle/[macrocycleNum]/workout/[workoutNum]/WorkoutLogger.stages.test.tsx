@@ -157,7 +157,10 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     // The stage is at the set's weight, shown rather than typed.
     expect(stages.queryByLabelText(/^Set \d+ rest-pause 1 weight in lbs$/)).not.toBeInTheDocument();
     expect(stages.getByText('200 lbs ×')).toBeInTheDocument();
-    expect(stages.getByText('after 15 s')).toBeInTheDocument();
+    // The rest comes before the weight and reps it precedes (#2673).
+    expect(stages.getByText('after 15 s rest,')).toBeInTheDocument();
+    const row = stages.getByText('Rest-pause 1').parentElement;
+    expect(row?.textContent).toMatch(/^Rest-pause 1after 15 s rest,200 lbs ×/);
     await user.type(stages.getByLabelText(/^Set \d+ rest-pause 1 reps$/), '3');
     mockCreateLiftRecord.mockResolvedValueOnce(record(1));
     await user.click(within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ }));
@@ -201,6 +204,38 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
     expect(within(setRow(1)).getByRole('alert')).toHaveTextContent('Enter reps for drop 1.');
     expect(stagesOf(1).getByLabelText(/^Set \d+ drop 1 reps$/)).toHaveAttribute('aria-invalid', 'true');
     expect(stagesOf(1).getByLabelText(/^Set \d+ drop 1 weight in lbs$/)).not.toHaveAttribute('aria-invalid');
+    expect(mockCreateLiftRecord).not.toHaveBeenCalled();
+  });
+
+  // A phone user shouldn't have to find the red field themselves (#2681).
+  it('moves focus to the stage input a refused Log names, each time it is refused', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+    const stages = stagesOf(1);
+    const log = within(setRow(1)).getByRole('button', { name: /^Log set \d+$/ });
+
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
+    await user.type(stages.getByLabelText(/^Set \d+ drop 1 reps$/), '6');
+    await user.click(log);
+
+    const reps2 = stages.getByLabelText(/^Set \d+ drop 2 reps$/);
+    expect(within(setRow(1)).getByRole('alert')).toHaveTextContent('Enter reps for drop 2.');
+    expect(reps2).toHaveAttribute('aria-invalid', 'true');
+    expect(document.activeElement).toBe(reps2);
+
+    // Refused again for the same input: focus goes back to it.
+    await user.click(log);
+    expect(document.activeElement).toBe(reps2);
+
+    // A blank weight: focus goes to the weight input, not the reps.
+    await user.type(reps2, '8');
+    await user.clear(stages.getByLabelText(/^Set \d+ drop 1 weight in lbs$/));
+    await user.click(log);
+    const weight1 = stages.getByLabelText(/^Set \d+ drop 1 weight in lbs$/);
+    expect(within(setRow(1)).getByRole('alert')).toHaveTextContent('Enter a weight for drop 1.');
+    expect(weight1).toHaveAttribute('aria-invalid', 'true');
+    expect(document.activeElement).toBe(weight1);
     expect(mockCreateLiftRecord).not.toHaveBeenCalled();
   });
 
@@ -310,7 +345,7 @@ describe('WorkoutLogger — a planned staged set (#1741)', () => {
     expect(stages.getAllByText('185 lbs ×')).toHaveLength(2);
     expect(stages.getByLabelText(/^Set \d+ rest-pause 1 reps$/)).toHaveValue(3);
     expect(stages.getByLabelText(/^Set \d+ rest-pause 2 reps$/)).toHaveValue(null);
-    expect(stages.getAllByText('after 20 s')).toHaveLength(2);
+    expect(stages.getAllByText('after 20 s rest,')).toHaveLength(2);
     expect(stages.getByRole('button', { name: /^Add a rest-pause to set \d+$/ })).toBeInTheDocument();
     expect(stages.queryByRole('button', { name: /^Add a drop to set \d+$/ })).not.toBeInTheDocument();
     // The set without a plan opens with none.
@@ -612,6 +647,35 @@ describe('WorkoutLogger — stage row names (#2637)', () => {
     expect(stages.getByLabelText(/^Set \d+ rest-pause 1 reps$/)).toBeInTheDocument();
     expect(stages.getByRole('button', { name: /^Remove rest-pause 1 of set \d+$/ })).toHaveTextContent(/^Remove rest-pause 1$/);
     expect(stages.queryByText(/stage \d/i)).not.toBeInTheDocument();
+  });
+});
+
+// Add a rest-pause "isn't explained" (#2673): the non-cycle page's hint, said once for the lift.
+describe('WorkoutLogger — what a drop and a rest-pause are (#2673)', () => {
+  const HINT =
+    'Add a drop or a rest-pause to the set you’re logging: a drop is more reps at a lighter weight, a rest-pause more reps at the same weight after a short rest. A set takes drops or rest-pauses, not both. For a saved set, use its Edit.';
+
+  it('says it once under the lift, as every set’s stage controls’ description', () => {
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets(3) })] })} />);
+
+    expect(screen.getAllByText(HINT)).toHaveLength(1);
+    for (const n of [1, 2, 3]) expect(screen.getByRole('group', { name: `Set ${n} stages` })).toHaveAccessibleDescription(HINT);
+  });
+
+  it('says it for an edit of a logged set', async () => {
+    const user = userEvent.setup();
+    const lift = makeLift({ workingSets: sets(2).map((s) => (s.setNum === 1 ? { ...s, existing: record(1) } : s)) });
+    render(<WorkoutLogger {...makeProps({ lifts: [lift] })} />);
+
+    await user.click(screen.getByRole('button', { name: /^Edit set 1/ }));
+    expect(screen.getByRole('group', { name: 'Set 1 stages' })).toHaveAccessibleDescription(HINT);
+  });
+
+  it('is not shown on a workout with every set logged', () => {
+    const lift = makeLift({ workingSets: sets(2).map((s) => ({ ...s, existing: record(s.setNum) })) });
+    render(<WorkoutLogger {...makeProps({ isReadOnly: true, lifts: [lift] })} />);
+
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
   });
 });
 
