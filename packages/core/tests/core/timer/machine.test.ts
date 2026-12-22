@@ -230,6 +230,28 @@ describe('reduceTimerRun', () => {
       expect(finished).toBeNull();
     });
 
+    it('leaves a round timed on a clock alone, at its work and at its rest', () => {
+      const plan: TimerLiftPlan[] = [
+        {
+          lift: 'Bear',
+          intervals: true,
+          durations: { prep: 0, workSet: 60, restWork: 30 },
+          sets: [
+            { type: 'work', setLabel: 'Round 1', spec: '1 × 65 lbs' },
+            { type: 'work', setLabel: 'Round 2', spec: '1 × 65 lbs' },
+          ],
+        },
+      ];
+      const timed = context({ queue: buildTimerQueue(plan, defaultTimerSettings()), lifts: plan });
+      const work = timed.queue.findIndex((p) => p.kind === 'set' && p.setIndex === 0);
+      const rest = timed.queue.findIndex((p) => p.kind === 'rest' && p.setIndex === 0);
+      expect(timed.queue[rest]?.autoAdvance).toBe(true);
+      const onWork = started(work, timed);
+      expect(reduceTimerRun(onWork, { type: 'finishSet', setIndex: 0 }, timed)).toBe(onWork);
+      const onRest = started(rest, timed);
+      expect(reduceTimerRun(onRest, { type: 'finishSet', setIndex: 1 }, timed)).toBe(onRest);
+    });
+
     it('moves from a rest-pause stage past the set’s other stages to its rest', () => {
       const plan: TimerLiftPlan[] = [
         {

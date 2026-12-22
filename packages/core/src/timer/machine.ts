@@ -86,6 +86,11 @@ export function activeTimerPhase(
   return phase ? { index: anchored.index, phase } : null;
 }
 
+/** A rest that hands over to the next phase on a fixed clock: an interval's or work/rest round's. */
+function isClockRest(phase: TimerPhase | undefined): boolean {
+  return phase?.kind === 'rest' && phase.autoAdvance === true && phase.stageRest !== true;
+}
+
 function startAt(
   run: TimerRunState | null,
   ctx: TimerMachineContext,
@@ -158,6 +163,9 @@ export function reduceTimerRun(
       const { phase, index } = active;
       if (phase.kind === 'activation' || currentSetOf(phase)?.setIndex !== event.setIndex) return run;
       const after = ctx.queue.findIndex((p, i) => i > index && doneThroughIndex(p) >= event.setIndex);
+      // An interval's or a work/rest round's clock sets the pace, its rests handing over by
+      // themselves: a Log there leaves it, or every later round would start early.
+      if (isClockRest(phase) || isClockRest(ctx.queue[after])) return run;
       return startAt(run, ctx, after < 0 ? ctx.queue.length : after, undefined, run.pausedAt !== null);
     }
 
