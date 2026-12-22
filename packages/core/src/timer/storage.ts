@@ -116,7 +116,8 @@ function isRunShape(value: unknown): value is UnvalidatedRun {
     isWorkoutKey(value.workout) &&
     // The anchor is what a rebuilt queue re-derives `idx` from, so a run
     // without a valid one cannot be placed and is dropped (issue #980).
-    isTimerPhaseKey(value.on)
+    isTimerPhaseKey(value.on) &&
+    (value.startedFrom === undefined || isTimerPhaseKey(value.startedFrom))
   );
 }
 

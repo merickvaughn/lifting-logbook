@@ -384,8 +384,16 @@
   opacity: 0.6;
 }
 
-.setRowDone .setLabel::after {
+.setRowDone .setLabel::after,
+.setRowLogged .setLabel::after {
   content: ' ✓';
+  color: var(--color-success-text);
+}
+
+/* A set logged in the logger (#2731), apart from one the timer only passed. */
+.loggedTag {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
   color: var(--color-success-text);
 }
 

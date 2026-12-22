@@ -411,6 +411,13 @@ export interface TimerRunState {
    * bare index would silently point at a different phase (issue #980).
    */
   on: TimerPhaseKey;
+  /**
+   * The phase the lifter started the run at: Start timed workout's first phase, or the set a ▶
+   * jumped to, moved back when Previous steps before it. The sets before it weren't done by the
+   * timer, so a list ticks only the sets from here to where the run is (#2731). Absent on a run
+   * saved before it, which ticks from the first set as before.
+   */
+  startedFrom?: TimerPhaseKey;
   startedAt: number;
   /** Total milliseconds spent paused across every pause so far. */
   pausedMs: number;

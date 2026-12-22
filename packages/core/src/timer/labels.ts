@@ -115,7 +115,17 @@ export function workoutProgressLabel(
   phase: TimerPhase | null,
   ordinal: { current: number; total: number },
 ): string {
-  if (phase?.kind === 'rest') return `${ordinal.current} of ${ordinal.total} workout sets done`;
+  // Not a count of sets done: a run started partway didn't do the sets before it, which the details
+  // list leaves unticked (#2731). Two testers read a position here ("Workout set 5 of 12 done", then
+  // "After workout set 5 of 12") as five sets done, so a lift's rest names the set it follows, as
+  // the list does. It doesn't say "done": Previous can land on a rest whose set wasn't run, and the
+  // list leaves that set unticked. A round's rest follows the whole round, so it keeps its place in
+  // the workout.
+  if (phase?.kind === 'rest') {
+    return isRoundRest(phase) || phase.stageRest === true ?
+        `After workout set ${ordinal.current} of ${ordinal.total}`
+      : `After ${liftLabel(phase)} ${phase.set.setLabel}`;
+  }
   // An activation or a prep comes before the set, so it isn't called one (#2313).
   if (phase?.kind === 'activation' || phase?.kind === 'prep') {
     return `Before workout set ${ordinal.current} of ${ordinal.total}`;

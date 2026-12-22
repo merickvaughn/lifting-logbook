@@ -167,12 +167,22 @@ describe('run persistence', () => {
     ['a malformed anchor', { ...makeRun(), on: { liftIndex: 0, setOrdinal: 0 } }],
     ['an anchor of an unknown kind', { ...makeRun(), on: { liftIndex: 0, setOrdinal: 0, kind: 'cooldown', lift: 'Bench Press' } }],
     ['an anchor with no lift name', { ...makeRun(), on: { liftIndex: 0, setOrdinal: 0, kind: 'set' } }],
+    ['a malformed start phase', { ...makeRun(), startedFrom: { liftIndex: 0, setOrdinal: 0 } }],
   ])('rejects a persisted run with %s', async (_label, run) => {
     // `runShape` is written deliberately: without it `loadRun` would bail on the
     // shape-version check before the run's fields were ever validated, and every
     // case here would pass even if that validation were deleted.
     storeBlob({ settings: null, run, runShape: TIMER_RUN_SHAPE });
     expect(await storage.loadRun(WORKOUT)).toBeNull();
+  });
+
+  // Where the lifter started the run (#2731) survives a reload; a run saved before it has none.
+  it('round-trips the phase a run started at, and accepts a run without one', async () => {
+    const startedFrom = { liftIndex: 0, setOrdinal: 1, kind: 'prep' as const, lift: 'Bench Press' };
+    await storage.saveRun(makeRun({ startedFrom }));
+    expect((await storage.loadRun(WORKOUT))?.startedFrom).toEqual(startedFrom);
+    await storage.saveRun(makeRun());
+    expect((await storage.loadRun(WORKOUT))?.startedFrom).toBeUndefined();
   });
 
   it('accepts a paused run', async () => {
