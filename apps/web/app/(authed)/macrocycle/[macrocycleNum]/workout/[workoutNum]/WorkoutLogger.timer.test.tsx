@@ -1,0 +1,293 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { TimerLiftPlan } from '@lifting-logbook/core';
+import type { LiftRecordResponse } from '@lifting-logbook/types';
+import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
+import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
+import { createLiftRecord, fetchLiftModificationsByLift, fetchMissingTrainingMaxes } from '@/lib/client-api';
+import WorkoutLogger from './WorkoutLogger';
+import type { LiftData, WorkoutLoggerProps } from './types';
+
+// The timer runs in the logger (#2709): each set's ▶ starts it there, the dock shows, and a set is
+// logged beside its countdown as an untimed one is. The dock itself is tested in
+// components/timer/WorkoutTimerDock.test.tsx, and logging in WorkoutLogger.test.tsx.
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+}));
+
+jest.mock('@/lib/client-api', () => ({
+  createLiftRecord: jest.fn(),
+  updateLiftRecord: jest.fn(),
+  recordBodyWeight: jest.fn(),
+  rescheduleWorkout: jest.fn(),
+  fetchLiftModifications: jest.fn(),
+  fetchLiftModificationsByLift: jest.fn(),
+  createLiftModification: jest.fn(),
+  fetchMissingTrainingMaxes: jest.fn(),
+}));
+
+jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+
+jest.mock('@/lib/timerAlerts', () => ({
+  playSound: jest.fn(),
+  supportsAudioSession: jest.fn(() => false),
+  buzz: jest.fn(),
+  requestWakeLock: jest.fn(async () => null),
+  releaseWakeLock: jest.fn(async () => undefined),
+}));
+
+const mockCreateLiftRecord = jest.mocked(createLiftRecord);
+
+const SQUAT: LiftData = {
+  lift: 'Back Squat',
+  isBodyweightComponent: false,
+  warmUpSets: [],
+  workingSets: [
+    { setNum: 1, totalLoad: 200, reps: 5, amrap: false },
+    { setNum: 2, totalLoad: 200, reps: 5, amrap: false },
+    // A set added past the plan: the timer doesn't queue it.
+    { setNum: 3, totalLoad: 200, reps: 5, amrap: false },
+  ],
+  progressionRule: { type: 'linear', increment: 10 },
+};
+
+const TIMER_LIFTS: TimerLiftPlan[] = [
+  {
+    lift: 'Back Squat',
+    tm: 'TM: 250 lbs',
+    sets: [
+      { type: 'work', setLabel: 'Set 1', spec: '5 × 200 lbs' },
+      { type: 'work', setLabel: 'Set 2', spec: '5 × 200 lbs' },
+    ],
+  },
+];
+
+function props(overrides: Partial<WorkoutLoggerProps> = {}): WorkoutLoggerProps {
+  return {
+    program: '5-3-1',
+    macrocycleNum: 1,
+    workoutNum: 1,
+    date: '2026-12-21',
+    lifts: [SQUAT],
+    hasBodyweightComponent: false,
+    isReadOnly: false,
+    initialBodyWeight: null,
+    unit: 'lbs',
+    ownMaxes: {},
+    timerPositions: { '0:Back Squat': 0 },
+    ...overrides,
+  };
+}
+
+async function renderLogger({ withTimer = true }: { withTimer?: boolean } = {}) {
+  const logger = <WorkoutLogger {...props()} />;
+  const result = render(
+    withTimer ?
+      <WorkoutTimerProvider lifts={TIMER_LIFTS} program="5-3-1" macrocycleNum={1} workoutNum={1}>
+        {logger}
+      </WorkoutTimerProvider>
+    : logger,
+  );
+  await settleTimerStorage();
+  return result;
+}
+
+/** The `<li>` of set `n` of the lift on screen. */
+function setRow(n: number): HTMLElement {
+  const row = screen.getByText(`Set ${n}`).closest('li');
+  if (!row) throw new Error(`no row for set ${n}`);
+  return row;
+}
+
+function record(setNum: number, extra: Partial<LiftRecordResponse> = {}): LiftRecordResponse {
+  return {
+    id: `rec-${setNum}`,
+    program: '5-3-1',
+    macrocycleNum: 1,
+    workoutNum: 1,
+    date: '2026-12-21',
+    lift: 'Back Squat',
+    setNum,
+    weight: 200,
+    reps: 5,
+    notes: '',
+    ...extra,
+  };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(fetchLiftModificationsByLift).mockResolvedValue({});
+  jest.mocked(fetchMissingTrainingMaxes).mockResolvedValue([]);
+  window.localStorage.clear();
+});
+
+describe('WorkoutLogger with the timer (#2709)', () => {
+  it('offers no ▶ without the timer', async () => {
+    await renderLogger({ withTimer: false });
+    expect(screen.queryByRole('button', { name: /^Start timer at/ })).not.toBeInTheDocument();
+  });
+
+  it('gives each set the timer queues a ▶, and none to a set past the plan', async () => {
+    await renderLogger();
+    expect(within(setRow(1)).getByRole('button', { name: 'Start timer at set 1' })).toBeInTheDocument();
+    expect(within(setRow(2)).getByRole('button', { name: 'Start timer at set 2' })).toBeInTheDocument();
+    expect(within(setRow(3)).queryByRole('button', { name: /^Start timer at/ })).not.toBeInTheDocument();
+  });
+
+  it('starts the timer at the chosen set: the dock shows, the set is marked, and focus stays on the row', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    expect(screen.queryByRole('region', { name: 'Workout timer' })).not.toBeInTheDocument();
+
+    const play = within(setRow(2)).getByRole('button', { name: 'Start timer at set 2' });
+    await user.click(play);
+
+    expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
+    expect(setRow(2)).toHaveAttribute('aria-current', 'step');
+    expect(within(setRow(2)).getByText('(the timer is on this set)')).toBeInTheDocument();
+    expect(setRow(1)).not.toHaveAttribute('aria-current');
+    expect(play).toHaveFocus();
+
+    // The dock works here as on the details page: Pause, Resume, Skip and End timer.
+    await user.click(screen.getByRole('button', { name: 'Pause' }));
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: 'Expand timer' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End timer' }));
+    expect(screen.queryByRole('region', { name: 'Workout timer' })).not.toBeInTheDocument();
+  });
+
+  it('logs a set during a timed run as an untimed log does, prefilled from the plan, and keeps the timer running', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Start timer at set 1' }));
+
+    await user.clear(within(setRow(1)).getByLabelText('Set 1 reps'));
+    await user.type(within(setRow(1)).getByLabelText('Set 1 reps'), '4');
+    mockCreateLiftRecord.mockResolvedValueOnce(record(1, { reps: 4 }));
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Log set 1' }));
+
+    expect(mockCreateLiftRecord).toHaveBeenCalledWith(
+      '5-3-1',
+      expect.objectContaining({ lift: 'Back Squat', setNum: 1, weight: 200, reps: 4 }),
+      undefined,
+    );
+    expect(await within(setRow(1)).findByText(/200 lbs × 4/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
+  });
+
+  it('starts the set’s rest when the set the timer is on is logged (the owner’s decision)', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Start timer at set 1' }));
+    const dock = screen.getByRole('region', { name: 'Workout timer' });
+    expect(within(dock).queryByText(/^Rest/)).not.toBeInTheDocument();
+
+    mockCreateLiftRecord.mockResolvedValueOnce(record(1));
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Log set 1' }));
+    await within(setRow(1)).findByText(/200 lbs × 5/);
+
+    expect(within(dock).getByText(/^Rest/)).toBeInTheDocument();
+    // During a set's rest the timer is on the set it leads to.
+    expect(setRow(2)).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('leaves the timer where it is when another set is logged', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await user.click(within(setRow(1)).getByRole('button', { name: 'Start timer at set 1' }));
+
+    mockCreateLiftRecord.mockResolvedValueOnce(record(2));
+    await user.click(within(setRow(2)).getByRole('button', { name: 'Log set 2' }));
+    await within(setRow(2)).findByText(/200 lbs × 5/);
+
+    expect(within(screen.getByRole('region', { name: 'Workout timer' })).queryByText(/^Rest/)).not.toBeInTheDocument();
+    expect(setRow(1)).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('times a lift done work/rest from its note, at its first round', async () => {
+    const user = userEvent.setup();
+    const rounds = [1, 2].map((setNum) => ({ setNum, totalLoad: 65, reps: 10, amrap: false }));
+    render(
+      <WorkoutTimerProvider
+        lifts={[{ lift: 'Thruster', sets: rounds.map((r) => ({ type: 'work' as const, setLabel: `Round ${r.setNum}`, spec: '10 × 65 lbs' })) }]}
+        program="5-3-1"
+        macrocycleNum={1}
+        workoutNum={1}
+      >
+        <WorkoutLogger
+          {...props({
+            lifts: [
+              {
+                lift: 'Thruster',
+                isBodyweightComponent: false,
+                warmUpSets: [],
+                workingSets: rounds,
+                groupTiming: { kind: 'workrest', workSeconds: 20, restSeconds: 10, rounds: 2 },
+              },
+            ],
+            timerPositions: { '0:Thruster': 0 },
+          })}
+        />
+      </WorkoutTimerProvider>,
+    );
+    await settleTimerStorage();
+    expect(screen.queryByRole('link', { name: 'Time the rounds' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '▶ Time the rounds' }));
+
+    expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
+    expect(setRow(1)).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('times a group done work/rest from its card, at its first lift’s first round', async () => {
+    const user = userEvent.setup();
+    const timing = { kind: 'workrest' as const, workSeconds: 20, restSeconds: 10, rounds: 1 };
+    const round = [{ setNum: 1, totalLoad: 95, reps: 10, amrap: false }];
+    const member = (lift: string) => ({ lift, isBodyweightComponent: false, warmUpSets: [], workingSets: round, group: 'A', groupTiming: timing });
+    const plan = (lift: string) => ({ lift, group: 'A', sets: [{ type: 'work' as const, setLabel: 'Round 1', spec: '10 × 95 lbs' }] });
+    render(
+      <WorkoutTimerProvider lifts={[plan('Bench Press'), plan('Barbell Row')]} program="5-3-1" macrocycleNum={1} workoutNum={1}>
+        <WorkoutLogger
+          {...props({
+            lifts: [member('Bench Press'), member('Barbell Row')],
+            timerPositions: { '0:Bench Press': 0, '0:Barbell Row': 1 },
+          })}
+        />
+      </WorkoutTimerProvider>,
+    );
+    await settleTimerStorage();
+
+    await user.click(screen.getByRole('button', { name: '▶ Time the rounds' }));
+
+    expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
+    const current = document.querySelectorAll('li[aria-current="step"]');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toContainElement(screen.getByRole('button', { name: 'Start timer at Bench Press set 1' }));
+  });
+
+  it('logs a set with a drop during a timed run', async () => {
+    const user = userEvent.setup();
+    await renderLogger();
+    await user.click(within(setRow(2)).getByRole('button', { name: 'Start timer at set 2' }));
+
+    const stages = within(screen.getByRole('group', { name: 'Set 2 stages' }));
+    await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
+    await user.type(stages.getByLabelText(/^Set \d+ drop 1 reps$/), '6');
+    mockCreateLiftRecord.mockResolvedValueOnce(record(2, { setStyle: 'drop', stages: [{ weight: 190, reps: 6 }] }));
+    await user.click(within(setRow(2)).getByRole('button', { name: /^Log set \d+$/ }));
+
+    expect(mockCreateLiftRecord).toHaveBeenCalledWith(
+      '5-3-1',
+      expect.objectContaining({ setNum: 2, weight: 200, reps: 5, setStyle: 'drop', stages: [{ weight: 190, reps: 6 }] }),
+      undefined,
+    );
+    expect(await within(setRow(2)).findByText(/200 lbs × 5, then 190 lbs × 6/)).toBeInTheDocument();
+    // Set 2 is the last set the timer queues, so logging it finishes the timed workout, as a Skip
+    // past it does.
+    expect(screen.queryByRole('region', { name: 'Workout timer' })).not.toBeInTheDocument();
+    expect(screen.getByText('Every timed set is done')).toBeInTheDocument();
+  });
+});

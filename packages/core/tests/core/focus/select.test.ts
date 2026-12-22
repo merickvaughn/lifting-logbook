@@ -1,6 +1,6 @@
 import type { FocusPoolEntry, FocusSelection } from '@lifting-logbook/types';
 import { FOCUS_AREAS, FOCUS_AREA_MUSCLES, MUSCLE_GROUPS } from '@lifting-logbook/types/values';
-import { buildMuscleTargetResolver, defaultFocusPool, selectForDay } from '@src/core';
+import { buildMuscleTargetResolver, defaultFocusPool, defaultPoolEntry, selectForDay, suitsFocusTarget } from '@src/core';
 import { block, entry, resolveMuscles } from './focusFixtures';
 
 const lifts = (items: { lift: string }[]) => items.map((item) => item.lift);
@@ -46,7 +46,8 @@ describe('selectForDay', () => {
       const withSub = block({ pool: [rule(), entry('Front Squat', { include: 'swap', sets: 5 })] });
       const result = on(withSub);
       expect(result.items).toEqual([
-        { entry: entry('Front Squat', { include: 'swap', sets: 5 }), lift: 'Front Squat', sets: 5, insteadOf: 'Back Squat' },
+        // A squat in a shoulder block trains none of its muscles, which is said (#2702).
+        { entry: entry('Front Squat', { include: 'swap', sets: 5 }), lift: 'Front Squat', sets: 5, insteadOf: 'Back Squat', offTarget: true },
       ]);
       expect(result.skipped).toEqual([]);
       // On a day the rule lift is not planned, the original is done as usual.
@@ -241,6 +242,86 @@ describe('selectForDay', () => {
     expect(lifts(unpicked.suggestions)).toEqual(['A', 'B']);
     const picked = selectForDay(b, [], 0, { modes: {}, picks: { sh: ['B'] } }, resolveMuscles);
     expect(lifts(picked.items)).toEqual(['B', 'C']);
+  });
+
+  // Any lift can be picked, not just the suggestions (#2702).
+  describe('I pick a lift outside the suggestions', () => {
+    const pool = [entry('A'), entry('B', { include: 'off', sets: 5 }), entry('C', { include: 'swap', sets: 2 })];
+    const pick = (picks: string[], overrides: Parameters<typeof block>[0] = {}) =>
+      selectForDay(block({ selection: 'pick', pool, ...overrides }), [], 0, { modes: {}, picks: { sh: picks } }, resolveMuscles);
+
+    it('plans a lift the pool doesn’t have with a new pool lift’s prescription', () => {
+      const result = pick(['Fixture Arnold Press']);
+      expect(result.items).toEqual([{ entry: defaultPoolEntry('Fixture Arnold Press'), lift: 'Fixture Arnold Press', sets: 3 }]);
+      expect(lifts(result.suggestions)).toEqual(['A']);
+    });
+
+    it('plans it with a strength quality’s reps in a quality block', () => {
+      const result = pick(['Bench Press'], { area: 'Maximal strength' });
+      expect(result.items.map((item) => [item.lift, item.entry.repsLow, item.entry.repsHigh])).toEqual([['Bench Press', 3, 5]]);
+    });
+
+    it('plans an Off or “Only in its place” pool lift with its own entry', () => {
+      const result = pick(['B', 'C', 'A']);
+      expect(result.items.map((item) => [item.lift, item.sets])).toEqual([
+        ['A', 3],
+        ['B', 5],
+        ['C', 2],
+      ]);
+    });
+
+    it('keeps a rule lift out on a day its rule does, and plans a pick once', () => {
+      const ruled = [entry('R', { include: 'rule', ruleLift: 'Fixture Squat' })];
+      const result = selectForDay(
+        block({ selection: 'pick', pool: ruled }),
+        ['Fixture Squat'],
+        0,
+        { modes: {}, picks: { sh: ['R', 'Fixture Dips', 'Fixture Dips'] } },
+        resolveMuscles,
+      );
+      expect(lifts(result.items)).toEqual(['Fixture Dips']);
+      expect(result.skipped).toEqual([{ lift: 'R', reason: 'rule', detail: 'Fixture Squat' }]);
+    });
+  });
+
+  // An off-area lift is said, not refused (#2702).
+  describe('a lift that doesn’t suit the block', () => {
+    it('is flagged when none of its primary muscles are in the area', () => {
+      const result = selectForDay(
+        block({ pool: [entry('Fixture Bench'), entry('Fixture Arnold Press'), entry('A')] }),
+        [],
+        0,
+        undefined,
+        resolveMuscles,
+      );
+      expect(result.items.map((item) => [item.lift, item.offTarget])).toEqual([
+        ['Fixture Bench', true],
+        ['Fixture Arnold Press', undefined],
+        // Its muscles aren't known, so nothing is said.
+        ['A', undefined],
+      ]);
+    });
+
+    it('is flagged in a quality block when the catalog doesn’t tag it with the quality', () => {
+      const catalog = buildMuscleTargetResolver([]);
+      const result = selectForDay(
+        block({ area: 'Maximal strength', pool: [entry('Cable Curl'), entry('Squat'), entry('My Own Lift')] }),
+        [],
+        0,
+        undefined,
+        catalog,
+      );
+      expect(result.items.map((item) => [item.lift, item.offTarget])).toEqual([
+        ['Cable Curl', true],
+        ['Squat', undefined],
+        ['My Own Lift', undefined],
+      ]);
+    });
+
+    it('uses the catalog’s muscles: Bench Press in a Biceps block, not Cable Curl', () => {
+      expect(suitsFocusTarget('Bench Press', 'Biceps', buildMuscleTargetResolver([]))).toBe(false);
+      expect(suitsFocusTarget('Cable Curl', 'Biceps', buildMuscleTargetResolver([]))).toBe(true);
+    });
   });
 
   it('a day mode override replaces the block selection', () => {

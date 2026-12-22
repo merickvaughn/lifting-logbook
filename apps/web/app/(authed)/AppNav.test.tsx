@@ -161,4 +161,25 @@ describe('AppNav', () => {
     const { container } = render(<AppNav />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  // The header is sticky, so the page keeps room for it at the top while it shows (#2692).
+  it('keeps scroll room at the top for the header, and gives it back when the header goes', () => {
+    mockedUsePathname.mockReturnValue('/macrocycle/1');
+    const root = document.documentElement;
+    // jsdom lays nothing out, so the header's height comes from a stub.
+    const spy = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(69);
+    const { unmount } = render(<AppNav />);
+    expect(root.style.getPropertyValue('scroll-padding-top')).toBe('77px');
+    // The header's own controls take the room back, so focusing one never scrolls the page.
+    expect(screen.getByRole('banner').style.getPropertyValue('--app-header-scroll-room')).toBe('77px');
+    unmount();
+    expect(root.style.getPropertyValue('scroll-padding-top')).toBe('');
+    spy.mockRestore();
+  });
+
+  it('keeps no room for a header during onboarding, where there is none', () => {
+    mockedUsePathname.mockReturnValue('/onboarding');
+    render(<AppNav />);
+    expect(document.documentElement.style.getPropertyValue('scroll-padding-top')).toBe('');
+  });
 });

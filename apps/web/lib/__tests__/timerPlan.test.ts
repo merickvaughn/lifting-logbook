@@ -4,7 +4,7 @@ import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import type { WorkoutLiftResponse } from '@lifting-logbook/types';
 import { NO_DAY_EDITS, type WorkoutDayEdits } from '@lifting-logbook/view-models';
 import { focusRowIds, plannedRowIds } from '@/lib/focusWorkout';
-import { timerGrouping, toTimerLiftPlans, withDayGroups } from '@/lib/timerPlan';
+import { timerGrouping, timerPositions, toTimerLiftPlans, withDayGroups } from '@/lib/timerPlan';
 import type { TimerPlanInput } from '@/lib/timerPlan';
 import { focusBlock, focusPlan, planGroup, planItem } from './focusPlanFixture';
 
@@ -223,6 +223,38 @@ describe('toTimerLiftPlans', () => {
         ['Squat', undefined],
         ['Bench Press', 'A'],
         ['Barbell Row', 'A'],
+      ]);
+    });
+  });
+
+  // The logger's ▶ starts the timer at a set by the lift's place in this plan (#2709).
+  describe('timerPositions', () => {
+    const lifts: WorkoutLiftResponse[] = [
+      { lift: 'Squat', planned: true, sets: [] },
+      { lift: 'Bench Press', planned: true, sets: [] },
+      { lift: 'Squat', occurrence: 1, planned: true, sets: [] },
+    ];
+    // Each position names the plan entry for its lift, whatever the order.
+    const placed = (positions: Record<string, number>, plans: readonly TimerLiftPlan[]) =>
+      Object.entries(positions).map(([key, index]) => [key, plans[index]?.lift]);
+
+    it('places each occurrence of a lift at its own entry', () => {
+      const positions = timerPositions(lifts, null);
+      expect(positions).toEqual({ '0:Squat': 0, '0:Bench Press': 1, '1:Squat': 2 });
+    });
+
+    it('places the planned lifts after focus work moved ahead of them, and the focus lifts by name', () => {
+      const focus = focusPlan({ dayState: { ...emptyFocusDayState(), placement: 'before' } });
+      const plans = toTimerLiftPlans(lifts.map((l) => detail(l.lift)), 'lbs', [], focus);
+      const positions = timerPositions(lifts, focus);
+
+      expect(positions).toMatchObject({ '0:Lateral Raise': 0, '0:Face Pull': 1, '0:Squat': 2, '1:Squat': 4 });
+      expect(placed(positions, plans)).toEqual([
+        ['0:Squat', 'Squat'],
+        ['0:Bench Press', 'Bench Press'],
+        ['1:Squat', 'Squat'],
+        ['0:Lateral Raise', 'Lateral Raise'],
+        ['0:Face Pull', 'Face Pull'],
       ]);
     });
   });

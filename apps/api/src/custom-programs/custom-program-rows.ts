@@ -43,6 +43,8 @@ export type StoredColumns = ProgressionColumns & {
   ascending: boolean | null;
   /** Each set's rep target, in the order done (#1819); [] is `reps` on every set. */
   setReps: number[];
+  /** What the program's warm-ups are of (#2697): `training_max`, or null for the top set. */
+  warmUpBasis: string | null;
 };
 
 /** A spec row as stored: every optional field is a column, null when unset. */
@@ -165,6 +167,34 @@ export function ascendingColumn(s: CustomProgramSpecRow, stored?: StoredColumns)
   return value === true ? true : null;
 }
 
+/**
+ * What the row's warm-ups are of (#2697), kept and cleared the way {@link holdsMaxColumn} is.
+ * Stored as `training_max` or null, so null and `top_set` are one stored meaning, the top set.
+ */
+export function warmUpBasisColumn(
+  s: CustomProgramSpecRow,
+  stored?: StoredColumns,
+  programBasis?: string | null,
+): 'training_max' | null {
+  const value = s.warmUpBasis === undefined ? keptWarmUpBasis(stored, programBasis) : s.warmUpBasis;
+  return value === 'training_max' ? 'training_max' : null;
+}
+
+/**
+ * The program's warm-up basis (#2697): its stored rows' one value, or undefined for a program with
+ * none. A row written without a basis keeps it, a new row as much as a stored one, since every row
+ * of a program has the same basis ({@link assertOneWarmUpBasis}).
+ */
+export function programWarmUpBasis(stored: Iterable<BasisRow>): string | null | undefined {
+  for (const row of stored) return row.warmUpBasis ?? null;
+  return undefined;
+}
+
+/** The basis a row written without one keeps: its stored row's, or a new row the program's. */
+export function keptWarmUpBasis(stored: BasisRow | undefined, programBasis: string | null | undefined): string | null | undefined {
+  return stored ? stored.warmUpBasis : programBasis;
+}
+
 /** The row's per-set rep targets (#1819), kept and cleared the way {@link loadPctColumn} is; stored as [] for none. */
 export function setRepsColumn(s: CustomProgramSpecRow, stored?: StoredColumns): number[] {
   return s.setReps === undefined ? [...(keptSetReps(stored?.setReps, s.sets) ?? [])] : [...(s.setReps ?? [])];
@@ -190,27 +220,51 @@ export function assertGroupsHaveMembers(rows: ReadonlyArray<TimedRow>): void {
   if (conflict) throw new InvalidRequestError(conflict.message);
 }
 
+/** A program row as the warm-up basis check reads it (#2697). */
+type BasisRow = { warmUpBasis?: string | null | undefined };
+
 /**
- * A program's rows after a spec import, for {@link assertGroupsHaveMembers} (#1739): the stored
+ * A program whose rows give different warm-up bases is refused (#2697): what warm-ups are of is one
+ * setting per program. `rows` are the rows as stored, as for {@link assertGroupsHaveMembers}.
+ */
+export function assertOneWarmUpBasis(rows: ReadonlyArray<BasisRow>): void {
+  if (warmUpBasesDiffer(rows)) throw new InvalidRequestError(WARM_UP_BASIS_MISMATCH);
+}
+
+const WARM_UP_BASIS_MISMATCH =
+  "Warm-up percentages must be of the same thing on every row of a program: the top set or the training max";
+
+/** Whether any row's warm-up basis differs from another's (#2697); unset is the top set. */
+function warmUpBasesDiffer(rows: ReadonlyArray<BasisRow>): boolean {
+  return new Set(rows.map((r) => (r.warmUpBasis === 'training_max' ? 'training_max' : 'top_set'))).size > 1;
+}
+
+/** A program row as the whole-program checks read it: its group, timing and warm-up basis. */
+type ImportCheckRow = TimedRow & BasisRow;
+
+/**
+ * A program's rows after a spec import, for {@link assertGroupsHaveMembers} (#1739) and
+ * {@link assertOneWarmUpBasis} (#2697): the stored
  * rows, each with the first imported row of its key over it, as the import's dedupe keeps the
  * first. An imported row from a file with no `Group` column keeps its stored group, as the import
  * stores it. A file checks its own groups, but only the program's rows show a stored group the
  * file leaves with one row.
  */
 export function rowsAfterImport(
-  existingByKey: ReadonlyMap<string, TimedRow>,
+  existingByKey: ReadonlyMap<string, ImportCheckRow>,
   rows: ReadonlyArray<LiftingProgramSpec>,
-): TimedRow[] {
+): ImportCheckRow[] {
   return [...rowsAfterImportByKey(existingByKey, rows).values()];
 }
 
 /** {@link rowsAfterImport}, each by its natural key. */
 function rowsAfterImportByKey(
-  existingByKey: ReadonlyMap<string, TimedRow>,
+  existingByKey: ReadonlyMap<string, ImportCheckRow>,
   rows: ReadonlyArray<LiftingProgramSpec>,
-): Map<string, TimedRow> {
+): Map<string, ImportCheckRow> {
   const after = new Map(existingByKey);
   const imported = new Set<string>();
+  const programBasis = programWarmUpBasis(existingByKey.values());
   for (const r of rows) {
     const key = programSpecNaturalKey(r);
     if (imported.has(key)) continue;
@@ -224,6 +278,9 @@ function rowsAfterImportByKey(
       offset: r.offset,
       group,
       groupTiming: keptGroupTiming(r.groupTiming, stored?.groupTiming, group, stored?.group),
+      // And its warm-up basis (#2697), kept with no `Warm-Up Of` column: the stored row's, or for
+      // a new row the program's.
+      warmUpBasis: r.warmUpBasis === undefined ? keptWarmUpBasis(stored, programBasis) : r.warmUpBasis,
     });
   }
   return after;
@@ -260,7 +317,12 @@ export function storedGroupErrors(
     const at = inFile >= 0 ? inFile : rows.findIndex(onDay(week, offset));
     return { row: Math.max(at, 0) + 1, field: 'groupTiming', code, message };
   });
-  return [...groupErrors, ...timingErrors];
+  // A warm-up basis the import would leave disagreeing with the program's other rows (#2697),
+  // against the file's first row: the file itself agrees, or the validator refused it.
+  const basisErrors: ImportError[] = warmUpBasesDiffer(after)
+    ? [{ row: 1, field: 'warmUpBasis', code: 'warm-up-of-mismatch', message: WARM_UP_BASIS_MISMATCH }]
+    : [];
+  return [...groupErrors, ...timingErrors, ...basisErrors];
 }
 
 /**
@@ -277,7 +339,7 @@ export function assertLengthCoversBlock(lengthWeeks: number | null, specs: Reado
 }
 
 /** A spec row's stored columns, keeping `stored`'s values for the fields the row leaves out. */
-export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): StoredSpecRow {
+export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns, programBasis?: string | null): StoredSpecRow {
   return {
     week: s.week,
     offset: s.offset,
@@ -299,6 +361,7 @@ export function storedRow(s: CustomProgramSpecRow, stored?: StoredColumns): Stor
     lastSet: lastSetColumn(s, stored),
     ascending: ascendingColumn(s, stored),
     setReps: setRepsColumn(s, stored),
+    warmUpBasis: warmUpBasisColumn(s, stored, programBasis),
     ...progressionColumns(s, stored),
   };
 }
@@ -330,6 +393,7 @@ export function toLiftingSpec(s: ReadSpecRow): LiftingProgramSpec {
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
     ...(s.ascending === true && { ascending: true }),
     ...(s.setReps.length > 0 && { setReps: [...s.setReps] }),
+    ...(s.warmUpBasis === 'training_max' && { warmUpBasis: 'training_max' as const }),
   };
 }
 
@@ -360,5 +424,6 @@ export function toSpecRow(s: ReadSpecRow): CustomProgramSpecResponseRow {
     ...(s.modifications.length > 0 && { modifications: [...s.modifications] }),
     ...(s.ascending === true && { ascending: true }),
     ...(s.setReps.length > 0 && { setReps: [...s.setReps] }),
+    ...(s.warmUpBasis === 'training_max' && { warmUpBasis: 'training_max' as const }),
   };
 }

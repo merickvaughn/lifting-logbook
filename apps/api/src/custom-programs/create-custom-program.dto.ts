@@ -24,6 +24,7 @@ import type {
   GroupTiming,
   LastSetPlan,
   LiftProgressionType,
+  WarmUpBasis,
   WeekType,
 } from '@lifting-logbook/types';
 import {
@@ -31,10 +32,11 @@ import {
   CUSTOM_PROGRAM_LENGTH_MIN,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
+  WARM_UP_BASES,
   WEEK_TYPES,
 } from '@lifting-logbook/types/values';
 import type { CreateCustomProgramRequest } from '@lifting-logbook/types';
-import { PROGRAM_GROUP_PATTERN, groupTimingProblem, groupTimingShape, lastSetRowProblem, readGroupTiming } from '@lifting-logbook/core';
+import { PROGRAM_GROUP_PATTERN, groupTimingProblem, groupTimingShape, lastSetRowProblem, parseWarmUp, readGroupTiming } from '@lifting-logbook/core';
 import { IsLiftProgression, IsProgressionReps } from '../lifts/progression.validation';
 import { MAX_SET_MODIFICATIONS } from '../programs/lift-record.limits';
 
@@ -122,6 +124,19 @@ export class IsLastSetPlan implements ValidatorConstraintInterface {
   }
 }
 
+// A row's warm-up (#2697), checked by core parseWarmUp, as the spec import checks the column: a
+// ramp name, sets like `40x5, 50x4`, the fractions stored before #2697, or blank for none.
+@ValidatorConstraint({ name: 'isWarmUp', async: false })
+export class IsWarmUp implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return typeof value === 'string' && 'warmUp' in parseWarmUp(value);
+  }
+  defaultMessage(args: ValidationArguments): string {
+    const read = typeof args.value === 'string' ? parseWarmUp(args.value) : undefined;
+    return `${args.property}: ${read && 'problem' in read ? read.problem : 'must be text'}`;
+  }
+}
+
 export class CustomProgramSpecRowDto {
   @IsInt() @IsIn([1, 2, 3]) week!: number;
   @IsInt() @Min(0) offset!: number;
@@ -132,7 +147,7 @@ export class CustomProgramSpecRowDto {
   @IsInt() @Min(1) @Max(20) sets!: number;
   @IsInt() @Min(1) @Max(20) reps!: number;
   @IsBoolean() amrap!: boolean;
-  @IsString() warmUpPct!: string;
+  @Validate(IsWarmUp) warmUpPct!: string;
   // Per-set weight drop, as a fraction of TM. @Min/@Max block the gross cases;
   // WtDecrementWithinSetBound enforces the exact cross-field bound (≤ 1/(sets-1)).
   @IsNumber() @Min(0) @Max(1) @Validate(WtDecrementWithinSetBound) wtDecrementPct!: number;
@@ -176,6 +191,9 @@ export class CustomProgramSpecRowDto {
   @IsOptional() @IsArray() @IsInt({ each: true }) @Min(1, { each: true }) @Max(20, { each: true })
   @Validate(SetRepsMatchSets)
   setReps?: number[] | null;
+  // What the program's warm-up percentages are of (#2697), the same on every row, which the
+  // repository checks. Null is the top set; on an update, leaving it out keeps the stored value.
+  @IsOptional() @IsIn(WARM_UP_BASES) warmUpBasis?: WarmUpBasis | null;
 }
 
 export class CreateCustomProgramDto implements CreateCustomProgramRequest {

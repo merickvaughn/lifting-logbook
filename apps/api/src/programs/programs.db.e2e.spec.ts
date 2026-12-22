@@ -935,7 +935,8 @@ describeOrSkip('Postgres backend', () => {
         sets: 3,
         reps: 5,
         amrap: false,
-        warmUpPct: '40/50/60/70/75/80',
+        // A readable warm-up (#2697): the DTO refuses text it can't read, such as `40/50/60`.
+        warmUpPct: '40x5, 50x4, 60x3',
         // 0.1 per-set drop over 3 sets → work %s [1, 0.9, 0.8], all positive. (A prior
         // value of 0.9 produced a negative final set; it survived only because this
         // block never generates a plan. The cross-field DTO guard now rejects it.)

@@ -4,6 +4,7 @@ import { LiftingProgramSpec } from '../../models';
 import { LAST_SET_COLUMN_KEYS } from '../../constants/schema';
 import { lastSetRowProblem } from '../../services/sets/lastSetPlan';
 import { groupTimingConflicts } from '../../services/sets/groupTiming';
+import { formatWarmUpBasis } from '../../services/sets/warmUp';
 import { PROGRAM_GROUP_PATTERN, singletonGroups } from '../../services/sets/programGroups';
 import { integerColumnError, modificationsLimitError } from './validateLiftImport';
 
@@ -34,7 +35,9 @@ const INTEGER_FIELDS = [
  * column holds; `lift` non-empty; `weekType` (when present) ∈
  * {training, test, deload}; `group` (when set) one letter, `A` to `Z`, shared with at least one
  * other row of its day (#1739); `groupTiming` (when set) a timing in bounds on a row in a group,
- * the same on every row of its group (#2064); the last-set cells a whole plan or all blank (#1740).
+ * the same on every row of its group (#2064); the last-set cells a whole plan or all blank (#1740);
+ * `warmUpPct` a warm-up core parseWarmUp reads, and `warmUpBasis` a basis, the same on every row
+ * (#2697).
  */
 export function validateProgramSpecImport(
   rows: LiftingProgramSpec[],
@@ -94,6 +97,10 @@ export function validateProgramSpecImport(
       rowErrors.push({ row, field: 'weekType', code: 'week-type-invalid', message: 'Week Type must be training, test, or deload' });
     if (r.group != null && !PROGRAM_GROUP_PATTERN.test(r.group))
       rowErrors.push({ row, field: 'group', code: 'group-invalid', message: 'Group must be one letter, A to Z, or blank' });
+    if (r.warmUpProblem !== undefined)
+      rowErrors.push({ row, field: 'warmUpPct', code: 'warm-up-invalid', message: r.warmUpProblem });
+    if (r.warmUpBasisProblem !== undefined)
+      rowErrors.push({ row, field: 'warmUpBasis', code: 'warm-up-of-invalid', message: r.warmUpBasisProblem });
     if (r.groupTimingProblem !== undefined)
       rowErrors.push({ row, field: 'groupTiming', code: 'group-timing-invalid', message: r.groupTimingProblem });
     if ((r.modifications?.length ?? 0) > MAX_SET_MODIFICATIONS) rowErrors.push(modificationsLimitError(row));
@@ -131,6 +138,21 @@ export function validateProgramSpecImport(
     errors.push({ row: at + 1, field: 'groupTiming', code, message });
     failed.add(at);
   }
+
+  // One `Warm-Up Of` for the whole program (#2697): every row that gives one must give the first
+  // one's. A file without the column keeps the stored value, which the check against the stored
+  // rows sees.
+  const firstBasis = rows.find((r, i) => !failed.has(i) && r.warmUpBasis != null)?.warmUpBasis;
+  rows.forEach((r, i) => {
+    if (failed.has(i) || r.warmUpBasis == null || r.warmUpBasis === firstBasis) return;
+    errors.push({
+      row: i + 1,
+      field: 'warmUpBasis',
+      code: 'warm-up-of-mismatch',
+      message: `Warm-Up Of must be the same on every row: this row says ${formatWarmUpBasis(r.warmUpBasis)}, an earlier row ${formatWarmUpBasis(firstBasis)}`,
+    });
+    failed.add(i);
+  });
 
   return { valid: rows.filter((_, i) => !failed.has(i)), errors };
 }

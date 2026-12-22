@@ -1425,6 +1425,11 @@ function isFocusDayState(body) {
   );
 }
 
+// Lifts the mock says don't train the Shoulders block, for a pick outside its pool (#2702). It
+// stands in for core's `suitsFocusTarget`, since this file has no muscle data: a spec that picks
+// another lift and checks its note must add it here.
+const MOCK_OFF_AREA = new Set(['Bench Press', 'Squat', 'Deadlift']);
+
 // A canned stand-in for the API's planFocusDay: the day's trims are applied and
 // the totals, guide check and trim suggestion recomputed, as core does for one
 // focus block. Pick mode plans the day's picks and Fixed mode the first lift, as core's
@@ -1467,8 +1472,16 @@ function buildFocusPlan(workoutNum, today, dayState) {
     });
   const mode = dayState.modes[block.id] ?? block.selection;
   const picks = dayState.picks[block.id] ?? [];
+  // Any lift can be picked (#2702): one outside the pool plans with a new pool lift's prescription.
+  // Whether it trains the area is canned for the lifts the specs pick, as the mock has no muscles.
+  const offPool = picks
+    .filter((lift) => !all.some((item) => item.lift === lift))
+    .map((lift) => ({
+      ...asItem(block.pool.find((entry) => entry.lift === lift) ?? focusPoolEntry(lift)),
+      ...(MOCK_OFF_AREA.has(lift) && { offTarget: true }),
+    }));
   const chosen =
-    mode === 'pick' ? all.filter((item) => picks.includes(item.lift))
+    mode === 'pick' ? [...all.filter((item) => picks.includes(item.lift)), ...offPool]
     : mode === 'fixed' ? all.slice(0, 1)
     : all;
   const skipped =

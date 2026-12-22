@@ -50,7 +50,14 @@ function topIfAtBodyForm(): number | null {
   if (!form) return null;
   const { top } = form.getBoundingClientRect();
   const inControl = document.activeElement !== form && form.closest('section')?.contains(document.activeElement);
-  return inControl || top <= parseFloat(getComputedStyle(form).scrollMarginTop) + 1 ? top : null;
+  // A link lands the form its scroll margin below the page's scroll padding, the room kept for the
+  // sticky header (#2692). A link followed before the page script ran used the stylesheet's 5rem,
+  // which the script then replaces with the header's measured height plus 8 px: up to a few pixels
+  // apart, so allow 1rem.
+  const landed =
+    parseFloat(getComputedStyle(form).scrollMarginTop) +
+    (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
+  return inControl || top <= landed + 16 ? top : null;
 }
 
 export default function HistoryTabs({

@@ -38,9 +38,35 @@ export default function AppNav() {
   const menuId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
 
   // A new page closes the menu.
   useEffect(() => setOpen(false), [pathname]);
+
+  // The header is sticky, so a control reached with Shift+Tab could scroll in under it (WCAG
+  // 2.4.11, #2692). Keep room for it, as the timer dock does at the bottom. It is measured, not
+  // set in CSS: the links wrap to 100-144px between phone and desktop widths.
+  const shown = !pathname.startsWith('/onboarding');
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!shown || !header) return;
+    const root = document.documentElement;
+    // Plus room for the focus ring, drawn 4px outside a control (`.focus-ring`), and a little air.
+    // The header's own controls take it back (`.appHeader` in the CSS): they sit in that room, so
+    // without it focusing one, as a closing dialog does for Rep max, would scroll the page to the top.
+    const pad = () => {
+      const room = `${header.offsetHeight + 8}px`;
+      root.style.setProperty('scroll-padding-top', room);
+      header.style.setProperty('--app-header-scroll-room', room);
+    };
+    pad();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(pad);
+    observer?.observe(header);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty('scroll-padding-top');
+    };
+  }, [shown]);
 
   // While open, Escape closes it and returns focus to Menu, and a tap anywhere but the panel or
   // Menu closes it. That includes a page tool in the header such as Rep max, so its dialog
@@ -67,14 +93,14 @@ export default function AppNav() {
   // Onboarding is a focused, nav-free flow — surfacing History/Programs/Settings
   // before setup completes would let a user wander out mid-onboarding. Matches the
   // pre-shell behavior, where the nav lived only under the macrocycle layout.
-  if (pathname.startsWith('/onboarding')) return null;
+  if (!shown) return null;
   const nonCycleActive = pathname.startsWith('/non-cycle/');
 
   // A link to the page already shown doesn't change the path, so choosing any link closes the menu.
   const close = () => setOpen(false);
 
   return (
-    <header className={styles.appHeader}>
+    <header ref={headerRef} className={styles.appHeader}>
       <Link href="/macrocycle" className={styles.brand}>
         Lifting Logbook
       </Link>

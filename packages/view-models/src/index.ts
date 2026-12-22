@@ -1,4 +1,5 @@
 export * from './equipmentSwaps';
+export * from './focusLifts';
 export * from './focusSetup';
 export * from './glossary';
 export * from './liftDemo';

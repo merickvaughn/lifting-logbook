@@ -2,6 +2,7 @@ import { ImportDelta, ImportPreview } from '@lifting-logbook/types';
 import { LAST_SET_FIELDS, LAST_SET_HEADERS } from '../../constants/schema';
 import { keptSetReps } from '../../constants/config';
 import { formatGroupTiming, keptGroupTiming } from '../../services/sets/groupTiming';
+import { formatWarmUp, formatWarmUpBasis, formatWarmUpPct, readWarmUp, warmUpBasisOf, warmUpLabel, warmUpSets } from '../../services/sets/warmUp';
 import {
   LiftRecord,
   LiftingProgramSpec,
@@ -310,20 +311,22 @@ export function buildStrengthGoalPreview(
 }
 
 /**
- * A row's warm-up fractions as percentages, `40/50/60%`, or '' when it has none (#1948: a blank
- * cell read `5×10 @ ,`). A part that isn't a number shows as written.
+ * A row's warm-up as the preview names it (#2697): its sets (`, warm-up 40%×5, 50%×4`), a ramp
+ * by name with its sets, and `of the training max` when that is what they are of, or '' when it
+ * has none (#1948: a blank cell read `5×10 @ ,`).
  */
-function warmUpText(warmUpPct: string): string {
-  const parts = (warmUpPct ?? '').split(',').map((p) => p.trim()).filter((p) => p !== '');
-  if (parts.length === 0) return '';
-  const numbers = parts.map(Number);
-  if (numbers.some((n) => !Number.isFinite(n))) return `, warm-up ${parts.join('/')}`;
-  return `, warm-up ${numbers.map((n) => Number((n <= 1 ? n * 100 : n).toFixed(1))).join('/')}%`;
+function warmUpText(r: LiftingProgramSpec): string {
+  const warmUp = readWarmUp(r.warmUpPct);
+  if (warmUp.kind === 'none') return '';
+  const sets = warmUpSets(warmUp).map((s) => `${formatWarmUpPct(s.pct)}%×${s.reps}`).join(', ');
+  const named = warmUp.kind === 'ramp' ? `${warmUpLabel(warmUp)} (${sets})` : sets;
+  const of = warmUpBasisOf(r) === 'training_max' ? ' of the training max' : '';
+  return `, warm-up ${named}${of}`;
 }
 
 function specValue(r: LiftingProgramSpec): string {
   const amrap = normalizeAmrap(r.amrap) ? ' AMRAP' : '';
-  return `${r.sets}×${r.reps}${amrap}${warmUpText(r.warmUpPct)}`;
+  return `${r.sets}×${r.reps}${amrap}${warmUpText(r)}`;
 }
 
 /**
@@ -338,7 +341,9 @@ export function programSpecComparable(r: LiftingProgramSpec): string {
     sets: r.sets,
     reps: r.reps,
     amrap,
-    warmUpPct: r.warmUpPct,
+    // As the database writes it (#2697), so a stored `0.4,0.5,0.6` matches a file's `40x5, 50x4, 60x3`.
+    warmUpPct: formatWarmUp(readWarmUp(r.warmUpPct)),
+    warmUpBasis: warmUpBasisOf(r),
     wtDecrementPct: r.wtDecrementPct,
     activation: r.activation,
     // No week type is a training week, as the parser fills a blank cell and the app reads it (#1947).
@@ -381,8 +386,8 @@ export function programSpecRowKind(
 /**
  * A file's row as the commit would store it: a column the file leaves out keeps the stored value,
  * so the row can't differ on it. That is so for `Load %` (#1526), `Holds Max?` (#1527), `Group`
- * (#1739), `Group Timing` (#2064), `Last Set` (#1740), `Modifications` (#1539), `Ascending?` and
- * `Set Reps` (#1819). A kept group timing is kept only on a row still in a group
+ * (#1739), `Group Timing` (#2064), `Last Set` (#1740), `Modifications` (#1539), `Ascending?`,
+ * `Set Reps` (#1819) and `Warm-Up Of` (#2697). A kept group timing is kept only on a row still in a group
  * ({@link keptGroupTiming}).
  */
 function withStoredColumns(
@@ -400,6 +405,7 @@ function withStoredColumns(
     ...(r.modifications === undefined && { modifications: prior.modifications ?? [] }),
     ...(r.ascending === undefined && { ascending: prior.ascending ?? null }),
     ...(r.setReps === undefined && { setReps: keptSetReps(prior.setReps, r.sets) ?? null }),
+    ...(r.warmUpBasis === undefined && { warmUpBasis: prior.warmUpBasis ?? null }),
   };
 }
 
@@ -418,6 +424,9 @@ const UNSUMMARIZED_COLUMNS: ReadonlyArray<
   ['Modifications', (r) => r.modifications?.join(';')],
   ['Ascending?', (r) => (r.ascending === true ? 'TRUE' : 'FALSE')],
   ['Set Reps', (r) => r.setReps?.join(',')],
+  // A warm-up says what it is of in the summary (#2697); a row with none says it here, so a basis
+  // change alone never reads alike on both sides.
+  ['Warm-Up Of', (r) => (readWarmUp(r.warmUpPct).kind === 'none' ? formatWarmUpBasis(warmUpBasisOf(r)) : undefined)],
   ...LAST_SET_FIELDS.map(
     (field) => [LAST_SET_HEADERS[field], (r: LiftingProgramSpec) => r.lastSet?.[field]] as const,
   ),
@@ -449,6 +458,15 @@ function updateValues(
     now.unshift(afterSummary);
   }
   return { before: was.join(', '), after: now.join(', ') };
+}
+
+/**
+ * A new row from a file with no `Warm-Up Of` column, with the program's basis (#2697): the commit
+ * stores it so, as every row of a program has one basis.
+ */
+function withProgramBasis(r: LiftingProgramSpec, existing: LiftingProgramSpec[]): LiftingProgramSpec {
+  const first = existing[0];
+  return r.warmUpBasis === undefined && first ? { ...r, warmUpBasis: first.warmUpBasis ?? null } : r;
 }
 
 /**
@@ -485,7 +503,7 @@ export function buildProgramSpecPreview(
     deltas.push(
       prior
         ? { key: displayKey, label, kind, ...updateValues(r, prior), rowIndex, week }
-        : { key: displayKey, label, kind, after: specValue(r), rowIndex, week },
+        : { key: displayKey, label, kind, after: specValue(withProgramBasis(r, existing)), rowIndex, week },
     );
   }
   // Rows parse in day order, so a week's rows were split across the list; a stable sort by week

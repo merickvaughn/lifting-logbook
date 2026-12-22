@@ -35,6 +35,7 @@ import {
 } from '@lifting-logbook/view-models';
 import { recordBodyWeight } from '@/lib/client-api';
 import LiveStatus from '@/components/LiveStatus';
+import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
 import BodyWeightGate from './BodyWeightGate';
 import ComplexCard from './ComplexCard';
@@ -82,13 +83,13 @@ export default function WorkoutLogger({
   customLifts,
   hasBodyweightComponent,
   isReadOnly: everySetLogged,
-  timerAvailable = false,
   initialBodyWeight,
   unit,
   ownMaxes,
   modifications = null,
   complexes = [],
   openLift,
+  timerPositions,
 }: WorkoutLoggerProps) {
   const workout = { program, macrocycleNum, macrocycleId, workoutNum };
   const sets = useLoggedSets(lifts);
@@ -125,8 +126,8 @@ export default function WorkoutLogger({
   const isReadOnly = isWorkoutReadOnly(everySetLogged, openedLoggable, lifts, state) && !zoneRunning;
   // Editable date — initialized from the server-provided scheduled date, user can override.
   const workoutDate = useWorkoutDate(workout, date, isReadOnly);
-  // Where a work/rest note links to time its rounds (#2150), while the workout can still be timed.
-  const timerHref = timerAvailable && !isReadOnly ? `/macrocycle/${macrocycleNum}/workout/${workoutNum}/detail` : undefined;
+  // The timer, when it runs on this page (#2709): each set's ▶ starts it there.
+  const timer = useTimerRowState();
   const [viewMode, setViewMode] = useState<'per-lift' | 'overview'>('per-lift');
   // Closing the overview takes its button away, so focus goes to the one that opens it (#2512).
   const overviewClosed = useRef(false);
@@ -440,7 +441,7 @@ export default function WorkoutLogger({
       workoutNum,
       date: workoutDate.date,
       unit,
-      ...(timerHref !== undefined && { timerHref }),
+      ...(timerPositions?.[occurrenceKey(lift)] !== undefined && { timerIndex: timerPositions[occurrenceKey(lift)] }),
       onLogged: (key, record, setNum) => handleLogged(lift, key, record, setNum),
       onEditStart: (key) => {
         // Cleared, so saving the same set twice is announced twice.
@@ -506,6 +507,9 @@ export default function WorkoutLogger({
     const next = zone && nextZoneSet(shownMembers, loggedSets, (lift, setNum) => isDropped(lift, setNum, state));
     const cappedGroup = cappedOf(group);
     const isOverTime = cappedGroup && (() => zones.isOverTime(cappedGroup));
+    // The timer runs the group round by round from its first lift's first round (#2709).
+    const leadIndex = group.members[0] && timerPositions?.[occurrenceKey(group.members[0])];
+    const firstRound = timer === null || leadIndex === undefined ? null : timer.setIndexOf(leadIndex, 'Round 1');
     return (
       <SupersetCard
         key={group.label}
@@ -523,7 +527,7 @@ export default function WorkoutLogger({
         })}
         dayNumber={dayNumber}
         isReadOnly={isReadOnly}
-        {...(timerHref !== undefined && { timerHref })}
+        {...(timer !== null && firstRound !== null && !isReadOnly && { onTimeRounds: () => timer.startAtSet(firstRound) })}
         busy={ungroup.isBusy(group.label)}
         error={ungroup.errorFor(group.label)}
         renderMember={(member) => {
@@ -675,6 +679,7 @@ export default function WorkoutLogger({
               key={slot.ordinal}
               // The overview unmounts the cards: one shown again starts from the rounds saved since.
               slot={{ ...slot, logged: complexLogged.get(slot.ordinal) ?? slot.logged }}
+              {...(slot.timerIndex !== undefined && { timerLiftIndex: slot.timerIndex })}
               program={program}
               macrocycleNum={macrocycleNum}
               macrocycleId={macrocycleId}

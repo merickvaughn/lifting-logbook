@@ -165,8 +165,10 @@ export interface ComplexSlot {
    */
   ordinal: number;
   logged: LoggedComplexSet[];
-  /** Whether the details page times the workout (`isTimeable`), so the card links a timed complex there. */
+  /** Whether the page's timer runs for the workout (not skipped, #2709), so a timed complex's card offers to time its rounds. */
   timerAvailable: boolean;
+  /** The complex's place in the timer's plan, when the timer runs on the logger (#2709). */
+  timerIndex?: number;
   /**
    * What Finish workout's complex-max reset reads (#1594): the complex's id and own max, its row's
    * load share and increment, and its planned working weights. Absent where no reset is offered.

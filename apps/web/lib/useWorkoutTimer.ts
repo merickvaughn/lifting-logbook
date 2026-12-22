@@ -88,6 +88,11 @@ export interface WorkoutTimerControls {
   skipStayPaused: () => void;
   /** Steps back one phase, keeping a pause (#2397). No-op at the start. */
   previous: () => void;
+  /**
+   * A set was logged (#2709): if the timer is on it, goes on to its rest, ending the session past
+   * the last phase. Otherwise nothing.
+   */
+  finishSet: (setIndex: number) => void;
   togglePause: () => void;
   /** Adds or removes seconds from the current rest phase. */
   nudge: (seconds: number) => void;
@@ -166,9 +171,10 @@ export function runningPhaseChange(
 
 /**
  * Said with {@link WORKOUT_FINISHED_LABEL}: timing a set doesn't record it (#1977). The timer page
- * has no Start Logging button to name, so it says the lead and links the label (#2146).
+ * has no Start Logging button to name, so it says the lead and links the label (#2146). Start
+ * Logging opens the logger, where the timer runs beside each set's Log (#2709).
  */
-export const TIMER_LOGS_NOTHING_LEAD = 'The timer logs nothing: record your sets with';
+export const TIMER_LOGS_NOTHING_LEAD = 'Timing a set doesn’t record it: log each set’s reps with';
 export const START_LOGGING_LABEL = 'Start Logging';
 export const TIMER_LOGS_NOTHING_HINT = `${TIMER_LOGS_NOTHING_LEAD} ${START_LOGGING_LABEL}`;
 
@@ -475,9 +481,12 @@ export function useWorkoutTimer(
       const began = next !== null && startedNewPhase(previous, next);
       // Last whole second an alert fired for belongs to the phase it fired in.
       if (began) alertedAtRef.current = -1;
-      // A skip or a tick past the last phase is the workout finishing, which the surfaces say
-      // rather than going quietly back to Ready (#1921).
-      const ranOut = previous !== null && next === null && (event.type === 'next' || event.type === 'tick');
+      // A skip, a tick or a logged last set past the last phase is the workout finishing, which
+      // the surfaces say rather than going quietly back to Ready (#1921, #2709).
+      const ranOut =
+        previous !== null &&
+        next === null &&
+        (event.type === 'next' || event.type === 'tick' || event.type === 'finishSet');
       setFinished(ranOut);
       if (ranOut) setAnnouncement(WORKOUT_FINISHED_LABEL);
       // Ending the timer, pausing, or anything that leaves no phase stops the voice.
@@ -524,6 +533,10 @@ export function useWorkoutTimer(
   const next = useCallback(() => dispatch({ type: 'next', paused: false }), [dispatch]);
   const skipStayPaused = useCallback(() => dispatch({ type: 'next' }), [dispatch]);
   const previous = useCallback(() => dispatch({ type: 'previous' }), [dispatch]);
+  const finishSet = useCallback(
+    (setIndex: number) => dispatch({ type: 'finishSet', setIndex }),
+    [dispatch],
+  );
   // The phase stays the same, so say the pause or resume: otherwise a lifter pressing Pause hears
   // nothing until they go back to the heading (#2310).
   const togglePause = useCallback(() => {
@@ -673,6 +686,7 @@ export function useWorkoutTimer(
     next,
     skipStayPaused,
     previous,
+    finishSet,
     togglePause,
     nudge,
     reset,

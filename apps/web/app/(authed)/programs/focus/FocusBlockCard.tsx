@@ -1,17 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   EquipmentItem,
   FocusBlock,
   FocusPoolEntry,
   FocusTarget,
+  LiftMetadataResponse,
   UpdateFocusBlockRequest,
   WeightUnit,
 } from '@lifting-logbook/types';
 import {
   DEFAULT_FOCUS_DELOAD,
-  FOCUS_AREA_MUSCLES,
   FOCUS_AREAS,
   FOCUS_DELOADS,
   FOCUS_LIMITS,
@@ -21,12 +21,11 @@ import {
   isStrengthQuality,
 } from '@lifting-logbook/types/values';
 import {
-  type CatalogLift,
-  LIFT_CATALOG,
   blockRange,
   blockStatus,
+  buildMuscleTargetResolver,
   defaultFocusPool,
-  defaultPoolEntry,
+  focusPoolEntryFor,
   focusSettingsFor,
   formatDuration,
   isIsoDate,
@@ -45,12 +44,14 @@ import {
   OVERLAP_LABELS,
   SELECTION_HINTS,
   SELECTION_LABELS,
+  dropUnusedStandIns,
+  focusLiftOptions,
   focusRuleLines,
   isUsableStart,
-  missingEquipmentText,
   runLabel,
   shortDate,
   suggestDeload,
+  type OwnLift,
 } from '@lifting-logbook/view-models';
 import { focusAreaKey, focusPeriodName, focusTargetOptions } from '@/lib/focusDisplay';
 import { sharedWork } from '@/lib/focusWorkout';
@@ -73,37 +74,6 @@ export function focusBlockCardId(id: string): string {
   return `focus-block-card-${id}`;
 }
 
-/**
- * The "+ Add lift…" choices: catalog lifts not in the pool, those training the area or quality first.
- * With a saved equipment list, each of those two groups lists the lifts it can do first, and each
- * other lift says what it needs, as the workout's Add Lift list does (#2550); nothing is hidden.
- * The value is the lift's name; the empty value is the placeholder.
- */
-function addLiftOptions(block: FocusBlock, owned: readonly EquipmentItem[] | undefined): (readonly [string, string])[] {
-  const target = block.area;
-  const groups: readonly string[] = isStrengthQuality(target) ? [] : FOCUS_AREA_MUSCLES[target];
-  const available = LIFT_CATALOG.filter((lift) => !block.pool.some((entry) => entry.lift === lift.name));
-  const near = available.filter((lift) =>
-    isStrengthQuality(target) ?
-      lift.qualities.includes(target)
-    : lift.muscles.primary.some((muscle) => groups.includes(muscle)),
-  );
-  const rest = available.filter((lift) => !near.includes(lift));
-  // Each group lists what the equipment allows first; the area's own lifts stay on top.
-  const doableFirst = (lifts: readonly CatalogLift[], tag: string) => {
-    const options = lifts.map((lift) => ({
-      lift: lift.name,
-      label: lift.name + tag,
-      needs: owned === undefined ? '' : missingEquipmentText(lift.name, owned),
-    }));
-    return [
-      ...options.filter(({ needs }) => needs === '').map(({ lift, label }) => [lift, label] as const),
-      ...options.filter(({ needs }) => needs !== '').map(({ lift, label, needs }) => [lift, `${label} · needs ${needs}`] as const),
-    ];
-  };
-  return [['', '+ Add lift…'], ...doableFirst(near, ` · ${block.area}`), ...doableFirst(rest, '')];
-}
-
 /** One active focus block: its header with priority controls, and its editor when open. */
 export default function FocusBlockCard({
   block,
@@ -118,6 +88,8 @@ export default function FocusBlockCard({
   unit,
   waveIncrements,
   owned,
+  customLifts,
+  muscleOverrides,
   poolSaved = null,
   onToggle,
   onMove,
@@ -143,6 +115,10 @@ export default function FocusBlockCard({
   waveIncrements: WaveIncrements;
   /** The lifter's equipment, which a new target's pool is picked from (#2289); undefined with no saved list. */
   owned: readonly EquipmentItem[] | undefined;
+  /** The lifter's own lifts, offered after the catalog's (#2702); archived ones aren't. */
+  customLifts?: readonly OwnLift[] | undefined;
+  /** The lifter's muscles for the lifts they changed, so a lift is judged as the workout judges it (#2702). */
+  muscleOverrides?: readonly LiftMetadataResponse[] | undefined;
   /** A stored change to one of its pool lifts' settings, confirmed under the pool's heading (#2559). */
   poolSaved?: string | null;
   onToggle: () => void;
@@ -195,6 +171,20 @@ export default function FocusBlockCard({
   // send no choice. It plans as No change, so show that rather than an empty control.
   const deload = block.deload ?? DEFAULT_FOCUS_DELOAD;
   const setPool = (pool: FocusPoolEntry[]) => onPatch({ pool });
+  // Built once per change, not per pool row: every lift not in the pool, the block's first, judged
+  // by the lifter's muscles as the planner judges them (#2702).
+  const resolveMuscles = useMemo(() => buildMuscleTargetResolver(muscleOverrides ?? []), [muscleOverrides]);
+  const liftChoices = useMemo(
+    () => focusLiftOptions(area, { exclude: block.pool.map((entry) => entry.lift), owned, customLifts, resolveMuscles }),
+    [area, block.pool, owned, customLifts, resolveMuscles],
+  );
+  const poolFull = block.pool.length >= MAX_POOL;
+  /** Saves a row's change, dropping a stand-in its old substitute added that nothing uses now. */
+  const changeRow = (index: number, next: FocusPoolEntry, added?: FocusPoolEntry) => {
+    const before = block.pool[index];
+    const pool = [...block.pool.map((other, i) => (i === index ? next : other)), ...(added ? [added] : [])];
+    setPool(dropUnusedStandIns(pool, [before?.ruleInstead, before?.swapTo], area));
+  };
   // A collapsed card still says which lifts sit out when (#2606).
   const ruleLines = open ? [] : focusRuleLines(block, storedIdListing(programLifts));
   const setTimer = (key: keyof FocusBlock['timer'], value: number) =>
@@ -408,8 +398,11 @@ export default function FocusBlockCard({
                   programLifts={programLifts}
                   unit={unit}
                   waveIncrements={waveIncrements}
-                  onChange={(next) => setPool(block.pool.map((other, i) => (i === index ? next : other)))}
+                  onChange={(next) => changeRow(index, next)}
                   onChangeLift={(next) => setPool(block.pool.map((other) => (other.lift === next.lift ? next : other)))}
+                  onAddLift={(next, added) => changeRow(index, next, added)}
+                  liftChoices={poolFull ? [] : liftChoices}
+                  resolveMuscles={resolveMuscles}
                   onRemove={() => {
                     // Focus was on the lift's own button, which goes with it.
                     poolHeading.current?.focus();
@@ -441,14 +434,19 @@ export default function FocusBlockCard({
                 )}
               </p>
             )}
-            {block.pool.length < MAX_POOL && (
+            {!poolFull && (
               <div className={`${styles.row} ${styles.addRow}`}>
                 <Select
                   label={`Add a lift to the ${area} pool`}
                   value=""
-                  options={addLiftOptions(block, owned)}
+                  // Every lift, the area's or quality's first, then the lifter's own (#2702).
+                  options={[
+                    ['', '+ Add lift…'] as const,
+                    ...liftChoices,
+                  ]}
                   onChange={(lift) => {
-                    if (lift) setPool([...block.pool, defaultPoolEntry(lift)]);
+                    // Starts as the block's own lifts would: a quality's reps, no made-up weight for a hold.
+                    if (lift) setPool([...block.pool, focusPoolEntryFor(lift, area)]);
                   }}
                 />
               </div>

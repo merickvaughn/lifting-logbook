@@ -9012,6 +9012,15 @@
               "type": "number"
             },
             "nullable": true
+          },
+          "warmUpBasis": {
+            "type": "string",
+            "enum": [
+              "top_set",
+              "training_max",
+              null
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -9194,6 +9203,15 @@
             "items": {
               "type": "number"
             },
+            "nullable": true
+          },
+          "warmUpBasis": {
+            "type": "string",
+            "enum": [
+              "top_set",
+              "training_max",
+              null
+            ],
             "nullable": true
           }
         },
@@ -10053,6 +10071,9 @@
           },
           "deloadFrom": {
             "type": "number"
+          },
+          "offTarget": {
+            "type": "boolean"
           },
           "entry": {
             "$ref": "#/components/schemas/FocusPoolEntry"
@@ -11216,6 +11237,9 @@
           "unexpected-error",
           "unit-invalid",
           "unrecognized-lift",
+          "warm-up-invalid",
+          "warm-up-of-invalid",
+          "warm-up-of-mismatch",
           "week-invalid",
           "week-type-invalid",
           "weight-invalid",
@@ -12553,6 +12577,13 @@
             "items": {
               "type": "number"
             }
+          },
+          "warmUpBasis": {
+            "type": "string",
+            "enum": [
+              "top_set",
+              "training_max"
+            ]
           },
           "lengthWeeks": {
             "type": "number"

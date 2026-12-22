@@ -222,6 +222,27 @@ describe('computePlannedSets', () => {
     expect(worksets[0]).toMatchObject({ weight: 200, reps: 5 }); // 200 * 1.0
   });
 
+  // #2697: a warm-up names its reps, and its percentages are of the top set or the training max.
+  it('plans a named ramp at its own reps, as a share of the top set by default', () => {
+    // Load % 85% of a 200 max: the top set is 170. Medium is 40%×5, 60%×3, 80%×2 of it.
+    const spec = makeSpec({ warmUpPct: 'Medium', sets: 1, reps: 5, wtDecrementPct: 0, increment: 5, loadPct: 0.85 });
+    const warmups = computePlannedSets(spec, 200).filter((s) => s.type === 'warmup');
+    expect(warmups.map((s) => [s.weight, s.reps])).toEqual([[70, 5], [100, 3], [135, 2]]);
+  });
+
+  it('plans a training-max warm-up from the whole max, not the row load', () => {
+    // 40%×5 of the 200 max is 80, where 40% of the 170 top set would be 70.
+    const spec = makeSpec({
+      warmUpPct: '40x5', warmUpBasis: 'training_max', sets: 1, reps: 5, wtDecrementPct: 0, increment: 5, loadPct: 0.85,
+    });
+    expect(computePlannedSets(spec, 200)[0]).toMatchObject({ type: 'warmup', weight: 80, reps: 5 });
+  });
+
+  it('reads bare whole numbers as percentages, not 40 times the load', () => {
+    const spec = makeSpec({ warmUpPct: '40,50', sets: 1, wtDecrementPct: 0, increment: 5 });
+    expect(computePlannedSets(spec, 200).slice(0, 2).map((s) => s.weight)).toEqual([80, 100]);
+  });
+
   it('rounds weights to the nearest increment using MROUND', () => {
     const spec = makeSpec({ warmUpPct: '0.4', sets: 1, wtDecrementPct: 0, increment: 5 });
     const sets = computePlannedSets(spec, 205);

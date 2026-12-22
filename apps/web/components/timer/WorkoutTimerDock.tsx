@@ -64,8 +64,11 @@ export default function WorkoutTimerDock({
     const root = document.documentElement;
     const pad = () => {
       body.style.setProperty('padding-bottom', `${dock.offsetHeight}px`);
-      // Plus room for the focus ring, drawn 4px outside a control (`.focus-ring`), and a little air.
-      root.style.setProperty('scroll-padding-bottom', `${dock.offsetHeight + 8}px`);
+      // Plus room for the focus ring, drawn 4px outside a control (`.focus-ring`), and a little air,
+      // and for a bar of the page's own fixed above the dock: the logger's bottom strip, which
+      // sits on the dock by its height (#2709).
+      root.style.setProperty('--timer-dock-room', `${dock.offsetHeight}px`);
+      root.style.setProperty('scroll-padding-bottom', `calc(${dock.offsetHeight + 8}px + var(--bottom-strip-room, 0px))`);
       // The dock can appear (or grow) over the control that has focus, such as a set's ▶ that
       // started the timer, so that control is scrolled clear. Measured against where the dock
       // settles, since it slides in. A control wholly below the screen isn't covered, so the page
@@ -74,7 +77,8 @@ export default function WorkoutTimerDock({
       if (!(focused instanceof HTMLElement) || focused === body || dock.contains(focused)) return;
       if (sheetRef.current?.contains(focused)) return;
       const rect = focused.getBoundingClientRect();
-      if (rect.top < window.innerHeight && rect.bottom + 8 > window.innerHeight - dock.offsetHeight) {
+      const room = parseFloat(getComputedStyle(root).scrollPaddingBottom) || dock.offsetHeight + 8;
+      if (rect.top < window.innerHeight && rect.bottom > window.innerHeight - room) {
         focused.scrollIntoView?.({ block: 'nearest' });
       }
     };
@@ -84,6 +88,7 @@ export default function WorkoutTimerDock({
     return () => {
       observer?.disconnect();
       body.style.removeProperty('padding-bottom');
+      root.style.removeProperty('--timer-dock-room');
       root.style.removeProperty('scroll-padding-bottom');
     };
   }, [shown]);

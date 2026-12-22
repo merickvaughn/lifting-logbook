@@ -154,6 +154,53 @@ describe('Custom programs HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // #2697: a warm-up is a ramp name or sets, and what its percentages are of is the program's,
+  // one value on every row.
+  describe('warm-ups (#2697)', () => {
+    const ROW = BODY.specs[0];
+    const rows = [
+      { ...ROW, warmUpPct: 'Medium', warmUpBasis: 'training_max' },
+      { ...ROW, lift: 'Squat', order: 2, warmUpPct: '40x5, 60x3', warmUpBasis: 'training_max' },
+    ];
+
+    it('stores a training-max basis, returns it to the editor and the spec, and keeps it on an update that leaves it out', async () => {
+      const created = await request('POST', '/programs/custom', { ...BODY, specs: rows });
+      expect(created.statusCode).toBe(201);
+      const { id } = created.json();
+      const bases = (specs: Array<{ warmUpBasis?: string }>) => specs.map((r) => r.warmUpBasis);
+      expect(bases(created.json().specs)).toEqual(['training_max', 'training_max']);
+      expect(bases((await request('GET', `/programs/${id}/spec`)).json())).toEqual(['training_max', 'training_max']);
+
+      const kept = await request('PUT', `/programs/custom/${id}`, { specs: rows.map(({ warmUpBasis: _b, ...row }) => row) });
+      expect(kept.statusCode).toBe(200);
+      expect(bases(kept.json().specs)).toEqual(['training_max', 'training_max']);
+
+      // A row added without a basis takes the program's, so leaving it out stays a keep, not a 400.
+      const added = { ...ROW, lift: 'Deadlift', order: 3, warmUpPct: 'Light' };
+      const grown = await request('PUT', `/programs/custom/${id}`, { specs: [...rows, added] });
+      expect(grown.statusCode).toBe(200);
+      expect(bases(grown.json().specs)).toEqual(['training_max', 'training_max', 'training_max']);
+
+      // The top set is the default, so a response leaves it out.
+      const topSet = await request('PUT', `/programs/custom/${id}`, { specs: rows.map((r) => ({ ...r, warmUpBasis: 'top_set' })) });
+      expect(bases(topSet.json().specs)).toEqual([undefined, undefined]);
+    });
+
+    it('refuses rows that disagree on the basis with a 400', async () => {
+      const res = await request('POST', '/programs/custom', { ...BODY, specs: [rows[0], { ...rows[1], warmUpBasis: null }] });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().message).toBe(
+        'Warm-up percentages must be of the same thing on every row of a program: the top set or the training max',
+      );
+    });
+
+    it('refuses a warm-up that is not one, naming the field and the format', async () => {
+      const res = await request('POST', '/programs/custom', { ...BODY, specs: [{ ...ROW, warmUpPct: '40x' }] });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().message).toEqual([expect.stringMatching(/^specs\.0\.warmUpPct: Warm-Up % must be None, Light, Medium, Heavy/)]);
+    });
+  });
+
   // #1740: a row's plan for its last working set is stored, read back by the editor and the spec,
   // kept by an update that leaves it out, and cleared by null.
   describe('last-set plans (#1740)', () => {

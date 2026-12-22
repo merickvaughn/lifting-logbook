@@ -5,6 +5,7 @@ import { InvalidRequestError } from '../ports/errors';
 import {
   StoredSpecRow,
   assertGroupsHaveMembers,
+  assertOneWarmUpBasis,
   groupColumn,
   groupTimingColumn,
   holdsMaxColumn,
@@ -17,6 +18,7 @@ import {
   storedRow,
   toLiftingSpec,
   toSpecRow,
+  warmUpBasisColumn,
 } from './custom-program-rows';
 
 const ROW: CustomProgramSpecRow = {
@@ -51,6 +53,7 @@ const STORED: StoredSpecRow = {
   ascending: null,
   setReps: [],
   modifications: ['paused'],
+  warmUpBasis: null,
 };
 
 // Both custom-program adapters store a row through these helpers (#1667), so these rules hold for
@@ -213,6 +216,60 @@ describe('custom-program-rows', () => {
         ),
       );
       expect(() => assertGroupsHaveMembers([at(1, 'A', null), at(2, 'A', null), at(3, null, CAP)])).toThrow(InvalidRequestError);
+    });
+  });
+
+  describe('warm-up basis (#2697)', () => {
+    it('keeps a stored basis when the row sends none, and sets or clears it when the row sends one', () => {
+      const tm = { ...STORED, warmUpBasis: 'training_max' };
+      expect(warmUpBasisColumn(ROW, tm)).toBe('training_max');
+      expect(warmUpBasisColumn({ ...ROW, warmUpBasis: 'top_set' }, tm)).toBeNull();
+      expect(warmUpBasisColumn({ ...ROW, warmUpBasis: null }, tm)).toBeNull();
+      expect(warmUpBasisColumn({ ...ROW, warmUpBasis: 'training_max' }, STORED)).toBe('training_max');
+      expect(warmUpBasisColumn(ROW)).toBeNull();
+    });
+
+    it('stores and reads back the training-max basis, and leaves the top set out', () => {
+      const stored = storedRow({ ...ROW, warmUpBasis: 'training_max' });
+      expect(stored.warmUpBasis).toBe('training_max');
+      expect(toSpecRow(stored).warmUpBasis).toBe('training_max');
+      expect(toLiftingSpec(stored).warmUpBasis).toBe('training_max');
+      expect('warmUpBasis' in toSpecRow(storedRow({ ...ROW, warmUpBasis: 'top_set' }))).toBe(false);
+    });
+
+    it('refuses a program whose rows give different bases, and counts null as the top set', () => {
+      const at = (order: number, warmUpBasis: string | null) => ({ ...storedRow({ ...ROW, order }), warmUpBasis });
+      expect(() => assertOneWarmUpBasis([at(1, null), at(2, 'top_set')])).not.toThrow();
+      expect(() => assertOneWarmUpBasis([at(1, 'training_max'), at(2, 'training_max')])).not.toThrow();
+      expect(() => assertOneWarmUpBasis([at(1, 'training_max'), at(2, null)])).toThrow(
+        new InvalidRequestError(
+          'Warm-up percentages must be of the same thing on every row of a program: the top set or the training max',
+        ),
+      );
+    });
+
+    it('reports an import that would leave the stored rows on another basis', () => {
+      const spec = (order: number, fields: Partial<LiftingProgramSpec> = {}): LiftingProgramSpec =>
+        ({ ...toLiftingSpec(storedRow({ ...ROW, order, lift: `Lift ${order}` })), ...fields });
+      const stored = [spec(1), spec(2)];
+      expect(storedGroupErrors(stored, [spec(1, { warmUpBasis: 'training_max' })])).toEqual([
+        expect.objectContaining({ row: 1, field: 'warmUpBasis', code: 'warm-up-of-mismatch' }),
+      ]);
+      expect(
+        storedGroupErrors(stored, [spec(1, { warmUpBasis: 'training_max' }), spec(2, { warmUpBasis: 'training_max' })]),
+      ).toEqual([]);
+      // A file with no Warm-Up Of column keeps every stored row's basis.
+      expect(storedGroupErrors(stored, [spec(3)])).toEqual([]);
+      // And a row it adds takes the program's, so it can't split a training-max program.
+      const tm = [spec(1, { warmUpBasis: 'training_max' }), spec(2, { warmUpBasis: 'training_max' })];
+      expect(storedGroupErrors(tm, [spec(3)])).toEqual([]);
+    });
+
+    it('gives a row written without a basis the program basis when it has no stored row', () => {
+      expect(warmUpBasisColumn(ROW, undefined, 'training_max')).toBe('training_max');
+      expect(warmUpBasisColumn(ROW, STORED, 'training_max')).toBeNull();
+      expect(warmUpBasisColumn({ ...ROW, warmUpBasis: 'top_set' }, undefined, 'training_max')).toBeNull();
+      expect(storedRow(ROW, undefined, 'training_max').warmUpBasis).toBe('training_max');
     });
   });
 

@@ -365,6 +365,16 @@ describe('deriveProgramSummary', () => {
     expect(deriveProgramSummary(specs, 'custom').warmUpSets).toBe(3);
   });
 
+  // #2697: a named ramp counts its sets, and None counts none.
+  it.each([
+    ['Medium', 3],
+    ['Heavy', 4],
+    ['None', 0],
+    ['40x5, 60x3', 2],
+  ])('counts %p as %p warm-up sets', (warmUpPct, count) => {
+    expect(deriveProgramSummary([makeSpec({ week: 1, warmUpPct })], 'custom').warmUpSets).toBe(count);
+  });
+
   it('returns 0 warmUpSets when warmUpPct is empty', () => {
     const specs = [makeSpec({ week: 1, warmUpPct: '' })];
     expect(deriveProgramSummary(specs, 'custom').warmUpSets).toBe(0);

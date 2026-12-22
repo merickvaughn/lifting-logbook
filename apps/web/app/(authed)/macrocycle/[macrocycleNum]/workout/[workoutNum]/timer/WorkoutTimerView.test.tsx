@@ -457,7 +457,7 @@ describe('WorkoutTimerView', () => {
       // It says the timer recorded nothing, and links to where the sets are logged (#1977, #2146).
       const log = screen.getByRole('link', { name: 'Start Logging' });
       expect(log).toHaveAttribute('href', '/macrocycle/1/workout/2');
-      expect(screen.getByText('The timer logs nothing: record your sets with')).toBeInTheDocument();
+      expect(screen.getByText('Timing a set doesn’t record it: log each set’s reps with')).toBeInTheDocument();
 
       // Another tab starts the workout again: this one shows that run, not the finished screen.
       const finishedBlob = window.localStorage.getItem(TIMER_STORAGE_KEY);

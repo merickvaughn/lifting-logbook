@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   describeWorkRest,
@@ -40,10 +39,13 @@ export default function SupersetCard({
   maxesNote = GROUP_MAXES_NOTE,
   footer,
   zone,
-  timerHref,
+  onTimeRounds,
 }: {
-  /** Where a work/rest group's note links to time it (#2150), as a timed complex's does; absent for none. */
-  timerHref?: string;
+  /**
+   * Starts the page's timer at a work/rest group's first round (#2709), as a timed complex's card
+   * does; absent where the page has no timer or the workout is read-only.
+   */
+  onTimeRounds?: () => void;
   /**
    * A capped group's zone (#2066): its cap and where its clock is, the set it offers next, and a
    * way to add a round once every set shown is logged. Absent for any other group.
@@ -103,10 +105,12 @@ export default function SupersetCard({
         // A work/rest group (#2150): each lift's work then rest, round after round.
         <p className={styles.complexNote}>
           {`Work/rest: ${describeWorkRest(timing)}. The rest timer times each lift's work and rest.`}
-          {timerHref !== undefined && (
+          {onTimeRounds && (
             <>
               {' '}
-              <Link href={timerHref}>Time the rounds</Link>
+              <button type="button" className={rowStyles.editBtn} onClick={onTimeRounds}>
+                ▶ Time the rounds
+              </button>
             </>
           )}
         </p>

@@ -16,7 +16,7 @@ import {
   SaveProgramSpecResult,
 } from '../../ports/ILiftingProgramSpecRepository';
 import { PrismaClient } from '@prisma/client';
-import { assertGroupsHaveMembers, rowsAfterImport, toLiftingSpec } from '../../custom-programs/custom-program-rows';
+import { assertGroupsHaveMembers, assertOneWarmUpBasis, programWarmUpBasis, rowsAfterImport, toLiftingSpec } from '../../custom-programs/custom-program-rows';
 import { InMemoryLiftingProgramSpecRepository } from '../in-memory/lifting-program-spec.adapter';
 import { lastSetJson } from './custom-program.repository';
 import { IMPORT_BATCH_TX_OPTIONS, runInteractive } from './prisma-tx.util';
@@ -120,8 +120,14 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
         const existingByKey = new Map(
           existingRows.map((row) => [programSpecNaturalKey(row), toLiftingSpec(row)]),
         );
+        const programBasis = programWarmUpBasis(existingByKey.values());
+        // A row's basis to write: its own, else for a new row the program's; undefined keeps the stored.
+        const basisOf = (r: LiftingProgramSpec) =>
+          r.warmUpBasis !== undefined || existingByKey.has(programSpecNaturalKey(r)) ? r.warmUpBasis : programBasis;
         // Before any write, so a refused import changes nothing (#1739).
-        assertGroupsHaveMembers(rowsAfterImport(existingByKey, rows));
+        const after = rowsAfterImport(existingByKey, rows);
+        assertGroupsHaveMembers(after);
+        assertOneWarmUpBasis(after);
 
         // Counts are best-effort under a same-program concurrent-import race: a row the
         // snapshot classified as `create` whose upsert actually updated a row a racing
@@ -170,6 +176,10 @@ export class HybridLiftingProgramSpecRepository implements ILiftingProgramSpecRe
               // column (#1819). Stored as true or null, and as [] for no per-set targets.
               ...(r.ascending !== undefined && { ascending: r.ascending === true ? true : null }),
               ...(r.setReps !== undefined && { setReps: r.setReps ?? [] }),
+              // And the warm-up basis for a file with no `Warm-Up Of` column (#2697), stored as
+              // 'training_max' or null, one meaning for the top set. A new row from such a file
+              // takes the program's, so it can't split the program's one basis.
+              ...(basisOf(r) !== undefined && { warmUpBasis: basisOf(r) === 'training_max' ? 'training_max' : null }),
               // No `progression`/`repsLow` (#1210): a spec import never carries them, and the
               // upsert leaves an omitted column alone on update, so a re-import keeps a stored
               // override, such as a backfilled `amrap_gated`. A created row gets null.

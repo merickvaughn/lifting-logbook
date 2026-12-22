@@ -212,6 +212,14 @@ export type GroupTiming =
   | { kind: 'workrest'; workSeconds: number; restSeconds: number; rounds: number };
 
 /**
+ * What a program's warm-up percentages are of (#2697): the day's top working set (the row's load,
+ * the max × Load %), or the lift's training max. One value for the whole program; unset is the top
+ * set, which is what every warm-up planned before the setting existed.
+ */
+export const WARM_UP_BASES = ['top_set', 'training_max'] as const;
+export type WarmUpBasis = (typeof WARM_UP_BASES)[number];
+
+/**
  * The bounds a group timing is held to (#2064). A cap runs from 1 to 60 minutes; an interval and
  * its rounds reuse the complex limits (`COMPLEX_LIMITS.MAX_INTERVAL_SECONDS`, `MAX_ROUNDS`), and so
  * do a work/rest timing's work, its rest and its rounds (#2150), as a timed complex's do.

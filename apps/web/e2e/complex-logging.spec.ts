@@ -155,6 +155,8 @@ test('shows a complex’s interval timing on the workout once Settings sets it',
   await page.goto('/macrocycle/1/workout/1');
   const card = page.getByRole('region', { name: 'Bear' });
   await expect(card.getByText('Intervals: 45 s work, 15 s rest, up to 3 rounds')).toBeVisible();
-  await card.getByRole('link', { name: 'Time the rounds' }).click();
-  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1\/detail$/);
+  // The timer runs on the workout itself (#2709), so the rounds are timed here.
+  await card.getByRole('button', { name: '▶ Time the rounds' }).click();
+  await expect(page.getByRole('region', { name: 'Workout timer' })).toBeVisible();
+  await expect(page).toHaveURL(/\/macrocycle\/1\/workout\/1$/);
 });

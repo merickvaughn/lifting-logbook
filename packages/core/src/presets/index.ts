@@ -138,13 +138,15 @@ function bbbRows(): LiftingProgramSpec[] {
     { week: 4, top: 0.6, reps: 5, deload: true },
   ];
   return weeks.flatMap(({ week, top, reps, deload }) => {
-    const weekType = deload ? { weekType: 'deload' as const } : {};
+    // Every row says its warm-ups are of the training max (#2697): the basis is the program's, one
+    // value on every row.
+    const weekType = { ...(deload ? { weekType: 'deload' as const } : {}), warmUpBasis: 'training_max' as const };
     return days.flatMap(({ offset, lift, increment, assistance }) => [
       {
         week, offset, lift, increment, order: 1, sets: 3, reps, amrap: !deload,
-        // Warm-ups are shares of the row's load (the max × loadPct), so 40/50/60% of the max is
-        // each divided by `top`. The deload's own sets are those three, so it has none.
-        warmUpPct: deload ? '' : [0.4, 0.5, 0.6].map((pct) => Number((pct / top).toFixed(4))).join(','),
+        // Warm-ups of 40/50/60% of the training max (#2697), the weights and reps the preset has
+        // always planned. The deload's own sets are those three, so it has none.
+        warmUpPct: deload ? '' : '40x5, 50x4, 60x3',
         loadPct: top, wtDecrementPct: 0.1 / top, ascending: true,
         ...(week === 3 ? { setReps: [5, 3, 1] } : {}),
         activation: '', progression: 'percent_wave' as const, ...weekType,

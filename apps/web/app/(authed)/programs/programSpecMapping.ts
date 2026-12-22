@@ -11,7 +11,7 @@
 // These helpers convert between the two shapes. They are kept free of React /
 // Next imports so they can be unit-tested directly. See issue #751.
 import { completeLastSetPlan, groupTimingProblem, lastSetRowProblem, type LastSetPlanDraft } from '@lifting-logbook/core';
-import type { CustomProgramSpecResponseRow, CustomProgramSpecRow, GroupTiming, WeekType } from '@lifting-logbook/types';
+import type { CustomProgramSpecResponseRow, CustomProgramSpecRow, GroupTiming, WarmUpBasis, WeekType } from '@lifting-logbook/types';
 import { WEEK_TYPES } from '@lifting-logbook/types/values';
 
 /** The editor edits exactly these three weeks (matches the API DTO's `@IsIn([1,2,3])`). */
@@ -249,7 +249,7 @@ function savedGroupTiming(params: WeekParams): GroupTiming | null {
  * Only the CustomProgramSpecRow fields are emitted — the client-only `id` never
  * reaches the wire (the API's ValidationPipe rejects unknown props).
  */
-export function specsFromDays(days: WorkoutDayModel[]): CustomProgramSpecRow[] {
+export function specsFromDays(days: WorkoutDayModel[], warmUpBasis: WarmUpBasis = 'top_set'): CustomProgramSpecRow[] {
   const rows: CustomProgramSpecRow[] = [];
   let prevOffset = -1;
   days
@@ -291,6 +291,8 @@ export function specsFromDays(days: WorkoutDayModel[]): CustomProgramSpecRow[] {
             setReps: params.setReps?.length === params.sets ? params.setReps : null,
             // Sent even when empty, so clearing the last one clears it in the store (#1155).
             modifications: inst.modifications,
+            // The program's warm-up basis on every row (#2697), which the API holds the same on all.
+            warmUpBasis,
           });
         }
       });

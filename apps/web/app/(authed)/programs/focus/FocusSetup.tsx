@@ -12,6 +12,7 @@ import type {
   FocusBudget,
   FocusDayPlanResponse,
   FocusTarget,
+  LiftMetadataResponse,
   PhaseStretchResponse,
   StoredFocusBlock,
   UpdateFocusBlockRequest,
@@ -56,6 +57,7 @@ import {
   upNext,
   withPriorities,
   type FocusWeekWorkout,
+  type OwnLift,
   type PhaseFocusSuggestion,
 } from '@lifting-logbook/view-models';
 import { localToday } from '@/lib/calendarDay';
@@ -156,6 +158,10 @@ interface Props {
   prefillArea?: FocusArea;
   /** The lifter's equipment, which new pools are picked from (#2289); undefined with no saved list. */
   owned?: readonly EquipmentItem[];
+  /** The lifter's own lifts, which "+ Add lift…" offers after the catalog's (#2702); archived ones aren't. */
+  customLifts?: readonly OwnLift[];
+  /** The lifter's muscles for the lifts they changed, so the pool judges a lift as the workout does (#2702). */
+  muscleOverrides?: readonly LiftMetadataResponse[];
 }
 
 /**
@@ -177,6 +183,8 @@ export default function FocusSetup({
   requestedBlock,
   prefillArea,
   owned,
+  customLifts,
+  muscleOverrides,
 }: Props) {
   const [today, setToday] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<StoredFocusBlock[] | null>(null);
@@ -856,6 +864,8 @@ export default function FocusSetup({
               unit={unit}
               waveIncrements={waveIncrements}
               owned={owned}
+              customLifts={customLifts}
+              muscleOverrides={muscleOverrides}
               poolSaved={poolSaved?.blockId === block.id ? poolSaved.text : null}
               onToggle={() => setOpenId(openId === block.id ? null : block.id)}
               onMove={(delta) => moveBlock(block.id, delta)}

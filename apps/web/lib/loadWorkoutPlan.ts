@@ -261,6 +261,19 @@ export async function readCustomLiftNames(
 }
 
 /**
+ * `planned` with each bodyweight lift carrying the day's body weight (lbs), so its sets show as
+ * added weight (#1326). Shared by this loader and the logger page, which builds the timer's plan
+ * from its own reads (#2709), so a run started on either page counts down the same plan.
+ */
+export function withBodyweights(
+  planned: readonly WorkoutLiftDetail[],
+  customLifts: Awaited<CustomLifts>,
+  bodyWeight: number | null,
+): WorkoutLiftDetail[] {
+  return planned.map((d) => (isBodyweightLift(d.lift, customLifts) ? { ...d, bodyweight: { bodyWeight } } : d));
+}
+
+/**
  * Loads a workout and its plan, or `null` when the workout does not exist.
  *
  * `notFound()` / `redirect()` are the page's call, not this loader's — keeping
@@ -356,9 +369,7 @@ export async function loadWorkoutPlan(
     dayBodyWeightPromise,
   ]);
   const bodyWeight = dayBodyWeight ? convertWeight(dayBodyWeight.weight, dayBodyWeight.unit, 'lbs') : null;
-  const liftDetails = planned.map((d) =>
-    isBodyweightLift(d.lift, customLifts) ? { ...d, bodyweight: { bodyWeight } } : d,
-  );
+  const liftDetails = withBodyweights(planned, customLifts, bodyWeight);
 
   // Which day of the program this is, as the logger and the overview name it (#1848).
   const dayNumber = typeof workout.offset === 'number' ? programDayNumber(specs, workout.offset) : undefined;
