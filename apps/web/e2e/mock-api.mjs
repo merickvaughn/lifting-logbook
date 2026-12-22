@@ -3392,6 +3392,29 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // POST /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/attach (#2790): moves a
+    // non-cycle workout's sets into the workout, which the dashboard then counts as logged.
+    if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'attach') {
+      const workoutNum = Number(rest[3]);
+      const { nonCycleWorkoutNum } = await readBody(req);
+      const moving = state.nonCycleRecords.filter((r) => r.workoutNum === nonCycleWorkoutNum);
+      if (moving.length === 0) {
+        json(res, { statusCode: 404, message: `Non-cycle workout ${nonCycleWorkoutNum} not found` }, 404);
+        return;
+      }
+      if (state.keptSets.some((s) => s.workoutNum === workoutNum)) {
+        json(res, { statusCode: 409, code: 'workout-has-sets', message: `Workout ${workoutNum} already has sets logged.` }, 409);
+        return;
+      }
+      state.nonCycleRecords = state.nonCycleRecords.filter((r) => r.workoutNum !== nonCycleWorkoutNum);
+      for (const r of moving) {
+        state.keptSets.push({ ...r, id: `r-${nextLiftRecordId++}`, program: decodeURIComponent(parts[1]), macrocycleNum: Number(rest[1]), workoutNum });
+      }
+      state.skippedWorkouts.delete(workoutNum);
+      noContent(res);
+      return;
+    }
+
     // POST /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/skip
     if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'skip') {
       const workoutNum = Number(rest[3]);

@@ -477,6 +477,23 @@ test('deletes a workout and returns to History', async ({ page, request }) => {
   await expect(page.getByRole('link', { name: 'Non-cycle workout 1' })).toHaveCount(0);
 });
 
+test('moves a workout into an empty workout of the current macrocycle and opens it (#2790)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
+  await page.goto('/non-cycle/1');
+  const section = main(page).getByRole('region', { name: 'Add to your macrocycle' });
+  const workout = section.getByRole('combobox', { name: 'Workout' });
+  await expect(workout).toBeVisible();
+  await workout.selectOption('2');
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain('3 sets into workout 2');
+    void dialog.accept();
+  });
+  await section.getByRole('button', { name: 'Move to this workout' }).click();
+  await expect(page).toHaveURL(/\/macrocycle\/\d+\/workout\/2\/detail$/);
+  // It is no longer a non-cycle workout.
+  expect((await request.get(`${MOCK_API}/v1/non-cycle-workouts/1`)).status()).toBe(404);
+});
+
 // The + Workout form offered only a few preset lifts, so Thruster and Clean and Press couldn't be
 // picked (#2117). The mock serves core's PICKER_LIFT_NAMES, which the real API serves.
 async function box(locator: Locator) {
