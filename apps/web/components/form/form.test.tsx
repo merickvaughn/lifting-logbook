@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { Field } from './Field';
 import { Seg } from './Seg';
 import { Select } from './Select';
@@ -39,6 +40,43 @@ describe('Seg', () => {
     );
     await userEvent.click(screen.getByRole('radio', { name: 'Quarterly' }));
     expect(onChange).toHaveBeenCalledWith('quarterly');
+  });
+
+  it('is one Tab stop, at the checked option, and the arrows move the choice (#2631)', async () => {
+    const user = userEvent.setup();
+    function Harness() {
+      const [value, setValue] = useState<'yearly' | 'quarterly' | 'monthly'>('quarterly');
+      return (
+        <Seg
+          label="Period"
+          options={[
+            ['yearly', 'Yearly'],
+            ['quarterly', 'Quarterly'],
+            ['monthly', 'Monthly'],
+          ]}
+          value={value}
+          onChange={setValue}
+        />
+      );
+    }
+    render(<Harness />);
+    const radio = (name: string) => screen.getByRole('radio', { name });
+    expect(radio('Quarterly')).toHaveAttribute('tabindex', '0');
+    expect(radio('Yearly')).toHaveAttribute('tabindex', '-1');
+    await user.tab();
+    expect(radio('Quarterly')).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(radio('Monthly')).toHaveFocus();
+    expect(radio('Monthly')).toHaveAttribute('aria-checked', 'true');
+    await user.keyboard('{ArrowDown}');
+    expect(radio('Yearly')).toHaveAttribute('aria-checked', 'true');
+    await user.keyboard('{ArrowUp}');
+    expect(radio('Monthly')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('keeps a Tab stop on the first option when the value is none of them', () => {
+    render(<Seg label="Period" options={[['a', 'A'], ['b', 'B']]} value={'z' as 'a'} onChange={jest.fn()} />);
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveAttribute('tabindex', '0');
   });
 });
 

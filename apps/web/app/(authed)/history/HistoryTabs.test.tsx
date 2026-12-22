@@ -126,6 +126,26 @@ describe('HistoryTabs — unit conversion', () => {
   });
 });
 
+describe('HistoryTabs — keyboard (#2261)', () => {
+  it('is one Tab stop, and the arrows, Home and End move between the views', async () => {
+    const user = userEvent.setup();
+    render(<HistoryTabs records={[RECORD]} tmEntries={[TM_ENTRY]} macrocycles={[]} unit="lbs" />);
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    expect(screen.getByRole('tablist', { name: 'History views' })).toBeInTheDocument();
+    expect(tab('TM Timeline')).toHaveAttribute('tabindex', '-1');
+    tab('Lift History').focus();
+    await user.keyboard('{ArrowRight}');
+    expect(tab('TM Timeline')).toHaveFocus();
+    expect(tab('TM Timeline')).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{End}');
+    expect(tab('Measurements')).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(tab('Lift History')).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(tab('Measurements')).toHaveFocus();
+  });
+});
+
 describe('HistoryTabs — barbell complexes (#1721)', () => {
   const COMPLEX = 'Row, Clean, Press, Front Squat';
   const clean: EnrichedRecord = {

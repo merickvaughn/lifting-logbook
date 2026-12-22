@@ -18,6 +18,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "-w", "@lifting-logbook/mobile"],
       "port": 8081
+    },
+    {
+      "name": "web-mock",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:/Users/brown/.claude/scratch/a11y-slot_mockweb.mjs"],
+      "port": 3117
     }
   ]
 }

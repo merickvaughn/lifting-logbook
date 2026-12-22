@@ -632,6 +632,27 @@ describe('WorkoutTimerView', () => {
       expect(screen.getAllByRole('button', { name: /Bench Press/ })).toHaveLength(1);
     });
 
+    it('moves between the Timer and Settings tabs, and the presets, with the arrow keys (#2261, #2631)', async () => {
+      const user = userEvent.setup();
+      await renderView();
+      screen.getByRole('tab', { name: 'Timer' }).focus();
+      await user.keyboard('{ArrowRight}');
+      expect(screen.getByRole('tab', { name: 'Settings' })).toHaveFocus();
+      expect(screen.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
+
+      const standard = screen.getByRole('radio', { name: 'Standard' });
+      expect(standard).toHaveAttribute('tabindex', '0');
+      standard.focus();
+      await user.keyboard('{ArrowRight}');
+      expect(standard).toHaveAttribute('aria-checked', 'false');
+      expect(document.activeElement).toHaveAttribute('aria-checked', 'true');
+      expect(document.activeElement).toHaveAttribute('tabindex', '0');
+
+      screen.getByRole('tab', { name: 'Settings' }).focus();
+      await user.keyboard('{ArrowLeft}');
+      expect(screen.getByRole('tab', { name: 'Timer' })).toHaveAttribute('aria-selected', 'true');
+    });
+
     it('changes the preset and reflects it in the plan estimate', async () => {
       const user = userEvent.setup();
       await renderView();

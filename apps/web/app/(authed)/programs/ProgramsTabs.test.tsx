@@ -45,4 +45,26 @@ describe('ProgramsTabs — selected view for assistive technology (#1974)', () =
     expect(screen.getByRole('tab', { name: 'My Programs' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tabpanel', { name: 'My Programs' })).toHaveTextContent('editor view');
   });
+
+  it('is one Tab stop, and the arrow keys move between the tabs (#2261)', async () => {
+    const user = userEvent.setup();
+    render(
+      <ProgramsTabs
+        activeProgram={null}
+        workoutSchedule={null}
+        defaultWeightIncrement={null}
+        customPrograms={[]}
+        complexes={[]}
+        volumeInputs={{} as never}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: 'My Programs' })).toHaveAttribute('tabindex', '-1');
+    await user.tab();
+    expect(screen.getByRole('tab', { name: 'Browse Programs' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'My Programs' })).toHaveFocus();
+    expect(screen.getByRole('tabpanel', { name: 'My Programs' })).toHaveTextContent('editor view');
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Browse Programs' })).toHaveFocus();
+  });
 });

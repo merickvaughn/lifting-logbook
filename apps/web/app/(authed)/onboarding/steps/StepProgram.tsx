@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import styles from '../onboarding.module.css';
 import { PROGRAMS, type Experience, type Goal, type Program, type Purpose } from '@lifting-logbook/view-models';
+import { rovingKeyDown } from '@/lib/rovingKeys';
 
 const EXPERIENCE_LEVELS: Experience[] = ['beginner', 'intermediate', 'advanced'];
 
@@ -349,6 +350,7 @@ export function StepProgram({
         className={styles.experienceFilter}
         role="tablist"
         aria-label="Experience level"
+        onKeyDown={(e) => rovingKeyDown(e, 'tab')}
       >
         {EXPERIENCE_LEVELS.map((level) => {
           const cls = [
@@ -363,6 +365,7 @@ export function StepProgram({
               type="button"
               role="tab"
               aria-selected={experience === level}
+              tabIndex={experience === level ? 0 : -1}
               className={cls}
               onClick={() => handleExperienceChange(level)}
             >

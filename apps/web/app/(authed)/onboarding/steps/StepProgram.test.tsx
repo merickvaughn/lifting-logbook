@@ -194,3 +194,35 @@ describe('StepProgram — goal coverage guard', () => {
     }
   });
 });
+
+describe('StepProgram — experience tabs keyboard (#2261)', () => {
+  function ExperienceHarness() {
+    const [experience, setExperience] = useState<Experience>('intermediate');
+    return (
+      <StepProgram
+        experience={experience}
+        selectedProgramId={null}
+        onExperienceChange={setExperience}
+        onSelectProgram={() => {}}
+        onClearSelection={() => {}}
+        onAdvance={() => {}}
+      />
+    );
+  }
+
+  it('is one Tab stop, and the arrow keys change the experience level', async () => {
+    const user = userEvent.setup();
+    render(<ExperienceHarness />);
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    expect(tab('Intermediate')).toHaveAttribute('tabindex', '0');
+    expect(tab('Beginner')).toHaveAttribute('tabindex', '-1');
+    tab('Intermediate').focus();
+    await user.keyboard('{ArrowRight}');
+    expect(tab('Advanced')).toHaveFocus();
+    expect(tab('Advanced')).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{ArrowRight}');
+    expect(tab('Beginner')).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(tab('Advanced')).toHaveFocus();
+  });
+});

@@ -29,6 +29,7 @@ import { formatDay, supplementsOnHref } from '@/lib/supplementHistory';
 import { STATUS_LABEL } from '@/lib/macrocycleStatus';
 import { complexTag } from '@/lib/complexTag';
 import { groupPartners, setStructureTags } from '@/lib/setStructureTags';
+import { rovingKeyDown } from '@/lib/rovingKeys';
 import type { EnrichedRecord } from './page';
 import BodyWeightTab from './BodyWeightTab';
 import MeasurementsTab from './MeasurementsTab';
@@ -198,13 +199,14 @@ export default function HistoryTabs({
 
   return (
     <div>
-      <div className={styles.tabs} role="tablist">
+      <div className={styles.tabs} role="tablist" aria-label="History views" onKeyDown={(e) => rovingKeyDown(e, 'tab')}>
         <button
           type="button"
           role="tab"
           className={`${styles.tab} ${tab === 'history' ? styles.tabActive : ''}`}
           onClick={() => setTab('history')}
           aria-selected={tab === 'history'}
+          tabIndex={tab === 'history' ? 0 : -1}
         >
           Lift History
         </button>
@@ -214,6 +216,7 @@ export default function HistoryTabs({
           className={`${styles.tab} ${tab === 'timeline' ? styles.tabActive : ''}`}
           onClick={() => setTab('timeline')}
           aria-selected={tab === 'timeline'}
+          tabIndex={tab === 'timeline' ? 0 : -1}
         >
           TM Timeline
         </button>
@@ -223,6 +226,7 @@ export default function HistoryTabs({
           className={`${styles.tab} ${tab === 'macrocycles' ? styles.tabActive : ''}`}
           onClick={() => setTab('macrocycles')}
           aria-selected={tab === 'macrocycles'}
+          tabIndex={tab === 'macrocycles' ? 0 : -1}
         >
           Macrocycles
         </button>
@@ -232,6 +236,7 @@ export default function HistoryTabs({
           className={`${styles.tab} ${tab === 'measurements' ? styles.tabActive : ''}`}
           onClick={() => setTab('measurements')}
           aria-selected={tab === 'measurements'}
+          tabIndex={tab === 'measurements' ? 0 : -1}
         >
           Measurements
         </button>
