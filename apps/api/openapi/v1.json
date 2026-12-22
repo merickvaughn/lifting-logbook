@@ -4669,6 +4669,72 @@
         }
       }
     },
+    "/v1/programs/{program}/macrocycles/{macrocycleNum}/workouts/{workoutNum}/attach": {
+      "post": {
+        "operationId": "AttachNonCycleWorkoutController_attach",
+        "tags": [
+          "AttachNonCycleWorkout"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "macrocycleNum",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workoutNum",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Macrocycle-Id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachNonCycleWorkoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/programs/{program}/spec": {
       "get": {
         "operationId": "ProgramSpecController_getProgramSpec",
@@ -6908,6 +6974,8 @@
           "supplement-not-removed",
           "supplement-stale",
           "transaction-timeout",
+          "workout-before-macrocycle",
+          "workout-has-sets",
           "workout-not-found",
           "workout-sets-collide"
         ]
@@ -7733,6 +7801,17 @@
           "fileStatus",
           "reasons",
           "stored"
+        ]
+      },
+      "AttachNonCycleWorkoutDto": {
+        "type": "object",
+        "properties": {
+          "nonCycleWorkoutNum": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "nonCycleWorkoutNum"
         ]
       },
       "BarbellComplexResponse": {

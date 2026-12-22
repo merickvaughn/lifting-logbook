@@ -52,6 +52,8 @@ import { useRefreshAfterWrite } from '../macrocycle/[macrocycleNum]/workout/[wor
 import { useUngroup } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useUngroup';
 import { clearWorkoutDrafts } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/workoutDraftStorage';
 import { readNonCycleMaxReset } from './actions';
+import AttachToMacrocycle from './AttachToMacrocycle';
+import type { AttachOffer } from './attachTargets';
 import {
   complexesOnPage,
   freeComplexSlot,
@@ -95,6 +97,8 @@ interface Props {
   workout: NonCycleWorkoutResponse | null;
   /** The diet and training phases of the workout's date, as `phaseTag` writes them (#1564). */
   phaseTag?: PhaseTagText | null;
+  /** The current macrocycle's empty workouts, for Add to macrocycle (#2790); null offers none. */
+  attachOffer?: AttachOffer | null;
 }
 
 /**
@@ -118,6 +122,7 @@ export default function NonCycleWorkout({
   unit,
   workout: initial,
   phaseTag = null,
+  attachOffer = null,
 }: Props) {
   const router = useRouter();
   const refreshAfterWrite = useRefreshAfterWrite();
@@ -926,6 +931,15 @@ export default function NonCycleWorkout({
             </button>
           </div>
         </section>
+      )}
+      {workout && records.length > 0 && attachOffer && (
+        <AttachToMacrocycle
+          offer={attachOffer}
+          workoutNum={workout.workoutNum}
+          date={workout.date}
+          sets={records.length}
+          onMoved={forget}
+        />
       )}
       {resets && (
         <MaxResetDialog

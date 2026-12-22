@@ -1,4 +1,5 @@
 import type {
+  AttachNonCycleWorkoutRequest,
   GoogleSheetLinkView,
   GoogleSheetUnlinkResult,
   BarbellComplexResponse,
@@ -848,6 +849,25 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/non-cycle-workouts/${workoutNum}`, {
         method: 'DELETE',
         headers: macrocycleHeaders(macrocycleId, false),
+        cache: 'no-store',
+      });
+    },
+    /**
+     * Moves a non-cycle workout's sets into an empty workout of `program`'s current macrocycle
+     * (#2790). `macrocycleId` is that macrocycle's id, as for any write to its workouts.
+     */
+    attachNonCycleWorkout(
+      program: string,
+      macrocycleNum: number,
+      workoutNum: number,
+      nonCycleWorkoutNum: number,
+      macrocycleId: string,
+    ): Promise<void> {
+      const body: AttachNonCycleWorkoutRequest = { nonCycleWorkoutNum };
+      return request(`/programs/${enc(program)}/macrocycles/${macrocycleNum}/workouts/${workoutNum}/attach`, {
+        method: 'POST',
+        headers: macrocycleHeaders(macrocycleId),
+        body: JSON.stringify(body),
         cache: 'no-store',
       });
     },

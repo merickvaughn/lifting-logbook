@@ -3,9 +3,13 @@ import {
   fetchBarbellComplexes,
   fetchCustomLifts,
   fetchLiftCatalog,
+  fetchMacrocycleDashboard,
+  fetchMacrocycles,
   fetchNonCycleWorkout,
   fetchPhaseStretches,
+  fetchProgramSpec,
 } from '@/lib/api';
+import { attachTargets, type AttachOffer } from '../attachTargets';
 import { getActiveProgram } from '@/lib/active-program';
 import { loadLifterDemoLinks } from '@/lib/loadLifterDemoLinks';
 import { phaseTag } from '@/lib/phases';
@@ -24,7 +28,7 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
   const workoutNum = Number((await params).workoutNum);
   if (!Number.isInteger(workoutNum) || workoutNum < 1) notFound();
   const program = await getActiveProgram();
-  const [workout, catalog, unit, complexes, customLifts, stretches, demoLinks] = await Promise.all([
+  const [workout, catalog, unit, complexes, customLifts, stretches, demoLinks, attachOffer] = await Promise.all([
     fetchNonCycleWorkout(workoutNum),
     // Suggestions only: any lift name can be typed, so the page works without them.
     // fallback-covered-by: apps/web/app/(authed)/non-cycle/page.test.tsx
@@ -50,6 +54,8 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
       return null;
     }),
     loadLifterDemoLinks('NonCycleWorkoutPage'),
+    // Never throws: a failed read offers no Add to macrocycle (#2790).
+    loadAttachOffer(program),
   ]);
   if (!workout) notFound();
   return (
@@ -62,6 +68,35 @@ export default async function NonCycleWorkoutPage({ params }: { params: Promise<
       unit={unit}
       workout={workout}
       phaseTag={stretches ? phaseTag(stretches, workout.date) : null}
+      attachOffer={attachOffer}
     />
   );
+}
+
+/**
+ * Add to macrocycle's offer (#2790): the active program's current macrocycle, its id and its
+ * workouts with nothing logged. Null with no current macrocycle. A failed read is logged and
+ * offers nothing, since the page works without it.
+ */
+async function loadAttachOffer(program: string): Promise<AttachOffer | null> {
+  try {
+    const [dashboard, specs, macrocycles] = await Promise.all([
+      fetchMacrocycleDashboard(program),
+      fetchProgramSpec(program),
+      fetchMacrocycles(program),
+    ]);
+    const current = macrocycles.find((m) => m.current);
+    if (!dashboard || !current) return null;
+    return {
+      program,
+      macrocycleNum: dashboard.macrocycleNum,
+      macrocycleId: current.id,
+      startDate: dashboard.macrocycleStartDate,
+      targets: attachTargets(program, specs, dashboard),
+    };
+  } catch (err) {
+    // fallback-covered-by: apps/web/app/(authed)/non-cycle/page.test.tsx
+    console.error('[NonCycleWorkoutPage] macrocycle read failed, offering no Add to macrocycle', err);
+    return null;
+  }
 }
