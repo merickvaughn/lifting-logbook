@@ -12663,6 +12663,9 @@
               "$ref": "#/components/schemas/MacrocycleWeekSummary"
             }
           },
+          "lengthWeeks": {
+            "type": "number"
+          },
           "currentWeekType": {
             "type": "string",
             "enum": [
@@ -12809,6 +12812,9 @@
           },
           "unmatched": {
             "type": "boolean"
+          },
+          "lengthWeeks": {
+            "type": "number"
           }
         },
         "required": [
@@ -14988,6 +14994,9 @@
             "type": "number"
           },
           "expectedTargetMacrocycleNum": {
+            "type": "number"
+          },
+          "lengthWeeks": {
             "type": "number"
           }
         },

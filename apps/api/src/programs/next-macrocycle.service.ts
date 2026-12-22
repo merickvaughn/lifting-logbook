@@ -144,6 +144,9 @@ export class NextMacrocycleService {
     const { fromProgram, program, macrocycleDate } = dto;
     const chosen: readonly ChosenMax[] = dto.trainingMaxes ?? [];
     await assertOwnsProgram(repos, program);
+    // The generation service refuses a length the program can't run (#2675); on a switch that
+    // comes after the old program's macrocycle ends, and the request's transaction undoes it.
+    const { lengthWeeks } = dto;
     await lockForMacrocycleWrite(repos);
     const { activeProgram } = await repos.userSettings.getSettings();
     if (activeProgram && activeProgram !== fromProgram) throw activeProgramChanged();
@@ -158,8 +161,8 @@ export class NextMacrocycleService {
       if (ending) leftStatus = await this.generation.endMacrocycle(repos, fromProgram, new Date(macrocycleDate));
     }
     const result = target
-      ? await this.generation.startNewMacrocycle(repos, program, { macrocycleDate }, undefined, chosen)
-      : await this.startFirst(repos, program, macrocycleDate, chosen);
+      ? await this.generation.startNewMacrocycle(repos, program, { macrocycleDate, ...(lengthWeeks !== undefined && { lengthWeeks }) }, undefined, chosen)
+      : await this.startFirst(repos, program, macrocycleDate, chosen, lengthWeeks);
     await repos.userSettings.upsertSettings({ activeProgram: program });
     // On a switch the start may also end a macrocycle the target program still had. The lifter
     // asked to end `fromProgram`'s, so that one's status is the answer.
@@ -175,6 +178,8 @@ export class NextMacrocycleService {
         alsoEndedMacrocycleNum: program === fromProgram ? undefined : target?.macrocycleNum,
         macrocycleNum: result.dashboard.macrocycleNum,
         chosenMaxes: chosen.length,
+        // Absent when the macrocycle runs its program's own length (#2675).
+        lengthWeeks,
       },
       'Started the next macrocycle (#2316)',
     );
@@ -190,8 +195,9 @@ export class NextMacrocycleService {
     program: string,
     macrocycleDate: string,
     chosen: readonly ChosenMax[],
+    lengthWeeks: number | undefined,
   ): Promise<MacrocycleGenerationResult> {
-    const result = await this.generation.initializeFirstMacrocycle(repos, program, { macrocycleDate });
+    const result = await this.generation.initializeFirstMacrocycle(repos, program, { macrocycleDate, ...(lengthWeeks !== undefined && { lengthWeeks }) });
     if (chosen.length > 0) {
       const date = result.dashboard.macrocycleDate;
       const before = await repos.trainingMax.getTrainingMaxes(program);

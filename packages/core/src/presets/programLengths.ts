@@ -75,6 +75,28 @@ export function baseSpecMesocycleWeeks(
  */
 export function programLengthWeeks(
   program: string,
+  spec: ReadonlyArray<{ week: WeekNumber; lengthWeeks?: number; macrocycleLengthWeeks?: number }>,
+): number {
+  // A length chosen for this macrocycle (#2675) comes first, floored at the block like a custom
+  // program's own length.
+  const chosen = chosenMacrocycleLengthWeeks(spec);
+  if (chosen !== undefined) return Math.max(chosen, baseSpecMesocycleWeeks(spec));
+  return programOwnLengthWeeks(program, spec);
+}
+
+/** The length chosen for the macrocycle whose spec this is (#2675), if one was. */
+export function chosenMacrocycleLengthWeeks(
+  spec: ReadonlyArray<{ macrocycleLengthWeeks?: number }>,
+): number | undefined {
+  return spec.find((row) => row.macrocycleLengthWeeks !== undefined)?.macrocycleLengthWeeks;
+}
+
+/**
+ * The program's own length in weeks, ignoring any length chosen for one macrocycle: the
+ * default the next-macrocycle wizard offers (#2675).
+ */
+export function programOwnLengthWeeks(
+  program: string,
   spec: ReadonlyArray<{ week: WeekNumber; lengthWeeks?: number }>,
 ): number {
   const registered = PROGRAM_LENGTHS[program]?.lengthWeeks;
@@ -82,6 +104,54 @@ export function programLengthWeeks(
   const block = baseSpecMesocycleWeeks(spec);
   const set = spec.find((row) => row.lengthWeeks !== undefined)?.lengthWeeks;
   return set === undefined ? block : Math.max(set, block);
+}
+
+/** The longest a macrocycle can run, in weeks: the custom-program limit (#1552, #2675). */
+export const MACROCYCLE_LENGTH_MAX_WEEKS = 52;
+
+/**
+ * The step a macrocycle's length is chosen in (#2675): the program's block in weeks. A program
+ * built from mesocycles (5/3/1's 3-week waves, BBB's 4 weeks) runs whole mesocycles; a repeating
+ * program has a one-week block, so it runs any number of weeks. 0 for an empty spec.
+ */
+export function macrocycleLengthStepWeeks(
+  program: string,
+  spec: ReadonlyArray<{ week: WeekNumber }>,
+): number {
+  return PROGRAM_LENGTHS[program]?.mesocycleWeeks ?? baseSpecMesocycleWeeks(spec);
+}
+
+/**
+ * Why `lengthWeeks` can't be a macrocycle's length for this program, or null when it can: at
+ * least one block, at most {@link MACROCYCLE_LENGTH_MAX_WEEKS}, and a whole number of blocks.
+ */
+export function macrocycleLengthError(
+  program: string,
+  spec: ReadonlyArray<{ week: WeekNumber }>,
+  lengthWeeks: number,
+): string | null {
+  const step = macrocycleLengthStepWeeks(program, spec);
+  if (step <= 0) return 'This program has no workouts to schedule.';
+  const max = Math.floor(MACROCYCLE_LENGTH_MAX_WEEKS / step) * step;
+  if (!Number.isInteger(lengthWeeks) || lengthWeeks < step || lengthWeeks > max) {
+    return `A macrocycle of this program runs ${step} to ${max} weeks.`;
+  }
+  if (lengthWeeks % step !== 0) {
+    return `This program runs in ${step}-week mesocycles, so a macrocycle runs a multiple of ${step} weeks.`;
+  }
+  return null;
+}
+
+/**
+ * One macrocycle's spec rows with the length chosen for it on each (#2675), the shape
+ * {@link programLengthWeeks} reads first. A null or undefined length leaves the rows as they
+ * are, so the macrocycle runs the program's own length.
+ */
+export function withMacrocycleLength<T extends object>(
+  spec: readonly T[],
+  lengthWeeks: number | null | undefined,
+): (T & { macrocycleLengthWeeks?: number })[] {
+  return lengthWeeks == null ? [...spec] : spec.map((row) => ({ ...row, macrocycleLengthWeeks: lengthWeeks }));
 }
 
 /**

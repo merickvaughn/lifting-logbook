@@ -22,6 +22,7 @@ export function macrocycleRowFixture(macrocycleNum: number, overrides: Partial<M
     origin: 'live',
     unmatched: false,
     importedThrough: null,
+    lengthWeeks: null,
     ...overrides,
   };
 }
@@ -176,6 +177,7 @@ export class InMemoryMacrocycleRepository implements IMacrocycleRepository, Trai
       origin: macrocycle.origin,
       unmatched: macrocycle.unmatched ?? false,
       importedThrough: macrocycle.importedThrough ?? null,
+      lengthWeeks: macrocycle.lengthWeeks ?? null,
     };
     this.rows.push(row);
     return { ...row };

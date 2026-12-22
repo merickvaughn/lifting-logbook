@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { withMacrocycleLength } from '@lifting-logbook/core';
 import { notFound, redirect } from 'next/navigation';
 import { fetchMacrocycleDashboard, fetchProgramSpec } from '@/lib/api';
 import { getActiveProgram } from '@/lib/active-program';
@@ -37,7 +38,7 @@ export default async function ProgramPlanPage({
   if (Number.isNaN(requestedMacrocycleNum) || requestedMacrocycleNum < 1) notFound();
   const program = await getActiveProgram();
 
-  const [dashboard, specs, today] = await Promise.all([
+  const [dashboard, programSpecs, today] = await Promise.all([
     fetchMacrocycleDashboard(program),
     fetchProgramSpec(program),
     getUserToday(),
@@ -46,6 +47,8 @@ export default async function ProgramPlanPage({
   if (!dashboard || dashboard.macrocycleNum !== requestedMacrocycleNum) {
     redirect(`/macrocycle/${dashboard?.macrocycleNum ?? 1}/plan`);
   }
+  // As this macrocycle runs it, with any length chosen for it (#2675).
+  const specs = withMacrocycleLength(programSpecs, dashboard.lengthWeeks);
 
   const meta = resolveProgramPlanMeta(program, specs);
   const { durationWeeks } = deriveProgramSummary(specs, program);

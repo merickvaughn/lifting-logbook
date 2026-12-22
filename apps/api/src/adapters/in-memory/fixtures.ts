@@ -34,6 +34,7 @@ export const seedMacrocycleRow = (): MacrocycleRow => ({
   origin: 'live',
   unmatched: false,
   importedThrough: null,
+  lengthWeeks: null,
 });
 
 export const seedTrainingMaxes = (): TrainingMax[] => [

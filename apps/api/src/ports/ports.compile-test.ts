@@ -433,6 +433,7 @@ const _macrocycleRepo: IMacrocycleRepository = {
       statusChosen: false,
       unmatched: false,
       importedThrough: null,
+      lengthWeeks: null,
     }),
   createMany: (): Promise<void> => Promise.resolve(),
   ensure: (): Promise<void> => Promise.resolve(),

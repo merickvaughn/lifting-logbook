@@ -127,6 +127,9 @@ describe('parseBatchMacrocycles (#1255)', () => {
         const dated = { ...removed, endDate: '2026-03-20', importedThrough: '2026-03-01', schedule: [] };
         const other: BatchMacrocycles = { ...macrocycles, continued: { ...withRemoved, removed: dated } };
         expect(roundTrip(other)).toEqual(other);
+        // With the length chosen for it (#2675).
+        const lengthened: BatchMacrocycles = { ...macrocycles, continued: { ...withRemoved, removed: { ...removed, lengthWeeks: 6 } } };
+        expect(roundTrip(lengthened)).toEqual(lengthened);
       });
 
       it('reads back its overrides and focus day state as save writes them (#1359)', () => {
@@ -163,6 +166,11 @@ describe('parseBatchMacrocycles (#1255)', () => {
           { ...withRemoved, removed: { ...withRows, focus: [{ workoutNum: 3, state: { ...focusState, trims: ['x'] } }] } },
           { ...withRemoved, removed: { ...withRows, focus: [{ workoutNum: 3, state: { ...focusState, order: 'Squat' } }] } },
           { ...withRemoved, removed: { ...withRows, focus: [{ workoutNum: 3, state: { ...focusState, dismissed: 'yes' } }] } },
+          // A length its column couldn't hold (#2675).
+          { ...withRemoved, removed: { ...removed, lengthWeeks: '6' } },
+          { ...withRemoved, removed: { ...removed, lengthWeeks: 0 } },
+          { ...withRemoved, removed: { ...removed, lengthWeeks: 53 } },
+          { ...withRemoved, removed: { ...removed, lengthWeeks: 6.5 } },
         ]) {
           expect(parseBatchMacrocycles({ created: [], extended: [], chosen: [], continued: bad })?.continued?.id).toBe('');
         }

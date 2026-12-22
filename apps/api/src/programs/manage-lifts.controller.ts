@@ -39,6 +39,7 @@ import { workoutDayRows } from './workout-day.util';
 import { storeStandingSwaps } from './standing-swaps.util';
 import { LiftOverrideDto } from './lift-override.dto';
 import { assertMacrocycleWritable, checkMacrocycleId } from './macrocycle-history.util';
+import { macrocycleProgramSpec } from './macrocycle-spec.util';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 
 @Controller('programs/:program')
@@ -87,9 +88,10 @@ export class ManageLiftsController {
     }
 
     const repos = await this.factory.forUser(user);
-    const { macrocycleDashboard, workoutLiftOverride, liftingProgramSpec } = repos;
+    const { macrocycleDashboard, workoutLiftOverride } = repos;
 
-    const spec = await liftingProgramSpec.getProgramSpec(program);
+    // As this macrocycle runs it, so a workout past the program's own length has its day (#2675).
+    const spec = await macrocycleProgramSpec(repos, program, macrocycleNum);
     if (spec.length === 0) {
       throw new NotFoundException(`Program '${program}' not found`);
     }

@@ -1,11 +1,15 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { PRESET_BASE_SPECS, programWorkoutKeys, withMacrocycleLength } from '@lifting-logbook/core';
+import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import type {
   MacrocycleDashboardResponse,
+  MacrocycleSummaryResponse,
   NextMacrocycleResponse,
   StartNextMacrocycleRequest,
   StartNextMacrocycleResponse,
   TrainingMaxResponse,
+  WorkoutResponse,
 } from '@lifting-logbook/types';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
@@ -35,11 +39,11 @@ describe('/macrocycles/next (e2e, in-memory adapters)', () => {
     const repos: RepositoryBundle = await app
       .get<IRepositoryFactory>(REPOSITORY_FACTORY)
       .forUser({ id: user, email: `${user}@example.com`, provider: 'dev' });
-    const call = async (method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown) => {
+    const call = async (method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown, headers: Record<string, string> = {}) => {
       const res = await app.getHttpAdapter().getInstance().inject({
         method,
         url,
-        headers: { authorization: `Bearer ${user}`, ...(payload ? { 'content-type': 'application/json' } : {}) },
+        headers: { authorization: `Bearer ${user}`, ...(payload ? { 'content-type': 'application/json' } : {}), ...headers },
         ...(payload ? { payload: JSON.stringify(payload) } : {}),
       });
       return { status: res.statusCode, body: res.body ? res.json() : undefined };
@@ -372,6 +376,108 @@ describe('/macrocycles/next (e2e, in-memory adapters)', () => {
     expect(await maxes('5-3-1')).toEqual(before);
     expect((await repos.macrocycle.list('5-3-1'))[0]?.endDate).toBeNull();
     jest.restoreAllMocks();
+  });
+
+  describe('a length chosen for the macrocycle (#2675)', () => {
+    const fiveThreeOne = PRESET_BASE_SPECS['5-3-1'] ?? [];
+    const workoutsIn = (program: string, lengthWeeks: number) =>
+      programWorkoutKeys(program, withMacrocycleLength(PRESET_BASE_SPECS[program] ?? [], lengthWeeks)).length;
+
+    it('schedules that many weeks: its workouts, dashboard and history read it back', async () => {
+      const { repos, start, current, call } = await seededUser();
+      await repos.userSettings.upsertSettings({ workoutSchedule: { type: 'fixed', days: [0, 2, 4] } });
+      const res = await start({
+        fromProgram: '5-3-1',
+        program: '5-3-1',
+        macrocycleDate: '2026-12-07',
+        expectedMacrocycleNum: 1,
+        lengthWeeks: 6,
+      });
+      expect(res.status).toBe(201);
+      expect((res.body as StartNextMacrocycleResponse).dashboard.lengthWeeks).toBe(6);
+
+      const dashboard = (await current('5-3-1')).body as MacrocycleDashboardResponse;
+      expect(dashboard.lengthWeeks).toBe(6);
+      expect(dashboard.weeks.map((w) => w.week)).toEqual([1, 2, 3, 4, 5, 6]);
+      const count = workoutsIn('5-3-1', 6);
+      expect(count).toBeLessThan(programWorkoutKeys('5-3-1', fiveThreeOne).length);
+      // The schedule dates exactly the chosen weeks' workouts, and nothing past them.
+      const scheduled = await repos.macrocycleScheduledWorkout.getScheduledWorkouts('5-3-1', 2);
+      expect(scheduled.map((s) => s.workoutNum)).toEqual(Array.from({ length: count }, (_, i) => i + 1));
+      expect((await call('GET', `/programs/5-3-1/workouts/${count}`)).status).toBe(200);
+      expect((await call('GET', `/programs/5-3-1/workouts/${count + 1}`)).status).toBe(400);
+
+      const history = (await call('GET', '/programs/5-3-1/macrocycles')).body as MacrocycleSummaryResponse[];
+      expect(history.map((m) => [m.macrocycleNum, m.lengthWeeks])).toEqual([
+        [1, undefined],
+        [2, 6],
+      ]);
+    });
+
+    it('runs past the program length for a repeating program', async () => {
+      const { start, current, call } = await seededUser();
+      const res = await start({ fromProgram: '5-3-1', program: 'leangains', macrocycleDate: '2026-12-07', expectedMacrocycleNum: 1, lengthWeeks: 16 });
+      expect(res.status).toBe(201);
+      expect(((await current('leangains')).body as MacrocycleDashboardResponse).lengthWeeks).toBe(16);
+      const count = workoutsIn('leangains', 16);
+      expect(count).toBeGreaterThan(workoutsIn('leangains', 12));
+      expect((await call('GET', `/programs/leangains/workouts/${count}`)).status).toBe(200);
+    });
+
+    it('changes the lifts of a workout past the program length', async () => {
+      const { repos, start, call } = await seededUser();
+      expect((await start({ fromProgram: '5-3-1', program: 'leangains', macrocycleDate: '2026-12-07', expectedMacrocycleNum: 1, lengthWeeks: 16 })).status).toBe(201);
+      const last = workoutsIn('leangains', 16);
+      const workout = `/programs/leangains/workouts/${last}`;
+      const lift = ((await call('GET', workout)).body as WorkoutResponse).lifts[0]?.lift;
+      expect(lift).toBeDefined();
+      // Read against the program's own 12 weeks, this day had no lifts to remove (#2675 review).
+      const overrides = `/programs/leangains/macrocycles/1/workouts/${last}/lift-overrides`;
+      const id = (await repos.macrocycle.findByNumber('leangains', 1))?.id ?? '';
+      const removed = await call('POST', overrides, { action: 'remove', lift, occurrence: 0 }, { [MACROCYCLE_ID_HEADER]: id });
+      expect(removed.status).toBe(201);
+      const after = ((await call('GET', workout)).body as WorkoutResponse).lifts.map((l) => l.lift);
+      expect(after).not.toContain(lift);
+    });
+
+    it('leaves a macrocycle started without one at its program length', async () => {
+      const { start, current } = await seededUser();
+      expect((await start({ fromProgram: '5-3-1', program: '5-3-1', macrocycleDate: '2026-12-07', expectedMacrocycleNum: 1 })).status).toBe(201);
+      expect(((await current('5-3-1')).body as MacrocycleDashboardResponse).lengthWeeks).toBeUndefined();
+    });
+
+    it('closes the macrocycle at its own length', async () => {
+      const { repos, start, call } = await seededUser();
+      expect((await start({ fromProgram: '5-3-1', program: '5-3-1', macrocycleDate: '2026-12-07', expectedMacrocycleNum: 1, lengthWeeks: 3 })).status).toBe(201);
+      // Every workout of the one 3-week mesocycle logged: complete at 3 weeks, not at 12.
+      const count = workoutsIn('5-3-1', 3);
+      await repos.liftRecord.appendLiftRecords(
+        '5-3-1',
+        Array.from({ length: count }, (_, i) => ({
+          program: '5-3-1',
+          macrocycleNum: 2,
+          workoutNum: i + 1,
+          date: day('2026-12-08'),
+          lift: 'Squat',
+          setNum: 1,
+          weight: 200,
+          reps: 5,
+          notes: '',
+        })),
+      );
+      expect((await start({ fromProgram: '5-3-1', program: '5-3-1', macrocycleDate: '2027-01-04', expectedMacrocycleNum: 2 })).status).toBe(201);
+      const history = (await call('GET', '/programs/5-3-1/macrocycles')).body as MacrocycleSummaryResponse[];
+      expect(history.find((m) => m.macrocycleNum === 2)?.status).toBe('completed');
+    });
+
+    it('refuses a length below a mesocycle, past 52 weeks, or not whole mesocycles, writing nothing', async () => {
+      const { start, current } = await seededUser();
+      for (const lengthWeeks of [2, 10, 53, 0]) {
+        const res = await start({ fromProgram: '5-3-1', program: '5-3-1', macrocycleDate: '2026-12-07', expectedMacrocycleNum: 1, lengthWeeks });
+        expect(res.status).toBe(400);
+      }
+      expect(((await current('5-3-1')).body as MacrocycleDashboardResponse).macrocycleNum).toBe(1);
+    });
   });
 
   it('refuses the reserved non-cycle program and a malformed program id', async () => {

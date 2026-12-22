@@ -1,6 +1,7 @@
 import type { MacrocycleWeekSummary, LiftingProgramSpecResponse } from '@lifting-logbook/types';
-import type { ProgramLengthMeta } from '@lifting-logbook/core';
+import { withMacrocycleLength, type ProgramLengthMeta } from '@lifting-logbook/core';
 import {
+  buildPhaseTemplate,
   deriveProgramPhases,
   deriveProgramSummary,
   estimateCompletionDate,
@@ -91,6 +92,18 @@ describe('resolveProgramPlanMeta', () => {
     expect(resolveProgramPlanMeta('leangains', [])).toEqual(REPEATING_12);
     expect(resolveProgramPlanMeta('rpt', [])).toEqual(REPEATING_8);
     expect(resolveProgramPlanMeta('5-3-1', [])).toEqual(MESO_12);
+  });
+
+  // #2675: a built-in runs the length chosen for its macrocycle, in its own blocks.
+  it('runs a built-in for the length chosen for the macrocycle', () => {
+    const fiveThreeOne = withMacrocycleLength([1, 2, 3].map((week) => makeSpec({ week })), 6);
+    expect(resolveProgramPlanMeta('5-3-1', fiveThreeOne)).toEqual({ ...MESO_12, lengthWeeks: 6 });
+    expect(buildPhaseTemplate(resolveProgramPlanMeta('5-3-1', fiveThreeOne)).map((p) => p.name)).toEqual([
+      'Mesocycle 1',
+      'Mesocycle 2',
+    ]);
+    const leangains = withMacrocycleLength([makeSpec({ week: 1 })], 16);
+    expect(resolveProgramPlanMeta('leangains', leangains)).toEqual({ ...REPEATING_12, lengthWeeks: 16 });
   });
 
   it('falls back to a flat block of the spec length for unregistered programs', () => {

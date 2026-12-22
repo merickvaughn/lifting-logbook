@@ -19,6 +19,7 @@ function toRow(row: Macrocycle): MacrocycleRow {
     origin: row.origin as MacrocycleOrigin,
     unmatched: row.unmatched,
     importedThrough: row.importedThrough,
+    lengthWeeks: row.lengthWeeks,
   };
 }
 
@@ -183,6 +184,7 @@ export class PrismaMacrocycleRepository implements IMacrocycleRepository {
           statusChosen: macrocycle.statusChosen ?? false,
           unmatched: macrocycle.unmatched ?? false,
           importedThrough: macrocycle.importedThrough ?? null,
+          lengthWeeks: macrocycle.lengthWeeks ?? null,
         },
       });
       return toRow(row);
@@ -210,6 +212,7 @@ export class PrismaMacrocycleRepository implements IMacrocycleRepository {
           statusChosen: m.statusChosen ?? false,
           unmatched: m.unmatched ?? false,
           importedThrough: m.importedThrough ?? null,
+          lengthWeeks: m.lengthWeeks ?? null,
         })),
       });
     } catch (e) {

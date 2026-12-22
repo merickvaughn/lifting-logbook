@@ -15,6 +15,7 @@ import {
 import type { CustomLift, EquipmentItem, WorkoutLiftResponse } from '@lifting-logbook/types';
 import type { RepositoryBundle } from '../ports/factory';
 import { currentMacrocycleOrFirst, workoutDayRows } from './workout-day.util';
+import { macrocycleProgramSpec } from './macrocycle-spec.util';
 
 type SwapInputRepos = Pick<RepositoryBundle, 'userSettings' | 'liftMetadata' | 'customLift'>;
 
@@ -169,7 +170,7 @@ export async function storeStandingSwaps(
   if (swapFor === undefined && !showsSwap) return;
   await repos.workoutLiftOverride.lockOverrides();
   const [spec, stored, logged] = await Promise.all([
-    repos.liftingProgramSpec.getProgramSpec(program),
+    macrocycleProgramSpec(repos, program, macrocycleNum),
     repos.workoutLiftOverride.getOverrides(program, macrocycleNum, workoutNum),
     hasSets(),
   ]);

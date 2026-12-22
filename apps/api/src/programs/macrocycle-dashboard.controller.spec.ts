@@ -119,6 +119,8 @@ describe('MacrocycleDashboardController', () => {
         macrocycleDashboard: repo,
         macrocycleScheduledWorkout: scheduledRepo,
         liftingProgramSpec: specRepo,
+        // No length chosen for the macrocycle, so it runs the program's own (#2675).
+        macrocycle: { findByNumber: jest.fn().mockResolvedValue(null) },
         liftRecord: liftRecordRepo,
         workoutDateOverride: overrideRepo,
         workoutSkipOverride: skipRepo,

@@ -97,6 +97,8 @@ export type RemovedMacrocycle = {
   origin: MacrocycleOrigin;
   unmatched: boolean;
   importedThrough: string | null;
+  /** The length chosen for it (#2675). Absent in a batch from before then, and read as null. */
+  lengthWeeks?: number | null;
   schedule: Array<{ workoutNum: number; weekNum: number; scheduledDate: string }>;
   /** Rescheduled workouts. */
   dateOverrides: Array<{ workoutNum: number; newDate: string }>;

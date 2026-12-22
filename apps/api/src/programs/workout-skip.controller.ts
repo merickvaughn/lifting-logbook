@@ -29,6 +29,8 @@ class SkipWorkoutDto implements SkipWorkoutRequest {
   reason?: string;
 }
 
+import { macrocycleProgramSpec } from './macrocycle-spec.util';
+
 @Controller('programs/:program')
 export class WorkoutSkipController {
   constructor(
@@ -104,8 +106,9 @@ export class WorkoutSkipController {
     macrocycleId: string | undefined,
     route: string,
   ): Promise<void> {
-    const { liftingProgramSpec, macrocycleDashboard } = repos;
-    const spec = await liftingProgramSpec.getProgramSpec(program);
+    const { macrocycleDashboard } = repos;
+    // As the macrocycle runs it, with any length chosen for it (#2675).
+    const spec = await macrocycleProgramSpec(repos, program, macrocycleNum);
     if (spec.length === 0) {
       throw new NotFoundException(`Program '${program}' not found`);
     }
