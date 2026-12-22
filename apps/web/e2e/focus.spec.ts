@@ -81,7 +81,7 @@ test('trims the suggested lift, then undoes the trim', async ({ page }) => {
 test('changes how today’s lifts are chosen, then picks one', async ({ page }) => {
   await page.goto(DETAIL);
   const focus = page.getByRole('region', { name: 'Focus work' });
-  const mode = focus.getByRole('combobox', { name: 'Shoulders selection today' });
+  const mode = focus.getByRole('combobox', { name: 'How lifts are chosen today for Shoulders' });
   const savedState = () =>
     page.waitForResponse((res) => res.request().method() === 'PUT' && new URL(res.url()).pathname.endsWith('/focus-state'));
   /** Chooses until `landed` shows, as `clickOnceHydrated` does for a click. */
@@ -119,7 +119,7 @@ test('changes how today’s lifts are chosen, then picks one', async ({ page }) 
 test('picks a lift outside the pool, which is planned and named as off the area', async ({ page }) => {
   await page.goto(DETAIL);
   const focus = page.getByRole('region', { name: 'Focus work' });
-  const mode = focus.getByRole('combobox', { name: 'Shoulders selection today' });
+  const mode = focus.getByRole('combobox', { name: 'How lifts are chosen today for Shoulders' });
   const another = focus.getByRole('combobox', { name: 'Pick another lift for Shoulders today' });
   await expect(async () => {
     await mode.selectOption('pick', { timeout: 1_000 });

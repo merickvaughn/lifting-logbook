@@ -223,7 +223,7 @@ describe('FocusWorkout — placement', () => {
     ]);
     expect(screen.queryByText(/together/)).not.toBeInTheDocument();
     // The focus block's controls stay reachable without a list of their own.
-    expect(screen.getByRole('combobox', { name: 'Shoulders selection today' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'How lifts are chosen today for Shoulders' })).toBeInTheDocument();
   });
 
   it('reorders with the arrow buttons and saves the order', async () => {
@@ -365,7 +365,7 @@ describe('FocusWorkout — the timed workout (#1060)', () => {
 
     expect(screen.getByRole('radio', { name: 'Before' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Move Lateral Raise up' })).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Shoulders selection today' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'How lifts are chosen today for Shoulders' })).toBeDisabled();
     expect(screen.getByText('Focus work changes wait until the timer ends, since they reorder its queue.')).toBeInTheDocument();
     expect(mockedSave).not.toHaveBeenCalled();
   });
@@ -486,7 +486,7 @@ describe('FocusWorkout — over-guide advice', () => {
 describe('FocusWorkout — focus block controls', () => {
   it('overrides the selection mode for today and re-plans', async () => {
     renderFocus();
-    const select = screen.getByRole('combobox', { name: 'Shoulders selection today' });
+    const select = screen.getByRole('combobox', { name: 'How lifts are chosen today for Shoulders' });
     expect(select).toHaveValue('');
     expect(within(select).getByRole('option', { name: 'Focus block default (Rules)' })).toBeInTheDocument();
 
@@ -497,7 +497,7 @@ describe('FocusWorkout — focus block controls', () => {
 
   it('clears an override back to the focus block default', async () => {
     renderFocus(focusPlan({ dayState: dayState({ modes: { 'b-shoulders': 'fixed' } }) }));
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Shoulders selection today' }), '');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How lifts are chosen today for Shoulders' }), '');
     await expectSaved(dayState({ modes: {} }));
   });
 
@@ -529,22 +529,23 @@ describe('FocusWorkout — focus block controls', () => {
       });
     const another = () => screen.getByRole('combobox', { name: 'Pick another lift for Shoulders today' });
 
-    it('offers every other lift, the area’s first, then the lifter’s own', () => {
+    it('offers every other lift under headings: the area’s, the rest, then the lifter’s own (#2724)', () => {
       renderFocus(pickPlan(['Lateral Raise']), LIFT_DETAILS, [
         { id: 'c1', name: 'Band Pull-Apart' },
         { id: 'c2', name: 'Old Lift', archived: true },
       ]);
+      const groups = [...another().querySelectorAll('optgroup')];
+      expect(groups.map((group) => group.label)).toEqual(['Trains Shoulders', 'Other lifts', 'Your lifts']);
+      const inGroup = (index: number) => [...(groups[index]?.querySelectorAll('option') ?? [])].map((option) => option.textContent);
       const options = within(another()).getAllByRole('option').map((option) => option.textContent);
       expect(options[0]).toBe('Another lift…');
       // The pool's two lifts are chips, so the list has every other catalog lift and the lifter's own.
       expect(options).toHaveLength(1 + LIFT_CATALOG.length - 2 + 1);
-      expect(options).not.toContain('Lateral Raise · Shoulders');
-      // Both present first, so the order check can fail (indexOf is -1 for a missing label).
-      expect(options).toContain('Arnold Press · Shoulders');
-      expect(options).toContain('Bench Press');
-      expect(options.indexOf('Arnold Press · Shoulders')).toBeLessThan(options.indexOf('Bench Press'));
-      expect(options.at(-1)).toBe('Band Pull-Apart · your lift');
-      expect(options).not.toContain('Old Lift · your lift');
+      expect(options).not.toContain('Lateral Raise');
+      expect(inGroup(0)).toContain('Arnold Press');
+      expect(inGroup(1)).toContain('Bench Press');
+      expect(inGroup(2)).toEqual(['Band Pull-Apart']);
+      expect(options).not.toContain('Old Lift');
     });
 
     it('says the chips are tapped to add or remove, and when nothing is picked', () => {
@@ -553,6 +554,28 @@ describe('FocusWorkout — focus block controls', () => {
       cleanup();
       renderFocus(pickPlan(['Lateral Raise']));
       expect(screen.getByText('Today (tap to add or remove):')).toBeInTheDocument();
+    });
+
+    // #2725: picking replaces the planner's choice, so the empty day says how to get it back.
+    it('says how to get the planner’s choice back when nothing is picked', () => {
+      renderFocus(focusPlan({ dayState: dayState({ modes: { 'b-shoulders': 'pick' } }), groups: [planGroup({ mode: 'pick', items: [] })] }));
+      expect(
+        screen.getByText('To let the planner choose instead, set how lifts are chosen today back to Focus block default.'),
+      ).toBeInTheDocument();
+      cleanup();
+      // A block whose own selection is I pick has no planner's choice to go back to today.
+      renderFocus(focusPlan({ groups: [planGroup({ block: focusBlock({ selection: 'pick' }), items: [] })] }));
+      expect(screen.getByText(/This block is set to I pick, so the planner chooses nothing/)).toBeInTheDocument();
+      cleanup();
+      renderFocus(pickPlan(['Lateral Raise']));
+      expect(screen.queryByText(/planner choose/)).not.toBeInTheDocument();
+    });
+
+    // #2711: a visible label the accessible name starts with.
+    it('labels the selection dropdown visibly', () => {
+      renderFocus();
+      expect(screen.getByRole('combobox', { name: /^How lifts are chosen today/ })).toBeInTheDocument();
+      expect(screen.getByText('How lifts are chosen today')).toBeVisible();
     });
 
     it('saves a lift chosen there as one of today’s picks', async () => {
@@ -717,7 +740,7 @@ describe('FocusWorkout — a failed save', () => {
       .mockImplementationOnce(async (_p: string, _w: number, body: FocusDayState) => body);
     renderFocus();
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shoulders selection today' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'How lifts are chosen today for Shoulders' }), {
       target: { value: 'fixed' },
     });
     fireEvent.click(screen.getByRole('radio', { name: 'Before' }));
