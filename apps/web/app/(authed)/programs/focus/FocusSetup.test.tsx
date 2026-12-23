@@ -1869,6 +1869,7 @@ describe('FocusSetup — the block a training phase suggests (#2478)', () => {
   });
 });
 
+// spec: requirement-245
 describe('FocusSetup — the length of a new focus block (#2814)', () => {
   // Friday, November 20: a block added today used to run November 1 to 30, with 10 days left.
   const D20 = '2026-11-20';
