@@ -117,6 +117,24 @@ describe("updateMaxes reads a set at the share it was planned at (#1855)", () =>
     expect(result.maxes[0]?.weight).toBe(105);
   });
 
+  // A set with an `own` modification moves that modification's max, planned from the max it started with.
+  it("several sessions planned at a whole own max, then one at the share, flag no reduction", () => {
+    const records = [
+      ...session(1, "2026-01-05", 100, 100),
+      ...session(2, "2026-01-08", 100, 100),
+      ...session(3, "2026-01-12", 70, 70),
+    ].map((r) => ({ ...r, modifications: ["paused"] }));
+    const row = rowAt(SHARE, "linear");
+    const result = updateMaxes([row], [{ lift: row.lift, weight: 100, dateUpdated: new Date("2026-01-01") }], records, {
+      program: "custom",
+      liftOverrides: new Map(),
+      modificationModes: new Map([["paused", "own"]]),
+      modificationMaxes: [{ modificationId: "paused", weight: 100, dateUpdated: new Date("2026-01-01") }],
+    });
+    expect(result.flagged).toEqual([]);
+    expect(result.modificationMaxes).toEqual([expect.objectContaining({ modificationId: "paused", weight: 105 })]);
+  });
+
   // A bodyweight set's plan is its added load, so a plan equal to the max says nothing about the share.
   it("a bodyweight set keeps the row's share even when its plan equals the max", () => {
     const records = session(1, "2026-01-05", 100, 100).map((r) => ({ ...r, loggedBodyWeight: 0.5 }));
