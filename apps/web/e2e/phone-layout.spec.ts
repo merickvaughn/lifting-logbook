@@ -133,6 +133,18 @@ test('the header is one row while a long page scrolls, and Menu reaches every de
   }
 });
 
+// Its own test: the one above is near its time limit with eight destinations (#2868).
+test('Menu leads with Dashboard, which goes to the current macrocycle (#2868)', async ({ page }) => {
+  await page.goto('/history');
+  const menu = page.getByRole('button', { name: 'Menu' });
+  const nav = page.getByRole('navigation', { name: 'Primary' });
+  await menu.click();
+  await expect(nav.getByRole('link').first()).toHaveText('Dashboard');
+  await nav.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  await expect(page).toHaveURL(/\/macrocycle\/1$/, { timeout: 30_000 });
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('at 320px the brand gives way, so the header controls stay clear of the avatar (#2191)', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/macrocycle/1/workout/1', { timeout: 90_000 });
