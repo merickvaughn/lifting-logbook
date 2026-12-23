@@ -59,4 +59,6 @@ export interface IFocusRepository {
     workoutNum: number,
     state: FocusDayState,
   ): Promise<FocusDayState>;
+  /** Deletes the saved focus choices of these workouts, as a shortened macrocycle drops them (#2726). */
+  deleteDayStates(program: string, macrocycleNum: number, workoutNums: readonly number[]): Promise<void>;
 }

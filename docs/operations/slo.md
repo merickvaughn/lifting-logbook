@@ -13,6 +13,10 @@ policy, and how compliance is measured. Methodology rationale is in
 | Availability | 99.5% | 28-day rolling |
 | p95 latency | < 1 s | 28-day rolling |
 
+These two targets are [quality-1](../spec/quality.md#quality-1) and
+[quality-2](../spec/quality.md#quality-2) in the specification catalogue, which is where they are
+changed ([ADR-060](../adr/ADR-060-specification-catalogue.md)).
+
 ### Availability definition
 
 A request is **good** if the API returns a non-5xx HTTP response. A request is **bad** if it

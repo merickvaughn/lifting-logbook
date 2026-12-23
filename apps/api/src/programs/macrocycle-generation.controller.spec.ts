@@ -4,6 +4,7 @@ import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { MacrocycleGenerationController } from './macrocycle-generation.controller';
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
+import { MacrocycleLengthService } from './macrocycle-length.service';
 
 const MOCK_USER = { id: 'test-user', email: 'test@example.com', provider: 'dev' };
 
@@ -54,6 +55,8 @@ describe('MacrocycleGenerationController', () => {
       controllers: [MacrocycleGenerationController],
       providers: [
         { provide: MacrocycleGenerationService, useValue: service },
+        // The length route's own tests are macrocycle-length.e2e.spec.ts (#2726).
+        { provide: MacrocycleLengthService, useValue: {} },
         { provide: REPOSITORY_FACTORY, useValue: factory },
       ],
     }).compile();

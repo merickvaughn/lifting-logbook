@@ -251,6 +251,13 @@ export class PrismaFocusRepository implements IFocusRepository {
     return parseFocusDayState(row.state);
   }
 
+  async deleteDayStates(program: string, macrocycleNum: number, workoutNums: readonly number[]): Promise<void> {
+    if (workoutNums.length === 0) return;
+    await this.prisma.focusDayState.deleteMany({
+      where: { userId: this.userId, program, macrocycleNum, workoutNum: { in: [...workoutNums] } },
+    });
+  }
+
   private createInput(block: FocusBlock): Prisma.FocusBlockUncheckedCreateInput {
     return {
       id: block.id,

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SkipForm from './SkipForm';
 import { skipWorkout, unskipWorkout } from '@/lib/client-api';
@@ -71,7 +71,7 @@ describe('SkipForm: the result is said and keyboard focus is kept (#2472)', () =
     // The same element, or a screen reader wouldn't announce it.
     expect(status).toHaveTextContent('Workout skipped.');
     expect(status).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Mark as Skipped/ })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Mark as Skipped/ })).toHaveFocus());
     expect(mockRefresh).toHaveBeenCalledTimes(1);
 
     rerender(form(true));
@@ -87,7 +87,8 @@ describe('SkipForm: the result is said and keyboard focus is kept (#2472)', () =
     await user.click(screen.getByRole('button', { name: 'Undo Skip' }));
 
     expect(screen.getByRole('status')).toHaveTextContent('Skip undone.');
-    expect(screen.getByRole('button', { name: /Undo Skip/ })).toHaveFocus();
+    // useFormFocus moves focus in an effect, which can run after the status under load (#2820).
+    await waitFor(() => expect(screen.getByRole('button', { name: /Undo Skip/ })).toHaveFocus());
   });
 
   it('says nothing was skipped when the write fails', async () => {

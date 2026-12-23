@@ -87,7 +87,7 @@ export default function WorkingSetRow({
    * the timer is on, a ▶ that starts the timer here, and what a Log of it tells the timer. Absent
    * when the timer doesn't queue it.
    */
-  timer?: { current: boolean; onStart: () => void; onLogged: () => void } | undefined;
+  timer?: { current: boolean; onASet: boolean; onStart: () => void; onLogged: () => void } | undefined;
   lift: string;
   /**
    * No program plans the set (#1745, a non-cycle workout): it logs no `plannedWeight`, and its
@@ -224,6 +224,19 @@ export default function WorkingSetRow({
   // Whether anything was changed since Edit opened the form (#2510).
   const edited = useRef(false);
   const cancelButton = useRef<HTMLButtonElement>(null);
+  // When the timer moves onto this set from another (the set before it ended), bring the row up
+  // clear of the timer's dock and the bottom strip, which the page's scroll padding covers (#2732).
+  // Only at that moment: not when a run starts or is restored on load, and not again during its
+  // rest, so a lifter who scrolled away stays there. Focus doesn't move.
+  const isTimerSet = timer?.current === true;
+  const timerOnASet = timer?.onASet === true;
+  const was = useRef({ isTimerSet, timerOnASet });
+  useEffect(() => {
+    if (isTimerSet && !was.current.isTimerSet && was.current.timerOnASet) {
+      focus.row.current?.scrollIntoView?.({ block: 'nearest' });
+    }
+    was.current = { isTimerSet, timerOnASet };
+  }, [isTimerSet, timerOnASet, focus.row]);
 
   function handleEditStart() {
     edited.current = false;

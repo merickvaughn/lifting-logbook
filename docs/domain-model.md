@@ -596,7 +596,11 @@ One macrocycle can run a length of its own, chosen when it starts and stored as
 above, still never below the block. The API reads a macrocycle's spec through
 `macrocycleProgramSpec`, and the web applies the `lengthWeeks` the macrocycle responses carry. A
 chosen length is whole blocks, at most 52 weeks ([#2675](https://github.com/merickvaughn/lifting-logbook/issues/2675),
-ADR-048 Amendment 1).
+ADR-048 Amendment 1). The macrocycle in progress can change its length from its dashboard
+(`POST /programs/:program/macrocycles/:macrocycleNum/length`): workout numbers stay, the added ones
+follow the last, and workouts logged past a shortened end are kept outside the schedule or moved onto
+its last unlogged days, as the lifter chooses ([#2726](https://github.com/merickvaughn/lifting-logbook/issues/2726),
+Amendment 2).
 
 `programLengths.ts` owns the canonical mapping and the helpers that keep the web grid
 and the API in lockstep: `expandSpecToLength`, `mesocycleWeekForProgramWeek`,
