@@ -156,6 +156,10 @@ export class InMemoryFocusRepository implements IFocusRepository, NumberedStore,
     return structuredClone(state);
   }
 
+  async deleteDayStates(program: string, macrocycleNum: number, workoutNums: readonly number[]): Promise<void> {
+    for (const workoutNum of workoutNums) this.dayStates.delete(dayKey(program, macrocycleNum, workoutNum));
+  }
+
   private startTaken(series: string, start: string, exceptId?: string): boolean {
     for (const block of this.blocks.values()) {
       if (block.series === series && block.start === start && block.id !== exceptId) return true;

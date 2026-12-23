@@ -45,6 +45,7 @@ export type ConflictErrorCode =
   | 'macrocycle-moved'
   | 'macrocycle-not-current'
   | 'macrocycle-read-only'
+  | 'length-plan-changed'
   | 'overwrite-counts-changed'
   | 'overwrite-undo-backup-gone'
   | 'overwrite-undo-later-overwrite'
@@ -62,6 +63,8 @@ export type UnprocessableErrorCode = 'idempotency-key-reused';
 export type BadRequestErrorCode =
   | 'breakdown-mismatch'
   | 'continue-refused'
+  | 'logged-past-end'
+  | 'logged-past-end-no-room'
   | 'macrocycle-id-required'
   | 'one-own-modification'
   | 'program-reserved';
