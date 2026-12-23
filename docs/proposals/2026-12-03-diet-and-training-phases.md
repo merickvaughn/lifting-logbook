@@ -1,8 +1,10 @@
 # Proposal: Diet and Training Phases
 
-**Status:** `draft`
+**Status:** `accepted`
 **Date:** 2026-12-03
 **Issue:** [#1560](https://github.com/merickvaughn/lifting-logbook/issues/1560) ([#1562](https://github.com/merickvaughn/lifting-logbook/issues/1562)–[#1565](https://github.com/merickvaughn/lifting-logbook/issues/1565))
+
+> **2026-12-23:** parts 1–3 shipped ([#1562](https://github.com/merickvaughn/lifting-logbook/issues/1562), [#1563](https://github.com/merickvaughn/lifting-logbook/issues/1563), [#1564](https://github.com/merickvaughn/lifting-logbook/issues/1564)): the phase API in `apps/api/src/phases/`, the Settings → Phases page and the calendar bands. Part 4 ([#1565](https://github.com/merickvaughn/lifting-logbook/issues/1565)) and the tracking issue [#1560](https://github.com/merickvaughn/lifting-logbook/issues/1560) are open, so the status stays `accepted` until they close ([#2738](https://github.com/merickvaughn/lifting-logbook/issues/2738)).
 
 ---
 
