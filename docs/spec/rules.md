@@ -3075,6 +3075,21 @@ A missing-amount advisory flags each counted dose whose amount is blank.
 
 Code: `packages/core/src/supplements/advisories.ts` (`missingAmount`)
 
+### rule-320
+
+**Status:** accepted · **Authority:** [#2797][i-2797] (the owner's decision, design record)
+
+A workout is ended once the lifter finishes or ends it, or an import stores its sets. The mark
+stays with the workout when its macrocycle is renumbered or its length change moves it, and goes
+when its last logged set is deleted, an import's undo empties it, or a length change clears its
+day. Every workout logged before the mark existed was marked ended when it was added. The workout
+read returns it as `ended`; reading a workout with logged sets and no mark as partly logged rather
+than done comes with [#2851][i-2851] and [#2852][i-2852].
+
+Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEnd`),
+`apps/api/src/programs/import-handlers.ts` (`markImportedWorkoutsEnded`, `clearEmptiedWorkoutsEnd`),
+`apps/api/prisma/migrations/20261223130000_add_workout_end_mark/migration.sql`
+
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md
 [adr-036]: ../adr/ADR-036-muscle-group-defaults-and-fractional-set-counts.md
@@ -3113,6 +3128,9 @@ Code: `packages/core/src/supplements/advisories.ts` (`missingAmount`)
 [i-269]: https://github.com/merickvaughn/lifting-logbook/issues/269
 [i-2748]: https://github.com/merickvaughn/lifting-logbook/issues/2748
 [i-2749]: https://github.com/merickvaughn/lifting-logbook/issues/2749
+[i-2797]: https://github.com/merickvaughn/lifting-logbook/issues/2797
+[i-2851]: https://github.com/merickvaughn/lifting-logbook/issues/2851
+[i-2852]: https://github.com/merickvaughn/lifting-logbook/issues/2852
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md

@@ -14,6 +14,7 @@ import {
   StrengthGoalEntry,
   LiftingProgramSpec,
   ImportPreImage,
+  parseLiftRecordNaturalKey,
   parseLiftRecords,
   parseTrainingMaxes,
   parseStrengthGoals,
@@ -101,6 +102,29 @@ export async function markImportedWorkoutsEnded(
   const workouts = new Map(rows.map((r) => [`${r.macrocycleNum}:${r.workoutNum}`, r]));
   for (const { macrocycleNum, workoutNum } of workouts.values()) {
     await repos.workoutEndMark.endWorkout(program, macrocycleNum, workoutNum);
+  }
+}
+
+/**
+ * Clears the end mark of each workout that deleting these sets left with none (#2850), so logging
+ * it again starts it as partly logged rather than done. `keys` are lift-record natural keys.
+ */
+export async function clearEmptiedWorkoutsEnd(
+  repos: Pick<RepositoryBundle, 'liftRecord' | 'workoutEndMark'>,
+  program: string,
+  keys: readonly string[],
+): Promise<void> {
+  const byMacrocycle = new Map<number, Set<number>>();
+  for (const key of keys) {
+    const set = parseLiftRecordNaturalKey(key);
+    if (!set) continue;
+    byMacrocycle.set(set.macrocycleNum, (byMacrocycle.get(set.macrocycleNum) ?? new Set()).add(set.workoutNum));
+  }
+  for (const [macrocycleNum, workoutNums] of byMacrocycle) {
+    const logged = await repos.liftRecord.getLoggedWorkoutNums(program, macrocycleNum);
+    for (const workoutNum of workoutNums) {
+      if (!logged.has(workoutNum)) await repos.workoutEndMark.clearEnd(program, macrocycleNum, workoutNum);
+    }
   }
 }
 

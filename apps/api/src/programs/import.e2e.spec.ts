@@ -574,10 +574,9 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     });
 
     // #2850: an imported workout is history, so it reads ended, not partly logged (#2797).
-    it('marks each workout it stores sets for as ended', async () => {
-      expect((await importCsv('import-end', LIFT_CSV, '?mode=commit&destination=lift-records')).json()).toMatchObject({
-        created: 1,
-      });
+    it('marks each workout it stores sets for as ended, and its undo clears the mark', async () => {
+      const commit = (await importCsv('import-end', LIFT_CSV, '?mode=commit&destination=lift-records')).json();
+      expect(commit).toMatchObject({ created: 1 });
       const repos = await app
         .get<IRepositoryFactory>(REPOSITORY_FACTORY)
         .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
@@ -586,6 +585,14 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       const [set] = stored;
       if (!set) throw new Error('no set stored');
       expect([...(await repos.workoutEndMark.getEndedForMacrocycle('import-end', set.macrocycleNum))]).toEqual([set.workoutNum]);
+
+      const undo = await app.getHttpAdapter().getInstance().inject({
+        method: 'POST',
+        url: `/programs/import-end/import/${commit.batchId}/undo`,
+        headers: AUTH,
+      });
+      expect(undo.json()).toMatchObject({ restored: 1 });
+      expect(await repos.workoutEndMark.getEndedForMacrocycle('import-end', set.macrocycleNum)).toEqual(new Set());
     });
 
     // The save runs in the request's RLS transaction, which a failed statement aborts, so the

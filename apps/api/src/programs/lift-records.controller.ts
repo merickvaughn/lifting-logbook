@@ -72,7 +72,7 @@ import {
   lockForImport,
 } from './macrocycle-history.util';
 import { liftNamesFor, effectiveSlotMapFor } from './effective-slot-map.util';
-import { writeFileNumberRows } from './import-handlers';
+import { clearEmptiedWorkoutsEnd, writeFileNumberRows } from './import-handlers';
 import { ReadBeforeRlsTransaction, RlsTxTimeout } from '../adapters/prisma/rls-context';
 import { IMPORT_TX_MAX_WAIT_MS, IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
@@ -396,10 +396,7 @@ export class LiftRecordsController {
     if (program === NON_CYCLE_PROGRAM) await forgetNonCycleBatchKeys(repos, [naturalKey]);
     else {
       await forgetSetBatchKeys(repos, program, [naturalKey]);
-      // A workout left with no sets forgets that it was ended, so logging it again starts it as
-      // partly logged rather than done (#2850).
-      const logged = await repos.liftRecord.getLoggedWorkoutNums(program, key.macrocycleNum);
-      if (!logged.has(key.workoutNum)) await repos.workoutEndMark.clearEnd(program, key.macrocycleNum, key.workoutNum);
+      await clearEmptiedWorkoutsEnd(repos, program, [naturalKey]);
     }
   }
 

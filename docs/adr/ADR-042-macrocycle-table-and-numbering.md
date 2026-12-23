@@ -319,6 +319,24 @@ Re-importing a file that has grown since its last import should add its new sess
 
 - The migration `20261113000002_import_batch_macrocycles` adds one nullable column, so the old revision runs on it unchanged. **Rollback:** revert the API image. The old revision still removes an emptied `imported` macrocycle through the numbers of the batch's set keys. It doesn't recompute a macrocycle that keeps rows, or release a status a batch chose, so after undoing an Assign import a joined macrocycle keeps dates and a status that still cover the deleted rows. Undo grown-file imports before reverting, or accept that.
 
+## Amendment: the workout end mark joins the numbered tables ([#2850](https://github.com/merickvaughn/lifting-logbook/issues/2850))
+
+**Context.** [#2797](https://github.com/merickvaughn/lifting-logbook/issues/2797) needs to know which workouts the lifter ended, so a workout with sets still to log reads as partly logged. The mark is a new table, `workout_end_mark`, keyed `(userId, program, macrocycleNum, workoutNum)` like `workout_skip_override`. Anything keyed by a macrocycle number has to move when the numbers move, or the mark lands on another macrocycle's workout.
+
+**Decision.**
+
+1. `workout_end_mark` is in `NUMBERED_TABLES`, so the API's renumbering, a macrocycle's delete and Clear data reach it, and the in-memory adapter is a numbered store.
+2. Its migration, `20261223130000_add_workout_end_mark`, adds it to all four SQL lists the decision of [#1200](https://github.com/merickvaughn/lifting-logbook/issues/1200) says must match: `macrocycle_forced_tables()`, the owners in `macrocycle_lock_every_user`, the tables of `macrocycle_rewrite_numbers` and the held numbers of `macrocycle_unstarted_numbers`. Each is otherwise unchanged. `down.sql` puts the four back without it before dropping the table.
+3. The table has forced row-level security with the same user policy as the other numbered tables. The backfill, one mark per workout with a logged set, runs with FORCE off on `lift_record` for its one `INSERT`, as [#1236](https://github.com/merickvaughn/lifting-logbook/issues/1236)'s migrations do, and turns on the new table's row-level security once it is filled.
+4. Moves inside a macrocycle carry it too: a length change that moves a logged workout moves its mark, and one that clears a day drops it.
+
+**Alternatives rejected.**
+
+- **A column on `lift_record`.** A workout has many sets, so the mark would be copied onto each and could disagree between them, and a workout ended with no sets would have nowhere to keep it.
+- **Leaving the SQL runbook functions out.** The API's renumbering doesn't call them, but the runbook does, and a mark left on its old number would read as ended on another macrocycle's workout.
+
+**Consequences.** One more table every numbered path must carry; the existing DB tests pin `NUMBERED_TABLES` to every table with a `"macrocycleNum"` column and `macrocycle_forced_tables()` to `NUMBERED_TABLES`, so a later table can't be left out of either. The other two SQL lists are checked by the renumbering tests, which seed a row in every numbered table.
+
 ## References
 
 1. [PostgreSQL 16 — Row Security Policies](https://www.postgresql.org/docs/16/ddl-rowsecurity.html)

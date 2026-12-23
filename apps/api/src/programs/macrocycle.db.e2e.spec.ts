@@ -717,6 +717,7 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
       await owner.workoutSkipOverride.create({ data: { ...at, workoutNum: 2 } });
       await owner.workoutLiftOverride.create({ data: { ...at, workoutNum: 1, lift: 'Dips', action: 'add' } });
       await owner.focusDayState.create({ data: { ...at, workoutNum: 1, state: {} } });
+      await owner.workoutEndMark.create({ data: { ...at, workoutNum: 1 } });
     }
 
     /** Each numbered table's distinct numbers for `userId`, read as the owner. */
