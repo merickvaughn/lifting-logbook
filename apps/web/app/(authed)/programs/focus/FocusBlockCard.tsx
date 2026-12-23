@@ -290,6 +290,9 @@ export default function FocusBlockCard({
       <div id={bodyId} className={styles.blockBody} hidden={!open}>
         {open && (
           <>
+            {/* Every setting saves as it changes, which nothing else on the page says (#2629). At the
+                top, where a new block's card is brought into view. */}
+            <p className={`${styles.muted} ${styles.saveNote}`}>Changes save as you make them. Done, at the end, closes the block.</p>
             <Field label="Area or quality">
               <Select<FocusTarget>
                 label="Area or quality"
@@ -571,15 +574,13 @@ export default function FocusBlockCard({
               </div>
             </Field>
 
-            {/* Every setting saves as it changes, which nothing else on the page says (#2629). Done
-                ends the card's long Tab walk: it closes the card and goes back to its header (#2526). */}
+            {/* Done ends the card's long Tab walk: it closes the card and goes back to its header (#2526). */}
             <div className={`${styles.row} ${styles.cardEnd}`}>
               {/* A queued block's Remove is in its header already. */}
               {!queued && (
                 <ConfirmRemove label="Remove this focus block" name={`${area} (${rangeLabel(block)})`} danger onConfirm={onRemove} />
               )}
               <span className={styles.cardDone}>
-                <span className={styles.muted}>Changes save as you make them.</span>
                 <button
                   type="button"
                   className={`${styles.btn} ${styles.btnPrimary} focus-ring`}

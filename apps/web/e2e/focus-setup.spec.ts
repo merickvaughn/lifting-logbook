@@ -104,7 +104,8 @@ test.describe('keyboard focus after a create', () => {
     await page.goto('/programs/focus');
   });
 
-  test('stays on + Add focus block while it saves and after', async ({ page }) => {
+  // After the save, focus goes to the new block's header, brought into view (#2629 usability test).
+  test('stays on + Add focus block while it saves, then goes to the new block’s header', async ({ page }) => {
     const add = page.getByRole('button', { name: '+ Add focus block' });
     let answer: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (answer = resolve));
@@ -119,32 +120,32 @@ test.describe('keyboard focus after a create', () => {
     answer();
     await expect(page.getByText('Added the Triceps focus block.')).toBeAttached();
     await expect(add).not.toHaveAttribute('aria-disabled');
-    expect(await focused(page)).toBe('+ Add focus block');
+    await expect(page.getByRole('button', { name: /^Triceps (Monthly|Quarterly)/, expanded: true })).toBeFocused();
   });
 
   // #2526: an open block held 40-odd Tab stops between + Add focus block and the prompts above it.
-  // Its Done, the stop just before + Add, closes it and goes to its header.
+  // The add now leaves focus on the new block's header, above its settings.
   test('gets from + Add focus block back to Renew in at most 20 key presses', async ({ page }) => {
     const add = page.getByRole('button', { name: '+ Add focus block' });
     await page.getByRole('combobox', { name: 'Area or quality for a new focus block' }).selectOption('Triceps');
     const created = saved(page, 'POST');
     await add.press('Enter');
     await created;
-    await expect(page.getByRole('button', { name: /^Triceps (Monthly|Quarterly)/, expanded: true })).toBeVisible();
-    expect(await focused(page)).toBe('+ Add focus block');
+    await expect(page.getByRole('button', { name: /^Triceps (Monthly|Quarterly)/, expanded: true })).toBeFocused();
 
-    let presses = 0;
+    // The add's own Enter counts.
+    let presses = 1;
     while (!(await focused(page)).startsWith('Renew for') && presses <= 20) {
-      const onDone = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Done with Triceps');
-      await page.keyboard.press(onDone ? 'Enter' : 'Shift+Tab');
+      await page.keyboard.press('Shift+Tab');
       presses += 1;
     }
     expect(await focused(page)).toBe('Renew for November');
     expect(presses).toBeLessThanOrEqual(20);
   });
 
-  // #2629: on a phone, right after the add, the open block says its changes save and offers Done.
-  test('a new block shows Done and says changes save, without scrolling, at 375 by 812', async ({ page }) => {
+  // #2629: on a phone, right after the add, the new block's header and the line saying its changes
+  // save are on screen, and Done at its end closes it.
+  test('a new block says its changes save, without scrolling, at 375 by 812', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     const add = page.getByRole('button', { name: '+ Add focus block' });
     await page.getByRole('combobox', { name: 'Area or quality for a new focus block' }).selectOption('Triceps');
@@ -152,8 +153,13 @@ test.describe('keyboard focus after a create', () => {
     const created = saved(page, 'POST');
     await add.click();
     await created;
-    await expect(page.getByRole('button', { name: 'Done with Triceps' })).toBeInViewport();
-    await expect(page.getByText('Changes save as you make them.')).toBeInViewport();
+    const toggle = page.getByRole('button', { name: /^Triceps (Monthly|Quarterly)/, expanded: true });
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(/^Changes save as you make them\./)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('radiogroup', { name: 'Period' })).toBeInViewport();
+    await page.getByRole('button', { name: 'Done with Triceps' }).click();
+    await expect(page.getByRole('button', { name: /^Triceps (Monthly|Quarterly)/, expanded: false })).toBeFocused();
   });
 
   test('stays on + Add focus block when the save fails', async ({ page }) => {
