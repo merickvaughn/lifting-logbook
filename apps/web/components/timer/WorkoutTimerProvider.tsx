@@ -1,7 +1,14 @@
 'use client';
 
 import { createContext, useContext, useMemo } from 'react';
-import { currentSetOf, doneThroughIndex, flattenSets, formatDuration, queueSummary } from '@lifting-logbook/core';
+import {
+  currentSetOf,
+  doneFromIndex,
+  doneThroughIndex,
+  flattenSets,
+  formatDuration,
+  queueSummary,
+} from '@lifting-logbook/core';
 import type { TimerLiftPlan } from '@lifting-logbook/core';
 import type { TimerGrouping } from '@/lib/timerPlan';
 import { useDayGroupedLifts } from '@/lib/useDayGroupedLifts';
@@ -33,8 +40,13 @@ export interface TimerRowState {
    * in one workout, and only position tells the two apart (issue #971).
    */
   activeLiftIndex: number | null;
-  /** Every set index at or below this one is finished. `-1` when none are. */
+  /**
+   * The timer finished every set index from {@link doneFromIndex} through this one. `-1` when it
+   * finished none.
+   */
   doneThroughIndex: number;
+  /** The set the lifter started the run at: the sets before it weren't done by the timer (#2731). */
+  doneFromIndex: number;
   /** Starts the session at the given flat set index. */
   startAtSet: (setIndex: number) => void;
   /** Starts the session from the beginning. */
@@ -123,7 +135,7 @@ export default function WorkoutTimerProvider({
   const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer: UseWorkoutTimerResult = useWorkoutTimer(lifts, workout);
   usePublishWorkoutInProgress(timer, workout, title ?? `Workout ${workoutNum}`);
-  const { effectiveLifts, phase, running, finished, queue, settings, startAtSet, startAt, finishSet } = timer;
+  const { effectiveLifts, phase, run, running, finished, queue, settings, startAtSet, startAt, finishSet } = timer;
 
   const summary = useMemo(() => queueSummary(queue), [queue]);
 
@@ -145,6 +157,8 @@ export default function WorkoutTimerProvider({
       // A set's own rest means the set is finished, so it counts as done while the rest is
       // still counting; a rest-pause set's stage rest doesn't (#1741).
       doneThroughIndex: doneThroughIndex(phase),
+      // The sets before the one the lifter started at weren't done by the timer (#2731).
+      doneFromIndex: doneFromIndex(queue, run),
       startAtSet: (setIndex: number) => {
         if (!running) playStartChime(settings);
         startAtSet(setIndex);
@@ -160,7 +174,7 @@ export default function WorkoutTimerProvider({
         : null,
       setIndexOf: (liftIndex, setLabel) => setIndexes.get(setKey(liftIndex, setLabel)) ?? null,
     }),
-    [running, finished, phase, startAtSet, startAt, finishSet, settings, summary, setIndexes],
+    [running, finished, phase, run, queue, startAtSet, startAt, finishSet, settings, summary, setIndexes],
   );
 
   return (

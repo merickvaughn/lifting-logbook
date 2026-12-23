@@ -1,0 +1,23 @@
+diff --git a/node_modules/@jest/transform/build/ScriptTransformer.js b/node_modules/@jest/transform/build/ScriptTransformer.js
+index 0fe4bda..3027d3b 100644
+--- a/node_modules/@jest/transform/build/ScriptTransformer.js
++++ b/node_modules/@jest/transform/build/ScriptTransformer.js
+@@ -925,13 +925,14 @@ const writeCacheFile = (cachePath, fileData) => {
+ /**
+  * On Windows, renames are not atomic, leading to EPERM exceptions when two
+  * processes attempt to rename to the same target file at the same time.
+- * If the target file exists we can be reasonably sure another process has
+- * legitimately won a cache write race and ignore the error.
++ * The target may not be visible yet while the winning rename is still in
++ * flight, so ignore every EPERM: the transform result is still returned, only
++ * this cache write is skipped. Backported from Jest 30 (jestjs/jest#11104) for
++ * lifting-logbook#2794.
+  */
+ const cacheWriteErrorSafeToIgnore = (e, cachePath) =>
+   process.platform === 'win32' &&
+-  e.code === 'EPERM' &&
+-  fs().existsSync(cachePath);
++  e.code === 'EPERM';
+ const readCacheFile = cachePath => {
+   if (!fs().existsSync(cachePath)) {
+     return null;

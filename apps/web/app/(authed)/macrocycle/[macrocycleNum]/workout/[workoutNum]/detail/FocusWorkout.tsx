@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useRef, useState, useTransition, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useTransition, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type {
@@ -61,6 +61,8 @@ interface Props {
   customLifts?: readonly CustomLiftName[] | undefined;
   /** What each planned lift says about equipment and swaps, by position (#2288). */
   equipment?: readonly SlotEquipment[] | undefined;
+  /** Each planned lift's logged working sets, by position (#2731). */
+  loggedSetNums?: readonly (readonly number[])[] | undefined;
   plan: FocusDayPlanResponse;
 }
 
@@ -154,6 +156,7 @@ export default function FocusWorkout({
   liftDetails,
   customLifts,
   equipment,
+  loggedSetNums,
   plan,
 }: Props) {
   const router = useRouter();
@@ -175,12 +178,34 @@ export default function FocusWorkout({
   // Set by any change to which lifts run, or to the order the timer queues them in; the
   // page re-plans once the queue drains.
   const needsReplan = useRef(false);
+  // A selection change says what it did once the re-planned day arrives (#2761): the block and
+  // the option chosen, held until then. A failed save drops it; the alert says what happened.
+  // Said under that block's dropdown, where the lifter is looking.
+  const [status, setStatus] = useState<{ blockId: string; text: string } | null>(null);
+  const announce = useRef<{ blockId: string; choice: string } | null>(null);
+
+  useEffect(() => {
+    const pendingAnnounce = announce.current;
+    if (pendingAnnounce === null) return;
+    announce.current = null;
+    const group = plan.groups.find((g) => g.block.id === pendingAnnounce.blockId);
+    if (group === undefined) return;
+    const lifts = group.items.length;
+    const sets = group.items.reduce((sum, item) => sum + item.sets, 0);
+    setStatus({
+      blockId: pendingAnnounce.blockId,
+      text:
+        `${group.block.area}: ${pendingAnnounce.choice}. ${lifts} ${lifts === 1 ? 'lift' : 'lifts'}, ${sets} ${sets === 1 ? 'set' : 'sets'}. ` +
+        `Focus work is now ${plan.sets} sets · ${toMinutes(plan.seconds)} min.`,
+    });
+  }, [plan]);
 
   function save(next: FocusDayState, replan: boolean) {
     const seq = ++latestSave.current;
     if (replan) needsReplan.current = true;
     setState(next);
     setError(null);
+    setStatus(null);
     setSaving((n) => n + 1);
     saveQueue.current = saveQueue.current.then(async () => {
       try {
@@ -189,6 +214,7 @@ export default function FocusWorkout({
         logClientError('saveFocusDayState', e, { program, macrocycleNum, workoutNum });
         if (followMovedMacrocycle(e)) return;
         if (seq === latestSave.current) {
+          announce.current = null;
           setState(saved.current);
           setError(writeFailureMessage(e, 'Couldn’t save your focus work changes. Please try again.'));
         }
@@ -244,7 +270,14 @@ export default function FocusWorkout({
     const modes = { ...state.modes };
     if (mode === undefined) delete modes[blockId];
     else modes[blockId] = mode;
+    const block = groups.find((g) => g.block.id === blockId)?.block;
+    // Worded as the dropdown's options are.
+    const choice =
+      mode !== undefined ? `${FOCUS_SELECTION_LABEL[mode]} today`
+      : block !== undefined ? `Focus block default (${FOCUS_SELECTION_LABEL[block.selection]})`
+      : 'Focus block default';
     save({ ...state, modes }, true);
+    announce.current = { blockId, choice };
   }
 
   function togglePick(blockId: string, lift: string) {
@@ -342,6 +375,10 @@ export default function FocusWorkout({
             </select>
           </label>
         </div>
+        {/* Always in the page, so a screen reader hears what is written into it (#2761). */}
+        <p className={styles.focusStatus} role="status">
+          {status?.blockId === block.id ? status.text : ''}
+        </p>
         {overlapText && <p className={styles.fgNote}>{overlapText}</p>}
         {deloadText && <p className={styles.fgNote}>{deloadText}</p>}
         {/* A Skip deload plans nothing, so there is nothing to pick. */}
@@ -419,7 +456,7 @@ export default function FocusWorkout({
     );
   }
 
-  const listProps = { liftDetails, customLifts, macrocycleNum, workoutNum, unit, program, equipment };
+  const listProps = { liftDetails, customLifts, macrocycleNum, workoutNum, unit, program, equipment, loggedSetNums };
 
   /** The heading's id is `${ids}-${key}`, which the module's `aria-labelledby` names. */
   function moduleHead(
