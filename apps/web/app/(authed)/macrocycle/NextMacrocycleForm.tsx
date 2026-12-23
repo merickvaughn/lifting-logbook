@@ -568,7 +568,12 @@ export default function NextMacrocycleForm({
                         aria-invalid={invalid || undefined}
                         onChange={(e) => setEdits((prev) => ({ ...prev, [m.lift]: e.target.value }))}
                       />
-                      <span id={hintId} className={invalid ? `${styles.hint} ${styles.hintError}` : styles.hint}>
+                      {/* Live, like the Length step's hint, so the error is heard as it appears (#2836). */}
+                      <span
+                        id={hintId}
+                        className={invalid ? `${styles.hint} ${styles.hintError}` : styles.hint}
+                        aria-live="polite"
+                      >
                         {invalid ? 'Enter a positive number' : sourceText(m)}
                         {!invalid && value !== null && unit !== 'lbs' && ` · ≈ ${show(value)}`}
                       </span>
@@ -602,11 +607,18 @@ export default function NextMacrocycleForm({
             className={styles.input}
             value={startDate}
             aria-describedby={`${ids}-date-hint`}
+            aria-invalid={dateMissing || undefined}
             onChange={(e) => setStartDate(e.target.value)}
           />
-          <span id={`${ids}-date-hint`} className={styles.hint}>
-            Today unless you change it. It can be in the past or the future; the macrocycle’s
-            workouts are dated from it.
+          {/* A cleared date is flagged here, not only back on Review (#2836). */}
+          <span
+            id={`${ids}-date-hint`}
+            className={dateMissing ? `${styles.hint} ${styles.hintError}` : styles.hint}
+            aria-live="polite"
+          >
+            {dateMissing
+              ? 'Choose a start date. The macrocycle’s workouts are dated from it.'
+              : 'Today unless you change it. It can be in the past or the future; the macrocycle’s workouts are dated from it.'}
           </span>
         </div>
         <p className={styles.text}>
