@@ -186,6 +186,11 @@
   margin-top: 1rem;
 }
 
+/* Lift History's empty search: the message, then its Clear button (#2281). */
+.noMatches .empty {
+  margin-bottom: 0.5rem;
+}
+
 .liftGroup {
   margin-bottom: 2rem;
 }
