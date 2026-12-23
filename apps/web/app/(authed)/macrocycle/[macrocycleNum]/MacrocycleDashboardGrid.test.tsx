@@ -185,9 +185,62 @@ describe('the day of the program on each workout card (#1848)', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeks} unit="lbs" />);
 
     const card = (n: number) =>
-      screen.getAllByRole('link').find((l) => l.getAttribute('href') === `/macrocycle/1/workout/${n}/detail`);
+      screen
+        .getAllByRole('link')
+        .find((l) => l.getAttribute('href') === `/macrocycle/1/workout/${n}/detail`)
+        ?.closest('article');
     expect(card(4)).toHaveTextContent(/^Day 1 · 2099-01-08/);
     expect(card(5)).toHaveTextContent(/^2099-01-10/);
     expect(card(5)).not.toHaveTextContent(/Day \d/);
+  });
+});
+
+// #2871: a workout starts from its card, without opening its details first.
+describe('starting a workout from its card (#2871)', () => {
+  const weeks: WeekRow[] = [
+    {
+      week: 1,
+      workouts: [
+        { workoutNum: 1, dayNumber: 1, date: '2026-01-05', status: 'completed', lifts: [] },
+        { workoutNum: 2, dayNumber: 2, date: '2026-01-07', status: 'missed', lifts: [] },
+        { workoutNum: 3, dayNumber: 3, date: '2026-01-09', status: 'skipped', lifts: [] },
+        { workoutNum: 4, date: '2099-01-11', status: 'upcoming', lifts: [] },
+      ],
+    },
+  ];
+
+  it('offers Start Logging on every upcoming or missed card, and none on a completed or skipped one', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeks} unit="lbs" />);
+
+    const starts = screen.getAllByRole('link', { name: /^Start Logging/ });
+    expect(starts.map((l) => [l.getAttribute('href'), l.getAttribute('aria-label')])).toEqual([
+      ['/macrocycle/1/workout/2', 'Start Logging, Day 2 · 2026-01-07'],
+      ['/macrocycle/1/workout/4', 'Start Logging, 2099-01-11'],
+    ]);
+  });
+
+  it('links every card to its details by a name that says which workout', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeks} unit="lbs" />);
+
+    expect(screen.getByRole('link', { name: 'Details, Day 1 · 2026-01-05' })).toHaveAttribute(
+      'href',
+      '/macrocycle/1/workout/1/detail',
+    );
+    expect(screen.getByRole('link', { name: 'Details, Day 3 · 2026-01-09' })).toHaveAttribute(
+      'href',
+      '/macrocycle/1/workout/3/detail',
+    );
+    expect(screen.getByRole('link', { name: 'Details, 2099-01-11' })).toHaveAttribute(
+      'href',
+      '/macrocycle/1/workout/4/detail',
+    );
+  });
+
+  it('nests no link or button inside another', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeks} unit="lbs" />);
+
+    for (const control of [...screen.getAllByRole('link'), ...screen.getAllByRole('button')]) {
+      expect(control.parentElement?.closest('a, button')).toBeNull();
+    }
   });
 });
