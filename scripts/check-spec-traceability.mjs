@@ -15,13 +15,13 @@
  *   3. citations of IDs that don't exist, and of entries that aren't `accepted`;
  *   4. use cases' `<!-- cite <id> once accepted (#N) -->` notes whose entry is now accepted;
  *   5. problems with the catalogue's own shape: each entry's heading and status line, IDs 1 to N
- *      with no gaps or repeats, reference labels defined and used, link targets and anchors that
- *      exist, a rule's `Code:` line and its paths, a quality entry's `**Measured by:**` line and a
+ *      with no gaps or repeats, reference labels defined and used, link targets that exist and
+ *      anchors that name a catalogue entry, a rule's `Code:` line and its paths, a quality entry's `**Measured by:**` line and a
  *      use case's `**Exercises:**` line.
  *
  * It reports and never blocks (ADR-060 decision 8): it exits 0 whatever it finds, until it has been
- * calibrated and a separate change makes it blocking. It exits 1 only when it reads nothing (no
- * catalogue entries or no test files), so a pass can't be vacuous.
+ * calibrated and a separate change makes it blocking. It exits 1 only when a catalogue file is
+ * missing or has no entries, or it reads no test files, so a pass can't be vacuous.
  *
  * Usage: node scripts/check-spec-traceability.mjs
  */
@@ -46,8 +46,9 @@ const STATUS =
   /^\*\*Status:\*\* (accepted|proposed|retired|superseded by \[(\S+?)\]\(\S*?\)) · \*\*Authority:\*\* \S.*?( · \*\*Checked by:\*\* review)?$/;
 const ID_IN_TEXT = new RegExp(`\\b(?:${KINDS})-\\d+\\b`, 'g');
 const WHOLE_ID = new RegExp(`^(?:${KINDS})-\\d+$`);
-/** A `spec:` comment line in a test: `// spec: rule-4, quality-2` or ` * spec: rule-4`. */
-const CITATION = /^\s*(?:\/\/|\/?\*)\s*spec:\s*(.*)$/;
+// A `spec:` comment line in a test: `// spec: rule-4`, ` * spec: rule-4`, or a one-line JSDoc
+// comment holding `spec: rule-4`.
+const CITATION = /^\s*(?:\/\/|\/\*\*?|\*)\s*spec:\s*(.*?)\s*(?:\*\/)?$/;
 const TEST_FILE = /\.(?:test|spec)\.(?:c|m)?[jt]sx?$/;
 /** A repository guard CI runs (`scripts/check-*.mjs`): it measures some quality entries itself. */
 const GUARD_FILE = /^scripts\/check-[^/]+\.mjs$/;
@@ -81,7 +82,10 @@ export function parseCatalogue(file, kind, text) {
     if (kind === 'rule' && !has('Code: ')) problems.push(`${file}:${i + 1}: ${id} has no Code: line`);
     if (kind === 'quality' && !has('**Measured by:**')) problems.push(`${file}:${i + 1}: ${id} has no **Measured by:** line`);
     if (kind === 'use-case' && !has('**Exercises:**')) problems.push(`${file}:${i + 1}: ${id} has no **Exercises:** line`);
-    if (kind !== 'use-case' && !rest.some((l) => l.trim() && !l.startsWith('Code: ') && !l.startsWith('**Measured by:**'))) {
+    // A statement is a paragraph that doesn't open with `Code:` or `**Measured by:**`, so the
+    // continuation lines of a long Measured-by paragraph don't count as one.
+    const paragraphStarts = rest.filter((l, j) => l.trim() && !(rest[j - 1] ?? '').trim());
+    if (kind !== 'use-case' && !paragraphStarts.some((l) => !l.startsWith('Code: ') && !l.startsWith('**Measured by:**'))) {
       problems.push(`${file}:${i + 1}: ${id} has no statement`);
     }
   });
@@ -101,8 +105,10 @@ export function parseCatalogue(file, kind, text) {
  */
 export function checkLinks(file, text, { exists, idsByFile }) {
   const problems = [];
-  const defs = new Map([...text.matchAll(/^\[([^\]]+)\]: (\S+)/gm)].map((m) => [m[1], m[2]]));
-  const used = new Set([...text.matchAll(/\]\[([^\]]+)\]/g)].map((m) => m[1]));
+  // Labels match without regard to case (CommonMark), and `[label][]` and a bare `[label]` count as uses.
+  const defs = new Map([...text.matchAll(/^\[([^\]]+)\]: (\S+)/gm)].map((m) => [m[1].toLowerCase(), m[2]]));
+  const used = new Set([...text.matchAll(/\]\[([^\]]+)\]/g)].map((m) => m[1].toLowerCase()));
+  for (const m of text.matchAll(/\[([^\]]+)\](?:\[\])?(?![[(:])/g)) if (defs.has(m[1].toLowerCase())) used.add(m[1].toLowerCase());
   for (const label of used) if (!defs.has(label)) problems.push(`${file}: reference [${label}] is not defined`);
   for (const label of defs.keys()) if (!used.has(label)) problems.push(`${file}: reference [${label}] is never used`);
   const inline = [...text.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]);
@@ -183,14 +189,15 @@ export function buildReport(catalogue, tests, exists) {
       uncited: ofKind.filter((e) => !e.review && !cited.has(e.id)).map((e) => e.id),
     };
   });
-  return { entryCount: entries.size, acceptedCount: accepted.length, testCount: tests.length, byKind, unknown, notAccepted, pending, shape };
+  const emptyFiles = parsed.filter((p) => p.entries.length === 0).map((p) => p.file);
+  return { entryCount: entries.size, emptyFiles, acceptedCount: accepted.length, testCount: tests.length, byKind, unknown, notAccepted, pending, shape };
 }
 
 /** The report as text: a summary table, then one section per kind of finding. */
 export function formatReport(r) {
   const out = [
     `Specification traceability: ${r.entryCount} catalogue entries (${r.acceptedCount} accepted), ${r.testCount} test files and guards read.`,
-    'This report never fails a build or a PR: it exits 0 whatever it finds, and 1 only when it reads no entries or no tests.',
+    'This report never fails a build or a PR: it exits 0 whatever it finds, and 1 only when a catalogue file or the tests are missing.',
     'Accepted: an entry the app must meet now; proposed: one not yet agreed. Checked by review: an accepted entry a person',
     'checks instead of a test. A test cites an entry with a "// spec: <id>" comment. More: docs/runbooks/repo-guards.md.',
     '',
@@ -234,8 +241,9 @@ function main() {
   const repoRoot = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..'));
   const { catalogue, tests, exists } = readRepo(repoRoot);
   const report = buildReport(catalogue, tests, exists);
-  if (report.entryCount === 0 || report.testCount === 0) {
-    console.error(`FAIL: read ${report.entryCount} catalogue entries and ${report.testCount} test files, so a report would mean nothing.`);
+  if (report.emptyFiles.length > 0 || report.testCount === 0) {
+    const empty = report.emptyFiles.length ? `no entries in ${report.emptyFiles.join(', ')}` : 'entries in every catalogue file';
+    console.error(`FAIL: read ${empty} and ${report.testCount} test files, so a report would mean nothing.`);
     process.exit(1);
   }
   console.log(formatReport(report));

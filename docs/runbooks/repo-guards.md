@@ -357,13 +357,14 @@ reports:
    entry without a `**Measured by:**` line, and a use case without an `**Exercises:**` line.
 
 It reports and never blocks ([ADR-060](../adr/ADR-060-specification-catalogue.md) decision 8): it
-exits 0 whatever it finds, and fails only when it reads no catalogue entries or no test files, which
-would mean it read the wrong place. Making it block is #2825, which needs the uncited entries cited
+exits 0 whatever it finds, and fails only when a catalogue file is missing or has no entries, or it
+reads no test files, which would mean it read the wrong place. Making it block is #2825, which needs the uncited entries cited
 first (#2824) and a calibration measured on the catalogue as it is then.
 
 **Calibration so far.** The unit test builds catalogues that are right and catalogues with each
 problem above, and checks each is reported. With three checks turned off (duplicate IDs, entries
-checked by review, pending notes), 7 of its 12 tests failed, so the tests can fail. On the
+checked by review, pending notes), 8 of its 18 tests failed; with the label-case, empty-file and
+statement checks turned off, the 3 tests for them failed. So the tests can fail. On the
 repository when #2650 was written it read 592 entries and found one real problem, a requirement ID
 used twice (#2795 renumbered it); no other shape check fired on the catalogue. Uncited entries are
 expected until #2824.

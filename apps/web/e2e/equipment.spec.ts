@@ -5,7 +5,6 @@ import { expect, test, type Page } from './fixtures';
 // per run (#746).
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 
-// spec: quality-13
 async function axe(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
@@ -15,6 +14,7 @@ const everything = (page: Page) => page.getByRole('radio', { name: 'I have every
 const some = (page: Page) => page.getByRole('radio', { name: 'Only what I tick' });
 const item = (page: Page, name: string) => page.getByRole('checkbox', { name, exact: true });
 
+// spec: quality-13
 test('Settings: ticks are saved, an empty list stays apart from having everything, and it can be cleared', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset`);
   await page.goto('/settings/equipment');
@@ -76,6 +76,7 @@ test('Settings: Back reopens the form on the list just saved', async ({ page, re
   await expect(item(page, 'Dumbbells')).toBeChecked();
 });
 
+// spec: quality-13
 test('onboarding: the equipment step saves the list and goes on to the program', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?noCurrentMacrocycle=true&noTrainingMaxes=true`);
   await page.goto('/onboarding');

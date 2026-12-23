@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, findCitations, findPendingCites, formatReport, parseCatalogue } from './check-spec-traceability.mjs';
+import { buildReport, checkLinks, findCitations, findPendingCites, formatReport, parseCatalogue } from './check-spec-traceability.mjs';
 
 const entry = (id, status = 'accepted', extra = '', body = 'The app does a thing.') =>
   `### ${id}\n\n**Status:** ${status} · **Authority:** [J1][jobs]${extra}\n\n${body}\n`;
@@ -125,4 +125,28 @@ test("a pending cite note is reported once the entry it waits for is accepted", 
   const r = buildReport(catalogue('', rules, useCase), [{ path: 'a.test.ts', text: '' }], exists);
   assert.equal(r.pending.length, 1);
   assert.match(r.pending[0], /rule-2 is now accepted/);
+});
+
+test('a catalogue file with no entries is named, so the run can fail instead of reporting nothing', () => {
+  const r = buildReport(catalogue(entry('requirement-1')), [{ path: 'a.test.ts', text: '' }], exists);
+  assert.deepEqual(r.emptyFiles, ['rules.md', 'use-cases.md', 'quality.md']);
+});
+
+test('reference labels match whatever their case, and a bare [label] or [label][] counts as a use', () => {
+  const text = `${entry('requirement-1', 'accepted', '', 'See [J2][JOBS2], [notes] and [later][].')}\n[jobs]: ../PRD.md\n[jobs2]: ../PRD.md\n[notes]: ../a.md\n[later]: ../b.md\n`;
+  assert.deepEqual(checkLinks('requirements.md', text, { exists, idsByFile: new Map() }), []);
+});
+
+test('a one-line JSDoc comment cites, and its closing */ is not part of the IDs', () => {
+  assert.deepEqual(findCitations('/** spec: rule-1, quality-2 */'), [
+    { id: 'rule-1', line: 1 },
+    { id: 'quality-2', line: 1 },
+  ]);
+});
+
+test('a quality entry whose only text is a long Measured by paragraph has no statement', () => {
+  const body = '**Measured by:** a test that checks\nthe thing over two lines.';
+  assert.deepEqual(parseCatalogue('quality.md', 'quality', entry('quality-1', 'accepted', '', body)).problems, [
+    'quality.md:1: quality-1 has no statement',
+  ]);
 });

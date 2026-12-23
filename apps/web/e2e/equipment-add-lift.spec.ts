@@ -7,7 +7,6 @@ const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 const PICK = '/macrocycle/1/workout/1/detail/manage-lifts/pick?action=add';
 const CATALOG = ['Arnold Press', 'Back Squat', 'Lat Pulldown', 'Push-up'];
 
-// spec: quality-13
 async function axe(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
@@ -27,6 +26,7 @@ test('no saved equipment: every lift as it comes, with no label', async ({ page,
   await expect(page.getByText(/^Needs /)).toHaveCount(0);
 });
 
+// spec: quality-13
 test('saved equipment: the lifts it can do first, the rest labelled', async ({ page, request }) => {
   await reset(request);
   await page.goto('/settings/equipment');
