@@ -268,6 +268,29 @@ export const SAVED_GROUP_LIMITS = {
  * each lift at its own weight from its own max. Two lifts are a superset and three or more a
  * circuit, so the kind isn't stored. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
  */
+/** The bounds a proposed addition is held to, by the API and the editor (#2853). */
+export const PROPOSED_ADDITION_LIMITS = {
+  MAX_NOTE_LENGTH: 500,
+} as const;
+
+/**
+ * A lift the lifter might add to a program, kept apart from any program's plan (#2846): nothing
+ * that plans, logs or counts training reads it. See docs/proposals/2026-12-23-proposed-additions.md.
+ */
+export interface ProposedAddition {
+  id: string;
+  userId: string;
+  /** A catalog lift by its name, a custom lift by its id, as a saved group stores its lifts. */
+  lift: string;
+  /** The custom program it would go in, or null for none or a program deleted since. */
+  programId: string | null;
+  /** The program editor's 1-based day number; null when `programId` is. */
+  day: number | null;
+  note: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface SavedGroup {
   id: string;
   userId: string;

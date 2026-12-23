@@ -652,9 +652,31 @@ model CustomProgram {
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
   specs        CustomProgramSpec[]
+  // Proposed additions naming this program (#2853). Deleting the program keeps them, unnamed.
+  proposedAdditions ProposedAddition[]
 
   @@index([userId])
   @@map("custom_program")
+}
+
+// A lift the lifter might add to a program, kept apart from any program's plan (#2846, #2853):
+// nothing that plans, logs or counts training reads it. The lift is stored as a saved group's
+// lifts are: a catalog lift by its name, a custom lift by its id. `day` is the program editor's
+// 1-based day number, set only with `programId`. Deleting the program sets `programId` null; a
+// CHECK can't then hold `day`, so the API reads a day without a program as none.
+model ProposedAddition {
+  id        String         @id @default(uuid())
+  userId    String
+  lift      String
+  programId String?
+  day       Int?
+  note      String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  program   CustomProgram? @relation(fields: [programId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@map("proposed_addition")
 }
 
 model CustomProgramSpec {

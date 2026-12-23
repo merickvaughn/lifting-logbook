@@ -5406,6 +5406,154 @@
         }
       }
     },
+    "/v1/proposed-additions": {
+      "get": {
+        "operationId": "ProposedAdditionController_list",
+        "tags": [
+          "ProposedAddition"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProposedAdditionResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "ProposedAdditionController_create",
+        "tags": [
+          "ProposedAddition"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProposedAdditionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposedAdditionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/proposed-additions/{id}": {
+      "delete": {
+        "operationId": "ProposedAdditionController_remove",
+        "tags": [
+          "ProposedAddition"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "ProposedAdditionController_update",
+        "tags": [
+          "ProposedAddition"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProposedAdditionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposedAdditionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/users/me/training-data/counts": {
       "get": {
         "operationId": "SnapshotsController_counts",
@@ -6960,6 +7108,7 @@
           "program-day-group-overlap",
           "program-not-found",
           "program-reserved",
+          "proposed-addition-not-found",
           "rate-limited",
           "reserved-lift-name",
           "saved-group-exists",
@@ -8843,6 +8992,29 @@
         "required": [
           "offset",
           "lifts"
+        ]
+      },
+      "CreateProposedAdditionDto": {
+        "type": "object",
+        "properties": {
+          "lift": {
+            "type": "string"
+          },
+          "programId": {
+            "type": "string",
+            "nullable": true
+          },
+          "day": {
+            "type": "number",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "lift"
         ]
       },
       "CreateSavedGroupDto": {
@@ -14652,6 +14824,44 @@
           "createdAt"
         ]
       },
+      "ProposedAdditionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lift": {
+            "type": "string"
+          },
+          "liftName": {
+            "type": "string"
+          },
+          "programId": {
+            "type": "string",
+            "nullable": true
+          },
+          "day": {
+            "type": "number",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lift",
+          "liftName",
+          "programId",
+          "day",
+          "note",
+          "createdAt"
+        ]
+      },
       "ProposedTrainingMaxChangeResponse": {
         "type": "object",
         "properties": {
@@ -17104,6 +17314,26 @@
                 ]
               }
             },
+            "nullable": true
+          }
+        }
+      },
+      "UpdateProposedAdditionDto": {
+        "type": "object",
+        "properties": {
+          "lift": {
+            "type": "string"
+          },
+          "programId": {
+            "type": "string",
+            "nullable": true
+          },
+          "day": {
+            "type": "number",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
             "nullable": true
           }
         }

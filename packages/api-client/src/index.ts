@@ -83,6 +83,9 @@ import type {
   SavedGroupResponse,
   CreateSavedGroupRequest,
   UpdateSavedGroupRequest,
+  ProposedAdditionResponse,
+  CreateProposedAdditionRequest,
+  UpdateProposedAdditionRequest,
   ProgramDayGroupResponse,
   CreateProgramDayGroupRequest,
   StrengthGoalResponse,
@@ -1598,6 +1601,30 @@ export function createApiClient(config: ApiClientConfig) {
     // Idempotent: a group already gone is the end state asked for.
     deleteSavedGroup(id: string): Promise<void> {
       return requestVoidIdempotent(`/lifts/groups/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
+    },
+    // -- Proposed additions (#2853) ------------------------------------------
+    fetchProposedAdditions(): Promise<ProposedAdditionResponse[]> {
+      return request('/proposed-additions', { cache: 'no-store' });
+    },
+    createProposedAddition(body: CreateProposedAdditionRequest): Promise<ProposedAdditionResponse> {
+      return request('/proposed-additions', {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+    updateProposedAddition(id: string, body: UpdateProposedAdditionRequest): Promise<ProposedAdditionResponse> {
+      return request(`/proposed-additions/${enc(id)}`, {
+        method: 'PATCH',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+    },
+    // Idempotent: an entry already gone is the end state asked for.
+    deleteProposedAddition(id: string): Promise<void> {
+      return requestVoidIdempotent(`/proposed-additions/${enc(id)}`, { method: 'DELETE', cache: 'no-store' });
     },
     // -- Diet and training phase stretches (#1563) ---------------------------
     fetchPhaseStretches(): Promise<PhaseStretchResponse[]> {

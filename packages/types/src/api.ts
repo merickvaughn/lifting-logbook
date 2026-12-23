@@ -2756,6 +2756,47 @@ export interface UpdateSavedGroupRequest {
 }
 
 // ---------------------------------------------------------------------------
+// Proposed additions (#2846, #2853)
+// ---------------------------------------------------------------------------
+
+/** A proposed addition as the API returns it. `userId` is left out. */
+export interface ProposedAdditionResponse {
+  id: string;
+  /** As stored: a catalog lift's name or a custom lift's id. */
+  lift: string;
+  /** The lift's current name to show. A custom lift deleted since has the name `Deleted lift`. */
+  liftName: string;
+  /** The custom program it would go in, or null. */
+  programId: string | null;
+  /** The program editor's 1-based day number, or null. Always null when `programId` is. */
+  day: number | null;
+  note: string | null;
+  createdAt: string; // ISO 8601 date string
+}
+
+/**
+ * Request body for POST /proposed-additions. `lift` is a catalog or custom lift's name (or a custom
+ * lift's id). `day` needs `programId`, which must be one of the caller's custom programs.
+ */
+export interface CreateProposedAdditionRequest {
+  lift: string;
+  programId?: string | null;
+  day?: number | null;
+  note?: string | null;
+}
+
+/**
+ * Request body for PATCH /proposed-additions/:id. A field left out keeps its value; `null` clears
+ * it. Clearing `programId` clears `day` too.
+ */
+export interface UpdateProposedAdditionRequest {
+  lift?: string;
+  programId?: string | null;
+  day?: number | null;
+  note?: string | null;
+}
+
+// ---------------------------------------------------------------------------
 // Program-day groups (#1743)
 // ---------------------------------------------------------------------------
 

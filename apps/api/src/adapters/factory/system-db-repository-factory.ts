@@ -21,6 +21,7 @@ import { PrismaLiftModificationRepository } from '../prisma/lift-modification.re
 import { PrismaLiftRecordRepository } from '../prisma/lift-record.repository';
 import { PrismaProgramDayGroupRepository } from '../prisma/program-day-group.repository';
 import { PrismaSavedGroupRepository } from '../prisma/saved-group.repository';
+import { PrismaProposedAdditionRepository } from '../prisma/proposed-addition.repository';
 import { PrismaPhaseStretchRepository } from '../prisma/phase-stretch.repository';
 import { PrismaStrengthGoalRepository } from '../prisma/strength-goal.repository';
 import { PrismaTrainingMaxRepository } from '../prisma/training-max.repository';
@@ -49,6 +50,7 @@ import { InMemoryLiftRecordRepository } from '../in-memory/lift-record.adapter';
 import { InMemoryProgramPhilosophyRepository } from '../in-memory/program-philosophy.adapter';
 import { InMemoryProgramDayGroupRepository } from '../in-memory/program-day-group.adapter';
 import { InMemorySavedGroupRepository } from '../in-memory/saved-group.adapter';
+import { InMemoryProposedAdditionRepository } from '../in-memory/proposed-addition.adapter';
 import { InMemoryPhaseStretchRepository } from '../in-memory/phase-stretch.adapter';
 import { InMemoryStrengthGoalRepository } from '../in-memory/strength-goal.adapter';
 import { InMemoryTrainingMaxRepository } from '../in-memory/training-max.adapter';
@@ -146,6 +148,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         phaseStretch: new PrismaPhaseStretchRepository(prisma, userId),
         programDayGroup: new PrismaProgramDayGroupRepository(prisma, userId),
         programPhilosophy: this.philosophyRepo,
+        proposedAddition: new PrismaProposedAdditionRepository(prisma, userId),
         savedGroup: new PrismaSavedGroupRepository(prisma, userId),
         strengthGoal: new PrismaStrengthGoalRepository(prisma, userId),
         trainingMax: new PrismaTrainingMaxRepository(prisma, userId),
@@ -207,6 +210,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       phaseStretch: new InMemoryPhaseStretchRepository(userId),
       programDayGroup: new InMemoryProgramDayGroupRepository(userId),
       programPhilosophy: this.philosophyRepo,
+      proposedAddition: new InMemoryProposedAdditionRepository(userId, (id) => customProgram.exists(id)),
       savedGroup,
       strengthGoal,
       trainingMax,

@@ -50,6 +50,7 @@ function seed(): UserDataRows {
     savedGroups: [],
     programDayGroups: [],
     phaseStretches: [],
+    proposedAdditions: [],
     userSettings: null,
     macrocycles: [],
     macrocycleDashboards: many(),
