@@ -37,7 +37,9 @@ service level objectives document (announced maintenance, outages of the sign-in
 cloud platform) don't count.
 
 **Measured by:** the availability query in [`docs/operations/slo.md`][slo], run against the API's
-metrics in Grafana Cloud. The alerts `APIHighErrorRate` and `APIRouteHighErrorRate` in
+metrics in Grafana Cloud. The query counts `5xx` responses only: requests that got no response, and
+the exclusions, are applied by review of the incident record ([`slo.md`][slo], Exclusions). The
+alerts `APIHighErrorRate` and `APIRouteHighErrorRate` in
 [`infra/observability/alerts/api.yaml`][alerts] fire on short error spikes; the burn-rate alerts
 [ADR-019][adr-019] describes are not built.
 
@@ -59,8 +61,8 @@ fires when it is exceeded for 5 minutes.
 An incident is acknowledged within 15 minutes at severity 1, within 30 minutes at severity 2, and by
 the next business day at severity 3. The severities are defined in the on-call guide.
 
-**Measured by:** review of the incident record and postmortem, using the template in the
-[on-call guide][on-call].
+**Measured by:** review of the incident record, and of the postmortem the [on-call guide][on-call]
+requires at severities 1 and 2.
 
 ## PRD success metrics
 
@@ -109,14 +111,15 @@ the rules cover. The rules are the [Progression][rules-progression] area of `rul
 
 ### quality-8
 
-**Status:** accepted · **Authority:** [ADR-051][adr-051] (decision 3 and Amendment 1); [J5][jobs]
+**Status:** accepted · **Authority:** [ADR-051][adr-051] (decision 3 and Amendments 1 to 3); [J5][jobs]
 
 A write sent again after its response was lost takes effect once. In the replay tests, a create,
 edit or delete repeated with the same idempotency key changes the stored data exactly once and
 returns the first response. This measures [requirement-14][req-14].
 
 **Measured by:** [`lift-record-idempotency.e2e.spec.ts`][t-record-idem],
-[`lift-override-idempotency.e2e.spec.ts`][t-override-idem] and
+[`lift-override-idempotency.e2e.spec.ts`][t-override-idem],
+[`focus.e2e.spec.ts`][t-focus-e2e], [`focus.db.e2e.spec.ts`][t-focus-db] and
 [`idempotency-key.repository.db.e2e.spec.ts`][t-idem-repo], in `apps/api`.
 
 ### quality-9
@@ -137,9 +140,9 @@ or emulator with the network turned off.
 
 **Status:** accepted · **Authority:** [ADR-033][adr-033]
 
-No credential appears in an API log line: the request and response headers that are logged are an
+No credential-bearing header appears in an API log line: the request and response headers that are logged are an
 allowlist, and the allowlist names no header that carries a credential. This measures
-[requirement-207][req-207].
+[requirement-207][req-207] for headers; request and response bodies are not covered.
 
 **Measured by:** [`log-header-allowlist.spec.ts`][t-header-allowlist] and
 [`otel-log-redaction.spec.ts`][t-log-redaction] in `apps/api`, which fail if a credential-bearing
@@ -158,7 +161,7 @@ a raw id.
 
 ### quality-12
 
-**Status:** accepted · **Authority:** [#1174][i-1174]; `CLAUDE.md` Observability rule 2
+**Status:** accepted · **Authority:** [#1174][i-1174]; [`CLAUDE.md` Observability rule 2][claude-observability]
 
 An import suggestion request sends a model provider only the fields on its allowlist, with custom
 lift and program names replaced by placeholders, and the lifter's notes only if they chose to send
@@ -170,8 +173,8 @@ sent.
 
 ## Accessibility
 
-The web app's level is [WCAG 2.2][wcag22]. Each entry below is one success criterion with a check
-of its own; [quality-13](#quality-13) is the level as a whole.
+The standard is [WCAG 2.2][wcag22]. Each entry below is one success criterion with a check of its
+own, and names the criterion's level; [quality-13](#quality-13) is a level as a whole.
 
 ### quality-13
 
@@ -180,19 +183,23 @@ of its own; [quality-13](#quality-13) is the level as a whole.
 The web app meets WCAG 2.2 level AA.
 
 **Measured by:** an axe scan with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and
-`wcag22aa`, which finds the automatically checkable failures only. It runs on four pages, in the
-Playwright specs [`equipment.spec.ts`][t-equipment], [`equipment-swaps.spec.ts`][t-equipment-swaps],
-[`equipment-add-lift.spec.ts`][t-equipment-add-lift] and [`physique.spec.ts`][t-physique]. Not yet
-measured on the other pages ([#2810][i-2810]). Entries 14 to 20 measure single criteria.
+`wcag22aa`, which finds the automatically checkable failures only. It runs in the Playwright specs
+[`equipment.spec.ts`][t-equipment], [`equipment-swaps.spec.ts`][t-equipment-swaps],
+[`equipment-add-lift.spec.ts`][t-equipment-add-lift] and [`physique.spec.ts`][t-physique], on six
+pages: equipment settings, onboarding, a workout's detail page, a macrocycle's program page, the
+manage-lifts pick page and the physique page. Not yet measured on the other pages
+([#2810][i-2810]). Entries 14 to 20 measure single criteria.
 
 ### quality-14
 
 **Status:** accepted · **Authority:** [ADR-057][adr-057]; [#1318][i-1318]
 
 In every theme, text has a contrast ratio of at least 4.5:1 against each background it is painted
-on ([WCAG 2.2 success criterion 1.4.3][wcag-1-4-3]).
+on ([WCAG 2.2 success criterion 1.4.3][wcag-1-4-3], level AA).
 
-**Measured by:** [`scripts/check-theme-contrast.mjs`][g-contrast] (repository guard 12), in CI.
+**Measured by:** [`scripts/check-theme-contrast.mjs`][g-contrast] (repository guard 12), in CI, for
+each text and background token pair the guard lists in every theme. It doesn't see a combination
+made outside those tokens.
 
 ### quality-15
 
@@ -200,56 +207,65 @@ on ([WCAG 2.2 success criterion 1.4.3][wcag-1-4-3]).
 
 In every theme, marks that aren't text (focus rings, selected edges, progress fills, dots and
 strokes) have a contrast ratio of at least 3:1 against the page
-([WCAG 2.2 success criterion 1.4.11][wcag-1-4-11]).
+([WCAG 2.2 success criterion 1.4.11][wcag-1-4-11], level AA).
 
-**Measured by:** [`scripts/check-theme-contrast.mjs`][g-contrast] (repository guard 12), in CI.
+**Measured by:** [`scripts/check-theme-contrast.mjs`][g-contrast] (repository guard 12), in CI, for
+each mark token pair the guard lists in every theme.
 
 ### quality-16
 
 **Status:** accepted · **Authority:** [#2231][i-2231]; [#2280][i-2280]
 
 Every control a keyboard can reach shows where focus is
-([WCAG 2.2 success criterion 2.4.7][wcag-2-4-7]): no style removes a focus outline without
+([WCAG 2.2 success criterion 2.4.7][wcag-2-4-7], level AA): no style removes a focus outline without
 something else showing focus.
 
-**Measured by:** [`scripts/check-focus-outline.mjs`][g-focus] (repository guard 14), in CI.
+**Measured by:** [`scripts/check-focus-outline.mjs`][g-focus] (repository guard 14), in CI. It checks
+that each removed outline says what shows focus instead, not that the reason holds, and it doesn't
+see a ring hidden by `outline-color` or overflow.
 
 ### quality-17
 
 **Status:** accepted · **Authority:** [#2692][i-2692]
 
 A control reached with the keyboard is not hidden under the sticky header
-([WCAG 2.2 success criterion 2.4.11][wcag-2-4-11]), at phone, in-between and desktop widths.
+([WCAG 2.2 success criterion 2.4.11][wcag-2-4-11], level AA), at phone, in-between and desktop
+widths.
 
-**Measured by:** the Playwright spec [`app-header-focus.spec.ts`][t-header-focus].
+**Measured by:** the Playwright spec [`app-header-focus.spec.ts`][t-header-focus], on a workout
+page and the supplements page; other pages aren't checked.
 
 ### quality-18
 
 **Status:** accepted · **Authority:** [#2523][i-2523]
 
-Every page has a browser title of its own ([WCAG 2.2 success criterion 2.4.2][wcag-2-4-2]).
+Every page has a browser title of its own ([WCAG 2.2 success criterion 2.4.2][wcag-2-4-2], level A).
 
-**Measured by:** [`scripts/check-page-titles.mjs`][g-titles] (repository guard 15), in CI.
+**Measured by:** [`scripts/check-page-titles.mjs`][g-titles] (repository guard 15), in CI, which
+checks every page sets one, and the Playwright spec [`page-titles.spec.ts`][t-page-titles], which
+reads each page's title in the browser.
 
 ### quality-19
 
 **Status:** accepted · **Authority:** [PR #2327][pr-2327]; [#2573][i-2573]
 
-A keyboard user can skip the header to the page's main content, and the page's content sits in
-landmarks ([WCAG 2.2 success criterion 2.4.1][wcag-2-4-1]).
+A keyboard user can skip the header to the page's main content
+([WCAG 2.2 success criterion 2.4.1][wcag-2-4-1], level A).
 
-**Measured by:** the Playwright spec [`skip-link.spec.ts`][t-skip-link], which runs axe's
-`skip-link` and `region` rules.
+**Measured by:** the Playwright spec [`skip-link.spec.ts`][t-skip-link], which follows the skip
+link on the history and new non-cycle workout pages at desktop and phone sizes, and runs axe's
+`skip-link` and `region` rules on the focus page.
 
 ### quality-20
 
 **Status:** accepted · **Authority:** [requirement-197][req-197]; [J5][jobs]
 
-At 320 CSS pixels wide, no page scrolls sideways ([WCAG 2.2 success criterion 1.4.10][wcag-1-4-10]).
+At 320 CSS pixels wide, no page scrolls sideways ([WCAG 2.2 success criterion 1.4.10][wcag-1-4-10],
+level AA).
 
 **Measured by:** the Playwright specs [`details-narrow.spec.ts`][t-details-narrow],
-[`finish-workout.spec.ts`][t-finish-workout], [`import-assign.spec.ts`][t-import-assign] and
-[`non-cycle-workout.spec.ts`][t-non-cycle], for their pages. Not yet measured on the other pages
+[`finish-workout.spec.ts`][t-finish-workout] and [`non-cycle-workout.spec.ts`][t-non-cycle], for
+their pages ([`import-assign.spec.ts`][t-import-assign] checks the import's Assign step at 375 px). Not yet measured on the other pages
 ([#2810][i-2810]); the import's Map columns step is known to fail ([#2723][i-2723]).
 
 [adr-019]: ../adr/ADR-019-slo-methodology.md
@@ -260,6 +276,7 @@ At 320 CSS pixels wide, no page scrolls sideways ([WCAG 2.2 success criterion 1.
 [g-contrast]: ../../scripts/check-theme-contrast.mjs
 [g-focus]: ../../scripts/check-focus-outline.mjs
 [g-titles]: ../../scripts/check-page-titles.mjs
+[claude-observability]: ../../CLAUDE.md#observability
 [i-1174]: https://github.com/merickvaughn/lifting-logbook/issues/1174
 [i-1318]: https://github.com/merickvaughn/lifting-logbook/issues/1318
 [i-1696]: https://github.com/merickvaughn/lifting-logbook/issues/1696
@@ -291,6 +308,8 @@ At 320 CSS pixels wide, no page scrolls sideways ([WCAG 2.2 success criterion 1.
 [t-equipment]: ../../apps/web/e2e/equipment.spec.ts
 [t-equipment-add-lift]: ../../apps/web/e2e/equipment-add-lift.spec.ts
 [t-equipment-swaps]: ../../apps/web/e2e/equipment-swaps.spec.ts
+[t-focus-db]: ../../apps/api/src/focus/focus.db.e2e.spec.ts
+[t-focus-e2e]: ../../apps/api/src/focus/focus.e2e.spec.ts
 [t-finish-workout]: ../../apps/web/e2e/finish-workout.spec.ts
 [t-header-focus]: ../../apps/web/e2e/app-header-focus.spec.ts
 [t-header-allowlist]: ../../apps/api/src/log-header-allowlist.spec.ts
@@ -300,6 +319,7 @@ At 320 CSS pixels wide, no page scrolls sideways ([WCAG 2.2 success criterion 1.
 [t-log-redaction]: ../../apps/api/src/otel-log-redaction.spec.ts
 [t-non-cycle]: ../../apps/web/e2e/non-cycle-workout.spec.ts
 [t-override-idem]: ../../apps/api/src/programs/lift-override-idempotency.e2e.spec.ts
+[t-page-titles]: ../../apps/web/e2e/page-titles.spec.ts
 [t-physique]: ../../apps/web/e2e/physique.spec.ts
 [t-record-idem]: ../../apps/api/src/programs/lift-record-idempotency.e2e.spec.ts
 [t-skip-link]: ../../apps/web/e2e/skip-link.spec.ts

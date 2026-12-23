@@ -77,7 +77,8 @@ reps, with an optional note.
   a pointer, not the authority; a renamed file is fixed as a wording edit.
 - A rule found only in the code, with no written source, is `proposed` with the authority
   `none written; found in code` until the owner confirms it; it then becomes `accepted` with that
-  decision as its authority.
+  decision as its authority. A quality target found only in tests is handled the same way, with
+  the authority `none written; found in tests`.
 - Use cases (in place of a statement) have a `**Job:** J<n> · **Actor:** <persona>` line, a
   one-line **Goal**, **Preconditions**, numbered **Main steps**, **Alternate and failure paths**
   numbered after the step they branch from (`3a.` branches from step 3), and **Exercises**: links to
