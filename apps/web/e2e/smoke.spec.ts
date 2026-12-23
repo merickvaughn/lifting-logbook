@@ -51,6 +51,7 @@ test('no active macrocycle with training maxes starts the next one from them', a
 // 3. Onboarding flow → lands on macrocycle dashboard
 // ---------------------------------------------------------------------------
 
+// spec: use-case-8
 test('onboarding: choose program → enter lifts → confirm → lands on macrocycle', async ({ page, request }) => {
   // The onboarding guard redirects to /macrocycle/<N> when a macrocycle already exists,
   // and to /macrocycle when training maxes exist (#1550), so this test must start from a

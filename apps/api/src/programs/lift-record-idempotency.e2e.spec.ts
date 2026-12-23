@@ -18,6 +18,7 @@ import { createTestApp } from '../testing/create-test-app';
  * that ran would answer differently or change the set. Through the API and the in-memory key store;
  * the Postgres store's pruning is in idempotency-key.repository.db.e2e.spec.ts.
  */
+// spec: quality-8, requirement-14
 describe('Lift-record writes with an Idempotency-Key (e2e, in-memory adapters, #1697)', () => {
   const PROGRAM = '5-3-1';
   const base = `/programs/${PROGRAM}`;

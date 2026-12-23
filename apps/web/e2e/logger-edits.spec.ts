@@ -39,6 +39,7 @@ test('typing in a clicked weight or reps field replaces its number, and a second
 
 // In the browser, not only jsdom: focus must not fall to the page body between the press and the
 // reload that drops the lift, which a disabled button caused (#2669).
+// spec: use-case-2
 test('removing a lift for today says so and focuses the next lift’s heading', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
   await page.getByRole('button', { name: 'Go to Squat' }).click();
@@ -51,6 +52,7 @@ test('removing a lift for today says so and focuses the next lift’s heading', 
   await expect(page.getByRole('heading', { level: 2, name: 'Deadlift' })).toBeFocused();
 });
 
+// spec: use-case-1
 test('adds a set, logs it held, drops the sets left and finishes', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1');
 

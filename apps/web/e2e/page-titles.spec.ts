@@ -39,6 +39,7 @@ test.beforeEach(async ({ request }) => {
 
 test.describe('every page has a title of its own (#2523)', () => {
   for (const route of listWarmupRoutes(path.join(__dirname, '..', 'app'))) {
+    // spec: quality-18
     test(route, async ({ page }) => {
       const response = await page.goto(route);
       expect(response?.status(), 'the page loads').toBeLessThan(400);

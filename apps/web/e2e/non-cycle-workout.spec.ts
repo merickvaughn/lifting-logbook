@@ -218,6 +218,7 @@ test('fits a phone screen with no horizontal scroll', async ({ page, request }) 
 
 // A drop set's text is long enough that its Edit button shrank and broke its label in two (#2395).
 for (const width of [375, 320]) {
+  // spec: quality-20
   test(`at ${width} px wide a long set's Edit button keeps its label on one line (#2395)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 812 });
     await page.goto('/non-cycle/new');

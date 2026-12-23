@@ -53,6 +53,7 @@ async function logPlannedSets(page: Page, lift: string, planned: number, weight?
   return sent;
 }
 
+// spec: use-case-1, use-case-14
 test('a workout from a weigh-in to History, and what a later weigh-in changes', async ({ page, request }) => {
   // About 25 s locally with a warm dev server; a cold compile of each page is most of the rest.
   test.setTimeout(300_000);

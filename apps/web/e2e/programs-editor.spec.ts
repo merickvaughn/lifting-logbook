@@ -22,6 +22,7 @@ test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset`);
 });
 
+// spec: use-case-18
 test('program editor: build multiple workout days, place a lift on two of them, then save', async ({
   page,
 }) => {

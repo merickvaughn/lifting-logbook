@@ -203,6 +203,13 @@ jobs:
       - name: Unit test page title check
         run: node --test scripts/check-page-titles.test.mjs
 
+      # Report only until calibrated (ADR-060 decision 8): exits 0 unless it reads nothing (#2650).
+      - name: Report specification traceability
+        run: node scripts/check-spec-traceability.mjs
+
+      - name: Unit test specification traceability report
+        run: node --test scripts/check-spec-traceability.test.mjs
+
       # Mocks every oEmbed response: only lift-demo-links.yml calls YouTube (#2294).
       - name: Unit test the weekly lift demo link check
         run: node --test scripts/check-lift-demo-links.test.mjs
