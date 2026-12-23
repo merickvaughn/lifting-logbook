@@ -180,6 +180,40 @@ describe('HistoryTabs — barbell complexes (#1721)', () => {
   });
 });
 
+describe('HistoryTabs — an empty search (#2281)', () => {
+  const BENCH: EnrichedRecord = { ...RECORD, id: 'rec-bench', lift: 'Bench Press', date: '2026-06-02' };
+  const search = () => screen.getByRole('textbox', { name: 'Search records' });
+
+  it('names the search, and Clear search brings every record back with focus in the box', async () => {
+    const user = userEvent.setup();
+    render(<HistoryTabs records={[RECORD, BENCH]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    await user.type(search(), 'deadlift');
+    expect(screen.getByText('No records match “deadlift”.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(search()).toHaveValue('');
+    expect(search()).toHaveFocus();
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    expect(screen.queryByText(/No records match/)).not.toBeInTheDocument();
+  });
+
+  it('names the lift filter as well, and one button clears both', async () => {
+    const user = userEvent.setup();
+    render(<HistoryTabs records={[RECORD, BENCH]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    const filter = screen.getByRole('combobox', { name: 'Filter by lift' });
+    await user.selectOptions(filter, 'Bench Press');
+    await user.type(search(), 'squat');
+    expect(screen.getByText('No Bench Press records match “squat”.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear search and lift filter' }));
+    expect(search()).toHaveValue('');
+    expect(filter).toHaveValue('');
+    expect(search()).toHaveFocus();
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+  });
+});
+
 describe('HistoryTabs — grouped and staged sets (#1746)', () => {
   const set = (id: string, lift: string, extra: Partial<EnrichedRecord>): EnrichedRecord => ({
     ...RECORD,

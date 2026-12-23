@@ -539,6 +539,26 @@ function UndoResult({
   );
 }
 
+/**
+ * Lift History with no rows to show: names the search and lift filter that hid them, and offers to
+ * clear both (#2281).
+ */
+function NoMatches({ search, lift, onClear }: { search: string; lift: string; onClear: () => void }) {
+  if (!search && !lift) return <p className={styles.empty}>No records match the current filters.</p>;
+  const message = search
+    ? `No ${lift ? `${lift} ` : ''}records match “${search}”.`
+    : `No ${lift} records.`;
+  const clear = search && lift ? 'Clear search and lift filter' : search ? 'Clear search' : 'Clear lift filter';
+  return (
+    <div className={styles.noMatches}>
+      <p className={styles.empty}>{message}</p>
+      <button type="button" className={styles.inlineButton} onClick={onClear}>
+        {clear}
+      </button>
+    </div>
+  );
+}
+
 /** The Lift History table's column count: the edit form's row spans them all. Keep in step with its `<th>`s. */
 const LIFT_HISTORY_COLUMNS = 8;
 
@@ -699,7 +719,15 @@ function LiftHistoryTab({
       </p>
 
       {visible.length === 0 ? (
-        <p className={styles.empty}>No records match the current filters.</p>
+        <NoMatches
+          search={search.trim()}
+          lift={liftFilter}
+          onClear={() => {
+            setSearch('');
+            setLiftFilter('');
+            searchInput.current?.focus();
+          }}
+        />
       ) : (
         <div className={styles.tableWrapper}>
           <table className={`${styles.table} ${styles.setsTable}`}>
