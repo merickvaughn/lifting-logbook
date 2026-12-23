@@ -102,6 +102,39 @@ describe('ProgramEditor — back-off percentage', () => {
     expect(specs.find((s) => s.week === 1)?.wtDecrementPct).toBe(0.6);
   });
 
+  it('names a maximum that saves, even where the exact bound has no short decimal', async () => {
+    const user = userEvent.setup();
+    renderEdit();
+    const sets = screen.getByLabelText('Bench Press #1 Day 1 Week 1 sets');
+    await user.clear(sets);
+    await user.type(sets, '7');
+    const field = screen.getByLabelText(BACK_OFF('Bench Press', 1));
+    await user.clear(field);
+    await user.type(field, '20');
+    expect(field).toHaveAccessibleDescription('At most 16.6666% with 7 sets');
+
+    await user.clear(field);
+    await user.type(field, '16.6666');
+    expect(field).not.toHaveAttribute('aria-invalid', 'true');
+    const specs = await savedUpdate(user);
+    expect(specs.find((s) => s.week === 1)?.wtDecrementPct).toBeCloseTo(0.166666, 6);
+  });
+
+  it('says on a row whose sets climb that each set is heavier', () => {
+    const climbing: CustomProgramResponse = {
+      ...program,
+      specs: program.specs.map((s) => ({ ...s, ascending: true })),
+    };
+    render(
+      <ProgramEditor mode="edit" existing={climbing} activeProgram={null} defaultWeightIncrement={null}
+        onSaved={() => {}} onCancel={() => {}} />,
+    );
+    expect(screen.getByLabelText(BACK_OFF('Bench Press', 1))).toHaveAttribute(
+      'title',
+      expect.stringContaining('heavier'),
+    );
+  });
+
   it('clamps an entry above 100 to 100', async () => {
     const user = userEvent.setup();
     renderEdit();

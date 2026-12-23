@@ -213,9 +213,19 @@ function lastSetError(days: readonly WorkoutDayModel[], label: (lift: string) =>
  * `1 - (i - 1) * wtDecrementPct` of the load, so past `1 / (sets - 1)` the last set's weight is
  * below zero, which the API refuses (`WtDecrementWithinSetBound`, rule-83).
  */
-function backOffProblem({ sets, wtDecrementPct }: WeekParams): string | null {
+function backOffProblem(params: WeekParams): string | null {
+  const max = backOffMax(params);
+  return max === null ? null : `At most ${max}% with ${params.sets} sets`;
+}
+
+/**
+ * The largest percent the field takes with the row's sets, when its value is past it, else null.
+ * Rounded down to four decimals, so the maximum a message names is one a save accepts: 16.6667%
+ * with 7 sets would still be refused, 16.6666% isn't.
+ */
+function backOffMax({ sets, wtDecrementPct }: WeekParams): number | null {
   if (sets <= 1 || 1 - (sets - 1) * wtDecrementPct >= 0) return null;
-  return `At most ${percentOf(1 / (sets - 1))}% with ${sets} sets`;
+  return Math.floor((100 / (sets - 1)) * 1e4) / 1e4;
 }
 
 /** The editor's message for the first back-off decrement that can't be saved (#2858). */
@@ -224,10 +234,11 @@ function backOffError(days: readonly WorkoutDayModel[], label: (lift: string) =>
     for (const inst of day.instances) {
       for (const week of WEEKS) {
         const params = inst.weeks[week];
-        if (backOffProblem(params) === null) continue;
+        const max = backOffMax(params);
+        if (max === null) continue;
         return (
           `Week ${week}, Day ${dayIdx + 1}, ${label(inst.lift)}: Back-off % can be at most ` +
-          `${percentOf(1 / (params.sets - 1))}% with ${params.sets} sets, or the last set's weight goes below zero.`
+          `${max}% with ${params.sets} sets, or the last set's weight goes below zero.`
         );
       }
     }
@@ -1059,7 +1070,11 @@ export default function ProgramEditor({
                                   <BackOffField
                                     className={styles.specInput}
                                     value={p.wtDecrementPct}
-                                    title="How much lighter each set is than the one before, as a percent of the load. 0 is every set at one weight."
+                                    title={
+                                      p.ascending === true
+                                        ? "This row's sets climb: how much heavier each set is than the one before, as a percent of the load. 0 is every set at one weight."
+                                        : 'How much lighter each set is than the one before, as a percent of the load. 0 is every set at one weight.'
+                                    }
                                     aria-label={`${field} back-off percent`}
                                     aria-invalid={backOff !== null || undefined}
                                     aria-describedby={backOff !== null ? backOffId : undefined}
