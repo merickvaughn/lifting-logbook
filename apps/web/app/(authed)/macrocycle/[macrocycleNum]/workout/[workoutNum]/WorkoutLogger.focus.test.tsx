@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import type { LiftRecordResponse } from '@lifting-logbook/types';
 import { createLiftRecord, deleteLiftRecord, fetchLiftModificationsByLift, updateLiftRecord } from '@/lib/client-api';
 import type { WorkingSetData, WorkoutLoggerProps } from './types';
@@ -145,7 +146,8 @@ describe('WorkoutLogger — keyboard focus after a set’s button is pressed (#2
     });
     expect(document.body).toHaveFocus();
 
-    await act(async () => fail(new Error('offline')));
+    // A refusal: a Log that fails for want of a connection is kept to send later instead (#2878).
+    await act(async () => fail(new ApiClientError('Bad request', 400)));
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.getByRole('button', { name })).toHaveFocus();
