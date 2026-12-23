@@ -5,7 +5,8 @@ to change an entry) is in [README.md](README.md); the decision behind it is
 [ADR-060](../adr/ADR-060-specification-catalogue.md).
 
 Precise values (formulas, rounding, thresholds, limits) are business rules and belong in
-[`rules.md`](rules.md); measurable targets belong in [`quality.md`](quality.md).
+[`rules.md`](rules.md); measurable targets belong in `quality.md`
+([#2649](https://github.com/merickvaughn/lifting-logbook/issues/2649)).
 An entry here says what the app does and, where a rule decides the detail, says so.
 
 ## Contents
@@ -201,13 +202,28 @@ macrocycles are numbered in date order, and history lists them.
 The lifter can start the next macrocycle, on the same or another program, and sees the training
 maxes it will start from before starting it.
 
-### requirement-237
+### requirement-235
 
 **Status:** accepted · **Authority:** owner decision, [#2675][i-2675] (2026-12-21); [ADR-048][adr-048] (Amendment 1)
 
 Starting the next macrocycle, the lifter can choose how long it runs, with the program's own length
 as the default: whole mesocycles for a program built from them, weeks for a repeating one, at most
 52 weeks. The choice applies to that macrocycle only.
+
+This entry was first published as a second requirement-232, an ID [ADR-049][adr-049]'s alternative
+names entry already held; it took the next free ID.
+
+### requirement-236
+
+**Status:** accepted · **Authority:** owner decision, [#2726][i-2726] (2026-12-22); [ADR-048][adr-048] (Amendment 2)
+
+From the dashboard of the macrocycle in progress, the lifter can lengthen or shorten it, within the
+bounds of [requirement-235](#requirement-235). Logged workouts keep their numbers. When a shorter
+length would leave logged workouts past its end, the lifter chooses to keep them as extra, outside
+the schedule, or to move them onto the last days not yet logged, or to shorten less, and the app
+names the shortest length that holds them. The lifter also chooses how the schedule follows: every
+workout keeps its date and the end is extended or trimmed (the default), or every workout not yet
+logged is re-dated from today across the new length.
 
 ### requirement-21
 
@@ -1585,8 +1601,8 @@ A glossary page defines the training vocabulary, and help links in the app open 
 **Status:** accepted · **Authority:** [J5][jobs]
 
 The lifter's data is kept on the server under their account, so the same logs show on any device
-they sign in from. The web app's pages are usable in a phone's browser; the measure is
-[quality-20](quality.md#quality-20).
+they sign in from. The web app's pages are usable in a phone's browser; the measure is a quality
+target.
 
 ### requirement-198
 
@@ -1831,6 +1847,7 @@ rest of that proposal does.
 [i-1381]: https://github.com/merickvaughn/lifting-logbook/issues/1381
 [i-1550]: https://github.com/merickvaughn/lifting-logbook/issues/1550
 [i-2675]: https://github.com/merickvaughn/lifting-logbook/issues/2675
+[i-2726]: https://github.com/merickvaughn/lifting-logbook/issues/2726
 [i-1696]: https://github.com/merickvaughn/lifting-logbook/issues/1696
 [i-1709]: https://github.com/merickvaughn/lifting-logbook/issues/1709
 [i-1754]: https://github.com/merickvaughn/lifting-logbook/issues/1754
