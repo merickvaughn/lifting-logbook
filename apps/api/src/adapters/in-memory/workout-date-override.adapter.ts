@@ -79,4 +79,8 @@ export class InMemoryWorkoutDateOverrideRepository
   ): Promise<void> {
     this.store.set(this.key(program, macrocycleNum, workoutNum), newDate);
   }
+
+  async deleteOverrides(program: string, macrocycleNum: number, workoutNums: readonly number[]): Promise<void> {
+    for (const workoutNum of workoutNums) this.store.delete(this.key(program, macrocycleNum, workoutNum));
+  }
 }

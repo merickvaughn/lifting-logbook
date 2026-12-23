@@ -114,10 +114,13 @@ describe('PhaseStretchesEditor (#1563)', () => {
 
     expect(mockedCreate).toHaveBeenCalledWith({ setting: 'diet', phase: 'bulk', startDate: '2026-04-01', endDate: null });
     const list = within(screen.getByRole('list', { name: 'Your diet phases' }));
-    expect(list.getAllByRole('listitem').map((i) => i.textContent)).toEqual([
-      expect.stringContaining('Bulk Apr 1, 2026 onward'),
-      expect.stringContaining('Cut Jan 5, 2026 to Mar 31, 2026'),
-    ]);
+    // The list shows the read-back after the save resolves, which can lag under load (#2819).
+    await waitFor(() =>
+      expect(list.getAllByRole('listitem').map((i) => i.textContent)).toEqual([
+        expect.stringContaining('Bulk Apr 1, 2026 onward'),
+        expect.stringContaining('Cut Jan 5, 2026 to Mar 31, 2026'),
+      ]),
+    );
     expect(screen.getByRole('status')).toHaveTextContent(
       'Saved Bulk, Apr 1, 2026 onward. Cut now ends Mar 31, 2026.',
     );
@@ -132,7 +135,7 @@ describe('PhaseStretchesEditor (#1563)', () => {
     await user.click(screen.getByRole('button', { name: 'Save diet phase' }));
 
     expect(mockedUpdate).toHaveBeenCalledWith('bulk-1', { phase: 'bulk', startDate: '2026-04-01', endDate: '2026-06-30' });
-    expect(list.getByText('Apr 1, 2026 to Jun 30, 2026')).toBeInTheDocument();
+    expect(await list.findByText('Apr 1, 2026 to Jun 30, 2026')).toBeInTheDocument();
 
     // Delete it, after confirming.
     mockedDelete.mockResolvedValue(undefined);
@@ -141,7 +144,7 @@ describe('PhaseStretchesEditor (#1563)', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, delete Bulk, Apr 1, 2026 to Jun 30, 2026' }));
 
     expect(mockedDelete).toHaveBeenCalledWith('bulk-1');
-    expect(list.getAllByRole('listitem')).toHaveLength(1);
+    await waitFor(() => expect(list.getAllByRole('listitem')).toHaveLength(1));
     expect(screen.getByRole('status')).toHaveTextContent('Deleted Bulk, Apr 1, 2026 to Jun 30, 2026.');
   });
 

@@ -272,6 +272,18 @@ export class InMemoryLiftRecordRepository implements ILiftRecordRepository, Numb
     return moving.length;
   }
 
+  async renumberWorkoutSets(program: string, macrocycleNum: number, moves: ReadonlyMap<number, number>): Promise<number> {
+    let moved = 0;
+    const records = (this.store.get(program) ?? []).map((r) => {
+      const to = r.macrocycleNum === macrocycleNum ? moves.get(r.workoutNum) : undefined;
+      if (to === undefined) return r;
+      moved++;
+      return { ...r, workoutNum: to };
+    });
+    this.store.set(program, records);
+    return moved;
+  }
+
   async getMacrocycleDateRanges(program: string, macrocycleNum?: number): Promise<Map<number, DateRange>> {
     const records = this.store.get(program) ?? [];
     return dateRangesByMacrocycle(

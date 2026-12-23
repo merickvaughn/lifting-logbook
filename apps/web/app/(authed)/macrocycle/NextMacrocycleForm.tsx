@@ -6,7 +6,6 @@ import { ApiClientError } from '@lifting-logbook/api-client';
 import {
   formatWeight,
   macrocycleLengthStepWeeks,
-  MACROCYCLE_LENGTH_MAX_WEEKS,
   programOwnLengthWeeks,
   withMacrocycleLength,
 } from '@lifting-logbook/core';
@@ -22,6 +21,7 @@ import { PROGRAMS, macrocycleLastDay } from '@lifting-logbook/view-models';
 import buttons from '@/components/button.module.css';
 import ProgramDetails from '@/components/ProgramDetails';
 import ScheduleForm from '@/app/(authed)/settings/schedule/ScheduleForm';
+import MacrocycleLengthField, { lengthText, parseLength } from './MacrocycleLengthField';
 import {
   fetchCustomPrograms,
   fetchEquipment,
@@ -256,17 +256,13 @@ export default function NextMacrocycleForm({
   // mesocycles for a program built from them and in weeks for a repeating one.
   const ownWeeks = spec.data ? programOwnLengthWeeks(reviewed, spec.data) : null;
   const stepWeeks = spec.data ? macrocycleLengthStepWeeks(reviewed, spec.data) : null;
-  const maxUnits = stepWeeks ? Math.floor(MACROCYCLE_LENGTH_MAX_WEEKS / stepWeeks) : 0;
   const typedLength = lengthEdit?.program === reviewed ? lengthEdit.value : null;
-  const typedUnits = typedLength === null || typedLength.trim() === '' ? null : Number(typedLength);
-  const lengthInvalid =
-    typedUnits !== null && (!Number.isInteger(typedUnits) || typedUnits < 1 || typedUnits > maxUnits);
-  const lengthWeeks =
-    stepWeeks && typedUnits !== null && !lengthInvalid ? typedUnits * stepWeeks : ownWeeks;
+  const parsedLength = parseLength(typedLength, stepWeeks ?? 0);
+  const lengthInvalid = parsedLength.invalid;
+  const lengthWeeks = parsedLength.weeks ?? ownWeeks;
   const changedLength = lengthWeeks !== null && ownWeeks !== null && lengthWeeks !== ownWeeks;
-  const lengthUnit = stepWeeks && stepWeeks > 1 ? 'mesocycles' : 'weeks';
-  // Says why the bound is what it is, not just the bound.
-  const lengthRefusal = `Enter a whole number of ${lengthUnit} from 1 to ${maxUnits}: a macrocycle runs at most ${MACROCYCLE_LENGTH_MAX_WEEKS} weeks.`;
+  const lengthUnit = parsedLength.unit;
+  const lengthRefusal = parsedLength.refusal;
   const runSpec = spec.data && withMacrocycleLength(spec.data, changedLength ? lengthWeeks : null);
 
   // Typing a year passes through "0002", which isn't a day anything can be dated from.
@@ -478,8 +474,6 @@ export default function NextMacrocycleForm({
 
   if (step === 'length') {
     const inputId = `${ids}-length`;
-    const hintId = `${inputId}-hint`;
-    const unitName = stepWeeks && stepWeeks > 1 ? 'Mesocycles' : 'Weeks';
     return (
       <section className={styles.card} aria-labelledby={`${ids}-step`}>
         <SubHeading id={`${ids}-step`} className={styles.heading} ref={stepHeading} tabIndex={-1}>
@@ -500,38 +494,21 @@ export default function NextMacrocycleForm({
               {programName} runs {lengthText(ownWeeks, stepWeeks)}. Change it for this macrocycle only;
               your next one starts at {programName}’s own length again.
             </p>
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor={inputId}>
-                {unitName}
-              </label>
-              <input
-                id={inputId}
-                type="number"
-                className={styles.input}
-                min={1}
-                max={maxUnits}
-                step={1}
-                inputMode="numeric"
-                // A custom program's own length needn't be whole blocks: then the field starts
-                // empty, which keeps that length, rather than showing a fraction.
-                value={typedLength ?? (ownWeeks % stepWeeks === 0 ? String(ownWeeks / stepWeeks) : '')}
-                aria-describedby={hintId}
-                aria-invalid={lengthInvalid || undefined}
-                onChange={(e) => setLengthEdit({ program: reviewed, value: e.target.value })}
-              />
-              <span
-                id={hintId}
-                className={lengthInvalid ? `${styles.hint} ${styles.hintError}` : styles.hint}
-                aria-live="polite"
-              >
-                {lengthInvalid
-                  ? lengthRefusal
-                  : lengthWeeks !== null &&
-                    `${lengthWeeks} week${lengthWeeks === 1 ? '' : 's'}${
+            <MacrocycleLengthField
+              id={inputId}
+              stepWeeks={stepWeeks}
+              // A custom program's own length needn't be whole blocks: then the field starts
+              // empty, which keeps that length, rather than showing a fraction.
+              value={typedLength ?? (ownWeeks % stepWeeks === 0 ? String(ownWeeks / stepWeeks) : '')}
+              onChange={(value) => setLengthEdit({ program: reviewed, value })}
+              hint={
+                lengthWeeks === null
+                  ? null
+                  : `${lengthWeeks} week${lengthWeeks === 1 ? '' : 's'}${
                       lastDay ? `, last workout ${formatDay(lastDay)}` : ''
-                    }${changedLength ? '' : ` (${programName}’s own length)`}`}
-              </span>
-            </div>
+                    }${changedLength ? '' : ` (${programName}’s own length)`}`
+              }
+            />
           </>
         )}
         <button type="button" className={buttons.primary} onClick={backToReview}>
@@ -929,15 +906,6 @@ export default function NextMacrocycleForm({
       </div>
     </section>
   );
-}
-
-/** A length in the program's units: "12 weeks" for a repeating program, "4 mesocycles (12 weeks)" otherwise. */
-function lengthText(weeks: number, stepWeeks: number): string {
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  // A length that isn't whole mesocycles (a custom program's own) is given in weeks alone.
-  return stepWeeks > 1 && weeks % stepWeeks === 0
-    ? `${plural(weeks / stepWeeks, 'mesocycle')} (${plural(weeks, 'week')})`
-    : plural(weeks, 'week');
 }
 
 function PreviewError({ switching, onRetry }: { switching: boolean; onRetry: () => void }) {

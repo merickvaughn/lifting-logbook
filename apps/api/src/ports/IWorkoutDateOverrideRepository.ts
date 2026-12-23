@@ -16,4 +16,7 @@ export interface IWorkoutDateOverrideRepository {
     workoutNum: number,
     newDate: Date,
   ): Promise<void>;
+
+  /** Removes the overrides of `workoutNums`, as a shortened macrocycle drops those workouts (#2726). */
+  deleteOverrides(program: string, macrocycleNum: number, workoutNums: readonly number[]): Promise<void>;
 }
