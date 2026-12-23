@@ -830,8 +830,9 @@ export default function FocusSetup({
                 ? undefined
                 : 'There’s no next-macrocycle start to offer: no workouts are scheduled after today.'
             }
-            // The same choice of length as + Add focus block's, a month to begin with (#2814).
-            lengths={{ macrocycleEnd, initial: 'monthly' }}
+            // The same choice of length as + Add focus block's, a month to begin with, its macrocycle
+            // option worded as the add row's (#2814).
+            lengths={{ macrocycleEnd, initial: 'monthly', macrocycleLabel: 'To the end of this macrocycle,' }}
             intro="Filled in from your Physique page and not saved yet. Check it, then press Save focus block."
             disabled={createHeld}
             checking={draftChecking}

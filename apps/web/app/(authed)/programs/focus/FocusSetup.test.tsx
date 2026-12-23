@@ -1936,11 +1936,11 @@ describe('FocusSetup — the length of a new focus block (#2814)', () => {
     expect(within(length).getAllByRole('radio').map((radio) => radio.parentElement?.textContent)).toEqual([
       'A month, to Sat, Dec 19',
       'A quarter, to Fri, Feb 19',
-      'For the program’s duration, to Fri, Dec 11',
+      'To the end of this macrocycle, Fri, Dec 11',
     ]);
     expect(within(length).getByRole('radio', { name: 'A month, to Sat, Dec 19' })).toBeChecked();
 
-    await user.click(within(length).getByRole('radio', { name: 'For the program’s duration, to Fri, Dec 11' }));
+    await user.click(within(length).getByRole('radio', { name: 'To the end of this macrocycle, Fri, Dec 11' }));
     await user.click(within(section).getByRole('button', { name: 'Save focus block' }));
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(
