@@ -325,6 +325,7 @@ describe('Focus work HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // spec: quality-8, requirement-14
   describe('creates with an Idempotency-Key (#2404)', () => {
     const keyed = (user: string, key: string, body: unknown, today = TODAY) =>
       injectPage(app, {

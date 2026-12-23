@@ -16,6 +16,7 @@ import { createTestApp } from '../testing/create-test-app';
  * Through the API and the in-memory repository; the Postgres key store's transaction and waiting
  * are in idempotency-key.repository.db.e2e.spec.ts.
  */
+// spec: quality-8, requirement-14
 describe('Lift-override writes with an Idempotency-Key (e2e, in-memory adapters, #1662)', () => {
   const PROGRAM = '5-3-1';
   const base = `/programs/${PROGRAM}`;

@@ -49,6 +49,7 @@ async function waitForHydratedSkipLink(page: Page) {
 
 for (const size of SIZES) {
   for (const { route, heading } of PAGES) {
+    // spec: quality-19
     test(`on ${route} at ${size.name} size, the first Tab shows the skip link and Enter moves into <main>`, async ({
       page,
     }) => {

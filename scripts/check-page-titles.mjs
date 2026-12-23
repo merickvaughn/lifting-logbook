@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 /**
+ * spec: quality-18
+ *
  * Fails when a page in apps/web has no browser title of its own (#2523).
  *
  * The root layout's title is "Lifting Logbook", so a page that sets none shows only that in the

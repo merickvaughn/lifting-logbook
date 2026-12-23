@@ -118,7 +118,12 @@ A test names the entries it checks in a comment above its `describe`, `it` or `t
 it('records the weight and reps of each set', () => {
 ```
 
-A traceability check ([#2650](https://github.com/merickvaughn/lifting-logbook/issues/2650)) will
-list `accepted` entries that no test cites (apart from those checked by review), and citations of
-IDs that don't exist. It reports and
-does not block until it has been calibrated (ADR-060 decision 8).
+A repository guard that measures an entry (`scripts/check-*.mjs`) names it the same way, on a
+`spec:` line in its header comment.
+
+`node scripts/check-spec-traceability.mjs`
+([#2650](https://github.com/merickvaughn/lifting-logbook/issues/2650)) lists the `accepted` entries
+that no test cites (apart from those checked by review), citations of IDs that don't exist or of
+entries that aren't accepted, and problems in the catalogue's shape. CI runs it; it reports and
+does not block until it has been calibrated (ADR-060 decision 8, [#2825](https://github.com/merickvaughn/lifting-logbook/issues/2825)).
+What it checks: [`docs/runbooks/repo-guards.md`](../runbooks/repo-guards.md#specification-traceability-docsspec-tests).

@@ -60,6 +60,7 @@ test('settings hub exposes the sections and the sub-nav cross-navigates', async 
 // Training maxes: the offer to set up a max for a lift with sets and none (#1246).
 // ---------------------------------------------------------------------------
 
+// spec: use-case-17
 test('training maxes offers setup for a lift with logged sets and no max', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withMissingMax=true`);
   await page.goto('/settings/training-maxes');
@@ -102,6 +103,7 @@ test('training maxes lists an import and undoes it, showing the restored max', a
   await expect(section.getByRole('button', { name: /Undo the import of/ })).toHaveCount(0);
 });
 
+// spec: use-case-16
 test('units section saves the selected weight unit', async ({ page }) => {
   await page.goto('/settings/units');
 

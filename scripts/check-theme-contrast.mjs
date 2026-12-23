@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 /**
+ * spec: quality-14, quality-15
+ *
  * Fails when a theme's text token is below the WCAG 2.2 contrast minimum (SC 1.4.3,
  * https://www.w3.org/TR/WCAG22/#contrast-minimum) of 4.5:1 on a background token it is
  * painted on (#1318), or a mark token is below 3:1 on the page (SC 1.4.11, #1946). The focus

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 /**
+ * spec: quality-16
+ *
  * Fails when apps/web removes a focus outline without saying what shows focus instead (#2280).
  *
  * apps/web/app/globals.css gives every field one keyboard focus ring (WCAG 2.2 SC 2.4.7, #2231),

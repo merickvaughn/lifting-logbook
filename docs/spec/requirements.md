@@ -201,7 +201,7 @@ macrocycles are numbered in date order, and history lists them.
 The lifter can start the next macrocycle, on the same or another program, and sees the training
 maxes it will start from before starting it.
 
-### requirement-232
+### requirement-237
 
 **Status:** accepted · **Authority:** owner decision, [#2675][i-2675] (2026-12-21); [ADR-048][adr-048] (Amendment 1)
 

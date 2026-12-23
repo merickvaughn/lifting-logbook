@@ -4,6 +4,7 @@ const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 
 // #1862, #2317: the dashboard's card ends the current macrocycle and starts the next one on the
 // same program in one click from its Review.
+// spec: use-case-9
 test('starts the next macrocycle on the same program in one click and shows the recalculated maxes', async ({
   page,
   request,
@@ -47,6 +48,7 @@ test('starts a macrocycle of a chosen length, which its dashboard follows', asyn
 });
 
 // #2317: switch program, change one max, confirm, and land on the new program's macrocycle.
+// spec: use-case-19
 test('switches program, starts from an edited max, and opens the new macrocycle', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset`);
   await page.goto('/macrocycle/1');

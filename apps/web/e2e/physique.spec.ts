@@ -27,6 +27,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
 
 const findings = (page: Page) => page.getByRole('region', { name: 'Findings' });
 
+// spec: quality-13
 async function axe(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);

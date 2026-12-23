@@ -33,6 +33,7 @@ test.beforeEach(async ({ request }) => {
 
 const main = (page: Page) => page.getByRole('main');
 
+// spec: quality-20
 async function expectNoHorizontalScroll(page: Page) {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,

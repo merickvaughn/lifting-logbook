@@ -37,6 +37,7 @@ describe('userTagKeyFromEnv', () => {
   });
 });
 
+// spec: quality-11, requirement-207
 describe('userTag', () => {
   it('is stable for one user and differs between users', () => {
     expect(userTag('user_a', KEY)).toBe(userTag('user_a', KEY));
@@ -53,6 +54,7 @@ describe('userTag', () => {
   });
 });
 
+// spec: quality-11, requirement-207
 describe('tagRequestUser', () => {
   afterEach(() => jest.restoreAllMocks());
 
