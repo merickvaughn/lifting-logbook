@@ -6,6 +6,7 @@ import { attachWorkout } from '@/lib/client-api';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
+import { movedWorkoutHref } from '@/lib/movedWorkoutFlag';
 import type { LoggedWorkout } from './loggedWorkouts';
 import { useFormFocus } from './useFormFocus';
 import styles from './SkipForm.module.css';
@@ -60,9 +61,8 @@ export default function UseLoggedWorkout({ program, macrocycleNum, macrocycleId,
         { sourceMacrocycleId: source.macrocycleId, sourceWorkoutNum: source.workoutNum },
         macrocycleId,
       );
-      setOpen(false);
-      setMessage(`Moved. Workout ${workoutNum} now has the ${setCount(source.sets)} logged on ${formatDay(source.date)}.`);
-      router.refresh();
+      // The logger asks, per lift, whether its training max follows the moved sets (decision 2).
+      router.push(movedWorkoutHref(macrocycleNum, workoutNum));
     } catch (e) {
       logClientError('attachWorkout', e, { program, macrocycleNum, workoutNum });
       setMessage('');
@@ -80,7 +80,8 @@ export default function UseLoggedWorkout({ program, macrocycleNum, macrocycleId,
           <p id={`${ids}-hint`} className={styles.infoBox}>
             Did this workout before the plan had it here, as a non-cycle workout or in another macrocycle? Move it in.
             The sets move rather than copy, so they count once, and they keep their date. The macrocycle it comes from
-            loses it from its history; its training maxes stay as they are.
+            loses it from its history; its training maxes stay as they are. Then, as when you finish a workout, you’re
+            asked whether each lift’s training max here follows its sets.
           </p>
           <div className={styles.field}>
             <label className={styles.label} htmlFor={`${ids}-workout`}>

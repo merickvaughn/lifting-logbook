@@ -6,6 +6,7 @@ import { attachWorkout } from '@/lib/client-api';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
+import { movedWorkoutHref } from '@/lib/movedWorkoutFlag';
 import { suggestedTarget, type AttachOffer } from './attachTargets';
 import styles from './NonCycleWorkout.module.css';
 
@@ -70,7 +71,7 @@ export default function AttachToMacrocycle({ offer, workoutNum, nonCycleMacrocyc
         offer.macrocycleId,
       );
       onMoved();
-      router.push(`/macrocycle/${offer.macrocycleNum}/workout/${target.workoutNum}/detail`);
+      router.push(movedWorkoutHref(offer.macrocycleNum, target.workoutNum));
     } catch (err) {
       logClientError('attachWorkout', err, { workoutNum, target: target.workoutNum });
       setError(writeFailureMessage(err, 'Couldn’t move the workout. Please try again.'));
@@ -84,8 +85,8 @@ export default function AttachToMacrocycle({ offer, workoutNum, nonCycleMacrocyc
       <p id={`${ids}-hint`} className={styles.hint}>
         This workout belongs to no macrocycle. If you did it as part of your current macrocycle, move it into one of
         the macrocycle’s workouts with nothing logged yet. The sets move rather than copy, so they count once, and
-        they keep this workout’s date, {formatDay(date)}. The end of the macrocycle reads them as it reads that
-        workout’s.
+        they keep this workout’s date, {formatDay(date)}. Then, as when you finish a workout, you’re asked
+        whether each lift’s training max follows its sets.
       </p>
       {error && <p className={styles.error} role="alert">{error}</p>}
       <label className={styles.field}>

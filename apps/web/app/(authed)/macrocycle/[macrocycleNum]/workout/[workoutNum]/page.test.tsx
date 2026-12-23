@@ -62,7 +62,9 @@ jest.mock('./WorkoutLogger', () => ({
     openLift,
     date,
     timerPositions,
+    askMaxesOnOpen,
   }: {
+    askMaxesOnOpen?: boolean;
     timerPositions?: Record<string, number>;
     openLift?: string;
     date: string;
@@ -79,6 +81,7 @@ jest.mock('./WorkoutLogger', () => ({
   }) => (
     <div
       data-open-lift={JSON.stringify(openLift ?? null)}
+      data-ask-maxes={String(askMaxesOnOpen === true)}
       data-date={JSON.stringify(date)}
       data-day={JSON.stringify({ offset: offset ?? null, dayNumber: dayNumber ?? null })}
       data-custom-lifts={JSON.stringify(customLifts ?? [])}
@@ -1560,6 +1563,22 @@ describe('WorkoutLoggingPage — coming back from a lift’s settings (#2293)', 
       searchParams: Promise.resolve(query),
     })) as ReactElement;
     expect(attrOf(renderToStaticMarkup(element), 'data-open-lift')).toBe(opens);
+  });
+});
+
+describe('WorkoutLoggingPage — a logged workout just moved in (#2790)', () => {
+  it.each([
+    { query: { moved: '1' }, asks: 'true', notice: true },
+    { query: {}, asks: 'false', notice: false },
+  ])('asks about maxes: $asks for $query', async ({ query, asks, notice }) => {
+    seedWorkout([{ lift: 'Squat', planned: true, sets: [] }]);
+    const element = (await WorkoutLoggingPage({
+      params: Promise.resolve({ macrocycleNum: '1', workoutNum: '1' }),
+      searchParams: Promise.resolve(query),
+    })) as ReactElement;
+    const html = renderToStaticMarkup(element);
+    expect(html).toContain(`data-ask-maxes="${asks}"`);
+    expect(html.includes('Moved the logged workout into workout 1.')).toBe(notice);
   });
 });
 

@@ -2155,6 +2155,22 @@ Moving a logged workout into a skipped workout clears that workout's skip.
 
 Code: `apps/api/src/programs/attach-workout.controller.ts` (`AttachWorkoutController`)
 
+### rule-318
+
+**Status:** accepted · **Authority:** owner decision 2 on [#2790][i-2790] (2026-12-22)
+
+After a logged workout moves into a workout of the current macrocycle, the app opens that workout
+and asks, per lift, Finish workout's training-max reset question for the moved sets, with the same
+rows and answers: either answer holds the lift's sets, and Not now leaves them for the
+end-of-macrocycle pass. A lift whose planned sets are already held is not asked about. A moved set
+that stores the weight it was offered at is read against that weight; one that stores none is read
+against this workout's plan. Unlike Finish workout, answering leaves the lifter on the workout and
+asks nothing else.
+
+Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkoutLogger.tsx`
+(`askMaxesOnOpen`), `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/useFinishWorkout.ts`
+(`askResets`), `apps/web/lib/movedWorkoutFlag.ts`
+
 ## Workout timer
 
 ### rule-218

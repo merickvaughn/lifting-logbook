@@ -477,7 +477,7 @@ test('deletes a workout and returns to History', async ({ page, request }) => {
   await expect(page.getByRole('link', { name: 'Non-cycle workout 1' })).toHaveCount(0);
 });
 
-test('moves a workout into an empty workout of the current macrocycle and opens it (#2790)', async ({ page, request }) => {
+test('moves a workout into an empty workout of the current macrocycle and opens its logger (#2790)', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withNonCycleWorkout=true`);
   await page.goto('/non-cycle/1');
   const section = main(page).getByRole('region', { name: 'Add to your macrocycle' });
@@ -489,7 +489,11 @@ test('moves a workout into an empty workout of the current macrocycle and opens 
     void dialog.accept();
   });
   await section.getByRole('button', { name: 'Move to this workout' }).click();
-  await expect(page).toHaveURL(/\/macrocycle\/\d+\/workout\/2\/detail$/);
+  // The logger, which asks about training maxes as Finish workout does; the flag is then dropped.
+  await expect(page).toHaveURL(/\/macrocycle\/\d+\/workout\/2$/);
+  await expect(page.getByRole('status').filter({ hasText: 'Moved the logged' })).toHaveText(
+    'Moved the logged workout into workout 2.',
+  );
   // It is no longer a non-cycle workout.
   expect((await request.get(`${MOCK_API}/v1/non-cycle-workouts/1`)).status()).toBe(404);
 });
@@ -505,8 +509,9 @@ test('moves a logged workout in from an empty workout’s page, naming where it 
     void dialog.accept();
   });
   await main(page).getByRole('button', { name: 'Move into this workout' }).click();
-  await expect(main(page).getByRole('status').filter({ hasText: 'Moved.' })).toHaveText(
-    'Moved. Workout 2 now has the 3 sets logged on Tue, Nov 10.',
+  await expect(page).toHaveURL(/\/macrocycle\/\d+\/workout\/2$/);
+  await expect(page.getByRole('status').filter({ hasText: 'Moved the logged' })).toHaveText(
+    'Moved the logged workout into workout 2.',
   );
   expect((await request.get(`${MOCK_API}/v1/non-cycle-workouts/1`)).status()).toBe(404);
 });

@@ -952,3 +952,63 @@ describe('WorkoutLogger — Finish workout reads each set against the weight it 
     expect(reset).toHaveTextContent('200 lbs → 235 lbs');
   });
 });
+
+describe('WorkoutLogger — asks the max reset when a logged workout moved in (#2790)', () => {
+  /** Every planned set logged, as a moved-in workout arrives; set 1 heavier than planned. */
+  function moved(first: LiftRecordResponse = record(1, 210)): LiftData {
+    const lift = squat(first);
+    return { ...lift, workingSets: lift.workingSets.map((ws) => (ws.existing ? ws : { ...ws, existing: record(ws.setNum) })) };
+  }
+
+  it('asks on opening, and Yes writes the max, holds the sets and stays on the workout', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps(moved())} isReadOnly askMaxesOnOpen />);
+    const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
+    // Not "today": the sets came from another day.
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining('sets moved in with the workout'));
+    const row = within(dialog).getByRole('listitem', { name: 'Back Squat' });
+    expect(row).toHaveTextContent('200 lbs → 215 lbs');
+
+    await user.click(within(row).getByRole('button', { name: 'Yes, set 215 lbs' }));
+
+    await waitFor(() => expect(resetDialog()).not.toBeInTheDocument());
+    expect(mockUpdateTrainingMaxes).toHaveBeenCalledWith('5-3-1', { maxes: [{ lift: 'Back Squat', weight: 215, unit: 'lbs' }] });
+    expect(mockUpdateLiftRecord.mock.calls.map((c) => c[1]).sort()).toEqual(['rec-1', 'rec-2', 'rec-3']);
+    // Not Finish workout: no missing-max question and no leaving.
+    expect(mockFetchMissingTrainingMaxes).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('Not now leaves the sets unheld, for the end of the macrocycle, and stays on the workout', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps(moved())} isReadOnly askMaxesOnOpen />);
+    const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Not now' }));
+
+    await waitFor(() => expect(resetDialog()).not.toBeInTheDocument());
+    expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
+    expect(mockUpdateTrainingMaxes).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('puts focus back on the shown lift’s heading once answered, on a workout with sets still to log', async () => {
+    const user = userEvent.setup();
+    // Sets 1 and 2 moved in; set 3 is still to log, so the logger, not the overview, shows.
+    render(<WorkoutLogger {...makeProps(squat())} askMaxesOnOpen />);
+    const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Not now' }));
+
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-position-heading'));
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing for sets that moved in already held', () => {
+    render(<WorkoutLogger {...makeProps(moved(record(1, 210, 5, { holdsMax: true })))} isReadOnly askMaxesOnOpen />);
+    expect(resetDialog()).not.toBeInTheDocument();
+  });
+
+  it('asks nothing on opening without the flag', () => {
+    render(<WorkoutLogger {...makeProps(moved())} isReadOnly />);
+    expect(resetDialog()).not.toBeInTheDocument();
+  });
+});

@@ -66,7 +66,7 @@ describe('Add to your macrocycle (#2790)', () => {
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('3 sets into workout 4'));
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('It belongs to no macrocycle now'));
     expect(attachWorkout).toHaveBeenCalledWith('5-3-1', 4, 4, { sourceMacrocycleId: 'mc-n', sourceWorkoutNum: 7 }, 'mc-4');
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/4/workout/4/detail'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/4/workout/4?moved=1'));
     expect(onMoved).toHaveBeenCalled();
   });
 

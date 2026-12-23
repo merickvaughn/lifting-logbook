@@ -41,6 +41,9 @@ export function useFinishWorkout({
   const [missingMaxes, setMissingMaxes] = useState<MissingTrainingMaxResponse[] | null>(null);
   // The training-max reset offer, before the missing-max one (#1580).
   const [maxResets, setMaxResets] = useState<MaxResetRow[] | null>(null);
+  // The resets were asked after a logged workout moved in (#2790), not by Finish workout: answering
+  // them stays on the workout, and the dialog says why it asks.
+  const [askedForMove, setAskedForMove] = useState(false);
   // A late answer to that read, after the lifter has gone elsewhere, must not navigate them.
   const unmounted = useRef(false);
   useEffect(() => {
@@ -86,17 +89,34 @@ export function useFinishWorkout({
   return {
     finishing,
     maxResets,
+    /** The resets shown were asked after a logged workout moved in, not by Finish workout. */
+    askedForMove,
     missingMaxes,
     leave,
     /** Starts Finish workout's questions with `resets`, the training-max resets to offer. */
     start(resets: MaxResetRow[]) {
+      setAskedForMove(false);
       if (resets.length > 0) setMaxResets(resets);
       else askForMissingMaxes();
     },
-    /** Every reset is answered or skipped. */
-    resetsDone() {
+    /**
+     * Asks Finish workout's training-max resets alone, after a logged workout moved in (#2790, the
+     * owner's decision 2): the same rows and dialog, but the lifter stays on the workout after.
+     */
+    askResets(resets: MaxResetRow[]) {
+      if (resets.length === 0) return;
+      setAskedForMove(true);
+      setMaxResets(resets);
+    },
+    /** Every reset is answered or skipped. Returns true when the lifter stays on the workout. */
+    resetsDone(): boolean {
       setMaxResets(null);
+      if (askedForMove) {
+        setAskedForMove(false);
+        return true;
+      }
       askForMissingMaxes();
+      return false;
     },
   };
 }

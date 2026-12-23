@@ -1063,10 +1063,14 @@ by its macrocycle's id and workout number. Each place says which macrocycle the 
 now, or that it belongs to none. The sets are moved, not copied: each keeps its date and every
 other field, and only its program, macrocycle and workout number change, so History and PRs count
 it once. The macrocycle it leaves loses it from its history and keeps its dates, status and the
-training maxes its end set. From then on the end-of-macrocycle pass reads the sets as it reads any
-set of that workout, a held set staying held, and a lift the day doesn't plan shows as a lift logged
-outside the plan. A workout dated before the macrocycle's start can't join it, and a skipped target
-loses its skip ([rule-316](spec/rules.md#rule-316), [rule-317](spec/rules.md#rule-317)).
+training maxes its end set. The app then opens the workout's logger (`?moved=1`), which asks Finish
+workout's training-max reset question for the moved sets (`maxResetRows`, `MaxResetDialog`) and
+stays on the workout after; an answer holds the lift's sets, and Not now leaves them unheld. From
+then on the end-of-macrocycle pass reads the sets as it reads any set of that workout, a held set
+staying held, and a lift the day doesn't plan shows as a lift logged outside the plan. A workout
+dated before the macrocycle's start can't join it, and a skipped target loses its skip
+([rule-316](spec/rules.md#rule-316), [rule-317](spec/rules.md#rule-317),
+[rule-318](spec/rules.md#rule-318)).
 
 `non-cycle` is a reserved program id, so no catalog slug may take it
 (`apps/api/src/programs/reserved-program.registry.spec.ts`), and `ReservedProgramGuard` refuses it

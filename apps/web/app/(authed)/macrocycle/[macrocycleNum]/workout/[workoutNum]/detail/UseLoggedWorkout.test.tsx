@@ -1,11 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
 import { attachWorkout } from '@/lib/client-api';
 import UseLoggedWorkout from './UseLoggedWorkout';
 import type { LoggedWorkout } from './loggedWorkouts';
 
-const mockRefresh = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn(), refresh: mockRefresh }) }));
+const mockPush = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush, refresh: jest.fn() }) }));
 jest.mock('@/lib/client-api', () => ({ attachWorkout: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
@@ -37,7 +37,7 @@ describe('Use a workout you already logged (#2790)', () => {
     );
   });
 
-  it('moves the one picked after a confirmation naming where it is now, and says it moved', async () => {
+  it('moves the one picked after a confirmation naming where it is now, then opens the logger to ask about maxes', async () => {
     (attachWorkout as jest.Mock).mockResolvedValue(undefined);
     renderIt();
     await userEvent.click(screen.getByRole('button', { name: 'Use a workout you already logged' }));
@@ -45,8 +45,7 @@ describe('Use a workout you already logged (#2790)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Move into this workout' }));
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('That workout is workout 7 of macrocycle 2 now'));
     expect(attachWorkout).toHaveBeenCalledWith('5-3-1', 3, 2, { sourceMacrocycleId: 'mc-2', sourceWorkoutNum: 7 }, 'mc-3');
-    expect(await screen.findByRole('status')).toHaveTextContent('Moved. Workout 2 now has the 1 set logged on Thu, Dec 10.');
-    expect(mockRefresh).toHaveBeenCalled();
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/3/workout/2?moved=1'));
   });
 
   it('moves nothing when the confirmation is cancelled', async () => {
@@ -64,6 +63,6 @@ describe('Use a workout you already logged (#2790)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Move into this workout' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t move the workout');
     expect(screen.getByRole('button', { name: 'Move into this workout' })).toBeEnabled();
-    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });

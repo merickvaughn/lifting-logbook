@@ -37,6 +37,7 @@ import { timerGrouping, timerPositions, toTimerLiftPlans } from '@/lib/timerPlan
 import WorkoutTimerProvider from '@/components/timer/WorkoutTimerProvider';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
 import { getPreferredUnit } from '@/lib/preferences';
+import { MOVED_WORKOUT_PARAM, movedWorkoutMessage } from '@/lib/movedWorkoutFlag';
 import { SAVED_LIFT_PARAM, savedLiftMessage } from '@/lib/savedLiftFlag';
 import FinishedNotice from '@/components/FinishedNotice';
 import {
@@ -102,12 +103,16 @@ export default async function WorkoutLoggingPage({
   searchParams,
 }: {
   params: Promise<{ macrocycleNum: string; workoutNum: string }>;
-  searchParams?: Promise<{ lift?: string | string[]; [SAVED_LIFT_PARAM]?: string | string[] }>;
+  searchParams?: Promise<{
+    lift?: string | string[];
+    [SAVED_LIFT_PARAM]?: string | string[];
+    [MOVED_WORKOUT_PARAM]?: string | string[];
+  }>;
 }) {
   const { macrocycleNum: macrocycleNumParam, workoutNum: workoutNumParam } = await params;
   // The lift to open on, coming back from its settings (#2293), and the lift whose settings were just
-  // saved (#2416); one the workout lacks is ignored.
-  const { lift: openLift, [SAVED_LIFT_PARAM]: saved } = (await searchParams) ?? {};
+  // saved (#2416); one the workout lacks is ignored. `moved`: a logged workout was just moved in (#2790).
+  const { lift: openLift, [SAVED_LIFT_PARAM]: saved, [MOVED_WORKOUT_PARAM]: movedIn } = (await searchParams) ?? {};
   const macrocycleNum = Number(macrocycleNumParam);
   const workoutNum = Number(workoutNumParam);
 
@@ -450,6 +455,7 @@ export default async function WorkoutLoggingPage({
     modifications,
     ...(complexes.length > 0 && { complexes }),
     ...(typeof openLift === 'string' && { openLift }),
+    ...(movedIn !== undefined && { askMaxesOnOpen: true }),
   };
 
   // The timer runs here as on the details page (#2709), so a lifter logs each set's reps beside
@@ -474,6 +480,7 @@ export default async function WorkoutLoggingPage({
     <>
       <div className={styles.savedNotice}>
         <FinishedNotice flag={SAVED_LIFT_PARAM} message={savedMessage} />
+        <FinishedNotice flag={MOVED_WORKOUT_PARAM} message={movedIn !== undefined ? movedWorkoutMessage(workoutNum) : null} />
       </div>
       {timerLifts ? (
         <WorkoutTimerProvider
