@@ -108,8 +108,8 @@ export default function ProgramVolume({ specs, inputs, announceChanges = false }
 
   // The counts the next change is compared with. The counts on opening are only recorded, so loading a
   // program says nothing; a new program's first lift then reads "Chest: was 0, now 3".
-  // A change is said once typing pauses, against the counts last said, so typing "10" is read 
-  // change to 10 and not first as a change to 1.
+  // A change is said once typing pauses, against the counts last said, so typing "10" is read as one
+  // change to 10, not first as a change to 1.
   const previous = useRef<readonly WeeklyVolume[] | null>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   useEffect(() => {
