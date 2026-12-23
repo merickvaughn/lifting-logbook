@@ -526,7 +526,7 @@ export async function writeBreakdown(
       ...ordered.flatMap((s, i) => s.creating.map((r) => ({ ...r, macrocycleNum: first + i }))),
       ...joining.flatMap(({ s }) => s.creating),
     ];
-    created += await repos.liftRecord.appendLiftRecords(program, records);
+    created += await repos.liftRecord.appendLiftRecords(program, records, { imported: true });
     for (const { s, macrocycle } of joining) {
       batch.macrocycles.extended.push(macrocycle.id);
       if (!s.spec.statusChosen) continue;
@@ -558,7 +558,7 @@ export async function writeBreakdown(
   if (plan.nonCycle.length > 0) {
     // Rows the file kept apart by macrocycle number can share a non-cycle workout.
     const nonCycle = distinctKeys(await placeNonCycleRows(repos, plan.nonCycle));
-    created += await repos.liftRecord.appendLiftRecords(NON_CYCLE_PROGRAM, nonCycle);
+    created += await repos.liftRecord.appendLiftRecords(NON_CYCLE_PROGRAM, nonCycle, { imported: true });
     // A non-cycle set's key holds no program, so the Source program's batch carries them.
     Object.assign(batchOf(sourceProgram).preImage, nonCycleRowsPreImage(nonCycle));
   }

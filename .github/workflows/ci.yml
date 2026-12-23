@@ -103,9 +103,6 @@ jobs:
       - name: Prune turbo cache
         run: node scripts/prune-turbo-cache.mjs
 
-      - name: Validate analytics taxonomy
-        run: node scripts/validate-analytics-taxonomy.mjs
-
       # Regenerates the API's OpenAPI document and fails if apps/api/openapi/v1.json differs, so a
       # route or contract type can't change without the spec (#1660). The failure names the paths
       # and schemas that changed and the command that regenerates the file.
@@ -202,6 +199,13 @@ jobs:
 
       - name: Unit test page title check
         run: node --test scripts/check-page-titles.test.mjs
+
+      # Report only until calibrated (ADR-060 decision 8): exits 0 unless it reads nothing (#2650).
+      - name: Report specification traceability
+        run: node scripts/check-spec-traceability.mjs
+
+      - name: Unit test specification traceability report
+        run: node --test scripts/check-spec-traceability.test.mjs
 
       # Mocks every oEmbed response: only lift-demo-links.yml calls YouTube (#2294).
       - name: Unit test the weekly lift demo link check

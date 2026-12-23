@@ -84,6 +84,7 @@ describe("updateMaxes — progression type per lift (#1211)", () => {
     });
   });
 
+  // spec: quality-7
   describe("each type moves the max by its rule", () => {
     // Squat on linear, max 100, increment 2.5, 3×5: only Monday completes every set.
     const squatWeek = [

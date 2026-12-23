@@ -61,6 +61,11 @@ model LiftRecord {
   // natural key.
   setStyle      String?
   stages        Json?
+  // When the set was first saved (#2652), for the PRD's workout log completion rate
+  // (apps/api/metrics/workout-log-completion-rate.sql). Null for a set saved before the column
+  // existed, an imported one, or one restored from a snapshot taken before it: its save time is
+  // unknown. An edit keeps it. Not part of the natural key.
+  createdAt     DateTime? @default(now())
 
   @@unique([userId, program, macrocycleNum, workoutNum, date, lift, occurrence, setNum])
   @@index([userId, program, macrocycleNum])

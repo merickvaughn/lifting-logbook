@@ -668,6 +668,7 @@ Each guard runs in CI (`ci.yml` → `lint-and-test`); run it locally before push
 | 14 | An `outline` in `apps/web`. A rule that removes one says why on the same line: `/* focus shown by: … */` ([details](docs/runbooks/repo-guards.md#keyboard-focus-ring-appsweb)) | `node scripts/check-focus-outline.mjs && node --test scripts/check-focus-outline.test.mjs` |
 | 15 | A `page.tsx` in `apps/web`. It exports a title, `pageTitle` from `@/lib/page-title`, or says `// page title: redirects only` ([details](docs/runbooks/repo-guards.md#page-titles-appsweb)) | `node scripts/check-page-titles.mjs && node --test scripts/check-page-titles.test.mjs` |
 | 16 | A workspace library's `tsconfig.json`, or a new library loaded from `dist` ([details](docs/runbooks/repo-guards.md#library-build-info-inside-dist-packagestsconfigjson)) | `node --test scripts/check-library-build-info.test.mjs` |
+| 17 | A `docs/spec/` file, or a test's `// spec:` comment. It reports and never blocks ([details](docs/runbooks/repo-guards.md#specification-traceability-docsspec-tests)) | `node scripts/check-spec-traceability.mjs && node --test scripts/check-spec-traceability.test.mjs` |
 
 ### Coverage Requirements
 

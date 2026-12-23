@@ -44,6 +44,7 @@ test('import wizard: a user on a template with no custom program can import (#11
   await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeVisible();
 });
 
+// spec: use-case-12
 test('import wizard: Source → Classify → Review → Preview → Done', async ({ page }) => {
   await page.goto('/import');
 

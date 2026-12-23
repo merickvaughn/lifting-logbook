@@ -784,6 +784,26 @@ describe('FocusSetup', () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(newFocusBlock('Triceps', TODAY), TODAY));
   });
 
+  it('moves focus to a new block’s header, says its changes save, and Done closes it (#2629, #2526)', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const area = await screen.findByRole('combobox', { name: 'Area or quality for a new focus block' });
+    await user.click(screen.getByRole('button', { name: '+ Add focus block' }));
+    const toggle = await screen.findByRole('button', { name: /^Triceps Monthly/, expanded: true });
+    await waitFor(() => expect(toggle).toHaveFocus());
+    // The picker moves on, so a second press doesn't add Triceps again.
+    expect(area).not.toHaveValue('Triceps');
+    const card = toggle.closest('li') as HTMLElement;
+    expect(within(card).getByText(/^Changes save as you make them\./)).toBeVisible();
+    // The card's last control, so it ends the card's Tab walk.
+    const controls = within(card).getAllByRole('button');
+    const done = within(card).getByRole('button', { name: /^Done with Triceps \(/ });
+    expect(controls[controls.length - 1]).toBe(done);
+    await user.click(done);
+    expect(screen.getByRole('button', { name: /^Triceps Monthly/, expanded: false })).toHaveFocus();
+    expect(within(card).queryByText(/^Changes save as you make them\./)).not.toBeInTheDocument();
+  });
+
   it('offers the thigh and forearm areas for a new focus block, and adds one (#2273)', async () => {
     const user = userEvent.setup();
     renderPage();

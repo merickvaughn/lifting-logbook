@@ -10,6 +10,7 @@ import { pinoHttpOptions, LOGGABLE_REQUEST_HEADERS } from './app.module';
 //   1. nothing credential-bearing is ever added to the allowlist, and
 //   2. an arbitrary auth header, even one nobody has named yet, never reaches
 //      the serialized log line.
+// spec: quality-10, requirement-207
 describe('request/response header logging is redact-by-default (allowlist)', () => {
   // Header-name shapes that carry credentials or session material and must
   // never be logged. Superset of the sensitivity pattern named in issue #780

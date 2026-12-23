@@ -333,6 +333,42 @@ would, and builds again: with the build info at the package root the declaration
 shows the test can fail, and with `packages/types`'s own tsconfig they match the source. A new
 library loaded from `dist` goes into its `LIBRARIES` list.
 
+## Specification traceability (`docs/spec/`, tests)
+
+```bash
+node scripts/check-spec-traceability.mjs
+node --test scripts/check-spec-traceability.test.mjs
+```
+
+The [specification catalogue](../spec/README.md) says what the app must do, and a test names the
+entries it checks in a `// spec: requirement-37, rule-4` comment above its `describe`, `it` or
+`test`; a repository guard (`scripts/check-*.mjs`) that measures an entry names it the same way in
+its header comment. The script reads every test file and guard git tracks outside `archive/`, and
+reports:
+
+1. a table of accepted entries per kind: cited by a test, checked by review, and uncited;
+2. the accepted entries no test cites, and those checked by review instead;
+3. citations of IDs that don't exist, and of entries that aren't accepted (a proposed entry a test
+   already measures is listed, so the citation is seen when its status changes);
+4. `<!-- cite rule-N once accepted -->` notes in the catalogue whose entry is now accepted;
+5. shape problems in the catalogue: a heading without a valid status line, IDs that don't run 1 to
+   N or appear twice, a reference label used but not defined or defined but not used, a link to a
+   missing file or entry, a rule without a `Code:` line or with a missing `Code:` path, a quality
+   entry without a `**Measured by:**` line, and a use case without an `**Exercises:**` line.
+
+It reports and never blocks ([ADR-060](../adr/ADR-060-specification-catalogue.md) decision 8): it
+exits 0 whatever it finds, and fails only when a catalogue file is missing or has no entries, or it
+reads no test files, which would mean it read the wrong place. Making it block is #2825, which needs the uncited entries cited
+first (#2824) and a calibration measured on the catalogue as it is then.
+
+**Calibration so far.** The unit test builds catalogues that are right and catalogues with each
+problem above, and checks each is reported. With three checks turned off (duplicate IDs, entries
+checked by review, pending notes), 8 of its 18 tests failed; with the label-case, empty-file and
+statement checks turned off, the 3 tests for them failed. So the tests can fail. On the
+repository when #2650 was written it read 592 entries and found one real problem, a requirement ID
+used twice (#2795 renumbered it); no other shape check fired on the catalogue. Uncited entries are
+expected until #2824.
+
 ## Lift how-to video links (weekly)
 
 ```bash

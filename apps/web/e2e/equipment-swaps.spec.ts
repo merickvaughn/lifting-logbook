@@ -27,6 +27,7 @@ test('no saved equipment: no lift is marked', async ({ page, request }) => {
   await expect(page.getByText(/^needs /i)).toHaveCount(0);
 });
 
+// spec: quality-13
 test('a swap chosen on the workout page shows there, on the program page and in the logger, and can be undone', async ({
   page,
   request,

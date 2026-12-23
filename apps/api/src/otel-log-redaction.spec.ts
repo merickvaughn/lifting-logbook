@@ -19,6 +19,7 @@ import { pinoHttpOptions } from './app.module';
 // production, fed directly here for a fast, network-free test), so if redaction
 // holds on the wire it holds for the OTel Logs pipeline too — this test proves
 // both halves of that chain rather than trusting it from reading source alone.
+// spec: quality-10, requirement-207
 describe('OTel log export does not leak redacted fields', () => {
   const SECRET_TOKEN = 'super-secret-jwt-value';
   const SECRET_COOKIE = 'session=super-secret-cookie-value';

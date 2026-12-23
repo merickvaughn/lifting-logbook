@@ -3,7 +3,6 @@
 // (constants, lookup tables, guards) are imported from '@lifting-logbook/types/values'.
 export type * from './domain';
 export type * from './api';
-export type * from './analytics';
 export type * from './focus';
 export type * from './progression';
 export type * from './supplements';

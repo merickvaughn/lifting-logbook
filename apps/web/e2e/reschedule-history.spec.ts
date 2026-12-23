@@ -9,6 +9,7 @@ import { test, expect } from './fixtures';
 // localhost -> ::1 (#741). The PORT is injected per-run by playwright.config.ts (#746).
 const MOCK_API = process.env.PLAYWRIGHT_MOCK_API_URL ?? 'http://127.0.0.1:3004';
 
+// spec: use-case-3
 test('lists a rescheduled workout’s sets on its new date after a reload', async ({ page, request }) => {
   // Macrocycle 1 is legacy history, so each set has an Edit button named with its date.
   await request.get(`${MOCK_API}/__reset?withLegacyHistory=true`);

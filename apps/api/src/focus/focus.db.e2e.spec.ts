@@ -805,6 +805,7 @@ describeOrSkip('Focus work HTTP (e2e, PrismaRepositoryFactory)', () => {
     });
   });
 
+  // spec: quality-8, requirement-14
   describe('creates with an Idempotency-Key, under the restricted role (#2404)', () => {
     const keyed = (user: string, key: string) =>
       app.getHttpAdapter().getInstance().inject({

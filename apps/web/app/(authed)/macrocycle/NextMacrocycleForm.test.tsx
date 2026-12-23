@@ -250,7 +250,18 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('Fix the training max for Squat before you start.');
-    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).toBeDisabled();
+    // The review mounts afresh after each step, so the button is looked up each time.
+    const start = () => screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' });
+    expect(start()).toBeDisabled();
+    // A screen reader that reaches the disabled button hears why (#2759).
+    expect(start()).toHaveAccessibleDescription('Fix the training max for Squat before you start.');
+
+    await user.click(screen.getByRole('button', { name: 'Change training maxes' }));
+    await user.clear(screen.getByLabelText('Squat'));
+    await user.type(screen.getByLabelText('Squat'), '315');
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    expect(start()).toBeEnabled();
+    expect(start()).not.toHaveAccessibleDescription();
   });
 
   it('previews another program, confirms the switch, and sends every max it starts from', async () => {

@@ -7,7 +7,7 @@ import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import CollapsibleLiftList from './CollapsibleLiftList';
 import StartTimedWorkout from './StartTimedWorkout';
-import SetPlayHint, { SET_PLAY_HINT, SET_PLAY_SPOKEN } from './SetPlayHint';
+import SetPlayHint, { SET_PLAY_HINT, SET_PLAY_SPOKEN, SET_PLAY_WHERE } from './SetPlayHint';
 import type { LiftDetail } from './CollapsibleLiftList';
 
 jest.mock('@/lib/timerAlerts', () => ({
@@ -471,7 +471,8 @@ describe('SetPlayHint', () => {
     expect(screen.getByText(SET_PLAY_HINT)).toBeVisible();
     // The ▶ is hidden from screen readers, so they hear the button's name in its place.
     const hint = screen.getByText(SET_PLAY_HINT).closest('p');
-    expect(hint).toHaveTextContent(`${SET_PLAY_SPOKEN} ${SET_PLAY_HINT}`);
+    // It says to open a lift first: the lifts start collapsed, hiding every set's ▶ (#2805).
+    expect(hint).toHaveTextContent(`${SET_PLAY_WHERE} ▶${SET_PLAY_SPOKEN} ${SET_PLAY_HINT}`);
     expect(screen.getByText(SET_PLAY_SPOKEN)).not.toHaveAttribute('aria-hidden');
   });
 

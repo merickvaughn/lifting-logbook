@@ -182,8 +182,10 @@ export interface ILiftRecordRepository {
   /**
    * Appends records for a program, silently skipping any whose natural key already exists.
    * Returns the number of rows actually inserted (i.e. excluding duplicates).
+   * `imported` stores the sets with no save time (#2652): an import's sets were logged somewhere
+   * else, at a time the app doesn't know, so the completion rate leaves them out.
    */
-  appendLiftRecords(program: string, records: LiftRecord[]): Promise<number>;
+  appendLiftRecords(program: string, records: LiftRecord[], options?: { imported?: boolean }): Promise<number>;
 
   /**
    * Every set the user has stored on one of `slots`' dates under one of its lift's spellings

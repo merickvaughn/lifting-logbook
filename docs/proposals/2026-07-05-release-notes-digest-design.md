@@ -50,7 +50,7 @@ planning artifact) so the design survives independently of any one session or ma
 
 ### `scripts/generate-release-notes.mjs`
 
-Node ESM, matching the existing convention in `scripts/validate-analytics-taxonomy.mjs`
+Node ESM, matching the existing convention in `scripts/check-board-id-sync.mjs`
 (shebang, header comment, `fileURLToPath`/`resolve` for root-relative paths). Not wired into
 `turbo.json` — this is a one-shot repo-root CLI utility, not a per-workspace
 build/test/lint/typecheck task. Add one root `package.json` script:
