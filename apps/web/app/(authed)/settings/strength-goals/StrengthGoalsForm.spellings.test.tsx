@@ -134,10 +134,10 @@ describe('StrengthGoalsForm across stored spellings', () => {
   });
 
   it('keeps a goal on one name off a max under another name for that lift', () => {
-    renderForm([max('Lateral Raise')], [goal('C. Lat Raise')]);
+    renderForm([max('Lateral Raise')], [goal('Lateral Raises')]);
     expect(screen.queryByText(/of goal/)).not.toBeInTheDocument();
     // #1179: it is listed under the cards instead.
-    expect(within(screen.getByRole('list')).getByText('C. Lat Raise')).toBeInTheDocument();
+    expect(within(screen.getByRole('list')).getByText('Lateral Raises')).toBeInTheDocument();
   });
 
   // #1179: a card reads one goal, so a second spelling's goal is listed under the cards.
