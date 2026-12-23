@@ -103,9 +103,6 @@ jobs:
       - name: Prune turbo cache
         run: node scripts/prune-turbo-cache.mjs
 
-      - name: Validate analytics taxonomy
-        run: node scripts/validate-analytics-taxonomy.mjs
-
       # Regenerates the API's OpenAPI document and fails if apps/api/openapi/v1.json differs, so a
       # route or contract type can't change without the spec (#1660). The failure names the paths
       # and schemas that changed and the command that regenerates the file.

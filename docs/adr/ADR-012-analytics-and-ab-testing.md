@@ -1,6 +1,6 @@
 # ADR-012: Analytics and A/B Testing — Firebase Analytics and Optimizely
 
-**Status:** Accepted
+**Status:** Not implemented. No client sends analytics events, and the shared event taxonomy is removed (amended 2026-12-23, see [Amendment](#amendment-2026-12-23-event-taxonomy-removed))
 **Date:** 2026-04-03
 **Reviewed:** 2026-04-07
 **Review outcome:** Pass with gaps — open items: [#41](https://github.com/merickvaughn/lifting-logbook/issues/41)
@@ -210,6 +210,36 @@ Cloud Messaging) reduces the number of SDK dependencies.
 **Custom analytics:** Logging events to the backend API and building analytics in BigQuery.
 Maximum flexibility, zero vendor dependency. Significantly more engineering effort. Ruled out
 for this project — the goal is demonstrated analytics integration, not a custom analytics stack.
+
+---
+
+## Amendment (2026-12-23): event taxonomy removed
+
+**`packages/types/src/analytics.ts` is deleted, and with it the CI step that compared it with a
+Kotlin copy** ([#2652](https://github.com/merickvaughn/lifting-logbook/issues/2652)). Eight months
+after this decision, no client sends an analytics event: neither the web app nor the React Native
+app has Firebase Analytics or Optimizely, the Kotlin client doesn't exist, and nothing imported the
+taxonomy. The CI step only ever printed that the Kotlin file was missing.
+
+Why it goes rather than being wired up:
+
+- **No metric reads the events.** #2652 decided how each [PRD success metric](../PRD.md#success-metrics)
+  is measured. The workout log completion rate comes from the database
+  ([`docs/runbooks/prd-metrics.md`](../runbooks/prd-metrics.md)); the time to log a workout, the one
+  `workout_completed.duration_seconds` was for, is not measured, because the logger saves each set
+  while the lifter trains, so a whole-workout logging time measures the workout. The owner chose
+  removal over sending a few events on 2026-12-23.
+- **A type nobody sends is a false promise.** It read as instrumentation that exists, and a
+  reviewer had to find out it doesn't.
+- **Re-adding is small.** When a metric or the React Native against Kotlin comparison needs an event,
+  it comes back with the code that sends it and a test that it is sent, in the same PR.
+
+Rejected: keeping `set_logged` and `workout_completed` and sending them as structured API log lines
+tagged with `user_tag` (CLAUDE.md, Observability rule 5), so Loki could count them per lifter. It
+would add Grafana log spend for data no metric reads.
+
+The rest of this ADR (Firebase Analytics and Optimizely for the mobile comparison) stays the plan of
+record for when that comparison is built, and nothing here builds it.
 
 ---
 

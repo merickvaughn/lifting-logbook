@@ -144,8 +144,8 @@ export async function writeFileNumberRows(
   const placedRows = creating.map((r, i) => ({ ...r, macrocycleNum: nums[i] ?? r.macrocycleNum }));
   await storeImportedWorkoutsSwaps(repos, program, placedRows);
   const created =
-    (await repos.liftRecord.appendLiftRecords(program, placedRows)) +
-    (nonCycle.length > 0 ? await repos.liftRecord.appendLiftRecords(NON_CYCLE_PROGRAM, nonCycle) : 0);
+    (await repos.liftRecord.appendLiftRecords(program, placedRows, { imported: true })) +
+    (nonCycle.length > 0 ? await repos.liftRecord.appendLiftRecords(NON_CYCLE_PROGRAM, nonCycle, { imported: true }) : 0);
   const changes = await renumberProgram(repos, program);
   const renumbered = (n: number) => changes.get(n) ?? n;
   return {

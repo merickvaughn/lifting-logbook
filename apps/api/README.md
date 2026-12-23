@@ -19,6 +19,7 @@ run on React Native so the mobile app can use it too.
 | 6 | [`src/adapters/`](src/adapters/) | The adapters that implement the ports: `prisma/` (PostgreSQL, with row-level security), `in-memory/`, `clerk/` and `dev/` (auth), `llm/` (Anthropic and OpenAI-compatible), `google-sheets/` |
 | 7 | [`src/adapters/factory/repository-factory.module.ts`](src/adapters/factory/repository-factory.module.ts) | Picks the repository factory: Prisma when `DATABASE_URL` is set, else `SYSTEM_DATABASE_URL`, else in-memory |
 | 8 | [`prisma/`](prisma/) | `schema.prisma`, migrations and the seed |
+| 8a | [`metrics/`](metrics/) | SQL a person runs against the database to measure a PRD success metric, run with psql as [`docs/runbooks/prd-metrics.md`](../../docs/runbooks/prd-metrics.md) says; no app code imports it. Its tests are in `src/metrics/` (#2652) |
 | 9 | [`src/common/filters/`](src/common/filters/) | The global exception filters `configureApp` registers: domain not-found and conflict errors, the request errors utils and services throw (`RequestError` in `src/ports/errors.ts`: invalid, not found, conflict and unavailable), and Prisma's transaction timeout, each sent as an `ApiErrorBody` with its `code` (ADR-053) |
 
 Run it locally with `npm run dev -w @lifting-logbook/api`, after building the workspace libraries

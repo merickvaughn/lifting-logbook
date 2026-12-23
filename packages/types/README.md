@@ -15,16 +15,15 @@ compiled JavaScript exports nothing and an import from it is always erased (#166
 |---|---|---|
 | 1 | [`src/domain.ts`](src/domain.ts) | Domain types and constants, such as `MACROCYCLE_STATUSES` |
 | 2 | [`src/api.ts`](src/api.ts) | REST request and response types (`*Request`, `*Response`) |
-| 3 | [`src/analytics.ts`](src/analytics.ts) | Analytics types |
-| 4 | [`src/focus.ts`](src/focus.ts) | Focus block types |
-| 5 | [`src/progression.ts`](src/progression.ts) | Progression types |
-| 6 | [`src/supplements.ts`](src/supplements.ts) | Supplement types |
-| 7 | [`src/google-sheet.ts`](src/google-sheet.ts) | Google Sheets link and import types |
-| 8 | [`src/errors.ts`](src/errors.ts) | The API error contract: `ApiErrorBody` and the `ApiErrorCode` union, grouped by status (ADR-053) |
-| 9 | [`src/phases.ts`](src/phases.ts) | Diet and training phase types and constants (`DietPhase`, `TrainingPhase`, `PHASES_BY_SETTING`) and the `/phases` request and response types (#1562) |
-| 10 | [`src/equipment.ts`](src/equipment.ts) | Available-equipment types and constants (`EquipmentItem`, `EquipmentSetup`, `EQUIPMENT_ITEMS`, `EQUIPMENT_IMPLIES`) (#2286) |
-| 11 | [`src/physique.ts`](src/physique.ts) | Physique explorer types and constants: the Physique settings and age request and response types, the `GET /physique` response, and `PHYSIQUE_FRAME_AREAS`, `PHYSIQUE_RATIO_IDS`, `PHYSIQUE_CHECK_IDS`, `PHYSIQUE_SETTING_KINDS`, `PHYSIQUE_SETTINGS_LIMITS` and `AGE_LIMITS` (#2275) |
-| 12 | [`src/strength-qualities.ts`](src/strength-qualities.ts) | The eight strength qualities a lift can train (`STRENGTH_QUALITIES`, `StrengthQuality`) (#2306) |
+| 3 | [`src/focus.ts`](src/focus.ts) | Focus block types |
+| 4 | [`src/progression.ts`](src/progression.ts) | Progression types |
+| 5 | [`src/supplements.ts`](src/supplements.ts) | Supplement types |
+| 6 | [`src/google-sheet.ts`](src/google-sheet.ts) | Google Sheets link and import types |
+| 7 | [`src/errors.ts`](src/errors.ts) | The API error contract: `ApiErrorBody` and the `ApiErrorCode` union, grouped by status (ADR-053) |
+| 8 | [`src/phases.ts`](src/phases.ts) | Diet and training phase types and constants (`DietPhase`, `TrainingPhase`, `PHASES_BY_SETTING`) and the `/phases` request and response types (#1562) |
+| 9 | [`src/equipment.ts`](src/equipment.ts) | Available-equipment types and constants (`EquipmentItem`, `EquipmentSetup`, `EQUIPMENT_ITEMS`, `EQUIPMENT_IMPLIES`) (#2286) |
+| 10 | [`src/physique.ts`](src/physique.ts) | Physique explorer types and constants: the Physique settings and age request and response types, the `GET /physique` response, and `PHYSIQUE_FRAME_AREAS`, `PHYSIQUE_RATIO_IDS`, `PHYSIQUE_CHECK_IDS`, `PHYSIQUE_SETTING_KINDS`, `PHYSIQUE_SETTINGS_LIMITS` and `AGE_LIMITS` (#2275) |
+| 11 | [`src/strength-qualities.ts`](src/strength-qualities.ts) | The eight strength qualities a lift can train (`STRENGTH_QUALITIES`, `StrengthQuality`) (#2306) |
 
 A response type with a domain counterpart is derived from it rather than written out again:
 `LiftRecordResponse` is `Serialized<LiftRecord>` (each `Date` becomes its ISO string) with the
