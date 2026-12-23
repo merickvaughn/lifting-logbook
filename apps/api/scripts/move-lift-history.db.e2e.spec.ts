@@ -71,7 +71,7 @@ describeOrSkip('move-lift-history against Postgres (#2845)', () => {
       data: { id: 'tm-cable', userId: USER, program: PROGRAM, lift: 'lateral-raise', weight: 20, dateUpdated: new Date('2026-03-30') },
     });
     await prisma.trainingMaxHistory.create({
-      data: { id: 'tmh-cable', userId: USER, program: PROGRAM, lift: 'lateral-raise', weight: 20, date: new Date('2026-03-30'), source: 'import' },
+      data: { id: 'tmh-cable', userId: USER, program: PROGRAM, lift: 'lateral-raise', weight: 20, date: new Date('2026-03-30'), source: 'test' },
     });
   });
 
