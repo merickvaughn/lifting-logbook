@@ -107,9 +107,8 @@ test('a block added to the end of the quarter keeps that length after a reload',
   expect((await created).request().postDataJSON()).toMatchObject({ area: 'Triceps', period: 'quarterly', align: 'calendar' });
 
   await page.reload();
-  const toggle = page.getByRole('button', { name: /^Triceps Quarterly/ });
-  await expect(toggle).toContainText('Quarterly');
-  await expect(toggle).toContainText('Dec 31');
+  // A calendar quarter's header names the quarter, which ends December 31.
+  await expect(page.getByRole('button', { name: /^Triceps Quarterly/ })).toContainText('Quarterly · Q4 2026');
 });
 
 test.describe('keyboard focus after a create', () => {
