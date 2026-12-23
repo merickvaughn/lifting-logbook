@@ -1,0 +1,28 @@
+.more {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+}
+
+/* Keeps the browser's open/closed triangle (display: list-item), so the state shows without colour. */
+.summary {
+  cursor: pointer;
+  width: fit-content;
+  /* A touch target of at least 24 px (WCAG 2.5.8): 1.5 line height plus the padding. */
+  padding-block: 0.25rem;
+  line-height: 1.5;
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
+.summary:focus-visible {
+  outline: 2px solid var(--color-accent-mark);
+  outline-offset: 2px;
+}
+
+.body {
+  color: var(--color-text-muted);
+}
+
+.body p {
+  margin: 0.25rem 0 0;
+}

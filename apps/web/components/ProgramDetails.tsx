@@ -1,5 +1,6 @@
-import type { Program, Purpose } from '@lifting-logbook/view-models';
+import { leadSentence, type Program, type Purpose } from '@lifting-logbook/view-models';
 import { PRESET_BASE_SPECS } from '@lifting-logbook/core';
+import MoreDetail from '@/components/MoreDetail';
 import ProgramVolume from '@/components/ProgramVolume';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import styles from './ProgramDetails.module.css';
@@ -14,6 +15,21 @@ const PURPOSE_COLORS: Record<Purpose, string> = {
   Beginner: '#1e8449',
   Intermediate: '#b45309',
 };
+
+/** A text's first sentence, with the rest one tap away, so the lifts and sets below stay near the top (#2096). */
+function Explanation({ text, topic }: { text: string; topic: string }) {
+  const { lead, rest } = leadSentence(text);
+  return (
+    <>
+      <p className={styles.infoText}>{lead}</p>
+      {rest && (
+        <MoreDetail topic={topic}>
+          <p>{rest}</p>
+        </MoreDetail>
+      )}
+    </>
+  );
+}
 
 type Props = {
   program: Program;
@@ -54,9 +70,9 @@ export default function ProgramDetails({ program: p, headingLevel, volumeInputs 
         </div>
       </div>
       <SectionHeading className={styles.sectionLabel}>Progression</SectionHeading>
-      <p className={styles.infoText}>{p.progression}</p>
+      <Explanation text={p.progression} topic="progression" />
       <SectionHeading className={styles.sectionLabel}>Deload Strategy</SectionHeading>
-      <p className={styles.infoText}>{p.deloads}</p>
+      <Explanation text={p.deloads} topic="deloads" />
       <SectionHeading className={styles.sectionLabel}>Core Lifts</SectionHeading>
       <div className={styles.liftChips}>
         {p.lifts.map((l) => <span key={l} className={styles.liftChip}>{l}</span>)}

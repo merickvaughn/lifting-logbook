@@ -2,6 +2,7 @@ export * from './equipmentSwaps';
 export * from './focusLifts';
 export * from './focusSetup';
 export * from './glossary';
+export * from './leadSentence';
 export * from './liftDemo';
 export * from './macrocycleDates';
 export * from './nonCycleMaxReset';

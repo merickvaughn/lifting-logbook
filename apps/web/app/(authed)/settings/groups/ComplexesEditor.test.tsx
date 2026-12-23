@@ -51,6 +51,38 @@ describe('ComplexesEditor (#1495)', () => {
     expect(builtIns.getAllByRole('button').map((b) => b.textContent)).toEqual(['Copy Javorek Complex 1']);
   });
 
+  // #2096: one sentence each, the rest a tap away, so the lists aren't pushed down on a phone.
+  it('says what a complex is and that built-ins can’t be changed in one sentence each, with the rest on demand', async () => {
+    const user = userEvent.setup();
+    render(<ComplexesEditor initialComplexes={[JAVOREK]} customLifts={[]} />);
+
+    expect(screen.getByText('A complex is a run of lifts done back to back with one bar, such as a Bear.')).toBeVisible();
+    const howToAdd = screen.getByText(/^Add one to a program day from the Programs editor/);
+    expect(howToAdd).not.toBeVisible();
+    await user.click(screen.getByText('More about complexes'));
+    expect(howToAdd).toBeVisible();
+
+    expect(screen.getByText('These come with the app and can’t be changed; copy one to change it.')).toBeVisible();
+    const builtInDetail = screen.getByText(/^They are there for the programs that plan them/);
+    expect(builtInDetail).not.toBeVisible();
+    await user.click(screen.getByText('More about built-in complexes'));
+    expect(builtInDetail).toBeVisible();
+  });
+
+  it('describes the training max field by both hint sentences, though the second waits behind a control', async () => {
+    const user = userEvent.setup();
+    render(<ComplexesEditor initialComplexes={[]} customLifts={[]} />);
+    await user.click(screen.getByRole('button', { name: 'New complex' }));
+
+    const field = screen.getByLabelText(/Training max/);
+    expect(field).toHaveAccessibleDescription(
+      'Left empty, the complex is planned from the lowest training max among its lifts. A program row’s percentages apply to whichever it uses.',
+    );
+    expect(screen.getByText('A program row’s percentages apply to whichever it uses.')).not.toBeVisible();
+    await user.click(screen.getByText('More about the training max'));
+    expect(screen.getByText('A program row’s percentages apply to whichever it uses.')).toBeVisible();
+  });
+
   describe('copying a built-in complex (#2088)', () => {
     it('opens the new-complex form with its lifts and reps, under a "(copy)" name, focused on the name', async () => {
       const user = userEvent.setup();

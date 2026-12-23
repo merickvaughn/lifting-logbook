@@ -14,6 +14,7 @@ import { describeInterval } from '@lifting-logbook/view-models';
 import { createBarbellComplex, deleteBarbellComplex, updateBarbellComplex } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import buttons from '@/components/button.module.css';
+import MoreDetail from '@/components/MoreDetail';
 import styles from './GroupsEditor.module.css';
 import LiftSelect, { type CustomLiftOption } from './LiftSelect';
 
@@ -301,11 +302,14 @@ export default function ComplexesEditor({
   return (
     <section ref={root}>
       <h2>Complexes</h2>
-      <p>
-        A complex is a run of lifts done back to back with one bar, such as a Bear. Add one to a
-        program day from the Programs editor; it is planned from the lowest training max among its
-        lifts, or from a training max you give the complex itself.
-      </p>
+      {/* One sentence here, the rest a tap away, so the list isn't pushed down on a phone (#2096). */}
+      <p>A complex is a run of lifts done back to back with one bar, such as a Bear.</p>
+      <MoreDetail topic="complexes">
+        <p>
+          Add one to a program day from the Programs editor; it is planned from the lowest training
+          max among its lifts, or from a training max you give the complex itself.
+        </p>
+      </MoreDetail>
 
       {complexes.length === 0 ?
         <p>No complexes of your own yet.</p>
@@ -449,14 +453,19 @@ export default function ComplexesEditor({
               data-focus="trainingMax"
               value={draft.trainingMax}
               onChange={(e) => edit({ ...draft, trainingMax: e.target.value })}
-              aria-describedby={hintId}
+              aria-describedby={`${hintId} ${hintId}-more`}
               {...invalidProps('trainingMax')}
             />
           </label>
-          <p id={hintId} className={styles.hint}>
-            Left empty, the complex is planned from the lowest training max among its lifts. A
-            program row’s percentages apply to whichever it uses.
-          </p>
+          {/* The field is described by both sentences; only the second waits behind the control (#2096). */}
+          <div className={styles.hint}>
+            <p id={hintId} className={styles.hint}>
+              Left empty, the complex is planned from the lowest training max among its lifts.
+            </p>
+            <MoreDetail topic="the training max">
+              <p id={`${hintId}-more`}>A program row’s percentages apply to whichever it uses.</p>
+            </MoreDetail>
+          </div>
           <fieldset className={styles.timing}>
             <legend>Interval timing</legend>
             <label>
@@ -499,11 +508,13 @@ export default function ComplexesEditor({
       {builtIns.length > 0 && (
         <>
           <h3 className={styles.builtInHeading}>Built-in complexes</h3>
-          <p>
-            These come with the app, for the programs that plan them, and are planned from the lowest
-            training max among their lifts. They can&apos;t be changed: to change one, copy it and save
-            the copy as a complex of your own.
-          </p>
+          <p>These come with the app and can’t be changed; copy one to change it.</p>
+          <MoreDetail topic="built-in complexes">
+            <p>
+              They are there for the programs that plan them, and are planned from the lowest training
+              max among their lifts. A copy is saved as a complex of your own.
+            </p>
+          </MoreDetail>
           <ul aria-label="Built-in complexes" className={styles.list}>
             {builtIns.map((c) => (
               <li key={c.id} className={styles.item}>
