@@ -573,6 +573,21 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(second.lifts).toEqual([]);
     });
 
+    // #2850: an imported workout is history, so it reads ended, not partly logged (#2797).
+    it('marks each workout it stores sets for as ended', async () => {
+      expect((await importCsv('import-end', LIFT_CSV, '?mode=commit&destination=lift-records')).json()).toMatchObject({
+        created: 1,
+      });
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      const stored = await repos.liftRecord.getAllLiftRecords('import-end');
+      expect(stored).toHaveLength(1);
+      const [set] = stored;
+      if (!set) throw new Error('no set stored');
+      expect([...(await repos.workoutEndMark.getEndedForMacrocycle('import-end', set.macrocycleNum))]).toEqual([set.workoutNum]);
+    });
+
     // The save runs in the request's RLS transaction, which a failed statement aborts, so the
     // commit can't report success without its batch: under Postgres it would have written nothing.
     it('fails the commit when its undo batch cannot be saved (#1288)', async () => {

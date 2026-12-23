@@ -14,6 +14,7 @@ export class TrainingDataCountsDto implements TrainingDataCounts {
   @IsInt() @Min(0) workoutDateOverrides!: number;
   @IsInt() @Min(0) workoutSkipOverrides!: number;
   @IsInt() @Min(0) workoutLiftOverrides!: number;
+  @IsInt() @Min(0) workoutEndMarks!: number;
   @IsInt() @Min(0) focusDayStates!: number;
   @IsInt() @Min(0) importBatches!: number;
 }

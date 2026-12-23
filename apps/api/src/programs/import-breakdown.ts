@@ -30,7 +30,7 @@ import { BatchMacrocycles } from '../ports/IImportBatchRepository';
 import { NewMacrocycle } from '../ports/IMacrocycleRepository';
 import { dashboardOrNull, ensureCurrentRow, moveUnstartedRows, nonCycleRowsPreImage } from './macrocycle-history.util';
 import { renumberProgram } from './macrocycle-renumbering';
-import { placeNonCycleRows } from './import-handlers';
+import { markImportedWorkoutsEnded, placeNonCycleRows } from './import-handlers';
 import { programCoveringDate } from './import-assign';
 import { StoredPlacement, continuedWorkoutNum, placeOnStored, recomputeMacrocycles } from './import-stored';
 import { parseContinue } from './import-continue';
@@ -453,7 +453,7 @@ export interface BreakdownWrite {
  * its last session are marked as the file's (`importedThrough`). The caller makes it current.
  */
 export async function writeBreakdown(
-  repos: Pick<RepositoryBundle, 'liftRecord' | 'macrocycle' | 'macrocycleDashboard' | 'importBatch'>,
+  repos: Pick<RepositoryBundle, 'liftRecord' | 'macrocycle' | 'macrocycleDashboard' | 'importBatch' | 'workoutEndMark'>,
   sourceProgram: string,
   plan: BreakdownPlan,
   context: { programs: readonly KnownProgram[]; importDate: Date; continued?: ImportBreakdownStretch },
@@ -527,6 +527,7 @@ export async function writeBreakdown(
       ...joining.flatMap(({ s }) => s.creating),
     ];
     created += await repos.liftRecord.appendLiftRecords(program, records, { imported: true });
+    await markImportedWorkoutsEnded(repos, program, records);
     for (const { s, macrocycle } of joining) {
       batch.macrocycles.extended.push(macrocycle.id);
       if (!s.spec.statusChosen) continue;

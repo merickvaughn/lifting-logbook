@@ -35,6 +35,7 @@ const emptyRows = (): UserDataRows => ({
   bodyMeasurements: [],
   workoutDateOverrides: [],
   workoutSkipOverrides: [],
+  workoutEndMarks: [],
   workoutLiftOverrides: [],
   liftMetadata: [],
   liftAliases: [],

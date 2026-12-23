@@ -63,6 +63,8 @@ export interface UserDataRows {
   workoutDateOverrides: StoredRow[];
   workoutSkipOverrides: StoredRow[];
   workoutLiftOverrides: StoredRow[];
+  /** Workouts the lifter ended (#2850). */
+  workoutEndMarks: StoredRow[];
   liftMetadata: StoredRow[];
   /** The lifter's own spellings of lifts, for import (#1574). */
   liftAliases: StoredRow[];

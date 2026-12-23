@@ -394,7 +394,13 @@ export class LiftRecordsController {
     if (deleted === 0) throw new NotFoundException(`Lift record '${id}' not found for program '${program}'`);
     // An import's undo record forgets the set, so it can't delete one logged again under its key.
     if (program === NON_CYCLE_PROGRAM) await forgetNonCycleBatchKeys(repos, [naturalKey]);
-    else await forgetSetBatchKeys(repos, program, [naturalKey]);
+    else {
+      await forgetSetBatchKeys(repos, program, [naturalKey]);
+      // A workout left with no sets forgets that it was ended, so logging it again starts it as
+      // partly logged rather than done (#2850).
+      const logged = await repos.liftRecord.getLoggedWorkoutNums(program, key.macrocycleNum);
+      if (!logged.has(key.workoutNum)) await repos.workoutEndMark.clearEnd(program, key.macrocycleNum, key.workoutNum);
+    }
   }
 
   @Patch('lift-records/:id')

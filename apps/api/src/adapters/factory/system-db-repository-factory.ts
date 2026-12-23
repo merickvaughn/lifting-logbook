@@ -61,6 +61,8 @@ import { InMemoryWorkoutRepository } from '../in-memory/workout.adapter';
 import { PrismaMacrocycleScheduledWorkoutRepository } from '../prisma/macrocycle-scheduled-workout.repository';
 import { PrismaWorkoutSkipOverrideRepository } from '../prisma/workout-skip-override.repository';
 import { InMemoryWorkoutSkipOverrideRepository } from '../in-memory/workout-skip-override.adapter';
+import { PrismaWorkoutEndMarkRepository } from '../prisma/workout-end-mark.repository';
+import { InMemoryWorkoutEndMarkRepository } from '../in-memory/workout-end-mark.adapter';
 import { PrismaUserDataExportRepository } from '../prisma/user-data-export.repository';
 import { InMemoryUserDataExportRepository } from '../in-memory/user-data-export.adapter';
 import { numberedStoresIn } from '../in-memory/renumber';
@@ -158,6 +160,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         workoutDateOverride: new PrismaWorkoutDateOverrideRepository(prisma, userId),
         workoutLiftOverride: new PrismaWorkoutLiftOverrideRepository(prisma, userId),
         workoutSkipOverride: new PrismaWorkoutSkipOverrideRepository(prisma, userId),
+        workoutEndMark: new PrismaWorkoutEndMarkRepository(prisma, userId),
         // Custom programs' rows from the same database as `customProgram`, built-ins from the seed.
         liftingProgramSpec: new HybridLiftingProgramSpecRepository(prisma, userId, this.programSpecRepo),
       };
@@ -228,6 +231,7 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       workoutDateOverride: new InMemoryWorkoutDateOverrideRepository(),
       workoutLiftOverride: new InMemoryWorkoutLiftOverrideRepository(),
       workoutSkipOverride: new InMemoryWorkoutSkipOverrideRepository(),
+      workoutEndMark: new InMemoryWorkoutEndMarkRepository(),
     };
     // Every other store that holds a number, so a renumbering or delete reaches them all (#1199).
     macrocycle.attachNumbered(numberedStoresIn(bundle));

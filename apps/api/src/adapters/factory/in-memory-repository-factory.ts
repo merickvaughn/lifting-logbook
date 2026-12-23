@@ -33,6 +33,7 @@ import { InMemoryWorkoutDateOverrideRepository } from '../in-memory/workout-date
 import { InMemoryWorkoutLiftOverrideRepository } from '../in-memory/workout-lift-override.adapter';
 import { InMemoryWorkoutRepository } from '../in-memory/workout.adapter';
 import { InMemoryWorkoutSkipOverrideRepository } from '../in-memory/workout-skip-override.adapter';
+import { InMemoryWorkoutEndMarkRepository } from '../in-memory/workout-end-mark.adapter';
 import { SEED_PROGRAM, seedLiftRecords, seedMacrocycleRow } from '../in-memory/fixtures';
 import { numberedStoresIn } from '../in-memory/renumber';
 import { InMemoryDataSnapshotRepository } from '../in-memory/data-snapshot.adapter';
@@ -117,6 +118,7 @@ export class InMemoryRepositoryFactory implements IRepositoryFactory {
         workoutDateOverride: new InMemoryWorkoutDateOverrideRepository(),
         workoutLiftOverride: new InMemoryWorkoutLiftOverrideRepository(),
         workoutSkipOverride: new InMemoryWorkoutSkipOverrideRepository(),
+        workoutEndMark: new InMemoryWorkoutEndMarkRepository(),
       };
       // Every other store that holds a number, so a renumbering or delete reaches them all (#1199).
       macrocycle.attachNumbered(numberedStoresIn(bundle));

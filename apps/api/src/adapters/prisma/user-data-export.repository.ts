@@ -88,6 +88,7 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
       workoutDateOverrides: withoutUserId(await this.prisma.workoutDateOverride.findMany({ where })),
       workoutSkipOverrides: withoutUserId(await this.prisma.workoutSkipOverride.findMany({ where })),
       workoutLiftOverrides: withoutUserId(await this.prisma.workoutLiftOverride.findMany({ where })),
+      workoutEndMarks: withoutUserId(await this.prisma.workoutEndMark.findMany({ where })),
       liftMetadata: withoutUserId(await this.prisma.liftMetadata.findMany({ where })),
       liftAliases: withoutUserId(await this.prisma.liftAlias.findMany({ where, orderBy: { name: 'asc' } })),
       liftModifications: withoutUserId(await this.prisma.liftModification.findMany({ where })),

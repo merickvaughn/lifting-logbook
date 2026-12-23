@@ -26,6 +26,34 @@ describe('snapshot payload (#1309)', () => {
     expect(decoded.macrocycles[0]?.['startDate']).toEqual(new Date('2025-01-06T00:00:00.000Z'));
   });
 
+  // #2850: a snapshot taken before end marks has no such table; its logged workouts were all
+  // finished or given up, so each comes back ended, once, as the migration marked stored ones.
+  it('marks each workout of a snapshot taken before end marks as ended', async () => {
+    const { workoutEndMarks: _none, ...before } = empty();
+    before.liftRecords.push(
+      { program: '5-3-1', macrocycleNum: 1, workoutNum: 1, setNum: 1 },
+      { program: '5-3-1', macrocycleNum: 1, workoutNum: 1, setNum: 2 },
+      { program: '5-3-1', macrocycleNum: 2, workoutNum: 1, setNum: 1 },
+    );
+    const json = JSON.stringify({ version: 1, data: before });
+
+    const decoded = await decodeSnapshotRows(gzipSync(Buffer.from(json)));
+
+    expect(decoded.data.workoutEndMarks.map(({ program, macrocycleNum, workoutNum }) => [program, macrocycleNum, workoutNum])).toEqual([
+      ['5-3-1', 1, 1],
+      ['5-3-1', 2, 1],
+    ]);
+  });
+
+  it('keeps the end marks a snapshot holds, adding none', async () => {
+    const data = empty();
+    data.liftRecords.push({ program: '5-3-1', macrocycleNum: 1, workoutNum: 1, setNum: 1 });
+
+    const decoded = await decodeSnapshotRows(await encodeSnapshotRows({ data }));
+
+    expect(decoded.data.workoutEndMarks).toEqual([]);
+  });
+
   it('decodes a payload the encoder before #1350 wrote', async () => {
     // Written by `encodeSnapshotRows` as it was before decoding stopped using a reviver, gzip aside.
     const json =

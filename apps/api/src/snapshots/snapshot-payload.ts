@@ -74,5 +74,20 @@ export async function decodeSnapshotRows(rows: Buffer): Promise<SnapshotContents
     }
   }
   reviveDates(payload.overwrite);
+  // A snapshot taken before workout end marks (#2850) holds none. Every workout it logged was
+  // finished or given up, so each is marked ended, as the migration marked the stored ones.
+  payload.data.workoutEndMarks ??= endMarksOf(payload.data.liftRecords);
   return { data: payload.data, ...(payload.overwrite ? { overwrite: payload.overwrite } : {}) };
+}
+
+/** One end mark per workout the sets were logged in, as of the last of them where known. */
+function endMarksOf(liftRecords: TrainingData['liftRecords']): TrainingData['workoutEndMarks'] {
+  const marks = new Map<string, TrainingData['workoutEndMarks'][number]>();
+  for (const { program, macrocycleNum, workoutNum } of liftRecords) {
+    // A stored set always has both numbers; the row type marks them optional for other tables.
+    if (macrocycleNum === undefined || workoutNum === undefined) continue;
+    const key = `${program}:${macrocycleNum}:${workoutNum}`;
+    if (!marks.has(key)) marks.set(key, { program, macrocycleNum, workoutNum, endedAt: new Date() });
+  }
+  return [...marks.values()];
 }
