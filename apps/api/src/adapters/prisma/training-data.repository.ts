@@ -62,11 +62,14 @@ const NULLABLE_JSON_COLUMNS = ['macrocycles', 'stages'] as const;
 
 /**
  * A row as `createMany` takes it: with the user id, and without a null in a nullable JSON column,
- * which Prisma won't take as a plain `null`. Left out, it defaults to null.
+ * which Prisma won't take as a plain `null`. Left out, it defaults to null. A set from a snapshot
+ * taken before `lift_record.createdAt` existed (#2652) is stored with no save time, as it was,
+ * rather than the column's default, the time of the restore.
  */
-function insertable(row: TrainingRow, userId: string): Record<string, unknown> {
+function insertable(row: TrainingRow, userId: string, table: TrainingTable): Record<string, unknown> {
   const out: Record<string, unknown> = { ...row, userId };
   for (const column of NULLABLE_JSON_COLUMNS) if (out[column] === null) delete out[column];
+  if (table === 'liftRecords' && !('createdAt' in out)) out.createdAt = null;
   return out;
 }
 
@@ -187,7 +190,7 @@ export class PrismaTrainingDataRepository implements ITrainingDataRepository {
           ? 0
           : (
               await this.tables[table].createMany({
-                data: rows.map((r) => insertable(r, this.userId)) as never[],
+                data: rows.map((r) => insertable(r, this.userId, table)) as never[],
                 skipDuplicates: true,
               })
             ).count;

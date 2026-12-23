@@ -241,19 +241,11 @@ export default function WorkoutTimerDock({
             >
               {END_SESSION_LABEL}
             </button>
-            {/* `data-timer-pause`: where Start timed workout sends focus, so the bar is a key press
-                away rather than the rest of the page (#2541). */}
-            <button
-              type="button"
-              className={`${styles.dockBtn} focus-ring`}
-              data-timer-pause
-              onClick={timer.togglePause}
-            >
-              {paused ? 'Resume' : 'Pause'}
-            </button>
             {/* While paused, skipping can keep the pause too (#2397). The bar has no room for words
                 on a phone, so the icon alone, named, with its name shown above it on hover and on
-                keyboard focus (#2730); a `title` showed on hover only. */}
+                keyboard focus (#2730); a `title` showed on hover only. It comes before Pause, in
+                the space End timer leaves, so showing it moves neither Pause nor the main button
+                under a finger (#2805). */}
             {paused && (
               <button
                 type="button"
@@ -280,6 +272,16 @@ export default function WorkoutTimerDock({
                 </span>
               </button>
             )}
+            {/* `data-timer-pause`: where Start timed workout sends focus, so the bar is a key press
+                away rather than the rest of the page (#2541). */}
+            <button
+              type="button"
+              className={`${styles.dockBtn} ${styles.dockBtnPause} focus-ring`}
+              data-timer-pause
+              onClick={timer.togglePause}
+            >
+              {paused ? 'Resume' : 'Pause'}
+            </button>
             <button
               type="button"
               className={`${styles.dockBtn} ${styles.dockBtnPrimary} focus-ring`}

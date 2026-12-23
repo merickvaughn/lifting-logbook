@@ -26,6 +26,7 @@ test('no saved equipment: every lift as it comes, with no label', async ({ page,
   await expect(page.getByText(/^Needs /)).toHaveCount(0);
 });
 
+// spec: quality-13
 test('saved equipment: the lifts it can do first, the rest labelled', async ({ page, request }) => {
   await reset(request);
   await page.goto('/settings/equipment');

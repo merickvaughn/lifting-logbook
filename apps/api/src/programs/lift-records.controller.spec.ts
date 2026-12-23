@@ -369,6 +369,8 @@ describe('LiftRecordsController', () => {
       expect(liftRecordRepo.appendLiftRecords).toHaveBeenCalledWith(
         '5-3-1',
         expect.arrayContaining([expect.objectContaining({ lift: 'custom-wide-grip-cbl-curls' })]),
+        // An imported set's save time is unknown, so it is stored untimed (#2652).
+        { imported: true },
       );
     });
 
@@ -394,7 +396,7 @@ describe('LiftRecordsController', () => {
       expect(liftRecordRepo.appendLiftRecords).toHaveBeenCalledWith('5-3-1', [
         expect.objectContaining({ macrocycleNum: 5, workoutNum: 1 }),
         expect.objectContaining({ macrocycleNum: 5, workoutNum: 2 }),
-      ]);
+      ], { imported: true });
     });
 
     // Rows never join an imported macrocycle; the owner chose a new legacy one over a 409 (#1199).
@@ -404,7 +406,7 @@ describe('LiftRecordsController', () => {
 
       await controller.importLiftRecords('5-3-1', csvUploadRequest(csv), MOCK_USER);
 
-      expect(liftRecordRepo.appendLiftRecords).toHaveBeenCalledWith('5-3-1', [expect.objectContaining({ macrocycleNum: 5 })]);
+      expect(liftRecordRepo.appendLiftRecords).toHaveBeenCalledWith('5-3-1', [expect.objectContaining({ macrocycleNum: 5 })], { imported: true });
       // Dated first, the new legacy macrocycle is renumbered to 1, and the imported one to 2 (#1200).
       expect(await macrocycleRepo.findByNumber('5-3-1', 1)).toMatchObject({ origin: 'legacy' });
       expect(await macrocycleRepo.findByNumber('5-3-1', 2)).toMatchObject({ origin: 'imported' });

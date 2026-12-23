@@ -40,6 +40,7 @@ function withFileText(rows: LiftRecord[]): LiftRecord[] {
 }
 
 describe('buildSuggestionPayload (#1174)', () => {
+  // spec: quality-12
   describe('what is sent', () => {
     it('carries only the allowed fields, and no notes unless the lifter opts in', () => {
       const built = build(withFileText(twoRuns()));

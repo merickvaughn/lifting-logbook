@@ -10,6 +10,7 @@ test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset`);
 });
 
+// spec: use-case-13
 test('adds, edits and deletes a weigh-in on the Measurements tab', async ({ page }) => {
   await page.goto('/history');
   await page.getByRole('tab', { name: 'Measurements' }).click();

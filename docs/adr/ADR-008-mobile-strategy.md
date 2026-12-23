@@ -81,7 +81,9 @@ accumulate.
   time-bounded investment for the portfolio goal.
 - The event taxonomy defined in [ADR-012](ADR-012-analytics-and-ab-testing.md) is the critical dependency — if event names diverge
   between clients, the A/B comparison is invalid. The taxonomy must be defined in
-  `packages/types` and imported by both clients.
+  `packages/types` and imported by both clients. (No client sent the events, and the taxonomy was
+  removed on 2026-12-23; it comes back with the code that sends it. See ADR-012's
+  [amendment](ADR-012-analytics-and-ab-testing.md#amendment-2026-12-23-event-taxonomy-removed).)
 - Play Store internal tracks are sufficient for distribution during the comparison period.
   Promoting the winning client to production is a Play Console configuration change.
 

@@ -9,6 +9,7 @@ test.beforeEach(async ({ request }) => {
 });
 
 // #2576: at 320 px a lift row's History link ran past the row and was cut off.
+// spec: quality-20
 test('at 320 px every lift row shows its whole History link, and the page doesn’t scroll sideways', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto(DETAILS);

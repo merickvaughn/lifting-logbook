@@ -13,6 +13,7 @@ test.beforeEach(async ({ request }) => {
 // Skip / Unskip workout
 // ---------------------------------------------------------------------------
 
+// spec: use-case-3
 test('skip a workout from detail page — Skipped badge shown', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/detail');
 

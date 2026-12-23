@@ -75,8 +75,10 @@ metric is [quality-9](#quality-9), under offline.
 
 The median time to log a workout is 2 minutes or less.
 
-**Measured by:** not yet measured. A workout has no recorded duration, so the time can't be worked
-out ([#2652][i-2652]).
+**Measured by:** not measured, by the owner's decision in [#2652][i-2652]. The logger saves each set
+while the lifter trains, so the time from a workout's first save to its last is the workout, not
+the logging, and no number separates the two. Logging friction is judged by the usability test each
+change to the logger carries.
 
 ### quality-5
 
@@ -84,8 +86,12 @@ out ([#2652][i-2652]).
 
 At least 90% of planned sessions are logged within 24 hours of the day they are planned for.
 
-**Measured by:** not yet measured; [#2652][i-2652] is to compare logged sets with the lifter's
-schedule.
+**Measured by:** the query [`workout-log-completion-rate.sql`][q-completion], run against the
+production database as [`prd-metrics.md`][rb-prd-metrics] says. It compares each planned workout's
+day with when its first set was saved, which sets record since [#2652][i-2652].
+[`workout-log-completion-rate.db.e2e.spec.ts`][t-completion] checks the query, in `apps/api`. The
+schedule holds only the current plan, so a workout missed before a macrocycle is re-dated or
+resized drops out rather than counting as missed, and the rate can read high.
 
 ### quality-6
 
@@ -94,8 +100,7 @@ schedule.
 No lifter loses data they saved: zero data-loss incidents in any 30 days.
 
 **Measured by:** review of the incident records and postmortems in the [on-call guide][on-call]'s
-template. No log query finds a data-loss incident on its own; [#2652][i-2652] is to decide whether
-one is kept.
+template. No log query finds a data-loss incident on its own, and [#2652][i-2652] kept none.
 
 ### quality-7
 
@@ -298,6 +303,8 @@ their pages ([`import-assign.spec.ts`][t-import-assign] checks the import's Assi
 [on-call]: ../operations/on-call.md
 [p-on-call]: ../proposals/2026-05-08-on-call-readiness.md
 [pr-2327]: https://github.com/merickvaughn/lifting-logbook/pull/2327
+[q-completion]: ../../apps/api/metrics/workout-log-completion-rate.sql
+[rb-prd-metrics]: ../runbooks/prd-metrics.md
 [req-14]: requirements.md#requirement-14
 [req-197]: requirements.md#requirement-197
 [req-202]: requirements.md#requirement-202
@@ -305,6 +312,7 @@ their pages ([`import-assign.spec.ts`][t-import-assign] checks the import's Assi
 [rules-progression]: rules.md#progression
 [slo]: ../operations/slo.md
 [t-details-narrow]: ../../apps/web/e2e/details-narrow.spec.ts
+[t-completion]: ../../apps/api/src/metrics/workout-log-completion-rate.db.e2e.spec.ts
 [t-equipment]: ../../apps/web/e2e/equipment.spec.ts
 [t-equipment-add-lift]: ../../apps/web/e2e/equipment-add-lift.spec.ts
 [t-equipment-swaps]: ../../apps/web/e2e/equipment-swaps.spec.ts

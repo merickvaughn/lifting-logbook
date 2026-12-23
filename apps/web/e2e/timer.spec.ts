@@ -157,6 +157,55 @@ test('the page scrolls its last action clear of the dock on a phone, and adds no
   expect(await bodyPadding()).toBe('0px');
 });
 
+// #2805: on a phone a tap aimed at the bar's buttons landed on another control, as they moved
+// between phases. The main button, and Pause beside it, stay put through prep, set, rest and paused.
+test('the phone timer bar keeps its main button and Pause in place across phases', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/macrocycle/1/workout/1/detail');
+  const bar = page.getByRole('region', { name: 'Workout timer' });
+  // Partway in, as the tester did. The lifts start collapsed, so the hint says to open one first;
+  // one tap on the lift then shows its sets' ▶. The first click after a load can come before
+  // hydration and be lost (#2718).
+  await expect(page.getByText(/^Open a lift, then/)).toBeVisible();
+  const play = page.getByRole('button', { name: /^Start timer at .+ Set 2$/ }).first();
+  await clickOnceHydrated(page.getByRole('button', { name: /warm-up/ }).first(), play);
+  await play.click();
+  const main = bar.getByRole('button').last();
+  const pause = bar.getByRole('button', { name: /^(Pause|Resume)$/ });
+  const boxes: { phase: string; main: DOMRect; pause: DOMRect }[] = [];
+  const measure = async (phase: string) => {
+    // The bar slides in when it appears; measure where it comes to rest.
+    await bar.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))));
+    const [m, p] = [await main.boundingBox(), await pause.boundingBox()];
+    if (!m || !p) throw new Error(`no box at ${phase}`);
+    boxes.push({ phase, main: m as DOMRect, pause: p as DOMRect });
+  };
+
+  await expect(main).toHaveText(/Skip prep/);
+  await measure('prep');
+  await main.click();
+  await expect(main).toHaveText(/End set/);
+  await measure('set');
+  await main.click();
+  await expect(main).toHaveText(/Skip rest/);
+  await measure('rest');
+  await pause.click();
+  await expect(pause).toHaveText('Resume');
+  await measure('rest, paused');
+  await pause.click();
+  await expect(pause).toHaveText('Pause');
+  await measure('rest, resumed');
+
+  const [first] = boxes;
+  for (const b of boxes) {
+    for (const key of ['main', 'pause'] as const) {
+      for (const edge of ['x', 'y', 'width', 'height'] as const) {
+        expect(Math.abs(b[key][edge] - first[key][edge]), `${key} ${edge} at ${b.phase}`).toBeLessThanOrEqual(2);
+      }
+    }
+  }
+});
+
 test('start the timer at a chosen set from the lift list', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/detail');
 

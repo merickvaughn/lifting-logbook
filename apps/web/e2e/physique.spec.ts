@@ -32,6 +32,7 @@ async function axe(page: Page) {
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 }
 
+// spec: quality-13
 test('the Physique page passes axe, with findings and with none', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.goto('/physique');
@@ -77,6 +78,7 @@ test('the body map works from the keyboard, and each area’s findings are in th
   await expect(row).toContainText('15.2 in');
 });
 
+// spec: quality-13
 test('choosing an area shows its newest size and the date, with a finding or without (#2522)', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.goto('/physique');
@@ -177,6 +179,7 @@ for (const size of [{ width: 375, height: 420 }, { width: 667, height: 375 }]) {
   });
 }
 
+// spec: quality-13
 test('focus setup with a filled-in draft passes axe', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.goto('/programs/focus?area=Quads');
@@ -202,6 +205,7 @@ test('a finding whose area has a running block opens that block', async ({ page,
   await expect(page.getByRole('button', { name: /^Biceps.*Monthly/, expanded: true })).toBeFocused();
 });
 
+// spec: quality-13
 test('a Physique setting changes the findings, and the settings page passes axe', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withPhysique=true`);
   await page.goto('/settings/physique');

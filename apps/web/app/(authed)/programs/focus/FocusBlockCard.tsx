@@ -179,6 +179,7 @@ export default function FocusBlockCard({
     return () => clearTimeout(timer);
   }, [startDraft, usableDraft, draftLeaves]);
 
+  const toggle = useRef<HTMLButtonElement>(null);
   const poolHeading = useRef<HTMLHeadingElement>(null);
   const deloadSuggestion = suggestDeload(block);
   // Production deploys the web before the API, so for a few minutes an API from before #2234 can
@@ -223,6 +224,7 @@ export default function FocusBlockCard({
     <li id={focusBlockCardId(block.id)} className={styles.blockCard}>
       <div className={styles.blockHead}>
         <button
+          ref={toggle}
           type="button"
           className={`${styles.blockToggle} focus-ring`}
           aria-expanded={open}
@@ -288,6 +290,9 @@ export default function FocusBlockCard({
       <div id={bodyId} className={styles.blockBody} hidden={!open}>
         {open && (
           <>
+            {/* Every setting saves as it changes, which nothing else on the page says (#2629). At the
+                top, where a new block's card is brought into view. */}
+            <p className={`${styles.muted} ${styles.saveNote}`}>Changes save as you make them. Done, at the end, closes the block.</p>
             <Field label="Area or quality">
               <Select<FocusTarget>
                 label="Area or quality"
@@ -569,10 +574,26 @@ export default function FocusBlockCard({
               </div>
             </Field>
 
-            {/* A queued block's Remove is in its header already. */}
-            {!queued && (
-              <ConfirmRemove label="Remove this focus block" name={`${area} (${rangeLabel(block)})`} danger onConfirm={onRemove} />
-            )}
+            {/* Done ends the card's long Tab walk: it closes the card and goes back to its header (#2526). */}
+            <div className={`${styles.row} ${styles.cardEnd}`}>
+              {/* A queued block's Remove is in its header already. */}
+              {!queued && (
+                <ConfirmRemove label="Remove this focus block" name={`${area} (${rangeLabel(block)})`} danger onConfirm={onRemove} />
+              )}
+              <span className={styles.cardDone}>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnPrimary} focus-ring`}
+                  aria-label={`Done with ${area} (${rangeLabel(block)})`}
+                  onClick={() => {
+                    toggle.current?.focus();
+                    onToggle();
+                  }}
+                >
+                  Done
+                </button>
+              </span>
+            </div>
           </>
         )}
       </div>

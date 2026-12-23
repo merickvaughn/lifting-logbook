@@ -32,6 +32,7 @@ async function logEverySet(page: Page) {
   }
 }
 
+// spec: use-case-17
 test('asks about the lift without a max, and saves it with Set up all', async ({ page }) => {
   await logEverySet(page);
   await page.getByRole('button', { name: 'Finish workout' }).first().click();
@@ -64,6 +65,7 @@ test('leaves without saving on Not now', async ({ page }) => {
 
 // #2051: a workout ended with sets left keeps them unlogged: End workout writes no set, and History
 // lists the one set logged. Under withJourney the mock's History lists only the sets it is sent.
+// spec: quality-20
 test('ends a partly logged workout, leaving the rest unlogged', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withJourney=true`);
   // History's rows for workout 1, by lift, before and after: the mock seeds one of each.
