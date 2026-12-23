@@ -1,6 +1,6 @@
 # Proposal: How-To Video Links for Lifts
 
-**Status:** `accepted`
+**Status:** `shipped`
 **Date:** 2026-12-13
 **Issue:** [#2284](https://github.com/merickvaughn/lifting-logbook/issues/2284)
 
