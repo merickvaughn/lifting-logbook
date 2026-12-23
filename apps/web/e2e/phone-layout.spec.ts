@@ -324,7 +324,7 @@ test('the program editor shows every field of a week row without scrolling sidew
   await expect(sets).toBeVisible();
   // The first lift's Week 1 row, by the name its fields share ("Squat #1 Day 1 Week 1 …").
   const prefix = (await sets.getAttribute('aria-label'))?.replace(/ sets$/, '') ?? '';
-  for (const field of ['increment', 'warmup percents', 'load percent', 'holds max', 'last set']) {
+  for (const field of ['increment', 'warmup percents', 'load percent', 'back-off percent', 'holds max', 'last set']) {
     const box = await page.getByLabel(`${prefix} ${field}`, { exact: true }).boundingBox();
     if (box === null) throw new Error(`${field} is not rendered`);
     expect(box.x, field).toBeGreaterThanOrEqual(0);

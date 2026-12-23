@@ -173,6 +173,14 @@ the lifter's history and training maxes.
 The lifter can create, edit and delete their own program in an editor, as rows of day, lift, week,
 sets, reps and load, and can set the program's length.
 
+### requirement-251
+
+**Status:** accepted · **Authority:** owner decision, [#2858][i-2858] (2026-12-23)
+
+The program editor shows each row's back-off percentage for each week, as stored, and the lifter can
+change it there. A lift added in the editor starts with the default, which the lifter can see. A
+value the app would refuse ([rule-83](rules.md#rule-83)) can't be saved, and the field says why.
+
 ### requirement-17
 
 **Status:** accepted · **Authority:** [Initial training max discovery][p-discovery]
@@ -1956,6 +1964,7 @@ rest of that proposal does.
 [i-2702]: https://github.com/merickvaughn/lifting-logbook/issues/2702
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
+[i-2858]: https://github.com/merickvaughn/lifting-logbook/issues/2858
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186

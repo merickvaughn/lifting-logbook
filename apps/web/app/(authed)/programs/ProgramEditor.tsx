@@ -163,7 +163,7 @@ function OptionalNumberField({ value, onCommit, ...inputProps }: OptionalNumberF
  * The headers of a slot's per-week table, one per cell of a week's row. The last-set plan's fields
  * span the whole row beneath it (#1740).
  */
-const WEEK_COLUMNS = ['Week', 'Sets', 'Reps', 'AMRAP', 'Increment', 'Warmup %', 'Load %', 'Holds Max', 'Last set'] as const;
+const WEEK_COLUMNS = ['Week', 'Sets', 'Reps', 'AMRAP', 'Increment', 'Warmup %', 'Load %', 'Back-off %', 'Holds Max', 'Last set'] as const;
 
 /** The Last set select's options (#1740). Never the bare words "drop set" as a control's name. */
 const LAST_SET_STYLES: readonly { value: SetStyle; label: string }[] = [
@@ -202,6 +202,33 @@ function lastSetError(days: readonly WorkoutDayModel[], label: (lift: string) =>
       for (const week of WEEKS) {
         const problem = lastSetDraftProblem(inst.weeks[week].lastSet, inst.lift);
         if (problem !== null) return `Week ${week}, Day ${dayIdx + 1}, ${label(inst.lift)}: ${problem}`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Why a week's back-off decrement can't be saved, or null when it can (#2858): set i plans
+ * `1 - (i - 1) * wtDecrementPct` of the load, so past `1 / (sets - 1)` the last set's weight is
+ * below zero, which the API refuses (`WtDecrementWithinSetBound`, rule-83).
+ */
+function backOffProblem({ sets, wtDecrementPct }: WeekParams): string | null {
+  if (sets <= 1 || 1 - (sets - 1) * wtDecrementPct >= 0) return null;
+  return `At most ${percentOf(1 / (sets - 1))}% with ${sets} sets`;
+}
+
+/** The editor's message for the first back-off decrement that can't be saved (#2858). */
+function backOffError(days: readonly WorkoutDayModel[], label: (lift: string) => string): string | null {
+  for (const [dayIdx, day] of days.entries()) {
+    for (const inst of day.instances) {
+      for (const week of WEEKS) {
+        const params = inst.weeks[week];
+        if (backOffProblem(params) === null) continue;
+        return (
+          `Week ${week}, Day ${dayIdx + 1}, ${label(inst.lift)}: Back-off % can be at most ` +
+          `${percentOf(1 / (params.sets - 1))}% with ${params.sets} sets, or the last set's weight goes below zero.`
+        );
       }
     }
   }
@@ -412,6 +439,39 @@ function LoadPctField({ value, onCommit, ...inputProps }: LoadPctFieldProps) {
         const n = Number(raw);
         if (raw.trim() === '') onCommit(null);
         else if (Number.isFinite(n)) onCommit(Math.min(Math.max(n / 100, LOAD_PCT_MIN), LOAD_PCT_MAX));
+      }}
+      onBlur={() => setDraft(percentOf(value))}
+    />
+  );
+}
+
+type BackOffFieldProps = Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'value' | 'min' | 'max' | 'onChange' | 'onBlur'
+> & {
+  value: number;
+  onCommit: (value: number) => void;
+};
+
+// A row's back-off decrement (#2858), edited as a percent and stored as a fraction: how much of the
+// load each set drops from the one before. Like NumberField it clamps, to the API's 0–100%, and a
+// cleared or partial entry commits nothing and shows the stored value again on blur. The bound that
+// depends on the row's sets is checked before a save instead, as Sets can change after it.
+function BackOffField({ value, onCommit, ...inputProps }: BackOffFieldProps) {
+  const [draft, setDraft] = useState(percentOf(value));
+  return (
+    <input
+      {...inputProps}
+      type="number"
+      min={0}
+      max={100}
+      step="any"
+      value={draft}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        const n = Number(raw);
+        if (raw.trim() !== '' && Number.isFinite(n)) onCommit(Math.min(Math.max(n / 100, 0), 1));
       }}
       onBlur={() => setDraft(percentOf(value))}
     />
@@ -698,6 +758,11 @@ export default function ProgramEditor({
       return null;
     }
     // And a group timing with a blank or out-of-bounds number, never sent as none (#2067).
+    const backOff = backOffError(days, liftLabel);
+    if (backOff !== null) {
+      setError(backOff);
+      return null;
+    }
     const timing = groupTimingError(days);
     if (timing !== null) {
       setError(timing);
@@ -925,6 +990,8 @@ export default function ProgramEditor({
                             const p = inst.weeks[week];
                             const plan = p.lastSet;
                             const field = `${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week}`;
+                            const backOff = backOffProblem(p);
+                            const backOffId = `${inst.id}-w${week}-back-off`;
                             const editPlan = (change: LastSetPlanDraft) =>
                               setLastSet(day.id, inst.id, week, { ...plan, ...change });
                             return (
@@ -989,6 +1056,22 @@ export default function ProgramEditor({
                                   />
                                 </td>
                                 <td data-label={WEEK_COLUMNS[7]}>
+                                  <BackOffField
+                                    className={styles.specInput}
+                                    value={p.wtDecrementPct}
+                                    title="How much lighter each set is than the one before, as a percent of the load. 0 is every set at one weight."
+                                    aria-label={`${field} back-off percent`}
+                                    aria-invalid={backOff !== null || undefined}
+                                    aria-describedby={backOff !== null ? backOffId : undefined}
+                                    onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'wtDecrementPct', v)}
+                                  />
+                                  {backOff !== null && (
+                                    <span id={backOffId} className={styles.fieldError}>
+                                      {backOff}
+                                    </span>
+                                  )}
+                                </td>
+                                <td data-label={WEEK_COLUMNS[8]}>
                                   <input
                                     type="checkbox"
                                     checked={p.holdsMax === true}
@@ -997,7 +1080,7 @@ export default function ProgramEditor({
                                     onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'holdsMax', e.target.checked)}
                                   />
                                 </td>
-                                <td data-label={WEEK_COLUMNS[8]}>
+                                <td data-label={WEEK_COLUMNS[9]}>
                                   <select
                                     value={plan?.style ?? ''}
                                     title="How this week's last working set goes on past its first stage"

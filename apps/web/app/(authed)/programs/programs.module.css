@@ -440,6 +440,18 @@
   margin-top: 0.5rem;
 }
 
+/* A week-row field's own problem, under it (#2858). */
+.fieldError {
+  display: block;
+  color: var(--color-error);
+  font-size: 0.75rem;
+  max-width: 7rem;
+}
+
+.specInput[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
 .emptyState {
   color: var(--color-text-muted, #6b7280);
   font-style: italic;
