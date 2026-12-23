@@ -198,6 +198,15 @@ describe('HistoryTabs — an empty search (#2281)', () => {
     expect(screen.queryByText(/No records match/)).not.toBeInTheDocument();
   });
 
+  it('offers Clear search for a search of spaces, which still hides every row', async () => {
+    const user = userEvent.setup();
+    render(<HistoryTabs records={[RECORD, BENCH]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    await user.type(search(), '   ');
+    expect(screen.getByText('No records match the search.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+  });
+
   it('names the lift filter as well, and one button clears both', async () => {
     const user = userEvent.setup();
     render(<HistoryTabs records={[RECORD, BENCH]} tmEntries={[]} macrocycles={[]} unit="lbs" />);

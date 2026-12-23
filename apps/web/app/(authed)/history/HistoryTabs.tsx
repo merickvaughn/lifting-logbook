@@ -545,9 +545,9 @@ function UndoResult({
  */
 function NoMatches({ search, lift, onClear }: { search: string; lift: string; onClear: () => void }) {
   if (!search && !lift) return <p className={styles.empty}>No records match the current filters.</p>;
-  const message = search
-    ? `No ${lift ? `${lift} ` : ''}records match “${search}”.`
-    : `No ${lift} records.`;
+  // A search of spaces alone still filters (it is matched as typed), so it is named too.
+  const term = search.trim() ? `“${search.trim()}”` : 'the search';
+  const message = search ? `No ${lift ? `${lift} ` : ''}records match ${term}.` : `No ${lift} records.`;
   const clear = search && lift ? 'Clear search and lift filter' : search ? 'Clear search' : 'Clear lift filter';
   return (
     <div className={styles.noMatches}>
@@ -720,7 +720,7 @@ function LiftHistoryTab({
 
       {visible.length === 0 ? (
         <NoMatches
-          search={search.trim()}
+          search={search}
           lift={liftFilter}
           onClear={() => {
             setSearch('');
