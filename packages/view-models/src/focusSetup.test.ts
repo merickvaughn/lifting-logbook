@@ -12,6 +12,7 @@ import {
   isUsableStart,
   endsIn,
   followOnBlock,
+  focusAddLengths,
   newFocusBlock,
   nextMacrocycleStart,
   nextMonthName,
@@ -254,13 +255,38 @@ describe('suggestedArea', () => {
   });
 });
 
+describe('focusAddLengths (#2814)', () => {
+  const macrocycle = { start: '2026-09-14', lastWorkout: '2026-12-04' };
+
+  it('offers a month from today, the end of the quarter and the end of the macrocycle, naming each end', () => {
+    expect(focusAddLengths(TODAY, macrocycle)).toEqual([
+      { key: 'month', label: 'A month, to Wed, Nov 25', dates: { period: 'monthly', align: 'custom', start: TODAY } },
+      { key: 'quarter', label: 'To the end of the quarter, Thu, Dec 31', dates: { period: 'quarterly', align: 'calendar', start: TODAY } },
+      {
+        key: 'macrocycle',
+        label: 'To the end of this macrocycle, Fri, Dec 4',
+        dates: { period: 'macrocycle', align: 'custom', start: TODAY, macrocycleStart: '2026-09-14', end: '2026-12-04' },
+      },
+    ]);
+  });
+
+  it('leaves the macrocycle out with none, or none with a workout after today', () => {
+    expect(focusAddLengths(TODAY, null).map((length) => length.key)).toEqual(['month', 'quarter']);
+    expect(focusAddLengths(TODAY, { ...macrocycle, lastWorkout: TODAY }).map((length) => length.key)).toEqual(['month', 'quarter']);
+  });
+
+  it('runs a month added on the 31st to the last day of a shorter month', () => {
+    expect(focusAddLengths('2027-01-31', null)[0].label).toBe('A month, to Sun, Feb 28');
+  });
+});
+
 describe('newFocusBlock', () => {
-  it("starts this calendar month with the area's default pool", () => {
+  it("runs a month from today with the area's default pool", () => {
     expect(newFocusBlock('Calves', TODAY)).toEqual({
       area: 'Calves',
       period: 'monthly',
-      align: 'calendar',
-      start: '2026-10-01',
+      align: 'custom',
+      start: TODAY,
       selection: 'rules',
       overlap: 'reduce',
       progression: 'double',

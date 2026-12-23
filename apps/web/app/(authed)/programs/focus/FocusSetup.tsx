@@ -44,7 +44,9 @@ import {
   autoRollSuccessor,
   currentWeek,
   endsIn,
+  focusAddLengths,
   followOnBlock,
+  lastWorkoutDate,
   newFocusBlock,
   nextMacrocycleStart,
   nextMonthName,
@@ -56,6 +58,7 @@ import {
   suggestedArea,
   upNext,
   withPriorities,
+  type FocusAddLength,
   type FocusWeekWorkout,
   type OwnLift,
   type PhaseFocusSuggestion,
@@ -65,7 +68,7 @@ import { focusTargetOptions } from '@/lib/focusDisplay';
 import { logClientError } from '@/lib/log-client-error';
 import FocusBlockCard, { AreaDot, focusBlockCardId } from './FocusBlockCard';
 import type { WaveIncrements } from './FocusPoolRow';
-import NewFocusBlockForm from './NewFocusBlockForm';
+import NewFocusBlockForm, { type FocusLength } from './NewFocusBlockForm';
 import PhaseSuggestion from './PhaseSuggestion';
 import styles from './focus.module.css';
 
@@ -147,6 +150,8 @@ interface Props {
   programLifts: string[];
   /** Every workout of the current macrocycle; empty without one. */
   workouts: FocusWeekWorkout[];
+  /** The current macrocycle's start date, which a block lasting for it is stored with (#2814); absent without one. */
+  macrocycleStart?: string;
   unit: WeightUnit;
   waveIncrements: WaveIncrements;
   /** Days before a phase starts that it is suggested a block (#2478), from Settings → Phases; the default when absent. */
@@ -176,6 +181,7 @@ export default function FocusSetup({
   macrocycleNum,
   programLifts,
   workouts,
+  macrocycleStart,
   unit,
   waveIncrements,
   phaseSuggestionDays,
@@ -198,6 +204,8 @@ export default function FocusSetup({
   const [week, setWeek] = useState<WeekPlans>({ status: 'loading' });
   const [openId, setOpenId] = useState<string | null>(null);
   const [newArea, setNewArea] = useState<FocusTarget | null>(null);
+  /** The length "+ Add focus block" makes a block run for (#2814). */
+  const [newLength, setNewLength] = useState<FocusAddLength['key']>('month');
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
   /** Creates still in flight: the buttons that create are held until they land. */
   const [creating, setCreating] = useState(0);
@@ -573,11 +581,18 @@ export default function FocusSetup({
    * waits for the blocks to be re-read, since a lost answer can follow a stored block (#2385
    * review 38).
    */
-  function saveDraft(area: FocusTarget, start: string) {
+  function saveDraft(area: FocusTarget, start: string, length: FocusLength) {
     if (!today) return;
     setDraftSaved(null);
     setDraftFailed(false);
-    createBlock(prefilledFocusBlock(area, start, today, owned), start <= today, {
+    const prefilled = prefilledFocusBlock(area, start, today, owned);
+    // The macrocycle's length is offered only with its start known (#2814); a block lasting for it
+    // follows it, as the next-macrocycle form's does (#2672).
+    const request: CreateFocusBlockRequest =
+      length.period === 'macrocycle'
+        ? { ...prefilled, period: 'macrocycle', macrocycleStart, end: length.end }
+        : { ...prefilled, period: length.period };
+    createBlock(request, start <= today, {
       saved: () => {
         setDraftSaved(`Saved the ${area} focus block, starting ${shortDate(start)}.`);
         closeDraft();
@@ -759,6 +774,11 @@ export default function FocusSetup({
   const suggestions = phaseFocusSuggestions(stretches, blocks, today, phaseSuggestionDays);
   const addArea = newArea ?? suggestedArea(blocks, today);
   const nextStart = nextMacrocycleStart(workouts, today);
+  const lastWorkout = lastWorkoutDate(workouts);
+  const lengths = focusAddLengths(today, macrocycleStart && lastWorkout ? { start: macrocycleStart, lastWorkout } : null);
+  // The macrocycle's length goes away once its last workout has passed; the default stands in.
+  const addLength = lengths.find((length) => length.key === newLength) ?? lengths[0];
+  const macrocycleEnd = lengths.find((length) => length.key === 'macrocycle')?.dates.end ?? null;
 
   const plans = week.status === 'ready' ? week.plans : null;
   /** This week's planned lifts that overlap a block's work, from the API's own overlap check. */
@@ -810,6 +830,8 @@ export default function FocusSetup({
                 ? undefined
                 : 'There’s no next-macrocycle start to offer: no workouts are scheduled after today.'
             }
+            // The same choice of length as + Add focus block's, a month to begin with (#2814).
+            lengths={{ macrocycleEnd, initial: 'monthly' }}
             intro="Filled in from your Physique page and not saved yet. Check it, then press Save focus block."
             disabled={createHeld}
             checking={draftChecking}
@@ -902,13 +924,20 @@ export default function FocusSetup({
           options={focusTargetOptions()}
           onChange={setNewArea}
         />
+        {/* How long the new block runs, each option naming its end (#2814). */}
+        <Select<FocusAddLength['key']>
+          label="Length of a new focus block"
+          value={addLength.key}
+          options={lengths.map((length) => [length.key, length.label] as const)}
+          onChange={setNewLength}
+        />
         <button
           type="button"
           className={`${styles.btn} ${styles.btnPrimary} focus-ring`}
           aria-disabled={createHeld || undefined}
           onClick={() => {
             if (createHeld) return;
-            createBlock(newFocusBlock(addArea, today, owned), true, {
+            createBlock(newFocusBlock(addArea, today, owned, addLength), true, {
               saved: (created) => {
                 setAdded(created.id);
                 // The picker goes back to the first area without a block, so the next add isn't a repeat.

@@ -65,9 +65,10 @@ export default function NewFocusBlockForm({
   startsNote?: string;
   /**
    * Offers a choice of length. `macrocycleEnd` is the macrocycle's last workout day, which offers
-   * the macrocycle's duration; null offers only a month or a quarter. Absent: a month, no choice.
+   * the macrocycle's duration; null offers only a month or a quarter. `initial` is chosen to begin
+   * with, a quarter when absent. Absent: a month, no choice.
    */
-  lengths?: { macrocycleEnd: string | null };
+  lengths?: { macrocycleEnd: string | null; initial?: 'monthly' | 'quarterly' };
   /** Where the filled-in choices came from. */
   intro: string;
   headingLevel?: 'h2' | 'h3' | 'h4';
@@ -89,7 +90,7 @@ export default function NewFocusBlockForm({
   onCancel: () => void;
 }) {
   const [choice, setChoice] = useState<string>(starts[0].label);
-  const [length, setLength] = useState<FocusPeriod>(lengths ? 'quarterly' : 'monthly');
+  const [length, setLength] = useState<FocusPeriod>(lengths ? (lengths.initial ?? 'quarterly') : 'monthly');
   const macrocycleEnd = lengths?.macrocycleEnd ?? null;
   // The macrocycle's length goes away if the parent stops offering it.
   const picked: FocusLength =

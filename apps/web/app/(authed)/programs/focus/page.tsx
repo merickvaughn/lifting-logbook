@@ -76,6 +76,7 @@ export default async function FocusPage({
       macrocycleNum={dashboard ? dashboard.macrocycleNum : null}
       programLifts={programLifts}
       workouts={workouts}
+      macrocycleStart={dashboard?.macrocycleStartDate}
       unit={unit}
       // A wave's weights round to the program's increment, as the API's plan does (#2582); the
       // API rounds to each day's first row's, and to the user's default for a program with none.
