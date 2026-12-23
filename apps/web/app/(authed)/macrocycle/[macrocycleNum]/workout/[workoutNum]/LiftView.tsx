@@ -128,6 +128,7 @@ export function WorkingSetItem({
           ? undefined
           : {
               current: timer.activeSetIndex === setIndex,
+              onASet: timer.activeSetIndex !== null,
               onStart: () => timer.startAtSet(setIndex),
               onLogged: () => timer.finishSet(setIndex),
             }

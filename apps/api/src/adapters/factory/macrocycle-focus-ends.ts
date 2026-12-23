@@ -81,6 +81,10 @@ export class MacrocycleEndFocusRepository implements IFocusRepository {
     return this.inner.saveDayState(program, macrocycleNum, workoutNum, state);
   }
 
+  deleteDayStates(program: string, macrocycleNum: number, workoutNums: readonly number[]): Promise<void> {
+    return this.inner.deleteDayStates(program, macrocycleNum, workoutNums);
+  }
+
   private async withEnd(block: StoredFocusBlock): Promise<StoredFocusBlock> {
     return withResolvedEnd(block, await this.endsOf([block]));
   }

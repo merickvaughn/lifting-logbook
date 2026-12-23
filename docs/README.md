@@ -288,7 +288,7 @@ See [spec/](spec/README.md) for the specification catalogue: what the app must c
 each entry with a stable ID, its authority and its status
 ([ADR-060](adr/ADR-060-specification-catalogue.md)). It holds
 [requirements.md](spec/requirements.md), the business rules in [rules.md](spec/rules.md) and the
-use cases in [use-cases.md](spec/use-cases.md); quality targets follow in the same folder.
+use cases in [use-cases.md](spec/use-cases.md) and the quality targets in [quality.md](spec/quality.md).
 
 ---
 

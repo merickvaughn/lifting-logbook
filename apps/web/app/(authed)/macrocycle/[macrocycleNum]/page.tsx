@@ -38,6 +38,7 @@ import {
 } from '@lifting-logbook/view-models';
 import { resolveProgramPlanMeta } from '@/lib/programPlan';
 import { FINISHED_PARAM, finishedWorkoutNum } from '@/lib/finishedFlag';
+import ChangeMacrocycleLength from './ChangeMacrocycleLength';
 import EndMacrocycle from './EndMacrocycle';
 import MacrocycleDashboardGrid from './MacrocycleDashboardGrid';
 import type { Metadata } from 'next';
@@ -208,6 +209,11 @@ export default async function MacrocycleDashboardPage({
   const mesocycleWeeks = planMeta.phaseStyle === 'mesocycle' ? planMeta.mesocycleWeeks : 1;
 
   const progress = computeMacrocycleProgress(weeks);
+  // The last workout's date as the grid dates it, which Change length starts from (#2726).
+  const lastDate = workoutDays.reduce<string | null>((latest, w) => {
+    const date = dateOf(w);
+    return latest === null || date > latest ? date : latest;
+  }, null);
 
   return (
     <EndMacrocycle
@@ -223,6 +229,17 @@ export default async function MacrocycleDashboardPage({
       // The form reads the lifter's custom programs itself, when it needs them (#2368).
       programs={programChoices([], program)}
       schedule={schedule}
+      lengthControl={
+        <ChangeMacrocycleLength
+          program={program}
+          macrocycleNum={dashboard.macrocycleNum}
+          spec={programSpecs}
+          lengthWeeks={dashboard.lengthWeeks}
+          lastDate={lastDate}
+          scheduled={schedule !== null}
+          today={today}
+        />
+      }
     >
       <MacrocycleDashboardGrid
         macrocycleNum={dashboard.macrocycleNum}

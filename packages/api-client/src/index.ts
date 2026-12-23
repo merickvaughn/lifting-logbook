@@ -73,6 +73,8 @@ import type {
   RecordBodyWeightRequest,
   RecordBodyWeightsRequest,
   RedateMacrocycleResponse,
+  ChangeMacrocycleLengthRequest,
+  ChangeMacrocycleLengthResponse,
   RescheduleRequest,
   RestoreSnapshotResponse,
   PhaseStretchResponse,
@@ -299,6 +301,25 @@ function timeoutSignal(ms: number): AbortSignal {
   const controller = new AbortController();
   setTimeout(() => controller.abort(timeoutError()), ms);
   return controller.signal;
+}
+
+/**
+ * The caller's signal and a timeout of `ms`, combined by hand: `AbortSignal.any` is missing from
+ * Safari before 17.4. Call `done` once the request settles, to clear the timer and the listener.
+ */
+function boundedSignal(signal: AbortSignal | undefined, ms: number): { signal: AbortSignal; done: () => void } {
+  const bounded = new AbortController();
+  const timer = setTimeout(() => bounded.abort(timeoutError()), ms);
+  const onAbort = () => bounded.abort(signal?.reason);
+  if (signal?.aborted) onAbort();
+  else signal?.addEventListener('abort', onAbort, { once: true });
+  return {
+    signal: bounded.signal,
+    done: () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    },
+  };
 }
 
 // Import form. The per-row options go in the body, not the URL: with one entry per
@@ -681,6 +702,29 @@ export function createApiClient(config: ApiClientConfig) {
       });
     },
 
+    // Changes the current macrocycle's length (#2726), or says what the change would do with
+    // `dryRun`. A shortening past logged workouts needs `loggedPastEnd`. `signal` lets the dashboard
+    // abort a check the lifter has typed past; the request keeps its usual timeout either way.
+    async changeMacrocycleLength(
+      programId: string,
+      macrocycleNum: number,
+      body: ChangeMacrocycleLengthRequest,
+      signal?: AbortSignal,
+    ): Promise<ChangeMacrocycleLengthResponse> {
+      const bounded = boundedSignal(signal, requestTimeoutMs);
+      try {
+        return await request(`/programs/${enc(programId)}/macrocycles/${macrocycleNum}/length`, {
+          method: 'POST',
+          headers: JSON_HEADERS,
+          body: JSON.stringify(body),
+          cache: 'no-store',
+          signal: bounded.signal,
+        });
+      } finally {
+        bounded.done();
+      }
+    },
+
     // -- Program spec ------------------------------------------------------
     fetchProgramSpec(program: string): Promise<LiftingProgramSpecResponse[]> {
       // A custom program (addressed by UUID) can be edited, its length included (#1552), so its
@@ -979,20 +1023,14 @@ export function createApiClient(config: ApiClientConfig) {
       const path = suggestionsPath(program, opts);
       const form = importForm(file, opts);
       if (opts.notes) form.set('notes', '1');
-      // The caller's signal and this request's own timeout, combined by hand: `AbortSignal.any`
-      // is missing from Safari before 17.4.
-      const bounded = new AbortController();
-      const timer = setTimeout(() => bounded.abort(timeoutError()), SUGGEST_TIMEOUT_MS);
-      const onAbort = () => bounded.abort(signal?.reason);
-      if (signal?.aborted) onAbort();
-      else signal?.addEventListener('abort', onAbort, { once: true });
+      // The caller's signal and this request's own timeout.
+      const bounded = boundedSignal(signal, SUGGEST_TIMEOUT_MS);
       try {
         const res = await rawFetch(path, { method: 'POST', body: form, cache: 'no-store', signal: bounded.signal });
         if (!res.ok) throw await readError(res, path);
         return (await res.json()) as ImportSuggestionsResponse;
       } finally {
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
+        bounded.done();
       }
     },
     /**
