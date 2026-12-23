@@ -47,7 +47,7 @@ function setsByMuscle(weeks: readonly WeeklyVolume[]): Map<string, Map<number, n
 }
 
 /**
- * "Weekly sets: Chest 3 to 5, Triceps, Week 2: 1.5 to 2.5." — the muscle counts an edit changed, or
+ * "Weekly sets: Chest: 0 to 3; Triceps, Week 2: 1.5 to 2.5." — the muscle counts an edit changed, or
  * null when none did. A change that is the same in every week names no week.
  */
 export function describeVolumeChange(before: readonly WeeklyVolume[], after: readonly WeeklyVolume[]): string | null {
@@ -123,25 +123,26 @@ export default function ProgramVolume({ specs, inputs, announceChanges = false }
     return () => clearTimeout(timer);
   }, [muscleWeeks, announceChanges]);
 
-  // The live region stays in the page with no lifts, so the change that empties it is read too.
-  const status = announceChanges && (
-    <p role="status" className={styles.srOnly}>
-      {announcement}
-    </p>
-  );
-
-  if (specs.length === 0) return status || null;
-
+  // The live region keeps one place in the page, with or without lifts, so a screen reader keeps
+  // watching the same element: the change that adds the first lift or empties the program is read too.
   return (
-    <div className={styles.volume}>
-      {status}
-      <VolumeSummary caption="Weekly working sets" muscles={muscles} patterns={patterns} />
-      {inputs?.overridesFailed && (
-        <p className={styles.note}>Your muscle settings didn’t load, so lifts are counted by their built-in muscles.</p>
+    <>
+      {announceChanges && (
+        <p role="status" className={styles.srOnly}>
+          {announcement}
+        </p>
       )}
-      {inputs?.customLiftsFailed && (
-        <p className={styles.note}>Your custom lifts didn’t load, so they aren’t counted.</p>
+      {specs.length > 0 && (
+        <div className={styles.volume}>
+          <VolumeSummary caption="Weekly working sets" muscles={muscles} patterns={patterns} />
+          {inputs?.overridesFailed && (
+            <p className={styles.note}>Your muscle settings didn’t load, so lifts are counted by their built-in muscles.</p>
+          )}
+          {inputs?.customLiftsFailed && (
+            <p className={styles.note}>Your custom lifts didn’t load, so they aren’t counted.</p>
+          )}
+        </div>
       )}
-    </div>
+    </>
   );
 }

@@ -66,9 +66,13 @@ describe('ProgramEditor — weekly sets', () => {
     );
     const said = () => screen.getAllByRole('status').map((el) => el.textContent ?? '');
     expect(said().filter((text) => text.startsWith('Weekly sets'))).toEqual([]);
+    const regionsBefore = screen.getAllByRole('status');
 
     await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Bench Press');
     await waitFor(() => expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: 0 to 3;/)));
+    // The first lift is read from the region that was already in the page, not a new one (#1975 review).
+    const speaking = screen.getAllByRole('status').find((el) => el.textContent?.startsWith('Weekly sets'));
+    expect(regionsBefore).toContain(speaking);
 
     const week2 = screen.getByLabelText('Bench Press #1 Day 1 Week 2 sets');
     await user.clear(week2);
