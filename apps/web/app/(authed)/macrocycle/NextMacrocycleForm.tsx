@@ -873,12 +873,12 @@ export default function NextMacrocycleForm({
       </p>
       {endingText && !switching && <p className={styles.text}>{endingText}</p>}
       {lengthInvalid && (
-        <p className={styles.error} role="alert">
+        <p id={`${ids}-fix-length`} className={styles.error} role="alert">
           Fix the length before you start.
         </p>
       )}
       {invalidLifts.length > 0 && (
-        <p className={styles.error} role="alert">
+        <p id={`${ids}-fix-maxes`} className={styles.error} role="alert">
           Fix the training max for {invalidLifts.map((m) => m.name).join(', ')} before you start.
         </p>
       )}
@@ -893,6 +893,12 @@ export default function NextMacrocycleForm({
           ref={startButton}
           className={buttons.primary}
           onClick={handleStart}
+          // A screen reader that reaches the disabled button hears why (#2759).
+          aria-describedby={
+            [lengthInvalid && `${ids}-fix-length`, invalidLifts.length > 0 && `${ids}-fix-maxes`]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
           // Another program starts from the maxes the lifter reviewed, so they must have loaded.
           disabled={starting || !startDate || invalidLifts.length > 0 || lengthInvalid || (switching && !preview)}
         >

@@ -1092,10 +1092,13 @@ describe('the length of the macrocycle (#2675)', () => {
     expect(row('Length')).not.toHaveTextContent('own)');
     expect(screen.getByRole('alert')).toHaveTextContent('Fix the length before you start.');
     expect(startButton()).toBeDisabled();
+    // A screen reader that reaches the disabled button hears why (#2759).
+    expect(startButton()).toHaveAccessibleDescription('Fix the length before you start.');
 
     await setLength(user, 'Mesocycles', '26');
     await user.click(back());
     expect(startButton()).toBeEnabled();
+    expect(startButton()).not.toHaveAccessibleDescription();
   });
 
   it('starts another program at its own length again', async () => {
