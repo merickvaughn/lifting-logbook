@@ -954,6 +954,7 @@ describe('WorkoutLogger — Finish workout reads each set against the weight it 
   });
 });
 
+// spec: rule-318
 describe('WorkoutLogger — asks the max reset when a logged workout moved in (#2790)', () => {
   /** Every planned set logged, as a moved-in workout arrives; set 1 heavier than planned. */
   function moved(first: LiftRecordResponse = record(1, 210)): LiftData {

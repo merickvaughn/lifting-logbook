@@ -302,7 +302,8 @@ export default function WorkoutLogger({
     if (!askMaxesOnOpen || askedOnOpen.current) return;
     askedOnOpen.current = true;
     // Back to the workout restores the props that ask; the move was asked about once already.
-    if (!claimMovedQuestion(macrocycleId, workoutNum)) return;
+    // A page with no macrocycle id has no key to record it under, so it asks, as before.
+    if (macrocycleId && !claimMovedQuestion(macrocycleId, workoutNum)) return;
     finish.askResets(resetRows(true));
     // Once, from the sets the page opened with.
   }, [askMaxesOnOpen]);

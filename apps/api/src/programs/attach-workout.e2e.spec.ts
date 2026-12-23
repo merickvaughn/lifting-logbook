@@ -14,7 +14,7 @@ interface Source {
 }
 
 /** Moving a logged workout into the current macrocycle (#2790), in-memory adapters. */
-// spec: rule-316
+// spec: rule-319
 describe('Attach a logged workout to the current macrocycle (e2e, in-memory adapters)', () => {
   const PROGRAM = '5-3-1';
   let app: NestFastifyApplication;

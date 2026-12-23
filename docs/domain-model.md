@@ -1069,7 +1069,7 @@ stays on the workout after; an answer holds the lift's sets, and Not now leaves 
 then on the end-of-macrocycle pass reads the sets as it reads any set of that workout, a held set
 staying held, and a lift the day doesn't plan shows as a lift logged outside the plan. A workout
 dated before the macrocycle's start can't join it, and a skipped target loses its skip
-([rule-316](spec/rules.md#rule-316), [rule-317](spec/rules.md#rule-317),
+([rule-319](spec/rules.md#rule-319), [rule-317](spec/rules.md#rule-317),
 [rule-318](spec/rules.md#rule-318)).
 
 `non-cycle` is a reserved program id, so no catalog slug may take it

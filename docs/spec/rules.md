@@ -2142,7 +2142,7 @@ Note: decision 23 of [Import macrocycle assignment][p-macro-import] says only "n
 
 Code: `apps/api/src/programs/non-cycle.util.ts` (`latestNonCycleDay`, `nonCycleDate`)
 
-### rule-316
+### rule-319
 
 **Status:** accepted · **Authority:** owner request, [#2790][i-2790] (2026-12-22)
 
@@ -2180,7 +2180,8 @@ rows and answers: either answer holds the lift's sets, and Not now leaves them f
 end-of-macrocycle pass. A lift whose planned sets are already held is not asked about. A moved set
 that stores the weight it was offered at is read against that weight; one that stores none is read
 against this workout's plan. Unlike Finish workout, answering leaves the lifter on the workout and
-asks nothing else.
+asks nothing else. The question comes once per move: coming back to the workout doesn't ask it
+again, and finishing the workout later doesn't ask again about a lift already answered.
 
 Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkoutLogger.tsx`
 (`askMaxesOnOpen`), `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/useFinishWorkout.ts`
