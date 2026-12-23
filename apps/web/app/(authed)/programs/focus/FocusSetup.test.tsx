@@ -797,7 +797,7 @@ describe('FocusSetup', () => {
     expect(within(card).getByText(/^Changes save as you make them\./)).toBeVisible();
     // The card's last control, so it ends the card's Tab walk.
     const controls = within(card).getAllByRole('button');
-    const done = within(card).getByRole('button', { name: 'Done with Triceps' });
+    const done = within(card).getByRole('button', { name: /^Done with Triceps \(/ });
     expect(controls[controls.length - 1]).toBe(done);
     await user.click(done);
     expect(screen.getByRole('button', { name: /^Triceps Monthly/, expanded: false })).toHaveFocus();

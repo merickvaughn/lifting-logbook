@@ -584,7 +584,7 @@ export default function FocusBlockCard({
                 <button
                   type="button"
                   className={`${styles.btn} ${styles.btnPrimary} focus-ring`}
-                  aria-label={`Done with ${area}`}
+                  aria-label={`Done with ${area} (${rangeLabel(block)})`}
                   onClick={() => {
                     toggle.current?.focus();
                     onToggle();
