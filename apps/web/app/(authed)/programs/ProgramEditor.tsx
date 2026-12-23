@@ -832,6 +832,8 @@ export default function ProgramEditor({
 
         {days.map((day, dayIdx) => {
           const n = dayIdx + 1;
+          // What a group letter does, on screen where grouping is possible: a tooltip never shows on touch (#1975).
+          const groupHelp = `group-help-${day.id}`;
           return (
             <div key={day.id} className={styles.dayCard} role="group" aria-label={`Day ${n}`}>
               <div className={styles.dayHeader}>
@@ -846,6 +848,11 @@ export default function ProgramEditor({
                 </button>
               </div>
 
+              {day.instances.length > 1 && (
+                <p id={groupHelp} className={styles.infoText}>
+                  Lifts with the same group letter are done together: two make a superset, three or more a circuit.
+                </p>
+              )}
               {day.instances.length === 0 ? (
                 <p className={styles.infoText}>No lifts yet — add one below.</p>
               ) : (
@@ -866,8 +873,8 @@ export default function ProgramEditor({
                       Group{' '}
                       <select
                         value={slotGroup(inst)}
-                        title="Lifts of this day with the same letter are done together: two make a superset, three or more a circuit"
                         aria-label={`${liftLabel(inst.lift)} #${i + 1} Day ${n} group`}
+                        aria-describedby={day.instances.length > 1 ? groupHelp : undefined}
                         onChange={(e) => setInstanceGroup(day.id, inst.id, e.target.value)}
                       >
                         {/* Weeks a spec file grouped differently keep their groups until a letter is picked. */}
@@ -1265,7 +1272,7 @@ export default function ProgramEditor({
         </button>
 
         <h2 className={styles.sectionLabel}>Sets per week</h2>
-        <ProgramVolume specs={volumeSpecs} inputs={volumeInputs} />
+        <ProgramVolume specs={volumeSpecs} inputs={volumeInputs} announceChanges />
       </div>
 
       {/* An alert, so a refused save is announced: its message is below the long week tables. */}

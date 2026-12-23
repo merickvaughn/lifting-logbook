@@ -51,4 +51,29 @@ describe('ProgramEditor — weekly sets', () => {
     await user.type(week2, '5');
     expect(chestCells()).toContain('5');
   });
+
+  // #1975: an edit's effect on the counts is announced, and focus stays in the field being edited.
+  it('announces the muscle counts an edit changed, without moving focus', async () => {
+    const user = userEvent.setup();
+    render(
+      <ProgramEditor
+        mode="new"
+        activeProgram={null}
+        defaultWeightIncrement={null}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const said = () => screen.getAllByRole('status').map((el) => el.textContent ?? '');
+    expect(said().filter((text) => text.startsWith('Weekly sets'))).toEqual([]);
+
+    await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Bench Press');
+    expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: 0 to 3;/));
+
+    const week2 = screen.getByLabelText('Bench Press #1 Day 1 Week 2 sets');
+    await user.clear(week2);
+    await user.type(week2, '5');
+    expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest, Week 2: 3 to 5; Front Delts, Week 2: 1\.5 to 2\.5; Triceps, Week 2: 1\.5 to 2\.5\.$/));
+    expect(week2).toHaveFocus();
+  });
 });
