@@ -25,18 +25,22 @@ test('a set logged with no connection shows as not sent yet, then is sent once w
     }
   });
   const waiting = page.getByRole('status').filter({ hasText: 'waiting to send' });
+  // The row's tag, not the status line that also says it.
+  const tag = page.getByText('Not sent yet', { exact: true });
+  // Offline only once the page has finished its own reads.
+  await page.waitForLoadState('networkidle');
 
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Log set 1' }).click();
 
-  await expect(page.getByText('Not sent yet')).toBeVisible();
+  await expect(tag).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
   await expect(waiting).toHaveText(/^1 set waiting to send\./);
   await expect(page.getByText(/^Failed to log set/)).toHaveCount(0);
 
   await context.setOffline(false);
 
-  await expect(page.getByText('Not sent yet')).toHaveCount(0);
+  await expect(tag).toHaveCount(0);
   await expect(waiting).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
   expect(posts).toEqual([{ key: expect.any(String), status: 201 }]);
