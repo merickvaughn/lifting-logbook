@@ -231,6 +231,52 @@ logged is re-dated from today across the new length.
 The lifter can log a workout that belongs to no program. It appears in history, changes no
 program, and cannot be dated in the future.
 
+### requirement-237
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+The lifter keeps one list of proposed additions, apart from any program's plan. Each entry names a
+lift, catalog or custom, and may name a custom program and a day in it, and carry a note.
+
+### requirement-242
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+The lifter can add, edit and remove proposed additions from the program editor, and each change is
+kept without saving the program.
+
+### requirement-238
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+Promoting a proposed addition in the program editor adds its lift to a day as a planned row in
+every week and, once the program is saved, removes the entry.
+
+### requirement-239
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+The lifter can move a planned row out of a program into proposed additions: once the program is
+saved, the row is gone from every week and an entry names its lift, the program and the day.
+
+### requirement-240
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+A program's details on the Browse view list the proposed additions that name that program.
+
+### requirement-241
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+Proposed additions change no workout, plan, training max, weekly set count or suggestion.
+
+### requirement-243
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+Deleting a program keeps the proposed additions that named it, with no program and no day.
+
 ## Macrocycle dashboard
 
 ### requirement-22
@@ -1389,7 +1435,7 @@ rule ([rule-293](rules.md#rule-293)). That threshold is not the lifter's own lef
 
 The mobile app has a physique page.
 
-### requirement-237
+### requirement-246
 
 **Status:** accepted · **Authority:** owner decision, [#2842][i-2842] (2026-12-23)
 
@@ -1570,6 +1616,13 @@ nothing is removed. Expired backups are deleted automatically.
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]; [ADR-044][adr-044]
 
 The lifter can clear their training data, after seeing counts of what will go.
+
+### requirement-244
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+The data export's full bundle includes the lifter's proposed additions. No CSV holds them, since no
+import reads them.
 
 ## Settings
 
@@ -1814,6 +1867,7 @@ rest of that proposal does.
 [p-video-links]: ../proposals/2026-12-13-lift-how-to-video-links.md
 [p-physique]: ../proposals/2026-12-13-physique-explorer.md
 [p-qualities]: ../proposals/2026-12-13-strength-quality-focus.md
+[p-proposed-additions]: ../proposals/2026-12-23-proposed-additions.md
 
 [adr-005]: ../adr/ADR-005-authentication-strategy.md
 [adr-006]: ../adr/ADR-006-rest-and-graphql-dual-transport.md
@@ -1866,6 +1920,7 @@ rest of that proposal does.
 [i-2702]: https://github.com/merickvaughn/lifting-logbook/issues/2702
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
 [i-2842]: https://github.com/merickvaughn/lifting-logbook/issues/2842
+[i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255

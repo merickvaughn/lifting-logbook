@@ -212,7 +212,7 @@ describe('PhysiquePage (#2276)', () => {
     expect(screen.getByRole('link', { name: 'Physique settings' })).toHaveAttribute('href', '/settings/physique');
   });
 
-  // spec: requirement-237
+  // spec: requirement-246
   it('links to a weigh-in when the findings could not be read (#2842)', async () => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     mockFetch.mockRejectedValue(new Error('API 500'));

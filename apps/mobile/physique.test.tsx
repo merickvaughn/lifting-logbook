@@ -279,7 +279,7 @@ describe('the Physique screen (#2277)', () => {
     expect(Linking.openURL).toHaveBeenLastCalledWith('https://example.org/tape');
   });
 
-  // spec: requirement-237
+  // spec: requirement-246
   it('always offers the weigh-in form, whether or not one is missing (#2842)', async () => {
     await show();
     fireEvent.press(screen.getByRole('link', { name: 'Record a weigh-in' }));
