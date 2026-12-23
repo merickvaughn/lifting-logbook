@@ -76,6 +76,20 @@ describe('CollapsibleLiftList — a row header’s accessible name (#1835)', () 
       screen.getByRole('button', { name: /^Landmine Press ?, Training max: 100 lbs ?, 1 working$/ }),
     ).toBeInTheDocument();
   });
+
+  // A browser tool that reads text rather than the accessibility tree showed the chevron first
+  // ("›Squat, …"); a screen reader must not hear it, open or closed (#2806).
+  it('leaves the decorative chevron out of the name, closed and open', async () => {
+    const user = userEvent.setup();
+    renderList();
+    const button = screen.getByRole('button', { name: /^Landmine Press/ });
+    const heading = screen.getByRole('heading', { level: 3, name: /^Landmine Press/ });
+    for (const el of [button, heading]) expect(el).not.toHaveAccessibleName(/[›⌄]/);
+
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    for (const el of [button, heading]) expect(el).not.toHaveAccessibleName(/[›⌄]/);
+  });
 });
 
 it('writes a set as the logger does, its weight before its reps (#2486)', async () => {
