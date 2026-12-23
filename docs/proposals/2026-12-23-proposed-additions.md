@@ -62,7 +62,8 @@ the list.
 - [ ] Workouts, the planner, weekly set counts and suggestions never read the list: no import of
       the new module outside `apps/api/src/proposed-additions/`, its port and adapters, and the data
       export (checked by `grep` in the PR's evidence).
-- [ ] Download my data contains `proposed-additions.csv` with lifts by name: data-export test.
+- [ ] Download my data's `logbook.json` contains the proposed additions, and no CSV does, since no
+      import reads them: data-export test.
 - [ ] `docs/spec/` gains requirement and use-case entries for the list, promote and demote, and
       `docs/glossary.md` defines "proposed addition": files and their content.
 - [ ] After deploy, the owner's list holds the seven lifts cut from `LG_Modified` under catalog

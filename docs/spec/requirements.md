@@ -1614,8 +1614,8 @@ The lifter can clear their training data, after seeing counts of what will go.
 
 **Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
-The data export includes the lifter's proposed additions, with each lift named rather than given by
-id.
+The data export's full bundle includes the lifter's proposed additions. No CSV holds them, since no
+import reads them.
 
 ## Settings
 
