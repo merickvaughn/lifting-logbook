@@ -562,10 +562,11 @@ Code: `packages/core/src/services/maxes/updateMaxes.ts` (`setWeightAsMax`)
 When the end-of-macrocycle recalculation reads a set as a max ([rule-53](#rule-53)) or raises the
 max from it ([rule-4](#rule-4)), it uses the share of the max the set was planned at, which can
 differ from its row's load percentage now. A set whose planned weight is within half an increment
-of the current max, and not of the row's share of that max, was planned at the whole max, so it is
-read with no load percentage. Any other set, a set with no planned weight, and a bodyweight set use
-the row's load percentage. Max 100, share 0.7, increment 5: a set planned and lifted at 100 makes
-the max 105, not 150, so a later session planned at 75 flags no reduction.
+of the max the recalculation started from, or of the max it has reached, and not of the row's share
+of that max, was planned at the whole max, so it is read with no load percentage. Any other set, a
+set with no planned weight, and a bodyweight set use the row's load percentage. Max 100, share 0.7, increment 5: a set planned and lifted at 100 makes
+the max 105, not 150, as does a second session planned at 100, so a later session planned at 70
+flags no reduction.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`shareSetWasPlannedAt`)
 

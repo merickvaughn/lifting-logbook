@@ -261,6 +261,9 @@ export function updateMaxes(
   options: UpdateMaxesOptions,
 ): UpdateMaxesResult {
   const newMaxes: TrainingMax[] = trainingMaxes.map((tm) => ({ ...tm }));
+  // Each max as the recalculation found it: the sets were planned from it (#1855).
+  const startWeights = new Map<TrainingMax, number>(newMaxes.map((m) => [m, m.weight]));
+  const ownStartWeights = new Map(options.modificationMaxes.map((m) => [m.modificationId, m.weight]));
   const flagged: MaxReductionFlag[] = [];
   const skipped: SkippedLift[] = [];
   const skippedKeys = new Set<string>();
@@ -493,8 +496,13 @@ export function updateMaxes(
     if (!bumps) liftWaves.set(currentMax, (bumps = new Map()));
     noteWave(bumps, record, spec, rule);
 
-    const next = proposedMax(record, rule, currentMax, () => setsFor(currentMax, record.workoutNum), () =>
-      previousZone(record, rule, workoutsFor(currentMax), (w) => setsFor(currentMax, w)),
+    const next = proposedMax(
+      record,
+      rule,
+      currentMax,
+      () => setsFor(currentMax, record.workoutNum),
+      () => previousZone(record, rule, workoutsFor(currentMax), (w) => setsFor(currentMax, w)),
+      startWeights.get(currentMax),
     );
     if (!next) return;
     if (next.weight < currentMax.weight) {
@@ -536,10 +544,16 @@ export function updateMaxes(
     noteWave(bumps, record, spec, rule);
 
     const current = ownMaxes.get(id);
-    const next = proposedMax(record, rule, current, () => ownSetsFor(id, record.workoutNum), () =>
-      previousZone(record, rule, new Set(ownSets.filter((s) => s.id === id).map((s) => s.record.workoutNum)), (w) =>
-        ownSetsFor(id, w),
-      ),
+    const next = proposedMax(
+      record,
+      rule,
+      current,
+      () => ownSetsFor(id, record.workoutNum),
+      () =>
+        previousZone(record, rule, new Set(ownSets.filter((s) => s.id === id).map((s) => s.record.workoutNum)), (w) =>
+          ownSetsFor(id, w),
+        ),
+      ownStartWeights.get(id),
     );
     if (!next) return;
     if (!current) {
@@ -662,28 +676,27 @@ function totalLoadOf(record: LiftRecord): number {
  * The share of the max `set` was planned at. That is the row's load share, unless the set's
  * `plannedWeight` shows it was planned at the whole max: a built-in row that gained a load share
  * (#1852) reads sets logged before the change under the new share, so a set planned and lifted at
- * the max of 100 read as a max of 140 and flagged the next, shared session's max as a reduction
- * (#1855). A plan within half an increment of the max, and not of the share the row plans now,
- * was at the whole max. A bodyweight set's plan is its added load, not the total its max is in, so
- * it keeps the row's share, as does a set logged with no plan.
+ * the max of 100 read as a max of about 143, progressed it to 150, and flagged the next, shared
+ * session's max as a reduction (#1855). A plan within half an increment of a max it could have
+ * been planned from, and not of the share the row plans of that max, was at the whole max. Those
+ * maxes are the one the recalculation started from, which every session of the macrocycle was
+ * planned from, and the one it has reached. A bodyweight set's plan is its added load, not the
+ * total its max is in, so it keeps the row's share, as does a set logged with no plan.
  */
-function shareSetWasPlannedAt(
-  set: LiftRecord,
-  rule: Rule,
-  current: { weight: number } | undefined,
-): number {
+function shareSetWasPlannedAt(set: LiftRecord, rule: Rule, maxes: ReadonlyArray<number | undefined>): number {
   const planned = set.plannedWeight;
-  if (rule.loadShare === 1 || !current || planned === undefined || set.loggedBodyWeight !== undefined) {
-    return rule.loadShare;
-  }
+  if (rule.loadShare === 1 || planned === undefined || set.loggedBodyWeight !== undefined) return rule.loadShare;
   const near = (weight: number) => Math.abs(planned - weight) < rule.increment / 2;
-  return near(current.weight) && !near(MROUND(current.weight * rule.loadShare, rule.increment)) ? 1 : rule.loadShare;
+  const atWholeMax = (max: number | undefined) =>
+    max !== undefined && near(max) && !near(MROUND(max * rule.loadShare, rule.increment));
+  return maxes.some(atWholeMax) ? 1 : rule.loadShare;
 }
 
 /**
  * The max `record` would set under its rule, or undefined when it sets none.
  * `current` is the max it moves: undefined for an own max not created yet, which any qualifying set
  * is newer than. `sessionSets` gives that max's sets in the record's workout, best attempt first.
+ * `startWeight` is that max before the recalculation moved it, which the sets were planned from.
  */
 function proposedMax(
   record: LiftRecord,
@@ -691,7 +704,9 @@ function proposedMax(
   current: { weight: number; dateUpdated: Date } | undefined,
   sessionSets: () => LiftRecord[],
   previousZone: () => LiftRecord[] | undefined,
+  startWeight: number | undefined,
 ): { weight: number; date: Date } | undefined {
+  const plannedFrom = [startWeight, current?.weight];
   const newer = (date: Date) =>
     !current || new Date(date).getTime() > new Date(current.dateUpdated).getTime();
 
@@ -704,7 +719,7 @@ function proposedMax(
     if (record.setNum !== rule.sets) return undefined;
     const candidate = sessionSets().find((r) => r.reps > 0 && !isAbnormal(r.notes));
     if (!candidate || !newer(candidate.date)) return undefined;
-    const share = shareSetWasPlannedAt(candidate, rule, current);
+    const share = shareSetWasPlannedAt(candidate, rule, plannedFrom);
     return { weight: setWeightAsMax(totalLoadOf(candidate), share, rule.increment), date: candidate.date };
   }
 
@@ -731,7 +746,7 @@ function proposedMax(
   if (rule.lastSet && !sessionMeetsLastSetPlan(sessionSets(), rule.lastSet.plan, rule.sets, rule.lastSet.increment)) {
     return undefined;
   }
-  const updatedWeight = progressedMax(totalLoadOf(record), shareSetWasPlannedAt(record, rule, current), rule.increment);
+  const updatedWeight = progressedMax(totalLoadOf(record), shareSetWasPlannedAt(record, rule, plannedFrom), rule.increment);
   if (typeof updatedWeight !== "number" || isNaN(updatedWeight)) {
     throw new Error(`Updated weight for ${record.lift} is not a valid number: ${updatedWeight}`);
   }

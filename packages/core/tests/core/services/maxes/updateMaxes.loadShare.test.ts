@@ -104,6 +104,25 @@ describe("updateMaxes reads a set at the share it was planned at (#1855)", () =>
     expect(result.maxes[0]?.weight).toBe(115);
   });
 
+  // Every session of a macrocycle is planned from the max it started with, so a second session from
+  // before the change is still planned at 100 after the first raised the max to 105.
+  it("several sessions planned at the whole max, then one at the share, flag no reduction", () => {
+    const records = [
+      ...session(1, "2026-01-05", 100, 100),
+      ...session(2, "2026-01-08", 100, 100),
+      ...session(3, "2026-01-12", 70, 70), // after the change: the stored max of 100 plans 70
+    ];
+    const result = run(rowAt(SHARE, "linear"), 100, records);
+    expect(result.flagged).toEqual([]);
+    expect(result.maxes[0]?.weight).toBe(105);
+  });
+
+  // A bodyweight set's plan is its added load, so a plan equal to the max says nothing about the share.
+  it("a bodyweight set keeps the row's share even when its plan equals the max", () => {
+    const records = session(1, "2026-01-05", 100, 100).map((r) => ({ ...r, loggedBodyWeight: 0.5 }));
+    expect(run(rowAt(SHARE, "linear"), 100, records).maxes[0]?.weight).toBe(150);
+  });
+
   it("a test week set planned at the whole max reads as that max", () => {
     const row = { ...rowAt(SHARE, "linear"), weekType: "test" as const };
     const result = run(row, 100, session(1, "2026-01-05", 100, 100));
