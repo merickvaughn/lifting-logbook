@@ -411,6 +411,17 @@ reps, with an optional note.
 
 The lifter can reopen a logged set, change it and save it, or delete it.
 
+### requirement-251
+
+**Status:** accepted · **Authority:** owner decision, [#2878][i-2878] (2026-12-23); [ADR-051][adr-051] (Amendment 2)
+
+A set is saved when the lifter logs it. When the save can't reach the server (no connection, a
+timeout or a server error), the set is kept on the device, shown as logged and not sent yet, and
+sent again when the connection returns, from any signed-in page, carrying the same idempotency key
+each time. A set not sent yet can be edited or deleted on the device. Finishing a workout with sets
+not sent yet says so first. A set the server refuses on a resend is listed with the server's
+message until the lifter discards it.
+
 ### requirement-39
 
 **Status:** accepted · **Authority:** [Workout logging screen][p-logging]
@@ -1912,6 +1923,7 @@ rest of that proposal does.
 [i-2672]: https://github.com/merickvaughn/lifting-logbook/issues/2672
 [i-2702]: https://github.com/merickvaughn/lifting-logbook/issues/2702
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
+[i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186

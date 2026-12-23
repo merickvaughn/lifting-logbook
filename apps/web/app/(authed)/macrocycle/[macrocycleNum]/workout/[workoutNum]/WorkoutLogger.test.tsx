@@ -591,7 +591,8 @@ describe('WorkoutLogger — mutation failure logging (#783)', () => {
   it('captures the underlying error and still shows the message when logging a set fails', async () => {
     const user = userEvent.setup();
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const failure = new Error('API 500 Internal Server Error for /lift-records');
+    // A refusal: a failure a resend could fix is kept to send later instead (#2878).
+    const failure = new ApiClientError('Bad request', 400);
     mockCreateLiftRecord.mockRejectedValue(failure);
 
     render(<WorkoutLogger {...makeProps()} />);
@@ -629,7 +630,7 @@ describe('WorkoutLogger — refreshes after each write, so Back shows what was s
   it("doesn't refresh when the set fails to log", async () => {
     const user = userEvent.setup();
     jest.spyOn(console, 'error').mockImplementation(() => {});
-    mockCreateLiftRecord.mockRejectedValue(new Error('API 500 Internal Server Error for /lift-records'));
+    mockCreateLiftRecord.mockRejectedValue(new ApiClientError('Bad request', 400));
     render(<WorkoutLogger {...makeProps()} />);
 
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
