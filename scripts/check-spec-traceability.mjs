@@ -91,7 +91,7 @@ export function parseCatalogue(file, kind, text) {
     seen.add(n);
   }
   const max = Math.max(0, ...seen);
-  for (let n = 1; n <= max; n++) if (!seen.has(n)) problems.push(`${file}: ${kind}-${n} is missing (IDs run 1 to ${max})`);
+  for (let n = 1; n <= max; n++) if (!seen.has(n)) problems.push(`${file}: ${kind}-${n} is missing (the highest is ${kind}-${max})`);
   return { entries, problems };
 }
 
@@ -167,7 +167,8 @@ export function buildReport(catalogue, tests, exists) {
     }
   }
 
-  const accepted = [...entries.values()].filter((e) => e.status === 'accepted');
+  const byNumber = (a, b) => Number(a.id.slice(a.id.lastIndexOf('-') + 1)) - Number(b.id.slice(b.id.lastIndexOf('-') + 1));
+  const accepted = [...entries.values()].filter((e) => e.status === 'accepted').sort(byNumber);
   const pending = parsed
     .flatMap((p) => findPendingCites(p.text).map((c) => ({ ...c, file: p.file })))
     .filter((c) => entries.get(c.id)?.status === 'accepted')
@@ -182,12 +183,18 @@ export function buildReport(catalogue, tests, exists) {
       uncited: ofKind.filter((e) => !e.review && !cited.has(e.id)).map((e) => e.id),
     };
   });
-  return { entryCount: entries.size, testCount: tests.length, byKind, unknown, notAccepted, pending, shape };
+  return { entryCount: entries.size, acceptedCount: accepted.length, testCount: tests.length, byKind, unknown, notAccepted, pending, shape };
 }
 
 /** The report as text: a summary table, then one section per kind of finding. */
 export function formatReport(r) {
-  const out = [`Specification traceability, report only (#2650): ${r.entryCount} catalogue entries, ${r.testCount} test files.`, ''];
+  const out = [
+    `Specification traceability: ${r.entryCount} catalogue entries (${r.acceptedCount} accepted), ${r.testCount} test files and guards read.`,
+    'This report never fails a build or a PR: it exits 0 whatever it finds, and 1 only when it reads no entries or no tests.',
+    'Accepted: an entry the app must meet now; proposed: one not yet agreed. Checked by review: an accepted entry a person',
+    'checks instead of a test. A test cites an entry with a "// spec: <id>" comment. More: docs/runbooks/repo-guards.md.',
+    '',
+  ];
   out.push('| # | Kind | Accepted | Cited by a test | Checked by review | Uncited |', '|---|---|---|---|---|---|');
   r.byKind.forEach((k, i) => out.push(`| ${i + 1} | ${k.kind} | ${k.accepted} | ${k.cited} | ${k.review.length} | ${k.uncited.length} |`));
   const section = (title, items) => {

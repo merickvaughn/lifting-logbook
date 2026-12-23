@@ -45,6 +45,18 @@ test('the report counts the entries checked by review, not the lines that list t
   assert.match(formatReport(r), /^Accepted entries checked by review: 2$/m);
 });
 
+test('the report says it never fails a build, and counts the accepted entries', () => {
+  const r = buildReport(catalogue(entry('requirement-1') + entry('requirement-2', 'proposed')), [{ path: 'a.test.ts', text: '' }], exists);
+  const text = formatReport(r);
+  assert.match(text, /2 catalogue entries \(1 accepted\)/);
+  assert.match(text, /never fails a build or a PR/);
+});
+
+test('uncited entries are listed in number order, not file order', () => {
+  const r = buildReport(catalogue(entry('requirement-1') + entry('requirement-3') + entry('requirement-2')), [{ path: 'a.test.ts', text: '' }], exists);
+  assert.deepEqual(r.byKind[0].uncited, ['requirement-1', 'requirement-2', 'requirement-3']);
+});
+
 test('proposed, retired and superseded entries are not expected to be cited', () => {
   const text =
     entry('requirement-1', 'proposed') +
@@ -69,7 +81,7 @@ test('a citation of an entry that is not accepted is reported', () => {
 test('an ID used twice, and a gap in the IDs, are shape problems', () => {
   const { problems } = parseCatalogue('requirements.md', 'requirement', entry('requirement-1') + entry('requirement-3') + entry('requirement-3'));
   assert.ok(problems.includes('requirements.md: requirement-3 appears more than once'));
-  assert.ok(problems.includes('requirements.md: requirement-2 is missing (IDs run 1 to 3)'));
+  assert.ok(problems.includes('requirements.md: requirement-2 is missing (the highest is requirement-3)'));
 });
 
 test('a malformed status line is a shape problem', () => {
