@@ -942,6 +942,8 @@ export default function FocusSetup({
                 setAdded(created.id);
                 // The picker goes back to the first area without a block, so the next add isn't a repeat.
                 setNewArea(null);
+                // The length goes back to a month too, so the next add doesn't keep a length unnoticed (#2814 usability).
+                setNewLength('month');
                 announce(
                   `Added the ${created.area} focus block.` +
                     (active.some((block) => block.area === created.area) ? ` ${created.area} now has more than one running.` : '') +

@@ -1916,6 +1916,8 @@ describe('FocusSetup — the length of a new focus block (#2814)', () => {
       expect(request).not.toHaveProperty('macrocycleStart');
       expect(request).not.toHaveProperty('end');
     }
+    // After the add, the length goes back to a month, as the area goes back to one without a block.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Length of a new focus block' })).toHaveValue('month'));
   });
 
   it('doesn’t offer the macrocycle without one, or once its last workout has passed', async () => {
