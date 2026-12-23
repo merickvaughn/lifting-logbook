@@ -365,7 +365,7 @@ first (#2824) and a calibration measured on the catalogue as it is then.
 problem above, and checks each is reported. With three checks turned off (duplicate IDs, entries
 checked by review, pending notes), 7 of its 12 tests failed, so the tests can fail. On the
 repository when #2650 was written it read 592 entries and found one real problem, a requirement ID
-used twice, fixed in the same PR; no other shape check fired on the catalogue. Uncited entries are
+used twice (#2795 renumbered it); no other shape check fired on the catalogue. Uncited entries are
 expected until #2824.
 
 ## Lift how-to video links (weekly)

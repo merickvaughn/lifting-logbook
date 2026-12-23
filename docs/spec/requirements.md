@@ -5,8 +5,7 @@ to change an entry) is in [README.md](README.md); the decision behind it is
 [ADR-060](../adr/ADR-060-specification-catalogue.md).
 
 Precise values (formulas, rounding, thresholds, limits) are business rules and belong in
-[`rules.md`](rules.md); measurable targets belong in `quality.md`
-([#2649](https://github.com/merickvaughn/lifting-logbook/issues/2649)).
+[`rules.md`](rules.md); measurable targets belong in [`quality.md`](quality.md).
 An entry here says what the app does and, where a rule decides the detail, says so.
 
 ## Contents
@@ -1601,8 +1600,8 @@ A glossary page defines the training vocabulary, and help links in the app open 
 **Status:** accepted · **Authority:** [J5][jobs]
 
 The lifter's data is kept on the server under their account, so the same logs show on any device
-they sign in from. The web app's pages are usable in a phone's browser; the measure is a quality
-target.
+they sign in from. The web app's pages are usable in a phone's browser; the measure is
+[quality-20](quality.md#quality-20).
 
 ### requirement-198
 
