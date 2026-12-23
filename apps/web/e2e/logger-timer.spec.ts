@@ -136,8 +136,63 @@ test("the paused bar's icon button shows its name on focus, and Escape hides it 
   await expect(dock.getByRole('button', { name: 'Resume' })).toBeFocused();
 });
 
+/** The saved When a rest ends, as `countUp`; `undefined` when nothing is saved (the default, true). */
+async function savedCountUp(page: Page): Promise<boolean | undefined> {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('ll.timer.v1') ?? '{}').settings?.behavior?.countUp);
+}
+
+// The bar's Auto next set flips When a rest ends for this workout only, and lasts through a reload
+// (#2886). The saved setting is left alone.
+test('Auto next set beside End timer holds for this workout, leaving Timer settings alone (#2886)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  await sets.getByRole('button', { name: 'Start timer at set 1' }).click();
+  const dock = page.getByRole('region', { name: 'Workout timer' });
+  const auto = dock.getByRole('switch', { name: 'Auto next set' });
+  await expect(auto).toHaveAttribute('aria-checked', 'false');
+
+  await auto.click();
+  await expect(auto).toHaveAttribute('aria-checked', 'true');
+  expect(await savedCountUp(page)).not.toBe(false);
+
+  await page.reload();
+  await expect(dock.getByRole('switch', { name: 'Auto next set' })).toHaveAttribute('aria-checked', 'true');
+  expect(await savedCountUp(page)).not.toBe(false);
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  // The bar's row on a phone holds End timer, Auto next set, the paused skip icon, Resume and the main
+  // button: each on screen, a full touch target tall, and none over another (#2886).
+  test('the paused bar fits Auto next set beside End timer on a 375 px screen (#2886)', async ({ page }) => {
+    await page.goto('/macrocycle/1/workout/1');
+    await page.getByRole('button', { name: 'Go to Squat' }).click();
+    await page.getByRole('region', { name: 'Working sets' }).getByRole('button', { name: 'Start timer at set 1' }).click();
+    const dock = page.getByRole('region', { name: 'Workout timer' });
+    await dock.getByRole('button', { name: 'Pause' }).click();
+    await expect(dock.getByRole('button', { name: 'Resume' })).toBeVisible();
+
+    const boxes = await dock.locator('[class*="dockBtns"] > button').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { name: el.getAttribute('aria-label') || el.textContent?.trim(), left: r.left, right: r.right, height: r.height };
+      }),
+    );
+    const names = boxes.map((b) => b.name);
+    expect(names.slice(0, 2)).toEqual(['End timer', 'Auto next set']);
+    expect(names[2]).toMatch(/, stay paused$/);
+    expect(names[3]).toBe('Resume');
+    expect(names).toHaveLength(5);
+    boxes.forEach((box, i) => {
+      expect(box.left, `${box.name} left`).toBeGreaterThanOrEqual(0);
+      expect(box.right, `${box.name} right`).toBeLessThanOrEqual(375);
+      expect(box.height, `${box.name} height`).toBeGreaterThanOrEqual(44);
+      const before = boxes[i - 1];
+      if (before) expect(box.left, `${box.name} after ${before.name}`).toBeGreaterThanOrEqual(before.right);
+    });
+  });
 
   // WCAG 2.2 target size (minimum): the Timer settings link was 87 × 21 px (#2730).
   test('every control in the expanded timer is at least 24 × 24 px, paused too (#2730)', async ({ page }) => {
