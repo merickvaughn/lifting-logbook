@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PRESET_BASE_SPECS } from '@lifting-logbook/core';
-import type { ChangeMacrocycleLengthResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
+import type { ApiErrorCode, ChangeMacrocycleLengthResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { changeMacrocycleLength } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
@@ -250,6 +250,42 @@ describe('ChangeMacrocycleLength', () => {
     // Checked again, it asks about both workouts, and the earlier choice doesn't carry over.
     expect(await screen.findByRole('group', { name: 'Workouts 29, 30 are logged past week 6' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Keep as extra' })).not.toBeChecked();
+  });
+
+  it.each<ApiErrorCode>(['logged-past-end', 'logged-past-end-no-room'])('a save refused with %s checks again too', async (code) => {
+    change
+      .mockResolvedValueOnce(response({ lengthWeeks: 6, loggedPastEnd: [29], shortestHoldingWeeks: 9, canMove: true }))
+      .mockRejectedValueOnce(new ApiClientError('Choose what happens to the logged workouts.', 400, code))
+      .mockResolvedValue(response({ lengthWeeks: 6, loggedPastEnd: [29, 30], shortestHoldingWeeks: 12, canMove: true }));
+    renderControl();
+    const user = await openWithLength('2');
+    await user.click(await screen.findByRole('radio', { name: 'Keep as extra' }));
+    await user.click(screen.getByRole('button', { name: 'Save length' }));
+    expect(await screen.findByRole('group', { name: 'Workouts 29, 30 are logged past week 6' })).toBeInTheDocument();
+    expect(change).toHaveBeenCalledTimes(3);
+  });
+
+  it('a check the lifter has typed past is aborted', async () => {
+    change.mockReturnValue(new Promise(() => {}));
+    renderControl();
+    const user = await openWithLength('5');
+    await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+    const first = change.mock.calls[0][3] as AbortSignal;
+    expect(first.aborted).toBe(false);
+    const field = screen.getByRole('spinbutton', { name: 'Mesocycles (3 weeks each)' });
+    await user.clear(field);
+    await user.type(field, '6');
+    expect(first.aborted).toBe(true);
+  });
+
+  it('with Move chosen, the last workout is given as scheduled, before the logged workouts move', async () => {
+    change.mockResolvedValue(response({ lengthWeeks: 6, loggedPastEnd: [29], shortestHoldingWeeks: 9, canMove: true }));
+    renderControl();
+    const user = await openWithLength('2');
+    await user.click(await screen.findByRole('radio', { name: 'Move onto the last scheduled days' }));
+    expect(screen.getByText(/as scheduled, before the logged workouts move/)).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Keep as extra' }));
+    expect(screen.queryByText(/before the logged workouts move/)).not.toBeInTheDocument();
   });
 
   it('Cancel puts the length back and closes', async () => {

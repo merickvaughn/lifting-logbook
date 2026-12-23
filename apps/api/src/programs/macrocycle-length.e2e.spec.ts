@@ -6,6 +6,7 @@ import type { ChangeMacrocycleLengthResponse, MacrocycleDashboardResponse } from
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { createTestApp } from '../testing/create-test-app';
+import { InMemoryMacrocycleRepository } from '../adapters/in-memory/macrocycle.adapter';
 
 /** POST /programs/:program/macrocycles/:num/length (#2726), in-memory adapters. */
 describe('changing a running macrocycle length (e2e, in-memory adapters)', () => {
@@ -88,6 +89,18 @@ describe('changing a running macrocycle length (e2e, in-memory adapters)', () =>
     expect(res.body).toMatchObject({ applied: false, workouts: workoutsAt(15) });
     expect(await rows()).toEqual(before);
     expect((await dashboard()).lengthWeeks).toBeUndefined();
+  });
+
+  it('a dry run takes only the shared lock, so another write in progress does not hold it up; a save waits', async () => {
+    const { repos, change } = await seededUser();
+    // Another request holds the shared lock, as a logged set or a re-date does while it writes.
+    (repos.macrocycle as InMemoryMacrocycleRepository).lockHeld = 'shared';
+    try {
+      expect((await change({ lengthWeeks: 15, dryRun: true })).status).toBe(200);
+      expect((await change({ lengthWeeks: 15 })).status).toBe(409);
+    } finally {
+      (repos.macrocycle as InMemoryMacrocycleRepository).lockHeld = null;
+    }
   });
 
   it('a dry run on a macrocycle with no row (an older revision started it) adds none; saving does', async () => {
@@ -201,6 +214,16 @@ describe('changing a running macrocycle length (e2e, in-memory adapters)', () =>
       expect([...states.keys()]).toEqual([n]);
       const batches = await repos.importBatch.listWithKeysOn('5-3-1', 'lift-records', { on: [1] });
       expect(Object.keys(batches.find((b) => b.id === 'batch-move')?.preImage ?? {})).toEqual([key(n)]);
+    });
+
+    it('move: a workout logged with no focus choices clears the ones its new day had', async () => {
+      const { repos, change, log } = await seededUser();
+      const n = workoutsAt(6);
+      await log(pastNum(), '2026-10-26');
+      await repos.focus.saveDayState('5-3-1', 1, n, { ...emptyFocusDayState(), dismissed: true });
+      const res = await change({ lengthWeeks: 6, loggedPastEnd: 'move', expectedLoggedPastEnd: [pastNum()] });
+      expect(res.body).toMatchObject({ moved: [{ from: pastNum(), to: n }] });
+      expect((await repos.focus.getDayStatesForMacrocycle('5-3-1', 1)).size).toBe(0);
     });
 
     it('a workout logged past the end since the check is a 409 that writes nothing', async () => {
