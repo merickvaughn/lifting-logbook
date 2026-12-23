@@ -122,10 +122,13 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   // sets ungrouped and in one stage, as every set logged before them was. `overTime` defaults to
   // false (#2066), so one taken before it restores its sets as inside their zone, as they were.
   // `modificationAmounts` defaults to an empty object (#2156), so one taken before it restores its
-  // sets with no amounts, as every set logged before it had.
+  // sets with no amounts, as every set logged before it had. `createdAt` is nullable with a default
+  // (#2652), so one taken before it restores its sets as saved at the restore; their workouts were
+  // planned before the column existed, which the completion rate's window starts after.
   LiftRecord: [
     'complex',
     'complexRound',
+    'createdAt',
     'date',
     'holdsMax',
     'id',
