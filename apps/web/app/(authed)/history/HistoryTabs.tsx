@@ -103,6 +103,9 @@ export default function HistoryTabs({
   // The lifter's weigh-ins, whichever program is shown (#1629), read by the tab, not the page, so
   // the page doesn't wait on a list that grows by a weigh-in a day.
   const readingWeighIns = tab === 'measurements';
+  // Counts the saves made while the list hadn't loaded: each reads it again, so the saved weigh-ins
+  // aren't shown as the whole history (#2861).
+  const [rereads, setRereads] = useState(0);
   // Where the body form was when a list of weigh-ins arrived, if the lifter was at it; see below.
   const bodyFormTop = useRef<number | null>(null);
   useEffect(() => {
@@ -122,7 +125,7 @@ export default function HistoryTabs({
     return () => {
       live = false;
     };
-  }, [readingWeighIns]);
+  }, [readingWeighIns, rereads]);
   const bodyWeights = readWeighIns?.entries ?? NO_BODY_WEIGHTS;
   const weighInsLoading = readWeighIns === null;
   const weighInsFailed = readWeighIns?.failed ?? false;
@@ -149,8 +152,10 @@ export default function HistoryTabs({
     const saved = [...changes.values()].filter((e): e is BodyWeightResponse => e !== null);
     return [...bodyWeights.filter((e) => !changes.has(e.date)), ...saved];
   }, [bodyWeights, changes]);
-  const onSaved = (saved: BodyWeightResponse[]) =>
+  const onSaved = (saved: BodyWeightResponse[]) => {
     setChanges((held) => new Map([...held, ...saved.map((e) => [e.date, e] as const)]));
+    if (weighInsFailed) setRereads((n) => n + 1);
+  };
   const onDeleted = (date: string) => setChanges((held) => new Map([...held, [date, null]]));
 
   // The recorded measurements, held the same way: by date, kind and side (null for one the API
@@ -264,6 +269,7 @@ export default function HistoryTabs({
                 unit={unit}
                 loading={weighInsLoading}
                 loadFailed={weighInsFailed}
+                onlySavedShown={weighInsFailed && bodyWeights.length === 0 && weighIns.length > 0}
               />
             }
             measurements={shownMeasurements}
