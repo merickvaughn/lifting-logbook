@@ -280,6 +280,27 @@ describe('WorkoutTimerDock', () => {
     expect(JSON.parse(window.localStorage.getItem('ll.timer.v1') ?? '{}').run).toBeNull();
   });
 
+  // #2886: When a rest ends, flipped for this workout from the bar, beside End timer.
+  it('switches Auto next set for this workout beside End timer, leaving the saved setting', async () => {
+    const user = userEvent.setup();
+    await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+
+    const bar = screen.getByRole('region', { name: 'Workout timer' });
+    const auto = within(bar).getByRole('switch', { name: 'Auto next set' });
+    // The saved default keeps counting, so the switch starts off.
+    expect(auto).toHaveAttribute('aria-checked', 'false');
+    expect(within(bar).getByRole('button', { name: 'End timer' }).nextElementSibling).toBe(auto);
+
+    await user.click(auto);
+
+    expect(auto).toHaveAttribute('aria-checked', 'true');
+    await settleTimerStorage();
+    const saved = JSON.parse(window.localStorage.getItem('ll.timer.v1') ?? '{}').settings;
+    expect(saved?.behavior?.countUp ?? true).toBe(true);
+    expect(JSON.parse(window.localStorage.getItem('ll.timer.restEnd.v1') ?? '{}').countUp).toBe(false);
+  });
+
   // #1921: running past the last set is announced, not only the dock going away.
   it('announces that every timed set is done after the last one', async () => {
     const user = userEvent.setup();

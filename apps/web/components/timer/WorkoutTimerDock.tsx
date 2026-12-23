@@ -241,6 +241,21 @@ export default function WorkoutTimerDock({
             >
               {END_SESSION_LABEL}
             </button>
+            {/* When a rest ends, for this workout only (#2886): on, a rest that runs out starts the
+                next set; off, it keeps counting. The saved setting in Timer settings is left alone. */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={timer.autoNextSet}
+              className={`${styles.dockSwitch} focus-ring`}
+              onClick={() => timer.setAutoNextSet(!timer.autoNextSet)}
+            >
+              <span
+                className={`${styles.switchTrack} ${timer.autoNextSet ? styles.switchTrackOn : ''}`}
+                aria-hidden="true"
+              />
+              <span className={styles.switchLabel}>Auto next set</span>
+            </button>
             {/* While paused, skipping can keep the pause too (#2397). The bar has no room for words
                 on a phone, so the icon alone, named, with its name shown above it on hover and on
                 keyboard focus (#2730); a `title` showed on hover only. It comes before Pause, in

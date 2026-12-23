@@ -401,6 +401,85 @@ describe('advancing', () => {
   });
 });
 
+describe('Auto next set for this workout only (#2886)', () => {
+  const OTHER: TimerWorkoutKey = { program: '531', macrocycleNum: 1, workoutNum: 2 };
+
+  it('starts from the saved When a rest ends choice', async () => {
+    const { result } = await render();
+    expect(result.current.settings.behavior.countUp).toBe(true);
+    expect(result.current.autoNextSet).toBe(false);
+
+    const settings = await timerStorage.loadSettings();
+    settings.behavior.countUp = false;
+    await timerStorage.saveSettings(settings);
+    const second = await mount(() => useWorkoutTimer(LIFTS, OTHER));
+    expect(second.result.current.autoNextSet).toBe(true);
+  });
+
+  it('moves on when a rest runs out, without changing the saved settings', async () => {
+    const { result } = await render();
+    act(() => result.current.setAutoNextSet(true));
+    expect(result.current.autoNextSet).toBe(true);
+
+    act(() => result.current.startAt(2));
+    expect(result.current.phase?.kind).toBe('rest');
+    act(() => advance((result.current.duration + 1) * 1000));
+
+    expect(result.current.phase?.kind).not.toBe('rest');
+    expect(result.current.settings.behavior.countUp).toBe(true);
+    expect((await timerStorage.loadSettings()).behavior.countUp).toBe(true);
+    expect(putTimerSettings).not.toHaveBeenCalled();
+  });
+
+  it('keeps counting when turned off over a saved Start the next set', async () => {
+    const settings = await timerStorage.loadSettings();
+    settings.behavior.countUp = false;
+    await timerStorage.saveSettings(settings);
+
+    const { result } = await render();
+    expect(result.current.autoNextSet).toBe(true);
+    act(() => result.current.setAutoNextSet(false));
+    act(() => result.current.startAt(2));
+    act(() => advance((result.current.duration + 5) * 1000));
+
+    expect(result.current.phase?.kind).toBe('rest');
+    expect(result.current.overrun).toBe(true);
+    expect((await timerStorage.loadSettings()).behavior.countUp).toBe(false);
+  });
+
+  it('lasts across a remount and an ended timer, for this workout only', async () => {
+    const first = await render();
+    act(() => first.result.current.setAutoNextSet(true));
+    act(() => first.result.current.startAt(2));
+    act(() => first.result.current.end());
+    first.unmount();
+
+    const again = await render();
+    expect(again.result.current.autoNextSet).toBe(true);
+    act(() => again.result.current.startAt(2));
+    act(() => advance((again.result.current.duration + 1) * 1000));
+    expect(again.result.current.phase?.kind).not.toBe('rest');
+    again.unmount();
+
+    const other = await mount(() => useWorkoutTimer(LIFTS, OTHER));
+    expect(other.result.current.autoNextSet).toBe(false);
+  });
+
+  it('starts the next set now when turned on during a rest already past zero', async () => {
+    const { result } = await render();
+    act(() => result.current.startAt(2));
+    act(() => advance((result.current.duration + 90) * 1000));
+    expect(result.current.overrun).toBe(true);
+
+    act(() => result.current.setAutoNextSet(true));
+    advance(200);
+
+    expect(result.current.phase?.kind).not.toBe('rest');
+    // A fresh start, not one dated to when the rest ran out 90 s ago.
+    expect(result.current.remaining).toBeGreaterThan(result.current.duration - 2);
+  });
+});
+
 describe('queue rebuilt under a live run', () => {
   it('re-anchors the run on the same set when skipWarmups renumbers the queue', async () => {
     const { result } = await render();

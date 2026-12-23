@@ -149,6 +149,62 @@
   min-width: 6.5em;
 }
 
+/* Auto next set (#2886): the bar's switch for When a rest ends, this workout only. The whole
+   button, label included, is the touch target; the track matches Timer settings' switches. */
+.dockSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold, 600);
+  line-height: 1.1;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.switchTrack {
+  position: relative;
+  width: 36px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full, 999px);
+  background: var(--color-border-strong);
+  transition: background var(--transition-fast);
+}
+
+.switchTrack::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-on-fill);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--transition-fast);
+}
+
+.switchTrackOn {
+  background: var(--color-success-mark);
+}
+
+.switchTrackOn::after {
+  background: var(--color-on-success);
+  transform: translateX(14px);
+}
+
+/* Two short lines, so the switch fits beside End timer on a phone's row. */
+.switchLabel {
+  max-width: 4.5em;
+}
+
 /* Skip and stay paused, shown while paused (#2397): the icon alone, a full touch target wide. */
 .dockBtnIcon {
   position: relative;
@@ -203,12 +259,14 @@
     flex-basis: 100%;
   }
 
-  .dockBtnEnd {
+  /* End timer and Auto next set to the left, the run's controls to the right (#2886). */
+  .dockSwitch {
     margin-right: auto;
   }
 
   /* A row of their own leaves room for full-size touch targets. */
-  .dockBtn {
+  .dockBtn,
+  .dockSwitch {
     min-height: 44px;
   }
 }
@@ -398,7 +456,9 @@
   .dockBtn,
   .btnPrimary,
   .btnSecondary,
-  .microBtn {
+  .microBtn,
+  .switchTrack,
+  .switchTrack::after {
     transition: none;
   }
 }
