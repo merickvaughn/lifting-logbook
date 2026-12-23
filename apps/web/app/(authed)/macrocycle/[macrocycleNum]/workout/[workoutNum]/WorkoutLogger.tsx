@@ -37,6 +37,7 @@ import { recordBodyWeight } from '@/lib/client-api';
 import LiveStatus from '@/components/LiveStatus';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
+import { claimMovedQuestion } from '@/lib/movedWorkoutFlag';
 import BodyWeightGate from './BodyWeightGate';
 import ComplexCard from './ComplexCard';
 import DayChanges from './DayChanges';
@@ -300,6 +301,8 @@ export default function WorkoutLogger({
   useEffect(() => {
     if (!askMaxesOnOpen || askedOnOpen.current) return;
     askedOnOpen.current = true;
+    // Back to the workout restores the props that ask; the move was asked about once already.
+    if (!claimMovedQuestion(macrocycleId, workoutNum)) return;
     finish.askResets(resetRows(true));
     // Once, from the sets the page opened with.
   }, [askMaxesOnOpen]);
@@ -312,7 +315,13 @@ export default function WorkoutLogger({
       {...(customLifts && { customLifts })}
       unit={unit}
       {...(finish.askedForMove && { intro: MOVED_IN_INTRO })}
-      onAnswered={(row) => day.rememberAnswer(row.readSets)}
+      onAnswered={(row) => {
+        // Finish workout leaves the page, so only storage needs the answer. A moved-in workout's
+        // question stays on it, where Finish workout could otherwise ask about the same sets.
+        if (!finish.askedForMove) return day.rememberAnswer(row.readSets);
+        day.answeredHere(row.readSets);
+        sets.held(row.recordIds);
+      }}
       onDone={() => {
         // Finish workout leaves the page; a moved-in workout's question stays on it, so focus
         // goes back to the lift shown rather than to nowhere.

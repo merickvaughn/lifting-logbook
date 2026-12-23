@@ -145,6 +145,7 @@ beforeEach(() => {
   mockUpdateLiftRecord.mockImplementation(async (_p, id) => ({ ...record(Number(id.slice(4))), holdsMax: true }));
   mockUpdateTrainingMaxes.mockResolvedValue([]);
   window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
 describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
@@ -1010,5 +1011,37 @@ describe('WorkoutLogger — asks the max reset when a logged workout moved in (#
   it('asks nothing on opening without the flag', () => {
     render(<WorkoutLogger {...makeProps(moved())} isReadOnly />);
     expect(resetDialog()).not.toBeInTheDocument();
+  });
+
+  it('asks once: Back to the workout restores the flag’s props but asks nothing again', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<WorkoutLogger {...makeProps(moved())} isReadOnly askMaxesOnOpen />);
+    const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Not now' }));
+    await waitFor(() => expect(resetDialog()).not.toBeInTheDocument());
+    unmount();
+
+    // The router's cache brings the page back as it arrived, with the sets unheld.
+    render(<WorkoutLogger {...makeProps(moved())} isReadOnly askMaxesOnOpen />);
+    expect(resetDialog()).not.toBeInTheDocument();
+  });
+
+  it('doesn’t ask again on Finish workout about a lift answered on arrival', async () => {
+    const user = userEvent.setup();
+    // Sets 1 and 2 moved in; set 3 is still to log.
+    render(<WorkoutLogger {...makeProps(squat())} askMaxesOnOpen />);
+    const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Yes, set 215 lbs' }));
+    await waitFor(() => expect(resetDialog()).not.toBeInTheDocument());
+
+    mockCreateLiftRecord.mockResolvedValueOnce(record(3));
+    const row = screen.getByText('Set 3').closest('li');
+    if (!row) throw new Error('no row for set 3');
+    await user.click(within(row).getByRole('button', { name: /^Log set \d+$/ }));
+    await user.click(await screen.findByRole('button', { name: 'Finish workout' }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
+    expect(resetDialog()).not.toBeInTheDocument();
+    expect(mockUpdateTrainingMaxes).toHaveBeenCalledTimes(1);
   });
 });

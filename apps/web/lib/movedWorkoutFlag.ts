@@ -10,6 +10,37 @@ export function movedWorkoutHref(macrocycleNum: number, workoutNum: number): str
   return `/macrocycle/${macrocycleNum}/workout/${workoutNum}?${MOVED_WORKOUT_PARAM}=1`;
 }
 
+const askedKey = (macrocycleId: string, workoutNum: number) => `moved-workout-asked:${macrocycleId}:${workoutNum}`;
+
+/**
+ * True the first time the logger of `workoutNum` asks about a move into it, false after that.
+ * Back restores the logger from the router's cache with the flag's props, though the flag is off
+ * the URL by then, so without this the lifter would be asked again about lifts already answered.
+ */
+export function claimMovedQuestion(macrocycleId: string, workoutNum: number): boolean {
+  const key = askedKey(macrocycleId, workoutNum);
+  try {
+    if (window.sessionStorage.getItem(key)) return false;
+    window.sessionStorage.setItem(key, '1');
+  } catch {
+    // Storage blocked: ask, as before this guard. A Back after answering may ask again.
+  }
+  return true;
+}
+
+/** Opens the logger of `workoutNum` after a move into it, which asks about the moved sets once. */
+export function openMovedWorkout(
+  router: { push: (href: string) => void },
+  target: { macrocycleId: string; macrocycleNum: number; workoutNum: number },
+): void {
+  try {
+    window.sessionStorage.removeItem(askedKey(target.macrocycleId, target.workoutNum));
+  } catch {
+    // Storage blocked: claimMovedQuestion can't have recorded an earlier move either.
+  }
+  router.push(movedWorkoutHref(target.macrocycleNum, target.workoutNum));
+}
+
 /** What the logger says on arriving with the flag. */
 export function movedWorkoutMessage(macrocycleNum: number, workoutNum: number): string {
   return `Moved the logged workout into workout ${workoutNum} of macrocycle ${macrocycleNum}.`;

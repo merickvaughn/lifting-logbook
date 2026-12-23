@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import userEvent from '@/lib/__tests__/fastUserEvent';
 import { attachWorkout } from '@/lib/client-api';
 import UseLoggedWorkout from './UseLoggedWorkout';
@@ -46,6 +47,24 @@ describe('Use a workout you already logged (#2790)', () => {
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('That workout is workout 7 of macrocycle 2 now'));
     expect(attachWorkout).toHaveBeenCalledWith('5-3-1', 3, 2, { sourceMacrocycleId: 'mc-2', sourceWorkoutNum: 7 }, 'mc-3');
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/3/workout/2?moved=1'));
+  });
+
+  it('keeps the button disabled while the logger opens, so a second click can’t move it again', async () => {
+    (attachWorkout as jest.Mock).mockResolvedValue(undefined);
+    renderIt();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a workout you already logged' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Move into this workout' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalled());
+    expect(screen.getByRole('button', { name: 'Move into this workout' })).toBeDisabled();
+  });
+
+  it('says why the API refused, for a refusal a retry can’t fix', async () => {
+    const message = 'That workout is on 2026-12-01, before this macrocycle starts on 2026-12-07. Change the macrocycle’s start date first.';
+    (attachWorkout as jest.Mock).mockRejectedValue(new ApiClientError(message, 400, 'workout-before-macrocycle'));
+    renderIt();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a workout you already logged' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Move into this workout' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
   });
 
   it('moves nothing when the confirmation is cancelled', async () => {

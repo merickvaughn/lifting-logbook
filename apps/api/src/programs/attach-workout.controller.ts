@@ -72,14 +72,20 @@ export class AttachWorkoutController {
         row.origin !== 'imported' &&
         (row.endDate === null || row.endDate.getTime() >= target.startDate.getTime()),
     );
+    // Counted by grouped queries, not by reading every set (#982, #1019): the non-cycle macrocycle
+    // never ends, so it is always a candidate, and holds every non-cycle set the user has logged.
+    const counts = await Promise.all(
+      sources.map((source) => repos.liftRecord.getLoggedSetCounts(source.program, source.macrocycleNum)),
+    );
     const found: AttachableWorkoutResponse[] = [];
-    for (const source of sources) {
-      const byWorkout = new Map<number, LiftRecord[]>();
-      for (const set of await repos.liftRecord.getLiftRecords(source.program, source.macrocycleNum)) {
-        byWorkout.set(set.workoutNum, [...(byWorkout.get(set.workoutNum) ?? []), set]);
+    sources.forEach((source, i) => {
+      const byWorkout = new Map<number, { date: Date; sets: number }>();
+      for (const { workoutNum, firstDate, sets } of counts[i] ?? []) {
+        const seen = byWorkout.get(workoutNum);
+        if (!seen) byWorkout.set(workoutNum, { date: firstDate, sets });
+        else byWorkout.set(workoutNum, { date: firstDate < seen.date ? firstDate : seen.date, sets: seen.sets + sets });
       }
-      for (const [workoutNum, sets] of byWorkout) {
-        const date = workoutDate(sets);
+      for (const [workoutNum, { date, sets }] of byWorkout) {
         if (date.getTime() < target.startDate.getTime()) continue;
         found.push({
           macrocycleId: source.id,
@@ -87,10 +93,10 @@ export class AttachWorkoutController {
           macrocycleNum: source.macrocycleNum,
           workoutNum,
           date: toIsoDate(date),
-          sets: sets.length,
+          sets,
         });
       }
-    }
+    });
     return found.sort((a, b) => b.date.localeCompare(a.date) || a.program.localeCompare(b.program) || b.workoutNum - a.workoutNum);
   }
 
@@ -148,6 +154,14 @@ export class AttachWorkoutController {
       program,
       sets.map((set) => ({ ...set, program, macrocycleNum, workoutNum })),
     );
+    // The append skips a set whose key is taken. The lock and the empty-target check rule that out,
+    // but a set deleted at the source and skipped here would be lost, so the request rolls back.
+    if (moved !== sets.length) {
+      throw new RequestConflictError(
+        `Only ${moved} of the workout’s ${sets.length} sets could move into workout ${workoutNum}. Nothing was moved.`,
+        { code: 'workout-has-sets' },
+      );
+    }
     // The lifter did this workout, so a skip saved for it no longer says what happened.
     const skipped = await repos.workoutSkipOverride.getSkipsForMacrocycle(program, macrocycleNum);
     if (skipped.has(workoutNum)) await repos.workoutSkipOverride.unskipWorkout(program, macrocycleNum, workoutNum);

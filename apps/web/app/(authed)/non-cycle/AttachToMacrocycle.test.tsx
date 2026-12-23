@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
+import { ApiClientError } from '@lifting-logbook/api-client';
 import { attachWorkout } from '@/lib/client-api';
+import { browserNavigation } from '@/lib/macrocycleUrl';
 import AttachToMacrocycle from './AttachToMacrocycle';
 import type { AttachOffer } from './attachTargets';
 
@@ -84,6 +86,28 @@ describe('Add to your macrocycle (#2790)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t move the workout');
     expect(mockPush).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Move to this workout' })).toBeEnabled();
+  });
+
+  it('says why the API refused, for a refusal a retry can’t fix', async () => {
+    renderIt('2026-12-14');
+    const message = 'Workout 3 already has sets logged. Pick a workout with none.';
+    (attachWorkout as jest.Mock).mockRejectedValue(new ApiClientError(message, 409, 'workout-has-sets'));
+    await userEvent.click(screen.getByRole('button', { name: 'Move to this workout' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  });
+
+  it('reloads the page when it has no macrocycle id, as the other move does', async () => {
+    const assign = jest.spyOn(browserNavigation, 'assign').mockImplementation(() => {});
+    try {
+      renderIt('2026-12-14');
+      (attachWorkout as jest.Mock).mockRejectedValue(new ApiClientError('Reload', 400, 'macrocycle-id-required'));
+      await userEvent.click(screen.getByRole('button', { name: 'Move to this workout' }));
+      await waitFor(() => expect(assign).toHaveBeenCalled());
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally {
+      assign.mockRestore();
+      window.sessionStorage.clear();
+    }
   });
 
   it('explains why a workout before the macrocycle’s start can’t be added', () => {

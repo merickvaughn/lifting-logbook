@@ -71,6 +71,10 @@ const LIFTER_MESSAGE_CODES = new Set([
   'lift-override-limit',
   // A write to imported history, which says to undo its import to correct it (#1996).
   'macrocycle-read-only',
+  // A move into a workout that has sets, or of a workout before the macrocycle's start, which
+  // says what to pick or change instead (#2790).
+  'workout-has-sets',
+  'workout-before-macrocycle',
 ]);
 
 /**

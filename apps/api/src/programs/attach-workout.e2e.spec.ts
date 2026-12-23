@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { AttachableWorkoutResponse, NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import { MACROCYCLE_ID_HEADER, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
+import { InMemoryLiftRecordRepository } from '../adapters/in-memory/lift-record.adapter';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { createTestApp } from '../testing/create-test-app';
@@ -184,6 +185,20 @@ describe('Attach a logged workout to the current macrocycle (e2e, in-memory adap
     expect(res.json()).toMatchObject({ code: 'workout-has-sets' });
     expect(await (await repos()).liftRecord.getLiftRecords(NON_CYCLE_PROGRAM, 1, second.workoutNum)).toHaveLength(3);
     expect(await (await repos()).liftRecord.getLiftRecords(PROGRAM, 1, 1)).toHaveLength(3);
+  });
+
+  it('refuses the move when not every set lands, rather than lose the ones skipped', async () => {
+    const { nonCycle, attach } = await setUp();
+    const workout = await nonCycle();
+    // A set whose key is already taken is skipped by the append: say one of the three was.
+    const append = jest.spyOn(InMemoryLiftRecordRepository.prototype, 'appendLiftRecords').mockResolvedValueOnce(2);
+    try {
+      const res = await attach(1, workout);
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({ code: 'workout-has-sets' });
+    } finally {
+      append.mockRestore();
+    }
   });
 
   it('refuses a workout dated before the macrocycle starts', async () => {

@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { attachWorkout } from '@/lib/client-api';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
-import { writeFailureMessage } from '@/lib/macrocycleUrl';
-import { movedWorkoutHref } from '@/lib/movedWorkoutFlag';
+import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
+import { openMovedWorkout } from '@/lib/movedWorkoutFlag';
 import { suggestedTarget, type AttachOffer } from './attachTargets';
 import styles from './NonCycleWorkout.module.css';
 
@@ -71,11 +71,13 @@ export default function AttachToMacrocycle({ offer, workoutNum, nonCycleMacrocyc
         offer.macrocycleId,
       );
       onMoved();
-      router.push(movedWorkoutHref(offer.macrocycleNum, target.workoutNum));
+      openMovedWorkout(router, { macrocycleId: offer.macrocycleId, macrocycleNum: offer.macrocycleNum, workoutNum: target.workoutNum });
     } catch (err) {
       logClientError('attachWorkout', err, { workoutNum, target: target.workoutNum });
-      setError(writeFailureMessage(err, 'Couldn’t move the workout. Please try again.'));
       setMoving(false);
+      // A macrocycle started or deleted since the page loaded: reload, as the other move does.
+      if (followMovedMacrocycle(err)) return;
+      setError(writeFailureMessage(err, 'Couldn’t move the workout. Please try again.'));
     }
   }
 

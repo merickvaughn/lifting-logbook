@@ -6,7 +6,7 @@ import { attachWorkout } from '@/lib/client-api';
 import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
-import { movedWorkoutHref } from '@/lib/movedWorkoutFlag';
+import { openMovedWorkout } from '@/lib/movedWorkoutFlag';
 import type { LoggedWorkout } from './loggedWorkouts';
 import { useFormFocus } from './useFormFocus';
 import styles from './SkipForm.module.css';
@@ -62,14 +62,14 @@ export default function UseLoggedWorkout({ program, macrocycleNum, macrocycleId,
         macrocycleId,
       );
       // The logger asks, per lift, whether its training max follows the moved sets (decision 2).
-      router.push(movedWorkoutHref(macrocycleNum, workoutNum));
+      // The form stays disabled while it opens: a second move would fail, the workout gone.
+      openMovedWorkout(router, { macrocycleId, macrocycleNum, workoutNum });
     } catch (e) {
       logClientError('attachWorkout', e, { program, macrocycleNum, workoutNum });
       setMessage('');
+      setLoading(false);
       if (followMovedMacrocycle(e)) return;
       setError(writeFailureMessage(e, 'Couldn’t move the workout. Please try again.'));
-    } finally {
-      setLoading(false);
     }
   }
 
