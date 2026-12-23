@@ -69,7 +69,7 @@ describe('ProgramEditor — weekly sets', () => {
     const regionsBefore = screen.getAllByRole('status');
 
     await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Bench Press');
-    await waitFor(() => expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: 0 to 3;/)));
+    await waitFor(() => expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: was 0, now 3;/)));
     // The first lift is read from the region that was already in the page, not a new one (#1975 review).
     const speaking = screen.getAllByRole('status').find((el) => el.textContent?.startsWith('Weekly sets'));
     expect(regionsBefore).toContain(speaking);
@@ -79,7 +79,7 @@ describe('ProgramEditor — weekly sets', () => {
     await user.type(week2, '5');
     await waitFor(() =>
       expect(said()).toContainEqual(
-        expect.stringMatching(/^Weekly sets: Chest, Week 2: 3 to 5; Front Delts, Week 2: 1\.5 to 2\.5; Triceps, Week 2: 1\.5 to 2\.5\.$/),
+        expect.stringMatching(/^Weekly sets: Chest, Week 2: was 3, now 5; Front Delts, Week 2: was 1\.5, now 2\.5; Triceps, Week 2: was 1\.5, now 2\.5\.$/),
       ),
     );
     expect(week2).toHaveFocus();
@@ -99,13 +99,13 @@ describe('ProgramEditor — weekly sets', () => {
     );
     const said = () => screen.getAllByRole('status').map((el) => el.textContent ?? '');
     await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Bench Press');
-    await waitFor(() => expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: 0 to 3;/)));
+    await waitFor(() => expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: was 0, now 3;/)));
 
     const week2 = screen.getByLabelText('Bench Press #1 Day 1 Week 2 sets');
     await user.clear(week2);
     await user.type(week2, '1');
-    expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: 0 to 3;/));
+    expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: was 0, now 3;/));
     await user.type(week2, '0');
-    await waitFor(() => expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest, Week 2: 3 to 10;/)));
+    await waitFor(() => expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest, Week 2: was 3, now 10;/)));
   });
 });

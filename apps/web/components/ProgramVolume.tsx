@@ -47,7 +47,7 @@ function setsByMuscle(weeks: readonly WeeklyVolume[]): Map<string, Map<number, n
 }
 
 /**
- * "Weekly sets: Chest: 0 to 3; Triceps, Week 2: 1.5 to 2.5." — the muscle counts an edit changed, or
+ * "Weekly sets: Chest: was 0, now 3; Triceps, Week 2: was 1.5, now 2.5." — the muscle counts an edit changed, or
  * null when none did. A change that is the same in every week names no week.
  */
 export function describeVolumeChange(before: readonly WeeklyVolume[], after: readonly WeeklyVolume[]): string | null {
@@ -62,7 +62,7 @@ export function describeVolumeChange(before: readonly WeeklyVolume[], after: rea
       const from = was.get(muscle)?.get(week) ?? 0;
       const to = now.get(muscle)?.get(week) ?? 0;
       if (from === to) continue;
-      const change = `${formatSetCount(from)} to ${formatSetCount(to)}`;
+      const change = `was ${formatSetCount(from)}, now ${formatSetCount(to)}`;
       byChange.set(change, [...(byChange.get(change) ?? []), week]);
     }
     for (const [change, weeks] of byChange) {
@@ -104,8 +104,8 @@ export default function ProgramVolume({ specs, inputs, announceChanges = false }
   }, [specs, overrides, customLifts]);
 
   // The counts the next change is compared with. The counts on opening are only recorded, so loading a
-  // program says nothing; a new program's first lift then reads "Chest: 0 to 3".
-  // A change is said once typing pauses, against the counts last said, so typing "10" is read as one
+  // program says nothing; a new program's first lift then reads "Chest: was 0, now 3".
+  // A change is said once typing pauses, against the counts last said, so typing "10" is read 
   // change to 10 and not first as a change to 1.
   const previous = useRef<readonly WeeklyVolume[] | null>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
