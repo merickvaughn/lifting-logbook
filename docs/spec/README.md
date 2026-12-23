@@ -10,8 +10,8 @@ from. The decision behind it is [ADR-060](../adr/ADR-060-specification-catalogue
 |---|---|---|---|---|
 | 1 | [`requirements.md`](requirements.md) | What the app must do, and constraints on how | `requirement-N` | Written |
 | 2 | [`rules.md`](rules.md) | Business rules and invariants, stated precisely enough to test | `rule-N` | Written |
-| 3 | `use-cases.md` | What a persona does, step by step, for a job | `use-case-N` | To come in [#2648](https://github.com/merickvaughn/lifting-logbook/issues/2648) |
-| 4 | `quality.md` | Measurable performance, availability, offline, privacy and accessibility targets | `quality-N` | To come in [#2649](https://github.com/merickvaughn/lifting-logbook/issues/2649) |
+| 3 | [`use-cases.md`](use-cases.md) | What a persona does, step by step, for a job | `use-case-N` | Written |
+| 4 | [`quality.md`](quality.md) | Measurable performance, availability, offline, privacy and accessibility targets | `quality-N` | Written |
 
 A requirement says what the app does ("the lifter can log a set's weight and reps"). A rule says
 exactly how a value is worked out or what must always hold ("a training max read from a lift's
@@ -32,8 +32,9 @@ Words are not defined here. The [glossary](../glossary.md) and the
 
 ## An entry
 
-Every entry has the same shape: a `###` heading that is its ID, one line with its status and
-authority, then its statement.
+Every entry starts the same way: a `###` heading that is its ID and one line with its status and
+authority. A requirement, rule or quality entry then has its statement; a use case has the fields
+listed below in place of one.
 
 ```markdown
 ### requirement-37
@@ -76,9 +77,16 @@ reps, with an optional note.
   a pointer, not the authority; a renamed file is fixed as a wording edit.
 - A rule found only in the code, with no written source, is `proposed` with the authority
   `none written; found in code` until the owner confirms it; it then becomes `accepted` with that
-  decision as its authority.
-- Use cases also name their job, persona, and the requirement and rule IDs they exercise. Quality
-  entries also say how they are measured.
+  decision as its authority. A quality target found only in tests is handled the same way, with
+  the authority `none written; found in tests`.
+- Use cases (in place of a statement) have a `**Job:** J<n> · **Actor:** <persona>` line, a
+  one-line **Goal**, **Preconditions**, numbered **Main steps**, **Alternate and failure paths**
+  numbered after the step they branch from (`3a.` branches from step 3), and **Exercises**: links to
+  the requirement and rule entries the flow exercises. An `accepted` use case exercises only
+  `accepted` entries.
+- **Measured by** (quality only). A last line, `**Measured by:**`, names the check, test, query or
+  review that measures the target. A target nothing measures yet says `not yet measured` and links
+  the issue that will measure it.
 - No user data, secrets or production values: only behaviour, rules and targets.
 
 ## Changing the catalogue

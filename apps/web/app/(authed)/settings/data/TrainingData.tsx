@@ -50,15 +50,29 @@ function day(iso: string): string {
 }
 
 /**
- * Which backup a button acts on, for its accessible name: the day, plus the time when another
- * listed backup was made the same day, so every backup's buttons read differently (#2409).
+ * When a backup was made: the day, plus the time when another listed backup was made the same
+ * day, so two backups read differently on screen and in their buttons' names (#2409, #2742).
  */
-function backupName(snapshot: DataSnapshotSummary, all: DataSnapshotSummary[]): string {
+function madeAt(snapshot: DataSnapshotSummary, all: DataSnapshotSummary[]): string {
   const when = day(snapshot.createdAt);
   const sameDay = all.some((s) => s.id !== snapshot.id && day(s.createdAt) === when);
-  if (!sameDay) return `backup from ${when}`;
+  if (!sameDay) return when;
   const time = new Date(snapshot.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  return `backup from ${when} at ${time}`;
+  return `${when} at ${time}`;
+}
+
+/** The kinds a lifter knows a backup by; the rest are counted together (#2742). */
+const NAMED_KEYS: (keyof TrainingDataCounts)[] = ['liftRecords', 'macrocycles', 'trainingMaxes'];
+
+/** What a backup holds: its sets, macrocycles and training maxes, then the other rows' total. */
+function holds(counts: TrainingDataCounts): string {
+  const parts = NAMED_KEYS.filter((key) => counts[key] > 0).map(
+    (key) => `${counts[key].toLocaleString()} ${COUNT_LABELS[key][counts[key] === 1 ? 0 : 1]}`,
+  );
+  const rest = total(counts) - NAMED_KEYS.reduce((n, key) => n + counts[key], 0);
+  if (rest > 0) parts.push(parts.length > 0 ? `${rest.toLocaleString()} other ${rest === 1 ? 'row' : 'rows'}` : rows(rest));
+  if (parts.length === 0) return rows(0);
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
 function CountList({ counts }: { counts: TrainingDataCounts }) {
@@ -71,6 +85,11 @@ function CountList({ counts }: { counts: TrainingDataCounts }) {
       ))}
     </ul>
   );
+}
+
+/** A result, announced: an error as an alert, anything else as a status. */
+function Message({ alert, text }: { alert: boolean; text: ReactNode }) {
+  return <p role={alert ? 'alert' : 'status'}>{text}</p>;
 }
 
 /**
@@ -90,16 +109,27 @@ export default function TrainingData() {
   const [snapshots, setSnapshots] = useState<DataSnapshotSummary[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<TrainingDataCounts | null>(null);
+  // What's stored now, read on load so an empty logbook says so before Clear is pressed (#2742):
+  // null while it loads or if it can't be read, when Clear shows as before.
+  const [stored, setStored] = useState<TrainingDataCounts | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Clear's messages, in its section.
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<ReactNode>(null);
+  // A backup action's message, shown in that backup's row while it's listed, else under the
+  // Backups heading, where focus goes when the backup leaves the list (#2742).
+  const [backupMessage, setBackupMessage] = useState<{ id: string; alert: boolean; text: ReactNode } | null>(null);
   // Each listing gets its own number, so listing again starts a fresh PartsList.
   const [downloads, setDownloads] = useState<Record<string, { key: number; listing: LiftRecordExportPartsResponse }>>({});
   const listings = useRef(0);
   const confirmHeading = useRef<HTMLHeadingElement>(null);
   const clearButton = useRef<HTMLButtonElement>(null);
+  const nothingToClear = useRef<HTMLParagraphElement>(null);
   const backupsHeading = useRef<HTMLHeadingElement>(null);
   const confirmOpen = useRef(false);
+  // Set when a Clear press (or a clear) is about to replace the button with the sentence, so the
+  // sentence takes focus then and not when the page loads with nothing stored.
+  const sentenceTakesFocus = useRef(false);
 
   /** Re-reads the backups. Returns them, or null if the read failed. */
   const loadSnapshots = useCallback(async (): Promise<DataSnapshotSummary[] | null> => {
@@ -125,9 +155,20 @@ export default function TrainingData() {
     if (focusInRow && list && !list.some((s) => s.id === snapshot.id)) backupsHeading.current?.focus();
   }
 
+  /** Re-reads what's stored; a failed read leaves Clear as it was. */
+  const loadStored = useCallback(async () => {
+    try {
+      setStored(await fetchTrainingDataCounts());
+    } catch (err) {
+      logClientError('fetchTrainingDataCounts', err);
+      setStored(null);
+    }
+  }, []);
+
   useEffect(() => {
     void loadSnapshots();
-  }, [loadSnapshots]);
+    void loadStored();
+  }, [loadSnapshots, loadStored]);
 
   // Focus follows the confirmation: onto its heading when it opens or its counts change, and back
   // to the button that opened it as soon as it closes (a busy button can still take focus), if
@@ -144,9 +185,21 @@ export default function TrainingData() {
     }
   }, [confirming]);
 
+  // When the sentence replaces a focused Clear button (after a clear, or when pressing it found
+  // nothing), focus moves to the sentence rather than the page's body (#2742). Not on load: the
+  // sentence is lower on the page, and focusing it would scroll the page there.
+  useEffect(() => {
+    if (!sentenceTakesFocus.current || !stored || total(stored) > 0 || confirming) return;
+    sentenceTakesFocus.current = false;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      nothingToClear.current?.focus();
+    }
+  }, [stored, confirming]);
+
   async function run(action: string, fn: () => Promise<void>) {
     setError(null);
     setDone(null);
+    setBackupMessage(null);
     setBusy(action);
     try {
       await fn();
@@ -158,7 +211,11 @@ export default function TrainingData() {
   const openClear = () =>
     run('counts', async () => {
       try {
-        setConfirming(await fetchTrainingDataCounts());
+        const counts = await fetchTrainingDataCounts();
+        sentenceTakesFocus.current = total(counts) === 0;
+        setStored(counts);
+        // Nothing stored: the section says so in Clear's place, with no confirmation to dead-end in.
+        if (total(counts) > 0) setConfirming(counts);
       } catch (err) {
         logClientError('fetchTrainingDataCounts', err);
         setError(
@@ -175,9 +232,10 @@ export default function TrainingData() {
     run('clear', async () => {
       try {
         const { snapshot } = await clearTrainingData(counts);
+        sentenceTakesFocus.current = true;
         setConfirming(null);
         setDone(`Cleared ${rows(total(snapshot.counts))}. The backup is kept until ${day(snapshot.expiresAt)}.`);
-        await loadSnapshots();
+        await Promise.all([loadSnapshots(), loadStored()]);
       } catch (err) {
         logClientError('clearTrainingData', err);
         // Something was stored or removed since the counts were read: show the current ones.
@@ -194,17 +252,21 @@ export default function TrainingData() {
       try {
         const { restored } = await restoreSnapshot(snapshot.id);
         // The backup leaves the list once restored, so say why and where the training went (#2409).
-        setDone(
-          <>
-            Restored {rows(total(restored))}. A backup can be restored once, so it’s no longer listed
-            below. Your training is back in <Link href="/history">History</Link>.
-          </>,
-        );
+        setBackupMessage({
+          id: snapshot.id,
+          alert: false,
+          text: (
+            <>
+              Restored {holds(restored)}. A backup can be restored once, so it’s no longer listed
+              below. Your training is back in <Link href="/history">History</Link>.
+            </>
+          ),
+        });
       } catch (err) {
         logClientError('restoreSnapshot', err, { snapshot: snapshot.id });
-        setError(writeFailure(err, 'Couldn’t restore this backup. Please try again.'));
+        setBackupMessage({ id: snapshot.id, alert: true, text: writeFailure(err, 'Couldn’t restore this backup. Please try again.') });
       }
-      await reloadAfter(snapshot);
+      await Promise.all([reloadAfter(snapshot), loadStored()]);
     });
 
   const remove = (snapshot: DataSnapshotSummary) => {
@@ -216,10 +278,10 @@ export default function TrainingData() {
     return run(`delete:${snapshot.id}`, async () => {
       try {
         await deleteSnapshot(snapshot.id);
-        setDone('Backup deleted.');
+        setBackupMessage({ id: snapshot.id, alert: false, text: 'Backup deleted.' });
       } catch (err) {
         logClientError('deleteSnapshot', err, { snapshot: snapshot.id });
-        setError(writeFailure(err, 'Couldn’t delete this backup. Please try again.'));
+        setBackupMessage({ id: snapshot.id, alert: true, text: writeFailure(err, 'Couldn’t delete this backup. Please try again.') });
       }
       await reloadAfter(snapshot);
     });
@@ -233,13 +295,15 @@ export default function TrainingData() {
         setDownloads((d) => ({ ...d, [snapshot.id]: { key, listing } }));
       } catch (err) {
         logClientError('fetchSnapshotLiftRecordParts', err, { snapshot: snapshot.id });
-        setError(
-          failureMessage(
+        setBackupMessage({
+          id: snapshot.id,
+          alert: true,
+          text: failureMessage(
             err,
             'Reading this backup’s sets took too long. Please try again in a moment.',
             'Couldn’t read this backup’s sets. Please try again.',
           ),
-        );
+        });
       }
     });
 
@@ -252,7 +316,10 @@ export default function TrainingData() {
           start again or import a clean history. Your setup stays: custom programs and lifts, lift
           settings and modifications, body weight, strength goals, focus blocks and settings.
         </p>
-        {!confirming && (
+        {!confirming && stored && total(stored) === 0 && (
+          <p ref={nothingToClear} tabIndex={-1} role="status">There’s nothing to clear: no sets, macrocycles or training maxes are stored.</p>
+        )}
+        {!confirming && !(stored && total(stored) === 0) && (
           <BusyButton ref={clearButton} onClick={openClear} busy={busy !== null}>
             {busy === 'counts' ? 'Counting…' : 'Clear training data…'}
           </BusyButton>
@@ -289,25 +356,35 @@ export default function TrainingData() {
           Backups
         </h2>
         {listError && <p role="alert">{listError}</p>}
+        {/* A backup that's left the list (restored or deleted) has its message here, by the heading
+            focus moves to (#2742). */}
+        {backupMessage && !snapshots?.some((s) => s.id === backupMessage.id) && <Message {...backupMessage} />}
         {snapshots?.length === 0 && <p>No backups. Clearing your training data saves one here for 30 days.</p>}
+        {snapshots?.some((s) => s.kind !== 'overwrite') && (
+          // What the API's restoreSnapshot does: insertMissing only, so nothing logged since is replaced (#2742).
+          <p>
+            Restoring a backup adds its training back alongside anything you’ve logged since, and
+            replaces none of it.
+          </p>
+        )}
         {snapshots && snapshots.length > 0 && (
           <ul>
             {snapshots.map((s) => {
               const download = downloads[s.id];
-              const name = backupName(s, snapshots);
+              const when = madeAt(s, snapshots);
+              const name = `backup from ${when}`;
               return (
               <li key={s.id} data-snapshot={s.id}>
                 {s.kind === 'overwrite' ? (
                   // Restoring it here would put the history back beside the import that replaced it,
                   // so undoing that import is how it comes back (#1182).
                   <p>
-                    From an import that replaced stored history on {day(s.createdAt)}: {rows(total(s.counts))}.
+                    From an import that replaced stored history on {when}: {holds(s.counts)}.
                     Undo that import from History’s Macrocycles tab to put it back. Kept until {day(s.expiresAt)}.
                   </p>
                 ) : (
                   <p>
-                    From clearing your data on {day(s.createdAt)}: {rows(total(s.counts))}. Kept until{' '}
-                    {day(s.expiresAt)}.
+                    From clearing your data on {when}: {holds(s.counts)}. Kept until {day(s.expiresAt)}.
                   </p>
                 )}
                 {s.kind !== 'overwrite' && (
@@ -345,6 +422,7 @@ export default function TrainingData() {
                     context={{ snapshot: s.id }}
                   />
                 )}
+                {backupMessage?.id === s.id && <Message {...backupMessage} />}
               </li>
               );
             })}

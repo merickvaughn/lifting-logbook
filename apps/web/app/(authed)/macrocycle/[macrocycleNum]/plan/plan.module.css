@@ -9,6 +9,13 @@
   font-size: var(--font-size-sm);
 }
 
+/* At least 24px tall, the smallest target size (WCAG 2.2, 2.5.8; #2282). */
+.backRow a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
 .heading {
   font-size: var(--font-size-xl);
   margin-bottom: var(--space-4);

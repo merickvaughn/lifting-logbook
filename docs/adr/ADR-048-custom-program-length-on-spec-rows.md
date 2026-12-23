@@ -85,6 +85,24 @@ The tradeoff is this ADR's, again: a reader that forgets to apply the macrocycle
 gets the program's. The rejected alternative of a new `programLengthWeeks` parameter was rejected for
 the same reason as above.
 
+## Amendment 2: changing a running macrocycle's length (#2726, 2026-12-22)
+
+The length chosen in Amendment 1 can also change while the macrocycle runs, from its dashboard
+(`POST /programs/:program/macrocycles/:macrocycleNum/length`). It writes the same column, so every
+reader that applies the macrocycle's length follows without change; a length equal to the program's
+own is stored as null. Workout numbers come from the tiled spec, so lengthening adds numbers after the
+last and shortening removes the last ones, and no logged workout is renumbered except on the lifter's
+explicit choice to move the ones logged past a shortened end onto the last unlogged days.
+
+The owner decided (in #2726's Design record) to let the lifter choose, at the moment of the change,
+both what happens to workouts logged past the new end (keep as extra, move, or shorten less) and how
+the schedule follows (keep every date and extend or trim the end, or re-date every unlogged workout
+from today). Rejected: always refusing a shortening past logged work, and always redistributing,
+which overwrites dates rescheduled by hand. The route takes `dryRun`, and the dashboard checks each
+length with it, so what the lifter sees (the new last day, the logged workouts past the end, the
+shortest length that holds them) comes from the same planner as the write. Specification:
+requirement-236.
+
 ## References
 
 - [Prisma — Relation queries (nested `select`)](https://www.prisma.io/docs/orm/prisma-client/queries/relation-queries), used to read a program's length and its rows in one call.

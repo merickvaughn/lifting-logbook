@@ -8,7 +8,7 @@ must always hold. The scheme (IDs, fields, statuses, how to change an entry) is 
 A rule is precise enough for one test to confirm it: it names its inputs and the expected result,
 with the numbers. What the app does with the result is in [requirements.md](requirements.md),
 which links here where a rule decides the detail. Measurable targets for speed, availability and
-the like belong in `quality.md` ([#2649](https://github.com/merickvaughn/lifting-logbook/issues/2649)).
+the like belong in [`quality.md`](quality.md).
 
 Each entry ends with a `Code:` line naming the file and symbol that implement it, so the rule can
 be checked against the code. The line is a pointer, not the authority: if the two disagree, the

@@ -159,6 +159,8 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Quads'], secondary: ['Glutes', 'Upper Back', 'Core'] },
     progression: LINEAR_5,
     qualities: ['Maximal strength'],
+    // Rogue's Movement Demo series, presented by Matt Chan (#2295).
+    demo: { url: 'https://www.youtube.com/watch?v=CE0uSrr4SYQ', source: 'Rogue Fitness', durationSec: 39 },
   },
   {
     id: 'goblet-squat', name: 'Goblet Squat', classification: 'accessory',
@@ -214,6 +216,8 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Hamstrings', 'Glutes'], secondary: ['Lower Back'] },
     progression: LINEAR_5,
     qualities: ['Maximal strength'],
+    // Rogue's Movement Demo series, presented by Mark Bell (#2295).
+    demo: { url: 'https://www.youtube.com/watch?v=GZAKFRNtxLY', source: 'Rogue Fitness', durationSec: 67 },
   },
   // A good morning hinges at the hip with the bar on the back, as an RDL does with the bar in the
   // hands, so it takes the RDL's profile and muscles. It's role-`accessory`: programs use it to
@@ -236,6 +240,8 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Glutes', 'Hamstrings', 'Quads'], secondary: ['Traps', 'Upper Back', 'Lower Back', 'Calves'] },
     progression: LINEAR_5,
     qualities: ['Power', 'Maximal strength'],
+    // Rogue's Movement Demo series, presented by Matt Chan (#2295).
+    demo: { url: 'https://www.youtube.com/watch?v=KjGvwQl8tis', source: 'Rogue Fitness', durationSec: 67 },
   },
   // A clean and press cleans the bar to the shoulders and then presses it overhead (issue #2117),
   // so it carries the clean's hinge and the press's vertical push. No primary source found
@@ -299,6 +305,9 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Front Delts'], secondary: ['Triceps', 'Side Delts', 'Quads'] },
     progression: LINEAR_5,
     qualities: ['Power'],
+    // Rogue's Movement Demo series ("The Racked Push Press", from the rack as this entry's
+    // equipment says), presented by Matt Chan (#2295).
+    demo: { url: 'https://www.youtube.com/watch?v=i0mElJo73EE', source: 'Rogue Fitness', durationSec: 53 },
   },
   // A front squat driven straight into an overhead press, in one movement (issue #2078), so it
   // carries the squat tag and the vertical push. No primary source found measures muscle activity
@@ -314,6 +323,8 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     progression: DOUBLE_8_12,
     qualities: [],
     aliases: ['Barbell Thruster'],
+    // Rogue's Movement Demo series, with a barbell, presented by Matt Chan (#2295).
+    demo: { url: 'https://www.youtube.com/watch?v=pfm_Xh_jGgA', source: 'Rogue Fitness', durationSec: 43 },
   },
   // A dip drives the hands down along the torso — a vertical push by the torso rule above,
   // even though its chest emphasis gets it filed with bench pressing in some programs.
@@ -326,6 +337,9 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Chest', 'Triceps'], secondary: ['Front Delts'] },
     progression: LINEAR_5,
     qualities: ['Maximal strength', 'Strength endurance'],
+    // Rogue's Movement Demo series ("The Bar Dip", on parallel dip bars), presented by Matt Chan
+    // (#2295). It shows the strict dip first, then a kipping version.
+    demo: { url: 'https://www.youtube.com/watch?v=hd7XraT_T28', source: 'Rogue Fitness', durationSec: 82 },
   },
 
   // --- Horizontal push pattern ---
@@ -367,6 +381,8 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     muscles: { primary: ['Chest'], secondary: ['Triceps', 'Front Delts'] },
     progression: DOUBLE_8_12,
     qualities: [],
+    // Rogue's Movement Demo series, presented by Mark Bell (#2295).
+    demo: { url: 'https://www.youtube.com/watch?v=G9nf-QZeYWI', source: 'Rogue Fitness', durationSec: 90 },
   },
 
   // --- Vertical pull pattern ---

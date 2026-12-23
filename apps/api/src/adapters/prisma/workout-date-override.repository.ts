@@ -53,4 +53,11 @@ export class PrismaWorkoutDateOverrideRepository
       update: { newDate },
     });
   }
+
+  async deleteOverrides(program: string, macrocycleNum: number, workoutNums: readonly number[]): Promise<void> {
+    if (workoutNums.length === 0) return;
+    await this.prisma.workoutDateOverride.deleteMany({
+      where: { userId: this.userId, program, macrocycleNum, workoutNum: { in: [...workoutNums] } },
+    });
+  }
 }

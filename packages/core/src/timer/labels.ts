@@ -115,7 +115,17 @@ export function workoutProgressLabel(
   phase: TimerPhase | null,
   ordinal: { current: number; total: number },
 ): string {
-  if (phase?.kind === 'rest') return `${ordinal.current} of ${ordinal.total} workout sets done`;
+  // Not a count of sets done: a run started partway didn't do the sets before it, which the details
+  // list leaves unticked (#2731). Two testers read a position here ("Workout set 5 of 12 done", then
+  // "After workout set 5 of 12") as five sets done, so a lift's rest names the set it follows, as
+  // the list does. It doesn't say "done": Previous can land on a rest whose set wasn't run, and the
+  // list leaves that set unticked. A round's rest follows the whole round, so it keeps its place in
+  // the workout.
+  if (phase?.kind === 'rest') {
+    return isRoundRest(phase) || phase.stageRest === true ?
+        `After workout set ${ordinal.current} of ${ordinal.total}`
+      : `After ${liftLabel(phase)} ${phase.set.setLabel}`;
+  }
   // An activation or a prep comes before the set, so it isn't called one (#2313).
   if (phase?.kind === 'activation' || phase?.kind === 'prep') {
     return `Before workout set ${ordinal.current} of ${ordinal.total}`;
@@ -132,15 +142,27 @@ export function restNamesNextLift(phase: TimerPhase): boolean {
   return phase.kind === 'rest' && phase.next != null && !isRoundRest(phase);
 }
 
-/** The primary control's label, for both surfaces. */
+/**
+ * The primary control's label, for both surfaces. It names the phase it ends (#2730): a bare "Skip"
+ * read like a set row's "Skip set N today", which drops the set. A set's is "End set", not "Skip
+ * set", for the same reason: it ends the set's countdown and logs nothing.
+ */
 export function primaryActionLabel(
   running: boolean,
   phase: TimerPhase | null,
   overrun: boolean,
 ): string {
   if (!running) return 'Start';
-  if (phase?.kind !== 'rest') return 'Skip';
-  return overrun ? 'Start next set' : 'Skip rest';
+  switch (phase?.kind) {
+    case 'rest':
+      return overrun ? 'Start next set' : 'Skip rest';
+    case 'prep':
+      return 'Skip prep';
+    case 'activation':
+      return 'Skip activation';
+    default:
+      return 'End set';
+  }
 }
 
 /** A length said aloud: "2 minutes", "1 minute 30 seconds", "45 seconds". */

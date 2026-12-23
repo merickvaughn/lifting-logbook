@@ -2353,6 +2353,40 @@ const server = createServer(async (req, res) => {
     json(res, state.snapshots);
     return;
   }
+  // A backup's restore, delete and sets download (#2742), so a usability run and an e2e test can
+  // take them. Restore adds the backup's counts back and removes it, as the API does.
+  const snapshotPath = url.pathname.match(/^\/users\/me\/snapshots\/([^/]+)(\/restore|\/lift-records\/parts|\/lift-records)?$/);
+  if (snapshotPath) {
+    const [, id, action = ''] = snapshotPath;
+    const snapshot = state.snapshots.find((s) => s.id === decodeURIComponent(id));
+    if (method === 'DELETE' && action === '') {
+      state.snapshots = state.snapshots.filter((s) => s !== snapshot);
+      noContent(res);
+      return;
+    }
+    if (!snapshot) {
+      json(res, { statusCode: 404, message: 'Backup not found.' }, 404);
+      return;
+    }
+    if (method === 'POST' && action === '/restore') {
+      state.snapshots = state.snapshots.filter((s) => s !== snapshot);
+      state.trainingDataCounts = Object.fromEntries(
+        Object.entries(state.trainingDataCounts).map(([key, n]) => [key, n + snapshot.counts[key]]),
+      );
+      json(res, { restored: snapshot.counts });
+      return;
+    }
+    if (method === 'GET' && action === '/lift-records/parts') {
+      const rows = snapshot.counts.liftRecords;
+      json(res, { rows, parts: rows > 0 ? [{ part: 1, rows, from: '2026-11-02', to: '2026-12-14' }] : [], split: 'mock-split' });
+      return;
+    }
+    if (method === 'GET' && action === '/lift-records') {
+      res.writeHead(200, { 'Content-Type': 'text/csv', 'Access-Control-Allow-Origin': '*' });
+      res.end('Date,Lift,Weight,Reps\n2026-12-14,Squat,225,5\n');
+      return;
+    }
+  }
 
   // -------------------------------------------------------------------------
   // GET /supplements (#1376): a small stack, product names and amounts only
@@ -3282,6 +3316,39 @@ const server = createServer(async (req, res) => {
       // The macrocycle it starts is now current (#1550).
       state.noCurrentMacrocycle = false;
       json(res, MACROCYCLE_DASHBOARD);
+      return;
+    }
+
+    // POST /programs/:p/macrocycles/:n/length (#2726): changes the current macrocycle's length,
+    // or with `dryRun` says what it would do. The mock logs nothing, so nothing is past the end;
+    // the last workout is the Monday of the last week, as the mock dashboard dates its last week.
+    if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'length' && rest.length === 3) {
+      const body = await readBody(req);
+      if (rejectIfInvalidBody(res, body)) return;
+      if (Number(rest[1]) !== state.macrocycleNum || state.noCurrentMacrocycle) {
+        json(res, { statusCode: 409, message: 'Not the current macrocycle', code: 'macrocycle-not-current' }, 409);
+        return;
+      }
+      const weeks = body.lengthWeeks;
+      if (!Number.isInteger(weeks) || weeks < 3 || weeks > 51 || weeks % 3 !== 0) {
+        json(res, { statusCode: 400, message: 'A macrocycle of this program runs 3 to 51 weeks.' }, 400);
+        return;
+      }
+      const last = new Date(`${MACROCYCLE_DASHBOARD.macrocycleStartDate.slice(0, 10)}T00:00:00Z`);
+      last.setUTCDate(last.getUTCDate() + (weeks - 1) * 7);
+      if (!body.dryRun) state.macrocycleLengthWeeks = weeks === 12 ? undefined : weeks;
+      json(res, {
+        macrocycleNum: state.macrocycleNum,
+        lengthWeeks: weeks,
+        workouts: weeks * 4,
+        lastDate: last.toISOString().slice(0, 10),
+        loggedPastEnd: [],
+        shortestHoldingWeeks: null,
+        canMove: false,
+        moved: [],
+        dropped: 0,
+        applied: !body.dryRun,
+      });
       return;
     }
 

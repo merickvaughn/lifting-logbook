@@ -1010,7 +1010,7 @@ describe('a read that fails (#2318)', () => {
 describe('the length of the macrocycle (#2675)', () => {
   async function setLength(user: ReturnType<typeof userEvent.setup>, label: 'Mesocycles' | 'Weeks', value: string) {
     await openStep(user, 'length');
-    const field = await screen.findByLabelText(label);
+    const field = await screen.findByLabelText(label === 'Mesocycles' ? /^Mesocycles \(/ : label);
     await user.clear(field);
     await user.type(field, value);
   }
@@ -1037,7 +1037,7 @@ describe('the length of the macrocycle (#2675)', () => {
     expect(row('Length')).not.toHaveTextContent('mesocycle');
 
     await openStep(user, 'length');
-    expect(screen.getByLabelText('Mesocycles')).toHaveValue(null);
+    expect(screen.getByLabelText(/^Mesocycles \(/)).toHaveValue(null);
     expect(screen.getByText(/^5 weeks, last workout/)).toHaveTextContent('(My Block’s own length)');
     await user.click(back());
     await user.click(startButton());
@@ -1083,7 +1083,7 @@ describe('the length of the macrocycle (#2675)', () => {
 
     // A 2-week block fits 26 times in 52 weeks.
     await setLength(user, 'Mesocycles', '27');
-    expect(screen.getByLabelText('Mesocycles')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/^Mesocycles \(/)).toHaveAttribute('aria-invalid', 'true');
     const refusal = 'Enter a whole number of mesocycles from 1 to 26: a macrocycle runs at most 52 weeks.';
     expect(screen.getByText(refusal)).toBeInTheDocument();
     await user.click(back());

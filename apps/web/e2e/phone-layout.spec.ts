@@ -278,6 +278,44 @@ for (const path of ['/settings/progression', '/macrocycle/1/program']) {
   });
 }
 
+// Controls a tester measured under 24 px at this width (#2282): each is now 24 by 24 at least.
+test('help links, back links and Remove dose are at least 24px in both directions (#2282)', async ({ page }) => {
+  const expectTappable = async (locator: Locator, what: string) => {
+    await expect(locator).toBeVisible();
+    const box = await locator.boundingBox();
+    if (box === null) throw new Error(`${what} is not rendered`);
+    expect(box.width, `${what} width`).toBeGreaterThanOrEqual(24);
+    expect(box.height, `${what} height`).toBeGreaterThanOrEqual(24);
+  };
+  const glossary = page.getByRole('link', { name: /^What does “.+” mean\?$/ }).first();
+
+  await page.goto('/settings/training-maxes');
+  await expectTappable(glossary, 'Training Maxes help link');
+
+  await page.goto('/macrocycle/1/program', { timeout: 90_000 });
+  await expectTappable(page.getByRole('link', { name: '← Back to macrocycle' }), 'Back to macrocycle');
+  await expectTappable(glossary, 'program page help link');
+  await expectTappable(page.getByRole('link', { name: /^(Set up focus work|Edit focus blocks)$/ }), 'focus work link');
+
+  // The plan page shares the program page's back-link rule.
+  await page.goto('/macrocycle/1/plan', { timeout: 90_000 });
+  await expectTappable(page.getByRole('link', { name: '← Back to macrocycle' }), 'plan page Back to macrocycle');
+
+  await page.goto('/macrocycle/1/workout/1/detail/manage-lifts/edit/Squat', { timeout: 90_000 });
+  await expectTappable(page.getByRole('link', { name: /^← Back to / }), 'Back to Manage Lifts');
+
+  await page.goto('/macrocycle/1/workout/1/detail/manage-lifts/pick?action=add', { timeout: 90_000 });
+  await expectTappable(page.getByRole('link', { name: '← Back to Manage Lifts' }), 'pick page Back to Manage Lifts');
+
+  await page.goto('/history');
+  await expectTappable(page.getByRole('link', { name: 'Record a non-cycle workout' }), 'Record a non-cycle workout');
+
+  await page.goto('/supplements');
+  await page.getByRole('button', { name: '+ Add a pending item' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '+ Add another time' }).click();
+  await expectTappable(page.getByRole('button', { name: 'Remove dose 1' }), 'Remove dose');
+});
+
 // The editor's week rows were a 695 px table scrolling inside a 277 px box (#2682). On a phone
 // each row wraps its labelled fields instead.
 test('the program editor shows every field of a week row without scrolling sideways (#2682)', async ({ page }) => {

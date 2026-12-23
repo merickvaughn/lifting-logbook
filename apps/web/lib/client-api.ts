@@ -89,6 +89,8 @@ export const {
   updateLiftRecord,
   deleteLiftRecord,
   rescheduleWorkout,
+  // The macrocycle dashboard's Change length, with its dry run (#2726).
+  changeMacrocycleLength,
   skipWorkout,
   unskipWorkout,
   recordBodyWeight,

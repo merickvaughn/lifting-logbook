@@ -89,8 +89,17 @@ describe('workoutProgressLabel (#1882)', () => {
     expect(workoutProgressLabel(phase(kind), ordinal)).toBe('Before workout set 7 of 12');
   });
 
-  it('says during a rest that the set it follows is done', () => {
-    expect(workoutProgressLabel(phase('rest'), ordinal)).toBe('7 of 12 workout sets done');
+  // Not a count: "Workout set 7 of 12 done" and "After workout set 7 of 12" both read as seven sets
+  // done (#2731), so a lift's rest names the set it follows. Not "done": Previous can land on a rest
+  // whose set wasn't run.
+  it('names the set a rest follows', () => {
+    expect(workoutProgressLabel(phase('rest'), ordinal)).toBe('After Squat Set 2');
+  });
+
+  it('places a round’s rest, and a rest-pause stage rest, in the workout', () => {
+    const round = { ...phase('rest'), groupTitle: 'Superset A', round: 1, rounds: 3 };
+    expect(workoutProgressLabel(round, ordinal)).toBe('After workout set 7 of 12');
+    expect(workoutProgressLabel({ ...phase('rest'), stageRest: true }, ordinal)).toBe('After workout set 7 of 12');
   });
 });
 
@@ -137,7 +146,10 @@ describe('shared session copy', () => {
 
   it('labels the primary control by run state and phase', () => {
     expect(primaryActionLabel(false, null, false)).toBe('Start');
-    expect(primaryActionLabel(true, phase('set'), false)).toBe('Skip');
+    // Names what it ends, so it can't be read as a set row's Skip (#2730).
+    expect(primaryActionLabel(true, phase('set'), false)).toBe('End set');
+    expect(primaryActionLabel(true, phase('prep'), false)).toBe('Skip prep');
+    expect(primaryActionLabel(true, phase('activation'), false)).toBe('Skip activation');
     expect(primaryActionLabel(true, phase('rest'), false)).toBe('Skip rest');
     expect(primaryActionLabel(true, phase('rest'), true)).toBe('Start next set');
   });

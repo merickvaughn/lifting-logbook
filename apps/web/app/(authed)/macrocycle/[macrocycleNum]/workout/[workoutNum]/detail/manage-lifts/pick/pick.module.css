@@ -5,7 +5,10 @@
 }
 
 .backLink {
-  display: inline-block;
+  /* At least 24px tall, the smallest target size (WCAG 2.2, 2.5.8; #2282). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-size: 0.875rem;
   color: var(--color-text-muted);
   text-decoration: none;

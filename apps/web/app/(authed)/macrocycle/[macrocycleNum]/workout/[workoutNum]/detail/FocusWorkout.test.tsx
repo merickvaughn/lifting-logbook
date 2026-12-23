@@ -501,6 +501,67 @@ describe('FocusWorkout — focus block controls', () => {
     await expectSaved(dayState({ modes: {} }));
   });
 
+  // #2761: a screen reader hears what the change did once the day is re-planned.
+  describe('announcing a selection change', () => {
+    const props = { program: '5-3-1', macrocycleNum: 1, workoutNum: 1, week: 2, unit: 'lbs' as const, liftDetails: LIFT_DETAILS };
+
+    it('says the new choice and the block’s totals in a status region once the re-planned day arrives', async () => {
+      const { rerender } = render(<FocusWorkout {...props} plan={focusPlan()} />);
+      const status = screen.getByRole('status');
+      expect(status).toBeEmptyDOMElement();
+
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How lifts are chosen today for Shoulders' }), 'rotate');
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      // Nothing is said before the new plan, which carries the totals.
+      expect(status).toBeEmptyDOMElement();
+
+      const replanned = focusPlan({
+        dayState: dayState({ modes: { 'b-shoulders': 'rotate' } }),
+        groups: [planGroup({ mode: 'rotate', items: [planItem('Face Pull', 4)] })],
+        sets: 4,
+        seconds: 480,
+      });
+      rerender(<FocusWorkout {...props} plan={replanned} />);
+      expect(screen.getByRole('status')).toHaveTextContent('Shoulders: Rotate today. 1 lift, 4 sets. Focus work is now 4 sets · 8 min.');
+    });
+
+    it('names the block default as the dropdown does when the override is cleared', async () => {
+      const start = focusPlan({ dayState: dayState({ modes: { 'b-shoulders': 'fixed' } }) });
+      const { rerender } = render(<FocusWorkout {...props} plan={start} />);
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How lifts are chosen today for Shoulders' }), '');
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      rerender(<FocusWorkout {...props} plan={focusPlan()} />);
+      expect(screen.getByRole('status')).toHaveTextContent('Shoulders: Focus block default (Rules). 2 lifts, 6 sets.');
+    });
+
+    // The usability test found one line, above the placement control, off screen from the dropdown.
+    it('says it under the changed block’s dropdown, and only there', async () => {
+      const biceps = focusBlock({ id: 'b-biceps', series: 'b-biceps', area: 'Biceps', pool: [poolEntry('Hammer Curl')] });
+      const twoBlocks = (bicepsItems = [planItem('Hammer Curl')]) =>
+        focusPlan({ groups: [planGroup(), planGroup({ block: biceps, items: bicepsItems })], sets: 9, seconds: 900 });
+      const { rerender } = render(<FocusWorkout {...props} plan={twoBlocks()} />);
+      expect(screen.getAllByRole('status')).toHaveLength(2);
+
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How lifts are chosen today for Biceps' }), 'pick');
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      rerender(<FocusWorkout {...props} plan={twoBlocks([])} />);
+
+      // Next to its own dropdown: the status in the Biceps block's header says it; the Shoulders one doesn't.
+      const headOf = (area: string) => screen.getByRole('combobox', { name: `How lifts are chosen today for ${area}` }).closest('.fgHead');
+      expect(headOf('Biceps')?.querySelector('[role="status"]')).toHaveTextContent('Biceps: I pick today. 0 lifts, 0 sets.');
+      expect(headOf('Shoulders')?.querySelector('[role="status"]')).toBeEmptyDOMElement();
+    });
+
+    it('says nothing in the status region when the save fails, and the alert says why', async () => {
+      mockedSave.mockRejectedValue(new Error('API down'));
+      const { rerender } = render(<FocusWorkout {...props} plan={focusPlan()} />);
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How lifts are chosen today for Shoulders' }), 'rotate');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save your focus work changes. Please try again.');
+      rerender(<FocusWorkout {...props} plan={focusPlan()} />);
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+  });
+
   it('toggles pick chips', async () => {
     renderFocus(
       focusPlan({

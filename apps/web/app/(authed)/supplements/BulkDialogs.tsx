@@ -102,7 +102,17 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
   const hasDayTypes = stack.dayTypes.length > 0;
   // A workout dose needs a day type to show on, so a stack with none has only the daily slots.
   const slots = hasDayTypes ? SUPPLEMENT_SLOTS : SUPPLEMENT_SLOTS.filter((s) => !isWorkoutSlot(s));
-  const [slot, setSlot] = useState<SupplementSlot>('pm');
+  // Slot starts where the rows are, so the lifter needn't find it first; rows from several slots
+  // start at the first row's, and the dialog says so (#2667).
+  const rowSlots = [
+    ...new Set(
+      rows.flatMap((r) => {
+        const own = slots.find((s) => s === r.slot);
+        return own === undefined ? [] : [own];
+      }),
+    ),
+  ];
+  const [slot, setSlot] = useState<SupplementSlot>(rowSlots[0] ?? 'pm');
   const [dayTypes, setDayTypes] = useState<string[]>([]);
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -139,7 +149,11 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
       <form className={styles.form} onSubmit={submit}>
         <label>
           Slot
-          <select value={slot} onChange={(e) => setSlot(slots.find((s) => s === e.target.value) ?? slot)}>
+          <select
+            value={slot}
+            aria-describedby={rowSlots.length > 1 ? 'supp-move-slots' : undefined}
+            onChange={(e) => setSlot(slots.find((s) => s === e.target.value) ?? slot)}
+          >
             {slots.map((s) => (
               <option key={s} value={s}>
                 {SLOT_OPTION_LABEL[s]}
@@ -147,6 +161,11 @@ export function MoveDialog({ stack, rows, onCancel, onDone }: Props) {
             ))}
           </select>
         </label>
+        {rowSlots.length > 1 && (
+          <p id="supp-move-slots" className={styles.muted}>
+            These rows are in different slots. Slot shows the first row’s: choose where they should all go.
+          </p>
+        )}
         {hasDayTypes ? (
           <fieldset>
             <legend>Day types</legend>

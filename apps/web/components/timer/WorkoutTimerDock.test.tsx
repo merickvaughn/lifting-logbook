@@ -99,17 +99,17 @@ describe('WorkoutTimerDock', () => {
       const user = userEvent.setup();
       await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
-      expect(screen.queryByRole('button', { name: 'Skip, stay paused' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Skip prep, stay paused' })).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Pause' }));
-      expect(screen.getByRole('button', { name: 'Skip, stay paused' })).toHaveAttribute(
-        'title',
-        'Skip, stay paused',
-      );
+      // Its name is shown above it on hover and keyboard focus, not only in a `title` (#2730).
+      const stay = screen.getByRole('button', { name: 'Skip prep, stay paused' });
+      expect(stay.querySelector('[data-tip]')).toHaveTextContent('Skip prep, stay paused');
+      expect(stay).not.toHaveAttribute('title');
     });
 
     it('on the bar, skips and stays paused: "Paused · <phase>" and Resume', async () => {
       const user = await pausedOnPrep();
-      await user.click(screen.getByRole('button', { name: 'Skip, stay paused' }));
+      await user.click(screen.getByRole('button', { name: 'Skip prep, stay paused' }));
       const bar = screen.getByRole('region', { name: 'Workout timer' });
       expect(within(bar).getByText(/Paused · Working set/)).toBeInTheDocument();
       expect(within(bar).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
@@ -121,7 +121,7 @@ describe('WorkoutTimerDock', () => {
 
     it('on the bar, the main button skips and starts', async () => {
       const user = await pausedOnPrep();
-      await user.click(screen.getByRole('button', { name: 'Skip and start' }));
+      await user.click(screen.getByRole('button', { name: 'Skip prep and start' }));
       const bar = screen.getByRole('region', { name: 'Workout timer' });
       expect(within(bar).queryByText(/Paused/)).not.toBeInTheDocument();
       expect(within(bar).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
@@ -131,18 +131,18 @@ describe('WorkoutTimerDock', () => {
       const user = await pausedOnPrep();
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
       const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
-      await user.click(within(sheet).getByRole('button', { name: 'Skip, stay paused' }));
+      await user.click(within(sheet).getByRole('button', { name: 'Skip prep, stay paused' }));
       expect(within(sheet).getByText(/Paused · Working set/)).toBeInTheDocument();
       expect(within(sheet).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
 
-      await user.click(within(sheet).getByRole('button', { name: 'Skip and start' }));
+      await user.click(within(sheet).getByRole('button', { name: 'End set and start' }));
       expect(within(sheet).queryByText(/Paused/)).not.toBeInTheDocument();
       expect(within(sheet).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
     });
 
     it('Previous keeps the pause', async () => {
       const user = await pausedOnPrep();
-      await user.click(screen.getByRole('button', { name: 'Skip, stay paused' }));
+      await user.click(screen.getByRole('button', { name: 'Skip prep, stay paused' }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
       const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
       await user.click(within(sheet).getByRole('button', { name: 'Previous' }));
@@ -157,8 +157,21 @@ describe('WorkoutTimerDock', () => {
 
     // Opens on the prep phase ("Prepare"); skipping lands on the working set.
     expect(screen.getByText(/Prepare/i, { ignore: VISIBLE_ONLY })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
     expect(screen.getByText(/Working set/i, { ignore: VISIBLE_ONLY })).toBeInTheDocument();
+  });
+
+  // #2730: a bare "Skip" read like a set row's "Skip set N today", which drops the set.
+  it('names what the main button ends, phase by phase', async () => {
+    const user = userEvent.setup();
+    await renderHarness();
+    await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
+    const bar = screen.getByRole('region', { name: 'Workout timer' });
+
+    await user.click(within(bar).getByRole('button', { name: 'Skip prep' }));
+    await user.click(within(bar).getByRole('button', { name: 'End set' }));
+    expect(within(bar).getByRole('button', { name: 'Skip rest' })).toBeInTheDocument();
+    expect(within(bar).queryByRole('button', { name: 'Skip' })).not.toBeInTheDocument();
   });
 
   // #1838: a lifter timing from the detail page hears each phase change.
@@ -175,7 +188,7 @@ describe('WorkoutTimerDock', () => {
     expect(region()).toBe(before);
     expect(region()).toHaveTextContent(/Prepare/i);
 
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
     expect(region()).toHaveTextContent(/Working set, Bench Press/i);
   });
 
@@ -185,7 +198,7 @@ describe('WorkoutTimerDock', () => {
     const { container } = await renderHarness();
     const region = () => container.querySelector('[aria-live="polite"]');
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
 
     await user.click(screen.getByRole('button', { name: 'Pause' }));
     expect(region()).toHaveTextContent('Paused: Working set, Bench Press');
@@ -201,12 +214,14 @@ describe('WorkoutTimerDock', () => {
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
     const bar = screen.getByRole('region', { name: 'Workout timer' });
-    expect(within(bar).getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual([
+    expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label') || b.textContent)).toEqual([
       'Expand timer',
       'End timer',
       'Pause',
-      'Skip',
+      'Skip prep',
     ]);
+    // The ring shows that it opens the timer, not only says so (#2730).
+    expect(within(bar).getByRole('button', { name: 'Expand timer' }).querySelector('[data-expand-mark]')).toBeVisible();
     // The bar's text is read as its content, and still opens the sheet for a pointer.
     expect(bar).toHaveTextContent(/Prepare.*Bench Press — Get ready: Set 1/);
     await user.click(within(bar).getByText(/Bench Press — Get ready: Set 1/));
@@ -222,7 +237,7 @@ describe('WorkoutTimerDock', () => {
       const user = userEvent.setup();
       await renderHarness();
       await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
-      await user.click(screen.getByRole('button', { name: 'Skip' }));
+      await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
       await user.click(screen.getByRole('button', { name: 'Expand timer' }));
       const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
       // A working set is a minute by default; twenty seconds of it pass, then a pause.
@@ -271,7 +286,7 @@ describe('WorkoutTimerDock', () => {
     const { container } = await renderHarness();
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
     // Prep, set 1, rest, prep, set 2: the queue ends on the last set.
-    for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: /^Skip/ }));
+    for (let i = 0; i < 5; i++) await user.click(screen.getByRole('button', { name: /^(Skip|End set)/ }));
 
     expect(screen.queryByRole('button', { name: 'Expand timer' })).not.toBeInTheDocument();
     expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('Every timed set is done');
@@ -397,7 +412,7 @@ describe('WorkoutTimerDock', () => {
     expect(screen.getByText('Prepare · Round 1 of 1')).toBeInTheDocument();
 
     // Prep and set for each lift, then the round's rest.
-    for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: /^Skip/ }));
+    for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: /^(Skip|End set)/ }));
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
     const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
     expect(within(sheet).getByText('Superset A (Bench Press + Deadlift)')).toBeInTheDocument();
@@ -411,8 +426,8 @@ describe('WorkoutTimerDock', () => {
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
 
     // Prepare, then the set, then its rest.
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
 
     expect(screen.getByText(/Up next:/).textContent).toBe('Up next: Bench Press · Set 2 · 3 × 230 lbs');
   });
@@ -422,12 +437,12 @@ describe('WorkoutTimerDock', () => {
     const user = userEvent.setup();
     await renderHarness();
     await user.click(screen.getByRole('button', { name: 'Start timed workout' }));
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
-    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
+    await user.click(screen.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
 
     await user.click(screen.getByRole('button', { name: 'Expand timer' }));
     const sheet = screen.getByRole('dialog', { name: 'Workout timer' });
-    expect(within(sheet).getByText('1 of 2 workout sets done')).toBeInTheDocument();
+    expect(within(sheet).getByText('After Bench Press Set 1')).toBeInTheDocument();
     expect(within(sheet).getByText('Up next: Bench Press · Set 2 · 3 × 230 lbs')).toBeInTheDocument();
     expect(within(sheet).queryByText('Bench Press', { exact: true })).not.toBeInTheDocument();
     expect(within(sheet).queryByText('TM: 285 lbs')).not.toBeInTheDocument();
@@ -443,7 +458,7 @@ describe('WorkoutTimerDock', () => {
     expect(within(sheet).getByText('Before workout set 1 of 2')).toBeInTheDocument();
     expect(within(sheet).getByText('Get ready: Set 1 · 5 × 200 lbs')).toBeInTheDocument();
 
-    await user.click(within(sheet).getByRole('button', { name: 'Skip' }));
+    await user.click(within(sheet).getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
     expect(within(sheet).getByText('Workout set 1 of 2')).toBeInTheDocument();
     expect(within(sheet).getByText('Bench Press')).toBeInTheDocument();
   });
@@ -473,7 +488,7 @@ describe('WorkoutTimerDock', () => {
       const dialog = screen.getByRole('dialog', { name: 'Workout timer' });
       expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent(/^Prepare$/i);
 
-      await user.click(within(dialog).getByRole('button', { name: 'Skip' }));
+      await user.click(within(dialog).getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
       expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent(/^Working set$/i);
     });
 
@@ -488,7 +503,7 @@ describe('WorkoutTimerDock', () => {
       // Opening says nothing again: the phase was announced when it began.
       expect(inSheet()).toHaveTextContent('');
 
-      await user.click(within(dialog).getByRole('button', { name: 'Skip' }));
+      await user.click(within(dialog).getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }));
       expect(inSheet()).toHaveTextContent('Working set, Bench Press');
       // The page's region, outside the modal, doesn't say it too.
       expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('');

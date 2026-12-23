@@ -3,7 +3,7 @@
 // (`timerTickCue`). Each app keeps its own tick loop, persistence and alert
 // plumbing, and calls these for every decision (ADR-050 decision 6).
 
-import { phaseKey, reanchorIndex } from './anchor';
+import { comparePhaseKeys, phaseKey, reanchorIndex } from './anchor';
 import { phaseEndedAt, phaseRemaining } from './clock';
 import { currentSetOf, doneThroughIndex, snapshotClassifications } from './queue';
 import type { TimerCue } from './alerts';
@@ -86,6 +86,19 @@ export function activeTimerPhase(
   return phase ? { index: anchored.index, phase } : null;
 }
 
+/**
+ * The flat index of the first set a list ticks as done (#2731): the first set the run reached at or
+ * after where it started, read through the queue as it is now. The sets before it weren't done by
+ * the timer. A start on a set's rest, where Previous can move it, is after that set, so the set
+ * isn't ticked until the run steps back onto it. 0 with no run, or a run saved before `startedFrom`.
+ */
+export function doneFromIndex(queue: readonly TimerPhase[], run: TimerRunState | null): number {
+  const key = run?.startedFrom;
+  if (!key) return 0;
+  const start = queue[reanchorIndex(queue, key).index];
+  return start ? doneThroughIndex(start) + 1 : 0;
+}
+
 /** A rest that hands over to the next phase on a fixed clock: an interval's or work/rest round's. */
 function isClockRest(phase: TimerPhase | undefined): boolean {
   return phase?.kind === 'rest' && phase.autoAdvance === true && phase.stageRest !== true;
@@ -97,17 +110,27 @@ function startAt(
   index: number,
   startedAt?: number,
   paused?: boolean,
+  lifterStart = false,
 ): TimerRunState | null {
   const target = ctx.queue[index];
   if (!target) return null;
   const from = startedAt ?? ctx.now;
+  const on = phaseKey(target);
+  // Where the lifter started the run (#2731): set by a start of theirs, moved back by a step before
+  // it, and kept by everything else. A run saved before the field has none, and keeps none.
+  const kept = run?.startedFrom;
+  const startedFrom =
+    lifterStart || !run ? on
+    : kept !== undefined && comparePhaseKeys(on, kept) < 0 ? on
+    : kept;
   return {
     idx: index,
     // The shape-stable identity of the phase — what every later queue rebuild
     // re-derives `idx` from (see `reanchor`). Always a fresh object: every other
     // event spreads `run` and keeps this reference, so `startedNewPhase` reads a new
     // `on` as a new phase.
-    on: phaseKey(target),
+    on,
+    ...(startedFrom !== undefined && { startedFrom }),
     startedAt: from,
     pausedMs: 0,
     // A re-anchor onto a surviving phase keeps a paused run paused — the
@@ -135,7 +158,7 @@ export function reduceTimerRun(
 ): TimerRunState | null {
   switch (event.type) {
     case 'start':
-      return startAt(run, ctx, event.index, event.startedAt, event.paused);
+      return startAt(run, ctx, event.index, event.startedAt, event.paused, true);
 
     case 'startAtSet': {
       // Skip the activation: it shares the `setIndex` of the lift's first timed
@@ -146,7 +169,7 @@ export function reduceTimerRun(
       const index = ctx.queue.findIndex(
         (p) => p.setIndex === event.setIndex && p.kind !== 'activation',
       );
-      return startAt(run, ctx, index < 0 ? 0 : index);
+      return startAt(run, ctx, index < 0 ? 0 : index, undefined, undefined, true);
     }
 
     // A lifter who paused on purpose keeps the pause across Skip and Previous, as

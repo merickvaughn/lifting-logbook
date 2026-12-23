@@ -215,9 +215,11 @@ describe('FocusSetup', () => {
     expect(mocks.list).toHaveBeenCalledWith(TODAY);
 
     const toggles = screen.getAllByRole('button', { expanded: false });
+    // The queued Back block opens too, under Up next (#2705).
     expect(toggles.map((t) => t.textContent)).toEqual([
       expect.stringContaining('Shoulders'),
       expect.stringContaining('Biceps'),
+      expect.stringContaining('Back'),
     ]);
     expect(screen.getByRole('button', { name: 'Raise priority of Shoulders' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Lower priority of Biceps' })).toBeDisabled();
@@ -255,9 +257,10 @@ describe('FocusSetup', () => {
     it('brings a block that has not started into view under Up next, as a physique finding links it (#2276)', async () => {
       renderPage('roll');
       await screen.findByRole('button', { name: /^Biceps.*Monthly/ });
-      const row = screen.getByText('Q1 2027 · auto-roll from Shoulders').closest('li');
-      await waitFor(() => expect(row).toHaveFocus());
-      expect(scrollIntoView.mock.contexts[0]).toBe(row);
+      // Its card under Up next comes into view, closed, with focus on its toggle (#2705).
+      const toggle = screen.getByRole('button', { name: /^›?\s*Back.*Q1 2027 · auto-roll from Shoulders/ });
+      await waitFor(() => expect(toggle).toHaveFocus());
+      expect(scrollIntoView.mock.contexts[0]).toBe(toggle.closest('li'));
       expect(screen.queryAllByRole('button', { expanded: true })).toEqual([]);
     });
   });
@@ -1447,9 +1450,73 @@ describe('FocusSetup', () => {
 
     await user.keyboard('{Enter}');
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('bi', { start: '2026-11-12', version: 1 }, TODAY));
-    // The card went, so the block's Up next row is where the lifter lands.
-    expect(document.getElementById('focus-queued-bi')).toHaveFocus();
+    // The card moved, so its toggle under Up next is where the lifter lands.
+    const upNext = (await screen.findByRole('heading', { name: 'Up next' })).nextElementSibling as HTMLElement;
+    const moved = within(upNext).getByRole('button', { name: /^›?\s*Biceps/ });
+    expect(moved).toHaveFocus();
+    // Still open there: the Enter that saved doesn't also press the toggle focus lands on.
+    expect(moved).toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByText('Saved. Biceps now starts Thu, Nov 12, and is listed under Up next.')).toBeInTheDocument();
+  });
+
+  // #2705: a block under Up next opens like a running one, so a start moved by mistake can be put back.
+  it('opens a block under Up next and moves it back to the running list with a start of today (#2705)', async () => {
+    const user = userEvent.setup();
+    stored = stored.map((b) => (b.id === 'roll' ? { ...b, align: 'custom' } : b));
+    renderPage();
+    const upNext = (await screen.findByRole('heading', { name: 'Up next' })).nextElementSibling as HTMLElement;
+    // A custom quarter is named by its dates.
+    const toggle = within(upNext).getByRole('button', { name: /^›?\s*Back.*Jan 1 – Mar 31 · auto-roll from Shoulders/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(upNext).getByRole('button', { name: 'Remove Back (Jan 1 – Mar 31)' })).toBeInTheDocument();
+    // No priority until it runs.
+    expect(within(upNext).queryByRole('button', { name: /priority of Back/ })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    // This week's plans don't include a block that hasn't started, so they say nothing of its overlap.
+    await waitFor(() => expect(mocks.plan).toHaveBeenCalled());
+    expect(within(upNext).queryByText(/planned this week|^This week, /)).not.toBeInTheDocument();
+    expect(within(upNext).getByText('Per-lift rules below also apply.')).toBeInTheDocument();
+    const date = within(upNext).getByLabelText('Start date');
+    date.focus();
+    fireEvent.change(date, { target: { value: TODAY } });
+    expect(
+      screen.getByText('Not saved yet. Press Enter or leave the date to save it; the block then moves to Active focus blocks.'),
+    ).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('roll', expect.objectContaining({ start: TODAY }), TODAY));
+    expect(await screen.findByText(/^Saved\. Back now starts .*, and is listed under Active focus blocks\.$/)).toBeInTheDocument();
+    const active = screen.getByRole('heading', { name: 'Active focus blocks · by priority' }).nextElementSibling as HTMLElement;
+    await waitFor(() => expect(within(active).getByRole('button', { name: /^›?\s*Back/ })).toHaveFocus());
+    expect(within(active).getByRole('button', { name: /^›?\s*Back/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(active).getByRole('button', { name: 'Raise priority of Back' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Up next' })).not.toBeInTheDocument();
+  });
+
+  it('brings a moved block’s header into view, not its whole open card (#2705)', async () => {
+    const user = userEvent.setup();
+    const scrolled = jest.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    try {
+      stored = stored.map((b) => (b.id === 'roll' ? { ...b, align: 'custom' } : b));
+      renderPage();
+      const upNext = (await screen.findByRole('heading', { name: 'Up next' })).nextElementSibling as HTMLElement;
+      await user.click(within(upNext).getByRole('button', { name: /^›?\s*Back/ }));
+      const date = within(upNext).getByLabelText('Start date');
+      date.focus();
+      fireEvent.change(date, { target: { value: TODAY } });
+      await user.keyboard('{Enter}');
+
+      const active = screen.getByRole('heading', { name: 'Active focus blocks · by priority' }).nextElementSibling as HTMLElement;
+      const moved = await within(active).findByRole('button', { name: /^›?\s*Back/ });
+      await waitFor(() => expect(scrolled.mock.contexts).toContain(moved));
+      // An open card is taller than a phone's screen; "nearest" on all of it lands on its bottom.
+      expect(scrolled.mock.contexts).not.toContain(moved.closest('li'));
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
   });
 
   it('still re-reads the focus blocks when a newer save discards the re-read', async () => {
@@ -1486,7 +1553,9 @@ describe('FocusSetup', () => {
     stored = stored.map((b) => (b.id === 'bi' ? { ...b, align: 'custom', start: '2026-10-12' } : b));
     stored = [...stored, block({ id: 'bi-next', series: 's2', area: 'Biceps', align: 'custom', start: '2026-11-12', priority: 4 })];
     renderPage();
-    await user.click(await screen.findByRole('button', { name: /^›?\s*Biceps/ }));
+    // The running Biceps card, not its queued follow-on's under Up next (#2705).
+    const active = (await screen.findByRole('heading', { name: 'Active focus blocks · by priority' })).nextElementSibling as HTMLElement;
+    await user.click(await within(active).findByRole('button', { name: /^›?\s*Biceps/ }));
     const date = screen.getByLabelText('Start date');
     fireEvent.change(date, { target: { value: '2026-10-20' } });
     fireEvent.blur(date);

@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
+import { buildLiftRecordsPreImage, liftRecordNaturalKey, MAX_SET_NUM, MAX_SET_OCCURRENCE } from '@lifting-logbook/core';
 import type { UserWorkoutSchedule } from '@lifting-logbook/types';
-import { MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
+import { emptyFocusDayState, MACROCYCLE_ID_HEADER } from '@lifting-logbook/types/values';
 import {
   findResponseMismatch,
   liftRecordResponseSchema,
@@ -1990,6 +1990,72 @@ export function describeProgramsContract(backend: ProgramsBackend): void {
             expect(res.statusCode).toBe(400);
           },
         );
+
+        // #2726: the writes a shortening makes, on each backend: the logged sets past the new end
+        // move onto its last unlogged day, and the date changes past it go.
+        it('shortening moves the workouts logged past the end and clears the dates past it', async () => {
+          const { send, bundle } = await startScheduled('length-e2e-move');
+          const lastWorkout = (await bundle.macrocycleScheduledWorkout.getScheduledWorkouts(SEED_PROGRAM, 1)).length;
+          await bundle.liftRecord.appendLiftRecords(SEED_PROGRAM, [
+            { program: SEED_PROGRAM, macrocycleNum: 1, workoutNum: lastWorkout, date: new Date('2026-08-07T00:00:00Z'), lift: 'Squat', setNum: 1, weight: 200, reps: 5, notes: '' },
+          ]);
+          expect((await send('PATCH', `${API}/programs/${SEED_PROGRAM}/macrocycles/1/workouts/${lastWorkout - 1}/reschedule`, { newDate: '2026-08-10' })).statusCode).toBe(204);
+
+          const dry = await send('POST', `${API}/programs/${SEED_PROGRAM}/macrocycles/1/length`, { lengthWeeks: 3, today: '2026-05-21', dryRun: true });
+          expect(dry.statusCode).toBe(200);
+          const { workouts } = dry.json() as { workouts: number };
+          const res = await send('POST', `${API}/programs/${SEED_PROGRAM}/macrocycles/1/length`, { lengthWeeks: 3, today: '2026-05-21', loggedPastEnd: 'move' });
+          expect(res.statusCode).toBe(200);
+          expect(res.json()).toMatchObject({ applied: true, moved: [{ from: lastWorkout, to: workouts }] });
+
+          const records = await bundle.liftRecord.getLiftRecords(SEED_PROGRAM, 1);
+          expect(records.map((r) => r.workoutNum)).toEqual([workouts]);
+          expect(await bundle.workoutDateOverride.getOverridesForMacrocycle(SEED_PROGRAM, 1)).toEqual(new Map());
+          const rows = await bundle.macrocycleScheduledWorkout.getScheduledWorkouts(SEED_PROGRAM, 1);
+          expect(Math.max(...rows.map((r) => r.workoutNum))).toBe(workouts);
+        });
+
+        // #2726 review: the moved workout's lift change, focus choice and import key go with it, and
+        // a cleared workout's focus choice goes, written through each backend's repositories.
+        it('shortening moves a logged workout with its lift change, focus choice and import key', async () => {
+          const { send, bundle } = await startScheduled('length-e2e-move-context');
+          const from = (await bundle.macrocycleScheduledWorkout.getScheduledWorkouts(SEED_PROGRAM, 1)).length - 1;
+          const date = new Date('2026-08-05T00:00:00Z');
+          await bundle.liftRecord.appendLiftRecords(SEED_PROGRAM, [
+            { program: SEED_PROGRAM, macrocycleNum: 1, workoutNum: from, date, lift: 'Squat', setNum: 1, weight: 200, reps: 5, notes: '' },
+          ]);
+          await bundle.workoutLiftOverride.upsertOverride(SEED_PROGRAM, 1, from, { lift: 'Squat', action: 'replace', replacedBy: 'Front Squat' });
+          const choices = { ...emptyFocusDayState(), dismissed: true };
+          await bundle.focus.saveDayState(SEED_PROGRAM, 1, from, choices);
+          await bundle.focus.saveDayState(SEED_PROGRAM, 1, from + 1, choices); // unlogged, past the end: cleared
+          await bundle.importBatch.save({
+            id: 'batch-length-move',
+            userId: '',
+            program: SEED_PROGRAM,
+            destination: 'lift-records',
+            preImage: buildLiftRecordsPreImage(await bundle.liftRecord.getLiftRecords(SEED_PROGRAM, 1)),
+            createdAt: new Date(),
+          });
+
+          const res = await send('POST', `${API}/programs/${SEED_PROGRAM}/macrocycles/1/length`, {
+            lengthWeeks: 3,
+            today: '2026-05-21',
+            loggedPastEnd: 'move',
+            expectedLoggedPastEnd: [from],
+          });
+          expect(res.statusCode).toBe(200);
+          const { moved } = res.json() as { moved: Array<{ from: number; to: number }> };
+          expect(moved).toHaveLength(1);
+          const to = moved[0]!.to;
+
+          const overrides = await bundle.workoutLiftOverride.getOverridesForMacrocycle(SEED_PROGRAM, 1);
+          expect(overrides.get(to)).toEqual([expect.objectContaining({ lift: 'Squat', action: 'replace', replacedBy: 'Front Squat' })]);
+          expect(overrides.get(from) ?? []).toEqual([]);
+          expect([...(await bundle.focus.getDayStatesForMacrocycle(SEED_PROGRAM, 1)).keys()]).toEqual([to]);
+          const batches = await bundle.importBatch.listWithKeysOn(SEED_PROGRAM, 'lift-records', { on: [1] });
+          const key = liftRecordNaturalKey({ macrocycleNum: 1, workoutNum: to, date, lift: 'Squat', setNum: 1 });
+          expect(Object.keys(batches.find((b) => b.id === 'batch-length-move')?.preImage ?? {})).toEqual([key]);
+        });
       });
     });
 

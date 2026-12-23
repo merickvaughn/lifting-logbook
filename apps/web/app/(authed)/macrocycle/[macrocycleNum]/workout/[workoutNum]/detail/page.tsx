@@ -102,6 +102,9 @@ export default async function WorkoutDetailPage({
   // One per `workout.lifts` entry, read by its index, as `buildLiftDetails` maps those one to one
   // and takes its `progressions` the same way.
   const equipment = slotEquipment(workout.lifts, marker, timerAvailable);
+  // The sets logged so far, which the list marks Logged whatever the timer did (#2731). A lift with
+  // none lists its planned sets, which aren't logged ones.
+  const loggedSetNums = workout.lifts.map((wl) => (wl.planned ? [] : wl.sets.map((s) => s.setNum)));
   // Without an active focus block the page keeps its plain layout.
   const focusPlan = focus.plan;
   const tag = stretches ? phaseTag(stretches, sessionDate) : null;
@@ -200,6 +203,7 @@ export default async function WorkoutDetailPage({
           liftDetails={liftDetails}
           customLifts={customLifts}
           equipment={equipment}
+          loggedSetNums={loggedSetNums}
           plan={focusPlan}
         />
       : <>
@@ -236,6 +240,7 @@ export default async function WorkoutDetailPage({
               unit={unit}
               program={program}
               equipment={equipment}
+              loggedSetNums={loggedSetNums}
             />
           </section>
         </>

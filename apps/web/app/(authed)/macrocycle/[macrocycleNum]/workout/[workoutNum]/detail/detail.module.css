@@ -384,8 +384,16 @@
   opacity: 0.6;
 }
 
-.setRowDone .setLabel::after {
+.setRowDone .setLabel::after,
+.setRowLogged .setLabel::after {
   content: ' ✓';
+  color: var(--color-success-text);
+}
+
+/* A set logged in the logger (#2731), apart from one the timer only passed. */
+.loggedTag {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
   color: var(--color-success-text);
 }
 
@@ -480,6 +488,19 @@
   border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-3);
   margin: 0 0 var(--space-4);
+}
+
+/* What a selection change did, under the block's dropdown (#2761). */
+.focusStatus {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+/* Kept in the page while empty, so a screen reader hears what is written into it (display: none
+   would take it out of the accessibility tree); this cancels the header's gap so it takes no space. */
+.focusStatus:empty {
+  margin-top: calc(-1 * var(--space-2));
 }
 
 .focusError {

@@ -2981,6 +2981,63 @@
         }
       }
     },
+    "/v1/programs/{program}/macrocycles/{macrocycleNum}/length": {
+      "post": {
+        "operationId": "MacrocycleGenerationController_changeMacrocycleLength",
+        "tags": [
+          "MacrocycleGeneration"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "macrocycleNum",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeMacrocycleLengthDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeMacrocycleLengthResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/programs/{program}/training-maxes/recalculate": {
       "post": {
         "operationId": "MacrocycleGenerationController_recalculateMaxes",
@@ -6989,6 +7046,7 @@
           "idempotency-key-reused",
           "import-in-progress",
           "import-undo-refused",
+          "length-plan-changed",
           "lift-alias-not-found",
           "lift-modification-exists",
           "lift-modification-not-found",
@@ -6996,6 +7054,8 @@
           "lift-override-exists",
           "lift-override-limit",
           "lift-substitutions-changed",
+          "logged-past-end",
+          "logged-past-end-no-room",
           "macrocycle-busy",
           "macrocycle-id-required",
           "macrocycle-moved",
@@ -8225,6 +8285,103 @@
           "date",
           "weight",
           "unit"
+        ]
+      },
+      "ChangeMacrocycleLengthDto": {
+        "type": "object",
+        "properties": {
+          "lengthWeeks": {
+            "type": "number"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/MacrocycleLengthScheduleChange"
+          },
+          "loggedPastEnd": {
+            "$ref": "#/components/schemas/LoggedPastEndChoice"
+          },
+          "expectedLoggedPastEnd": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "today": {
+            "type": "string"
+          },
+          "dryRun": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lengthWeeks",
+          "today"
+        ]
+      },
+      "ChangeMacrocycleLengthResponse": {
+        "type": "object",
+        "properties": {
+          "macrocycleNum": {
+            "type": "number"
+          },
+          "lengthWeeks": {
+            "type": "number"
+          },
+          "workouts": {
+            "type": "number"
+          },
+          "lastDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "loggedPastEnd": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "shortestHoldingWeeks": {
+            "type": "number",
+            "nullable": true
+          },
+          "canMove": {
+            "type": "boolean"
+          },
+          "moved": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "number"
+                },
+                "to": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            }
+          },
+          "dropped": {
+            "type": "number"
+          },
+          "applied": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "macrocycleNum",
+          "lengthWeeks",
+          "workouts",
+          "lastDate",
+          "loggedPastEnd",
+          "shortestHoldingWeeks",
+          "canMove",
+          "moved",
+          "dropped",
+          "applied"
         ]
       },
       "ClearTrainingDataDto": {
@@ -12782,6 +12939,13 @@
           "url"
         ]
       },
+      "LoggedPastEndChoice": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "move"
+        ]
+      },
       "LoggedSetCountResponse": {
         "type": "object",
         "properties": {
@@ -12890,6 +13054,13 @@
           "completedWorkoutNums",
           "liftOverrides",
           "loggedSetCounts"
+        ]
+      },
+      "MacrocycleLengthScheduleChange": {
+        "type": "string",
+        "enum": [
+          "extend",
+          "redistribute"
         ]
       },
       "MacrocyclePlanRequestDto": {

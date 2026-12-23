@@ -7,6 +7,7 @@ import { ImportSuggestionsService } from '../import-suggestions/import-suggestio
 import { MacrocycleDashboardController } from './macrocycle-dashboard.controller';
 import { MacrocycleGenerationController } from './macrocycle-generation.controller';
 import { MacrocycleGenerationService } from './macrocycle-generation.service';
+import { MacrocycleLengthService } from './macrocycle-length.service';
 import { MacrocyclePlanController } from './macrocycle-plan.controller';
 import { AttachWorkoutController } from './attach-workout.controller';
 import { ImportController } from './import.controller';
@@ -56,6 +57,7 @@ import { WorkoutsController } from './workouts.controller';
     importSuggestionUsageProvider,
     ImportSuggestionsService,
     MacrocycleGenerationService,
+    MacrocycleLengthService,
     NextMacrocycleService,
     // After AuthModule's guard, which AppModule imports first, so an unauthenticated
     // request is still a 401.

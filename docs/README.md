@@ -287,8 +287,8 @@ jobs-to-be-done, non-goals, and v1.0 success metrics.
 See [spec/](spec/README.md) for the specification catalogue: what the app must currently do,
 each entry with a stable ID, its authority and its status
 ([ADR-060](adr/ADR-060-specification-catalogue.md)). It holds
-[requirements.md](spec/requirements.md) and the business rules in [rules.md](spec/rules.md); use
-cases and quality targets follow in the same folder.
+[requirements.md](spec/requirements.md), the business rules in [rules.md](spec/rules.md) and the
+use cases in [use-cases.md](spec/use-cases.md) and the quality targets in [quality.md](spec/quality.md).
 
 ---
 
