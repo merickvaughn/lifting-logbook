@@ -81,4 +81,58 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
 
     await checkControlsClearStrip(page, sets, strip);
   });
+
+  // A lifter who taps, rather than tabs, reaches the next set's Log without scrolling (#2732).
+  test(`when the timer moves on, the next set comes up clear of the dock and the strip, and a set in view stays put, at ${viewport.width}px (#2732)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/macrocycle/1/workout/1');
+    await page.getByRole('button', { name: 'Go to Squat' }).click();
+    const sets = page.getByRole('region', { name: 'Working sets' });
+    await sets.getByRole('button', { name: 'Start timer at set 1' }).click();
+    const dock = page.getByRole('region', { name: 'Workout timer' });
+    await expect(dock).toBeVisible();
+    const strip = page.locator('footer', { hasText: 'Next:' });
+    const logSet = (n: number) => sets.getByRole('button', { name: `Log set ${n}`, exact: true });
+    /** How far the bottom of `target` is below the top of the strip (positive: under it). */
+    const under = async (target: Locator) => {
+      const box = await target.boundingBox();
+      const top = (await strip.boundingBox())?.y ?? 0;
+      return box ? box.y + box.height - top : Infinity;
+    };
+
+    // Set 1's Log just above the strip, so set 2's row is under the strip and the dock.
+    await logSet(1).evaluate((el) => {
+      const stripEl = [...document.querySelectorAll('footer')].find((f) => f.textContent?.includes('Next:'));
+      if (!stripEl) throw new Error('no bottom strip on the page');
+      window.scrollBy(0, el.getBoundingClientRect().bottom - stripEl.getBoundingClientRect().top + 4);
+    });
+    expect(await under(logSet(2))).toBeGreaterThan(0);
+
+    await logSet(1).click();
+    await expect(sets.getByRole('listitem').filter({ hasText: 'Set 2' })).toHaveAttribute('aria-current', 'step');
+    await expect.poll(() => under(logSet(2)), { message: 'set 2’s Log is under the bottom strip' }).toBeLessThanOrEqual(0);
+    await expect(logSet(1)).toBeHidden();
+
+    // Set 3 is already in view, well above the bars: logging set 2 brings it up without moving the
+    // page. Measured at the call itself, since set 2's row shrinks once logged and the browser's
+    // scroll anchoring moves the page for that, whatever this change does.
+    await logSet(3).evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 120));
+    expect(await under(logSet(3))).toBeLessThanOrEqual(0);
+    await page.evaluate(() => {
+      const calls: number[] = [];
+      (window as unknown as { scrollCalls: number[] }).scrollCalls = calls;
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (this: Element, arg?: boolean | ScrollIntoViewOptions) {
+        const y = window.scrollY;
+        original.call(this, arg);
+        calls.push(window.scrollY - y);
+      };
+    });
+    const row3 = sets.getByRole('listitem').filter({ hasText: 'Set 3' });
+    await logSet(2).click();
+    await expect(row3).toHaveAttribute('aria-current', 'step');
+    await expect(logSet(2)).toBeHidden();
+    expect(await page.evaluate(() => (window as unknown as { scrollCalls: number[] }).scrollCalls)).toEqual([0]);
+    expect(await under(logSet(3))).toBeLessThanOrEqual(0);
+  });
 }
