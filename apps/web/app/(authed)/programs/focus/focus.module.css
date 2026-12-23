@@ -156,6 +156,25 @@
   min-height: 24px;
 }
 
+/* The top of an open block: its settings save as they change (#2629). */
+.saveNote {
+  margin: var(--space-3) 0 0;
+}
+
+/* The end of an open block: its Remove, and Done (#2526). */
+.cardEnd {
+  justify-content: space-between;
+  margin-top: var(--space-4);
+}
+
+.cardDone {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
 .confirmRemove {
   display: inline-flex;
   align-items: center;
@@ -262,6 +281,8 @@
 }
 
 .blockCard {
+  /* Brought into view after an add or a `?block=` link: clear of the sticky site header. */
+  scroll-margin-top: 5rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);

@@ -251,6 +251,19 @@ export default function FocusSetup({
   useEffect(() => {
     if (draftSaved) draftSavedRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [draftSaved]);
+  /** The block + Add focus block just stored, until its open card has been shown. */
+  const [added, setAdded] = useState<string | null>(null);
+  // The new block opens above + Add focus block, taller than a phone's screen, and pushes the button
+  // and its focus out of view. Its header comes into view with focus instead, as a `?block=` link's
+  // does, so its first settings and the line saying they save are on screen (#2629 usability test),
+  // and Shift+Tab goes straight back to the prompts above (#2526).
+  useEffect(() => {
+    const card = added && document.getElementById(focusBlockCardId(added));
+    if (!card) return;
+    setAdded(null);
+    card.scrollIntoView?.({ block: 'start' });
+    card.querySelector<HTMLElement>('[aria-controls]')?.focus({ preventScroll: true });
+  }, [added, blocks]);
 
   const weekWorkouts = today ? currentWeek(workouts, today) : [];
   const weekKey = weekWorkouts.map((workout) => workout.workoutNum).join(',');
@@ -896,13 +909,17 @@ export default function FocusSetup({
           onClick={() => {
             if (createHeld) return;
             createBlock(newFocusBlock(addArea, today, owned), true, {
-              saved: (created) =>
+              saved: (created) => {
+                setAdded(created.id);
+                // The picker goes back to the first area without a block, so the next add isn't a repeat.
+                setNewArea(null);
                 announce(
                   `Added the ${created.area} focus block.` +
                     (active.some((block) => block.area === created.area) ? ` ${created.area} now has more than one running.` : '') +
                     // A short or empty pool is explained where it appears (#2289).
                     (owned === undefined ? '' : ' Its lifts were picked from the ones your equipment allows.'),
-                ),
+                );
+              },
             });
           }}
         >
