@@ -207,6 +207,34 @@ describe('createApiClient', () => {
       }
       expect(typeof AbortSignal.timeout).toBe('function');
     });
+
+    // #2726 review: the dashboard always passes its own signal, which must not replace the timeout.
+    describe('changeMacrocycleLength with a caller signal', () => {
+      const hangUntilAborted = (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          if (init?.signal?.aborted) reject(init.signal.reason);
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+        });
+      const body = { lengthWeeks: 15, schedule: 'extend' as const, today: '2025-01-06', dryRun: true };
+
+      it('still times out when the caller never aborts', async () => {
+        mockFetch.mockImplementation(hangUntilAborted);
+        const client = createApiClient({ baseUrl: 'http://api.test', getAuthHeaders: async () => ({ ...AUTH }), requestTimeoutMs: 25 });
+        const caller = new AbortController();
+        await expect(client.changeMacrocycleLength('5-3-1', 1, body, caller.signal)).rejects.toMatchObject({
+          name: 'TimeoutError',
+        });
+      });
+
+      it('aborts when the caller aborts', async () => {
+        mockFetch.mockImplementation(hangUntilAborted);
+        const client = createApiClient({ baseUrl: 'http://api.test', getAuthHeaders: async () => ({ ...AUTH }), requestTimeoutMs: 60_000 });
+        const caller = new AbortController();
+        const pending = client.changeMacrocycleLength('5-3-1', 1, body, caller.signal);
+        caller.abort(new Error('typed past'));
+        await expect(pending).rejects.toThrow('typed past');
+      });
+    });
   });
 
   describe('nullable reads', () => {

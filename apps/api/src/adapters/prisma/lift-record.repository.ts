@@ -397,6 +397,20 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
     }
   }
 
+  async renumberWorkoutSets(program: string, macrocycleNum: number, moves: ReadonlyMap<number, number>): Promise<number> {
+    // One update per workout, one after another on the request's connection. No target holds
+    // sets and no source is a target, so no update meets another's rows.
+    let moved = 0;
+    for (const [from, to] of moves) {
+      const { count } = await this.prisma.liftRecord.updateMany({
+        where: { userId: this.userId, program, macrocycleNum, workoutNum: from },
+        data: { workoutNum: to },
+      });
+      moved += count;
+    }
+    return moved;
+  }
+
   async getMacrocycleDateRanges(program: string, macrocycleNum?: number): Promise<Map<number, DateRange>> {
     // Grouped in SQL and served by `@@index([userId, program, macrocycleNum])`, so listing a
     // program's macrocycles reads no sets.

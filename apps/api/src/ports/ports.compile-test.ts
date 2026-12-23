@@ -110,6 +110,8 @@ const _liftRecordRepo: ILiftRecordRepository = {
     Promise.resolve(0),
   moveWorkoutSets: (): Promise<number> =>
     Promise.resolve(0),
+  renumberWorkoutSets: (): Promise<number> =>
+    Promise.resolve(0),
 };
 
 // ---------------------------------------------------------------------------
@@ -195,6 +197,7 @@ const _workoutDateOverrideRepo: IWorkoutDateOverrideRepository = {
   getOverride: () => Promise.resolve(null),
   getOverridesForMacrocycle: () => Promise.resolve(new Map()),
   upsertOverride: () => Promise.resolve(),
+  deleteOverrides: () => Promise.resolve(),
 };
 
 const _liftAliasRepo: ILiftAliasRepository = {
@@ -413,6 +416,7 @@ const _focusRepo: IFocusRepository = {
   getDayState: () => Promise.resolve(null),
   getDayStatesForMacrocycle: () => Promise.resolve(new Map()),
   saveDayState: (_program, _macrocycleNum, _workoutNum, state) => Promise.resolve(state),
+  deleteDayStates: (): Promise<void> => Promise.resolve(),
 };
 
 const _macrocycleRepo: IMacrocycleRepository = {
