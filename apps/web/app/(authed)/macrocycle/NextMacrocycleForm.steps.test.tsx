@@ -205,8 +205,11 @@ it('refuses to start without a start date, and says why', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent('Choose a start date before you start.');
   expect(startButton()).toHaveAttribute('aria-disabled', 'true');
   expect(startButton()).toHaveAccessibleDescription('Choose a start date before you start.');
+  // The review's row says the date is missing, not a bare "…" (#2836).
+  expect(row('Start date and training days')).toHaveTextContent(/^No start date chosen · /);
 
   await changeStartDate(user, '2027-01-04');
+  expect(row('Start date and training days')).not.toHaveTextContent('No start date chosen');
   expect(startButton()).not.toHaveAttribute('aria-disabled');
   expect(startButton()).not.toHaveAccessibleDescription();
 });

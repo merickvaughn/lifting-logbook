@@ -839,7 +839,8 @@ export default function NextMacrocycleForm({
           <div>
             <dt className={styles.rowLabel}>Start date and training days</dt>
             <dd className={styles.rowValue}>
-              {startDate ? formatDay(startDate) : '…'} · {schedule ? formatSchedule(schedule) : 'No set training days'}
+              {/* "…" only until today is known; a cleared date says so (#2836). */}
+              {startDate ? formatDay(startDate) : dateMissing ? 'No start date chosen' : '…'} · {schedule ? formatSchedule(schedule) : 'No set training days'}
             </dd>
           </div>
           {changeButton('dates', 'start date and training days')}
