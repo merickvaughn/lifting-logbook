@@ -555,6 +555,20 @@ Without a load percentage it is the weight itself.
 
 Code: `packages/core/src/services/maxes/updateMaxes.ts` (`setWeightAsMax`)
 
+### rule-316
+
+**Status:** accepted · **Authority:** [#1855][i-1855] (design record)
+
+When the end-of-macrocycle recalculation reads a set as a max ([rule-53](#rule-53)) or raises the
+max from it ([rule-4](#rule-4)), it uses the share of the max the set was planned at, which can
+differ from its row's load percentage now. A set whose planned weight is within half an increment
+of the current max, and not of the row's share of that max, was planned at the whole max, so it is
+read with no load percentage. Any other set, a set with no planned weight, and a bodyweight set use
+the row's load percentage. Max 100, share 0.7, increment 5: a set planned and lifted at 100 makes
+the max 105, not 150, so a later session planned at 75 flags no reduction.
+
+Code: `packages/core/src/services/maxes/updateMaxes.ts` (`shareSetWasPlannedAt`)
+
 ### rule-54
 
 **Status:** accepted · **Authority:** [ADR-043][adr-043] (amendment of 2026-12-03); [Domain model: progression][dm-progression]
@@ -3088,6 +3102,7 @@ Code: `packages/core/src/supplements/advisories.ts` (`missingAmount`)
 [i-1594]: https://github.com/merickvaughn/lifting-logbook/issues/1594
 [i-1819]: https://github.com/merickvaughn/lifting-logbook/issues/1819
 [i-1846]: https://github.com/merickvaughn/lifting-logbook/issues/1846
+[i-1855]: https://github.com/merickvaughn/lifting-logbook/issues/1855
 [i-2094]: https://github.com/merickvaughn/lifting-logbook/issues/2094
 [i-2274]: https://github.com/merickvaughn/lifting-logbook/issues/2274
 [i-2287]: https://github.com/merickvaughn/lifting-logbook/issues/2287

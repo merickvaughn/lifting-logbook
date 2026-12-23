@@ -111,13 +111,12 @@ describe("updateMaxes reads a set at the share it was planned at (#1855)", () =>
     expect(result.flagged).toEqual([]);
   });
 
+  // At the share, 70 makes the max 105 (which plans 75), and 100 makes it 150 (which plans 105).
   it.each([
-    ["planned at the share", 70, 70],
-    ["with no plan recorded", 100, undefined],
-  ])("a set %s still reads at the share", (_label, weight, plannedWeight) => {
-    const withPlan = run(rowAt(SHARE, "linear"), 100, session(1, "2026-01-05", weight, plannedWeight));
-    const asBefore = run(rowAt(SHARE, "linear"), 100, session(1, "2026-01-05", weight));
-    expect(withPlan.maxes[0]?.weight).toBe(asBefore.maxes[0]?.weight);
-    expect(withPlan.maxes[0]?.weight).toBeGreaterThan(weight === 70 ? 100 : 140);
+    ["planned at the share", 70, 70, 105],
+    ["with no plan recorded", 100, undefined, 150],
+  ])("a set %s still reads at the share", (_label, weight, plannedWeight, expected) => {
+    const result = run(rowAt(SHARE, "linear"), 100, session(1, "2026-01-05", weight, plannedWeight));
+    expect(result.maxes[0]?.weight).toBe(expected);
   });
 });
