@@ -54,9 +54,11 @@ export default function BodyWeightGate({
           id="bw-input"
           className={styles.gateInput}
           type="number"
+          inputMode="decimal"
           min={minWeight}
           max={maxWeight}
-          step="0.5"
+          // Any precision, as History takes: a step of 0.5 made the browser refuse 177.6 (#2873).
+          step="any"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           autoFocus

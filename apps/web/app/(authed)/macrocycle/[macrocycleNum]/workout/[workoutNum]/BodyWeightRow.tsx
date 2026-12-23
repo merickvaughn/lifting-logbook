@@ -91,7 +91,8 @@ export default function BodyWeightRow({
         inputMode="decimal"
         min={min}
         max={max}
-        step="0.1"
+        // Any precision, as History takes, so a two-decimal weigh-in isn't shown as invalid (#2873).
+        step="any"
         value={input}
         aria-invalid={error !== null}
         aria-describedby={error ? 'workout-body-weight-error' : undefined}
