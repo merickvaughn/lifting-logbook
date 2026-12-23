@@ -1,7 +1,7 @@
 // Real-Postgres suite for the #2845 move script. Postgres is provisioned by ../jest.global-setup.js;
 // the script connects as the migrator/owner role, so this suite does too.
 import { PrismaClient } from '@prisma/client';
-import { MoveBackup, MovePlan, PlanMismatchError, parsePlan, runMove, runRestore } from './move-lift-history';
+import { MoveBackup, MovePlan, PlanMismatchError, parseBackup, parsePlan, runMove, runRestore } from './move-lift-history';
 
 const OWNER_DATABASE_URL = process.env.LIFTING_TC_OWNER_DATABASE_URL;
 const describeOrSkip = OWNER_DATABASE_URL ? describe : describe.skip;
@@ -49,8 +49,39 @@ describe('parsePlan', () => {
     ['an unknown table', { ...plan, rows: { liftRecords: ['a'] } }],
     ['a row twice', { ...plan, rows: { liftRecord: ['a', 'a'] } }],
     ['a max with no date', { ...plan, createFromMaxes: [{ program: PROGRAM, weight: 15, dateUpdated: 'never' }] }],
+    ['a max that is not a number', { ...plan, createFromMaxes: [{ program: PROGRAM, weight: NaN, dateUpdated: '2024-06-29' }] }],
+    ['a max of zero', { ...plan, createFromMaxes: [{ program: PROGRAM, weight: 0, dateUpdated: '2024-06-29' }] }],
+    ['two maxes for one program', {
+      ...plan,
+      createFromMaxes: [
+        { program: PROGRAM, weight: 15, dateUpdated: '2024-06-29' },
+        { program: PROGRAM, weight: 10, dateUpdated: '2024-06-29' },
+      ],
+    }],
   ])('refuses a plan with %s', (_, bad) => {
     expect(() => parsePlan(bad)).toThrow();
+  });
+});
+
+describe('parseBackup', () => {
+  const backup = {
+    userId: USER, from: 'lateral-raise', to: 'cable-lateral-raise', capturedAt: '2026-12-23T00:00:00Z',
+    moved: { liftRecord: [{ id: 'a', lift: 'lateral-raise' }] }, createdMaxIds: [],
+  };
+
+  it('accepts a backup the move wrote', () => {
+    expect(parseBackup(backup)).toEqual(backup);
+  });
+
+  it.each([
+    // Without createdMaxIds the restore's delete would have no id filter.
+    ['no createdMaxIds', { ...backup, createdMaxIds: undefined }],
+    ['no user', { ...backup, userId: '' }],
+    ['no moved rows', { ...backup, moved: undefined }],
+    ['an unknown table', { ...backup, moved: { liftRecords: [] } }],
+    ['a row with no lift', { ...backup, moved: { liftRecord: [{ id: 'a' }] } }],
+  ])('refuses a backup with %s', (_, bad) => {
+    expect(() => parseBackup(bad)).toThrow();
   });
 });
 

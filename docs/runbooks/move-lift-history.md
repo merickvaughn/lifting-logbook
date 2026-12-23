@@ -63,8 +63,10 @@ a user id. Rows that can't be told apart stay where they are; list them on the i
 
    Before the first write it saves each row's id and lift, and the ids of the maxes it will create,
    to `move-lift-history-<time>.json.pending` in that directory, refusing to write if it can't, and
-   drops `.pending` once the transaction commits. A file still ending `.pending` describes a run
-   that rolled back. The run takes one transaction scoped to the plan's user.
+   drops `.pending` once the transaction commits. A file still ending `.pending` means the outcome
+   is unknown: the run may have rolled back, or committed and died before the rename. Never delete
+   it unread; check the rows, or run `--restore` with it, which is safe either way. The run takes
+   one transaction scoped to the plan's user.
 5. Check in the app, signed in as the lifter: the new lift lists the moved sets and max, and the old
    one keeps the rest.
 

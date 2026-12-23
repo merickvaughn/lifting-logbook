@@ -24,6 +24,7 @@
  *   npx ts-node scripts/move-lift-history.ts --plan <plan.json> --backup-dir <dir>
  *   npx ts-node scripts/move-lift-history.ts --restore <backup.json>
  */
+import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaClient } from '@prisma/client';
@@ -32,10 +33,14 @@ import { PrismaExecutor, runInteractive } from '../src/adapters/prisma/prisma-tx
 type Tx = PrismaExecutor;
 
 /** The tables a plan can move rows in, by their name in the plan and backup. */
-export const TABLES = ['liftRecord', 'trainingMax', 'trainingMaxHistory', 'customProgramSpec'] as const;
-export type Table = (typeof TABLES)[number];
+const TABLES = ['liftRecord', 'trainingMax', 'trainingMaxHistory', 'customProgramSpec'] as const;
+type Table = (typeof TABLES)[number];
 
-export interface CreatedMax {
+// A move and its restore get the same budget: the migrator connection is remote, and Prisma's
+// default 5 s would end the transaction before scopeTo's 40 s lock timeout could fire.
+const TX_OPTIONS = { maxWait: 60_000, timeout: 120_000 };
+
+interface CreatedMax {
   program: string;
   weight: number;
   /** ISO date, as the import pre-image has it. */
@@ -62,7 +67,7 @@ export interface MoveBackup {
   createdMaxIds: string[];
 }
 
-export type Counts = Record<Table | 'createdMaxes', number>;
+type Counts = Record<Table | 'createdMaxes', number>;
 
 /** Thrown when the plan doesn't match the database; nothing is written. */
 export class PlanMismatchError extends Error {}
@@ -82,11 +87,33 @@ export function parsePlan(raw: unknown): MovePlan {
     if (new Set(ids).size !== ids.length) throw new Error(`rows.${key} names a row twice`);
   }
   for (const max of plan.createFromMaxes ?? []) {
-    if (!text(max.program) || typeof max.weight !== 'number' || Number.isNaN(Date.parse(max.dateUpdated))) {
-      throw new Error('Each createFromMaxes entry needs program, weight and dateUpdated');
+    if (!text(max.program) || !Number.isFinite(max.weight) || max.weight <= 0 || Number.isNaN(Date.parse(max.dateUpdated))) {
+      throw new Error('Each createFromMaxes entry needs program, a positive weight and dateUpdated');
     }
   }
+  const programs = (plan.createFromMaxes ?? []).map((max) => max.program);
+  if (new Set(programs).size !== programs.length) throw new Error('createFromMaxes names a program twice');
   return plan;
+}
+
+/**
+ * Checks a backup file before a restore trusts it. A missing `createdMaxIds` would otherwise
+ * become an empty filter, and the restore would delete every max the user has on `from`.
+ */
+export function parseBackup(raw: unknown): MoveBackup {
+  const b = raw as MoveBackup;
+  const text = (v: unknown) => typeof v === 'string' && v.length > 0;
+  if (!b || !text(b.userId) || !text(b.from) || !text(b.to) || typeof b.moved !== 'object' || b.moved === null) {
+    throw new Error('A backup needs userId, from, to and moved');
+  }
+  if (!Array.isArray(b.createdMaxIds) || !b.createdMaxIds.every(text)) throw new Error('createdMaxIds must be a list of ids');
+  for (const [key, rows] of Object.entries(b.moved)) {
+    if (!(TABLES as readonly string[]).includes(key)) throw new Error(`Unknown table in backup: ${key}`);
+    if (!Array.isArray(rows) || !rows.every((r) => text(r?.id) && text(r?.lift))) {
+      throw new Error(`moved.${key} must be a list of { id, lift }`);
+    }
+  }
+  return b;
 }
 
 // The four tables have the same `id`, `userId` (or program owner) and `lift` columns; Prisma's
@@ -127,28 +154,27 @@ async function collisions(tx: Tx, plan: MovePlan): Promise<string[]> {
   const found: string[] = [];
   const recordIds = plan.rows.liftRecord ?? [];
   if (recordIds.length > 0) {
+    // One query for the sets and one for everything already on `to`, matched on the natural key.
     const sets = await tx.liftRecord.findMany({ where: { id: { in: recordIds } } });
+    const key = (s: (typeof sets)[number]) =>
+      [s.userId, s.program, s.macrocycleNum, s.workoutNum, s.date.toISOString(), s.occurrence, s.setNum].join('|');
+    const onTo = new Map(
+      (await tx.liftRecord.findMany({ where: { userId: plan.userId, lift: plan.to } })).map((s) => [key(s), s.id]),
+    );
     for (const s of sets) {
-      const clash = await tx.liftRecord.findFirst({
-        where: {
-          userId: s.userId, program: s.program, macrocycleNum: s.macrocycleNum, workoutNum: s.workoutNum,
-          date: s.date, lift: plan.to, occurrence: s.occurrence, setNum: s.setNum,
-        },
-      });
-      if (clash) found.push(`lift_record ${s.id} would collide with ${clash.id}`);
+      const clash = onTo.get(key(s));
+      if (clash) found.push(`lift_record ${s.id} would collide with ${clash}`);
     }
   }
   const maxIds = plan.rows.trainingMax ?? [];
-  if (maxIds.length > 0) {
-    const maxes = await tx.trainingMax.findMany({ where: { id: { in: maxIds } } });
-    for (const m of maxes) {
-      const clash = await tx.trainingMax.findFirst({ where: { userId: m.userId, program: m.program, lift: plan.to } });
-      if (clash) found.push(`training_max ${m.id} would collide with ${clash.id}`);
-    }
+  const moving = maxIds.length > 0 ? await tx.trainingMax.findMany({ where: { id: { in: maxIds } } }) : [];
+  const userMaxes = await tx.trainingMax.findMany({ where: { userId: plan.userId, lift: { in: [plan.from, plan.to] } } });
+  for (const m of moving) {
+    const clash = userMaxes.find((x) => x.program === m.program && x.lift === plan.to);
+    if (clash) found.push(`training_max ${m.id} would collide with ${clash.id}`);
   }
   for (const max of plan.createFromMaxes ?? []) {
-    const moving = await tx.trainingMax.findMany({ where: { id: { in: maxIds }, program: max.program } });
-    const held = await tx.trainingMax.findFirst({ where: { userId: plan.userId, program: max.program, lift: plan.from } });
+    const held = userMaxes.find((x) => x.program === max.program && x.lift === plan.from);
     if (held && !moving.some((m) => m.id === held.id)) {
       found.push(`program ${max.program} already has a ${plan.from} max (${held.id})`);
     }
@@ -204,7 +230,7 @@ export async function runMove(
         if (problems.length > 0) throw new PlanMismatchError(`The plan doesn't match the database:\n  ${problems.join('\n  ')}`);
 
         // The ids of the maxes to create are chosen here, so the backup names them before they exist.
-        const toCreate = (plan.createFromMaxes ?? []).map((max) => ({ ...max, id: `move-lift-history-${plan.from}-${max.program}` }));
+        const toCreate = (plan.createFromMaxes ?? []).map((max) => ({ ...max, id: `move-lift-history-${randomUUID()}` }));
         backup = {
           userId: plan.userId, from: plan.from, to: plan.to, capturedAt: new Date().toISOString(), moved,
           createdMaxIds: toCreate.map((m) => m.id),
@@ -239,7 +265,7 @@ export async function runMove(
         if (opts.dryRun) throw new RollBack(counts);
         return counts;
       },
-      { maxWait: 60_000, timeout: 120_000 },
+      TX_OPTIONS,
     );
     if (!backup) throw new Error('unreachable: no backup');
     return { counts, backup };
@@ -254,14 +280,16 @@ export async function runRestore(prisma: PrismaClient, backup: MoveBackup): Prom
   return runInteractive(prisma, async (tx) => {
     await scopeTo(tx, backup.userId);
     const counts = emptyCounts();
-    for (const table of TABLES) {
-      for (const row of backup.moved[table] ?? []) {
-        counts[table] += await setLift(tx, table, [row.id], backup.to, row.lift);
-      }
-    }
+    // Delete the created maxes first: one holds (user, program, from), the key a moved max returns to.
     counts.createdMaxes = (
       await tx.trainingMax.deleteMany({ where: { id: { in: backup.createdMaxIds }, userId: backup.userId, lift: backup.from } })
     ).count;
+    // One update per table and old lift; setLift only touches rows still on `to`.
+    for (const table of TABLES) {
+      const byLift = new Map<string, string[]>();
+      for (const row of backup.moved[table] ?? []) byLift.set(row.lift, [...(byLift.get(row.lift) ?? []), row.id]);
+      for (const [lift, ids] of byLift) counts[table] += await setLift(tx, table, ids, backup.to, lift);
+    }
     for (const table of TABLES) {
       const rows = backup.moved[table] ?? [];
       if (rows.length === 0) continue;
@@ -270,7 +298,7 @@ export async function runRestore(prisma: PrismaClient, backup: MoveBackup): Prom
       if (after.some((r) => want.get(r.id) !== r.lift)) throw new Error(`${table}: read-back found a row not restored`);
     }
     return counts;
-  });
+  }, TX_OPTIONS);
 }
 
 function printCounts(label: string, counts: Counts): void {
@@ -280,7 +308,10 @@ function printCounts(label: string, counts: Counts): void {
 
 function argValue(args: string[], flag: string): string | undefined {
   const i = args.indexOf(flag);
-  return i >= 0 ? args[i + 1] : undefined;
+  if (i < 0) return undefined;
+  const value = args[i + 1];
+  if (!value || value.startsWith('--')) throw new Error(`${flag} needs a value`);
+  return value;
 }
 
 async function main(): Promise<void> {
@@ -290,12 +321,13 @@ async function main(): Promise<void> {
   const backupDir = argValue(args, '--backup-dir');
   const dryRun = args.includes('--dry-run');
   if (!restorePath && !planPath) throw new Error('Pass --plan <file> (with --dry-run or --backup-dir) or --restore <backup>');
+  if (restorePath && (planPath || dryRun || backupDir)) throw new Error('--restore takes no other flags');
   if (planPath && !dryRun && !backupDir) throw new Error('--backup-dir is required to apply: the backup is the only way back');
 
   const prisma = new PrismaClient();
   try {
     if (restorePath) {
-      const backup = JSON.parse(fs.readFileSync(restorePath, 'utf8')) as MoveBackup;
+      const backup = parseBackup(JSON.parse(fs.readFileSync(restorePath, 'utf8')));
       printCounts('Restored rows:', await runRestore(prisma, backup));
       return;
     }
