@@ -122,6 +122,40 @@ test.describe('keyboard focus after a create', () => {
     expect(await focused(page)).toBe('+ Add focus block');
   });
 
+  // #2526: an open block held 40-odd Tab stops between + Add focus block and the prompts above it.
+  // Its Done, the stop just before + Add, closes it and goes to its header.
+  test('gets from + Add focus block back to Renew in at most 20 key presses', async ({ page }) => {
+    const add = page.getByRole('button', { name: '+ Add focus block' });
+    await page.getByRole('combobox', { name: 'Area or quality for a new focus block' }).selectOption('Triceps');
+    const created = saved(page, 'POST');
+    await add.press('Enter');
+    await created;
+    await expect(page.getByRole('button', { name: /^Triceps (Monthly|Quarterly)/, expanded: true })).toBeVisible();
+    expect(await focused(page)).toBe('+ Add focus block');
+
+    let presses = 0;
+    while (!(await focused(page)).startsWith('Renew for') && presses <= 20) {
+      const onDone = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Done with Triceps');
+      await page.keyboard.press(onDone ? 'Enter' : 'Shift+Tab');
+      presses += 1;
+    }
+    expect(await focused(page)).toBe('Renew for November');
+    expect(presses).toBeLessThanOrEqual(20);
+  });
+
+  // #2629: on a phone, right after the add, the open block says its changes save and offers Done.
+  test('a new block shows Done and says changes save, without scrolling, at 375 by 812', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const add = page.getByRole('button', { name: '+ Add focus block' });
+    await page.getByRole('combobox', { name: 'Area or quality for a new focus block' }).selectOption('Triceps');
+    await add.scrollIntoViewIfNeeded();
+    const created = saved(page, 'POST');
+    await add.click();
+    await created;
+    await expect(page.getByRole('button', { name: 'Done with Triceps' })).toBeInViewport();
+    await expect(page.getByText('Changes save as you make them.')).toBeInViewport();
+  });
+
   test('stays on + Add focus block when the save fails', async ({ page }) => {
     await page.route('**/v1/focus**', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
     await page.getByRole('button', { name: '+ Add focus block' }).press('Enter');

@@ -251,6 +251,14 @@ export default function FocusSetup({
   useEffect(() => {
     if (draftSaved) draftSavedRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [draftSaved]);
+  /** Bumped when + Add focus block's block opens above it. */
+  const [added, setAdded] = useState(0);
+  const addRow = useRef<HTMLDivElement>(null);
+  // The new block opens above + Add focus block and pushes it, and the focus on it, off a phone's
+  // screen. Bringing it back shows the end of the new card with it: Done, and that changes save (#2629).
+  useEffect(() => {
+    if (added) addRow.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [added]);
 
   const weekWorkouts = today ? currentWeek(workouts, today) : [];
   const weekKey = weekWorkouts.map((workout) => workout.workoutNum).join(',');
@@ -882,7 +890,7 @@ export default function FocusSetup({
           ))}
         </ul>
       }
-      <div className={`${styles.row} ${styles.addRow}`}>
+      <div ref={addRow} className={`${styles.row} ${styles.addRow}`}>
         <Select<FocusTarget>
           label="Area or quality for a new focus block"
           value={addArea}
@@ -896,13 +904,15 @@ export default function FocusSetup({
           onClick={() => {
             if (createHeld) return;
             createBlock(newFocusBlock(addArea, today, owned), true, {
-              saved: (created) =>
+              saved: (created) => {
+                setAdded((count) => count + 1);
                 announce(
                   `Added the ${created.area} focus block.` +
                     (active.some((block) => block.area === created.area) ? ` ${created.area} now has more than one running.` : '') +
                     // A short or empty pool is explained where it appears (#2289).
                     (owned === undefined ? '' : ' Its lifts were picked from the ones your equipment allows.'),
-                ),
+                );
+              },
             });
           }}
         >

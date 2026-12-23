@@ -179,6 +179,7 @@ export default function FocusBlockCard({
     return () => clearTimeout(timer);
   }, [startDraft, usableDraft, draftLeaves]);
 
+  const toggle = useRef<HTMLButtonElement>(null);
   const poolHeading = useRef<HTMLHeadingElement>(null);
   const deloadSuggestion = suggestDeload(block);
   // Production deploys the web before the API, so for a few minutes an API from before #2234 can
@@ -223,6 +224,7 @@ export default function FocusBlockCard({
     <li id={focusBlockCardId(block.id)} className={styles.blockCard}>
       <div className={styles.blockHead}>
         <button
+          ref={toggle}
           type="button"
           className={`${styles.blockToggle} focus-ring`}
           aria-expanded={open}
@@ -569,10 +571,28 @@ export default function FocusBlockCard({
               </div>
             </Field>
 
-            {/* A queued block's Remove is in its header already. */}
-            {!queued && (
-              <ConfirmRemove label="Remove this focus block" name={`${area} (${rangeLabel(block)})`} danger onConfirm={onRemove} />
-            )}
+            {/* Every setting saves as it changes, which nothing else on the page says (#2629). Done
+                ends the card's long Tab walk: it closes the card and goes back to its header (#2526). */}
+            <div className={`${styles.row} ${styles.cardEnd}`}>
+              {/* A queued block's Remove is in its header already. */}
+              {!queued && (
+                <ConfirmRemove label="Remove this focus block" name={`${area} (${rangeLabel(block)})`} danger onConfirm={onRemove} />
+              )}
+              <span className={styles.cardDone}>
+                <span className={styles.muted}>Changes save as you make them.</span>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnPrimary} focus-ring`}
+                  aria-label={`Done with ${area}`}
+                  onClick={() => {
+                    toggle.current?.focus();
+                    onToggle();
+                  }}
+                >
+                  Done
+                </button>
+              </span>
+            </div>
           </>
         )}
       </div>
