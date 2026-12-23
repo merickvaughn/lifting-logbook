@@ -144,6 +144,11 @@
   background: var(--color-accent-hover);
 }
 
+/* Wide enough for "Resume", so pausing doesn't change its size or move it (#2805). */
+.dockBtnPause {
+  min-width: 6.5em;
+}
+
 /* Skip and stay paused, shown while paused (#2397): the icon alone, a full touch target wide. */
 .dockBtnIcon {
   position: relative;
