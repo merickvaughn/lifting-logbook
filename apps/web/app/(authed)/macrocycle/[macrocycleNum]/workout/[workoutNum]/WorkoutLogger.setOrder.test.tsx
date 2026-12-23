@@ -1,0 +1,219 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { LiftRecordResponse } from '@lifting-logbook/types';
+import WorkoutLogger from './WorkoutLogger';
+import type { LiftData, WorkingSetData, WorkoutLoggerProps } from './types';
+import {
+  createLiftRecord,
+  deleteLiftRecord,
+  fetchEquipment,
+  fetchLiftModificationsByLift,
+  fetchMissingTrainingMaxes,
+  fetchSavedGroups,
+} from '@/lib/client-api';
+
+// A set's Log waits until every earlier working set of its lift is logged or skipped (#2885), so a
+// mis-tap mid-set can't log set 2 before set 1.
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+}));
+
+jest.mock('@/lib/client-api', () => ({
+  createLiftRecord: jest.fn(),
+  updateLiftRecord: jest.fn(),
+  deleteLiftRecord: jest.fn(),
+  recordBodyWeight: jest.fn(),
+  rescheduleWorkout: jest.fn(),
+  fetchLiftModifications: jest.fn(),
+  fetchLiftModificationsByLift: jest.fn(),
+  createLiftModification: jest.fn(),
+  fetchMissingTrainingMaxes: jest.fn(),
+  upsertLiftOverride: jest.fn(),
+  fetchLiftCatalog: jest.fn(),
+  fetchEquipment: jest.fn(),
+  fetchBarbellComplexes: jest.fn(),
+  fetchSavedGroups: jest.fn(),
+  createBarbellComplex: jest.fn(),
+  createProgramDayGroup: jest.fn(),
+  deleteProgramDayGroup: jest.fn(),
+}));
+
+jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
+
+const mockCreateLiftRecord = jest.mocked(createLiftRecord);
+
+function sets(n: number): WorkingSetData[] {
+  return Array.from({ length: n }, (_, i) => ({ setNum: i + 1, totalLoad: 200, reps: 5, amrap: false }));
+}
+
+function makeLift(lift: string, overrides: Partial<LiftData> = {}): LiftData {
+  return { lift, isBodyweightComponent: false, warmUpSets: [], workingSets: sets(3), ...overrides };
+}
+
+function makeProps(overrides: Partial<WorkoutLoggerProps> = {}): WorkoutLoggerProps {
+  return {
+    program: '5-3-1',
+    macrocycleNum: 1,
+    workoutNum: 1,
+    date: '2026-12-03',
+    lifts: [makeLift('Back Squat')],
+    hasBodyweightComponent: false,
+    isReadOnly: false,
+    initialBodyWeight: null,
+    unit: 'lbs',
+    ownMaxes: {},
+    ...overrides,
+  };
+}
+
+function record(lift: string, setNum: number, setGroup?: string): LiftRecordResponse {
+  return {
+    id: `rec-${lift}-${setNum}`,
+    program: '5-3-1',
+    macrocycleNum: 1,
+    workoutNum: 1,
+    date: '2026-12-03',
+    lift,
+    setNum,
+    weight: 200,
+    reps: 5,
+    notes: '',
+    ...(setGroup !== undefined && { setGroup }),
+  };
+}
+
+/** The `<li>` whose set label reads `label`, such as "Set 2" or "Bench Press, set 1". */
+function row(label: string): HTMLElement {
+  const li = screen.getByText(label).closest('li');
+  if (!li) throw new Error(`no row for ${label}`);
+  return li;
+}
+
+async function logSet(user: ReturnType<typeof userEvent.setup>, n: number) {
+  mockCreateLiftRecord.mockResolvedValueOnce(record('Back Squat', n));
+  await user.click(within(row(`Set ${n}`)).getByRole('button', { name: `Log set ${n}` }));
+  await waitFor(() => expect(within(row(`Set ${n}`)).getByText('✓')).toBeInTheDocument());
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(fetchLiftModificationsByLift).mockResolvedValue({});
+  jest.mocked(fetchMissingTrainingMaxes).mockResolvedValue([]);
+  jest.mocked(fetchSavedGroups).mockResolvedValue([]);
+  jest.mocked(fetchEquipment).mockResolvedValue({ equipment: null });
+  window.localStorage.clear();
+});
+
+// spec: requirement-251, rule-321
+describe('WorkoutLogger — a set waits for the sets before it (#2885)', () => {
+  it("marks set 2's Log unavailable, says why, and keeps it focusable", () => {
+    render(<WorkoutLogger {...makeProps()} />);
+
+    const log2 = within(row('Set 2')).getByRole('button', { name: 'Log set 2' });
+    expect(log2).toHaveAttribute('aria-disabled', 'true');
+    expect(log2).not.toBeDisabled();
+    expect(log2).toHaveAccessibleDescription('Log set 1 first');
+    expect(within(row('Set 2')).getByText('Log set 1 first')).toBeInTheDocument();
+    // Set 1 has nothing before it.
+    const log1 = within(row('Set 1')).getByRole('button', { name: 'Log set 1' });
+    expect(log1).not.toHaveAttribute('aria-disabled');
+    expect(within(row('Set 1')).queryByText(/first$/)).not.toBeInTheDocument();
+  });
+
+  it('sends nothing when a waiting set is submitted, by its button or by Enter in a field', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(within(row('Set 2')).getByRole('button', { name: 'Log set 2' }));
+    await user.click(screen.getByRole('spinbutton', { name: 'Set 2 reps' }));
+    await user.keyboard('{Enter}');
+
+    expect(mockCreateLiftRecord).not.toHaveBeenCalled();
+  });
+
+  it("keeps a waiting set's fields open, so the lifter can type ahead", async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+
+    const reps = screen.getByRole('spinbutton', { name: 'Set 2 reps' });
+    await user.clear(reps);
+    await user.type(reps, '7');
+    expect(reps).toHaveValue(7);
+  });
+
+  it('names the earliest open set', () => {
+    render(<WorkoutLogger {...makeProps()} />);
+
+    expect(within(row('Set 3')).getByRole('button', { name: 'Log set 3' })).toHaveAccessibleDescription(
+      'Log set 1 first',
+    );
+  });
+
+  it('frees the next set once set 1 is logged', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await logSet(user, 1);
+
+    const log2 = within(row('Set 2')).getByRole('button', { name: 'Log set 2' });
+    expect(log2).not.toHaveAttribute('aria-disabled');
+    expect(within(row('Set 3')).getByRole('button', { name: 'Log set 3' })).toHaveAccessibleDescription(
+      'Log set 2 first',
+    );
+    await logSet(user, 2);
+    expect(mockCreateLiftRecord).toHaveBeenLastCalledWith(
+      '5-3-1',
+      expect.objectContaining({ lift: 'Back Squat', setNum: 2 }),
+      undefined,
+    );
+  });
+
+  it('frees the next set once set 1 is skipped', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+
+    await user.click(within(row('Set 1')).getByRole('button', { name: 'Skip set 1 today' }));
+
+    expect(within(row('Set 2')).getByRole('button', { name: 'Log set 2' })).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('holds set 3 again when a logged set 1 is deleted, though set 2 is logged', async () => {
+    const user = userEvent.setup();
+    jest.mocked(deleteLiftRecord).mockResolvedValueOnce(undefined);
+    jest.spyOn(window, 'confirm').mockReturnValueOnce(true);
+    render(<WorkoutLogger {...makeProps()} />);
+    await logSet(user, 1);
+    await logSet(user, 2);
+
+    await user.click(within(row('Set 1')).getByRole('button', { name: 'Edit set 1' }));
+    await user.click(within(row('Set 1')).getByRole('button', { name: 'Delete set 1' }));
+
+    await waitFor(() =>
+      expect(within(row('Set 3')).getByRole('button', { name: 'Log set 3' })).toHaveAccessibleDescription(
+        'Log set 1 first',
+      ),
+    );
+  });
+
+  it("waits on a set's own lift only on a superset card, not on the other lift's round", async () => {
+    const user = userEvent.setup();
+    const lifts = [
+      makeLift('Bench Press', { workingSets: sets(2), group: 'A' }),
+      makeLift('Barbell Row', { workingSets: sets(2), group: 'A' }),
+    ];
+    render(<WorkoutLogger {...makeProps({ lifts })} />);
+
+    const bench2 = within(row('Bench Press, set 2')).getByRole('button', { name: 'Log Bench Press, set 2' });
+    expect(bench2).toHaveAccessibleDescription('Log Bench Press set 1 first');
+
+    mockCreateLiftRecord.mockResolvedValueOnce(record('Bench Press', 1, 'A'));
+    await user.click(within(row('Bench Press, set 1')).getByRole('button', { name: 'Log Bench Press, set 1' }));
+    await waitFor(() => expect(within(row('Bench Press, set 1')).getByText('✓')).toBeInTheDocument());
+
+    // Barbell Row set 1 is still open, and Bench Press set 2 doesn't wait on it.
+    expect(
+      within(row('Bench Press, set 2')).getByRole('button', { name: 'Log Bench Press, set 2' }),
+    ).not.toHaveAttribute('aria-disabled');
+  });
+});

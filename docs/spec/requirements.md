@@ -411,6 +411,13 @@ reps, with an optional note.
 
 The lifter can reopen a logged set, change it and save it, or delete it.
 
+### requirement-251
+
+**Status:** accepted · **Authority:** owner decision, [#2885][i-2885] (2026-12-23)
+
+A working set can't be logged while an earlier set of its lift is still open, as [rule-321](rules.md#rule-321)
+decides. Its row says which set to log first, and its weight, reps and notes can still be typed.
+
 ### requirement-39
 
 **Status:** accepted · **Authority:** [Workout logging screen][p-logging]
@@ -1957,6 +1964,7 @@ rest of that proposal does.
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
+[i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255

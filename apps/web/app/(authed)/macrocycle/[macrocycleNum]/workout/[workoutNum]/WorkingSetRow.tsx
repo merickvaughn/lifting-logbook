@@ -79,7 +79,13 @@ export default function WorkingSetRow({
   onDeleted,
   timer,
   stageHint,
+  waitsFor,
 }: {
+  /**
+   * The earliest set of the lift before this one that is neither logged nor skipped (#2885): until
+   * it is, this set's Log is unavailable and the row says which set to log first.
+   */
+  waitsFor?: number | null | undefined;
   /** The id of the text that says what a drop and a rest-pause are, read with the stage controls (#2673). */
   stageHint?: string | undefined;
   /**
@@ -216,6 +222,9 @@ export default function WorkingSetRow({
   const submitName = liftLabel === undefined ? setName : setTitle;
   const choices = editChoices(modifications, loggedRecord);
   const errorId = useId();
+  const waitId = useId();
+  // A set waiting on an earlier one (#2885) can't be logged yet; its form stays open to type ahead.
+  const waiting = !isEdit && waitsFor !== null && waitsFor !== undefined;
   const amrapId = useId();
   const [amrapOpen, setAmrapOpen] = useState(false);
   const weightInput = useRef<HTMLInputElement>(null);
@@ -295,6 +304,8 @@ export default function WorkingSetRow({
 
   async function handleLog(e: React.FormEvent) {
     e.preventDefault();
+    // The button only looks unavailable, and Enter in a field submits too (#2885).
+    if (waiting) return;
     const parsed = parseForm();
     if (!parsed) return;
     const { staged } = parsed;
@@ -624,6 +635,9 @@ export default function WorkingSetRow({
           type="submit"
           data-row-focus="submit"
           disabled={submitting}
+          // Marked unavailable, not disabled, so it keeps focus and is read with why (#2885, as #2669).
+          aria-disabled={waiting || undefined}
+          aria-describedby={waiting ? waitId : undefined}
           aria-label={`${isEdit ? 'Save' : 'Log'} ${submitName}`}
         >
           {submitting ? '…' : isEdit ? 'Save' : 'Log'}
@@ -677,6 +691,11 @@ export default function WorkingSetRow({
           <span className={styles.conversionHint}>
             ≈ {formatWeight(Number(entry.weight), 'lbs', unit)}
           </span>
+        )}
+        {waiting && (
+          <p id={waitId} className={styles.waitNote}>
+            Log {liftLabel === undefined ? 'set' : `${liftLabel} set`} {waitsFor} first
+          </p>
         )}
       </form>
     </li>

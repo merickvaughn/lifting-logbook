@@ -2142,6 +2142,17 @@ Note: decision 23 of [Import macrocycle assignment][p-macro-import] says only "n
 
 Code: `apps/api/src/programs/non-cycle.util.ts` (`latestNonCycleDay`, `nonCycleDate`)
 
+### rule-321
+
+**Status:** accepted · **Authority:** owner decision, [#2885][i-2885] (2026-12-23)
+
+A working set waits while any working set of the same lift in the workout with a lower set number
+is neither logged nor skipped for the day; the row names the lowest such set. On a superset or
+circuit card each lift counts only its own sets. Warm-ups don't count, and the API accepts sets in
+any order.
+
+Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/setOrder.ts` (`firstOpenSetBefore`)
+
 ## Workout timer
 
 ### rule-218
@@ -3113,6 +3124,7 @@ Code: `packages/core/src/supplements/advisories.ts` (`missingAmount`)
 [i-269]: https://github.com/merickvaughn/lifting-logbook/issues/269
 [i-2748]: https://github.com/merickvaughn/lifting-logbook/issues/2748
 [i-2749]: https://github.com/merickvaughn/lifting-logbook/issues/2749
+[i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md
