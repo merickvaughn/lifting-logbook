@@ -72,6 +72,9 @@ export function describeVolumeChange(before: readonly WeeklyVolume[], after: rea
     }
   }
   if (changes.length === 0) return null;
+  // Emptying the program would otherwise list every muscle and week and trail off in "and N more".
+  const anyLeft = [...now.values()].some((weeks) => [...weeks.values()].some((sets) => sets > 0));
+  if (!anyLeft) return 'Weekly sets: every muscle is now at 0.';
   const named = changes.slice(0, MAX_NAMED_CHANGES).join('; ');
   const more = changes.length - MAX_NAMED_CHANGES;
   return `Weekly sets: ${named}${more > 0 ? `; and ${more} more` : ''}.`;

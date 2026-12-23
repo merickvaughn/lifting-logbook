@@ -83,6 +83,10 @@ describe('ProgramEditor — weekly sets', () => {
       ),
     );
     expect(week2).toHaveFocus();
+
+    // Emptying the program says so in one line rather than listing every muscle (usability re-run).
+    await user.click(screen.getByRole('button', { name: 'Remove Bench Press #1 from Day 1' }));
+    await waitFor(() => expect(said()).toContain('Weekly sets: every muscle is now at 0.'));
   });
 
   // #1975 usability: typing "10" was first announced as a change to 1.
