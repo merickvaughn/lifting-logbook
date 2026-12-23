@@ -205,9 +205,19 @@ describe('PhysiquePage (#2276)', () => {
     error.mockRestore();
   });
 
-  it('links to recording measurements and to Physique settings', async () => {
+  it('links to recording measurements, a weigh-in and Physique settings', async () => {
     await renderPage();
     expect(screen.getByRole('link', { name: 'Record measurements' })).toHaveAttribute('href', '/history?tab=measurements#measurements-heading');
+    expect(screen.getByRole('link', { name: 'Record a weigh-in' })).toHaveAttribute('href', '/history?tab=measurements#weight-heading');
     expect(screen.getByRole('link', { name: 'Physique settings' })).toHaveAttribute('href', '/settings/physique');
+  });
+
+  // spec: requirement-237
+  it('links to a weigh-in when the findings could not be read (#2842)', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockFetch.mockRejectedValue(new Error('API 500'));
+    await renderPage();
+    expect(screen.getByRole('link', { name: 'Record a weigh-in' })).toHaveAttribute('href', '/history?tab=measurements#weight-heading');
+    error.mockRestore();
   });
 });
