@@ -1,6 +1,6 @@
 # Proposal: Maintenance Body-Weight Range
 
-**Status:** `draft`
+**Status:** `accepted`
 **Date:** 2026-12-23
 **Issue:** [#2867](https://github.com/merickvaughn/lifting-logbook/issues/2867)
 
