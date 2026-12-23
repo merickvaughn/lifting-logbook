@@ -23,7 +23,10 @@ the chart will have the history a band needs.
 
 **One maintenance range per lifter**, set on Physique settings (`/settings/physique`) beside the
 check thresholds and age. It has a bottom and a top, both required, in lb or kg, stored as entered.
-Clearing it removes the range. Owner decisions, 2026-12-23:
+Clearing it removes the range. To compare, the range and each weigh-in are converted to kg; every
+message shows weights in the lifter's preferred unit. The range is what a Diet maintenance phase
+aims to stay within, so that phase holds back neither suggestion below, and the glossary entry says
+so. Owner decisions, 2026-12-23:
 
 | # | Decision | Chosen | Rejected |
 |---|---|---|---|
@@ -47,7 +50,8 @@ Clearing it removes the range. Owner decisions, 2026-12-23:
    `MAX_WEIGH_IN_AGE_DAYS` (14), there is no current trend and nothing is flagged.
 3. **A diet-phase suggestion.** A trend above the top suggests a Cut; below the bottom, a Bulk. The
    suggestion opens the phase form with that phase starting today. None is shown while a diet phase
-   already heading that way is active (a Cut while above, a Bulk while below). It can be dismissed,
+   already heading that way is active (a Cut while above, a Bulk while below); a Diet maintenance
+   phase holds back neither. It can be dismissed,
    like the training-phase focus-block suggestion (#2478); a dismissal holds until the trend comes
    back inside the range, so the next drift asks again.
 4. **A target in the weight projection.** Once the projection card
@@ -82,6 +86,8 @@ Clearing it removes the range. Owner decisions, 2026-12-23:
   on the Physique page and under the chart, and a trend older than 14 days flags nothing: view-model
   tests for each case, and a component test on each page.
 - [ ] One weigh-in past an edge, with the trend still inside, flags nothing: a view-model test.
+- [ ] A range entered in lb is compared correctly with weigh-ins entered in kg, and the flag shows
+  the lifter's preferred unit: a view-model test with mixed units.
 - [ ] A trend above the range suggests a Cut and below it a Bulk, opening the phase form with that
   phase starting today; an active Cut (above) or Bulk (below) shows none: view-model tests for each
   case and a Playwright test for show and accept.
