@@ -962,7 +962,8 @@ from a training max but has none.
 **Exercises:** [requirement-237](requirements.md#requirement-237),
 [requirement-238](requirements.md#requirement-238),
 [requirement-239](requirements.md#requirement-239),
-[requirement-241](requirements.md#requirement-241)
+[requirement-242](requirements.md#requirement-242),
+[requirement-243](requirements.md#requirement-243)
 
 ## Mobile and sync
 

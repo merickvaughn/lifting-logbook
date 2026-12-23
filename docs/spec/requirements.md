@@ -236,8 +236,14 @@ program, and cannot be dated in the future.
 **Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 The lifter keeps one list of proposed additions, apart from any program's plan. Each entry names a
-lift, catalog or custom, and may name a custom program and a day in it, and carry a note. The
-lifter can add, edit and remove entries from the program editor.
+lift, catalog or custom, and may name a custom program and a day in it, and carry a note.
+
+### requirement-242
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+The lifter can add, edit and remove proposed additions from the program editor, and each change is
+kept without saving the program.
 
 ### requirement-238
 
@@ -263,8 +269,13 @@ A program's details on the Browse view list the proposed additions that name tha
 
 **Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
-Proposed additions change no workout, plan, training max, weekly set count or suggestion. Deleting
-a program keeps the entries that named it, with no program and no day.
+Proposed additions change no workout, plan, training max, weekly set count or suggestion.
+
+### requirement-243
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+Deleting a program keeps the proposed additions that named it, with no program and no day.
 
 ## Macrocycle dashboard
 
@@ -1598,6 +1609,13 @@ nothing is removed. Expired backups are deleted automatically.
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]; [ADR-044][adr-044]
 
 The lifter can clear their training data, after seeing counts of what will go.
+
+### requirement-244
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+The data export includes the lifter's proposed additions, with each lift named rather than given by
+id.
 
 ## Settings
 
