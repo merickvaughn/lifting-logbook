@@ -659,6 +659,28 @@ function totalLoadOf(record: LiftRecord): number {
 }
 
 /**
+ * The share of the max `set` was planned at. That is the row's load share, unless the set's
+ * `plannedWeight` shows it was planned at the whole max: a built-in row that gained a load share
+ * (#1852) reads sets logged before the change under the new share, so a set planned and lifted at
+ * the max of 100 read as a max of 140 and flagged the next, shared session's max as a reduction
+ * (#1855). A plan within half an increment of the max, and not of the share the row plans now,
+ * was at the whole max. A bodyweight set's plan is its added load, not the total its max is in, so
+ * it keeps the row's share, as does a set logged with no plan.
+ */
+function shareSetWasPlannedAt(
+  set: LiftRecord,
+  rule: Rule,
+  current: { weight: number } | undefined,
+): number {
+  const planned = set.plannedWeight;
+  if (rule.loadShare === 1 || !current || planned === undefined || set.loggedBodyWeight !== undefined) {
+    return rule.loadShare;
+  }
+  const near = (weight: number) => Math.abs(planned - weight) < rule.increment / 2;
+  return near(current.weight) && !near(MROUND(current.weight * rule.loadShare, rule.increment)) ? 1 : rule.loadShare;
+}
+
+/**
  * The max `record` would set under its rule, or undefined when it sets none.
  * `current` is the max it moves: undefined for an own max not created yet, which any qualifying set
  * is newer than. `sessionSets` gives that max's sets in the record's workout, best attempt first.
@@ -676,14 +698,14 @@ function proposedMax(
   // A deload moves no max, nor does a row set not to (#1527), whatever its week or type.
   if (rule.weekType === 'deload' || rule.holdsMax) return undefined;
 
-  const asMax = (weight: number) => setWeightAsMax(weight, rule.loadShare, rule.increment);
-
   if (rule.weekType === 'test') {
     // Only process when we see the final set, then walk backwards to find the best
     // unaffected set (in case the final set was flagged as abnormal).
     if (record.setNum !== rule.sets) return undefined;
     const candidate = sessionSets().find((r) => r.reps > 0 && !isAbnormal(r.notes));
-    return candidate && newer(candidate.date) ? { weight: asMax(totalLoadOf(candidate)), date: candidate.date } : undefined;
+    if (!candidate || !newer(candidate.date)) return undefined;
+    const share = shareSetWasPlannedAt(candidate, rule, current);
+    return { weight: setWeightAsMax(totalLoadOf(candidate), share, rule.increment), date: candidate.date };
   }
 
   if (rule.type === 'density') return densityMax(record, rule, current, sessionSets(), previousZone);
@@ -709,7 +731,7 @@ function proposedMax(
   if (rule.lastSet && !sessionMeetsLastSetPlan(sessionSets(), rule.lastSet.plan, rule.sets, rule.lastSet.increment)) {
     return undefined;
   }
-  const updatedWeight = progressedMax(totalLoadOf(record), rule.loadShare, rule.increment);
+  const updatedWeight = progressedMax(totalLoadOf(record), shareSetWasPlannedAt(record, rule, current), rule.increment);
   if (typeof updatedWeight !== "number" || isNaN(updatedWeight)) {
     throw new Error(`Updated weight for ${record.lift} is not a valid number: ${updatedWeight}`);
   }

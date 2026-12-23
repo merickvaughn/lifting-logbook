@@ -67,3 +67,57 @@ describe.each(["linear", "double", "amrap_gated"] as const)("updateMaxes with a 
     expect(maxAfter(rowAt(2 / 3, progression), 70, 44.09)).toBe(75);
   });
 });
+
+// #1855: a built-in row that gained a load share (#1852) reads the sets logged before the change.
+// Those were planned at the whole max, which their `plannedWeight` records.
+describe("updateMaxes reads a set at the share it was planned at (#1855)", () => {
+  const SHARE = 0.7;
+  const session = (workoutNum: number, date: string, weight: number, plannedWeight?: number): LiftRecord[] =>
+    Array.from({ length: 3 }, (_, i) => ({
+      program: "custom",
+      macrocycleNum: 1,
+      workoutNum,
+      date: new Date(date),
+      lift: "Dumbbell Row",
+      setNum: i + 1,
+      weight,
+      reps: 10,
+      notes: "",
+      ...(plannedWeight !== undefined && { plannedWeight }),
+    }));
+  const run = (row: LiftingProgramSpec, trainingMax: number, records: LiftRecord[]) =>
+    updateMaxes([row], [{ lift: row.lift, weight: trainingMax, dateUpdated: new Date("2026-01-01") }], records, {
+      program: "custom",
+      liftOverrides: new Map(),
+      modificationModes: new Map(),
+      modificationMaxes: [],
+    });
+
+  it("a set planned at the whole max progresses by one increment, and the next shared session flags no reduction", () => {
+    const records = [
+      ...session(1, "2026-01-05", 100, 100), // before the change: planned and lifted at the max of 100
+      ...session(2, "2026-01-08", 75, 75), // after it: a max of 105 plans 75 at the share
+    ];
+    const result = run(rowAt(SHARE, "linear"), 100, records);
+    expect(result.flagged).toEqual([]);
+    // 100 becomes 105 (the old plan plus one increment); then 75 raises it to the max whose share plans 80.
+    expect(result.maxes[0]?.weight).toBe(115);
+  });
+
+  it("a test week set planned at the whole max reads as that max", () => {
+    const row = { ...rowAt(SHARE, "linear"), weekType: "test" as const };
+    const result = run(row, 100, session(1, "2026-01-05", 100, 100));
+    expect(result.maxes[0]?.weight).toBe(100);
+    expect(result.flagged).toEqual([]);
+  });
+
+  it.each([
+    ["planned at the share", 70, 70],
+    ["with no plan recorded", 100, undefined],
+  ])("a set %s still reads at the share", (_label, weight, plannedWeight) => {
+    const withPlan = run(rowAt(SHARE, "linear"), 100, session(1, "2026-01-05", weight, plannedWeight));
+    const asBefore = run(rowAt(SHARE, "linear"), 100, session(1, "2026-01-05", weight));
+    expect(withPlan.maxes[0]?.weight).toBe(asBefore.maxes[0]?.weight);
+    expect(withPlan.maxes[0]?.weight).toBeGreaterThan(weight === 70 ? 100 : 140);
+  });
+});
