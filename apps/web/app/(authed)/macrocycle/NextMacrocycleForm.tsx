@@ -267,6 +267,8 @@ export default function NextMacrocycleForm({
 
   // Typing a year passes through "0002", which isn't a day anything can be dated from.
   const startDay = isIsoDay(startDate) ? startDate : '';
+  // The lifter cleared the start date; before the browser's day is known it is empty too (#2759).
+  const dateMissing = !startDate && today !== null;
   const lastDay = runSpec && startDay ? macrocycleLastDay(reviewed, runSpec, schedule, startDay) : null;
   // The blocks to list depend on the program's plan too, so the two reads stand or fall together.
   const focusRead = {
@@ -872,13 +874,19 @@ export default function NextMacrocycleForm({
         so they stay changed even if you don’t start the macrocycle.
       </p>
       {endingText && !switching && <p className={styles.text}>{endingText}</p>}
+      {/* Empty until the browser's day is known; after that, only a date the lifter cleared. */}
+      {dateMissing && (
+        <p id={`${ids}-fix-date`} className={styles.error} role="alert">
+          Choose a start date before you start.
+        </p>
+      )}
       {lengthInvalid && (
-        <p className={styles.error} role="alert">
+        <p id={`${ids}-fix-length`} className={styles.error} role="alert">
           Fix the length before you start.
         </p>
       )}
       {invalidLifts.length > 0 && (
-        <p className={styles.error} role="alert">
+        <p id={`${ids}-fix-maxes`} className={styles.error} role="alert">
           Fix the training max for {invalidLifts.map((m) => m.name).join(', ')} before you start.
         </p>
       )}
@@ -893,6 +901,16 @@ export default function NextMacrocycleForm({
           ref={startButton}
           className={buttons.primary}
           onClick={handleStart}
+          // A screen reader that reaches the disabled button hears why (#2759).
+          aria-describedby={
+            [
+              dateMissing && `${ids}-fix-date`,
+              lengthInvalid && `${ids}-fix-length`,
+              invalidLifts.length > 0 && `${ids}-fix-maxes`,
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
           // Another program starts from the maxes the lifter reviewed, so they must have loaded.
           disabled={starting || !startDate || invalidLifts.length > 0 || lengthInvalid || (switching && !preview)}
         >

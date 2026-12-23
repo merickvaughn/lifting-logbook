@@ -193,6 +193,24 @@ function late<T>(): { answer: Promise<T>; arrive: (value: T) => void } {
   return { answer, arrive };
 }
 
+// #2759 review: a cleared start date disables Start too, and says so, on screen and on the button.
+it('refuses to start without a start date, and says why', async () => {
+  const user = userEvent.setup();
+  renderForm();
+  await waitFor(() => expect(row('Focus blocks')).toHaveTextContent('None during this macrocycle'));
+  await openStep(user, 'start date and training days');
+  await user.clear(screen.getByLabelText('Start date'));
+  await user.click(back());
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Choose a start date before you start.');
+  expect(startButton()).toBeDisabled();
+  expect(startButton()).toHaveAccessibleDescription('Choose a start date before you start.');
+
+  await changeStartDate(user, '2027-01-04');
+  expect(startButton()).toBeEnabled();
+  expect(startButton()).not.toHaveAccessibleDescription();
+});
+
 it('survives a half-typed start date when the lifter has training days', async () => {
   const user = userEvent.setup();
   renderForm({ schedule: { type: 'fixed', days: [0, 2, 4] } });
@@ -1092,10 +1110,13 @@ describe('the length of the macrocycle (#2675)', () => {
     expect(row('Length')).not.toHaveTextContent('own)');
     expect(screen.getByRole('alert')).toHaveTextContent('Fix the length before you start.');
     expect(startButton()).toBeDisabled();
+    // A screen reader that reaches the disabled button hears why (#2759).
+    expect(startButton()).toHaveAccessibleDescription('Fix the length before you start.');
 
     await setLength(user, 'Mesocycles', '26');
     await user.click(back());
     expect(startButton()).toBeEnabled();
+    expect(startButton()).not.toHaveAccessibleDescription();
   });
 
   it('starts another program at its own length again', async () => {
