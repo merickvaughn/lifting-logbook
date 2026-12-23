@@ -267,6 +267,8 @@ export default function NextMacrocycleForm({
 
   // Typing a year passes through "0002", which isn't a day anything can be dated from.
   const startDay = isIsoDay(startDate) ? startDate : '';
+  // The lifter cleared the start date; before the browser's day is known it is empty too (#2759).
+  const dateMissing = !startDate && today !== null;
   const lastDay = runSpec && startDay ? macrocycleLastDay(reviewed, runSpec, schedule, startDay) : null;
   // The blocks to list depend on the program's plan too, so the two reads stand or fall together.
   const focusRead = {
@@ -872,6 +874,12 @@ export default function NextMacrocycleForm({
         so they stay changed even if you don’t start the macrocycle.
       </p>
       {endingText && !switching && <p className={styles.text}>{endingText}</p>}
+      {/* Empty until the browser's day is known; after that, only a date the lifter cleared. */}
+      {dateMissing && (
+        <p id={`${ids}-fix-date`} className={styles.error} role="alert">
+          Choose a start date before you start.
+        </p>
+      )}
       {lengthInvalid && (
         <p id={`${ids}-fix-length`} className={styles.error} role="alert">
           Fix the length before you start.
@@ -895,7 +903,11 @@ export default function NextMacrocycleForm({
           onClick={handleStart}
           // A screen reader that reaches the disabled button hears why (#2759).
           aria-describedby={
-            [lengthInvalid && `${ids}-fix-length`, invalidLifts.length > 0 && `${ids}-fix-maxes`]
+            [
+              dateMissing && `${ids}-fix-date`,
+              lengthInvalid && `${ids}-fix-length`,
+              invalidLifts.length > 0 && `${ids}-fix-maxes`,
+            ]
               .filter(Boolean)
               .join(' ') || undefined
           }
