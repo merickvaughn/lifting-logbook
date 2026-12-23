@@ -90,15 +90,16 @@ These are explicitly out of scope for v1.0. They may be revisited in future mile
 ## Success Metrics
 
 These metrics define what "v1.0 is working" means for the Consistent Intermediate Lifter.
-Measurement methods are noted where non-obvious.
+How to run each measurement is in [`docs/runbooks/prd-metrics.md`](runbooks/prd-metrics.md), and the
+specification catalogue holds them as [quality-4 to quality-9](spec/quality.md).
 
 | Metric | Target | Measurement |
 |--------|--------|-------------|
-| Workout log completion rate | ≥ 90% of planned sessions logged within 24 hours | Session records vs. configured program schedule |
-| Time-to-log a workout | ≤ 2 minutes median | Client-side timing, informally validated |
-| Data loss incidents | 0 in any 30-day period | Error logs + manual review |
-| Mobile availability | App loads and is usable offline for a queued workout | Manual test; offline-first is a v1.0 constraint |
-| Training max updated correctly after each session | 100% match between program rules and recorded max | Automated test coverage on `packages/core` progression logic |
+| Workout log completion rate | ≥ 90% of planned sessions logged within 24 hours | A database query, [`apps/api/metrics/workout-log-completion-rate.sql`](../apps/api/metrics/workout-log-completion-rate.sql): planned workouts from the macrocycle schedule, against when each workout's first set was saved |
+| Time-to-log a workout | ≤ 2 minutes median | Not measured. The logger saves each set while the lifter trains, so the time from a workout's first save to its last is the workout, not the logging; no number separates the two. Logging friction is judged by the usability test each change to the logger carries |
+| Data loss incidents | 0 in any 30-day period | Review of the incident records the [on-call guide](operations/on-call.md) keeps. No log query finds a data loss on its own |
+| Mobile availability | App loads and is usable offline for a queued workout | Not measured yet: the mobile app's offline queue isn't built ([#2809](https://github.com/merickvaughn/lifting-logbook/issues/2809)); then by a test on a device or emulator with the network off |
+| Training max updated correctly after each session | 100% match between program rules and recorded max | The automated tests of `packages/core` progression logic, in `packages/core/tests/core/services/maxes/`, which CI runs |
 
 ---
 
@@ -131,3 +132,4 @@ This is a living document. All changes are made via pull request. Two tiers appl
 |------|---------------|---------|
 | 2026-04-06 | Initial | Document created |
 | 2026-12-10 | Material | Non-Goals: "Nutrition tracking" narrowed to food or macro logging, allowing one optional daily calorie target; "Wearable / sensor integration" narrowed so tracker energy and activity data via Android Health Connect are in scope, while heart rate, sleep and recovery data stay out. Why: the weight projection ([#1871](https://github.com/merickvaughn/lifting-logbook/issues/1871), [proposal](proposals/2026-12-10-weight-projection.md)). Milestone affected: v0.4 — Alpha Release |
+| 2026-12-23 | Material | Success Metrics: each metric's Measurement now says how it is measured or why it isn't. The workout log completion rate is a database query against the time each set was first saved, which sets now record; time-to-log a workout is marked not measured, since the logger is used set by set during the workout; mobile availability waits for the offline queue; data loss is by incident review; training max correctness by the `packages/core` tests. Targets are unchanged. Why: none of the five was measured, and the analytics events meant to time a workout were never sent ([#2652](https://github.com/merickvaughn/lifting-logbook/issues/2652)). Milestone affected: v0.4 — Alpha Release |

@@ -123,7 +123,7 @@ monorepo/
 | Web frontend         | Next.js App Router                                | React Server Components           | [ADR-007](adr/ADR-007-nextjs-app-router-web-frontend.md)                                                    |
 | Mobile (v1)          | React Native (Expo)                               | Shared logic with web             | [ADR-008](adr/ADR-008-mobile-strategy.md)                                                                   |
 | Mobile (v2)          | Native Kotlin (Jetpack Compose)                   | A/B tested against RN             | [ADR-008](adr/ADR-008-mobile-strategy.md)                                                                   |
-| Analytics            | Firebase Analytics                                | Shared event taxonomy             | [ADR-012](adr/ADR-012-analytics-and-ab-testing.md)                                                          |
+| Analytics            | Firebase Analytics                                | Planned, not built                | [ADR-012](adr/ADR-012-analytics-and-ab-testing.md)                                                          |
 | A/B testing          | Optimizely                                        | Both RN and Kotlin SDKs           | [ADR-012](adr/ADR-012-analytics-and-ab-testing.md)                                                          |
 | API server           | NestJS on Fastify                                 | Express comparison removed        | [ADR-011](adr/ADR-011-api-server-nestjs-and-express.md)                                                     |
 | Primary infra        | GKE Autopilot + Helm                              | Kubernetes-native                 | [ADR-009](adr/ADR-009-infrastructure-kubernetes-cloud-run.md)                                               |
@@ -147,7 +147,7 @@ monorepo/
 | [ADR-009](adr/ADR-009-infrastructure-kubernetes-cloud-run.md) | Infrastructure — GKE Autopilot Primary, Cloud Run Comparison  | Accepted · 90/10 split not wired |
 | [ADR-010](adr/ADR-010-multi-tenancy-data-isolation.md)        | Multi-Tenancy Data Isolation Strategy                         | Accepted · RLS implemented ([#511](https://github.com/merickvaughn/lifting-logbook/issues/511)) |
 | [ADR-011](adr/ADR-011-api-server-nestjs-and-express.md)       | API Server — NestJS Primary with Express Legacy Comparison    | Partly superseded · NestJS on Fastify in use; Express removed 2026-06-09; GraphQL never built (amended 2026-12-05) |
-| [ADR-012](adr/ADR-012-analytics-and-ab-testing.md)            | Analytics and A/B Testing — Firebase Analytics and Optimizely | Accepted |
+| [ADR-012](adr/ADR-012-analytics-and-ab-testing.md)            | Analytics and A/B Testing — Firebase Analytics and Optimizely | Not implemented · event taxonomy removed (amended 2026-12-23) |
 | [ADR-013](adr/ADR-013-testing-strategy.md)                    | Testing Strategy                                              | Accepted |
 | [ADR-014](adr/ADR-014-credential-encryption-at-rest.md)       | Credential Encryption at Rest                                 | Accepted |
 | [ADR-015](adr/ADR-015-graphql-dataloader-design.md)           | GraphQL DataLoader Design                                     | Accepted · deferred (no GraphQL yet) |
