@@ -110,8 +110,9 @@ test("the paused bar's icon button shows its name on focus, and Escape hides it 
   await page.getByRole('region', { name: 'Working sets' }).getByRole('button', { name: 'Start timer at set 1' }).click();
   const dock = page.getByRole('region', { name: 'Workout timer' });
   await dock.getByRole('button', { name: 'Pause' }).click();
+  // The icon comes just before Resume, so pausing moves neither Resume nor the main button (#2805).
   await dock.getByRole('button', { name: 'Resume' }).focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
   const stay = dock.getByRole('button', { name: 'Skip prep, stay paused' });
   await expect(stay).toBeFocused();
   const tip = stay.locator('[data-tip]');
@@ -122,8 +123,8 @@ test("the paused bar's icon button shows its name on focus, and Escape hides it 
   await expect(tip).toBeHidden();
   await expect(stay).toBeFocused();
   // Shown again the next time it takes focus.
-  await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
   await expect(tip).toBeVisible();
 
   // On hover, with focus elsewhere, Escape hides it too.
