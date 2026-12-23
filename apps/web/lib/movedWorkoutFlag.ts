@@ -11,6 +11,6 @@ export function movedWorkoutHref(macrocycleNum: number, workoutNum: number): str
 }
 
 /** What the logger says on arriving with the flag. */
-export function movedWorkoutMessage(workoutNum: number): string {
-  return `Moved the logged workout into workout ${workoutNum}.`;
+export function movedWorkoutMessage(macrocycleNum: number, workoutNum: number): string {
+  return `Moved the logged workout into workout ${workoutNum} of macrocycle ${macrocycleNum}.`;
 }

@@ -480,7 +480,7 @@ export default async function WorkoutLoggingPage({
     <>
       <div className={styles.savedNotice}>
         <FinishedNotice flag={SAVED_LIFT_PARAM} message={savedMessage} />
-        <FinishedNotice flag={MOVED_WORKOUT_PARAM} message={movedIn !== undefined ? movedWorkoutMessage(workoutNum) : null} />
+        <FinishedNotice flag={MOVED_WORKOUT_PARAM} message={movedIn !== undefined ? movedWorkoutMessage(macrocycleNum, workoutNum) : null} />
       </div>
       {timerLifts ? (
         <WorkoutTimerProvider

@@ -72,7 +72,7 @@ const NO_CUSTOM_LIFTS: readonly CustomLiftName[] = [];
 /** The max-reset dialog's intro after a logged workout moved in (#2790), whose sets weren't logged today. */
 export const MOVED_IN_INTRO =
   'These lifts’ sets moved in with the workout. Choose whether each one’s training max follows what you ' +
-  'lifted. Either way, these sets won’t move the max again at the end of the macrocycle; Not now leaves them for it.';
+  'lifted: after Yes or No, these sets won’t move the max again. Not now leaves them for the end of the macrocycle.';
 
 // The logger's state lives in hooks of one purpose each, and the rules they apply in
 // `@lifting-logbook/view-models` (#1666), so mobile logs a workout by the same rules.

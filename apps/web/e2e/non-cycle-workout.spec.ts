@@ -492,7 +492,7 @@ test('moves a workout into an empty workout of the current macrocycle and opens 
   // The logger, which asks about training maxes as Finish workout does; the flag is then dropped.
   await expect(page).toHaveURL(/\/macrocycle\/\d+\/workout\/2$/);
   await expect(page.getByRole('status').filter({ hasText: 'Moved the logged' })).toHaveText(
-    'Moved the logged workout into workout 2.',
+    /^Moved the logged workout into workout 2 of macrocycle \d+\.$/,
   );
   // It is no longer a non-cycle workout.
   expect((await request.get(`${MOCK_API}/v1/non-cycle-workouts/1`)).status()).toBe(404);
@@ -511,7 +511,7 @@ test('moves a logged workout in from an empty workout’s page, naming where it 
   await main(page).getByRole('button', { name: 'Move into this workout' }).click();
   await expect(page).toHaveURL(/\/macrocycle\/\d+\/workout\/2$/);
   await expect(page.getByRole('status').filter({ hasText: 'Moved the logged' })).toHaveText(
-    'Moved the logged workout into workout 2.',
+    /^Moved the logged workout into workout 2 of macrocycle \d+\.$/,
   );
   expect((await request.get(`${MOCK_API}/v1/non-cycle-workouts/1`)).status()).toBe(404);
 });

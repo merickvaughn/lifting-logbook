@@ -1578,7 +1578,7 @@ describe('WorkoutLoggingPage — a logged workout just moved in (#2790)', () => 
     })) as ReactElement;
     const html = renderToStaticMarkup(element);
     expect(html).toContain(`data-ask-maxes="${asks}"`);
-    expect(html.includes('Moved the logged workout into workout 1.')).toBe(notice);
+    expect(html.includes('Moved the logged workout into workout 1 of macrocycle 1.')).toBe(notice);
   });
 });
 
