@@ -37,6 +37,8 @@ interface Props {
 
 /** Changes named in one announcement; the rest are counted. */
 const MAX_NAMED_CHANGES = 3;
+/** How long the counts must stay put before a change is announced: a pause in typing. */
+export const ANNOUNCE_DELAY_MS = 600;
 
 /** Each muscle's sets in each week, from the per-week counts (not the merged columns, whose labels shift). */
 function setsByMuscle(weeks: readonly WeeklyVolume[]): Map<string, Map<number, number>> {
@@ -103,13 +105,22 @@ export default function ProgramVolume({ specs, inputs, announceChanges = false }
 
   // The counts the next change is compared with. The counts on opening are only recorded, so loading a
   // program says nothing; a new program's first lift then reads "Chest: 0 to 3".
+  // A change is said once typing pauses, against the counts last said, so typing "10" is read as one
+  // change to 10 and not first as a change to 1.
   const previous = useRef<readonly WeeklyVolume[] | null>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   useEffect(() => {
     if (!announceChanges) return;
-    const said = previous.current && describeVolumeChange(previous.current, muscleWeeks);
-    previous.current = muscleWeeks;
-    if (said) setAnnouncement(said);
+    if (!previous.current) {
+      previous.current = muscleWeeks;
+      return;
+    }
+    const timer = setTimeout(() => {
+      const said = previous.current && describeVolumeChange(previous.current, muscleWeeks);
+      previous.current = muscleWeeks;
+      if (said) setAnnouncement(said);
+    }, ANNOUNCE_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [muscleWeeks, announceChanges]);
 
   // The live region stays in the page with no lifts, so the change that empties it is read too.

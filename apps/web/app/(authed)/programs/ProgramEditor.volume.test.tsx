@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ProgramEditor from './ProgramEditor';
 
@@ -68,12 +68,40 @@ describe('ProgramEditor — weekly sets', () => {
     expect(said().filter((text) => text.startsWith('Weekly sets'))).toEqual([]);
 
     await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Bench Press');
-    expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: 0 to 3;/));
+    await waitFor(() => expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: 0 to 3;/)));
 
     const week2 = screen.getByLabelText('Bench Press #1 Day 1 Week 2 sets');
     await user.clear(week2);
     await user.type(week2, '5');
-    expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest, Week 2: 3 to 5; Front Delts, Week 2: 1\.5 to 2\.5; Triceps, Week 2: 1\.5 to 2\.5\.$/));
+    await waitFor(() =>
+      expect(said()).toContainEqual(
+        expect.stringMatching(/^Weekly sets: Chest, Week 2: 3 to 5; Front Delts, Week 2: 1\.5 to 2\.5; Triceps, Week 2: 1\.5 to 2\.5\.$/),
+      ),
+    );
     expect(week2).toHaveFocus();
+  });
+
+  // #1975 usability: typing "10" was first announced as a change to 1.
+  it('announces a typed number once typing pauses, not each keystroke', async () => {
+    const user = userEvent.setup();
+    render(
+      <ProgramEditor
+        mode="new"
+        activeProgram={null}
+        defaultWeightIncrement={null}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const said = () => screen.getAllByRole('status').map((el) => el.textContent ?? '');
+    await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Bench Press');
+    await waitFor(() => expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: 0 to 3;/)));
+
+    const week2 = screen.getByLabelText('Bench Press #1 Day 1 Week 2 sets');
+    await user.clear(week2);
+    await user.type(week2, '1');
+    expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest: 0 to 3;/));
+    await user.type(week2, '0');
+    await waitFor(() => expect(said()).toContainEqual(expect.stringMatching(/^Weekly sets: Chest, Week 2: 3 to 10;/)));
   });
 });
