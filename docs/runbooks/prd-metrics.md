@@ -25,9 +25,12 @@ header says what counts as planned and as logged; in short:
   day. Planned days and save times are both UTC, so a lifter far from UTC can be judged up to about
   half a day early or late.
 - Sets record when they were saved only since `20261223120000_lift_record_created_at`. A workout
-  with a set saved before that is left out, so start the window after that migration reached
-  production.
+  with a set saved before that, or imported from a file, has no save time and is left out, so start
+  the window after that migration reached production.
 - The window stops two days before today, so every workout in it has had its 24 hours.
+- The schedule holds only the current plan. Re-dating a macrocycle moves its unlogged workouts to
+  today onward, and changing its length rewrites them, so a workout missed before either drops out
+  instead of counting as missed, and the rate can read high by those workouts.
 
 The result is three totals with no user column. Don't add one: telemetry and reports carry a lifter
 only as `user_tag` (CLAUDE.md, Observability rule 5), and the database can't compute it.
@@ -35,15 +38,29 @@ only as `user_tag` (CLAUDE.md, Observability rule 5), and the database can't com
 ### Running it against production
 
 Connect as the migrator the way [`docs/deploy.md`](../deploy.md#connecting-as-the-migrator) says, and
-run the command below in place of its last `psql` line. Run it from the repo root, since `-f` names
-the query file.
+run the command below in place of its last `psql` line. That block runs from `infra/terraform`, so
+the command names the query file as `../../apps/api/metrics/...`.
 
 The migrator sees no rows while FORCE ROW LEVEL SECURITY is on, so the command turns it off for the
 five tables the query reads, in a transaction that ends in `ROLLBACK`, which puts it back and
-changes nothing else. It holds those tables exclusively while the query runs (well under a second
-at today's size), so pages that read them wait that long; each table's wait for its lock is capped
-at one second, and if one gives up, nothing has changed: run it again. A result of `planned` 0 for a
-window with planned workouts means FORCE was still on.
+changes nothing else. It takes the tables one at a time and holds each exclusively until the
+`ROLLBACK`, waiting up to one second for each, so pages that read them can be held up for about five
+seconds plus the query. If a wait gives up, nothing has changed: run it again. A result of `planned`
+0 for a window with planned workouts means FORCE was still on.
+
+Run it when nobody is using the app and no import is running: an import holds these tables for up
+to 30 seconds, and a page write that holds one of them while it waits for another can deadlock with
+this command, when Postgres may cancel the lifter's request rather than the command. First check
+that this reads 0, the advisory-lock check [`docs/deploy.md`](../deploy.md) runs before its own
+FORCE switches:
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
+  -c "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND mode = 'ExclusiveLock' AND granted
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+```
+
+Then:
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 -v from=2026-12-24 -v to=2027-01-31 \
@@ -54,12 +71,13 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 -v from=2026-12-24 -v to=2027-01-31 \
   -c "ALTER TABLE macrocycle_scheduled_workout NO FORCE ROW LEVEL SECURITY" \
   -c "ALTER TABLE workout_date_override NO FORCE ROW LEVEL SECURITY" \
   -c "ALTER TABLE workout_skip_override NO FORCE ROW LEVEL SECURITY" \
-  -f apps/api/metrics/workout-log-completion-rate.sql \
+  -f ../../apps/api/metrics/workout-log-completion-rate.sql \
   -c "ROLLBACK"
 ```
 
 Set `from` and `to` to the window's first and last planned days. psql runs the `-c` and `-f`
 options in order in one session ([psql](https://www.postgresql.org/docs/current/app-psql.html)).
 [`workout-log-completion-rate.db.e2e.spec.ts`](../../apps/api/src/metrics/workout-log-completion-rate.db.e2e.spec.ts)
-runs the query on a test database, and reads the table list above from this file to check that the
-migrator sees every lifter's rows with exactly those tables switched.
+runs the query on a test database. It reads the table list above from this file, checks that it
+names exactly the tables the query reads, and checks that the migrator sees every lifter's rows with
+those tables switched.

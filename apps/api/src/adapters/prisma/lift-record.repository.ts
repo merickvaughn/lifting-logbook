@@ -200,7 +200,9 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
     return rows.map((r) => rowToLiftRecord({ ...r, notes: '' }));
   }
 
-  async appendLiftRecords(program: string, records: LiftRecord[]): Promise<number> {
+  async appendLiftRecords(program: string, records: LiftRecord[], options?: { imported?: boolean }): Promise<number> {
+    // An imported set has no save time (#2652); any other gets the column's default, now.
+    const savedAt = options?.imported ? { createdAt: null } : {};
     const { count } = await this.prisma.liftRecord.createMany({
       data: records.map((r) => ({
         userId: this.userId,
@@ -222,6 +224,7 @@ export class PrismaLiftRecordRepository implements ILiftRecordRepository {
         ...withPlannedWeight(r.plannedWeight),
         ...withLoggedBodyWeight(r.loggedBodyWeight),
         ...setStructureData(r),
+        ...savedAt,
       })),
       skipDuplicates: true,
     });

@@ -9,6 +9,9 @@ import 'reflect-metadata';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { PrismaLiftRecordRepository } from '../adapters/prisma/lift-record.repository';
+import { PrismaTrainingDataRepository } from '../adapters/prisma/training-data.repository';
+import { TRAINING_TABLES, TrainingData } from '../ports/ITrainingDataRepository';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
 const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
@@ -125,8 +128,10 @@ describeOrSkip('the workout log completion rate (#2652)', () => {
     await owner?.$disconnect();
   }, DB_E2E_HOOK_TIMEOUT_MS);
 
-  it('stamps a new set with when it was saved, and an edit keeps it', async () => {
+  it('stamps a new set with when it was saved, in UTC whatever the session time zone, and an edit keeps it', async () => {
     await inRolledBackTransaction(owner, async (tx) => {
+      // The column has no time zone, so a database default would store the session's local time.
+      await tx.$executeRawUnsafe(`SET LOCAL TIME ZONE 'America/New_York'`);
       const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT now() AT TIME ZONE 'UTC' AS now`;
       const saved = await tx.liftRecord.create({
         data: { userId: USER, program: PROGRAM, macrocycleNum: 1, workoutNum: 1, date: day('2026-01-05'), lift: 'squat', setNum: 1, weight: 225, reps: 5 },
@@ -135,6 +140,29 @@ describeOrSkip('the workout log completion rate (#2652)', () => {
       expect(Math.abs((saved.createdAt?.getTime() ?? 0) - now.getTime())).toBeLessThan(60_000);
       const edited = await tx.liftRecord.update({ where: { id: saved.id }, data: { reps: 6 } });
       expect(edited.createdAt).toEqual(saved.createdAt);
+    });
+  }, DB_E2E_HOOK_TIMEOUT_MS * 2);
+
+  it('stores an imported set, and a set restored from a snapshot taken before the column, with no save time', async () => {
+    await inRolledBackTransaction(owner, async (tx) => {
+      const db = tx as unknown as PrismaClient;
+      const set = (workoutNum: number) => ({
+        program: PROGRAM, macrocycleNum: 1, workoutNum, date: day('2026-01-05'), lift: 'squat', setNum: 1, weight: 225, reps: 5, notes: '',
+      });
+      const records = new PrismaLiftRecordRepository(db, USER);
+      await records.appendLiftRecords(PROGRAM, [set(1)], { imported: true });
+      await records.appendLiftRecords(PROGRAM, [set(2)]);
+
+      const saved = new Date('2026-01-06T20:00:00.000Z');
+      const empty = Object.fromEntries(TRAINING_TABLES.map((t) => [t, []])) as unknown as TrainingData;
+      await new PrismaTrainingDataRepository(db, USER).insertMissing({
+        ...empty,
+        liftRecords: [{ ...set(3), userId: USER }, { ...set(4), userId: USER, createdAt: saved }],
+      });
+
+      const rows = await tx.liftRecord.findMany({ where: { userId: USER }, orderBy: { workoutNum: 'asc' } });
+      expect(rows.map((r) => [r.workoutNum, r.createdAt === null])).toEqual([[1, true], [2, false], [3, true], [4, false]]);
+      expect(rows[3].createdAt).toEqual(saved);
     });
   }, DB_E2E_HOOK_TIMEOUT_MS * 2);
 
@@ -160,10 +188,14 @@ describeOrSkip('the workout log completion rate (#2652)', () => {
   }, DB_E2E_HOOK_TIMEOUT_MS * 2);
 
   it("sees every lifter as the migrator only with the runbook's FORCE switch", async () => {
-    const tables = [...RUNBOOK.matchAll(/ALTER TABLE (\w+) NO FORCE ROW LEVEL SECURITY/g)].map((m) => m[1]);
-    expect(tables.sort()).toEqual(
-      ['lift_record', 'macrocycle', 'macrocycle_scheduled_workout', 'workout_date_override', 'workout_skip_override'],
-    );
+    // The runbook must switch exactly the tables the query reads.
+    const tables = [...RUNBOOK.matchAll(/ALTER TABLE (\w+) NO FORCE ROW LEVEL SECURITY/g)].map((m) => m[1]).sort();
+    const ctes = new Set([...QUERY.matchAll(/\b([a-z_]+) AS \(/g)].map((m) => m[1]));
+    const read = [...new Set([...QUERY.matchAll(/\b(?:FROM|JOIN)\s+([a-z_]+)/g)].map((m) => m[1]))]
+      .filter((name) => !ctes.has(name))
+      .sort();
+    expect(read).toHaveLength(5);
+    expect(tables).toEqual(read);
 
     await inRolledBackTransaction(owner, async (tx) => {
       await seed(tx);

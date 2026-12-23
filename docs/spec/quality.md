@@ -89,7 +89,9 @@ At least 90% of planned sessions are logged within 24 hours of the day they are 
 **Measured by:** the query [`workout-log-completion-rate.sql`][q-completion], run against the
 production database as [`prd-metrics.md`][rb-prd-metrics] says. It compares each planned workout's
 day with when its first set was saved, which sets record since [#2652][i-2652].
-[`workout-log-completion-rate.db.e2e.spec.ts`][t-completion] checks the query, in `apps/api`.
+[`workout-log-completion-rate.db.e2e.spec.ts`][t-completion] checks the query, in `apps/api`. The
+schedule holds only the current plan, so a workout missed before a macrocycle is re-dated or
+resized drops out rather than counting as missed, and the rate can read high.
 
 ### quality-6
 

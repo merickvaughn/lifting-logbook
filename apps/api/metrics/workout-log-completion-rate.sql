@@ -11,8 +11,13 @@
 --
 -- It counts as logged within 24 hours when its first set was saved before the end of the day after
 -- its planned day. Days and save times are both UTC, so a lifter far from UTC can be judged up to
--- about half a day early or late. A workout with any set saved before lift_record."createdAt"
--- existed is left out: when it was first saved is unknown.
+-- about half a day early or late. A workout with a set that has no save time is left out: one saved
+-- before lift_record."createdAt" existed, or imported from a file, was logged at a time the app
+-- doesn't know.
+--
+-- The schedule holds only the current plan. Re-dating a macrocycle moves its unlogged workouts to
+-- today onward, and changing its length rewrites them, so a workout missed before either drops out
+-- of the window instead of counting as missed. The rate can read high by those workouts.
 --
 -- The result is totals only, with no user column (CLAUDE.md Observability rule 5).
 
@@ -37,16 +42,17 @@ WITH planned AS (
   )
 ),
 judged AS (
-  SELECT
-    p.planned_date,
-    (SELECT min(r."createdAt") FROM lift_record r
-      WHERE r."userId" = p."userId" AND r.program = p.program
-        AND r."macrocycleNum" = p."macrocycleNum" AND r."workoutNum" = p."workoutNum") AS first_saved,
-    EXISTS (SELECT 1 FROM lift_record r
-      WHERE r."userId" = p."userId" AND r.program = p.program
-        AND r."macrocycleNum" = p."macrocycleNum" AND r."workoutNum" = p."workoutNum"
-        AND r."createdAt" IS NULL) AS untimed
+  SELECT p.planned_date, sets.first_saved, sets.untimed
   FROM planned p
+  -- One pass over the workout's sets; a workout with none has no first save and isn't untimed.
+  CROSS JOIN LATERAL (
+    SELECT
+      min(r."createdAt") AS first_saved,
+      COALESCE(bool_or(r."createdAt" IS NULL), false) AS untimed
+    FROM lift_record r
+    WHERE r."userId" = p."userId" AND r.program = p.program
+      AND r."macrocycleNum" = p."macrocycleNum" AND r."workoutNum" = p."workoutNum"
+  ) sets
   WHERE p.planned_date >= :'from'::date
     AND p.planned_date <= LEAST(:'to'::date, (now() AT TIME ZONE 'UTC')::date - 2)
     AND (p.macrocycle_end IS NULL OR p.planned_date <= p.macrocycle_end)

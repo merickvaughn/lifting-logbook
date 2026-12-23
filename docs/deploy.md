@@ -1398,6 +1398,27 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261222120000_macrocycle_length_weeks'"
 ```
 
+#### The set save time migration (#2652)
+
+`20261223120000_lift_record_created_at` adds `lift_record.createdAt`, null for every stored set, and
+then gives it a default, so each set saved after it records when. It rewrites no row. The old API
+revision never reads the column, and rows it inserts get the default. It locks `lift_record` briefly,
+waiting up to 40 seconds behind an import, and pages that read sets wait behind it for that long. It
+runs in one transaction, so a failure changes nothing: mark it rolled back as above, naming this
+migration, and re-run the failed deploy jobs.
+
+To reverse it after it succeeded: deploy API revisions from before #2652, since the current API
+writes the column, then run `down.sql` as the migrator and delete the migration's row from
+`_prisma_migrations` in one transaction. Dropping the column loses every save time recorded since,
+so the [workout log completion rate](runbooks/prd-metrics.md) can't be measured for that time again.
+From the `infra/terraform` directory the migrator block runs in:
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f ../../apps/api/prisma/migrations/20261223120000_lift_record_created_at/down.sql \
+  -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261223120000_lift_record_created_at'"
+```
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role
