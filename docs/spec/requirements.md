@@ -429,6 +429,14 @@ saved for, so a past workout's prompt doesn't read as today's.
 Once the body-weight prompt has saved, the logger's Body weight row shows that weight and says it is
 saved, so the lifter isn't left to press Save again.
 
+### requirement-266
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [Body weight history][p-body-weight]
+
+The body-weight prompt offers the workout's date, so the lifter can change it before saving; the
+weigh-in is then saved for the new date, and the workout moves to it as the logger's Date row moves
+it.
+
 ### requirement-35
 
 **Status:** accepted · **Authority:** [J4][jobs]; [Body weight history][p-body-weight]
