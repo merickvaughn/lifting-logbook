@@ -844,7 +844,8 @@ function fieldName(kind: MeasurementKindDef, side: BodyMeasurementSide): string 
 }
 
 // padY leaves room under the lowest point for the 13 px date labels (#2863).
-const CHART = { width: 600, height: 200, padX: 40, padY: 24 };
+// padLeft holds a value with its unit, "100.5 cm" (#2864).
+const CHART = { width: 600, height: 200, padLeft: 72, padX: 40, padY: 24 };
 const DAY_MS = 86_400_000;
 
 /**
@@ -1005,9 +1006,10 @@ function MeasurementChart({
   const values = all.map((p) => p.value);
   const [minDay, maxDay] = [Math.min(...days), Math.max(...days)];
   const [min, max] = [Math.min(...values), Math.max(...values)];
-  const { height, padX, padY } = CHART;
+  const { height, padLeft, padX, padY } = CHART;
   const width = chartWidth;
-  const x = (day: number) => (maxDay === minDay ? width / 2 : padX + ((day - minDay) / (maxDay - minDay)) * (width - 2 * padX));
+  const x = (day: number) =>
+    maxDay === minDay ? width / 2 : padLeft + ((day - minDay) / (maxDay - minDay)) * (width - padLeft - padX);
   const y = (v: number) => (max === min ? height / 2 : padY + ((max - v) / (max - min)) * (height - 2 * padY));
   const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))].sort();
   // The stored values in the table's order, each date's sides together. A calculated one isn't stored.
@@ -1039,19 +1041,19 @@ function MeasurementChart({
         <svg ref={chartRef} className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
           {flat ? (
             <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
-              {min}
+              {min} {unit}
             </text>
           ) : (
             <>
               <text x={4} y={padY} className={styles.chartLabel}>
-                {max}
+                {max} {unit}
               </text>
               <text x={4} y={height - padY} className={styles.chartLabel}>
-                {min}
+                {min} {unit}
               </text>
             </>
           )}
-          <text x={padX} y={height - 2} className={styles.chartLabel}>
+          <text x={padLeft} y={height - 2} className={styles.chartLabel}>
             {firstDate}
           </text>
           <text x={width - padX} y={height - 2} textAnchor="end" className={styles.chartLabel}>
