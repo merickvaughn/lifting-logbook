@@ -196,7 +196,12 @@ export default function BodyWeightTab({
         !loadFailed && <p className={styles.empty}>No weigh-ins yet.</p>
       ) : (
         <>
-          <BodyWeightChart entries={oldestFirst} unit={unit} />
+          {/* One weigh-in is one dot in an empty strip, and the list below shows it (#2848). */}
+          {oldestFirst.length > 1 ? (
+            <BodyWeightChart entries={oldestFirst} unit={unit} />
+          ) : (
+            <p className={styles.bodyWeightHint}>Your weight chart starts with your second weigh-in.</p>
+          )}
           <div className={styles.tableWrapper}>
             <table className={styles.table} aria-label="Weigh-ins, newest first">
               <thead>
@@ -437,7 +442,7 @@ const BodyWeightChart = memo(function BodyWeightChart({
   entries,
   unit,
 }: {
-  /** Oldest first, at least one. */
+  /** Oldest first, at least two, so at least two dates. */
   entries: BodyWeightResponse[];
   unit: WeightUnit;
 }) {
@@ -460,15 +465,27 @@ const BodyWeightChart = memo(function BodyWeightChart({
 
   const first = points[0]?.date;
   const last = points[points.length - 1]?.date;
-  const label = `Body weight from ${first} to ${last}, between ${minWeight} and ${maxWeight} ${unit}`;
+  // Every weigh-in at one weight: a flat line, labelled once beside it (#2848).
+  const flat = maxWeight === minWeight;
+  const label = flat
+    ? `Body weight from ${first} to ${last}, steady at ${minWeight} ${unit}`
+    : `Body weight from ${first} to ${last}, between ${minWeight} and ${maxWeight} ${unit}`;
   return (
     <svg className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
-      <text x={4} y={padY} className={styles.chartLabel}>
-        {maxWeight}
-      </text>
-      <text x={4} y={height - padY} className={styles.chartLabel}>
-        {minWeight}
-      </text>
+      {flat ? (
+        <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
+          {minWeight}
+        </text>
+      ) : (
+        <>
+          <text x={4} y={padY} className={styles.chartLabel}>
+            {maxWeight}
+          </text>
+          <text x={4} y={height - padY} className={styles.chartLabel}>
+            {minWeight}
+          </text>
+        </>
+      )}
       <polyline points={line} className={styles.chartLine} />
       {points.map((p) => (
         <circle key={p.date} cx={x(p.day)} cy={y(p.weight)} r={3} className={styles.chartPoint} />

@@ -44,8 +44,8 @@ describe('lookupByStoredId', () => {
   });
 
   it('keeps two names apart, since a program can set them up as separate slots', () => {
-    const find = lookupByStoredId([['C. Lat Raise', 1]]);
-    expect(liftIdFor('C. Lat Raise')).toBe(liftIdFor('Lateral Raise'));
+    const find = lookupByStoredId([['Lateral Raises', 1]]);
+    expect(liftIdFor('Lateral Raises')).toBe(liftIdFor('Lateral Raise'));
     expect(find('Lateral Raise')).toBeUndefined();
   });
 
@@ -70,8 +70,8 @@ describe('storedIdListing', () => {
   });
 
   it('keeps two names apart', () => {
-    const listing = storedIdListing(['C. Lat Raise', 'Lateral Raise']);
-    expect(listing('C. Lat Raise')).toBe('C. Lat Raise');
+    const listing = storedIdListing(['Lateral Raises', 'Lateral Raise']);
+    expect(listing('Lateral Raises')).toBe('Lateral Raises');
     expect(listing('Lateral Raise')).toBe('Lateral Raise');
   });
 });

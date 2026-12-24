@@ -31,7 +31,8 @@ describe('defaultFocusPool', () => {
   // The rule (#2336): fewest primary muscles outside the area, then the area listed first, then
   // catalog order. A catalog change that moves one of these changes what new blocks start with.
   it.each([
-    ['Shoulders', ['Face Pull', 'Lateral Raise', 'Arnold Press']],
+    // #2845: Cable Lateral Raise trains Side Delts alone, like Lateral Raise, and comes after it.
+    ['Shoulders', ['Face Pull', 'Lateral Raise', 'Cable Lateral Raise']],
     ['Biceps', ['Cable Curl', 'Wide-Grip Cable Curl', 'Hammer Curl']],
     ['Triceps', ['Rope Pushdown', 'Overhead Extension', 'Skull Crusher']],
     ['Back', ['Lat Pulldown', 'Dumbbell Row', 'Cable Row']],
@@ -144,7 +145,7 @@ const OWNER = ['barbell', 'adjustable-bench', 'rack', 'pull-up-bar', 'dip-bars',
 describe('a pool for the equipment the lifter has', () => {
   // Lifts the owner can't do drop out before the top 3 are taken, so the next ones move up.
   it.each([
-    ['Shoulders', ['Face Pull', 'Lateral Raise', 'Landmine Press']],
+    ['Shoulders', ['Face Pull', 'Lateral Raise', 'Cable Lateral Raise']],
     ['Biceps', ['Cable Curl', 'Wide-Grip Cable Curl', 'Hammer Curl']],
     ['Triceps', ['Rope Pushdown', 'Overhead Extension', 'Skull Crusher']],
     ['Back', ['Lat Pulldown', 'Cable Row', 'Straight-Arm Pulldown']],

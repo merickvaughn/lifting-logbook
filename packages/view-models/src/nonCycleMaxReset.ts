@@ -78,7 +78,7 @@ export function nonCycleMaxResets(
       return same.length === 1 ? same[0] : undefined;
     }
     // A catalog id is matched this way too, so an imported `lateral-raise` set doesn't pick between
-    // a program's `C. Lat Raise` and `Lateral Raise` either.
+    // a program's `Lateral Raises` and `Lateral Raise` either.
     const id = liftIdFor(name);
     // Nor does a catalog lift's set find a custom lift named like it.
     const spellings = bases.filter((basis) => !customOf(basis.lift) && liftIdFor(basis.lift) === id);

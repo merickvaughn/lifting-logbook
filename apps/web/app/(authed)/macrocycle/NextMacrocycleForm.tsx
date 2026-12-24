@@ -334,8 +334,12 @@ export default function NextMacrocycleForm({
     }
   }
 
+  // Start stays focusable while it can't start (#2833), so a press is refused here instead.
+  const startBlocked =
+    starting || !startDate || invalidLifts.length > 0 || lengthInvalid || (switching && !preview);
+
   async function start() {
-    if (!startDate || invalidLifts.length > 0 || lengthInvalid) return;
+    if (startBlocked) return;
     setStarting(true);
     setError(null);
     let result: StartNextMacrocycleResponse;
@@ -380,6 +384,7 @@ export default function NextMacrocycleForm({
   }
 
   function handleStart() {
+    if (startBlocked) return;
     if (switching) {
       returnTo.current = 'start';
       setStep('confirm');
@@ -789,6 +794,17 @@ export default function NextMacrocycleForm({
                     const typed = edits[m.lift] !== undefined && value !== m.suggested?.weight;
                     const source = sourceText(m);
                     const why = typed ? 'your change' : source.charAt(0).toLowerCase() + source.slice(1);
+                    if (invalidLifts.includes(m)) {
+                      // The typed entry, not "no max yet", so the review doesn't hide what to fix (#2834).
+                      return (
+                        <li key={m.lift}>
+                          {m.name}:{' '}
+                          <span className={styles.hintError}>
+                            “{edits[m.lift]?.trim()}” isn’t a positive number to start from
+                          </span>
+                        </li>
+                      );
+                    }
                     return (
                       <li key={m.lift}>
                         {m.name}: {value === null ? 'no max yet' : show(value)}
@@ -901,7 +917,7 @@ export default function NextMacrocycleForm({
           ref={startButton}
           className={buttons.primary}
           onClick={handleStart}
-          // A screen reader that reaches the disabled button hears why (#2759).
+          // A screen reader that reaches the unavailable button hears why (#2759).
           aria-describedby={
             [
               dateMissing && `${ids}-fix-date`,
@@ -911,8 +927,9 @@ export default function NextMacrocycleForm({
               .filter(Boolean)
               .join(' ') || undefined
           }
-          // Another program starts from the maxes the lifter reviewed, so they must have loaded.
-          disabled={starting || !startDate || invalidLifts.length > 0 || lengthInvalid || (switching && !preview)}
+          // aria-disabled, not disabled, so Tab still reaches it and hears why (#2833); another
+          // program starts from the maxes the lifter reviewed, so they must have loaded.
+          aria-disabled={startBlocked || undefined}
         >
           {startLabel}
         </button>
