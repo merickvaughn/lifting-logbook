@@ -230,7 +230,7 @@ export default function BodyWeightTab({
               <tbody>
                 {newestFirst.map((e) => (
                   <tr key={e.date}>
-                    <td>{e.date}</td>
+                    <td className={styles.dateCell}>{e.date}</td>
                     {editing?.date === e.date ? (
                       <EditWeighInCells
                         day={e.date}
@@ -246,8 +246,9 @@ export default function BodyWeightTab({
                       <>
                     <td>{formatWeight(e.weight, e.unit, unit)}</td>
                     <td>
+                      {/* A group with a gap, so the two buttons never touch when they stack on a phone (#2966). */}
                       {confirmingDelete === e.date ? (
-                        <>
+                        <span className={styles.rowActions}>
                           <button
                             ref={keep('confirm', e.date)}
                             type="button"
@@ -270,9 +271,9 @@ export default function BodyWeightTab({
                           >
                             Keep
                           </button>
-                        </>
+                        </span>
                       ) : (
-                        <>
+                        <span className={styles.rowActions}>
                           <button
                             ref={keep('edit', e.date)}
                             type="button"
@@ -298,7 +299,7 @@ export default function BodyWeightTab({
                           >
                             Delete
                           </button>
-                        </>
+                        </span>
                       )}
                     </td>
                       </>
@@ -374,12 +375,14 @@ function EditWeighInCells({
         />
       </td>
       <td>
-        <button type="button" className={styles.bodyWeightButton} onClick={() => onSave(value)} disabled={busy}>
-          Save
-        </button>
-        <button type="button" className={styles.bodyWeightButton} onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
+        <span className={styles.rowActions}>
+          <button type="button" className={styles.bodyWeightButton} onClick={() => onSave(value)} disabled={busy}>
+            Save
+          </button>
+          <button type="button" className={styles.bodyWeightButton} onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        </span>
       </td>
     </>
   );

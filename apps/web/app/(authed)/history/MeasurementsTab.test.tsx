@@ -74,13 +74,25 @@ function latestRows(): string[][] {
     .slice(1)
     .map((row) => [
       within(row).getByRole('rowheader').firstChild?.textContent ?? '',
-      // The last cell holds the row's Delete (#1999), not a value.
+      // The date's cell holds the row's Delete too (#2966), so its text ends with the button's.
       ...within(row)
         .getAllByRole('cell')
-        .slice(0, -1)
-        .map((c) => c.textContent ?? ''),
+        .map((c) => (c.textContent ?? '').replace(/(Delete|Confirm deleteKeep)$/, '')),
     ]);
 }
+
+describe('Measurements tab lists on a phone (#2966)', () => {
+  it('has three Latest columns, with each row Delete in its date cell', async () => {
+    await openTab([m('2026-11-01', 'chest', 40), m('2026-11-10', 'neck', 15.5)]);
+    const table = screen.getByRole('table', { name: 'Latest measurements' });
+    expect(within(table).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Measurement', 'Value', 'Date']);
+    for (const row of within(table).getAllByRole('row').slice(1)) {
+      const cells = within(row).getAllByRole('cell');
+      expect(cells).toHaveLength(2);
+      expect(within(cells[1]).getByRole('button', { name: /^Delete / })).toBeInTheDocument();
+    }
+  });
+});
 
 /** A button in the latest-values table; the newest value's Delete is in the by-date table too (#2167). */
 const latestButton = (name: string) =>

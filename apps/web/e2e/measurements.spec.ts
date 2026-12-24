@@ -224,3 +224,53 @@ for (const [name, viewport] of [
     if (viewport.width > 1000) expect(besideButton).toBe(count);
   });
 }
+
+test('the weigh-in and measurement lists fit a 320 px phone (#2966)', async ({ page, request }) => {
+  for (const [date, weight] of [['2026-12-01', 182.4], ['2026-12-09', 181]] as const) {
+    expect((await request.put(`${MOCK_API}/v1/body-weight/${date}`, { data: { weight, unit: 'lbs' } })).ok()).toBe(true);
+  }
+  for (const [date, chest] of [['2026-11-01', 41.5], ['2026-12-01', 40.5]] as const) {
+    const values = [
+      { kind: 'chest', side: 'none', value: chest, unit: 'in' },
+      { kind: 'upper_arm', side: 'left', value: 15.1, unit: 'in' },
+    ];
+    expect((await request.put(`${MOCK_API}/v1/measurements/${date}`, { data: { values } })).ok()).toBe(true);
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+
+  // Edit and Delete never touch, whether side by side or stacked.
+  const edit = await page.getByRole('button', { name: 'Edit weigh-in of 2026-12-09' }).boundingBox();
+  const del = await page.getByRole('button', { name: 'Delete weigh-in of 2026-12-09' }).boundingBox();
+  if (!edit || !del) throw new Error('weigh-in buttons not laid out');
+  const gap = Math.max(del.y - (edit.y + edit.height), del.x - (edit.x + edit.width));
+  expect(gap).toBeGreaterThanOrEqual(8);
+
+  // The Latest table fits its column, so no row's Delete hangs past the edge.
+  const latest = page.getByRole('table', { name: 'Latest measurements' });
+  await expect(latest.getByRole('row', { name: /Chest.*40\.5 in 2026-12-01/ })).toBeVisible();
+  const overhang = await latest.evaluate(
+    (t) => t.getBoundingClientRect().right - (t.parentElement ?? t).getBoundingClientRect().right,
+  );
+  expect(overhang).toBeLessThanOrEqual(0.5);
+
+  // Every date in the weigh-in, Latest and by-date tables is one line.
+  await page.getByLabel('Chart').selectOption({ label: 'Chest' });
+  await expect(page.getByRole('table', { name: 'Chest by date, newest first' })).toBeVisible();
+  const dates = await page.locator('td').evaluateAll((cells) =>
+    cells.flatMap((cell) => {
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      const lines: number[] = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!/^\d{4}-\d\d-\d\d$/.test(n.textContent ?? '')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        lines.push(range.getClientRects().length);
+      }
+      return lines;
+    }),
+  );
+  expect(dates.length).toBeGreaterThanOrEqual(6);
+  expect(dates.filter((lines) => lines > 1)).toEqual([]);
+});

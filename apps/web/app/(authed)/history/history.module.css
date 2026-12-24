@@ -372,8 +372,25 @@
   margin-right: 0.25rem;
 }
 
-.measureActionsCell {
-  width: 1%;
+/* A row's buttons, on one line when they fit and stacked when they don't, never touching (#2966). */
+.rowActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.rowActions .bodyWeightButton {
+  margin: 0;
+}
+
+/* A date is read as one token, so it doesn't wrap at its hyphens (#2966). */
+.dateCell {
+  white-space: nowrap;
+}
+
+/* A by-date value's width, so each row's Delete starts in the same place on desktop (#2966). */
+.byDateValue {
+  min-width: 4.5rem;
 }
 
 /* A measurement's Delete, or Confirm delete and Keep stacked, narrow enough for a phone (#1999). */
