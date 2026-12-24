@@ -278,11 +278,11 @@ saved, the row is gone from every week and an entry names its lift, the program 
 
 ### requirement-240
 
-**Status:** superseded by [requirement-262](#requirement-262) · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+**Status:** superseded by [requirement-268](#requirement-268) · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 A program's details on the Browse view list the proposed additions that name that program.
 
-### requirement-262
+### requirement-268
 
 **Status:** accepted · **Authority:** [#2854][i-2854] (2026-12-24): the Browse view lists only built-in programs, and an entry can name only a custom program, so the list goes where custom programs are listed
 
