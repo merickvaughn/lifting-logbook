@@ -2153,6 +2153,51 @@ any order.
 
 Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/setOrder.ts` (`firstOpenSetBefore`)
 
+### rule-319
+
+**Status:** accepted · **Authority:** owner request, [#2790][i-2790] (2026-12-22)
+
+A logged workout can be moved whole into a workout of the program's current macrocycle that has no
+sets logged. The workout is a non-cycle workout or a workout of another of the user's macrocycles,
+in any program. Its sets keep every field but their program, macrocycle and workout number, and
+the workout is gone from where it was; that macrocycle keeps its dates, status and the training
+maxes its end set. The move gets 409 `workout-has-sets` when the target has sets, 400 when the
+target isn't one of the macrocycle's workouts or the workout is already in this macrocycle, 400
+`workout-before-macrocycle` when the workout is dated before the macrocycle's start, 409
+`macrocycle-not-current` when the macrocycle isn't the current one, 409 `macrocycle-read-only` when
+the workout's macrocycle is imported, and 404 when the workout or its macrocycle isn't the user's.
+In each refused case nothing is written. Every place the app offers or confirms a move names the
+macrocycle the workout belongs to now, or says it belongs to none.
+
+Code: `apps/api/src/programs/attach-workout.controller.ts` (`AttachWorkoutController`),
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/detail/loggedWorkouts.ts`
+(`belongsTo`)
+
+### rule-317
+
+**Status:** accepted · **Authority:** owner request, [#2790][i-2790] (2026-12-22)
+
+Moving a logged workout into a skipped workout clears that workout's skip.
+
+Code: `apps/api/src/programs/attach-workout.controller.ts` (`AttachWorkoutController`)
+
+### rule-318
+
+**Status:** accepted · **Authority:** owner decision 2 on [#2790][i-2790] (2026-12-22)
+
+After a logged workout moves into a workout of the current macrocycle, the app opens that workout
+and asks, per lift, Finish workout's training-max reset question for the moved sets, with the same
+rows and answers: either answer holds the lift's sets, and Not now leaves them for the
+end-of-macrocycle pass. A lift whose planned sets are already held is not asked about. A moved set
+that stores the weight it was offered at is read against that weight; one that stores none is read
+against this workout's plan. Unlike Finish workout, answering leaves the lifter on the workout and
+asks nothing else. The question comes once per move: coming back to the workout doesn't ask it
+again, and finishing the workout later doesn't ask again about a lift already answered.
+
+Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkoutLogger.tsx`
+(`askMaxesOnOpen`), `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/useFinishWorkout.ts`
+(`askResets`), `apps/web/lib/movedWorkoutFlag.ts`
+
 ## Workout timer
 
 ### rule-218
@@ -3137,6 +3182,7 @@ Code: `packages/core/src/supplements/advisories.ts` (`missingAmount`)
 [i-2748]: https://github.com/merickvaughn/lifting-logbook/issues/2748
 [i-2749]: https://github.com/merickvaughn/lifting-logbook/issues/2749
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
+[i-2790]: https://github.com/merickvaughn/lifting-logbook/issues/2790
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md

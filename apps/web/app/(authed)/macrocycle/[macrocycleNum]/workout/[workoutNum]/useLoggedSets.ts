@@ -118,6 +118,19 @@ export function useLoggedSets(lifts: readonly LiftData[], workout: DraftWorkout)
       setLoggedSets((prev) => withEditedSet(prev, key, record));
       doneEditing(key);
     },
+    /**
+     * The sets an answered max reset held (#2790): a lifter who stays on the workout and then
+     * finishes it isn't asked about them again.
+     */
+    held(recordIds: readonly string[]) {
+      if (recordIds.length === 0) return;
+      const ids = new Set(recordIds);
+      setLoggedSets((prev) => {
+        const next = new Map(prev);
+        for (const [key, set] of prev) if (ids.has(set.id)) next.set(key, { ...set, holdsMax: true });
+        return next;
+      });
+    },
     /** A logged set deleted (#1996): the set reads as not logged again. */
     deleted(key: string) {
       deletedKeys.current.add(key);

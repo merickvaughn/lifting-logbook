@@ -106,6 +106,7 @@ export const {
   fetchLiftModificationsByLift,
   fetchTrainingMaxHistory,
   fetchMacrocycles,
+  fetchAttachableWorkouts,
   fetchImportBatches,
   fetchTrainingMaxImportBatches,
   updateTrainingMaxHistoryEntry,

@@ -55,6 +55,8 @@ export type ConflictErrorCode =
   | 'overwrite-backup'
   | 'idempotency-key-in-use'
   | 'workout-sets-collide'
+  | 'workout-has-sets'
+  | 'workout-move-incomplete'
   | 'lift-substitutions-changed';
 
 /** A 422: an idempotency key was sent again with a different request (#1662). */
@@ -67,6 +69,7 @@ export type BadRequestErrorCode =
   | 'logged-past-end'
   | 'logged-past-end-no-room'
   | 'macrocycle-id-required'
+  | 'workout-before-macrocycle'
   | 'one-own-modification'
   | 'program-reserved';
 
