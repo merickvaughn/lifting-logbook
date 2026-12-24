@@ -926,6 +926,45 @@ from a training max but has none.
 [requirement-15](requirements.md#requirement-15), [requirement-19](requirements.md#requirement-19),
 [requirement-28](requirements.md#requirement-28), [requirement-29](requirements.md#requirement-29)
 
+### use-case-23
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+**Job:** J3 · **Actor:** the Consistent Intermediate Lifter
+
+**Goal:** Take lifts out of a program without losing them, and bring one back later.
+
+**Preconditions:** The lifter has a custom program with planned rows.
+
+**Main steps:**
+
+1. The lifter opens the program in the editor.
+2. On a planned row, the lifter chooses to move it to proposed additions. The row leaves every week
+   of the plan, and an entry naming its lift, this program and its day appears in the Proposed
+   additions section.
+3. The lifter saves the program. The plan no longer has the row, and the entry is kept.
+4. Later, the lifter opens the editor again and sees the entry first in Proposed additions, since it
+   names this program.
+5. The lifter promotes the entry. Its lift is added to the day the entry names, in every week, with
+   the editor's defaults for a new lift.
+6. The lifter adjusts its sets and reps and saves. The entry is gone from the list.
+
+**Alternate and failure paths:**
+
+- 2a. The lifter adds an entry by hand instead, choosing a lift and, if they want, a program, a day
+  and a note. It is saved at once, without saving the program.
+- 3a. The program saves but the list can't be updated: the editor says so and offers to try again;
+  the program change stands.
+- 4a. The program the entry named was deleted: the entry stays, with no program or day.
+- 5a. The entry names another program or no day: the lifter picks the day.
+- 5b. The lifter leaves the editor without saving: the plan and the list are as they were.
+
+**Exercises:** [requirement-237](requirements.md#requirement-237),
+[requirement-238](requirements.md#requirement-238),
+[requirement-239](requirements.md#requirement-239),
+[requirement-242](requirements.md#requirement-242),
+[requirement-243](requirements.md#requirement-243)
+
 ## Mobile and sync
 
 ### use-case-20
@@ -1044,6 +1083,7 @@ phone.
 [adr-050]: ../adr/ADR-050-mobile-client-architecture.md
 [adr-051]: ../adr/ADR-051-offline-logging-and-sync.md
 [i-1550]: https://github.com/merickvaughn/lifting-logbook/issues/1550
+[i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
 [jobs]: ../PRD.md#jobs-to-be-done
 [metrics]: ../PRD.md#success-metrics
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
@@ -1056,6 +1096,7 @@ phone.
 [p-measurements]: ../proposals/2026-12-08-body-measurement-tracking.md
 [p-missing-tm]: ../proposals/2026-11-12-missing-training-max-setup.md
 [p-progression]: ../proposals/2026-11-10-lift-progression-types.md
+[p-proposed-additions]: ../proposals/2026-12-23-proposed-additions.md
 [p-schedule]: ../proposals/2026-05-17-workout-scheduling-override.md
 [p-seeding]: ../proposals/2026-06-28-onboarding-program-first-lift-seeding.md
 [p-smart-import]: ../proposals/2026-06-09-smart-file-import.md

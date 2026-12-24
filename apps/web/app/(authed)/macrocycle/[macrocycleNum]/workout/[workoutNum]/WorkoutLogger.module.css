@@ -282,7 +282,9 @@ html:has(.bottomStrip) {
   font-size: var(--font-size-xs);
 }
 
-.nextBtn {
+/* The strip's ← and → (#2880), either side of its two lines of text. */
+.arrowBtn {
+  flex-shrink: 0;
   min-width: 44px;
   min-height: 44px;
   background: none;

@@ -945,10 +945,20 @@ describe('HistoryTabs — Body weight', () => {
   });
 
   it('shows weights in kg when that is the preferred unit, and saves in kg', async () => {
-    const user = await openTab([{ date: '2026-11-30', weight: 180, unit: 'lbs' }], 'kg');
+    // Two weigh-ins, since one draws no chart (#2848).
+    const user = await openTab(
+      [
+        { date: '2026-11-30', weight: 180, unit: 'lbs' },
+        { date: '2026-11-25', weight: 82, unit: 'kg' },
+      ],
+      'kg',
+    );
     // 180 lbs -> 81.65 kg.
-    expect(rows()).toEqual([['2026-11-30', '81.65 kg']]);
-    expect(screen.getByRole('img', { name: /between 81\.65 and 81\.65 kg/ })).toBeInTheDocument();
+    expect(rows()).toEqual([
+      ['2026-11-30', '81.65 kg'],
+      ['2026-11-25', '82 kg'],
+    ]);
+    expect(screen.getByRole('img', { name: /between 81\.65 and 82 kg/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-30' }));
     const input = screen.getByLabelText('Weight on 2026-11-30 (kg)');
@@ -958,7 +968,12 @@ describe('HistoryTabs — Body weight', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(mockRecord).toHaveBeenCalledWith({ date: '2026-11-30', weight: 81.2, unit: 'kg' });
-    await waitFor(() => expect(rows()).toEqual([['2026-11-30', '81.2 kg']]));
+    await waitFor(() =>
+      expect(rows()).toEqual([
+        ['2026-11-30', '81.2 kg'],
+        ['2026-11-25', '82 kg'],
+      ]),
+    );
   });
 
   it('leaves a weigh-in stored in the other unit alone when an edit saves it unchanged', async () => {

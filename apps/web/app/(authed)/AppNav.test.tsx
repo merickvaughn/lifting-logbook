@@ -14,12 +14,16 @@ const mockedUsePathname = usePathname as unknown as jest.Mock;
 describe('AppNav', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('renders the brand home-link and the seven primary links', () => {
-    mockedUsePathname.mockReturnValue('/macrocycle/1');
+  it('renders the brand home-link and the eight primary links', () => {
+    mockedUsePathname.mockReturnValue('/history');
     render(<AppNav />);
 
     expect(screen.getByRole('link', { name: 'Lifting Logbook' })).toHaveAttribute('href', '/macrocycle');
     expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
+    // First, so the dashboard leads the row and the phone menu (#2868).
+    const dashboard = screen.getByRole('link', { name: 'Dashboard' });
+    expect(dashboard).toHaveAttribute('href', '/macrocycle');
+    expect(screen.getAllByRole('link').indexOf(dashboard)).toBe(1);
     expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('href', '/history');
     expect(screen.getByRole('link', { name: 'Physique' })).toHaveAttribute('href', '/physique');
     expect(screen.getByRole('link', { name: 'Programs' })).toHaveAttribute('href', '/programs');
@@ -40,6 +44,28 @@ describe('AppNav', () => {
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'History' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: 'Programs' })).not.toHaveAttribute('aria-current');
+  });
+
+  it.each(['/macrocycle', '/macrocycle/102', '/macrocycle/102/workout/3'])(
+    'marks Dashboard current on %s (#2868)',
+    (path) => {
+      mockedUsePathname.mockReturnValue(path);
+      render(<AppNav />);
+
+      const dashboard = screen.getByRole('link', { name: 'Dashboard' });
+      expect(dashboard).toHaveAttribute('aria-current', 'page');
+      expect(dashboard.className).toContain('active');
+      expect(screen.getByRole('link', { name: 'History' })).not.toHaveAttribute('aria-current');
+    },
+  );
+
+  it.each(['/history', '/programs', '/non-cycle/3', '/macrocycles'])('leaves Dashboard plain on %s', (path) => {
+    mockedUsePathname.mockReturnValue(path);
+    render(<AppNav />);
+
+    const dashboard = screen.getByRole('link', { name: 'Dashboard' });
+    expect(dashboard).not.toHaveAttribute('aria-current');
+    expect(dashboard.className).not.toContain('active');
   });
 
   it('offers a non-cycle workout from every screen (#1577)', () => {
@@ -92,7 +118,7 @@ describe('AppNav', () => {
 
       await user.click(menu());
       await user.tab();
-      expect(screen.getByRole('link', { name: 'History' })).toHaveFocus();
+      expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveFocus();
       await user.keyboard('{Escape}');
       expect(menu()).toHaveAttribute('aria-expanded', 'false');
       expect(menu()).toHaveFocus();

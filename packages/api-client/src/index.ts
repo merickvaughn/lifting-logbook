@@ -840,10 +840,23 @@ export function createApiClient(config: ApiClientConfig) {
     fetchLiftRecords(program: string): Promise<LiftRecordResponse[]> {
       return request(`/programs/${enc(program)}/lift-records`, { cache: 'no-store' }, LIFT_RECORDS);
     },
-    createLiftRecord(program: string, body: CreateLiftRecordRequest, macrocycleId?: string): Promise<LiftRecordResponse> {
+    /**
+     * `idempotencyKey`, where given, is sent so a resend of the same set is stored once (ADR-051
+     * Amendment 2): web's queue of sets whose Log failed sends one per set (#2878).
+     */
+    createLiftRecord(
+      program: string,
+      body: CreateLiftRecordRequest,
+      macrocycleId?: string,
+      idempotencyKey?: string,
+    ): Promise<LiftRecordResponse> {
+      const headers = {
+        ...macrocycleHeaders(macrocycleId),
+        ...(idempotencyKey ? { [IDEMPOTENCY_KEY_HEADER]: idempotencyKey } : {}),
+      };
       return request(
         `/programs/${enc(program)}/lift-records`,
-        { method: 'POST', headers: macrocycleHeaders(macrocycleId), body: JSON.stringify(body), cache: 'no-store' },
+        { method: 'POST', headers, body: JSON.stringify(body), cache: 'no-store' },
         CREATE_LIFT_RECORD,
       );
     },

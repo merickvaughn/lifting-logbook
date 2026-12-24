@@ -178,7 +178,7 @@ describe.each([
 
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
     await waitFor(() =>
-      expect(createLiftRecord).toHaveBeenCalledWith('5-3-1', expect.objectContaining({ lift: stored, setNum: 1 }), undefined),
+      expect(createLiftRecord).toHaveBeenCalledWith('5-3-1', expect.objectContaining({ lift: stored, setNum: 1 }), undefined, expect.any(String)),
     );
 
     await user.click(screen.getByRole('button', { name: 'Swap' }));
@@ -294,6 +294,7 @@ describe('the slot a set is logged in', () => {
         '5-3-1',
         expect.objectContaining({ lift: 'Goblet Squat', setNum: 1, ...swap }),
         undefined,
+        expect.any(String),
       ),
     );
   });
