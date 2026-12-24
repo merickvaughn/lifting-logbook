@@ -240,6 +240,47 @@ describe('the day of the program on each workout card (#1848)', () => {
   });
 });
 
+// #2941: heading navigation reaches each workout, one level below its week.
+// spec: requirement-277
+describe('each workout card’s heading (#2941)', () => {
+  const weeks: WeekRow[] = [
+    {
+      week: 1,
+      workouts: [
+        { workoutNum: 1, dayNumber: 1, date: '2099-01-05', status: 'upcoming', lifts: [] },
+        { workoutNum: 2, date: '2099-01-07', status: 'upcoming', lifts: [] },
+      ],
+    },
+    { week: 2, workouts: [{ workoutNum: 3, dayNumber: 1, date: '2099-01-12', status: 'upcoming', lifts: [] }] },
+  ];
+
+  it('is an h3 under an h2 week when weeks aren’t grouped', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeks} unit="lbs" />);
+
+    expect(screen.getByRole('heading', { level: 2, name: /^Week 1\b/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'Day 1 · 2099-01-05',
+      '2099-01-07',
+    ]);
+  });
+
+  it('is an h4 under an h3 week when weeks are grouped into mesocycles', () => {
+    // Two 2-week mesocycles: a single block isn't grouped.
+    const fourWeeks: WeekRow[] = [
+      ...weeks,
+      { week: 3, workouts: [{ workoutNum: 4, date: '2099-01-19', status: 'upcoming', lifts: [] }] },
+      { week: 4, workouts: [{ workoutNum: 5, date: '2099-01-26', status: 'upcoming', lifts: [] }] },
+    ];
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={fourWeeks} unit="lbs" mesocycleWeeks={2} />);
+
+    expect(screen.getByRole('heading', { level: 3, name: /^Week 1\b/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual([
+      'Day 1 · 2099-01-05',
+      '2099-01-07',
+    ]);
+  });
+});
+
 // #2871: a workout starts from its card, without opening its details first.
 // spec: requirement-255
 describe('starting a workout from its card (#2871)', () => {

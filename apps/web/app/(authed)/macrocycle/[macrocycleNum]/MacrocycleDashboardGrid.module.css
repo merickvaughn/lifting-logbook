@@ -259,9 +259,13 @@
 }
 
 /* "Day 1 · 2026-01-05": the day of the program, then the date (#1848). */
+/* A heading (#2941) that keeps the line's old look: the global h1–h6 rule's colour, weight and
+   line height don't apply. */
 .cardDay {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-base);
 }
 
 .cardDay strong {

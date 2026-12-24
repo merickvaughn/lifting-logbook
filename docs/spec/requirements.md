@@ -405,6 +405,13 @@ the first screen at desktop and phone size. The next workout is the first upcomi
 upcoming, the first missed one. With neither, the card is not shown. When the workout falls on the
 lifter's today, the card says "Today" before its date, and it names a lift on two slots once.
 
+### requirement-277
+
+**Status:** accepted · **Authority:** owner decision, [#2941][i-2941] (2026-12-24)
+
+On the dashboard, each workout's day and date is a heading one level below its week's heading, so
+a lifter moving by heading with a screen reader reaches each workout.
+
 ## Workout schedule
 
 ### requirement-28
@@ -2218,6 +2225,7 @@ rest of that proposal does.
 [i-2861]: https://github.com/merickvaughn/lifting-logbook/issues/2861
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
 [i-2934]: https://github.com/merickvaughn/lifting-logbook/issues/2934
+[i-2941]: https://github.com/merickvaughn/lifting-logbook/issues/2941
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878

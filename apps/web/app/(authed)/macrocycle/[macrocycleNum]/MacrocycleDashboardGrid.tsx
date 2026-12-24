@@ -85,10 +85,13 @@ function WorkoutCard({
   cell,
   macrocycleNum,
   unit,
+  DayHeading,
 }: {
   cell: WorkoutCell;
   macrocycleNum: number;
   unit: WeightUnit;
+  /** One level below the card's week heading, so heading navigation reaches each workout (#2941). */
+  DayHeading: 'h3' | 'h4';
 }) {
   const workoutPath = `/macrocycle/${macrocycleNum}/workout/${cell.workoutNum}`;
   // Names the workout in each link's accessible name, so a list of links tells the cards apart (#2871).
@@ -97,10 +100,10 @@ function WorkoutCard({
     // A box holding two links, not one link, so Start isn't nested in the card's link (#2871).
     <article className={`${styles.workoutCard} ${styles[`card_${cell.status}`]}`}>
       <div className={styles.cardHeader}>
-        <span className={styles.cardDay}>
+        <DayHeading className={styles.cardDay}>
           {cell.dayNumber !== undefined && <strong>Day {cell.dayNumber} · </strong>}
           <time dateTime={cell.date}>{cell.date}</time>
-        </span>
+        </DayHeading>
         <StatusBadge status={cell.status} />
       </div>
       {/* Above the sets, so opening the workout needs no scroll past a day of ~20 sets (#2934). */}
@@ -253,7 +256,13 @@ export default function MacrocycleDashboardGrid({
               </p>
             )}
             {row.workouts.map((cell) => (
-              <WorkoutCard key={cell.workoutNum} cell={cell} macrocycleNum={macrocycleNum} unit={unit} />
+              <WorkoutCard
+                key={cell.workoutNum}
+                cell={cell}
+                macrocycleNum={macrocycleNum}
+                unit={unit}
+                DayHeading={blocks ? 'h4' : 'h3'}
+              />
             ))}
             {row.volume && hasVolume(row.volume) && (
               <div className={styles.weekVolume}>
