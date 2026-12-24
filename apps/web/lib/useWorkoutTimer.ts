@@ -230,6 +230,8 @@ export function useWorkoutTimer(
   // moved or ended the run while it was in flight. Comparing the run itself can't:
   // a run started and then ended reads `null` again, the same as before the read.
   const runCommitsRef = useRef(0);
+  // A start tapped before the read above resolved, held until it has (#2900).
+  const pendingStartRef = useRef<Extract<TimerEvent, { type: 'start' | 'startAtSet' }> | null>(null);
 
   const commitRun = useCallback((next: TimerRunState | null) => {
     runCommitsRef.current += 1;
@@ -556,14 +558,27 @@ export function useWorkoutTimer(
     [queue, lifts, workout, commitRun, sayAloud, runBehavior],
   );
 
-  const startAt = useCallback(
-    (index: number) => dispatch({ type: 'start', index }),
-    [dispatch],
+  // A start tapped while the saved run is still being read waits for the read (#2900): a run it
+  // restores is kept, as the lifter didn't know it was there, and with none the start goes ahead.
+  const startEvent = useCallback(
+    (event: Extract<TimerEvent, { type: 'start' | 'startAtSet' }>) => {
+      if (hydrated) dispatch(event);
+      else pendingStartRef.current = event;
+    },
+    [hydrated, dispatch],
   );
+  useEffect(() => {
+    const pending = pendingStartRef.current;
+    if (!hydrated || pending === null) return;
+    pendingStartRef.current = null;
+    if (runRef.current === null) dispatch(pending);
+  }, [hydrated, dispatch]);
+
+  const startAt = useCallback((index: number) => startEvent({ type: 'start', index }), [startEvent]);
 
   const startAtSet = useCallback(
-    (setIndex: number) => dispatch({ type: 'startAtSet', setIndex }),
-    [dispatch],
+    (setIndex: number) => startEvent({ type: 'startAtSet', setIndex }),
+    [startEvent],
   );
 
   // Re-anchor a live run whenever the queue is (re)built underneath it: a
@@ -618,9 +633,14 @@ export function useWorkoutTimer(
   }, [queue, dispatch]);
 
   const end = useCallback(() => {
-    dispatch({ type: 'end' });
+    if (hydrated) dispatch({ type: 'end' });
+    else {
+      // Ended before the saved run is read (#2900): no start waits, and the read restores nothing.
+      pendingStartRef.current = null;
+      commitRun(null);
+    }
     setAnnouncement('');
-  }, [dispatch]);
+  }, [hydrated, dispatch, commitRun]);
 
   // A rest already past zero has run out, which is when Auto next set moves on, so turning it on
   // then starts the next set now: the tick would date that set from when the rest ran out (#2886).

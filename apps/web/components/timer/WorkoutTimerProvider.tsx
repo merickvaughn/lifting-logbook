@@ -135,7 +135,7 @@ export default function WorkoutTimerProvider({
   const lifts = useDayGroupedLifts(planned, grouping, workout);
   const timer: UseWorkoutTimerResult = useWorkoutTimer(lifts, workout);
   usePublishWorkoutInProgress(timer, workout, title ?? `Workout ${workoutNum}`);
-  const { effectiveLifts, phase, run, running, finished, queue, settings, startAtSet, startAt, finishSet } = timer;
+  const { effectiveLifts, phase, run, running, finished, queue, settings, startAtSet, startAt, finishSet, hydrated } = timer;
 
   const summary = useMemo(() => queueSummary(queue), [queue]);
 
@@ -159,12 +159,13 @@ export default function WorkoutTimerProvider({
       doneThroughIndex: doneThroughIndex(phase),
       // The sets before the one the lifter started at weren't done by the timer (#2731).
       doneFromIndex: doneFromIndex(queue, run),
+      // A start tapped before the saved run is read may keep that run instead (#2900): no chime.
       startAtSet: (setIndex: number) => {
-        if (!running) playStartChime(settings);
+        if (!running && hydrated) playStartChime(settings);
         startAtSet(setIndex);
       },
       startSession: () => {
-        if (!running) playStartChime(settings);
+        if (!running && hydrated) playStartChime(settings);
         startAt(0);
       },
       finishSet,
@@ -174,7 +175,7 @@ export default function WorkoutTimerProvider({
         : null,
       setIndexOf: (liftIndex, setLabel) => setIndexes.get(setKey(liftIndex, setLabel)) ?? null,
     }),
-    [running, finished, phase, run, queue, startAtSet, startAt, finishSet, settings, summary, setIndexes],
+    [running, hydrated, finished, phase, run, queue, startAtSet, startAt, finishSet, settings, summary, setIndexes],
   );
 
   return (

@@ -78,6 +78,31 @@ test('the timer keeps running after a set is logged, on a workout that then coun
   await expect(sets.locator('li[aria-current="step"]')).toContainText('Set 2');
 });
 
+// After a reload the saved run takes a moment to read; a ▶ tapped meanwhile waits for it and keeps
+// a run it restores, rather than starting over at Prepare (#2900).
+test('a ▶ tapped at once after a reload keeps the run going (#2900)', async ({ page }) => {
+  await page.goto('/macrocycle/1/workout/1');
+  await page.getByRole('button', { name: 'Go to Squat' }).click();
+  const sets = page.getByRole('region', { name: 'Working sets' });
+  const dock = page.getByRole('region', { name: 'Workout timer' });
+  await sets.getByRole('button', { name: 'Start timer at set 1' }).click();
+  // Past Get ready and the set, to its rest.
+  await dock.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }).click();
+  await dock.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }).click();
+  await expect(dock).toContainText(/Up next/i);
+
+  await page.reload();
+  await clickOnceHydrated(
+    page.getByRole('button', { name: 'Go to Squat' }),
+    sets.getByRole('button', { name: 'Start timer at set 1' }),
+  );
+  await sets.getByRole('button', { name: 'Start timer at set 1' }).click();
+
+  await expect(dock).toContainText(/Up next/i);
+  expect(await dockPhase(page)).not.toMatch(/^Get ready/);
+  await expect(sets.locator('li[aria-current="step"]')).toContainText('Set 2');
+});
+
 test('a run started on the details page carries over to the logger, and back (#2709)', async ({ page }) => {
   await page.goto('/macrocycle/1/workout/1/detail');
   await page.getByRole('button', { name: /warm-up/ }).first().click();
