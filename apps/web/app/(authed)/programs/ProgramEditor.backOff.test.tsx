@@ -129,10 +129,10 @@ describe('ProgramEditor — back-off percentage', () => {
       <ProgramEditor mode="edit" existing={climbing} activeProgram={null} defaultWeightIncrement={null}
         onSaved={() => {}} onCancel={() => {}} />,
     );
-    expect(screen.getByLabelText(BACK_OFF('Bench Press', 1))).toHaveAttribute(
-      'title',
-      expect.stringContaining('heavier'),
-    );
+    const field = screen.getByLabelText(BACK_OFF('Bench Press', 1));
+    expect(field).toHaveAttribute('title', expect.stringContaining('heavier'));
+    // The tooltip doesn't show on a phone, so the row says it climbs in words too.
+    expect(field).toHaveAccessibleDescription('Sets climb');
   });
 
   it('explains the field in words on the page, as its tooltip does not show on a phone', () => {

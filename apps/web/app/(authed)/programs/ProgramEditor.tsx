@@ -1077,9 +1077,19 @@ export default function ProgramEditor({
                                     }
                                     aria-label={`${field} back-off percent`}
                                     aria-invalid={backOff !== null || undefined}
-                                    aria-describedby={backOff !== null ? backOffId : undefined}
+                                    aria-describedby={
+                                      [p.ascending === true && `${backOffId}-climb`, backOff !== null && backOffId]
+                                        .filter(Boolean)
+                                        .join(' ') || undefined
+                                    }
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'wtDecrementPct', v)}
                                   />
+                                  {/* The tooltip doesn't show on a phone, so a climbing row says so in words. */}
+                                  {p.ascending === true && (
+                                    <span id={`${backOffId}-climb`} className={styles.fieldNote}>
+                                      Sets climb
+                                    </span>
+                                  )}
                                   {backOff !== null && (
                                     <span id={backOffId} className={styles.fieldError} role="alert">
                                       {backOff}

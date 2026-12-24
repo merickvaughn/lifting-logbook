@@ -448,6 +448,13 @@
   max-width: 7rem;
 }
 
+/* A week-row field's note, such as a climbing row's (#2858). */
+.fieldNote {
+  display: block;
+  color: var(--color-text-muted, #6b7280);
+  font-size: 0.75rem;
+}
+
 .specInput[aria-invalid='true'] {
   border-color: var(--color-error);
 }
