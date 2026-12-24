@@ -95,7 +95,7 @@ export default function BodyWeightTab({
     const replacing = !before
       ? ''
       : displayWeight(before.weight, before.unit, unit) === value
-        ? ', unchanged'
+        ? ', the weight it already had'
         : `, replacing ${formatWeight(before.weight, before.unit, unit)}`;
     try {
       await recordBodyWeight({ date: day, weight: value, unit });

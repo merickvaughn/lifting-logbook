@@ -645,7 +645,7 @@ describe('HistoryTabs — Body weight', () => {
       await user.type(within(add).getByLabelText('Date'), '2026-11-26');
       await user.type(within(add).getByLabelText('Weight (lbs)'), '182');
       await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
-      await waitFor(() => expect(region).toHaveTextContent('Saved 182 lbs for 2026-11-26, unchanged.'));
+      await waitFor(() => expect(region).toHaveTextContent('Saved 182 lbs for 2026-11-26, the weight it already had.'));
     });
 
     it('says nothing but the error after a failed save or delete, and drops the last message', async () => {
