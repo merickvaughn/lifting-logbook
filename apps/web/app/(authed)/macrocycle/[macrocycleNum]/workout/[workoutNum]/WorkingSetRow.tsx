@@ -748,7 +748,8 @@ export default function WorkingSetRow({
         )}
         {waiting && (
           <p id={waitId} className={styles.waitNote}>
-            Log {liftLabel === undefined ? 'set' : `${liftLabel} set`} {waitsFor} first
+            {/* One string, so Chrome's description keeps the spaces ("Log set1 first" otherwise). */}
+            {`Log ${liftLabel === undefined ? 'set' : `${liftLabel} set`} ${waitsFor} first`}
           </p>
         )}
       </form>

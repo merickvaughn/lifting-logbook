@@ -114,7 +114,8 @@ describe('WorkoutLogger — a set waits for the sets before it (#2885)', () => {
     expect(log2).toHaveAttribute('aria-disabled', 'true');
     expect(log2).not.toBeDisabled();
     expect(log2).toHaveAccessibleDescription('Log set 1 first');
-    expect(within(row('Set 2')).getByText('Log set 1 first')).toBeInTheDocument();
+    // One text node: Chrome drops a whitespace-only node from the description, reading "Log set1 first".
+    expect(within(row('Set 2')).getByText('Log set 1 first').childNodes).toHaveLength(1);
     // Set 1 has nothing before it.
     const log1 = within(row('Set 1')).getByRole('button', { name: 'Log set 1' });
     expect(log1).not.toHaveAttribute('aria-disabled');
