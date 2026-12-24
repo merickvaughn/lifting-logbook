@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import type { InputHTMLAttributes } from 'react';
 import {
   LIFT_CATALOG,
@@ -501,6 +501,9 @@ export default function ProgramEditor({
   onCancel,
 }: Props) {
   const router = useRouter();
+  // Element ids for the back-off field's notes. Slot ids come from a counter that differs between
+  // the server render and the client's, so ids built from them don't match on hydration (#2858).
+  const idPrefix = useId();
   // A row naming a complex shows the complex's name; one deleted since shows as such.
   const complexNames = new Map((complexes ?? []).map((c) => [c.id, c.name]));
   const liftLabel = (lift: string): string => {
@@ -1003,7 +1006,7 @@ export default function ProgramEditor({
                             const plan = p.lastSet;
                             const field = `${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week}`;
                             const backOff = backOffProblem(p);
-                            const backOffId = `${inst.id}-w${week}-back-off`;
+                            const backOffId = `${idPrefix}d${n}l${i + 1}w${week}-back-off`;
                             const editPlan = (change: LastSetPlanDraft) =>
                               setLastSet(day.id, inst.id, week, { ...plan, ...change });
                             return (

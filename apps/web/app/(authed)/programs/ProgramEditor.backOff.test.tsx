@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderToString } from 'react-dom/server';
 import type { CustomProgramResponse, CustomProgramSpecRow } from '@lifting-logbook/types';
 import ProgramEditor from './ProgramEditor';
 import { createCustomProgram, updateCustomProgram } from './actions';
@@ -133,6 +134,27 @@ describe('ProgramEditor — back-off percentage', () => {
     expect(field).toHaveAttribute('title', expect.stringContaining('heavier'));
     // The tooltip doesn't show on a phone, so the row says it climbs in words too.
     expect(field).toHaveAccessibleDescription('Sets climb');
+  });
+
+  // The slot-id counter differs between the server's render and the browser's, so note ids built
+  // from slot ids failed hydration and could come apart from the field after an update.
+  it("hydrates a climbing row's note ids without a mismatch", () => {
+    const climbing: CustomProgramResponse = {
+      ...program,
+      specs: program.specs.map((s) => ({ ...s, ascending: true })),
+    };
+    const editor = (
+      <ProgramEditor mode="edit" existing={climbing} activeProgram={null} defaultWeightIncrement={null}
+        onSaved={() => {}} onCancel={() => {}} />
+    );
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    container.innerHTML = renderToString(editor);
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    render(editor, { container, hydrate: true });
+    expect(errSpy).not.toHaveBeenCalled();
+    errSpy.mockRestore();
+    expect(screen.getByLabelText(BACK_OFF('Bench Press', 1))).toHaveAccessibleDescription('Sets climb');
   });
 
   it('explains the field in words on the page, as its tooltip does not show on a phone', () => {
