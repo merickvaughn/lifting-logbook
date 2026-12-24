@@ -150,9 +150,33 @@ describe('the current week (#1976)', () => {
   });
 
   it('calls no week current when no workout is left to do, and still opens the last', () => {
-    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeksWith('completed', 'missed', 'skipped')} unit="lbs" />);
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeksWith('completed', 'skipped', 'completed')} unit="lbs" />);
     expect(screen.queryByText('Current week')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Week 3' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  // #2926: a macrocycle whose dates have all passed opened on its last week, hiding workout 1.
+  // spec: requirement-261
+  it('opens the week of the first missed workout when none is upcoming, with its Day cards showing', () => {
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeksWith('completed', 'missed', 'missed')} unit="lbs" />);
+    expect(screen.queryByText('Current week')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Week 2' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Week 3' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('link', { name: 'Start Logging, 2026-01-01' })).toHaveAttribute('href', '/macrocycle/1/workout/2');
+  });
+
+  it('opens week 1 when workout 1 is the next to do, missed or upcoming, and none after it is upcoming', () => {
+    for (const status of ['missed', 'upcoming'] as const) {
+      const { unmount } = render(
+        <MacrocycleDashboardGrid macrocycleNum={1} weeks={weeksWith(status, 'missed', 'missed')} unit="lbs" />,
+      );
+      expect(screen.getByRole('button', { name: /^Week 1/ })).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('link', { name: 'Details, 2026-01-01' })).toHaveAttribute(
+        'href',
+        '/macrocycle/1/workout/1/detail',
+      );
+      unmount();
+    }
   });
 
   it('says what a missed workout does to training maxes, in an open week that has one (#1963)', async () => {

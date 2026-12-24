@@ -465,6 +465,11 @@ export interface WorkoutResponse {
   skipped: boolean;
   /** Why the lifter skipped it, in their own words (#2492). Absent when it isn't skipped or no reason was given. */
   skipReason?: string;
+  /**
+   * The lifter ended the workout, with Finish workout or End workout (#2850). A workout with logged
+   * sets that isn't ended is partly logged (#2797). Absent only from an API that predates the field.
+   */
+  ended?: boolean;
   lifts: WorkoutLiftResponse[];
   /**
    * Lifts the workout lists more than once although the program doesn't plan them so, which the
@@ -2063,6 +2068,8 @@ export interface TrainingDataCounts {
   workoutDateOverrides: number;
   workoutSkipOverrides: number;
   workoutLiftOverrides: number;
+  /** Workouts the lifter ended (#2850). */
+  workoutEndMarks: number;
   focusDayStates: number;
   importBatches: number;
 }

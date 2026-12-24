@@ -64,7 +64,7 @@ export class WorkoutsController {
     // Read at most once, when the standing swaps or a day group's members need them (#2288).
     let customLiftsRead: Promise<CustomLift[]> | undefined;
     const readCustomLifts = () => (customLiftsRead ??= repos.customLift.list());
-    const [records, overrideDate, storedOverrides, scheduledWorkouts, skipReasons, programDayGroups, swapFor] = await Promise.all([
+    const [records, overrideDate, storedOverrides, scheduledWorkouts, skipReasons, ended, programDayGroups, swapFor] = await Promise.all([
       // fallback-covered-by: apps/api/src/programs/workouts.controller.spec.ts
       workout
         .getWorkout(program, dashboard.macrocycleNum, workoutNum)
@@ -82,6 +82,8 @@ export class WorkoutsController {
       // or the commit would roll back a macrocycle row `macrocycleIdFor` created. A savepoint
       // could keep the fallback, but only for this read; failing matches the request's others.
       workoutSkipOverride.getSkipReasonsForMacrocycle(program, dashboard.macrocycleNum),
+      // Whether the lifter ended it (#2850); a failed read fails the request, as the skip read does.
+      repos.workoutEndMark.getEndedForMacrocycle(program, dashboard.macrocycleNum),
       repos.programDayGroup.list(program),
       loadStandingSwaps(repos, { customLifts: readCustomLifts }),
     ]);
@@ -191,7 +193,12 @@ export class WorkoutsController {
       });
     }
     const skipReason = skipReasons.get(workoutNum);
-    return { ...response, ...(macrocycleId && { macrocycleId }), ...(skipReason && { skipReason }) };
+    return {
+      ...response,
+      ...(macrocycleId && { macrocycleId }),
+      ...(skipReason && { skipReason }),
+      ended: ended.has(workoutNum),
+    };
   }
 
   /**

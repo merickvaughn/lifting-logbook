@@ -74,6 +74,7 @@ const USER_HISTORY_NEGATIVE = 'macrocycle-db-history-negative';
 const USER_HISTORY_UNSTARTED = 'macrocycle-db-history-unstarted';
 const USER_HISTORY_LOCK = 'macrocycle-db-history-lock';
 const USER_HISTORY_NO_WAIT = 'macrocycle-db-history-no-wait';
+const USER_REDATE = 'macrocycle-db-redate-due-day';
 const USERS = [
   USER_SPLIT_UNDO,
   USER_UNDO_NEGATIVE,
@@ -107,6 +108,7 @@ const USERS = [
   USER_RENUMBER_ATOMIC,
   USER_RENUMBER_BATCH,
   USER_RENUMBER_LOCK,
+  USER_REDATE,
 ];
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -527,6 +529,38 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
     expect(await owner.macrocycle.count({ where: { userId: USER_ENSURE, program: PROGRAM } })).toBe(1);
   });
 
+  it('re-dating a macrocycle after a missed workout keeps the day it fell due (#2840)', async () => {
+    // Every day a training day, so the macrocycle started in the past has every workout dated.
+    await owner.userSettings.upsert({
+      where: { userId: USER_REDATE },
+      create: { userId: USER_REDATE, workoutSchedule: { type: 'fixed', days: [0, 1, 2, 3, 4, 5, 6] } },
+      update: { workoutSchedule: { type: 'fixed', days: [0, 1, 2, 3, 4, 5, 6] } },
+    });
+    try {
+      const init = await injectAs(USER_REDATE, 'POST', `/programs/${PROGRAM}/macrocycles/initialize`, { macrocycleDate: '2026-01-05' });
+      expect(init.statusCode).toBe(201);
+      const rows = () =>
+        owner.macrocycleScheduledWorkout.findMany({ where: { userId: USER_REDATE, program: PROGRAM }, orderBy: { workoutNum: 'asc' } });
+      const planned = await rows();
+      expect(planned.length).toBeGreaterThan(0);
+      expect(isoDay(planned[0].scheduledDate)).toBe('2026-01-05');
+      expect(planned.every((r) => isoDay(r.firstDueDate) === isoDay(r.scheduledDate))).toBe(true);
+
+      // Nothing was logged, so every workout is missed, and the re-date moves them all to today on.
+      const today = new Date().toISOString().slice(0, 10);
+      const redate = await injectAs(USER_REDATE, 'POST', `/programs/${PROGRAM}/macrocycles/current/redate`, { today });
+      expect(redate.statusCode).toBe(200);
+      expect(redate.json().redated).toBe(planned.length);
+
+      const after = await rows();
+      expect(after.map((r) => r.workoutNum)).toEqual(planned.map((r) => r.workoutNum));
+      expect(after.every((r) => (isoDay(r.scheduledDate) ?? '') >= today)).toBe(true);
+      expect(after.map((r) => isoDay(r.firstDueDate))).toEqual(planned.map((r) => isoDay(r.scheduledDate)));
+    } finally {
+      await owner.userSettings.deleteMany({ where: { userId: USER_REDATE } });
+    }
+  });
+
   describe('the macrocycle write lock (#1198)', () => {
     const base = `/programs/${PROGRAM}`;
     let macrocycleId = '';
@@ -717,6 +751,7 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
       await owner.workoutSkipOverride.create({ data: { ...at, workoutNum: 2 } });
       await owner.workoutLiftOverride.create({ data: { ...at, workoutNum: 1, lift: 'Dips', action: 'add' } });
       await owner.focusDayState.create({ data: { ...at, workoutNum: 1, state: {} } });
+      await owner.workoutEndMark.create({ data: { ...at, workoutNum: 1 } });
     }
 
     /** Each numbered table's distinct numbers for `userId`, read as the owner. */
@@ -733,8 +768,11 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
     /** `nums` for every numbered table, with `overrides` for the tables named. */
     const everyTable = (nums: number[], overrides: Partial<Record<(typeof NUMBERED_TABLES)[number], number[]>> = {}) =>
       Object.fromEntries(NUMBERED_TABLES.map((table) => [table, overrides[table] ?? nums]));
-    /** After an older import: the live macrocycle's rows on 2, and the import's set and macrocycle on 1. */
-    const afterOlderImport = everyTable([2], { lift_record: [1, 2], macrocycle: [1, 2] });
+    /**
+     * After an older import: the live macrocycle's rows on 2, and the import's set, macrocycle and
+     * end mark on 1 (an import marks the workouts it starts as ended, #2850; this one had no sets).
+     */
+    const afterOlderImport = everyTable([2], { lift_record: [1, 2], macrocycle: [1, 2], workout_end_mark: [1, 2] });
 
     /** Commits a lift-records file of `rows` (after the header) as `userId`. */
     const commitFile = (userId: string, ...rows: string[]) => {
@@ -852,7 +890,8 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
 
       const commit = await commitFile(user, OLDER_SET);
       expect(commit.statusCode).toBe(200);
-      expect(await numbersByTable(user)).toEqual({ ...unstartedOn([2]), macrocycle: [1], lift_record: [1] });
+      // The import marks its workout ended (#2850), and its undo clears the mark with the set.
+      expect(await numbersByTable(user)).toEqual({ ...unstartedOn([2]), macrocycle: [1], lift_record: [1], workout_end_mark: [1] });
 
       const undo = await injectAs(user, 'POST', `${base}/import/${(commit.json() as { batchId: string }).batchId}/undo`);
       expect(undo.statusCode).toBe(200);

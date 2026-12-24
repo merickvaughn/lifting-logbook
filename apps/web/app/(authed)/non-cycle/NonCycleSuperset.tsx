@@ -13,6 +13,7 @@ import {
 import { groupTitle, setKey, type LoggerGroup } from '@lifting-logbook/view-models';
 import SupersetCard from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/SupersetCard';
 import type { UngroupScope } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/useUngroup';
+import { firstOpenSetBefore } from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/setOrder';
 import WorkingSetRow from '../macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkingSetRow';
 import { NON_CYCLE_DROP_STEP, type NonCycleDay } from './nonCycleGroups';
 import styles from './NonCycleWorkout.module.css';
@@ -100,6 +101,10 @@ export default function NonCycleSuperset({
             isReadOnly={false}
             {...(logged && { loggedRecord: logged })}
             isEditing={editingSet === key}
+            // A lift's set waits on its own earlier sets (#2885); nothing skips one here.
+            waitsFor={firstOpenSetBefore(lift.workingSets, set.setNum, (n) =>
+              day.state.loggedSets.has(setKey(lift, n)),
+            )}
             program={NON_CYCLE_PROGRAM}
             macrocycleNum={1}
             macrocycleId={macrocycleId}

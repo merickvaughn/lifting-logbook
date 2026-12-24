@@ -354,6 +354,13 @@ describe('Import: overwrite stored history (#1182, e2e, in-memory adapters)', ()
       expect((await current())?.macrocycleStartDate).toMatch(new RegExp(`^${day(-10)}`));
       // The schedule and overrides of a shortened live macrocycle stay.
       const after = await state();
+      // A workout the range emptied loses its end mark, and the first macrocycle's three workouts
+      // left keep theirs (#2850).
+      const workout = (r: { program: string; macrocycleNum?: number; workoutNum?: number }) =>
+        `${r.program}:${r.macrocycleNum}:${r.workoutNum}`;
+      const logged = new Set(after.liftRecords.map(workout));
+      expect(after.workoutEndMarks.filter((m) => !logged.has(workout(m)))).toEqual([]);
+      expect(after.workoutEndMarks.filter((m) => m.macrocycleNum === rows[0]?.macrocycleNum)).toHaveLength(3);
       expect(after.workoutSkipOverrides).toHaveLength(1);
       expect(after.macrocycleScheduledWorkouts).not.toHaveLength(0);
       // Numbers follow date after the move, with the new macrocycle in between.

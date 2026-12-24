@@ -494,6 +494,50 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
     expect(screen.queryByRole('button', { name: /^Log set \d+$/ })).not.toBeInTheDocument();
   });
 
+  // #2913: after Continue the lifter couldn't tell whether the weight was saved or Save still had to be pressed.
+  // spec: requirement-260
+  it('shows the prompt’s weigh-in in the Body weight row, saved', async () => {
+    const user = userEvent.setup();
+    mockRecordBodyWeight.mockResolvedValue(undefined);
+    render(<WorkoutLogger {...makeProps({ initialBodyWeight: null, hasBodyweightComponent: true, lifts: [chinUps] })} />);
+
+    await user.type(screen.getByLabelText('Body weight (lbs)'), '180');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    // The row's own status, not the logger's status line (the next assertion).
+    const save = await screen.findByRole('button', { name: 'Save body weight' });
+    expect(screen.getByLabelText('Body weight (lbs)')).toHaveValue(180);
+    expect(save.parentElement).toContainElement(screen.getByText('Saved'));
+    expect((await screen.findByText('Saved your body weight, 180 lbs.')).closest('[aria-live]')).not.toBeNull();
+    expect(mockRecordBodyWeight).toHaveBeenCalledTimes(1);
+  });
+
+  // A live region put in the page along with its text is often not read (#1838), and the logger's
+  // status line first enters the page as the prompt leaves, so the save is said after it's there.
+  // spec: requirement-260
+  it('announces the prompt’s save inside a status line already in the page', async () => {
+    const user = userEvent.setup();
+    mockRecordBodyWeight.mockResolvedValue(undefined);
+    render(<WorkoutLogger {...makeProps({ initialBodyWeight: null, hasBodyweightComponent: true, lifts: [chinUps] })} />);
+    const intoLiveRegion: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.target instanceof Element && r.target.hasAttribute('aria-live')) {
+          r.addedNodes.forEach((n) => intoLiveRegion.push(n.textContent ?? ''));
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    await user.type(screen.getByLabelText('Body weight (lbs)'), '180');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByText('Saved your body weight, 180 lbs.');
+    await waitFor(() => expect(intoLiveRegion).toContain('Saved your body weight, 180 lbs.'));
+    observer.disconnect();
+    // Focus goes on to the lift to log, not to the page with the prompt's field (usability test, #2913).
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-position-heading'));
+  });
+
   it('skips the prompt and offers added weight when the date has one', () => {
     render(<WorkoutLogger {...makeProps({ initialBodyWeight: 178.6, hasBodyweightComponent: true, lifts: [chinUps] })} />);
 

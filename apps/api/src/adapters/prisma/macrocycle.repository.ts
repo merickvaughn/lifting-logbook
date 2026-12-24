@@ -388,6 +388,7 @@ export const NUMBERED_TABLES = [
   'workout_date_override',
   'workout_skip_override',
   'workout_lift_override',
+  'workout_end_mark',
   'focus_day_state',
   'macrocycle_scheduled_workout',
   'macrocycle',

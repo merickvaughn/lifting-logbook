@@ -331,6 +331,13 @@ headings when the program has more than one.
 On the dashboard the current week is open and the others are closed, and any week can be opened or
 closed.
 
+### requirement-261
+
+**Status:** accepted · **Authority:** owner decision, [#2926][i-2926] (2026-12-24)
+
+When no workout of the macrocycle is upcoming, the dashboard opens the first week that holds a
+missed workout, so the next workout that can still be logged shows on arrival.
+
 ### requirement-220
 
 **Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]; [J3][jobs]
@@ -416,6 +423,20 @@ When a workout has a lift with a body-weight component and no weigh-in is record
 workout's date, the logger asks for body weight before showing the lifts, and saves it as that
 date's weigh-in.
 
+### requirement-259
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [Body weight history][p-body-weight]
+
+The workout's body-weight prompt ([requirement-34](#requirement-34)) names the date the weigh-in is
+saved for, so a past workout's prompt doesn't read as today's.
+
+### requirement-260
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [Body weight history][p-body-weight]
+
+Once the body-weight prompt has saved, the logger's Body weight row shows that weight and says it is
+saved, so the lifter isn't left to press Save again.
+
 ### requirement-35
 
 **Status:** accepted · **Authority:** [J4][jobs]; [Body weight history][p-body-weight]
@@ -441,6 +462,13 @@ reps, with an optional note.
 **Status:** accepted · **Authority:** [Workout logging screen][p-logging]
 
 The lifter can reopen a logged set, change it and save it, or delete it.
+
+### requirement-257
+
+**Status:** accepted · **Authority:** owner decision, [#2885][i-2885] (2026-12-23)
+
+A working set can't be logged while an earlier set of its lift is still open, as [rule-321](rules.md#rule-321)
+decides. Its row says which set to log first, and its weight, reps and notes can still be typed.
 
 ### requirement-251
 
@@ -2033,8 +2061,13 @@ rest of that proposal does.
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
 [i-2861]: https://github.com/merickvaughn/lifting-logbook/issues/2861
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
+[i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
+<<<<<<< HEAD
 [i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927
+=======
+[i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
+>>>>>>> 3a51e291b5958a53974aa92de330aa195f79245e
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255

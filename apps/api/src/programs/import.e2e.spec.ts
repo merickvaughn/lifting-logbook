@@ -595,6 +595,67 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
       expect(second.lifts).toEqual([]);
     });
 
+    // #2850: an imported workout is history, so it reads ended, not partly logged (#2797).
+    it('marks each workout it stores sets for as ended, and its undo clears the mark', async () => {
+      const commit = (await importCsv('import-end', LIFT_CSV, '?mode=commit&destination=lift-records')).json();
+      expect(commit).toMatchObject({ created: 1 });
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      const stored = await repos.liftRecord.getAllLiftRecords('import-end');
+      expect(stored).toHaveLength(1);
+      const [set] = stored;
+      if (!set) throw new Error('no set stored');
+      expect([...(await repos.workoutEndMark.getEndedForMacrocycle('import-end', set.macrocycleNum))]).toEqual([set.workoutNum]);
+
+      const undo = await app.getHttpAdapter().getInstance().inject({
+        method: 'POST',
+        url: `/programs/import-end/import/${commit.batchId}/undo`,
+        headers: AUTH,
+      });
+      expect(undo.json()).toMatchObject({ restored: 1 });
+      expect(await repos.workoutEndMark.getEndedForMacrocycle('import-end', set.macrocycleNum)).toEqual(new Set());
+    });
+
+    // #2850: a workout that already had sets keeps whatever mark it had, so a partly logged one an
+    // import adds sets to stays partly logged, and its undo has no mark to restore.
+    it('leaves a partly logged workout it adds sets to unmarked, and marks only the workouts it starts', async () => {
+      const program = 'import-end-joined';
+      expect((await importCsv(program, LIFT_CSV, '?mode=commit&destination=lift-records')).json()).toMatchObject({ created: 1 });
+      const repos = await app
+        .get<IRepositoryFactory>(REPOSITORY_FACTORY)
+        .forUser({ id: userId, email: 'dev@example.com', provider: 'dev' });
+      const [stored] = await repos.liftRecord.getAllLiftRecords(program);
+      if (!stored) throw new Error('no set stored');
+      const { macrocycleNum } = stored;
+      // The lifter reopens the workout, so it is partly logged.
+      await repos.workoutEndMark.clearEnds(program, macrocycleNum, [stored.workoutNum]);
+
+      // The same sheet grown: set 1 is stored, so set 2 joins its workout, and workout 2 is new.
+      const grown = [
+        LIFT_CSV,
+        '5-3-1,1,1,2026-01-01,Bench P.,2,180,5,',
+        '5-3-1,1,2,2026-01-03,Bench P.,1,185,5,',
+      ].join('\n');
+      const commit = (await importCsv(program, grown, '?mode=commit&destination=lift-records')).json();
+      expect(commit).toMatchObject({ created: 2, skipped: 1 });
+      const sets = await repos.liftRecord.getAllLiftRecords(program);
+      expect(sets.map((r) => [r.macrocycleNum, r.workoutNum])).toEqual([
+        [macrocycleNum, 1],
+        [macrocycleNum, 1],
+        [macrocycleNum, 2],
+      ]);
+      expect(await repos.workoutEndMark.getEndedForMacrocycle(program, macrocycleNum)).toEqual(new Set([2]));
+
+      const undo = await app.getHttpAdapter().getInstance().inject({
+        method: 'POST',
+        url: `/programs/${program}/import/${commit.batchId}/undo`,
+        headers: AUTH,
+      });
+      expect(undo.json()).toMatchObject({ restored: 2 });
+      expect(await repos.workoutEndMark.getEndedForMacrocycle(program, macrocycleNum)).toEqual(new Set());
+    });
+
     // The save runs in the request's RLS transaction, which a failed statement aborts, so the
     // commit can't report success without its batch: under Postgres it would have written nothing.
     it('fails the commit when its undo batch cannot be saved (#1288)', async () => {

@@ -135,8 +135,12 @@ export default function MacrocycleDashboardGrid({
   volumeNotes?: { muscleSettingsFailed?: boolean; customLiftsFailed?: boolean };
 }) {
   const currentWeek = findCurrentWeek(weeks);
-  // With no workout left to do, the last week opens, but no week is called current.
-  const openWeek = currentWeek ?? weeks[weeks.length - 1]?.week;
+  // With nothing upcoming, the first week holding a missed workout opens, since it can still be
+  // logged (#2926); with neither, the last week. Only an upcoming workout makes a week current.
+  const openWeek =
+    currentWeek ??
+    weeks.find((row) => row.workouts.some((w) => w.status === 'missed'))?.week ??
+    weeks[weeks.length - 1]?.week;
 
   const [expanded, setExpanded] = useState<Record<number, boolean>>(() => {
     const initial: Record<number, boolean> = {};

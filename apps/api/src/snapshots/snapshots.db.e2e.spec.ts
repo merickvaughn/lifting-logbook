@@ -51,6 +51,7 @@ const CLEARED = [
   'WorkoutDateOverride',
   'WorkoutSkipOverride',
   'WorkoutLiftOverride',
+  'WorkoutEndMark',
   'FocusDayState',
   'ImportBatch',
 ];
@@ -100,6 +101,7 @@ const MODEL_OF: Record<TrainingTable, string> = {
   workoutDateOverrides: 'WorkoutDateOverride',
   workoutSkipOverrides: 'WorkoutSkipOverride',
   workoutLiftOverrides: 'WorkoutLiftOverride',
+  workoutEndMarks: 'WorkoutEndMark',
   focusDayStates: 'FocusDayState',
   importBatches: 'ImportBatch',
 };
@@ -181,7 +183,9 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'sheetName',
     'userId',
   ],
-  MacrocycleScheduledWorkout: ['id', 'macrocycleNum', 'program', 'scheduledDate', 'userId', 'weekNum', 'workoutNum'],
+  // `firstDueDate` is nullable (#2840), so a snapshot taken before it restores its rows with none,
+  // and the completion rate reads their due day as their scheduledDate, as it did.
+  MacrocycleScheduledWorkout: ['firstDueDate', 'id', 'macrocycleNum', 'program', 'scheduledDate', 'userId', 'weekNum', 'workoutNum'],
   TrainingMax: ['dateUpdated', 'id', 'lift', 'program', 'userId', 'weight'],
   // `seq` is a sequence (#908), so a snapshot taken before it restores its entries with new values,
   // in the order it holds them.
@@ -220,6 +224,9 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'workoutNum',
   ],
   WorkoutSkipOverride: ['id', 'macrocycleNum', 'program', 'reason', 'skippedAt', 'userId', 'workoutNum'],
+  // New in #2850, after payload version 1: a snapshot taken before it has no rows for the table,
+  // and decodeSnapshotRows marks each workout its sets were logged in as ended.
+  WorkoutEndMark: ['endedAt', 'id', 'macrocycleNum', 'program', 'userId', 'workoutNum'],
 };
 
 /** A model's stored columns, by name. */
@@ -320,6 +327,7 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
   await prisma.workoutDateOverride.create({ data: { ...workout, workoutNum: 3, newDate: day('2025-06-07') } });
   await prisma.workoutSkipOverride.create({ data: { ...workout, workoutNum: 4, reason: 'travel' } });
   await prisma.workoutLiftOverride.create({ data: { ...workout, workoutNum: 5, lift: 'Squat', action: 'remove' } });
+  await prisma.workoutEndMark.create({ data: { ...workout, workoutNum: 6 } });
   await prisma.focusDayState.create({ data: { ...workout, state: { placement: 'after' } } });
   await prisma.importBatch.create({
     data: {

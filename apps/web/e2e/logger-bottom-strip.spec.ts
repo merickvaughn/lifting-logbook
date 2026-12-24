@@ -158,7 +158,8 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
     expect(await under(logSet(2))).toBeGreaterThan(0);
 
     await logSet(1).click();
-    await expect(sets.getByRole('listitem').filter({ hasText: 'Set 2' })).toHaveAttribute('aria-current', 'step');
+    // A row is found by its label: a waiting row's "Log set 2 first" names another set (#2885).
+    await expect(sets.getByRole('listitem').filter({ has: page.getByText(/^Set 2\b/) })).toHaveAttribute('aria-current', 'step');
     await expect.poll(() => under(logSet(2)), { message: 'set 2’s Log is under the bottom strip' }).toBeLessThanOrEqual(0);
     await expect(logSet(1)).toBeHidden();
 
@@ -177,7 +178,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
         calls.push(window.scrollY - y);
       };
     });
-    const row3 = sets.getByRole('listitem').filter({ hasText: 'Set 3' });
+    const row3 = sets.getByRole('listitem').filter({ has: page.getByText(/^Set 3\b/) });
     await logSet(2).click();
     await expect(row3).toHaveAttribute('aria-current', 'step');
     await expect(logSet(2)).toBeHidden();

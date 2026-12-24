@@ -33,6 +33,7 @@ import { IWorkoutDateOverrideRepository } from './IWorkoutDateOverrideRepository
 import { IWorkoutLiftOverrideRepository } from './IWorkoutLiftOverrideRepository';
 import { IWorkoutRepository } from './IWorkoutRepository';
 import { IWorkoutSkipOverrideRepository } from './IWorkoutSkipOverrideRepository';
+import { IWorkoutEndMarkRepository } from './IWorkoutEndMarkRepository';
 
 export interface RepositoryBundle {
   barbellComplex: IBarbellComplexRepository;
@@ -70,6 +71,7 @@ export interface RepositoryBundle {
   workoutDateOverride: IWorkoutDateOverrideRepository;
   workoutLiftOverride: IWorkoutLiftOverrideRepository;
   workoutSkipOverride: IWorkoutSkipOverrideRepository;
+  workoutEndMark: IWorkoutEndMarkRepository;
 }
 
 export interface IRepositoryFactory {

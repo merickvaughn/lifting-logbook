@@ -270,6 +270,20 @@ model WorkoutSkipOverride {
   @@map("workout_skip_override")
 }
 
+// A workout the lifter ended, with Finish workout or End workout (#2797, #2850). A workout with
+// logged sets and no mark is partly logged; the migration marked every workout logged before it.
+model WorkoutEndMark {
+  id            String   @id @default(uuid())
+  userId        String
+  program       String
+  macrocycleNum Int
+  workoutNum    Int
+  endedAt       DateTime @default(now())
+
+  @@unique([userId, program, macrocycleNum, workoutNum])
+  @@map("workout_end_mark")
+}
+
 model WorkoutLiftOverride {
   id            String   @id @default(cuid())
   userId        String
@@ -595,6 +609,10 @@ model MacrocycleScheduledWorkout {
   workoutNum    Int
   weekNum       Int
   scheduledDate DateTime @db.Date
+  // The day the workout fell due (#2840): kept once it has passed, so a re-date or length change
+  // can't move a miss out of the workout log completion rate; otherwise it follows scheduledDate.
+  // Null on rows saved before the column, whose due day is their scheduledDate.
+  firstDueDate  DateTime? @db.Date
 
   @@unique([userId, program, macrocycleNum, workoutNum])
   @@index([userId, program, macrocycleNum])
@@ -602,9 +620,9 @@ model MacrocycleScheduledWorkout {
 }
 
 // One row per macrocycle a user has, past and current (#1171, #1197; ADR-042).
-// `macrocycle_dashboard` still points at the current one. The seven tables that hold a
+// `macrocycle_dashboard` still points at the current one. The eight tables that hold a
 // macrocycleNum (lift_record, macrocycle_dashboard, the three workout override tables,
-// focus_day_state, macrocycle_scheduled_workout) key on (userId, program, macrocycleNum),
+// workout_end_mark, focus_day_state, macrocycle_scheduled_workout) key on (userId, program, macrocycleNum),
 // so this row's `id` is the macrocycle's only stable identity once numbers follow dates.
 model Macrocycle {
   id              String    @id @default(uuid())

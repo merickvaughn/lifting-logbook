@@ -61,6 +61,7 @@ function seed(): UserDataRows {
     workoutDateOverrides: [],
     workoutSkipOverrides: [],
     workoutLiftOverrides: [],
+    workoutEndMarks: [],
     liftMetadata: [],
     liftAliases: [],
     liftModifications: [],

@@ -245,15 +245,16 @@ describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => 
     const user = userEvent.setup();
     mockCreateLiftRecord.mockRejectedValue(offline());
     const { unmount } = render(<WorkoutLogger {...makeProps()} />);
-    await user.click(screen.getByRole('button', { name: 'Log set 2' }));
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
     await screen.findByText('Not sent yet');
     unmount();
 
     render(<WorkoutLogger {...makeProps()} />);
 
-    const row = (await screen.findByRole('button', { name: 'Edit set 2' })).closest('li');
+    const row = (await screen.findByRole('button', { name: 'Edit set 1' })).closest('li');
     expect(within(row as HTMLElement).getByText('Not sent yet')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Log set 1' })).toBeInTheDocument();
+    // A queued set counts as logged, so the next set doesn't wait on it (#2885).
+    expect(screen.getByRole('button', { name: 'Log set 2' })).not.toHaveAttribute('aria-disabled');
   });
 
   it('doesn’t show another workout’s queued set', async () => {
