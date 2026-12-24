@@ -478,6 +478,19 @@ describe('Settings → Data → Clear data and backups', () => {
     ).toBeInTheDocument();
   });
 
+  it('names the finished workouts a backup holds, as Clear data does (#2931)', async () => {
+    (fetchSnapshots as jest.Mock).mockResolvedValue([
+      { ...snapshot, counts: { ...counts, workoutEndMarks: 5, trainingMaxHistory: 4 } },
+    ]);
+    render(<TrainingData />);
+
+    expect(
+      await screen.findByText(
+        'From clearing your data on November 1, 2026: 1,200 logged sets, 3 macrocycles, 1 training max, 5 finished or ended workouts and 4 other rows. Kept until December 1, 2026.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('says, before any restore, that restoring adds back and replaces nothing logged since (#2742)', async () => {
     (fetchSnapshots as jest.Mock).mockResolvedValue([snapshot]);
     render(<TrainingData />);

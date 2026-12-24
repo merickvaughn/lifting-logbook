@@ -308,8 +308,9 @@ function createInitialState() {
     macrocycleNum: MACROCYCLE_DASHBOARD.macrocycleNum,
     // POST /programs/:p/switch changes it, as on the API, so History can be read after a switch (#1304).
     activeProgram: '5-3-1',
-    // What Clear data would remove, and the backups it leaves (#1310).
-    trainingDataCounts: { ...NO_TRAINING_DATA, liftRecords: 42, macrocycles: 2, trainingMaxes: 4 },
+    // What Clear data would remove, and the backups it leaves (#1310). The end marks show the
+    // finished-workout line Clear data lists (#2850, #2931).
+    trainingDataCounts: { ...NO_TRAINING_DATA, liftRecords: 42, macrocycles: 2, trainingMaxes: 4, workoutEndMarks: 3 },
     snapshots: [],
     // /__reset?withClearError=true makes the clear fail with a 500.
     clearError: false,
