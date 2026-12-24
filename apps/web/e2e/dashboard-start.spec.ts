@@ -38,8 +38,10 @@ for (const { width, height } of [
     const card = page.locator('article').filter({ has: start });
     await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
 
-    // The mock's first card is taller than either viewport, so on main its links were below the fold.
-    expect((await card.boundingBox())?.height).toBeGreaterThan(height);
+    // With the card at the top (under the sticky header), the mock's first card ends below the
+    // fold, where main put its links.
+    const box = await card.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(height);
     await expect(start).toBeInViewport({ ratio: 1 });
     await expect(card.getByRole('link', { name: /^Details, / })).toBeInViewport({ ratio: 1 });
   });
