@@ -41,12 +41,22 @@ import styles from './history.module.css';
 import { useChartWidth } from './useChartWidth';
 
 const SIDE_LABEL: Record<BodyMeasurementSide, string> = { none: '', left: 'Left', right: 'Right' };
-/** Each side's line, told apart by its pattern as well as by the legend. */
+/** Each side's line, told apart by its pattern and its points' shape, which the legend draws (#2939). */
 const SIDE_LINE: Record<BodyMeasurementSide, { className: string; legend: string }> = {
-  none: { className: styles.chartLine, legend: 'One value: solid line' },
-  left: { className: styles.chartLineDotted, legend: 'Left: dotted line' },
-  right: { className: styles.chartLineDashed, legend: 'Right: dashed line' },
+  none: { className: styles.chartLine, legend: 'solid line, round points' },
+  left: { className: styles.chartLineDotted, legend: 'dotted line, round points' },
+  right: { className: styles.chartLineDashed, legend: 'dashed line, hollow square points' },
 };
+
+/** A reading's point: a hollow square on the right side's line, so a round left point at the same
+ *  value shows inside it; round otherwise (#2939). */
+function SidePoint({ side, cx, cy }: { side: BodyMeasurementSide; cx: number; cy: number }) {
+  return side === 'right' ? (
+    <rect x={cx - 4.5} y={cy - 4.5} width={9} height={9} className={styles.chartPointHollow} />
+  ) : (
+    <circle cx={cx} cy={cy} r={3} className={styles.chartPoint} />
+  );
+}
 const GROUPS = Object.entries(MEASUREMENT_GROUP_LABELS) as [MeasurementKindDef['group'], string][];
 
 /** A latest row's name, its side in brackets: "Upper arm (left)"; a body-fat row's method after a colon. */
@@ -1064,13 +1074,7 @@ function MeasurementChart({
                 className={SIDE_LINE[s.side].className}
               />
               {s.points.map((p) => (
-                <circle
-                  key={p.date}
-                  cx={x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)}
-                  cy={y(p.value)}
-                  r={3}
-                  className={styles.chartPoint}
-                />
+                <SidePoint key={p.date} side={s.side} cx={x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)} cy={y(p.value)} />
               ))}
             </g>
           ))}
@@ -1078,8 +1082,20 @@ function MeasurementChart({
       ) : (
         <p className={styles.bodyWeightHint}>The chart starts once readings are on two dates.</p>
       )}
+      {/* Each side's line drawn small beside its name, so it is matched by sight, not from words (#2939). */}
       {charted && series.some((s) => s.side !== 'none') && (
-        <p className={styles.bodyWeightHint}>{series.map((s) => SIDE_LINE[s.side].legend).join('. ')}.</p>
+        <ul className={styles.lineLegend} aria-label="Lines">
+          {series.map((s) => (
+            <li key={s.side}>
+              <svg aria-hidden="true" className={styles.lineSample} viewBox="0 0 32 12">
+                <polyline points="2,6 30,6" className={SIDE_LINE[s.side].className} />
+                <SidePoint side={s.side} cx={16} cy={6} />
+              </svg>
+              {SIDE_LABEL[s.side]}
+              <span className={styles.srOnly}>, {SIDE_LINE[s.side].legend}</span>
+            </li>
+          ))}
+        </ul>
       )}
       <p role="status" className={styles.doneLine}>
         {deleted}

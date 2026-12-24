@@ -136,7 +136,24 @@ describe('MeasurementsTab (#1866)', () => {
     const chart = screen.getByRole('img', { name: /^Upper arm over time, left and right/ });
     expect(chart.querySelectorAll('polyline')).toHaveLength(2);
     expect([...chart.querySelectorAll('g')].map((g) => g.getAttribute('data-side'))).toEqual(['left', 'right']);
-    expect(screen.getByText('Left: dotted line. Right: dashed line.')).toBeInTheDocument();
+    // Left points are round and right points square, so the lines differ by more than their dashes (#2939).
+    const [left, right] = [...chart.querySelectorAll('g')];
+    expect(left.querySelectorAll('circle')).toHaveLength(2);
+    expect(left.querySelectorAll('rect')).toHaveLength(0);
+    expect(right.querySelectorAll('rect')).toHaveLength(2);
+    expect(right.querySelectorAll('circle')).toHaveLength(0);
+    // The legend draws a sample of each line, with its pattern and marker, beside its name (#2939).
+    const legend = screen.getByRole('list', { name: 'Lines' });
+    const items = within(legend).getAllByRole('listitem');
+    expect(items.map((i) => i.textContent)).toEqual([
+      'Left, dotted line, round points',
+      'Right, dashed line, hollow square points',
+    ]);
+    const sample = (i: HTMLElement) => i.querySelector('svg[aria-hidden="true"]');
+    expect(sample(items[0])?.querySelector('polyline')?.getAttribute('class')).toBe(left.querySelector('polyline')?.getAttribute('class'));
+    expect(sample(items[0])?.querySelector('circle')).not.toBeNull();
+    expect(sample(items[1])?.querySelector('polyline')?.getAttribute('class')).toBe(right.querySelector('polyline')?.getAttribute('class'));
+    expect(sample(items[1])?.querySelector('rect')).not.toBeNull();
     // The values behind the chart, by date, so a past value can be read and compared.
     const byDate = screen.getByRole('table', { name: 'Upper arm by date, newest first' });
     expect(within(byDate).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Date', 'Left', 'Right']);
@@ -854,7 +871,7 @@ describe('Measurement chart with one date or one value (#2862)', () => {
     expect(document.querySelector('svg')).toBeNull();
     expect(screen.getByText('The chart starts once readings are on two dates.')).toBeInTheDocument();
     // No line, so no line legend.
-    expect(screen.queryByText(/dotted line/)).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Lines' })).toBeNull();
     expect(byDateRows()).toEqual([['2026-11-01', '14.5 in', '14.2 in']]);
   });
 

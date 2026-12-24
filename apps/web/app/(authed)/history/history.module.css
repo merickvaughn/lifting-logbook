@@ -487,6 +487,37 @@
   stroke-dasharray: 8 5;
 }
 
+/* The right side's points: hollow squares, so a left point at the same value shows inside (#2939). */
+.chartPointHollow {
+  fill: none;
+  stroke: var(--color-accent-mark);
+  stroke-width: 1.5;
+}
+
+/* The measurement chart's key: a sample of each side's line beside its name (#2939). */
+.lineLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0.25rem 0 1rem;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted, #6b7280);
+  font-size: 0.8125rem;
+}
+
+.lineLegend li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.lineSample {
+  width: 2.5rem;
+  height: 0.75rem;
+  overflow: visible;
+}
+
 /* Measurements tab (#1866). */
 .measureSection {
   margin-bottom: 2rem;
