@@ -83,6 +83,28 @@ test('the workout’s start prompt names its date, and the Body weight row shows
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 });
 
+// spec: requirement-266
+test('the workout’s start prompt can change the date first, and saves the weigh-in for it (#2943)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withJourney=true`);
+  await page.goto('/macrocycle/1/workout/1');
+  const date = page.getByLabel('Date', { exact: true });
+  // A date typed before React hydrates the field changes the page but not React's state (#2924).
+  await expect
+    .poll(() => date.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))))
+    .toBe(true);
+  await date.fill('2025-01-02');
+  await expect(page.getByText('It’s saved as your weigh-in for Thu, Jan 2, 2025.')).toBeVisible();
+  await page.getByLabel('Body weight (lbs)', { exact: true }).fill('181');
+  const saved = page.waitForRequest((req) => req.method() === 'PUT' && /\/body-weight\/\d{4}-\d{2}-\d{2}$/.test(req.url()));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const put = await saved;
+  expect(put.url()).toMatch(/\/body-weight\/2025-01-02$/);
+  expect(put.postDataJSON()).toEqual({ weight: 181, unit: 'lbs' });
+
+  // The logger opens on the new date.
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue('2025-01-02');
+});
+
 test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)', async ({ page }) => {
   await page.goto('/history');
   await page.getByRole('tab', { name: 'Measurements' }).click();
