@@ -441,6 +441,13 @@ reps, with an optional note.
 
 The lifter can reopen a logged set, change it and save it, or delete it.
 
+### requirement-257
+
+**Status:** accepted · **Authority:** owner decision, [#2885][i-2885] (2026-12-23)
+
+A working set can't be logged while an earlier set of its lift is still open, as [rule-321](rules.md#rule-321)
+decides. Its row says which set to log first, and its weight, reps and notes can still be typed.
+
 ### requirement-251
 
 **Status:** accepted · **Authority:** owner decision, [#2878][i-2878] (2026-12-23); [ADR-051][adr-051] (Amendment 2)
@@ -2022,6 +2029,7 @@ rest of that proposal does.
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
 [i-2861]: https://github.com/merickvaughn/lifting-logbook/issues/2861
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
+[i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186

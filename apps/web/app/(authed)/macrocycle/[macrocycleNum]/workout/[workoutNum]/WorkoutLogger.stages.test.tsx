@@ -107,7 +107,9 @@ beforeEach(() => {
 describe('WorkoutLogger — adding stages to a set (#1741)', () => {
   it('adds drops one increment apart, offers only drops once it has one, and logs one set with its stages', async () => {
     const user = userEvent.setup();
-    render(<WorkoutLogger {...makeProps()} />);
+    // Set 1 is already logged, so set 2 can be (#2885).
+    const [first, second] = sets(2) as [WorkingSetData, WorkingSetData];
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: [{ ...first, existing: record(1) }, second] })] })} />);
 
     const stages = stagesOf(2);
     await user.click(stages.getByRole('button', { name: /^Add a drop to set \d+$/ }));
