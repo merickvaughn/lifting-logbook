@@ -7,18 +7,17 @@ import { setAuthTokenGetter } from '@/lib/client-api';
 /**
  * Wires the Clerk session token into client-side API calls via setAuthTokenGetter.
  *
- * Ordering note: React fires useEffect bottom-up (children before parents). Any page
- * component that calls clientFetch in its own useEffect on mount will execute before
- * this initializer runs — meaning _getToken is still null for that request (→ 401).
- * For this reason, mount-time client fetches in child components should be avoided;
- * prefer interaction-triggered calls or server-side fetches via lib/api.ts instead.
+ * The getter is registered once Clerk has loaded, so it answers at once with the session's
+ * token (or null when signed out). A request a page starts before then, such as a read in a
+ * mount effect, waits in lib/client-api.ts for this registration, up to
+ * AUTH_TOKEN_GETTER_WAIT_MS, rather than going out without a token (#708).
  */
 export function ClerkApiInitializer() {
-  const { getToken } = useAuth();
+  const { isLoaded, getToken } = useAuth();
 
   useEffect(() => {
-    setAuthTokenGetter(getToken);
-  }, [getToken]);
+    if (isLoaded) setAuthTokenGetter(getToken);
+  }, [isLoaded, getToken]);
 
   return null;
 }
