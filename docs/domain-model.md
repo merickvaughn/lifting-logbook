@@ -624,7 +624,7 @@ side-tables keyed `(userId, program, macrocycleNum, workoutNum)`:
 | `workout_date_override` | Rescheduled to a new date |
 | `workout_skip_override` | Explicitly skipped |
 | `workout_lift_override` | `action: add \| remove \| replace \| combine \| keep \| ungroup` (`ungroup` opts the workout out of a [program-day group](#a-day-can-group-its-lifts), #1743) (+ `replacedBy`, and `occurrence`: which occurrence of the lift an `add` stands for, #1109, or a `replace` or `remove` acts on, #1637; and `replacedByOccurrence`: which occurrence of the replacement a `replace` made the slot, #1637) |
-| `macrocycle_scheduled_workout` | The generated schedule: one date per program day, in the program's order (no HTTP route at all). A schedule dates workouts and never numbers them, so readers take a workout's week and day from its `workoutNum` ([ADR-037](adr/ADR-037-schedule-dates-program-days.md)) |
+| `macrocycle_scheduled_workout` | The generated schedule: one date per program day, in the program's order (no HTTP route at all). A schedule dates workouts and never numbers them, so readers take a workout's week and day from its `workoutNum` ([ADR-037](adr/ADR-037-schedule-dates-program-days.md)). Each row also keeps `firstDueDate`, the day the workout fell due, which a re-date doesn't move once that day has passed; only the [workout log completion rate](runbooks/prd-metrics.md) reads it ([#2840](https://github.com/merickvaughn/lifting-logbook/issues/2840)) |
 
 This is the clearest structural evidence of the absent entity: three tables exist to
 describe changes to a thing that is not itself stored.
