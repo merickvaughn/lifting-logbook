@@ -20,6 +20,22 @@ test('home page renders with primary navigation', async ({ page }) => {
   await expect(page.getByRole('link', { name: /Get Started/i })).toBeVisible();
 });
 
+// #2870: the home page leads straight to History, at desktop and phone size.
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 375, height: 812 },
+]) {
+  test(`home page links to History at ${size.width}px (#2870)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    const history = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'History' });
+    await expect(history).toBeVisible();
+    await history.click();
+    await expect(page).toHaveURL(/\/history$/);
+    await expect(page.getByRole('heading', { name: 'Lift History' })).toBeVisible();
+  });
+}
+
 // ---------------------------------------------------------------------------
 // 2. No active macrocycle → redirect to onboarding
 // ---------------------------------------------------------------------------
