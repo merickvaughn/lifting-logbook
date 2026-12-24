@@ -15,6 +15,7 @@ import { logClientError } from '@/lib/log-client-error';
 // its rows and what follows it.
 
 jest.mock('@/lib/client-api', () => ({
+  endWorkout: jest.fn(() => Promise.resolve()),
   fetchBarbellComplexes: jest.fn(),
   fetchTrainingMaxes: jest.fn(),
   updateBarbellComplex: jest.fn(),

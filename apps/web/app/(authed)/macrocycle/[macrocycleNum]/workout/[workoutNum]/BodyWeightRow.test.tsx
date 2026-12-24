@@ -5,7 +5,8 @@ import { recordBodyWeight } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import BodyWeightRow from './BodyWeightRow';
 
-jest.mock('@/lib/client-api', () => ({ recordBodyWeight: jest.fn() }));
+jest.mock('@/lib/client-api', () => ({
+  endWorkout: jest.fn(() => Promise.resolve()), recordBodyWeight: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
 const mockRecord = jest.mocked(recordBodyWeight);

@@ -147,6 +147,15 @@ describe('createApiClient', () => {
       await expect(client.unskipWorkout('5-3-1', 1, 2)).resolves.toBeUndefined();
     });
 
+    it('marks a workout ended with a PUT to its end route (#2851)', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 204 }));
+      const client = makeClient();
+      await expect(client.endWorkout('5-3-1', 1, 2)).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(String(url)).toContain('/programs/5-3-1/macrocycles/1/workouts/2/end');
+      expect(init.method).toBe('PUT');
+    });
+
     it('passes an AbortSignal on every request even though no call site supplies one', async () => {
       mockFetch.mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
       const client = makeClient();
@@ -1733,6 +1742,7 @@ describe('createApiClient', () => {
         ['rescheduleWorkout', () => client.rescheduleWorkout('5-3-1', 1, 2, '2026-07-01', 'mc-a')],
         ['skipWorkout', () => client.skipWorkout('5-3-1', 1, 2, undefined, 'mc-a')],
         ['unskipWorkout', () => client.unskipWorkout('5-3-1', 1, 2, 'mc-a')],
+        ['endWorkout', () => client.endWorkout('5-3-1', 1, 2, 'mc-a')],
         ['createLiftRecord', () => client.createLiftRecord(
           '5-3-1',
           { program: '5-3-1', macrocycleNum: 1, workoutNum: 2, date: '2026-07-01', lift: 'Squat', setNum: 1, weight: 225, reps: 5 },

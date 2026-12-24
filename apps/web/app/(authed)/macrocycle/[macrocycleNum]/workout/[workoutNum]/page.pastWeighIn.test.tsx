@@ -35,7 +35,8 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn() }),
 }));
 // A static render runs no effects, so the logger never calls these.
-jest.mock('@/lib/client-api', () => ({}));
+jest.mock('@/lib/client-api', () => ({
+  endWorkout: jest.fn(() => Promise.resolve()),}));
 
 import type { BodyWeightResponse } from '@lifting-logbook/types';
 import { fetchBodyWeights, fetchProgramSpec, fetchTrainingMaxes, fetchWorkout } from '@/lib/api';

@@ -7,7 +7,7 @@ import {
   type LoggedSet,
   type MaxResetRow,
 } from '@lifting-logbook/view-models';
-import { fetchMissingTrainingMaxes } from '@/lib/client-api';
+import { endWorkout, fetchMissingTrainingMaxes } from '@/lib/client-api';
 import { finishedHref } from '@/lib/finishedFlag';
 import { logClientError } from '@/lib/log-client-error';
 import { withTimeout } from '@/lib/with-timeout';
@@ -20,17 +20,20 @@ export const MISSING_MAX_READ_TIMEOUT_MS = 5_000;
 
 /**
  * Finish workout's questions, then leaving the workout: the training-max resets first (#1580), then
- * the training maxes a logged lift is missing (#1246).
+ * the training maxes a logged lift is missing (#1246). Finish workout and End workout also mark the
+ * workout ended (#2851), so it reads as done rather than partly logged.
  */
 export function useFinishWorkout({
   program,
   macrocycleNum,
+  macrocycleId,
   workoutNum,
   lifts,
   loggedSets,
 }: {
   program: string;
   macrocycleNum: number;
+  macrocycleId?: string | undefined;
   workoutNum: number;
   lifts: readonly LiftData[];
   loggedSets: ReadonlyMap<string, LoggedSet>;
@@ -53,9 +56,30 @@ export function useFinishWorkout({
     };
   }, []);
 
-  // The flag has the dashboard say the workout finished (#2198).
+  // The end mark's write (#2851), sent when Finish workout starts, while its questions are asked.
+  const ending = useRef<Promise<void> | null>(null);
+  function markEnded() {
+    // A failed write leaves the workout partly logged, from which Finish workout can be repeated
+    // (#2797's design record); the lifter still leaves.
+    // fallback-covered-by: apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/WorkoutLogger.test.tsx
+    ending.current = endWorkout(program, macrocycleNum, workoutNum, macrocycleId).then(
+      () => undefined,
+      (err: unknown) => logClientError('endWorkout', err, { program, macrocycleNum, workoutNum }),
+    );
+  }
+
+  // The flag has the dashboard say the workout finished (#2198). It waits for the end mark, so the
+  // page it opens reads the workout as done.
   function leave() {
-    router.push(finishedHref(`/macrocycle/${macrocycleNum}`, workoutNum));
+    const go = () => router.push(finishedHref(`/macrocycle/${macrocycleNum}`, workoutNum));
+    if (!ending.current) {
+      go();
+      return;
+    }
+    setFinishing(true);
+    void ending.current.then(() => {
+      if (!unmounted.current) go();
+    });
   }
 
   // Offers to set up a training max for a lift this workout logged that plans from one and has none
@@ -95,6 +119,7 @@ export function useFinishWorkout({
     leave,
     /** Starts Finish workout's questions with `resets`, the training-max resets to offer. */
     start(resets: MaxResetRow[]) {
+      markEnded();
       setAskedForMove(false);
       if (resets.length > 0) setMaxResets(resets);
       else askForMissingMaxes();

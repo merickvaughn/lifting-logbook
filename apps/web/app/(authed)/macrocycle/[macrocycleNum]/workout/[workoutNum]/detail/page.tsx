@@ -6,7 +6,7 @@ import { phaseTag } from '@/lib/phases';
 import { loadFocusPlan, loadWorkoutPlan, type FocusPlanResult } from '@/lib/loadWorkoutPlan';
 import { loadEquipmentMarker, slotEquipment } from '@/lib/loadEquipmentMarker';
 import { movedWorkoutPath } from '@/lib/macrocycleUrl';
-import { isTimeable } from '@/lib/workoutStatus';
+import { hasLoggedSets, isTimeable } from '@/lib/workoutStatus';
 import { plannedLiftName, toCustomLiftName } from '@/lib/liftNames';
 import { timerGrouping } from '@/lib/timerPlan';
 import { liftDisplayName, slotName } from '@lifting-logbook/view-models';
@@ -113,10 +113,12 @@ export default async function WorkoutDetailPage({
   // A complex logs a set per lift per round, so its planned rounds can't be compared with those.
   const plannedWork = liftDetails.some((d) => d.complex) ? 0 : liftDetails.reduce((acc, d) => acc + d.workCount, 0);
   const loggedSets = actualSets < plannedWork ? `${actualSets} of ${plannedWork}` : actualSets;
-  const displaySets = status === 'completed' ? loggedSets : plannedSets;
+  const logged = hasLoggedSets(status);
+  const displaySets = logged ? loggedSets : plannedSets;
 
   const statusLabel =
     status === 'completed' ? '✓ Done'
+    : status === 'partial' ? 'Partly logged'
     : status === 'upcoming' ? 'Upcoming'
     : status === 'skipped' ? '⊘ Skipped'
     : 'Missed';
@@ -216,7 +218,7 @@ export default async function WorkoutDetailPage({
               </div>
               <div className={styles.summaryItem}>
                 <span className={styles.summaryLabel}>
-                  {status === 'completed' ? 'Sets Logged' : 'Total Sets'}
+                  {logged ? 'Sets Logged' : 'Total Sets'}
                 </span>
                 <span className={styles.summaryValue}>{displaySets}</span>
               </div>
@@ -284,7 +286,7 @@ export default async function WorkoutDetailPage({
             workouts={loggedWorkouts}
           />
         )}
-        {status !== 'completed' && (
+        {!logged && (
           <SkipForm
             program={program}
             macrocycleNum={macrocycleNum}

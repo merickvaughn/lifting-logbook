@@ -8,6 +8,7 @@ import { createLiftRecord, deleteLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 
 jest.mock('@/lib/client-api', () => ({
+  endWorkout: jest.fn(() => Promise.resolve()),
   createLiftRecord: jest.fn(),
   deleteLiftRecord: jest.fn(),
 }));
