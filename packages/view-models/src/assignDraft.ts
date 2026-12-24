@@ -304,6 +304,22 @@ export function setStatus(draft: AssignDraft, id: string, status: MacrocycleStat
   return edit(draft, draft.stretches.map((s) => (s.id === id ? { ...s, status, statusChosen: true } : s)));
 }
 
+/**
+ * Files every stretch under one program (#1492). It works on the draft's stretches, not on the
+ * cards shown, so a collapsed card can't be missed.
+ */
+export function setEveryProgram(draft: AssignDraft, program: string): AssignDraft {
+  return edit(draft, draft.stretches.map((s) => ({ ...s, program })));
+}
+
+/**
+ * Gives every stretch one status, as chosen (#1492), except `except`: the run continued as the
+ * current macrocycle, which is in progress whatever status it holds (#1180).
+ */
+export function setEveryStatus(draft: AssignDraft, status: MacrocycleStatus, except: string | null): AssignDraft {
+  return edit(draft, draft.stretches.map((s) => (s.id === except ? s : { ...s, status, statusChosen: true })));
+}
+
 export function fileSession(draft: AssignDraft, date: string, choice: SessionChoice): AssignDraft {
   return { ...draft, filed: { ...draft.filed, [date]: choice }, edited: true };
 }
