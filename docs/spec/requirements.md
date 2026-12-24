@@ -173,7 +173,7 @@ the lifter's history and training maxes.
 The lifter can create, edit and delete their own program in an editor, as rows of day, lift, week,
 sets, reps and load, and can set the program's length.
 
-### requirement-251
+### requirement-258
 
 **Status:** accepted · **Authority:** owner decision, [#2843][i-2843] (2026-12-23)
 
