@@ -37,6 +37,7 @@ import { IWorkoutDateOverrideRepository } from './IWorkoutDateOverrideRepository
 import { IWorkoutLiftOverrideRepository } from './IWorkoutLiftOverrideRepository';
 import { IWorkoutRepository } from './IWorkoutRepository';
 import { IWorkoutSkipOverrideRepository } from './IWorkoutSkipOverrideRepository';
+import { IWorkoutEndMarkRepository } from './IWorkoutEndMarkRepository';
 import { IImportBatchRepository } from './IImportBatchRepository';
 
 // ---------------------------------------------------------------------------
@@ -255,6 +256,13 @@ const _workoutSkipOverrideRepo: IWorkoutSkipOverrideRepository = {
   getSkipReasonsForMacrocycle: () => Promise.resolve(new Map<number, string | null>()),
   skipWorkout: () => Promise.resolve(),
   unskipWorkout: () => Promise.resolve(),
+};
+
+const _workoutEndMarkRepo: IWorkoutEndMarkRepository = {
+  getEndedForMacrocycle: () => Promise.resolve(new Set<number>()),
+  endWorkout: () => Promise.resolve(),
+  endWorkouts: () => Promise.resolve(),
+  clearEnds: () => Promise.resolve(),
 };
 
 const _userSettingsRepo: IUserSettingsRepository = {
@@ -545,6 +553,7 @@ const _repositoryBundle: RepositoryBundle = {
   workoutDateOverride: _workoutDateOverrideRepo,
   workoutLiftOverride: _workoutLiftOverrideRepo,
   workoutSkipOverride: _workoutSkipOverrideRepo,
+  workoutEndMark: _workoutEndMarkRepo,
   importBatch: _importBatchRepo,
 };
 
