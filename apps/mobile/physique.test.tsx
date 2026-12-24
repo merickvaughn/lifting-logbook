@@ -128,6 +128,11 @@ beforeEach(() => {
     if (String(input).endsWith('/body-weight/latest')) {
       return Promise.resolve(latest === null ? new Response(null, { status: 204 }) : new Response(JSON.stringify(latest), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     }
+    if (String(input).includes('/body-weight?')) {
+      const today = `from=${localToday()}&to=${localToday()}`;
+      const entries = latest !== null && String(input).endsWith(today) ? [latest] : [];
+      return Promise.resolve(new Response(JSON.stringify(entries), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
     if (String(input).includes('/body-weight/')) {
       if (saving === 'offline') return Promise.reject(new TypeError('Network request failed'));
       if (saving === 'refused') {
