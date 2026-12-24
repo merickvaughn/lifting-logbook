@@ -417,9 +417,11 @@
   font-weight: 600;
 }
 
-/* A weigh-in row's Saved mark, after its edit is saved (#2953). */
+/* A weigh-in row's Saved mark, after its edit is saved (#2953). On its own line above the
+   buttons, so it neither widens the column nor moves that row's buttons out of line. */
 .rowSaved {
-  margin-right: 0.5em;
+  display: block;
+  margin-bottom: 0.25em;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--color-success-text);
