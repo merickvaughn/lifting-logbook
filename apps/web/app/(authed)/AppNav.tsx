@@ -8,6 +8,9 @@ import styles from './AppNav.module.css';
 
 /** Primary destinations surfaced on every authed screen. */
 const LINKS: ReadonlyArray<{ href: string; label: string; match: string }> = [
+  // The current macrocycle's page: /macrocycle redirects there, as the wordmark does (#2868).
+  // Active on its workouts and plan too, as Settings is across /settings/*.
+  { href: '/macrocycle', label: 'Dashboard', match: '/macrocycle' },
   { href: '/history', label: 'History', match: '/history' },
   // What the body measurements show, and a focus block for an area that lags (#2276).
   { href: '/physique', label: 'Physique', match: '/physique' },

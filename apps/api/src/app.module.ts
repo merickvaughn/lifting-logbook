@@ -20,6 +20,7 @@ import { SupplementsModule } from './supplements/supplements.module';
 import { HealthModule } from './health/health.module';
 import { LiftsModule } from './lifts/lifts.module';
 import { PhasesModule } from './phases/phases.module';
+import { ProposedAdditionsModule } from './proposed-additions/proposed-additions.module';
 import { PhysiqueModule } from './physique/physique.module';
 import { ProgramsModule } from './programs/programs.module';
 import { ThrownErrorInterceptor, withThrownError } from './observability/thrown-error.interceptor';
@@ -158,6 +159,7 @@ export const pinoHttpOptions: PinoHttpOptions = {
     PhasesModule,
     PhysiqueModule,
     ProgramsModule,
+    ProposedAdditionsModule,
     RepositoryFactoryModule,
     SnapshotsModule,
     SupplementsModule,

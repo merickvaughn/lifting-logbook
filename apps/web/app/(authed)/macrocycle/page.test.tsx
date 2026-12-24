@@ -30,7 +30,8 @@ jest.mock('./StartNextMacrocycle', () => ({
 import { fetchCustomPrograms, fetchMacrocycleDashboard, fetchTrainingMaxes } from '@/lib/api';
 import { getActiveProgram, getUserSettings } from '@/lib/active-program';
 import { PROGRAMS } from '@lifting-logbook/view-models';
-import MacrocyclePage from './page';
+import { pageTitle } from '@/lib/page-title';
+import MacrocyclePage, { generateMetadata } from './page';
 import StartNextMacrocycle from './StartNextMacrocycle';
 
 const mockDashboard = fetchMacrocycleDashboard as unknown as jest.Mock;
@@ -59,6 +60,20 @@ describe('MacrocyclePage', () => {
 
     await expect(MacrocyclePage()).rejects.toThrow('REDIRECT:/macrocycle/4');
     expect(mockMaxes).not.toHaveBeenCalled();
+  });
+
+  // Next announces the title during the redirect, so it names the destination (#2868).
+  it('titles the page for the current macrocycle it forwards to', async () => {
+    mockDashboard.mockResolvedValue({ macrocycleNum: 4, program: 'rpt' });
+
+    expect((await generateMetadata()).title).toBe(pageTitle('Macrocycle 4'));
+    expect(mockDashboard).toHaveBeenCalledWith('rpt');
+  });
+
+  it('titles the page as the start form when there is no current macrocycle', async () => {
+    mockDashboard.mockResolvedValue(null);
+
+    expect((await generateMetadata()).title).toBe(pageTitle('Start your next macrocycle'));
   });
 
   it('sends a lifter with no macrocycle and no training maxes to onboarding', async () => {
