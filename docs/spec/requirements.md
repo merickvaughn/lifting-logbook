@@ -173,6 +173,14 @@ the lifter's history and training maxes.
 The lifter can create, edit and delete their own program in an editor, as rows of day, lift, week,
 sets, reps and load, and can set the program's length.
 
+### requirement-251
+
+**Status:** accepted · **Authority:** owner decision, [#2843][i-2843] (2026-12-23)
+
+The program editor names each row by the lift it stores: a catalog lift by its catalog name, however
+the row spells it (an abbreviation from an imported sheet, an alias or an id), and a custom lift by
+its name. Saving keeps each row's stored spelling.
+
 ### requirement-17
 
 **Status:** accepted · **Authority:** [Initial training max discovery][p-discovery]
@@ -277,6 +285,13 @@ Proposed additions change no workout, plan, training max, weekly set count or su
 
 Deleting a program keeps the proposed additions that named it, with no program and no day.
 
+### requirement-253
+
+**Status:** proposed · **Authority:** [#2853][i-2853] (2026-12-23), from its review: a list of ideas, not a log
+
+A lifter can keep up to 100 proposed additions, and a day named on one must be a day its program
+has.
+
 ## Macrocycle dashboard
 
 ### requirement-22
@@ -333,6 +348,13 @@ training maxes.
 
 Selecting a workout opens its detail page, from which the lifter can start logging it, change its
 lifts and, where the workout has one, start its timed run.
+
+### requirement-255
+
+**Status:** accepted · **Authority:** owner decision, [#2871][i-2871] (2026-12-23)
+
+From the dashboard, the lifter can start logging any upcoming or missed workout without opening its
+detail page first. A completed or skipped workout offers no way to start it there.
 
 ## Workout schedule
 
@@ -410,6 +432,20 @@ reps, with an optional note.
 **Status:** accepted · **Authority:** [Workout logging screen][p-logging]
 
 The lifter can reopen a logged set, change it and save it, or delete it.
+
+### requirement-251
+
+**Status:** accepted · **Authority:** owner decision, [#2878][i-2878] (2026-12-23); [ADR-051][adr-051] (Amendment 2)
+
+A set is saved when the lifter logs it. When the save can't reach the server (no connection, a
+timeout or a server error), the set is kept on the device, shown as logged and not sent yet, and
+sent again when the connection returns, from any signed-in page, as first logged and carrying the
+same idempotency key each time. A set not sent yet can be edited or deleted on the device; the edit
+or delete is sent to the stored set once the set is stored. Each signed-in user's sets are kept
+apart on a shared device, and sent only while that user is signed in. Finishing a workout with sets
+not sent yet says so first, and offers no training-max reset for a lift with a set not sent yet. A
+set the server refuses on a resend shows as not saved, and is listed with the server's message
+until the lifter discards it.
 
 ### requirement-39
 
@@ -1456,7 +1492,7 @@ The lifter can set, change and clear one maintenance body-weight range, a bottom
 kg, on the physique settings. A bottom that isn't below the top, or an edge outside the weigh-in
 bounds, is refused.
 
-### requirement-246
+### requirement-254
 
 **Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
 
@@ -1962,9 +1998,13 @@ rest of that proposal does.
 [i-2672]: https://github.com/merickvaughn/lifting-logbook/issues/2672
 [i-2702]: https://github.com/merickvaughn/lifting-logbook/issues/2702
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
+[i-2843]: https://github.com/merickvaughn/lifting-logbook/issues/2843
 [i-2842]: https://github.com/merickvaughn/lifting-logbook/issues/2842
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
+[i-2853]: https://github.com/merickvaughn/lifting-logbook/issues/2853
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
+[i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
+[i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255

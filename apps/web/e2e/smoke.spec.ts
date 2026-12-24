@@ -111,7 +111,8 @@ test('macrocycle dashboard renders workout grid', async ({ page }) => {
   await expect(volume.getByRole('row', { name: /^Chest / })).toBeVisible();
 
   // The screen is discoverably labeled as the dashboard.
-  await expect(page.getByText('Dashboard', { exact: true })).toBeVisible();
+  // Within the page: the nav has a Dashboard link too (#2868).
+  await expect(page.getByRole('main').getByText('Dashboard', { exact: true })).toBeVisible();
 
   // Macrocycle progress bar renders with an "N of M workouts" readout and an
   // accessible progressbar role. The regex keeps this robust to whatever
@@ -390,4 +391,12 @@ test('primary nav persists and provides an escape route from Programs', async ({
   // The brand wordmark links back to the current macrocycle from anywhere.
   await page.getByRole('link', { name: 'Lifting Logbook' }).click();
   await expect(page).toHaveURL(/\/macrocycle\/1/);
+
+  // So does the Dashboard link, which shows as the current page once there (#2868).
+  await nav.getByRole('link', { name: 'Programs' }).click();
+  await expect(page).toHaveURL(/\/programs/);
+  const dashboard = nav.getByRole('link', { name: 'Dashboard' });
+  await dashboard.click();
+  await expect(page).toHaveURL(/\/macrocycle\/1$/);
+  await expect(dashboard).toHaveAttribute('aria-current', 'page');
 });

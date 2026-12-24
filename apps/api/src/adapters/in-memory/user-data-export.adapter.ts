@@ -2,6 +2,7 @@ import { LiftRecord, parseIsoDate } from '@lifting-logbook/core';
 import { LiftRecordExportRow } from '@lifting-logbook/core/csv';
 import { IBarbellComplexRepository } from '../../ports/IBarbellComplexRepository';
 import { ICustomLiftRepository } from '../../ports/ICustomLiftRepository';
+import { IProposedAdditionRepository } from '../../ports/IProposedAdditionRepository';
 import { ISavedGroupRepository } from '../../ports/ISavedGroupRepository';
 import { groupsOf } from '../../data-export/lift-record-export';
 import { InMemoryGoogleSheetLinkRepository } from './google-sheet-link.adapter';
@@ -40,6 +41,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
     // can't carry another user's programs.
     private readonly liftingProgramSpec?: InMemoryLiftingProgramSpecRepository,
     private readonly programDayGroup?: InMemoryProgramDayGroupRepository,
+    private readonly proposedAddition?: IProposedAdditionRepository,
   ) {}
 
   private allLiftRecords(): LiftRecordExportRow[] {
@@ -129,6 +131,7 @@ export class InMemoryUserDataExportRepository implements IUserDataExportReposito
       // As the table stores them; the export writes each program's to its day-groups.csv (#1845).
       programDayGroups: (this.programDayGroup?.all() ?? []).map(({ userId: _userId, ...rest }) => rest),
       phaseStretches: [],
+      proposedAdditions: ((await this.proposedAddition?.list()) ?? []).map(({ userId: _userId, ...rest }) => rest),
       userSettings,
       macrocycles: [],
       macrocycleDashboards: [],

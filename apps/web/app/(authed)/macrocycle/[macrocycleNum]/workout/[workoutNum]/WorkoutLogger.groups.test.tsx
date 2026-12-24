@@ -17,6 +17,7 @@ import {
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { buildDayEditsKey, readDayEdits } from '@/lib/workoutDayEdits';
+import { readOutbox, setOutboxOwner } from '@/lib/setOutbox';
 
 // The logger's + Group and its group card (#1744): a superset or circuit of the day's lifts logged
 // on one card round by round, made for this workout or every Day N, and taken apart with Ungroup.
@@ -171,6 +172,7 @@ describe('WorkoutLogger — a planned group on one card (#1744)', () => {
         '5-3-1',
         expect.objectContaining({ lift: 'Barbell Row', setNum: 1, weight: 150, setGroup: 'A' }),
         undefined,
+        expect.any(String),
       ),
     );
   });
@@ -365,6 +367,7 @@ describe('WorkoutLogger — a pairing kept, and Ungroup (#1744)', () => {
         '5-3-1',
         expect.objectContaining({ lift: 'Bench Press', setNum: 1, setGroup: 'A' }),
         undefined,
+        expect.any(String),
       ),
     );
   });
@@ -460,6 +463,27 @@ describe('WorkoutLogger — a pairing kept, and Ungroup (#1744)', () => {
     expect(readDayEdits(dayEditsKey).pairings).toBeUndefined();
     expect(mockUpsertLiftOverride).not.toHaveBeenCalled();
     expect(mockDeleteProgramDayGroup).not.toHaveBeenCalled();
+  });
+
+  it('ungroups a set not sent yet where it waits, sending nothing for it (#2878)', async () => {
+    setOutboxOwner('user-a');
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps()} />);
+    await pairForWorkout(user);
+    mockCreateLiftRecord.mockResolvedValueOnce(record('Bench Press', 1, 'A'));
+    await user.click(within(groupSetRow('Bench Press, set 1')).getByRole('button', { name: 'Log Bench Press, set 1' }));
+    await waitFor(() => expect(within(groupSetRow('Bench Press, set 1')).getByText('✓')).toBeInTheDocument());
+    mockCreateLiftRecord.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await user.click(within(groupSetRow('Barbell Row, set 1')).getByRole('button', { name: 'Log Barbell Row, set 1' }));
+    await waitFor(() => expect(within(groupSetRow('Barbell Row, set 1')).getByText('Not sent yet')).toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'Ungroup Superset A' }));
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Superset A' })).not.toBeInTheDocument());
+    expect(mockUpdateLiftRecord.mock.calls.map(([, id]) => id)).toEqual(['rec-Bench Press-1']);
+    expect(readOutbox()[0]?.edit).toEqual({ setGroup: null });
+    expect(screen.getByText('Ungrouped Superset A.')).toBeInTheDocument();
   });
 
   describe('a program-day group', () => {

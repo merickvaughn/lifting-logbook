@@ -133,6 +133,18 @@ test('the header is one row while a long page scrolls, and Menu reaches every de
   }
 });
 
+// Its own test: the one above is near its time limit with eight destinations (#2868).
+test('Menu leads with Dashboard, which goes to the current macrocycle (#2868)', async ({ page }) => {
+  await page.goto('/history');
+  const menu = page.getByRole('button', { name: 'Menu' });
+  const nav = page.getByRole('navigation', { name: 'Primary' });
+  await menu.click();
+  await expect(nav.getByRole('link').first()).toHaveText('Dashboard');
+  await nav.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  await expect(page).toHaveURL(/\/macrocycle\/1$/, { timeout: 30_000 });
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('at 320px the brand gives way, so the header controls stay clear of the avatar (#2191)', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/macrocycle/1/workout/1', { timeout: 90_000 });
@@ -322,7 +334,7 @@ test('the program editor shows every field of a week row without scrolling sidew
   await page.goto('/programs?clone=531', { timeout: 90_000 });
   const sets = page.getByLabel(/Week 1 sets$/).first();
   await expect(sets).toBeVisible();
-  // The first lift's Week 1 row, by the name its fields share ("Squat #1 Day 1 Week 1 …").
+  // The first lift's Week 1 row, by the name its fields share ("Back Squat #1 Day 1 Week 1 …").
   const prefix = (await sets.getAttribute('aria-label'))?.replace(/ sets$/, '') ?? '';
   for (const field of ['increment', 'warmup percents', 'load percent', 'holds max', 'last set']) {
     const box = await page.getByLabel(`${prefix} ${field}`, { exact: true }).boundingBox();

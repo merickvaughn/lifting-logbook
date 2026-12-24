@@ -53,6 +53,7 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   SavedGroup: 'savedGroups',
   ProgramDayGroup: 'programDayGroups',
   PhaseStretch: 'phaseStretches',
+  ProposedAddition: 'proposedAdditions',
   LiftAlias: 'liftAliases',
   LiftModification: 'liftModifications',
   LiftModificationMax: 'liftModificationMaxes',
@@ -111,6 +112,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.savedGroup.deleteMany({ where });
   await prisma.programDayGroup.deleteMany({ where });
   await prisma.phaseStretch.deleteMany({ where });
+  await prisma.proposedAddition.deleteMany({ where });
   await prisma.liftAlias.deleteMany({ where });
   await prisma.liftModification.deleteMany({ where });
   await prisma.missingMaxDismissal.deleteMany({ where });
@@ -248,6 +250,8 @@ async function seedUser(
   await prisma.phaseStretch.create({
     data: { userId, setting: 'training', phase: 'power', startDate: DAY, endDate: null, focusSuggestionDismissed: true },
   });
+  // A proposed addition (#2853), in logbook.json only: no import reads them.
+  await prisma.proposedAddition.create({ data: { userId, lift: customLift.id, note: mark } });
   await prisma.liftAlias.create({ data: { userId, name: `${mark} squat`, liftId: 'back-squat' } });
   const modification = await prisma.liftModification.create({ data: { userId, lift: 'bench-press', name: mark } });
   await prisma.liftModificationMax.create({

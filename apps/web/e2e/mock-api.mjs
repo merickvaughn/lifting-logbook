@@ -410,6 +410,9 @@ function createInitialState() {
     // Every set POST /lift-records logged, by id, so a PATCH of one the mock doesn't keep answers
     // with that set (#2262). Nothing lists them; a focus block's lifts progress from them (#2236).
     loggedRecords: new Map(),
+    // A set POST /lift-records stored under its Idempotency-Key, by key: a resend under the same key
+    // is answered with it, as the API's ADR-051 interceptor does (#2878).
+    idempotentSets: new Map(),
     // /__reset?withJourney=true (#2119), for the workout journey: workouts also plan chin-ups from
     // CHIN_UP_MAX, each workout is on its own day of the dashboard, the sets logged in a workout are
     // kept (as withGroups), and every set logged in a workout is listed in History (`liftRecords`)
@@ -3450,6 +3453,9 @@ const server = createServer(async (req, res) => {
         : [...kept, ...added];
       json(res, {
         ...WORKOUT,
+        // As the API: the macrocycle's stable id, which a write to the workout sends (#1198), and
+        // without which the page offers no move of a logged workout into it (#2790).
+        macrocycleId: 'mc-2',
         workoutNum,
         date,
         ...(overrideDate !== undefined && { overrideDate }),
@@ -3457,6 +3463,53 @@ const server = createServer(async (req, res) => {
         skipped: state.skippedWorkouts.has(workoutNum),
         ...(state.skippedWorkouts.get(workoutNum) && { skipReason: state.skippedWorkouts.get(workoutNum) }),
       });
+      return;
+    }
+
+    // GET /programs/:p/macrocycles/:macrocycleNum/attachable-workouts (#2790): the mock holds
+    // logged workouts only as non-cycle ones, so it offers those, newest first, without the
+    // real API's start-date filter.
+    if (method === 'GET' && rest[0] === 'macrocycles' && rest[2] === 'attachable-workouts') {
+      const byWorkout = new Map();
+      for (const r of state.nonCycleRecords) byWorkout.set(r.workoutNum, [...(byWorkout.get(r.workoutNum) ?? []), r]);
+      json(
+        res,
+        [...byWorkout]
+          .map(([workoutNum, sets]) => ({
+            macrocycleId: NON_CYCLE_MACROCYCLE_ID,
+            program: 'non-cycle',
+            macrocycleNum: 1,
+            workoutNum,
+            date: sets[0].date,
+            sets: sets.length,
+          }))
+          .sort((a, b) => b.date.localeCompare(a.date) || b.workoutNum - a.workoutNum),
+      );
+      return;
+    }
+
+    // POST /programs/:p/macrocycles/:macrocycleNum/workouts/:workoutNum/attach (#2790): moves a
+    // logged workout's sets into the workout, which the dashboard then counts as logged. The mock
+    // holds logged workouts only as non-cycle ones, so another source is a 404.
+    if (method === 'POST' && rest[0] === 'macrocycles' && rest[2] === 'workouts' && rest[4] === 'attach') {
+      const workoutNum = Number(rest[3]);
+      const { sourceMacrocycleId, sourceWorkoutNum } = await readBody(req);
+      const moving =
+        sourceMacrocycleId === NON_CYCLE_MACROCYCLE_ID ? state.nonCycleRecords.filter((r) => r.workoutNum === sourceWorkoutNum) : [];
+      if (moving.length === 0) {
+        json(res, { statusCode: 404, message: `Workout ${sourceWorkoutNum} not found` }, 404);
+        return;
+      }
+      if (state.keptSets.some((s) => s.workoutNum === workoutNum)) {
+        json(res, { statusCode: 409, code: 'workout-has-sets', message: `Workout ${workoutNum} already has sets logged.` }, 409);
+        return;
+      }
+      state.nonCycleRecords = state.nonCycleRecords.filter((r) => r.workoutNum !== sourceWorkoutNum);
+      for (const r of moving) {
+        state.keptSets.push({ ...r, id: `r-${nextLiftRecordId++}`, program: decodeURIComponent(parts[1]), macrocycleNum: Number(rest[1]), workoutNum });
+      }
+      state.skippedWorkouts.delete(workoutNum);
+      noContent(res);
       return;
     }
 
@@ -3601,6 +3654,12 @@ const server = createServer(async (req, res) => {
     if (method === 'POST' && rest[0] === 'lift-records' && rest.length === 1) {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
+      const idempotencyKey = req.headers['idempotency-key'];
+      const replayed = typeof idempotencyKey === 'string' ? state.idempotentSets.get(idempotencyKey) : undefined;
+      if (replayed) {
+        json(res, replayed, 201);
+        return;
+      }
       // A set names its modifications as { id, name }, as the API's response does (#1152).
       // An amount rides on its entry as `amount` (#2157).
       const { modifications, modificationAmounts, ...fields } = body;
@@ -3632,6 +3691,7 @@ const server = createServer(async (req, res) => {
       // Under withJourney (#2119), History lists it too.
       if (state.journey) state.liftRecords.push(record);
       state.loggedRecords.set(record.id, { ...record });
+      if (typeof idempotencyKey === 'string') state.idempotentSets.set(idempotencyKey, { ...record });
       json(res, record, 201);
       return;
     }
@@ -3765,12 +3825,15 @@ const server = createServer(async (req, res) => {
     // as History's Edit set deletes it (#2158).
     if (method === 'DELETE' && rest[0] === 'lift-records' && rest.length === 2) {
       const id = decodeURIComponent(rest[1]);
-      if (!state.complexSets.some((x) => x.id === id) && !state.liftRecords.some((r) => r.id === id)) {
+      const known = [state.complexSets, state.liftRecords, state.keptSets].some((list) => list.some((r) => r.id === id));
+      if (!known) {
         json(res, { statusCode: 404, message: 'Lift record not found' }, 404);
         return;
       }
       state.complexSets = state.complexSets.filter((x) => x.id !== id);
       state.liftRecords = state.liftRecords.filter((r) => r.id !== id);
+      // A set the workout lists (keepSets, #2878's offline delete) leaves the workout too.
+      state.keptSets = state.keptSets.filter((r) => r.id !== id);
       noContent(res);
       return;
     }

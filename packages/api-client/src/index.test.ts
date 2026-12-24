@@ -1,4 +1,4 @@
-import type { CreateFocusBlockRequest, NextMacrocycleResponse } from '@lifting-logbook/types';
+import type { CreateFocusBlockRequest, CreateLiftRecordRequest, NextMacrocycleResponse } from '@lifting-logbook/types';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { createApiClient } from './index';
 
@@ -725,6 +725,54 @@ describe('createApiClient', () => {
 
       mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
       await expect(makeClient().deleteSavedGroup('g1')).rejects.toThrow();
+    });
+  });
+
+  describe('proposed additions (#2853)', () => {
+    const entry = {
+      id: 'a 1',
+      lift: 'Face Pull',
+      liftName: 'Face Pull',
+      programId: 'p1',
+      day: 2,
+      note: null,
+      createdAt: '2026-12-23T00:00:00.000Z',
+    };
+
+    it('lists the entries', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([entry]), { status: 200 }));
+      await expect(makeClient().fetchProposedAdditions()).resolves.toEqual([entry]);
+      expect(lastCall()[0]).toBe('http://api.test/v1/proposed-additions');
+    });
+
+    it('POSTs an entry', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(entry), { status: 201 }));
+      const body = { lift: 'Face Pull', programId: 'p1', day: 2 };
+      await expect(makeClient().createProposedAddition(body)).resolves.toEqual(entry);
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/proposed-additions');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify(body));
+    });
+
+    it('PATCHes an entry by its encoded id, sending null to clear a field', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ ...entry, programId: null, day: null }), { status: 200 }));
+      await makeClient().updateProposedAddition('a 1', { programId: null });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/proposed-additions/a%201');
+      expect(init.method).toBe('PATCH');
+      expect(init.body).toBe(JSON.stringify({ programId: null }));
+    });
+
+    it('DELETEs an entry, treating a 404 as already gone and throwing on another error', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deleteProposedAddition('a1')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/proposed-additions/a1');
+      expect(init.method).toBe('DELETE');
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
+      await expect(makeClient().deleteProposedAddition('a1')).rejects.toThrow();
     });
   });
 
@@ -1695,6 +1743,7 @@ describe('createApiClient', () => {
         ['upsertLiftOverride', () => client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a')],
         ['deleteLiftOverride', () => client.deleteLiftOverride('5-3-1', 1, 2, 'Dips', 'mc-a')],
         ['saveFocusDayState', () => client.saveFocusDayState('5-3-1', 2, emptyFocusDayState(), 'mc-a')],
+        ['attachWorkout', () => client.attachWorkout('5-3-1', 1, 2, { sourceMacrocycleId: 'mc-n', sourceWorkoutNum: 7 }, 'mc-a')],
       ];
       for (const [name, call] of calls) {
         await call();
@@ -1708,6 +1757,16 @@ describe('createApiClient', () => {
       await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a', 'key-1');
       expect(headersOf()).toEqual(expect.objectContaining({ ...ID, 'Idempotency-Key': 'key-1' }));
       await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a');
+      expect(headersOf()).not.toHaveProperty('Idempotency-Key');
+    });
+
+    it('sends the idempotency key of a lift-record create as a header, and none without one (#2878)', async () => {
+      ok();
+      const client = makeClient();
+      const body = { lift: 'Squat' } as CreateLiftRecordRequest;
+      await client.createLiftRecord('5-3-1', body, 'mc-a', 'key-1');
+      expect(headersOf()).toEqual(expect.objectContaining({ ...ID, 'Idempotency-Key': 'key-1' }));
+      await client.createLiftRecord('5-3-1', body, 'mc-a');
       expect(headersOf()).not.toHaveProperty('Idempotency-Key');
     });
 
@@ -1728,6 +1787,23 @@ describe('createApiClient', () => {
       expect(lastCall()[0]).toMatch(/\/lift-overrides\/Bench%20Press\?occurrence=2$/);
       await client.deleteLiftOverride('5-3-1', 1, 2, 'Bench Press', 'mc-a');
       expect(lastCall()[0]).toMatch(/\/lift-overrides\/Bench%20Press$/);
+    });
+
+    it('posts the workout to move to the target workout’s attach route (#2790)', async () => {
+      ok();
+      await makeClient().attachWorkout('5-3-1', 1, 2, { sourceMacrocycleId: 'mc-n', sourceWorkoutNum: 7 }, 'mc-a');
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/macrocycles/1/workouts/2/attach');
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(init.body as string)).toEqual({ sourceMacrocycleId: 'mc-n', sourceWorkoutNum: 7 });
+    });
+
+    it('reads the workouts that could move into a macrocycle (#2790)', async () => {
+      ok();
+      await makeClient().fetchAttachableWorkouts('5-3-1', 3);
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/programs/5-3-1/macrocycles/3/attachable-workouts');
+      expect(init.method ?? 'GET').toBe('GET');
     });
 
     it('sends no id header when the caller has none', async () => {

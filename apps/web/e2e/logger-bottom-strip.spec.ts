@@ -82,6 +82,55 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
     await checkControlsClearStrip(page, sets, strip);
   });
 
+  // A lifter goes back a lift as they go forward, from a ← at the strip's other end (#2880).
+  test(`the strip's ← goes back a lift, and it and → keep their size beside the strip's text, at ${viewport.width}px (#2880)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/macrocycle/1/workout/1');
+    await page.getByRole('button', { name: 'Go to Squat' }).click();
+    // The workout's two lifts: Squat has only →, Deadlift (the last) only ←.
+    const strip = page.locator('main footer');
+    const back = strip.getByRole('button', { name: /^Previous:/ });
+    const forward = strip.getByRole('button', { name: /^Next:/ });
+    const text = strip.locator(':scope > div');
+    /** Each arrow is a 44px target, and ← the text and → sit left to right, clear of each other. */
+    async function checkLayout() {
+      const stripBox = await strip.boundingBox();
+      const textBox = await text.boundingBox();
+      if (!stripBox || !textBox) throw new Error('the strip has no box');
+      let right = stripBox.x;
+      for (const part of [back, text, forward]) {
+        if ((await part.count()) === 0) continue;
+        const box = await part.boundingBox();
+        if (!box) throw new Error('a strip part has no box');
+        if (part !== text) {
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+        }
+        expect(box.x).toBeGreaterThanOrEqual(right);
+        right = box.x + box.width;
+      }
+      expect(right).toBeLessThanOrEqual(stripBox.x + stripBox.width);
+      // The room the page keeps for the strip still covers it.
+      expect(stripBox.height).toBeLessThanOrEqual(96);
+    }
+
+    // Nothing to go back to from the first lift.
+    await expect(forward).toHaveAccessibleName(/^Next: Deadlift$/i);
+    await expect(back).toHaveCount(0);
+    await checkLayout();
+
+    await forward.click();
+    await expect(back).toHaveAccessibleName('Previous: Squat');
+    await checkLayout();
+
+    // Pressed with Enter: under `next dev` the framework's own badge sits over the bottom-left corner
+    // at 375px and takes the click. A production build has no badge.
+    await back.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 2, name: 'Squat' })).toBeFocused();
+    await expect(back).toHaveCount(0);
+  });
+
   // A lifter who taps, rather than tabs, reaches the next set's Log without scrolling (#2732).
   test(`when the timer moves on, the next set comes up clear of the dock and the strip, and a set in view stays put, at ${viewport.width}px (#2732)`, async ({ page }) => {
     await page.setViewportSize(viewport);

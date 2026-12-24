@@ -282,7 +282,9 @@ html:has(.bottomStrip) {
   font-size: var(--font-size-xs);
 }
 
-.nextBtn {
+/* The strip's ← and → (#2880), either side of its two lines of text. */
+.arrowBtn {
+  flex-shrink: 0;
   min-width: 44px;
   min-height: 44px;
   background: none;
@@ -508,6 +510,11 @@ html:has(.bottomStrip) {
 .gateInput:focus {
   border-color: var(--color-accent-mark);
   box-shadow: 0 0 0 3px var(--color-accent-glow);
+}
+
+/* A refused weight marks the field too, not only the message under it (#2873). */
+.gateInput[aria-invalid='true'] {
+  border-color: var(--color-error);
 }
 
 .gateError {

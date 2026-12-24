@@ -50,6 +50,11 @@ export interface UserDataRows {
    * optional end date. In `logbook.json` only; no CSV writes them.
    */
   phaseStretches: StoredRow[];
+  /**
+   * Lifts the lifter might add to a program (#2853): each a lift (a custom lift by its id), an
+   * optional program and day, and a note. In `logbook.json` only: no import reads them.
+   */
+  proposedAdditions: StoredRow[];
   /** Null until the user changes a setting. */
   userSettings: { activeProgram: string | null; equipment?: unknown } | null;
   /** Typed where the lift-record CSV reads each set's status (#1308). */

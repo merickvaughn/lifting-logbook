@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { weighInBounds } from '@lifting-logbook/core';
 import { logClientError } from '@/lib/log-client-error';
+import { weighInError } from './weighInError';
 import styles from './WorkoutLogger.module.css';
 
 /** Asks for the day's body weight before a workout with a bodyweight lift can log (#1608). */
@@ -17,21 +18,25 @@ export default function BodyWeightGate({
   const [input, setInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
 
   // The same bounds the note scan reads weigh-ins within, in the preferred unit.
   const { min: minWeight, max: maxWeight } = weighInBounds(unit);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const weight = Number(input);
-    if (!weight || weight <= 0) {
-      setError('Enter a valid body weight.');
+    // Checked here, not by the browser, so the message is the app's and is tied to the field (#2873).
+    const invalid = weighInError(input, unit);
+    if (invalid) {
+      setError(invalid);
+      // Back to the field, so the weight can be corrected at once.
+      field.current?.focus();
       return;
     }
     setError(null);
     setSubmitting(true);
     try {
-      await onSubmit(weight);
+      await onSubmit(Number(input));
     } catch (err) {
       logClientError('recordBodyWeight', err);
       setError('Failed to save body weight. Try again.');
@@ -46,22 +51,27 @@ export default function BodyWeightGate({
         This workout includes bodyweight lifts. Enter your weight to
         calculate added load.
       </p>
-      <form className={styles.gateForm} onSubmit={handleSubmit}>
+      <form className={styles.gateForm} onSubmit={handleSubmit} noValidate>
         <label className={styles.gateLabel} htmlFor="bw-input">
           Body weight ({unit})
         </label>
         <input
           id="bw-input"
+          ref={field}
           className={styles.gateInput}
           type="number"
+          inputMode="decimal"
           min={minWeight}
           max={maxWeight}
-          step="0.5"
+          // Any precision, as History takes: a step of 0.5 made the browser refuse 177.6 (#2873).
+          step="any"
           value={input}
+          aria-invalid={error !== null}
+          aria-describedby={error ? 'bw-input-error' : undefined}
           onChange={(e) => setInput(e.target.value)}
           autoFocus
         />
-        {error && <p role="alert" className={styles.gateError}>{error}</p>}
+        {error && <p id="bw-input-error" role="alert" className={styles.gateError}>{error}</p>}
         <button
           className={styles.gateSubmit}
           type="submit"

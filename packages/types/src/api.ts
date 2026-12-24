@@ -638,6 +638,36 @@ export interface NonCycleWorkoutResponse {
 }
 
 /**
+ * Request body for `POST /programs/:program/macrocycles/:macrocycleNum/workouts/:workoutNum/attach`
+ * (#2790): the logged workout whose sets move into that workout of the current macrocycle. It is a
+ * non-cycle workout or a workout of another macrocycle, named by that macrocycle's stable id (the
+ * non-cycle workouts' own macrocycle has one too) and its workout number. The target macrocycle's
+ * id travels in the `X-Macrocycle-Id` header, as with any page write.
+ */
+export interface AttachWorkoutRequest {
+  sourceMacrocycleId: string;
+  sourceWorkoutNum: number;
+}
+
+/**
+ * One workout `GET /programs/:program/macrocycles/:macrocycleNum/attachable-workouts` offers to
+ * move into the current macrocycle (#2790): a logged workout of another macrocycle or a non-cycle
+ * workout, dated on or after the macrocycle's start. Names the macrocycle it belongs to now, so the
+ * lifter knows whose history the move changes.
+ */
+export interface AttachableWorkoutResponse {
+  /** Stable id of the macrocycle the workout belongs to now; the request's `sourceMacrocycleId`. */
+  macrocycleId: string;
+  /** That macrocycle's program; `non-cycle` for a workout that belongs to no macrocycle. */
+  program: string;
+  macrocycleNum: number;
+  workoutNum: number;
+  /** ISO 8601 date of the workout's first set. */
+  date: string;
+  sets: number;
+}
+
+/**
  * What a non-cycle workout shows beside a lift for reference (decision 23): its training max in
  * the active program, and the previous max with the reps last performed at it. Weights are in
  * pounds, the stored unit. `null` when the active program has no max for the lift.
@@ -2760,6 +2790,47 @@ export interface CreateSavedGroupRequest {
 export interface UpdateSavedGroupRequest {
   name?: string;
   lifts?: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Proposed additions (#2846, #2853)
+// ---------------------------------------------------------------------------
+
+/** A proposed addition as the API returns it. `userId` is left out. */
+export interface ProposedAdditionResponse {
+  id: string;
+  /** As stored: a catalog lift's name or a custom lift's id. */
+  lift: string;
+  /** The lift's current name to show. A custom lift deleted since has the name `Deleted lift`. */
+  liftName: string;
+  /** The custom program it would go in, or null. */
+  programId: string | null;
+  /** The program editor's 1-based day number, or null. Always null when `programId` is. */
+  day: number | null;
+  note: string | null;
+  createdAt: string; // ISO 8601 date string
+}
+
+/**
+ * Request body for POST /proposed-additions. `lift` is a catalog or custom lift's name (or a custom
+ * lift's id). `day` needs `programId`, which must be one of the caller's custom programs.
+ */
+export interface CreateProposedAdditionRequest {
+  lift: string;
+  programId?: string | null;
+  day?: number | null;
+  note?: string | null;
+}
+
+/**
+ * Request body for PATCH /proposed-additions/:id. A field left out keeps its value; `null` clears
+ * it. Clearing `programId` clears `day` too.
+ */
+export interface UpdateProposedAdditionRequest {
+  lift?: string;
+  programId?: string | null;
+  day?: number | null;
+  note?: string | null;
 }
 
 // ---------------------------------------------------------------------------
