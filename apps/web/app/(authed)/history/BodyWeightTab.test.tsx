@@ -35,18 +35,63 @@ describe('BodyWeightTab chart', () => {
   it('labels a weight once when every weigh-in has it', () => {
     const { container } = renderTab([weighIn('2026-12-01', 182), weighIn('2026-12-05', 182), weighIn('2026-12-09', 182)]);
     expect(screen.getByRole('img', { name: 'Body weight from 2026-12-01 to 2026-12-09, steady at 182 lbs' })).toBeInTheDocument();
-    expect(axisLabels(container)).toEqual(['182']);
+    expect(axisLabels(container)).toEqual(['182 lbs', '2026-12-01', '2026-12-09']);
     expect(screen.queryByText(/second weigh-in/)).not.toBeInTheDocument();
   });
 
-  it('draws two or more distinct weights as before, labelled at the top and bottom', () => {
+  it('draws two or more distinct weights, labelled with their unit and the first and last dates (#2864)', () => {
     const { container } = renderTab([weighIn('2026-11-20', 182), weighIn('2026-11-25', 181), weighIn('2026-11-30', 180.5)]);
     expect(
       screen.getByRole('img', { name: 'Body weight from 2026-11-20 to 2026-11-30, between 180.5 and 182 lbs' }),
     ).toBeInTheDocument();
-    expect(axisLabels(container)).toEqual(['182', '180.5']);
+    expect(axisLabels(container)).toEqual(['182 lbs', '180.5 lbs', '2026-11-20', '2026-11-30']);
     expect(container.querySelectorAll('svg circle')).toHaveLength(3);
     expect(screen.queryByText(/second weigh-in/)).not.toBeInTheDocument();
+  });
+});
+
+// A small change in weight looks small: the axis spans at least 10 lbs or 5 kg (#2864).
+describe('BodyWeightTab chart weight axis', () => {
+  // The chart is 200 tall with 20 above and below its plot, so the plot is 160 high, centred on 100.
+  const heights = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('svg circle')).map((c) => Number(c.getAttribute('cy')));
+
+  it('draws a 1.4 lb change across about a seventh of the plot, centred, not the whole height', () => {
+    const { container } = renderTab([weighIn('2026-12-01', 182.4), weighIn('2026-12-09', 181)]);
+    const [high, low] = heights(container);
+    expect(low - high).toBeCloseTo((1.4 / 10) * 160);
+    expect((high + low) / 2).toBeCloseTo(100);
+  });
+
+  it('spans at least 5 kg when the unit is kg', () => {
+    const { container } = render(
+      <BodyWeightTab
+        entries={[
+          { date: '2026-12-01', weight: 82, unit: 'kg' },
+          { date: '2026-12-09', weight: 81, unit: 'kg' },
+        ]}
+        onSaved={jest.fn()}
+        onDeleted={jest.fn()}
+        unit="kg"
+      />,
+    );
+    const [high, low] = heights(container);
+    expect(low - high).toBeCloseTo((1 / 5) * 160);
+    expect(axisLabels(container).slice(0, 2)).toEqual(['82 kg', '81 kg']);
+  });
+
+  it('uses the weigh-ins own range when it is wider than the minimum', () => {
+    const { container } = renderTab([weighIn('2026-10-01', 200), weighIn('2026-12-01', 170)]);
+    expect(heights(container)).toEqual([20, 180]);
+  });
+
+  it('puts the highest and lowest labels level with their points, at least 16 apart', () => {
+    const { container } = renderTab([weighIn('2026-12-01', 182.4), weighIn('2026-12-09', 182.2)]);
+    const [high, low] = Array.from(container.querySelectorAll('svg text'))
+      .slice(0, 2)
+      .map((t) => Number(t.getAttribute('y')));
+    expect(low - high).toBeGreaterThanOrEqual(16);
+    expect((high + low) / 2).toBeCloseTo(100);
   });
 });
 
