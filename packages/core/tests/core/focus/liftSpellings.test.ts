@@ -32,19 +32,19 @@ describe('summarizeBlock across stored spellings', () => {
     const two = block({
       period: 'monthly',
       start: '2026-09-01',
-      pool: [entry('Lateral Raise'), entry('C. Lat Raise')],
+      pool: [entry('Lateral Raise'), entry('Lat Raise')],
     });
     const summary = summarizeBlock(
-      [record('C. Lat Raise', '2026-08-15', 20), record('C. Lat Raise', '2026-09-02', 25), record('Lateral Raise', '2026-09-02', 40)],
+      [record('Lat Raise', '2026-08-15', 20), record('Lat Raise', '2026-09-02', 25), record('Lateral Raise', '2026-09-02', 40)],
       two,
     );
-    expect(summary.prs.map((pr) => pr.lift)).toEqual(['C. Lat Raise']);
+    expect(summary.prs.map((pr) => pr.lift)).toEqual(['Lat Raise']);
   });
 
   it('does not credit a separately planned name to a pool lift', () => {
     const pool = block({ period: 'monthly', start: '2026-09-01', pool: [entry('Lateral Raise')] });
     const summary = summarizeBlock(
-      [record('C. Lat Raise', '2026-08-15', 20), record('C. Lat Raise', '2026-09-02', 22), record('Lateral Raise', '2026-09-03', 25)],
+      [record('Lat Raise', '2026-08-15', 20), record('Lat Raise', '2026-09-02', 22), record('Lateral Raise', '2026-09-03', 25)],
       pool,
     );
     expect(summary).toMatchObject({ sessions: 1, sets: 1, prs: [] });

@@ -279,9 +279,11 @@ describe('the Physique screen (#2277)', () => {
     expect(Linking.openURL).toHaveBeenLastCalledWith('https://example.org/tape');
   });
 
-  it('offers the weigh-in form only when a weigh-in is missing', async () => {
+  // spec: requirement-246
+  it('always offers the weigh-in form, whether or not one is missing (#2842)', async () => {
     await show();
-    expect(screen.queryByRole('link', { name: 'Record a weigh-in' })).toBeNull();
+    fireEvent.press(screen.getByRole('link', { name: 'Record a weigh-in' }));
+    expect(Linking.openURL).toHaveBeenLastCalledWith(`${WEB}/history?tab=measurements#weight-heading`);
     screen.unmount();
     res.checks.change = { status: 'on', unavailableReason: null, findings: [], missing: [{ kind: 'weight', side: 'none', reason: 'not_recorded' }] };
     await show();

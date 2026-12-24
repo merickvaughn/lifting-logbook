@@ -166,6 +166,7 @@ describe('WorkoutLogger — a set waits for the sets before it (#2885)', () => {
       '5-3-1',
       expect.objectContaining({ lift: 'Back Squat', setNum: 2 }),
       undefined,
+      expect.any(String),
     );
   });
 

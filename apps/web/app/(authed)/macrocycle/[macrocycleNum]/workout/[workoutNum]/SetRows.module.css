@@ -247,6 +247,18 @@
   font-weight: 600;
 }
 
+/* A logged set whose Log hasn't reached the server yet (#2878): kept on the device and sent later.
+   Amber edge, plain text, so it reads apart from the row's green without leaning on colour alone. */
+.unsentTag {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-status-overran);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
 /* Space between a logged or dropped row's parts, with its button at the row's end (#2174). */
 .setRowLogged,
 .setRowDropped,
