@@ -84,7 +84,7 @@ export function WeighInForm({ unit, onSaved }: Props) {
       <Text style={styles.label} nativeID="weigh-in-label">
         {label}
       </Text>
-      {recorded === null || done !== '' ? null : (
+      {recorded === null ? null : (
         <Text style={styles.text}>Recorded today: {show(recorded)}. Saving again replaces it.</Text>
       )}
       <TextInput

@@ -351,8 +351,9 @@ describe('the Physique screen (#2277)', () => {
     fireEvent.changeText(field(), '185');
     save();
     expect(await screen.findByText(`Saved 185 lbs for ${localToday()}.`)).toBeTruthy();
-    fireEvent.changeText(field(), '183.5');
+    // Shown with the saved line, so the button doesn't move when it is hidden again.
     expect(screen.getByText('Recorded today: 185 lbs. Saving again replaces it.')).toBeTruthy();
+    fireEvent.changeText(field(), '183.5');
     save();
     expect(await screen.findByText(`Saved 183.5 lbs for ${localToday()}, replacing 185 lbs.`)).toBeTruthy();
     fireEvent.changeText(field(), '183.5');
