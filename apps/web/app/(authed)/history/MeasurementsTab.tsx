@@ -11,6 +11,7 @@ import type {
   BodyFatReadingResponse,
   BodyMeasurementResponse,
   BodyMeasurementSide,
+  BodyMeasurementUnit,
   BodyMeasurementValue,
   LengthUnit,
 } from '@lifting-logbook/types';
@@ -847,6 +848,14 @@ function fieldName(kind: MeasurementKindDef, side: BodyMeasurementSide): string 
 // padLeft holds a value with its unit, "100.5 cm" (#2864).
 const CHART = { width: 600, height: 200, padLeft: 72, padX: 40, padY: 24 };
 const DAY_MS = 86_400_000;
+/**
+ * The least the value axis spans, by the unit shown, so a small change looks small, as on the
+ * weight chart (#2864): 2 in is about 5% of a 40 in chest, the share 10 lbs is of a 180 lb
+ * lifter; 10 mm keeps a calliper's 1-2 mm noise small (#2965).
+ */
+const MIN_SPAN: Record<BodyMeasurementUnit, number> = { lbs: 10, kg: 5, in: 2, cm: 5, '%': 5, mm: 10 };
+/** The least gap between the highest and lowest labels, so they don't overlap (#2864). */
+const LABEL_GAP = 16;
 
 /**
  * One kind over time, picked from the kinds the lifter has recorded, one line per side, each side
@@ -1010,7 +1019,13 @@ function MeasurementChart({
   const width = chartWidth;
   const x = (day: number) =>
     maxDay === minDay ? width / 2 : padLeft + ((day - minDay) / (maxDay - minDay)) * (width - padLeft - padX);
-  const y = (v: number) => (max === min ? height / 2 : padY + ((max - v) / (max - min)) * (height - 2 * padY));
+  // The axis spans at least MIN_SPAN for the unit, centred on the readings (#2965).
+  const span = Math.max(max - min, MIN_SPAN[unit]);
+  const top = (max + min) / 2 + span / 2;
+  const y = (v: number) => padY + ((top - v) / span) * (height - 2 * padY);
+  // The highest and lowest labels sit level with their points, held LABEL_GAP apart (#2965).
+  const middle = (y(max) + y(min)) / 2;
+  const [highY, lowY] = [Math.min(y(max), middle - LABEL_GAP / 2), Math.max(y(min), middle + LABEL_GAP / 2)];
   const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))].sort();
   // The stored values in the table's order, each date's sides together. A calculated one isn't stored.
   const stored: StoredValue[] =
@@ -1045,10 +1060,10 @@ function MeasurementChart({
             </text>
           ) : (
             <>
-              <text x={4} y={padY} className={styles.chartLabel}>
+              <text x={4} y={highY} dominantBaseline="middle" className={styles.chartLabel}>
                 {max} {unit}
               </text>
-              <text x={4} y={height - padY} className={styles.chartLabel}>
+              <text x={4} y={lowY} dominantBaseline="middle" className={styles.chartLabel}>
                 {min} {unit}
               </text>
             </>
