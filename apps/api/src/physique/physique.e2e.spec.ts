@@ -228,8 +228,9 @@ describe('Physique HTTP (e2e, in-memory adapters, #2275)', () => {
       ['a bottom equal to the top', { bottom: 170, top: 170, unit: 'lbs' }, 'The bottom must be below the top.'],
       ['a bottom under 20 lb', { bottom: 19.5, top: 175, unit: 'lbs' }, 'The bottom must be a weight from 20 lbs to 1000 lbs.'],
       ['a top over 1000 lb', { bottom: 160, top: 1000.5, unit: 'lbs' }, 'The top must be a weight from 20 lbs to 1000 lbs.'],
-      ['a top over 1000 lb in kg', { bottom: 70, top: 500, unit: 'kg' }, 'The top must be a weight from 9.07 kg to 453.59 kg.'],
-      ['a bottom under 20 lb in kg', { bottom: 9, top: 80, unit: 'kg' }, 'The bottom must be a weight from 9.07 kg to 453.59 kg.'],
+      ['a top over 1000 lb in kg', { bottom: 70, top: 500, unit: 'kg' }, 'The top must be a weight from 9.08 kg to 453.59 kg.'],
+      // 9.07 kg is 19.996 lb: under the bound, so refused, and the message names 9.08.
+      ['a bottom under 20 lb in kg', { bottom: 9.07, top: 80, unit: 'kg' }, 'The bottom must be a weight from 9.08 kg to 453.59 kg.'],
     ])('refuses %s with 400 and the reason, and saves nothing', async (_name, range, message) => {
       const a = newLifter();
       await a.patchSettings({ maintenanceRange: { bottom: 160, top: 175, unit: 'lbs' } });

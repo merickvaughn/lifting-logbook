@@ -3,12 +3,12 @@
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
-  convertWeight,
   DEFAULT_PHYSIQUE_SETTINGS,
   displayWeight,
   findMaintenanceRangeProblem,
   FRAME_MEASUREMENT_NOTES,
   getMeasurementKind,
+  maintenanceRangeLimits,
   PHYSIQUE_RATIOS,
   POPULAR_RATIO_CONVENTIONS,
 } from '@lifting-logbook/core';
@@ -60,13 +60,6 @@ type InputKey = TextKey | `${PhysiqueRatioId}.${'min' | 'max'}`;
 
 const text = (n: number | undefined) => (n === undefined ? '' : String(n));
 const DEFAULTS = DEFAULT_PHYSIQUE_SETTINGS;
-
-/** A weigh-in's bounds (in lb in the catalog) in each unit, for the range inputs' min and max (#2874). */
-const WEIGH_IN_BOUNDS = getMeasurementKind('weight')?.bounds ?? { min: 20, max: 1000 };
-const RANGE_LIMITS: Record<WeightUnit, { min: number; max: number }> = {
-  lbs: WEIGH_IN_BOUNDS,
-  kg: { min: convertWeight(WEIGH_IN_BOUNDS.min, 'lbs', 'kg'), max: convertWeight(WEIGH_IN_BOUNDS.max, 'lbs', 'kg') },
-};
 
 /** `unit` is the lifter's preferred weight unit, which a range not yet set starts in. */
 function fieldsOf({ age, settings, maintenanceRange }: PhysiqueSettingsResponse, unit: WeightUnit): Fields {
@@ -164,7 +157,7 @@ function rangeOf(f: Fields): MaintenanceRange | null {
   }
   const range = { bottom: Number(bottom), top: Number(top), unit: f.rangeUnit };
   const problem = findMaintenanceRangeProblem(range);
-  if (problem !== null) throw new FieldProblem(problem, problem.startsWith('The top') ? 'rangeTop' : 'rangeBottom');
+  if (problem !== null) throw new FieldProblem(problem.message, problem.edge === 'top' ? 'rangeTop' : 'rangeBottom');
   return range;
 }
 
@@ -196,6 +189,8 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
   // server's day (UTC) can differ, and the age hint would then not match on hydration.
   const [today, setToday] = useState<string | null>(null);
   useEffect(() => setToday(localToday()), []);
+  /** The range's edges as the lifter last typed them, and their unit; cleared on any typing in an edge. */
+  const rangeEntered = useRef<{ bottom: string; top: string; unit: WeightUnit } | null>(null);
 
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => {
     if (key === 'rangeBottom' || key === 'rangeTop') rangeEntered.current = null;
@@ -259,16 +254,20 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
     // Converted from the edges as last entered, so switching back gives them exactly (160, not 159.99).
     const entered = rangeEntered.current ?? { bottom: fields.rangeBottom, top: fields.rangeTop, unit: fields.rangeUnit };
     rangeEntered.current = entered;
+    // An edge the rule accepts stays accepted: 20 lb becomes 9.08 kg, the lowest kg edge, not
+    // 9.07 kg, which is under 20 lb. An edge outside the bounds converts as it is and is refused.
+    const was = maintenanceRangeLimits(entered.unit);
+    const to = maintenanceRangeLimits(next);
     const convert = (raw: string) => {
       const n = Number(raw.trim());
-      return raw.trim() === '' || !Number.isFinite(n) ? raw : String(displayWeight(n, entered.unit, next));
+      if (raw.trim() === '' || !Number.isFinite(n)) return raw;
+      const converted = displayWeight(n, entered.unit, next);
+      return String(n >= was.min && n <= was.max ? Math.min(to.max, Math.max(to.min, converted)) : converted);
     };
     setFields((f) => ({ ...f, rangeUnit: next, rangeBottom: convert(entered.bottom), rangeTop: convert(entered.top) }));
     setStatus(null);
     setError(null);
   };
-  /** The edges as the lifter last typed them, and their unit; cleared on any typing in an edge. */
-  const rangeEntered = useRef<{ bottom: string; top: string; unit: WeightUnit } | null>(null);
   const rangeError = error?.field === 'rangeBottom' || error?.field === 'rangeTop';
   // A refused range brings its edge into view and focus, since Save is far below it.
   const formRef = useRef<HTMLFormElement>(null);
@@ -343,8 +342,8 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
           The body weight you aim to stay within when you aren’t cutting or bulking. Leave both empty to clear it.
         </p>
         <div className={styles.inputRow}>
-          {numberField('rangeBottom', 'Bottom', fields.rangeUnit, fields.rangeUnit === 'kg' ? 'kilograms' : 'pounds', RANGE_LIMITS[fields.rangeUnit])}
-          {numberField('rangeTop', 'Top', fields.rangeUnit, fields.rangeUnit === 'kg' ? 'kilograms' : 'pounds', RANGE_LIMITS[fields.rangeUnit])}
+          {numberField('rangeBottom', 'Bottom', fields.rangeUnit, fields.rangeUnit === 'kg' ? 'kilograms' : 'pounds', maintenanceRangeLimits(fields.rangeUnit))}
+          {numberField('rangeTop', 'Top', fields.rangeUnit, fields.rangeUnit === 'kg' ? 'kilograms' : 'pounds', maintenanceRangeLimits(fields.rangeUnit))}
           <label className={styles.field}>
             <span>Unit</span>
             <select

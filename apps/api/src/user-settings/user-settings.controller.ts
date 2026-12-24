@@ -97,7 +97,7 @@ export class PhysiqueSettingsController {
     const patch: PhysiquePatch = {};
     if (dto.maintenanceRange !== undefined && dto.maintenanceRange !== null) {
       const problem = findMaintenanceRangeProblem(dto.maintenanceRange);
-      if (problem !== null) throw new InvalidRequestError(problem);
+      if (problem !== null) throw new InvalidRequestError(problem.message);
       const { bottom, top, unit } = dto.maintenanceRange;
       // Stored as entered, never converted or rounded (docs/standards/training-max-precision.md).
       patch.maintenanceRange = { bottom, top, unit };

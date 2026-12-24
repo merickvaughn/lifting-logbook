@@ -277,6 +277,19 @@ describe('PhysiqueSettingsForm (#2276)', () => {
       expect(edge('Top')).toHaveValue(null);
     });
 
+    it('keeps an edge on a bound accepted when the unit changes: 20 lb becomes 9.08 kg, not 9.07', async () => {
+      mockUpdate.mockImplementation(async (body) => ({ ...DEFAULTS, maintenanceRange: body.maintenanceRange ?? null }));
+      const user = renderForm({ ...DEFAULTS, maintenanceRange: { bottom: 20, top: 1000, unit: 'lbs' } });
+      await user.selectOptions(unitSelect(), 'kg');
+      expect(edge('Bottom')).toHaveValue(9.08);
+      expect(edge('Top')).toHaveValue(453.59);
+      await save(user);
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ maintenanceRange: { bottom: 9.08, top: 453.59, unit: 'kg' } }),
+        expect.anything(),
+      );
+    });
+
     it('opens on a stored range in its own unit', () => {
       renderForm({ ...DEFAULTS, maintenanceRange: { bottom: 72.5, top: 79.4, unit: 'kg' } });
       expect(edge('Bottom')).toHaveValue(72.5);
@@ -311,7 +324,7 @@ describe('PhysiqueSettingsForm (#2276)', () => {
       await user.type(edge('Bottom'), '70');
       await user.type(edge('Top'), '500');
       await save(user);
-      expect(screen.getByRole('alert')).toHaveTextContent('The top must be a weight from 9.07 kg to 453.59 kg.');
+      expect(screen.getByRole('alert')).toHaveTextContent('The top must be a weight from 9.08 kg to 453.59 kg.');
       expect(mockUpdate).not.toHaveBeenCalled();
     });
 
