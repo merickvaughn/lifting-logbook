@@ -1,7 +1,7 @@
 # Proposal: Proposed Additions — Lifts Kept Apart from a Program's Plan
 
 **Status:** `shipped` (the read-only list went under each custom program in My Programs → Edit
-Custom, since Browse lists only built-in programs: [#2854](https://github.com/merickvaughn/lifting-logbook/issues/2854), requirement-262)
+Custom, since Browse lists only built-in programs: [#2854](https://github.com/merickvaughn/lifting-logbook/issues/2854), requirement-268)
 **Date:** 2026-12-23
 **Issue:** [#2846](https://github.com/merickvaughn/lifting-logbook/issues/2846)
 
