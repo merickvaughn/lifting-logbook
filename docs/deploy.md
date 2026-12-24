@@ -1096,7 +1096,7 @@ again:
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261209190000_drop_body_weight/down.sql
+  -f ../../apps/api/prisma/migrations/20261209190000_drop_body_weight/down.sql
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261209190000_drop_body_weight
 ```
 
@@ -1121,7 +1121,7 @@ came from: `down.sql` drops every method and the formula setting. Back up first 
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261211120000_body_fat_method/down.sql
+  -f ../../apps/api/prisma/migrations/20261211120000_body_fat_method/down.sql
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261211120000_body_fat_method
 ```
 
@@ -1150,7 +1150,7 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
   -c "SELECT count(*) FROM body_measurement WHERE unit = 'mm'" \
   -c "ROLLBACK"
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261213200000_physique_measurement_kinds/down.sql
+  -f ../../apps/api/prisma/migrations/20261213200000_physique_measurement_kinds/down.sql
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261213200000_physique_measurement_kinds
 ```
 
@@ -1178,7 +1178,7 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
   -c "SELECT count(*) FROM focus_block WHERE area IN ('Quads', 'Hamstrings', 'Forearms') OR \"nextArea\" IN ('Quads', 'Hamstrings', 'Forearms')" \
   -c "ROLLBACK"
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261213210000_focus_areas_thigh_forearm/down.sql
+  -f ../../apps/api/prisma/migrations/20261213210000_focus_areas_thigh_forearm/down.sql
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261213210000_focus_areas_thigh_forearm
 ```
 
@@ -1209,7 +1209,7 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
   -c "SELECT count(*) FROM focus_block WHERE area IN ('Maximal strength', 'Power', 'Isometric strength', 'Eccentric strength', 'Strength endurance', 'Grip', 'Unilateral and stability', 'Rotational') OR \"nextArea\" IN ('Maximal strength', 'Power', 'Isometric strength', 'Eccentric strength', 'Strength endurance', 'Grip', 'Unilateral and stability', 'Rotational')" \
   -c "ROLLBACK"
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261216060000_focus_strength_qualities/down.sql \
+  -f ../../apps/api/prisma/migrations/20261216060000_focus_strength_qualities/down.sql \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261216060000_focus_strength_qualities'"
 ```
 
@@ -1231,7 +1231,7 @@ turned down before can show again.
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261216070000_phase_focus_suggestion_dismissed/down.sql \
+  -f ../../apps/api/prisma/migrations/20261216070000_phase_focus_suggestion_dismissed/down.sql \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261216070000_phase_focus_suggestion_dismissed'"
 ```
 
@@ -1250,7 +1250,7 @@ current one reads the new columns, then run its `down.sql` as the migrator (see
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261214120000_physique_settings_age/down.sql
+  -f ../../apps/api/prisma/migrations/20261214120000_physique_settings_age/down.sql
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261214120000_physique_settings_age
 ```
 
@@ -1269,7 +1269,7 @@ mark the migration rolled back. Every block's deload choice is lost, so each pla
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261214130000_focus_block_deload/down.sql
+  -f ../../apps/api/prisma/migrations/20261214130000_focus_block_deload/down.sql
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261214130000_focus_block_deload
 ```
 
@@ -1289,7 +1289,7 @@ current ones read the new column, then run its `down.sql` as the migrator (see
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261216050000_user_settings_equipment/down.sql
+  -f ../../apps/api/prisma/migrations/20261216050000_user_settings_equipment/down.sql
 DATABASE_URL="$MIGRATOR_URL" npx prisma migrate resolve --rolled-back 20261216050000_user_settings_equipment
 ```
 
@@ -1330,7 +1330,7 @@ Step 3:
 
 ```bash
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261220050000_custom_lift_archived_at/down.sql \
+  -f ../../apps/api/prisma/migrations/20261220050000_custom_lift_archived_at/down.sql \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261220050000_custom_lift_archived_at'"
 ```
 
@@ -1363,7 +1363,7 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
   -c "SELECT count(*) FROM focus_block WHERE period = 'macrocycle'" \
   -c "ROLLBACK"
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261221120000_focus_block_macrocycle_length/down.sql \
+  -f ../../apps/api/prisma/migrations/20261221120000_focus_block_macrocycle_length/down.sql \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261221120000_focus_block_macrocycle_length'"
 ```
 
@@ -1394,7 +1394,7 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 \
   -c "SELECT count(*) FROM macrocycle WHERE \"lengthWeeks\" IS NOT NULL" \
   -c "ROLLBACK"
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f apps/api/prisma/migrations/20261222120000_macrocycle_length_weeks/down.sql \
+  -f ../../apps/api/prisma/migrations/20261222120000_macrocycle_length_weeks/down.sql \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261222120000_macrocycle_length_weeks'"
 ```
 
@@ -1417,6 +1417,29 @@ From the `infra/terraform` directory the migrator block runs in:
 psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
   -f ../../apps/api/prisma/migrations/20261223120000_lift_record_created_at/down.sql \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261223120000_lift_record_created_at'"
+```
+
+#### The workout due day migration (#2840)
+
+`20261224120000_scheduled_workout_first_due_date` adds `macrocycle_scheduled_workout.firstDueDate`,
+null for every stored row, and rewrites no row. The API writes it on each schedule save, keeping a
+workout's due day once it has passed, and the [workout log completion
+rate](runbooks/prd-metrics.md) counts a workout on that day. The old API revision never reads the
+column, and rows it writes leave it null, which the rate reads as their scheduled date. It locks
+`macrocycle_scheduled_workout` briefly, waiting up to 40 seconds behind an import. It runs in one
+transaction, so a failure changes nothing: mark it rolled back as above, naming this migration, and
+re-run the failed deploy jobs.
+
+To reverse it after it succeeded: deploy API revisions from before #2840, since the current API
+writes the column, then run `down.sql` as the migrator and delete the migration's row from
+`_prisma_migrations` in one transaction. Dropping the column loses the due day of every workout
+re-dated since, so the rate counts those workouts on their current day again. From the
+`infra/terraform` directory the migrator block runs in:
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f ../../apps/api/prisma/migrations/20261224120000_scheduled_workout_first_due_date/down.sql \
+  -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261224120000_scheduled_workout_first_due_date'"
 ```
 
 #### Connecting as the migrator

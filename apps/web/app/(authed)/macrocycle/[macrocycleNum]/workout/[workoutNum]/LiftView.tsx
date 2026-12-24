@@ -17,6 +17,7 @@ import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import LiveStatus from '@/components/LiveStatus';
 import { liftVideoLinkPath } from '@/lib/liftVideoLink';
 import { AddModification, ModificationToggles } from './ModificationToggles';
+import { firstOpenSetBefore } from './setOrder';
 import styles from './SetRows.module.css';
 import WorkingSetRow from './WorkingSetRow';
 import loggerStyles from './WorkoutLogger.module.css';
@@ -173,6 +174,12 @@ export function WorkingSetItem({
       {...(isOverTime && { isOverTime })}
       liftLabel={liftLabel}
       stageHint={context.stageHint}
+      // Each lift waits on its own earlier sets, on a group's card too (#2885).
+      waitsFor={firstOpenSetBefore(
+        lift.workingSets,
+        ws.setNum,
+        (n) => context.loggedSets.has(setKey(lift, n)) || (edits?.isDropped(n) ?? false),
+      )}
     />
   );
 }

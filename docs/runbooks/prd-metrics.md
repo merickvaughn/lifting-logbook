@@ -28,9 +28,11 @@ header says what counts as planned and as logged; in short:
   with a set saved before that, or imported from a file, has no save time and is left out, so start
   the window after that migration reached production.
 - The window stops two days before today, so every workout in it has had its 24 hours.
-- The schedule holds only the current plan. Re-dating a macrocycle moves its unlogged workouts to
-  today onward, and changing its length rewrites them, so a workout missed before either drops out
-  instead of counting as missed, and the rate can read high by those workouts.
+- A workout counts on the day it fell due, which it keeps once that day has passed, so re-dating a
+  macrocycle or changing its length after a miss still counts the miss ([#2840](https://github.com/merickvaughn/lifting-logbook/issues/2840)). Workouts
+  re-dated before `20261224120000_scheduled_workout_first_due_date` reached production count on
+  their new day, so start the window after that migration too. Re-dating with no workout schedule
+  saved takes the macrocycle out of schedule mode, and its unlogged workouts aren't planned at all.
 
 The result is three totals with no user column. Don't add one: telemetry and reports carry a lifter
 only as `user_tag` (CLAUDE.md, Observability rule 5), and the database can't compute it.
