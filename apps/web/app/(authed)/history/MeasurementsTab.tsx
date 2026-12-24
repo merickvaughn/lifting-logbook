@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BODY_FAT_KIND, BODY_FAT_SOURCE_KINDS, isCalculatedBodyFatMethod, type MeasurementKindDef } from '@lifting-logbook/core';
 import { BODY_FAT_FORMULAS, BODY_FAT_METHODS, LENGTH_UNIT_OPTIONS } from '@lifting-logbook/types/values';
 import type {
@@ -66,6 +66,11 @@ interface StoredValue {
 type DeletePlace = 'latest' | 'chart';
 /** The focus key of the chart's kind picker, for when a kind's last value is deleted. */
 const CHART_PICKER = 'chart-picker';
+/** In-page targets: the record form, below the values, and the Latest table its save updates (#2938). */
+const RECORD_FORM_ID = 'record-measurements';
+const LATEST_ID = 'latest-measurements';
+/** The chart's kind picker: a link lands on it with the chart just below (#2938). */
+const CHART_ID = 'measurement-chart';
 
 /** A Latest row: a recorded value, or a body-fat percentage the API worked out (#2170). */
 type LatestRow = LatestMeasurement & { calculated?: boolean };
@@ -330,6 +335,14 @@ export default function MeasurementsTab({
 
   return (
     <div>
+      {/* The weight section and the measurements' values and chart come before the long record
+          form (#2938); these skip past the weight section, or to the form. */}
+      {latest.length > 0 && (
+        <p className={styles.bodyWeightHint}>
+          Go to your <a href={`#${CHART_ID}`}>measurement chart</a> or{' '}
+          <a href={`#${RECORD_FORM_ID}`}>record new measurements</a>
+        </p>
+      )}
       <section aria-labelledby="weight-heading" className={styles.measureSection}>
         <h2 id="weight-heading" className={styles.measureHeading}>
           Weight
@@ -369,21 +382,6 @@ export default function MeasurementsTab({
             We couldn’t load your measurements just now. Refresh the page in a moment to try again.
           </p>
         )}
-
-        <RecordMeasurements
-          lengthUnit={lengthUnit}
-          midThighDistanceCm={midThighDistanceCm}
-          onRecorded={(date, values) => {
-            setDeleted(null);
-            onRecorded(date, values);
-          }}
-          formula={formula}
-          onFormulaSaved={(saved) => {
-            setFormula(saved);
-            setFormulaSaves((n) => n + 1);
-          }}
-        />
-
         <p role="status" className={styles.doneLine}>
           {deletedAt('latest')}
         </p>
@@ -392,7 +390,9 @@ export default function MeasurementsTab({
           !loadFailed && <p className={styles.empty}>No measurements yet.</p>
         ) : (
           <>
-            <h3 className={styles.measureSubheading}>Latest</h3>
+            <h3 id={LATEST_ID} tabIndex={-1} className={styles.measureSubheading}>
+              Latest
+            </h3>
             <label className={styles.measureToggle}>
               <input type="checkbox" checked={showFlat} onChange={(e) => setShowFlat(e.target.checked)} />
               Show flat widths
@@ -476,6 +476,20 @@ export default function MeasurementsTab({
             />
           </>
         )}
+
+        <RecordMeasurements
+          lengthUnit={lengthUnit}
+          midThighDistanceCm={midThighDistanceCm}
+          onRecorded={(date, values) => {
+            setDeleted(null);
+            onRecorded(date, values);
+          }}
+          formula={formula}
+          onFormulaSaved={(saved) => {
+            setFormula(saved);
+            setFormulaSaves((n) => n + 1);
+          }}
+        />
       </section>
     </div>
   );
@@ -505,6 +519,23 @@ function RecordMeasurements({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  /** What the last save recorded, so a repeat of it reads as one (#2938). */
+  const lastSaved = useRef<string | null>(null);
+  // The Save bar stays on screen and grows with its message, so the page keeps that much room
+  // below a field scrolled to, and a save brings the field last typed in back out from under it.
+  const saveBar = useRef<HTMLDivElement>(null);
+  const lastField = useRef<HTMLInputElement | null>(null);
+  useLayoutEffect(() => {
+    const bar = saveBar.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    root.style.setProperty('--bottom-strip-room', `${bar.offsetHeight + 8}px`);
+    // The field's whole row, so its name stays in view too, not under the sticky header.
+    if (saved) (lastField.current?.closest(`.${styles.measureRow}`) ?? lastField.current)?.scrollIntoView?.({ block: 'nearest' });
+    return () => {
+      root.style.removeProperty('--bottom-strip-room');
+    };
+  }, [saved, error]);
   // How the body-fat value was measured (#2072); a calculated method saves no value.
   const [fatMethod, setFatMethod] = useState<BodyFatMethod | ''>('');
   const errorId = useId();
@@ -559,7 +590,16 @@ function RecordMeasurements({
       await recordMeasurements(date, values);
       onRecorded(date, values);
       setFields({});
-      setSaved(`Saved ${values.length} measurement${values.length === 1 ? '' : 's'} for ${date}.`);
+      // Names each value as the Latest table does, so the lifter sees what changed here (#2938).
+      const named = values.map((v) => {
+        const kind = RECORDABLE_MEASUREMENT_KINDS.find((k) => k.id === v.kind);
+        // The API reads a missing side as 'none'; collect() always sets one.
+        return `${kind ? rowName({ kind, side: v.side ?? 'none', method: v.method }) : v.kind} ${v.value} ${v.unit}`;
+      });
+      const message = `${values.length} measurement${values.length === 1 ? '' : 's'} for ${date}: ${named.join('; ')}.`;
+      // A repeat of the last save says so, or it would read as the old message left on screen.
+      setSaved(lastSaved.current === message ? `Saved again: ${message}` : `Saved ${message}`);
+      lastSaved.current = message;
     } catch (e) {
       logClientError('recordMeasurements', e, { date, count: values.length });
       const message = bodyWeightError(e, 'Saving the measurements failed. Try again in a moment.');
@@ -572,7 +612,9 @@ function RecordMeasurements({
 
   return (
     <form className={styles.measureForm} onSubmit={handleSubmit} aria-label="Record measurements">
-      <h3 className={styles.measureSubheading}>Record measurements</h3>
+      <h3 id={RECORD_FORM_ID} tabIndex={-1} className={styles.measureSubheading}>
+        Record measurements
+      </h3>
       <p className={styles.bodyWeightHint}>
         Every field is optional. A measurement already recorded for this date gets the new value.
       </p>
@@ -674,7 +716,10 @@ function RecordMeasurements({
                           aria-invalid={error !== null && raw.trim() !== '' && !(n > 0)}
                           aria-describedby={error ? errorId : undefined}
                           value={raw}
-                          onChange={(e) => set(key, e.target.value)}
+                          onChange={(e) => {
+                            lastField.current = e.target;
+                            set(key, e.target.value);
+                          }}
                         />
                         <span aria-hidden="true">{unit}</span>
                       </label>
@@ -721,19 +766,25 @@ function RecordMeasurements({
           })}
         </fieldset>
       ))}
-      {error && (
-        <p id={errorId} role="alert" className={styles.bodyWeightError}>
-          {error}
-        </p>
-      )}
-      {saved && (
+      {/* Save and what it said stay on screen while the form is, wherever in it the lifter is (#2938). */}
+      <div ref={saveBar} className={styles.measureSaveBar}>
+        {error && (
+          <p id={errorId} role="alert" className={styles.bodyWeightError}>
+            {error}
+          </p>
+        )}
+        {/* Always in the page, so a screen reader announces each save's text as it changes. */}
         <p role="status" className={styles.bodyWeightHint}>
-          {saved}
+          {saved && (
+            <>
+              {saved} <a href={`#${LATEST_ID}`}>See your latest values</a>
+            </>
+          )}
         </p>
-      )}
-      <button type="submit" className={`${buttons.primary} ${styles.measureSubmit}`} disabled={busy}>
-        {busy ? 'Saving…' : 'Save measurements'}
-      </button>
+        <button type="submit" className={`${buttons.primary} ${styles.measureSubmit}`} disabled={busy}>
+          {busy ? 'Saving…' : 'Save measurements'}
+        </button>
+      </div>
     </form>
   );
 }
@@ -963,6 +1014,7 @@ function MeasurementChart({
       Chart{' '}
       <select
         ref={pickerRef}
+        id={CHART_ID}
         className={styles.select}
         value={kind.id}
         onChange={(e) => {
