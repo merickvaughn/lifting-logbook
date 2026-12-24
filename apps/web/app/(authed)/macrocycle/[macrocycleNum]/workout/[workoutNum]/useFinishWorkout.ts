@@ -93,11 +93,20 @@ export function useFinishWorkout({
     askedForMove,
     missingMaxes,
     leave,
-    /** Starts Finish workout's questions with `resets`, the training-max resets to offer. */
-    start(resets: MaxResetRow[]) {
+    /**
+     * Starts Finish workout's questions with `resets`, the training-max resets to offer. Given a
+     * promise of them, the Finish button says it's finishing until they're known (#2898).
+     */
+    start(resets: MaxResetRow[] | Promise<MaxResetRow[]>) {
       setAskedForMove(false);
-      if (resets.length > 0) setMaxResets(resets);
-      else askForMissingMaxes();
+      const ask = (rows: MaxResetRow[]) => {
+        if (unmounted.current) return;
+        if (rows.length > 0) setMaxResets(rows);
+        else askForMissingMaxes();
+      };
+      if (Array.isArray(resets)) return ask(resets);
+      setFinishing(true);
+      void resets.then(ask);
     },
     /**
      * Asks Finish workout's training-max resets alone, after a logged workout moved in (#2790, the

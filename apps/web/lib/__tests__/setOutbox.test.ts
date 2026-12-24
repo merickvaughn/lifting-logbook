@@ -10,8 +10,10 @@ import {
   queueSet,
   queuedIdOf,
   queuedLoggedSet,
+  queuedRecordId,
   readOutbox,
   sendQueued,
+  sendsInProgress,
   setOutboxOwner,
   subscribeOutbox,
   type OutboxEvent,
@@ -249,6 +251,36 @@ describe('the queue (#2878)', () => {
   it('says where waiting sets are, for one set and for several', () => {
     expect(keptOnDevice(1)).toBe('It’s kept on this device and sent when the connection returns.');
     expect(keptOnDevice(2)).toBe('They’re kept on this device and sent when the connection returns.');
+  });
+});
+
+describe('sendsInProgress (#2898)', () => {
+  it('is null when no send is going', () => {
+    queue();
+    expect(sendsInProgress(1_000)).toBeNull();
+  });
+
+  it('waits for the send going and gives the sets it stored, by the id the logger showed', async () => {
+    const queued = queue();
+    const sending = sendQueued(fakeWrites(), reports);
+
+    const sent = await sendsInProgress(1_000);
+    await sending;
+
+    expect(sent).toEqual(new Map([[queuedRecordId(queued.id), stored('rec-1')]]));
+  });
+
+  it('gives up after its time, with what was sent so far', async () => {
+    queue();
+    const writes = fakeWrites();
+    let answer: (record: LiftRecordResponse) => void = () => undefined;
+    writes.create.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const sending = sendQueued(writes, reports);
+
+    await expect(sendsInProgress(10)).resolves.toEqual(new Map());
+    // The run ends, so the next test's send isn't joined to it.
+    answer(stored('rec-1'));
+    await sending;
   });
 });
 

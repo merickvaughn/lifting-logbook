@@ -26,6 +26,7 @@ import type {
 } from '@lifting-logbook/types';
 import type { LoggedSet } from '@lifting-logbook/view-models';
 import { movedMacrocycleNum } from './macrocycleUrl';
+import { withTimeout } from './with-timeout';
 
 /** A set waiting to be sent. */
 export interface QueuedSet {
@@ -387,6 +388,24 @@ export function sendQueued(writes: OutboxWrites, reports: OutboxReports): Promis
   });
   sending = current;
   return current;
+}
+
+/**
+ * Waits, up to `ms`, for a send run going in this tab, and gives the sets it sent meanwhile: the
+ * stored record by the id the logger showed each under ({@link queuedRecordId}). `null` when no run
+ * is going, so a caller with nothing to wait for goes on at once (#2898).
+ */
+export function sendsInProgress(ms: number): Promise<Map<string, LiftRecordResponse>> | null {
+  const run = sending;
+  if (!run) return null;
+  const sent = new Map<string, LiftRecordResponse>();
+  const stop = subscribeOutbox((event) => {
+    if (event.type === 'sent') sent.set(queuedRecordId(event.id), event.record);
+  });
+  return withTimeout(run, ms, undefined).then(() => {
+    stop();
+    return sent;
+  });
 }
 
 /** A write of the set at `version` failed with `err`. */

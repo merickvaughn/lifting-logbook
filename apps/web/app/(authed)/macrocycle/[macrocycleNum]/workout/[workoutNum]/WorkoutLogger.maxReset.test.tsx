@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
 import type { LiftModificationResponse, LiftRecordResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import WorkoutLogger from './WorkoutLogger';
-import { setOutboxOwner } from '@/lib/setOutbox';
+import { sendQueued, setOutboxOwner } from '@/lib/setOutbox';
 import type { ComplexSlot, LiftData, WorkoutLoggerProps } from './types';
 import { buildDayEditsKey, writeDayEdits } from '@/lib/workoutDayEdits';
 import {
@@ -332,6 +332,36 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
     expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it('offers a lift whose waiting set is sent while Finish asks, and holds the stored set (#2898)', async () => {
+    setOutboxOwner('user-a');
+    // The queue is sent while the lifter reads Finish's question, as `SetOutboxSender` would.
+    const confirm = jest.spyOn(window, 'confirm').mockImplementation(() => {
+      void sendQueued(
+        { create: async () => record(3), update: async () => record(3), remove: async () => undefined },
+        { refusal: () => 'refused' },
+      );
+      return true;
+    });
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps(squat())} />);
+    mockCreateLiftRecord.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await user.click(screen.getByRole('button', { name: 'Log set 3' }));
+    await screen.findByText('Not sent yet');
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Reset training maxes?' });
+    const row = within(dialog).getByRole('listitem', { name: 'Back Squat' });
+    await user.click(within(row).getByRole('button', { name: 'Yes, set 215 lbs' }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
+    // The sent set is held by the id the server gave it, not the one it waited under.
+    for (const id of ['rec-1', 'rec-2', 'rec-3']) {
+      expect(mockUpdateLiftRecord).toHaveBeenCalledWith('5-3-1', id, { holdsMax: true }, 'mc-1');
+    }
+    expect(mockUpdateLiftRecord).toHaveBeenCalledTimes(3);
     confirm.mockRestore();
   });
 
