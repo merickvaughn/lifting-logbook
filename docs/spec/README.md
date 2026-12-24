@@ -26,6 +26,19 @@ Words are not defined here. The [glossary](../glossary.md) and the
 - `N` counts up from 1 in each file: `requirement-1`, `requirement-2`, and so on.
 - **IDs are append-only.** An ID is never reused or renumbered, even when its entry is retired.
   A new entry takes the next unused number, wherever in the file it belongs.
+- **"Unused" counts open PRs, not just `main`.** Parallel PRs that each took the next number on
+  `main` have landed the same ID twice ([#2916](https://github.com/merickvaughn/lifting-logbook/issues/2916)).
+  Before choosing, list the IDs open PRs add, and take the next number above all of them:
+  ```bash
+  for p in $(gh pr list --state open --limit 100 --json number --jq '.[].number'); do
+    gh pr diff "$p" | grep -oE '^\+### (requirement|rule|use-case|quality)-[0-9]+'; done | sort -u
+  ```
+  When a PR is brought up to date with `main`, check again: if `main` now has its ID, the PR
+  renumbers its own entry and the `// spec:` comments citing it before it merges. A duplicate that
+  reaches `main` anyway keeps its ID in the PR that merged first; the later entry is renumbered.
+  That is the one exception to never renumbering, since its ID was never valid. A number skipped
+  because an open PR holds it is fine: the traceability report lists it as missing until that PR
+  merges.
 - Entries are grouped under `##` area headings, so the numbers in a file aren't always in order.
   Search for the ID to find an entry.
 - Link to an entry by its anchor: `docs/spec/requirements.md#requirement-12`.
