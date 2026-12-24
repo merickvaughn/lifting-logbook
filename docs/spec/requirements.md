@@ -173,6 +173,14 @@ the lifter's history and training maxes.
 The lifter can create, edit and delete their own program in an editor, as rows of day, lift, week,
 sets, reps and load, and can set the program's length.
 
+### requirement-237
+
+**Status:** accepted · **Authority:** owner decision, [#2843][i-2843] (2026-12-23)
+
+The program editor names each row by the lift it stores: a catalog lift by its catalog name, however
+the row spells it (an abbreviation from an imported sheet, an alias or an id), and a custom lift by
+its name. Saving keeps each row's stored spelling.
+
 ### requirement-17
 
 **Status:** accepted · **Authority:** [Initial training max discovery][p-discovery]
@@ -1858,6 +1866,7 @@ rest of that proposal does.
 [i-2672]: https://github.com/merickvaughn/lifting-logbook/issues/2672
 [i-2702]: https://github.com/merickvaughn/lifting-logbook/issues/2702
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
+[i-2843]: https://github.com/merickvaughn/lifting-logbook/issues/2843
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255
