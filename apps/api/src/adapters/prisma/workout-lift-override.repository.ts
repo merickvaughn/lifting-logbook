@@ -180,6 +180,13 @@ export class PrismaWorkoutLiftOverrideRepository
     });
   }
 
+  async deleteOverridesForWorkouts(program: string, macrocycleNum: number, workoutNums: readonly number[]): Promise<void> {
+    if (workoutNums.length === 0) return;
+    await this.prisma.workoutLiftOverride.deleteMany({
+      where: { userId: this.userId, program, macrocycleNum, workoutNum: { in: [...workoutNums] } },
+    });
+  }
+
   async deleteOverride(
     program: string,
     macrocycleNum: number,
