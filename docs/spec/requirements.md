@@ -173,13 +173,21 @@ the lifter's history and training maxes.
 The lifter can create, edit and delete their own program in an editor, as rows of day, lift, week,
 sets, reps and load, and can set the program's length.
 
-### requirement-251
+### requirement-258
 
 **Status:** accepted · **Authority:** owner decision, [#2843][i-2843] (2026-12-23)
 
 The program editor names each row by the lift it stores: a catalog lift by its catalog name, however
 the row spells it (an abbreviation from an imported sheet, an alias or an id), and a custom lift by
 its name. Saving keeps each row's stored spelling.
+
+### requirement-256
+
+**Status:** accepted · **Authority:** owner decision, [#2858][i-2858] (2026-12-23)
+
+The program editor shows each row's back-off percentage for each week, as stored, and the lifter can
+change it there. A lift added in the editor starts with the default, which the lifter can see. A
+value the app would refuse ([rule-83](rules.md#rule-83)) can't be saved, and the field says why.
 
 ### requirement-17
 
@@ -1306,6 +1314,14 @@ The lifter can have the app find weigh-ins written in the notes of body-weight l
 what it found, leaves conflicting and already-recorded dates unticked, and saves only what the
 lifter ticks.
 
+### requirement-252
+
+**Status:** accepted · **Authority:** [Body weight history][p-body-weight]; [#2861][i-2861]
+
+When the weigh-ins couldn't be read, History says so rather than showing an empty or partial list
+as the lifter's whole history. A weigh-in saved meanwhile reads the list again, and until a read
+works the list says it shows only the weigh-ins saved since.
+
 ### requirement-148
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]; [Physique explorer][p-physique]
@@ -2002,7 +2018,9 @@ rest of that proposal does.
 [i-2842]: https://github.com/merickvaughn/lifting-logbook/issues/2842
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
 [i-2853]: https://github.com/merickvaughn/lifting-logbook/issues/2853
+[i-2858]: https://github.com/merickvaughn/lifting-logbook/issues/2858
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
+[i-2861]: https://github.com/merickvaughn/lifting-logbook/issues/2861
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185

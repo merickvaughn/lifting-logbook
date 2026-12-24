@@ -483,8 +483,13 @@ test('moves a workout into an empty workout of the current macrocycle and opens 
   await page.goto('/non-cycle/1');
   const section = main(page).getByRole('region', { name: 'Add to your macrocycle' });
   const workout = section.getByRole('combobox', { name: 'Workout' });
-  await expect(workout).toBeVisible();
+  // A choice made before React hydrates the select changes the page but not React's state, which
+  // keeps the suggested workout, so the move named workout 12 (#2924). Wait for its handler first.
+  await expect
+    .poll(() => workout.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))))
+    .toBe(true);
   await workout.selectOption('2');
+  await expect(workout).toHaveValue('2');
   page.once('dialog', (dialog) => {
     expect(dialog.message()).toContain('3 sets into workout 2');
     void dialog.accept();

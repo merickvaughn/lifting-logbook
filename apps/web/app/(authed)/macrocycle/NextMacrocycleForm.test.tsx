@@ -247,6 +247,8 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.clear(squat);
     await user.type(squat, 'three hundred');
     expect(squat).toHaveAccessibleDescription('Enter a positive number');
+    // Announced as it appears, as the Length step's error is (#2836).
+    expect(screen.getByText('Enter a positive number')).toHaveAttribute('aria-live', 'polite');
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('Fix the training max for Squat before you start.');
@@ -271,6 +273,7 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.click(screen.getByRole('button', { name: 'Change training maxes' }));
     await user.clear(screen.getByLabelText('Squat'));
     await user.type(screen.getByLabelText('Squat'), '315');
+    expect(screen.queryByText('Enter a positive number')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
     expect(startButton()).not.toHaveAttribute('aria-disabled');
     expect(startButton()).not.toHaveAccessibleDescription();
