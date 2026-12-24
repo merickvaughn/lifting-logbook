@@ -90,7 +90,7 @@ describe('ProgramEditor — back-off percentage', () => {
 
     await user.click(screen.getByRole('button', { name: /^Save$/ }));
     expect(updateCustomProgram).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(
+    expect(screen.getAllByRole('alert').map((a) => a.textContent)).toContain(
       "Week 1, Day 1, Bench Press: Back-off % can be at most 50% with 3 sets, or the last set's weight goes below zero.",
     );
 
@@ -133,6 +133,20 @@ describe('ProgramEditor — back-off percentage', () => {
       'title',
       expect.stringContaining('heavier'),
     );
+  });
+
+  it('explains the field in words on the page, as its tooltip does not show on a phone', () => {
+    renderEdit();
+    expect(screen.getByText(/Back-off %: how much lighter each set is than the one before/)).toBeInTheDocument();
+  });
+
+  it('announces the field message when a value goes past the bound', async () => {
+    const user = userEvent.setup();
+    renderEdit();
+    const field = screen.getByLabelText(BACK_OFF('Bench Press', 2));
+    await user.clear(field);
+    await user.type(field, '60');
+    expect(screen.getByRole('alert')).toHaveTextContent('At most 50% with 3 sets');
   });
 
   it('clamps an entry above 100 to 100', async () => {

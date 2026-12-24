@@ -1081,7 +1081,7 @@ export default function ProgramEditor({
                                     onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'wtDecrementPct', v)}
                                   />
                                   {backOff !== null && (
-                                    <span id={backOffId} className={styles.fieldError}>
+                                    <span id={backOffId} className={styles.fieldError} role="alert">
                                       {backOff}
                                     </span>
                                   )}
@@ -1203,6 +1203,14 @@ export default function ProgramEditor({
                 <p className={styles.infoText}>
                   Activation: a movement you do before a lift&apos;s first set, such as Glute Bridge. Leave it
                   blank for none. Typing in a lift that varies by week sets the same movement every week.
+                </p>
+              )}
+              {/* The back-off field is explained here too, as its tooltip doesn't show on a phone (#2858). */}
+              {day.instances.length > 0 && (
+                <p className={styles.infoText}>
+                  Back-off %: how much lighter each set is than the one before, as a percent of the load
+                  (on a row whose sets climb, how much heavier). 0 keeps every set at one weight. With more
+                  sets the most it can be is lower, so the last set&apos;s weight stays above zero.
                 </p>
               )}
               {/* One Timing select per group of the day (#2067), written to every slot of the group.
