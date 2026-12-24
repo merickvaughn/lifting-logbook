@@ -703,6 +703,19 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     await new Promise((resolve) => setTimeout(resolve, 700));
     expect(rescheduleWorkout).not.toHaveBeenCalled();
   });
+
+  it('drops the waiting move when a set is logged before the date settles, even on leaving', async () => {
+    const page = visit();
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockResolvedValue(LOGGED);
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
+    await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
+    await waitFor(() => expect(mockCreateLiftRecord).toHaveBeenCalled());
+    page.unmount();
+
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(rescheduleWorkout).not.toHaveBeenCalled();
+  });
 });
 
 describe('WorkoutLogger — each set’s fields and buttons say their set (#2413, #2174)', () => {

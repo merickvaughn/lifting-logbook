@@ -71,6 +71,14 @@ export function useWorkoutDate(workout: DraftWorkout, date: string, mode: Workou
     return queue.current;
   }
 
+  // A set logged before the date settles dates the workout by itself, as any partly logged
+  // workout's sets do, so the waiting move is dropped.
+  useEffect(() => {
+    if (mode === 'unlogged' || !pending.current) return;
+    clearTimeout(pending.current.timer);
+    pending.current = null;
+  }, [mode]);
+
   // Leaving the page before the date settles still moves the workout.
   // `flush` reads only refs, so the one from the first render does.
   useEffect(() => () => { void flush(); }, []);
