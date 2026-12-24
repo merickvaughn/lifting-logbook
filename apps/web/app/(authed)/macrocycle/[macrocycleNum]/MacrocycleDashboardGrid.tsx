@@ -223,6 +223,8 @@ export default function MacrocycleDashboardGrid({
 
   // A week sits under its mesocycle's h2, or straight under the page's h1 (#1963).
   const WeekHeading = blocks ? 'h3' : 'h2';
+  // A week's workouts, and its set counts, are headed one level below the week (#2941).
+  const DayHeading = blocks ? 'h4' : 'h3';
 
   const renderWeek = (row: WeekRow) => {
     const isExpanded = expanded[row.week] ?? row.week === openWeek;
@@ -261,11 +263,13 @@ export default function MacrocycleDashboardGrid({
                 cell={cell}
                 macrocycleNum={macrocycleNum}
                 unit={unit}
-                DayHeading={blocks ? 'h4' : 'h3'}
+                DayHeading={DayHeading}
               />
             ))}
             {row.volume && hasVolume(row.volume) && (
               <div className={styles.weekVolume}>
+                {/* Ends the last workout's heading section, so the counts read as the week's (#2941). */}
+                <DayHeading className={styles.srOnly}>Working sets</DayHeading>
                 <VolumeSummary
                   caption={`Week ${row.week} working sets`}
                   muscles={[

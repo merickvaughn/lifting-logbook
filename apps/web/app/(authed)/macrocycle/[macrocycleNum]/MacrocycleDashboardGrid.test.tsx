@@ -250,6 +250,17 @@ describe('each workout card’s heading (#2941)', () => {
         { workoutNum: 1, dayNumber: 1, date: '2099-01-05', status: 'upcoming', lifts: [] },
         { workoutNum: 2, date: '2099-01-07', status: 'upcoming', lifts: [] },
       ],
+      // The week's set counts follow its cards, under a heading of their own.
+      volume: {
+        planned: {
+          muscles: { week: 1, counts: [{ key: 'Chest', sets: 6 }], uncounted: [] },
+          patterns: { week: 1, counts: [{ key: 'Horizontal Push', sets: 6 }], uncounted: [] },
+        },
+        done: {
+          muscles: { week: 1, counts: [], uncounted: [] },
+          patterns: { week: 1, counts: [], uncounted: [] },
+        },
+      },
     },
     { week: 2, workouts: [{ workoutNum: 3, dayNumber: 1, date: '2099-01-12', status: 'upcoming', lifts: [] }] },
   ];
@@ -261,6 +272,7 @@ describe('each workout card’s heading (#2941)', () => {
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
       'Day 1 · 2099-01-05',
       '2099-01-07',
+      'Working sets',
     ]);
   });
 
@@ -277,6 +289,7 @@ describe('each workout card’s heading (#2941)', () => {
     expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual([
       'Day 1 · 2099-01-05',
       '2099-01-07',
+      'Working sets',
     ]);
   });
 });
