@@ -597,6 +597,17 @@ export default function WorkoutLogger({
         go: () => goToComplex(onLift ? 0 : shownComplex + 1),
       }
     : undefined;
+  // Where the strip's back button goes, as `next` turned around (#2880): the position before, or from
+  // the first complex the last position.
+  const previousAt = onLift ? positionIdx - 1 : shownComplex - 1;
+  const previousPosition = onLift ? positions[previousAt] : undefined;
+  const previousComplex = onLift ? undefined : complexes[previousAt];
+  const lastPosition = positions[positions.length - 1];
+  const previous =
+    previousPosition ? { label: positionName(previousPosition), go: () => focus.toPosition(previousAt) }
+    : previousComplex ? { label: `${previousComplex.complex.name}, complex`, go: () => goToComplex(previousAt) }
+    : !onLift && lastPosition ? { label: positionName(lastPosition), go: () => focus.toPosition(positions.length - 1) }
+    : undefined;
 
   // + Group's lifts: the day's, each named, and marked with the group it is already in.
   const groupOf = new Map(groups.flatMap((g) => g.members.map((m) => [occurrenceKey(m), groupTitle(g)] as const)));
@@ -735,6 +746,11 @@ export default function WorkoutLogger({
 
       {/* Bottom strip: what is shown, since its heading scrolls away (#2504), over what is next. */}
       <footer className={styles.bottomStrip}>
+        {previous && (
+          <button className={styles.arrowBtn} type="button" aria-label={`Previous: ${previous.label}`} onClick={previous.go}>
+            ←
+          </button>
+        )}
         <div className={styles.stripText}>
           {onLift && position?.kind === 'group' && shownZone && shownZone.state.status !== 'waiting' ? (
             // The shown capped group's time left (#2066), which the card's own clock scrolls away
@@ -766,7 +782,7 @@ export default function WorkoutLogger({
           )}
         </div>
         {next && (
-          <button className={styles.nextBtn} type="button" aria-label={`Next: ${next.label}`} onClick={next.go}>
+          <button className={styles.arrowBtn} type="button" aria-label={`Next: ${next.label}`} onClick={next.go}>
             →
           </button>
         )}

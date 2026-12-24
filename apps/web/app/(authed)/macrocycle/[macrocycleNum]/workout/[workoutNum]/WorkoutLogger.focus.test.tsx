@@ -179,6 +179,23 @@ describe('WorkoutLogger — keyboard focus after a set’s button is pressed (#2
     expect(screen.getByRole('heading', { name: 'Deadlift' })).toHaveFocus();
   });
 
+  it('goes to the previous lift’s heading after Previous, clearing the status line (#2880)', async () => {
+    const lift = (name: string) => ({ lift: name, isBodyweightComponent: false, warmUpSets: [], workingSets: [planned(1)] });
+    render(<WorkoutLogger {...props([])} lifts={['Squat', 'Bench Press', 'Deadlift'].map(lift)} />);
+
+    await press('Next: Bench Press');
+    await press('Next: Deadlift');
+    await press('Skip set 1 today');
+    expect(screen.getByText('Skipped Deadlift, set 1, for today.')).toBeInTheDocument();
+
+    await press('Previous: Bench Press');
+    expect(screen.queryByText('Skipped Deadlift, set 1, for today.')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Bench Press' })).toHaveFocus();
+
+    await press('Previous: Squat');
+    expect(screen.getByRole('heading', { name: 'Squat' })).toHaveFocus();
+  });
+
   it('goes into the overview, back to its button, and to the lift chosen there (#2512)', async () => {
     const lift = (name: string) => ({ lift: name, isBodyweightComponent: false, warmUpSets: [], workingSets: [planned(1)] });
     render(<WorkoutLogger {...props([])} lifts={['Squat', 'Bench Press'].map(lift)} />);
