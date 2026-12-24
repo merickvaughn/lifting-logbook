@@ -619,6 +619,33 @@
   margin-top: 0.5rem;
 }
 
+/* The record form's Save and its messages stay at the screen's bottom while the form is on screen,
+   on the timer's dock while it shows, as the logger's bottom strip does (#2938, #2709). */
+.measureSaveBar {
+  position: sticky;
+  bottom: var(--timer-dock-room, 0px);
+  z-index: 1;
+  padding: var(--space-3) 0;
+  background: var(--color-bg);
+  border-top: 1px solid var(--color-border);
+}
+
+.measureSaveBar p {
+  margin-bottom: var(--space-2);
+}
+
+.measureSaveBar .measureSubmit {
+  margin-top: 0;
+}
+
+/* Keep a field tabbed to clear of the bar (WCAG 2.4.11): about 70px with its button, more with a
+   message, which the form then measures and sets here. The timer's dock adds its own height. */
+html:has(.measureSaveBar) {
+  --bottom-strip-room: 6rem;
+  --timer-dock-room: 0px;
+  scroll-padding-bottom: var(--bottom-strip-room);
+}
+
 /* The body-fat formula prompt's choices, apart from its Save button (#2072). */
 .formulaChoices {
   display: flex;

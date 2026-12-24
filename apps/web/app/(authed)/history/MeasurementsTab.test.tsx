@@ -109,11 +109,58 @@ describe('MeasurementsTab (#1866)', () => {
       { kind: 'upper_arm', side: 'left', value: 15, unit: 'in' },
       { kind: 'upper_arm', side: 'right', value: 14.5, unit: 'in' },
     ]);
-    expect(await screen.findByText('Saved 2 measurements for 2026-12-01.')).toBeInTheDocument();
+    // The message names each value, as the Latest table does, under the form (#2938).
+    expect(
+      await within(form()).findByText('Saved 2 measurements for 2026-12-01: Upper arm (left) 15 in; Upper arm (right) 14.5 in.', {
+        exact: false,
+      }),
+    ).toBeInTheDocument();
+    expect(within(form()).getByRole('link', { name: 'See your latest values' })).toHaveAttribute('href', '#latest-measurements');
     expect(latestRows()).toEqual([
       ['Upper arm (left)', '15 in', '2026-12-01'],
       ['Upper arm (right)', '14.5 in', '2026-12-01'],
     ]);
+  });
+
+  it('puts the latest values and chart before the record form, with a link to the form (#2938)', async () => {
+    await openTab([m('2026-11-01', 'chest', 40), m('2026-11-20', 'chest', 41)]);
+    const table = screen.getByRole('table', { name: 'Latest measurements' });
+    const chart = screen.getByRole('img', { name: /^Chest over time/ });
+    const following = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(following(table, form())).toBe(true);
+    expect(following(chart, form())).toBe(true);
+    // Links at the tab's top skip the weight section, or go to the form; each lands on a heading that takes focus.
+    expect(screen.getByRole('link', { name: 'measurement chart' })).toHaveAttribute('href', '#measurement-chart');
+    expect(screen.getByRole('combobox', { name: 'Chart' })).toHaveAttribute('id', 'measurement-chart');
+    expect(screen.getByRole('link', { name: 'record new measurements' })).toHaveAttribute('href', '#record-measurements');
+    const formHeading = within(form()).getByRole('heading', { name: 'Record measurements' });
+    expect(formHeading).toHaveAttribute('id', 'record-measurements');
+    expect(formHeading).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('heading', { name: 'Latest' })).toHaveAttribute('id', 'latest-measurements');
+    expect(screen.getByRole('heading', { name: 'Latest' })).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('offers no links past the weight section before anything is recorded, since the form comes first then', async () => {
+    await openTab();
+    expect(screen.queryByRole('link', { name: 'record new measurements' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'measurement chart' })).toBeNull();
+  });
+
+  it('says "Saved again" when a save repeats the last one, so it does not read as the old message', async () => {
+    const user = await openTab();
+    const chest = () => within(form()).getByRole('spinbutton', { name: 'Chest (in)' });
+    const status = () => within(form()).getByRole('status');
+    await user.clear(within(form()).getByLabelText('Measurement date'));
+    await user.type(within(form()).getByLabelText('Measurement date'), '2026-12-01');
+    await user.type(chest(), '40');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved 1 measurement for 2026-12-01: Chest 40 in\./));
+    await user.type(chest(), '40');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved again: 1 measurement for 2026-12-01: Chest 40 in\./));
+    await user.type(chest(), '41');
+    await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Saved 1 measurement for 2026-12-01: Chest 41 in\./));
   });
 
   it("shows each kind's latest value with its date", async () => {
