@@ -3341,6 +3341,116 @@
         }
       }
     },
+    "/v1/programs/{program}/macrocycles/{macrocycleNum}/workouts/{workoutNum}/end": {
+      "put": {
+        "operationId": "WorkoutSkipController_endWorkout",
+        "tags": [
+          "WorkoutSkip"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "macrocycleNum",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workoutNum",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Macrocycle-Id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "WorkoutSkipController_clearEnd",
+        "tags": [
+          "WorkoutSkip"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "program",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "macrocycleNum",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workoutNum",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Macrocycle-Id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/programs/{program}/workouts/{workoutNum}": {
       "get": {
         "operationId": "WorkoutsController_getWorkout",
@@ -16846,6 +16956,9 @@
           "workoutLiftOverrides": {
             "type": "number"
           },
+          "workoutEndMarks": {
+            "type": "number"
+          },
           "focusDayStates": {
             "type": "number"
           },
@@ -16864,6 +16977,7 @@
           "workoutDateOverrides",
           "workoutSkipOverrides",
           "workoutLiftOverrides",
+          "workoutEndMarks",
           "focusDayStates",
           "importBatches"
         ]
@@ -16899,6 +17013,9 @@
             "type": "number"
           },
           "workoutLiftOverrides": {
+            "type": "number"
+          },
+          "workoutEndMarks": {
             "type": "number"
           },
           "focusDayStates": {
@@ -17907,6 +18024,9 @@
           },
           "skipReason": {
             "type": "string"
+          },
+          "ended": {
+            "type": "boolean"
           },
           "lifts": {
             "type": "array",

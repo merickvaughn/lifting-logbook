@@ -72,7 +72,7 @@ import {
   lockForImport,
 } from './macrocycle-history.util';
 import { liftNamesFor, effectiveSlotMapFor } from './effective-slot-map.util';
-import { writeFileNumberRows } from './import-handlers';
+import { clearEmptiedWorkoutsEnd, writeFileNumberRows } from './import-handlers';
 import { ReadBeforeRlsTransaction, RlsTxTimeout } from '../adapters/prisma/rls-context';
 import { IMPORT_TX_MAX_WAIT_MS, IMPORT_TX_TIMEOUT_MS } from '../adapters/prisma/prisma-tx.util';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
@@ -394,7 +394,10 @@ export class LiftRecordsController {
     if (deleted === 0) throw new NotFoundException(`Lift record '${id}' not found for program '${program}'`);
     // An import's undo record forgets the set, so it can't delete one logged again under its key.
     if (program === NON_CYCLE_PROGRAM) await forgetNonCycleBatchKeys(repos, [naturalKey]);
-    else await forgetSetBatchKeys(repos, program, [naturalKey]);
+    else {
+      await forgetSetBatchKeys(repos, program, [naturalKey]);
+      await clearEmptiedWorkoutsEnd(repos, program, [naturalKey]);
+    }
   }
 
   @Patch('lift-records/:id')

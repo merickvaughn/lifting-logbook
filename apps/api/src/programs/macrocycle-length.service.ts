@@ -233,6 +233,7 @@ type LengthRepos = Pick<
   | 'workoutDateOverride'
   | 'workoutSkipOverride'
   | 'workoutLiftOverride'
+  | 'workoutEndMark'
   | 'focus'
   | 'importBatch'
 >;
@@ -383,6 +384,24 @@ export class MacrocycleLengthService {
       if (list?.length) await repos.workoutLiftOverride.dropOverrides(program, macrocycleNum, workoutNum, list);
     }
     await repos.focus.deleteDayStates(program, macrocycleNum, plan.cleared);
+    // A moved workout stays ended on its new day, and a cleared day or one a workout moved onto
+    // keeps no mark of its own (#2850).
+    const ended = await repos.workoutEndMark.getEndedForMacrocycle(program, macrocycleNum);
+    const vacated = new Set([...plan.moves.keys(), ...plan.cleared]);
+    const endedAfter = new Set([...ended].filter((workoutNum) => !vacated.has(workoutNum)));
+    for (const [from, to] of plan.moves) {
+      if (ended.has(from)) endedAfter.add(to);
+      else endedAfter.delete(to);
+    }
+    await repos.workoutEndMark.clearEnds(
+      program,
+      macrocycleNum,
+      [...ended].filter((workoutNum) => !endedAfter.has(workoutNum)),
+    );
+    await repos.workoutEndMark.endWorkouts(
+      program,
+      [...endedAfter].filter((workoutNum) => !ended.has(workoutNum)).map((workoutNum) => ({ macrocycleNum, workoutNum })),
+    );
     await repos.macrocycleScheduledWorkout.saveScheduledWorkouts(program, macrocycleNum, plan.rows);
     this.logger.log(
       {
