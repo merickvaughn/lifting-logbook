@@ -7,6 +7,7 @@ import {
   physiqueView,
 } from '@lifting-logbook/view-models/physique';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { router as appRouter } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Alert, AppState, Linking, ScrollView } from 'react-native';
 
@@ -122,13 +123,18 @@ beforeEach(() => {
   res = physique();
   failing = null;
   saving = 'ok';
-  global.fetch = jest.fn((input: unknown) => {
+  let latest: object | null = null;
+  global.fetch = jest.fn((input: unknown, init?: RequestInit) => {
+    if (String(input).endsWith('/body-weight/latest')) {
+      return Promise.resolve(latest === null ? new Response(null, { status: 204 }) : new Response(JSON.stringify(latest), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
     if (String(input).includes('/body-weight/')) {
       if (saving === 'offline') return Promise.reject(new TypeError('Network request failed'));
       if (saving === 'refused') {
         const body = { statusCode: 400, error: 'Bad Request', code: 'invalid-input', message: 'Weight must be at most 1500 lbs.' };
         return Promise.resolve(new Response(JSON.stringify(body), { status: 400, headers: { 'Content-Type': 'application/json' } }));
       }
+      latest = { date: String(input).split('/').pop(), ...JSON.parse(String(init?.body)) };
       return Promise.resolve(new Response(null, { status: 204 }));
     }
     const isSettings = String(input).endsWith('/users/me/settings');
@@ -168,6 +174,20 @@ describe('the Physique screen (#2277)', () => {
     // The native header is a host element with its title as a prop, `hidden` when the layout turns it off.
     const headers = screen.root.findAll((n: { type: unknown; props: Record<string, unknown> }) => String(n.type) === 'RNSScreenStackHeaderConfig' && n.props.title === 'Physique');
     expect(headers.map((h: { props: { hidden?: boolean } }) => h.props.hidden ?? false)).toEqual([false]);
+  });
+
+  it('shows a weigh-in saved on Physique on home after going back (#2882)', async () => {
+    renderRouter(
+      { _layout: RootLayout, '(authed)/_layout': AuthedLayout, '(authed)/index': HomeScreen, '(authed)/physique': PhysiqueScreen },
+      { initialUrl: '/' },
+    );
+    expect(await screen.findByText('No weigh-ins yet.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Physique' }));
+    fireEvent.changeText(await screen.findByLabelText(`Weight today, ${localToday()} (lbs)`), '181.4');
+    fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
+    expect(await screen.findByText(`Saved 181.4 lbs for ${localToday()}.`)).toBeTruthy();
+    act(() => appRouter.back());
+    expect(await screen.findByText(`181.4 lbs on ${localToday()}`)).toBeTruthy();
   });
 
   it('shows the shared view-model’s findings in its order, for the phone’s own date and the lifter’s length unit', async () => {
@@ -325,10 +345,10 @@ describe('the Physique screen (#2277)', () => {
 
   it('saves in kg for a lifter who uses kg', async () => {
     const answer = jest.mocked(global.fetch).getMockImplementation() as typeof fetch;
-    jest.mocked(global.fetch).mockImplementation((input) =>
+    jest.mocked(global.fetch).mockImplementation((input, init) =>
       String(input).endsWith('/users/me/settings')
         ? Promise.resolve(new Response(JSON.stringify({ unit: 'kg', lengthUnit: 'cm' }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
-        : answer(input),
+        : answer(input, init),
     );
     await show();
     fireEvent.changeText(screen.getByLabelText(`Weight today, ${localToday()} (kg)`), '82.3');
