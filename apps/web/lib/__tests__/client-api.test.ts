@@ -40,7 +40,8 @@ describe('client-api runtime base URL', () => {
 
   it('prefixes requests with the injected apiUrl', async () => {
     window.__PUBLIC_CONFIG__ = { apiUrl: 'https://injected.example', defaultProgram: '5-3-1' };
-    const { unskipWorkout } = await importClientApi();
+    const { unskipWorkout, setAuthTokenGetter } = await importClientApi();
+    setAuthTokenGetter(async () => null);
 
     await unskipWorkout('5-3-1', 1, 2);
 
@@ -69,12 +70,57 @@ describe('client-api runtime base URL', () => {
       defaultProgram: '5-3-1',
       devAuthToken: 'dev-user',
     };
-    const { unskipWorkout } = await importClientApi();
+    const { unskipWorkout, setAuthTokenGetter } = await importClientApi();
+    // A signed-out Clerk session: the getter is registered and has no token (#708).
+    setAuthTokenGetter(async () => null);
 
     await unskipWorkout('5-3-1', 1, 2);
 
     const [, init] = firstCall();
     expect((init.headers as Record<string, string> | undefined)?.Authorization).toBeUndefined();
+  });
+
+  // #708: a page's mount-time read could run before ClerkApiInitializer registered the token
+  // getter, and went out with no Authorization header (→ 401 in production on 2026-12-23).
+  it('waits for the token getter when a request starts before it is registered', async () => {
+    window.__PUBLIC_CONFIG__ = { apiUrl: 'https://api.prod.example', defaultProgram: '5-3-1' };
+    const { unskipWorkout, setAuthTokenGetter } = await importClientApi();
+
+    const result = unskipWorkout('5-3-1', 1, 2);
+    await Promise.resolve();
+    setAuthTokenGetter(async () => 'clerk-token');
+    await expect(result).resolves.toBeUndefined();
+
+    const [, init] = firstCall();
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer clerk-token');
+  });
+
+  it('reports the wait and sends the request without a token when no getter is registered in time', async () => {
+    window.__PUBLIC_CONFIG__ = { apiUrl: 'https://api.prod.example', defaultProgram: '5-3-1' };
+    const logClientError = jest.fn();
+    let mod: typeof import('../client-api') | undefined;
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('../log-client-error', () => ({ ...jest.requireActual('../log-client-error'), logClientError }));
+      mod = await import('../client-api');
+    });
+    if (!mod) throw new Error('client-api module failed to load');
+    const { unskipWorkout, AUTH_TOKEN_GETTER_WAIT_MS, AUTH_TOKEN_GETTER_NOT_READY } = mod;
+
+    jest.useFakeTimers();
+    try {
+      const result = unskipWorkout('5-3-1', 1, 2);
+      await jest.advanceTimersByTimeAsync(AUTH_TOKEN_GETTER_WAIT_MS - 1);
+      expect(fetchMock).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      await expect(result).resolves.toBeUndefined();
+
+      const [, init] = firstCall();
+      expect((init.headers as Record<string, string> | undefined)?.Authorization).toBeUndefined();
+      expect(logClientError).toHaveBeenCalledTimes(1);
+      expect(logClientError.mock.calls[0]?.[0]).toBe(AUTH_TOKEN_GETTER_NOT_READY);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   // #933: getClientAuthHeaders previously awaited the injected Clerk getToken() with no
@@ -121,6 +167,7 @@ describe('client-api invalid responses', () => {
       mod = await import('../client-api');
     });
     if (!mod) throw new Error('client-api module failed to load');
+    mod.setAuthTokenGetter(async () => null);
 
     await expect(mod.fetchTrainingMaxes('5-3-1')).rejects.toThrow(
       'Unexpected response from GET /programs/:program/training-maxes: [0].weight expected number, got string',
