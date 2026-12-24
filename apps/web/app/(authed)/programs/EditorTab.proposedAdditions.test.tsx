@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ProposedAdditionResponse } from '@lifting-logbook/types';
 import { fetchProposedAdditions } from '@/lib/client-api';
@@ -63,8 +63,8 @@ describe('EditorTab — proposed additions under each program (#2854)', () => {
     renderTab();
     await user.click(screen.getByRole('button', { name: 'Edit Custom' }));
     expect(await screen.findByText('LG_Modified')).toBeInTheDocument();
-    await screen.findByText('LG_Modified');
-    expect(logClientError).toHaveBeenCalledWith('fetchProposedAdditions', failure);
+    // Wait for the failed read to settle before checking that no list shows.
+    await waitFor(() => expect(logClientError).toHaveBeenCalledWith('fetchProposedAdditions', failure));
     expect(screen.queryByRole('list', { name: /Proposed additions for/ })).not.toBeInTheDocument();
   });
 });

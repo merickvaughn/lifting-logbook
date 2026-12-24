@@ -12,7 +12,7 @@ import styles from './programs.module.css';
 export type Choice<V> = { value: V; label: string };
 
 /** A row moved out of the program, kept here until the program is saved (#2854). */
-export type StagedMove = { key: string; liftName: string; dayLabel: string };
+export type StagedMove = { key: string; liftName: string; dayLabel: string; undoable: boolean };
 
 /** An entry promoted into a day, which leaves the list when the program is saved (#2854). */
 export type StagedPromote = { dayLabel: string };
@@ -20,6 +20,10 @@ export type StagedPromote = { dayLabel: string };
 type Props = {
   /** The list, or null when it couldn't be read. */
   entries: readonly ProposedAdditionResponse[] | null;
+  /** True while the program saves or its list update failed: the list's controls wait. */
+  locked: boolean;
+  /** True when the list, with the moves waiting for a save, holds as many as it can. */
+  listFull: boolean;
   /** The open program's id, null for one not saved yet. */
   programId: string | null;
   /** Every custom program the lifter has, by id, for the entries' places and the Program select. */
@@ -45,14 +49,15 @@ type Props = {
 /** What a failed change says, in words the lifter can act on (#2854). */
 export function proposedAdditionError(err: unknown, action: string): string {
   if (err instanceof ApiClientError && err.status === 400) {
-    if (/proposed additions/.test(err.message)) {
+    // Anchored to each message's fixed words, since the names they quote are the lifter's own.
+    if (/^You can keep up to \d+ proposed additions$/.test(err.message)) {
       return `You can keep up to ${PROPOSED_ADDITION_LIMITS.MAX_ENTRIES} proposed additions. Remove one to add another.`;
     }
-    if (/has no day/.test(err.message)) {
+    if (/' has no day \d+$/.test(err.message)) {
       return 'That program has no such day. Save the program first, or pick another day or none.';
     }
-    if (/not one of your programs/.test(err.message)) return 'That program no longer exists. Pick another, or none.';
-    if (/is not a lift/.test(err.message)) return 'That lift no longer exists. Pick another.';
+    if (/' is not one of your programs$/.test(err.message)) return 'That program no longer exists. Pick another, or none.';
+    if (/' is not a lift$/.test(err.message)) return 'That lift no longer exists. Pick another.';
   }
   return `Couldn’t ${action}. Check your connection and try again.`;
 }
@@ -69,6 +74,8 @@ const NO_PROGRAM = '';
  */
 export default function ProposedAdditionsSection({
   entries,
+  locked,
+  listFull,
   programId,
   programNames,
   liftChoices,
@@ -84,7 +91,9 @@ export default function ProposedAdditionsSection({
   onUndoMove,
 }: Props) {
   const ids = useId();
-  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState(false);
+  // A change of the list's own waits while one runs, or while the editor saves.
+  const busy = working || locked;
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [promoteTo, setPromoteTo] = useState<Record<string, string>>({});
@@ -92,7 +101,7 @@ export default function ProposedAdditionsSection({
   const [adding, setAdding] = useState<Draft>(blank);
 
   async function run(action: string, op: string, change: () => Promise<void>, context: Record<string, unknown> = {}) {
-    setBusy(true);
+    setWorking(true);
     setError(null);
     try {
       await change();
@@ -100,7 +109,7 @@ export default function ProposedAdditionsSection({
       logClientError(op, err, { program: programId, ...context });
       setError(proposedAdditionError(err, action));
     } finally {
-      setBusy(false);
+      setWorking(false);
     }
   }
 
@@ -115,7 +124,8 @@ export default function ProposedAdditionsSection({
   });
 
   function add() {
-    if (entries !== null && entries.length >= PROPOSED_ADDITION_LIMITS.MAX_ENTRIES) {
+    // The moves waiting for a save count, since each becomes an entry.
+    if (listFull) {
       setError(`You can keep up to ${PROPOSED_ADDITION_LIMITS.MAX_ENTRIES} proposed additions. Remove one to add another.`);
       return;
     }
@@ -262,23 +272,34 @@ export default function ProposedAdditionsSection({
               <span>
                 <strong>{m.liftName}</strong>, {m.dayLabel}: moves here when you save the program.
               </span>
-              <button
-                type="button"
-                className={styles.btnSecondary}
-                aria-label={`Undo moving ${m.liftName} to proposed additions`}
-                onClick={() => onUndoMove(m.key)}
-              >
-                Undo
-              </button>
+              {/* A day removed since has nowhere to put the row back. */}
+              {m.undoable && (
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  aria-label={`Undo moving ${m.liftName} to proposed additions`}
+                  disabled={locked}
+                  onClick={() => onUndoMove(m.key)}
+                >
+                  Undo
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
 
+      {listFull && (
+        <p className={styles.infoText}>
+          Your list holds {PROPOSED_ADDITION_LIMITS.MAX_ENTRIES} proposed additions, the most it can, so Move to
+          proposed additions is off until you remove one.
+        </p>
+      )}
+
       {entries === null ? (
         <p className={styles.errorNote} role="alert">
           Couldn’t load your proposed additions.{' '}
-          <button type="button" className={styles.btnSecondary} onClick={onReload}>
+          <button type="button" className={styles.btnSecondary} onClick={onReload} disabled={locked}>
             Try again
           </button>
         </p>
@@ -312,6 +333,7 @@ export default function ProposedAdditionsSection({
                       type="button"
                       className={styles.btnSecondary}
                       aria-label={`Undo promoting ${entry.liftName}`}
+                      disabled={locked}
                       onClick={() => onUndoPromote(entry.id)}
                     >
                       Undo

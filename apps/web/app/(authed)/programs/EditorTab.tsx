@@ -60,18 +60,15 @@ export default function EditorTab({
   useEffect(() => {
     if (!showsPrograms) return;
     let cancelled = false;
-    // Through a promise, so a fetch that throws at once is caught like one that rejects.
-    Promise.resolve()
-      .then(() => fetchProposedAdditions())
-      .then(
-        (entries) => {
-          if (!cancelled) setProposed(entries);
-        },
-        (err: unknown) => {
-          logClientError('fetchProposedAdditions', err);
-          if (!cancelled) setProposed(null);
-        },
-      );
+    fetchProposedAdditions().then(
+      (entries) => {
+        if (!cancelled) setProposed(entries);
+      },
+      (err: unknown) => {
+        logClientError('fetchProposedAdditions', err);
+        if (!cancelled) setProposed(null);
+      },
+    );
     return () => {
       cancelled = true;
     };

@@ -50,11 +50,11 @@ const entry = (over: Partial<ProposedAdditionResponse>): ProposedAdditionRespons
 const OTHER = entry({ id: 'e-other', lift: 'Upright Row', liftName: 'Upright Row', createdAt: '2026-11-01T00:00:00Z' });
 const MINE = entry({ id: 'e-mine', lift: 'Spider Curl', liftName: 'Spider Curl', programId: 'p1', day: 3, note: 'once the elbow settles' });
 
-function renderEditor(onSaved = jest.fn()) {
+function renderEditor(onSaved = jest.fn(), existing: CustomProgramResponse = program) {
   render(
     <ProgramEditor
       mode="edit"
-      existing={program}
+      existing={existing}
       activeProgram={null}
       defaultWeightIncrement={null}
       customPrograms={[{ id: 'p1', name: 'LG_Modified', description: null, baseTemplate: null, createdAt: '' }]}
@@ -71,6 +71,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(fetchProposedAdditions).mockResolvedValue([OTHER, MINE]);
   jest.mocked(updateCustomProgram).mockResolvedValue(program);
+  jest.mocked(updateProposedAddition).mockImplementation(async (id, req) => ({ ...MINE, id, day: req.day ?? null }));
 });
 
 // spec: requirement-237, requirement-242
@@ -129,9 +130,24 @@ describe('ProgramEditor — proposed additions list (#2854)', () => {
     );
     expect(logClientError).toHaveBeenCalledWith('createProposedAddition', expect.any(ApiClientError), expect.anything());
 
-    jest.mocked(createProposedAddition).mockRejectedValueOnce(new ApiClientError("'LG_Modified' has no day 3", 400));
+    // A program name that reads like another message doesn't change which one this is.
+    jest
+      .mocked(createProposedAddition)
+      .mockRejectedValueOnce(new ApiClientError("'My proposed additions' has no day 3", 400));
     await user.click(screen.getByRole('button', { name: 'Add to proposed additions' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('That program has no such day.');
+  });
+
+  it('turns Move to proposed additions off while the list, with moves waiting, is full', async () => {
+    const user = userEvent.setup();
+    jest
+      .mocked(fetchProposedAdditions)
+      .mockResolvedValue(Array.from({ length: 99 }, (_, i) => entry({ id: `e${i}`, createdAt: `2026-11-${String((i % 28) + 1).padStart(2, '0')}T00:00:00Z` })));
+    renderEditor();
+    await screen.findByRole('list', { name: 'Proposed additions' });
+    await user.click(screen.getByRole('button', { name: 'Move Back Squat #1 from Day 2 to proposed additions' }));
+    expect(screen.getByRole('button', { name: 'Move Bench Press #1 from Day 1 to proposed additions' })).toBeDisabled();
+    expect(screen.getByText(/the most it can, so Move to proposed additions is off/)).toBeInTheDocument();
   });
 });
 
@@ -267,11 +283,64 @@ describe('ProgramEditor — promote and move (#2854)', () => {
     expect(onSaved).not.toHaveBeenCalled();
     // The save buttons are gone, so the program can't be saved twice.
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    // Nothing done now could reach the list: its controls and the moves wait.
+    expect(screen.getByRole('button', { name: 'Edit Upright Row' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move Bench Press #1 from Day 1 to proposed additions' })).toBeDisabled();
+    // The day fix landed the first time, so the retry sends only the move.
+    expect(updateProposedAddition).toHaveBeenCalledTimes(1);
 
     jest.mocked(createProposedAddition).mockResolvedValueOnce(entry({ id: 'n1', lift: 'Back Squat', liftName: 'Back Squat', programId: 'p1' }));
     await user.click(await screen.findByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith('p1'));
     expect(createProposedAddition).toHaveBeenCalledTimes(2);
+    expect(createProposedAddition).toHaveBeenLastCalledWith({ lift: 'Back Squat', day: null, programId: 'p1' });
+    expect(updateProposedAddition).toHaveBeenCalledTimes(1);
     expect(updateCustomProgram).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears an emptied day's entries by the day they named, even when a new day takes its offset", async () => {
+    const user = userEvent.setup();
+    // Days at offsets 0, 1 and 2; the entry names the third (stored day 3).
+    const threeDays = { ...program, specs: [...row(0, 'Bench Press'), ...row(1, 'Back Squat'), ...row(2, 'Deadlift')] };
+    const onSaved = renderEditor(jest.fn(), threeDays as CustomProgramResponse);
+    await screen.findByRole('list', { name: 'Proposed additions' });
+    expect(within(list()).getAllByRole('listitem')[0]).toHaveTextContent('LG_Modified, Day 3');
+
+    await user.click(screen.getByRole('button', { name: 'Move Deadlift #1 from Day 3 to proposed additions' }));
+    await user.click(screen.getByRole('button', { name: '+ Add Day' }));
+    await user.selectOptions(screen.getByLabelText('Add lift to Day 4'), 'Front Squat');
+    jest.mocked(createProposedAddition).mockResolvedValue(entry({ id: 'n1', lift: 'Deadlift', liftName: 'Deadlift', programId: 'p1' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('p1'));
+
+    // The new day is saved at offset 2, the one the emptied day had; the entry still loses its day.
+    const saved = jest.mocked(updateCustomProgram).mock.calls[0]?.[1].specs ?? [];
+    expect(saved.find((r) => r.lift === 'Front Squat')?.offset).toBe(2);
+    expect(updateProposedAddition).toHaveBeenCalledWith('e-mine', { day: null });
+    expect(createProposedAddition).toHaveBeenCalledWith({ lift: 'Deadlift', day: null, programId: 'p1' });
+  });
+
+  it("reads the list before fixing days when it hadn't loaded, and fixes them", async () => {
+    const user = userEvent.setup();
+    jest.mocked(fetchProposedAdditions).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([OTHER, MINE]);
+    const onSaved = renderEditor();
+    expect(await screen.findByText('Couldn’t load your proposed additions.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Move Back Squat #1 from Day 2 to proposed additions' }));
+    jest.mocked(createProposedAddition).mockResolvedValue(entry({ id: 'n1', lift: 'Back Squat', liftName: 'Back Squat', programId: 'p1' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('p1'));
+    expect(fetchProposedAdditions).toHaveBeenCalledTimes(2);
+    expect(updateProposedAddition).toHaveBeenCalledWith('e-mine', { day: null });
+  });
+
+  it('offers no Undo for a move whose day was removed since', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await screen.findByRole('list', { name: 'Proposed additions' });
+    await user.click(screen.getByRole('button', { name: 'Move Back Squat #1 from Day 2 to proposed additions' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Day 2' }));
+    expect(screen.getByText(/moves here when you save the program/)).toHaveTextContent('Back Squat, a removed day');
+    expect(screen.queryByRole('button', { name: 'Undo moving Back Squat to proposed additions' })).not.toBeInTheDocument();
   });
 });

@@ -252,9 +252,12 @@ function savedGroupTiming(params: WeekParams): GroupTiming | null {
 export function specsFromDays(days: WorkoutDayModel[], warmUpBasis: WarmUpBasis = 'top_set'): CustomProgramSpecRow[] {
   const rows: CustomProgramSpecRow[] = [];
   const offsets = dayOffsets(days);
-  days.forEach((day, dayIdx) => {
+  days
+    .flatMap((day, dayIdx) => {
       const offset = offsets[dayIdx];
-      if (offset === null) return;
+      return offset === null || offset === undefined ? [] : [{ day, offset }];
+    })
+    .forEach(({ day, offset }) => {
       day.instances.forEach((inst, i) => {
         for (const week of WEEKS) {
           const params = inst.weeks[week];
@@ -294,7 +297,7 @@ export function specsFromDays(days: WorkoutDayModel[], warmUpBasis: WarmUpBasis 
           });
         }
       });
-  });
+    });
   return rows;
 }
 
