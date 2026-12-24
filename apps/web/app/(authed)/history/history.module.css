@@ -411,6 +411,17 @@
     white-space: normal;
   }
 
+  /* A limb's two columns fit too: Delete goes under each value, so no value needs a set width. */
+  .byDateTable th,
+  .byDateTable td {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  .byDateValue {
+    min-width: 0;
+  }
+
   .measureTable td,
   .measureTable th,
   .byDateTable td {

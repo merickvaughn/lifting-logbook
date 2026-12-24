@@ -233,6 +233,7 @@ test('the weigh-in and measurement lists fit a 320 px phone (#2966)', async ({ p
     const values = [
       { kind: 'chest', side: 'none', value: chest, unit: 'in' },
       { kind: 'upper_arm', side: 'left', value: 15.1, unit: 'in' },
+      { kind: 'upper_arm', side: 'right', value: 14.9, unit: 'in' },
     ];
     expect((await request.put(`${MOCK_API}/v1/measurements/${date}`, { data: { values } })).ok()).toBe(true);
   }
@@ -284,4 +285,9 @@ test('the weigh-in and measurement lists fit a 320 px phone (#2966)', async ({ p
   );
   expect(dates.length).toBeGreaterThanOrEqual(6);
   expect(dates.filter((lines) => lines > 1)).toEqual([]);
+
+  // A limb's by-date table, with a Left and a Right column, fits too.
+  await page.getByLabel('Chart').selectOption({ label: 'Upper arm' });
+  await expect(page.getByRole('table', { name: 'Upper arm by date, newest first' })).toBeVisible();
+  expect(await overhang('Upper arm by date, newest first')).toBeLessThanOrEqual(0.5);
 });
