@@ -1364,6 +1364,13 @@ lifter adds, edits and deletes weigh-ins. The calendar shows body weight over ti
 After saving a weigh-in on History, the status line names the weight and date saved and the weight
 it replaced, so saving the same date again with another weight says something new.
 
+### requirement-270
+
+**Status:** accepted · **Authority:** [Body weight history][p-body-weight]; [#2953][i-2953] (2026-12-24)
+
+Editing a weigh-in on History selects its weight, so typing replaces it, and a saved edit is marked
+Saved on its own row as well as in the status line.
+
 ### requirement-147
 
 **Status:** accepted · **Authority:** [Body weight history][p-body-weight]
@@ -2114,3 +2121,4 @@ rest of that proposal does.
 [pr-1929]: https://github.com/merickvaughn/lifting-logbook/pull/1929
 [pr-1934]: https://github.com/merickvaughn/lifting-logbook/pull/1934
 [pr-2334]: https://github.com/merickvaughn/lifting-logbook/pull/2334
+[i-2953]: https://github.com/merickvaughn/lifting-logbook/issues/2953

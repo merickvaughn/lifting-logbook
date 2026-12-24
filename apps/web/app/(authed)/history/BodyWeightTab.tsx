@@ -60,6 +60,8 @@ export default function BodyWeightTab({
   const [error, setError] = useState<string | null>(null);
   /** What the last save or delete did, for the live region (#1972); empty once another starts. */
   const [done, setDone] = useState('');
+  /** The row whose edit was just saved, marked Saved beside its weight (#2953); cleared with `done`. */
+  const [savedRow, setSavedRow] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const focusable = useRef(new Map<string, HTMLElement>());
   const addWeightInput = useRef<HTMLInputElement>(null);
@@ -72,7 +74,12 @@ export default function BodyWeightTab({
   useEffect(() => {
     if (focusTarget === null) return;
     if (focusTarget === 'add') addWeightInput.current?.focus();
-    else focusable.current.get(`${focusTarget.kind}:${focusTarget.date}`)?.focus();
+    else {
+      const el = focusable.current.get(`${focusTarget.kind}:${focusTarget.date}`);
+      el?.focus();
+      // The weight is selected, so typing replaces it rather than adding to it (#2953).
+      if (focusTarget.kind === 'weight' && el instanceof HTMLInputElement) el.select();
+    }
     setFocusTarget(null);
   }, [focusTarget]);
 
@@ -84,6 +91,7 @@ export default function BodyWeightTab({
   /** Records `raw` for `day` in the preferred unit; false when it wasn't saved. */
   async function save(day: string, raw: string): Promise<boolean> {
     setDone('');
+    setSavedRow(null);
     const value = Number(raw);
     if (raw.trim() === '' || !Number.isFinite(value) || value <= 0) {
       setError('Enter a weight above 0.');
@@ -140,14 +148,17 @@ export default function BodyWeightTab({
       closeEdit(day);
       return;
     }
-    if (await save(day, editWeight)) closeEdit(day);
-    else setFocusTarget({ kind: 'weight', date: day });
+    if (await save(day, editWeight)) {
+      setSavedRow(day);
+      closeEdit(day);
+    } else setFocusTarget({ kind: 'weight', date: day });
   }
 
   async function handleDelete(day: string) {
     setBusy(true);
     setError(null);
     setDone('');
+    setSavedRow(null);
     // The row after it in the list, else the one before, takes focus; with none left, the add form.
     const at = newestFirst.findIndex((e) => e.date === day);
     const next = newestFirst[at + 1] ?? newestFirst[at - 1];
@@ -246,6 +257,8 @@ export default function BodyWeightTab({
                       <>
                     <td>{formatWeight(e.weight, e.unit, unit)}</td>
                     <td>
+                      {/* Beside the row just edited, which may be far below the status line (#2953). */}
+                      {savedRow === e.date && <span className={styles.rowSaved}>Saved</span>}
                       {confirmingDelete === e.date ? (
                         <>
                           <button

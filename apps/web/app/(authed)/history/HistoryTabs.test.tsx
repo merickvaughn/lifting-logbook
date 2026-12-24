@@ -648,6 +648,31 @@ describe('HistoryTabs — Body weight', () => {
       await waitFor(() => expect(region).toHaveTextContent('Saved 182 lbs for 2026-11-26, the weight it already had.'));
     });
 
+    // #2953: Edit left the cursor after the old weight, so typing at once appended to it
+    // ("181" then "179" made "181179"), and the save line sat by the add form, far from the row.
+    // spec: requirement-270
+    it('selects the weight on Edit, so typing replaces it, and marks the saved row', async () => {
+      const user = await openTab();
+      await screen.findByRole('table', { name: 'Weigh-ins, newest first' });
+      const region = screen.getAllByRole('status').find((el) => el.textContent === '');
+
+      await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }));
+      await user.keyboard('179{Enter}');
+
+      await waitFor(() => expect(mockRecord).toHaveBeenCalledWith({ date: '2026-11-25', weight: 179, unit: 'lbs' }));
+      await waitFor(() => expect(region).toHaveTextContent('Saved 179 lbs for 2026-11-25, replacing 181 lbs.'));
+      // Next to the row that was edited, as well as in the one status line.
+      const row = screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }).closest('tr');
+      expect(row).toHaveTextContent('Saved');
+      expect(screen.getAllByRole('status').filter((el) => el.textContent)).toEqual([region]);
+
+      // The mark goes once something else is saved.
+      await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-20' }));
+      await user.keyboard('180{Enter}');
+      await waitFor(() => expect(region).toHaveTextContent('Saved 180 lbs for 2026-11-20'));
+      expect(row).not.toHaveTextContent('Saved');
+    });
+
     it('says nothing but the error after a failed save or delete, and drops the last message', async () => {
       const user = await openTab();
       await user.type(screen.getByLabelText('Weight (lbs)'), '181');

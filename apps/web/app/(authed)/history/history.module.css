@@ -411,8 +411,18 @@
 /* A live region: in the page before it has text, taking no room while it is empty (#1972). */
 .doneLine {
   margin: 0 0 1rem;
-  color: var(--color-text-muted, #6b7280);
+  /* A result, set apart from the grey hint above it (#2953). */
+  color: var(--color-success-text);
   font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* A weigh-in row's Saved mark, after its edit is saved (#2953). */
+.rowSaved {
+  margin-right: 0.5em;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-success-text);
 }
 
 .doneLine:empty {
