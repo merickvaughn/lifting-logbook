@@ -12,10 +12,28 @@ import {
   fetchMissingTrainingMaxes,
   updateLiftRecord,
 } from '@/lib/client-api';
-import { readOutbox, sendQueued } from '@/lib/setOutbox';
+import { readOutbox, sendQueued, setOutboxOwner } from '@/lib/setOutbox';
 
 // A Log that can't reach the server is kept on the device and sent later (#2878).
 // spec: requirement-251
+
+/** Tabs' channels, delivered between instances of one name in this process: jsdom has none. */
+class FakeBroadcastChannel {
+  static open = new Set<FakeBroadcastChannel>();
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  constructor(readonly name: string) {
+    FakeBroadcastChannel.open.add(this);
+  }
+  postMessage(data: unknown) {
+    for (const other of FakeBroadcastChannel.open) {
+      if (other !== this && other.name === this.name) other.onmessage?.({ data });
+    }
+  }
+  close() {
+    FakeBroadcastChannel.open.delete(this);
+  }
+}
+Object.assign(globalThis, { BroadcastChannel: FakeBroadcastChannel });
 
 const mockPush = jest.fn();
 jest.mock('next/navigation', () => ({
@@ -91,7 +109,14 @@ function stored(id: string, setNum: number, weight = 100): LiftRecordResponse {
 /** Sends the queue as `SetOutboxSender` does, with `send` standing in for the API. */
 async function sendNow(send: (setNum: number, weight: number) => LiftRecordResponse) {
   await act(async () => {
-    await sendQueued(async (q) => send(q.request.setNum, q.request.weight), () => 'refused');
+    await sendQueued(
+      {
+        create: async (q) => send(q.request.setNum, q.request.weight),
+        update: async (q, _id, changes) => send(q.request.setNum, changes.weight ?? q.request.weight),
+        remove: async () => undefined,
+      },
+      { refusal: () => 'refused' },
+    );
   });
 }
 
@@ -104,6 +129,7 @@ beforeEach(() => {
   jest.mocked(fetchMissingTrainingMaxes).mockResolvedValue([]);
   window.localStorage.clear();
   window.sessionStorage.clear();
+  setOutboxOwner('user-a');
   confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
 });
 
@@ -171,6 +197,50 @@ describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => 
     expect(readOutbox()).toEqual([]);
   });
 
+  it('shows the stored set when another tab sends it, rather than reading it as not logged', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockRejectedValue(offline());
+    render(<WorkoutLogger {...makeProps()} />);
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+    await screen.findByText('Not sent yet');
+    const [queued] = readOutbox();
+    if (!queued) throw new Error('not queued');
+
+    // The other tab's send: its queue change arrives first, then what the server stored.
+    await act(async () => {
+      window.localStorage.removeItem('set-outbox:v1:user-a');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'set-outbox:v1:user-a' }));
+      const otherTab = new FakeBroadcastChannel('set-outbox');
+      otherTab.postMessage({ owner: 'user-a', id: queued.id, record: stored('rec-1', 1) });
+      otherTab.close();
+    });
+
+    expect(screen.getByRole('button', { name: 'Edit set 1' })).toBeInTheDocument();
+    expect(screen.queryByText('Not sent yet')).not.toBeInTheDocument();
+  });
+
+  it('says a set the server refused on a resend couldn’t be saved', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockRejectedValue(offline());
+    render(<WorkoutLogger {...makeProps()} />);
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+    await screen.findByText('Not sent yet');
+
+    await act(async () => {
+      await sendQueued(
+        {
+          create: () => Promise.reject(new ApiClientError('Weight is too heavy', 400)),
+          update: () => Promise.reject(new Error('not called')),
+          remove: () => Promise.reject(new Error('not called')),
+        },
+        { refusal: () => 'Weight is too heavy' },
+      );
+    });
+
+    expect(screen.getByText('Couldn’t be saved')).toBeInTheDocument();
+    expect(screen.queryByText('Not sent yet')).not.toBeInTheDocument();
+  });
+
   it('shows a queued set as logged and not sent yet after a reload', async () => {
     const user = userEvent.setup();
     mockCreateLiftRecord.mockRejectedValue(offline());
@@ -200,7 +270,7 @@ describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => 
     expect(screen.queryByText('Not sent yet')).not.toBeInTheDocument();
   });
 
-  it('edits the waiting copy, with nothing sent to the server', async () => {
+  it('edits the waiting copy, with nothing sent to the server until the set is', async () => {
     const user = userEvent.setup();
     mockCreateLiftRecord.mockRejectedValue(offline());
     render(<WorkoutLogger {...makeProps()} />);
@@ -212,14 +282,16 @@ describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => 
     await user.type(weight, '105');
     await user.click(screen.getByRole('button', { name: 'Save set 1' }));
 
-    await waitFor(() => expect(readOutbox()[0]?.request.weight).toBe(105));
+    // The set as logged is what's sent first; the edit follows it to the stored set.
+    await waitFor(() => expect(readOutbox()[0]?.edit?.weight).toBe(105));
+    expect(readOutbox()[0]?.request.weight).toBe(100);
     expect(updateLiftRecord).not.toHaveBeenCalled();
     expect(await screen.findByText('Not sent yet')).toBeInTheDocument();
     expect(screen.getByText(/105 lbs × 5/)).toBeInTheDocument();
     expect(screen.getByText('Saved Back Squat, set 1, not sent yet.')).toBeInTheDocument();
   });
 
-  it('deletes the waiting copy, with nothing sent to the server', async () => {
+  it('deletes the waiting copy, with nothing sent to the server until the set is', async () => {
     const user = userEvent.setup();
     mockCreateLiftRecord.mockRejectedValue(offline());
     render(<WorkoutLogger {...makeProps()} />);
@@ -229,8 +301,10 @@ describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => 
     await user.click(screen.getByRole('button', { name: 'Delete set 1' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Log set 1' })).toBeInTheDocument());
-    expect(readOutbox()).toEqual([]);
+    // Kept, marked, so its delete reaches a server that may have stored it.
+    expect(readOutbox()).toEqual([expect.objectContaining({ deleted: true })]);
     expect(deleteLiftRecord).not.toHaveBeenCalled();
+    expect(screen.queryByText('Not sent yet')).not.toBeInTheDocument();
   });
 
   it('says sets are still waiting at Finish workout, and finishes once confirmed', async () => {

@@ -31,7 +31,7 @@ import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
 import { selectOnFocus } from '@/lib/selectOnFocus';
-import { editQueued, isResendable, queueSet, queuedIdOf, queuedLoggedSet, removeQueued } from '@/lib/setOutbox';
+import { deleteQueued, editQueued, isResendable, queueSet, queuedIdOf, queuedLoggedSet, useOutbox } from '@/lib/setOutbox';
 import { AmrapBadge, AmrapExplanation } from './AmrapBadge';
 import { ModificationToggles } from './ModificationToggles';
 import styles from './SetRows.module.css';
@@ -41,7 +41,7 @@ import { useRowFocus } from './useRowFocus';
 import { useSetEntry } from './useSetEntry';
 
 /** An edit or delete of a queued set while its send is in flight (#2878). */
-const BEING_SENT = 'This set is being sent. Try again in a moment.';
+const SENT_MEANWHILE = 'This set was just saved. Make your change again.';
 
 /** One working set: dropped for today (with Undo), logged (with Edit), or its form to log or edit it. */
 export default function WorkingSetRow({
@@ -178,6 +178,10 @@ export default function WorkingSetRow({
     isReadOnly,
   });
   const [submitting, setSubmitting] = useState(false);
+  // The queued copy behind a set whose Log didn't reach the server (#2878), if this is one.
+  const outbox = useOutbox();
+  const unsentId = loggedRecord ? queuedIdOf(loggedRecord.id) : null;
+  const unsent = unsentId === null ? undefined : outbox.find((q) => q.id === unsentId);
   const [error, setError] = useState<string | null>(null);
   // The stage input `error` is about, if any, marked invalid (#1741).
   const [invalidStage, setInvalidStage] = useState<InvalidStageInput | undefined>(undefined);
@@ -409,7 +413,7 @@ export default function WorkingSetRow({
         const edited = editQueued(queuedId, changes, modificationRefs(sent));
         focus.moveTo(edited ? 'edit' : 'submit');
         if (edited) onEditSave(queuedLoggedSet(edited));
-        else setError(BEING_SENT);
+        else setError(SENT_MEANWHILE);
         setSubmitting(false);
         return;
       }
@@ -437,11 +441,11 @@ export default function WorkingSetRow({
     setSubmitting(true);
     // Read first: a caller's `deleteSet` can remove the row before it returns.
     const row = focus.row.current;
-    // A set not sent yet is taken out of the queue, with nothing to tell the server (#2878).
+    // A set not sent yet is deleted where it waits, and on the server once it's there (#2878).
     const queuedId = queuedIdOf(loggedRecord.id);
-    if (queuedId !== null && !removeQueued(queuedId)) {
+    if (queuedId !== null && !deleteQueued(queuedId)) {
       focus.moveTo('delete');
-      setError(BEING_SENT);
+      setError(SENT_MEANWHILE);
       setSubmitting(false);
       return;
     }
@@ -526,9 +530,7 @@ export default function WorkingSetRow({
           <span className={styles.setNotes}>{loggedRecord.notes}</span>
         )}
         {/* Its Log didn't reach the server; it's kept on the device and sent later (#2878). */}
-        {loggedRecord && queuedIdOf(loggedRecord.id) !== null && (
-          <span className={styles.unsentTag}>Not sent yet</span>
-        )}
+        {unsent && <span className={styles.unsentTag}>{unsent.refused === undefined ? 'Not sent yet' : 'Couldn’t be saved'}</span>}
         {!isReadOnly && (
           <button
             className={styles.editBtn}

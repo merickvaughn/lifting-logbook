@@ -1,26 +1,59 @@
 'use client';
 
 import { useEffect } from 'react';
-import { createLiftRecord } from '@/lib/client-api';
+import { ApiClientError } from '@lifting-logbook/api-client';
+import { createLiftRecord, deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
-import { removeQueued, sendQueued, useOutbox, type QueuedSet } from '@/lib/setOutbox';
+import {
+  discardQueued,
+  keptOnDevice,
+  sendQueued,
+  setOutboxOwner,
+  useOutbox,
+  type OutboxReports,
+  type OutboxWrites,
+  type QueuedSet,
+} from '@/lib/setOutbox';
 import styles from './SetOutboxSender.module.css';
 
 /** How often a queue with sets to send is tried again while the page is open. */
 export const RESEND_INTERVAL_MS = 30_000;
 
-function send(queued: QueuedSet) {
-  return createLiftRecord(queued.program, queued.request, queued.macrocycleId, queued.id);
-}
+const writes: OutboxWrites = {
+  create: (q) => createLiftRecord(q.program, q.request, q.macrocycleId, q.id),
+  update: (q, recordId, changes) => updateLiftRecord(q.program, recordId, changes, q.macrocycleId),
+  remove: (q, recordId) => deleteLiftRecord(q.program, recordId, q.macrocycleId),
+};
 
-function refusal(err: unknown): string {
-  logClientError('resendLiftRecord', err);
-  return writeFailureMessage(err, 'The app couldn’t save this set.');
-}
+const reports: OutboxReports = {
+  refusal(err) {
+    logClientError('resendLiftRecord', err);
+    return writeFailureMessage(err, 'The app couldn’t save this set.');
+  },
+  // Once a run, and only for the server's answers: a set that can't reach it reports nothing.
+  failed(err) {
+    if (err instanceof ApiClientError) logClientError('resendLiftRecord', err, { refused: false });
+  },
+};
 
 function resend() {
-  void sendQueued(send, refusal);
+  void sendQueued(writes, reports);
+}
+
+/** A refused set the lifter discards, which is lost on purpose: said, with ids only (quality-6). */
+function discard(q: QueuedSet) {
+  // A refused edit of a set already stored leaves that set as first logged.
+  const question = q.stored
+    ? `Discard your change to ${setName(q)}? It stays as first logged.`
+    : `Discard ${setName(q)}? It won’t be saved.`;
+  if (!window.confirm(question)) return;
+  if (!discardQueued(q.id)) return;
+  logClientError('discardQueuedSet', new Error('Discarded a set the server refused'), {
+    program: q.program,
+    workoutNum: q.request.workoutNum,
+    setNum: q.request.setNum,
+  });
 }
 
 function setName(q: QueuedSet): string {
@@ -31,11 +64,15 @@ function setName(q: QueuedSet): string {
  * Sends the sets whose Log couldn't reach the server (#2878), on every signed-in page: when the page
  * loads, when the connection returns, when the page is shown again, and every
  * {@link RESEND_INTERVAL_MS} while sets wait. Says how many wait, and lists any the server refused,
- * each with Discard.
+ * each with Discard. `owner` is the signed-in user, whose queue alone is read and sent.
  */
-export default function SetOutboxSender() {
+export default function SetOutboxSender({ owner }: { owner: string }) {
+  // Set while rendering, before the page below reads the queue.
+  setOutboxOwner(owner);
   const queue = useOutbox();
-  const waiting = queue.filter((q) => q.refused === undefined).length;
+  // A set deleted while it waits is still sent (its delete is), but isn't one the lifter waits on.
+  const pending = queue.filter((q) => q.refused === undefined).length;
+  const waiting = queue.filter((q) => q.refused === undefined && !q.deleted).length;
 
   useEffect(() => {
     const onVisible = () => {
@@ -51,19 +88,18 @@ export default function SetOutboxSender() {
 
   // On load, and every interval while sets wait. A new set queued restarts the interval.
   useEffect(() => {
-    if (waiting === 0) return;
+    if (pending === 0) return;
     resend();
     const id = window.setInterval(resend, RESEND_INTERVAL_MS);
     return () => window.clearInterval(id);
-  }, [waiting]);
+  }, [pending]);
 
   const refused = queue.filter((q) => q.refused !== undefined);
   return (
     <>
       <p className={styles.waiting} role="status">
         {waiting > 0 &&
-          (waiting === 1 ? '1 set waiting to send. It’s' : `${waiting} sets waiting to send. They’re`) +
-            ' kept on this device and sent when the connection returns.'}
+          `${waiting === 1 ? '1 set' : `${waiting} sets`} waiting to send. ${keptOnDevice(waiting)}`}
       </p>
       {refused.length > 0 && (
         <ul className={styles.refused} aria-label="Sets that couldn’t be saved">
@@ -75,9 +111,7 @@ export default function SetOutboxSender() {
               <button
                 type="button"
                 className={styles.discard}
-                onClick={() => {
-                  if (window.confirm(`Discard ${setName(q)}? It won’t be saved.`)) removeQueued(q.id);
-                }}
+                onClick={() => discard(q)}
               >
                 Discard <span className={styles.srOnly}>{setName(q)}</span>
               </button>

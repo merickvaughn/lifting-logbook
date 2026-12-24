@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
 import type { LiftModificationResponse, LiftRecordResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import WorkoutLogger from './WorkoutLogger';
+import { setOutboxOwner } from '@/lib/setOutbox';
 import type { ComplexSlot, LiftData, WorkoutLoggerProps } from './types';
 import { buildDayEditsKey, writeDayEdits } from '@/lib/workoutDayEdits';
 import {
@@ -318,6 +319,7 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
   });
 
   it('offers nothing for a lift with a set not sent yet, whose record it can’t hold (#2878)', async () => {
+    setOutboxOwner('user-a');
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     render(<WorkoutLogger {...makeProps(squat())} />);

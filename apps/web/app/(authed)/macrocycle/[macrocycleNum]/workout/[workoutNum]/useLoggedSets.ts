@@ -15,6 +15,7 @@ import {
   readOutbox,
   subscribeOutbox,
 } from '@/lib/setOutbox';
+import type { LiftRecordResponse } from '@lifting-logbook/types';
 import type { DraftWorkout } from './workoutDraftStorage';
 
 /**
@@ -26,7 +27,8 @@ export function withQueuedSets(
   prev: ReadonlyMap<string, LoggedSet>,
   workout: DraftWorkout,
 ): ReadonlyMap<string, LoggedSet> {
-  const queued = readOutbox().filter((q) => isQueuedFor(q, workout));
+  // A set deleted while it waits reads as not logged.
+  const queued = readOutbox().filter((q) => !q.deleted && isQueuedFor(q, workout));
   const byId = new Map(queued.map((q) => [queuedRecordId(q.id), q]));
   const next = new Map(prev);
   for (const [key, set] of prev) {
@@ -42,18 +44,28 @@ export function withQueuedSets(
   return next;
 }
 
-/** `prev` with the queued set shown as `queuedId` replaced by the set the server stored. */
-function withSentSet(prev: ReadonlyMap<string, LoggedSet>, queuedId: string, record: LoggedSet) {
+/**
+ * `prev` with the queued set shown as `queuedId` replaced by the set the server stored. Sent from
+ * another tab, the queue's change can come first and take the queued set out; the stored set then
+ * goes where the record says, unless a set is logged there.
+ */
+function withSentSet(prev: ReadonlyMap<string, LoggedSet>, queuedId: string, record: LiftRecordResponse, workout: DraftWorkout) {
   const id = queuedRecordId(queuedId);
   const entry = [...prev].find(([, set]) => set.id === id);
-  return entry ? new Map(prev).set(entry[0], record) : prev;
+  if (entry) return new Map(prev).set(entry[0], record);
+  const ours =
+    record.program === workout.program &&
+    record.macrocycleNum === workout.macrocycleNum &&
+    record.workoutNum === workout.workoutNum;
+  const key = setKey(record, record.setNum);
+  return ours && !prev.has(key) ? new Map(prev).set(key, record) : prev;
 }
 
 /**
  * The workout's logged sets by `setKey`, and the one being edited. With `workout`, sets queued for
  * it (#2878) show as logged until they're sent, then as the sets the server stored.
  */
-export function useLoggedSets(lifts: readonly LiftData[], workout?: DraftWorkout) {
+export function useLoggedSets(lifts: readonly LiftData[], workout: DraftWorkout) {
   const [loggedSets, setLoggedSets] = useState<ReadonlyMap<string, LoggedSet>>(() => initialLoggedSets(lifts));
   // Sets deleted here (#1996): a refresh that read the workout before the delete would bring them
   // back, so they stay out until logged again.
@@ -68,14 +80,14 @@ export function useLoggedSets(lifts: readonly LiftData[], workout?: DraftWorkout
       return kept;
     });
   }, [lifts]);
-  const { program, macrocycleNum, macrocycleId, workoutNum } = workout ?? {};
+  // Its parts, so the effect below runs again only when the workout itself changes.
+  const { program, macrocycleNum, macrocycleId, workoutNum } = workout;
   useEffect(() => {
-    if (program === undefined || macrocycleNum === undefined || workoutNum === undefined) return;
     const place = { program, macrocycleNum, macrocycleId, workoutNum };
     setLoggedSets((prev) => withQueuedSets(prev, place));
     return subscribeOutbox((event) => {
       // A sent set swaps first; the queue's change that follows then finds nothing to remove.
-      if (event.type === 'sent') setLoggedSets((prev) => withSentSet(prev, event.id, event.record));
+      if (event.type === 'sent') setLoggedSets((prev) => withSentSet(prev, event.id, event.record, place));
       else setLoggedSets((prev) => withQueuedSets(prev, place));
     });
   }, [program, macrocycleNum, macrocycleId, workoutNum]);

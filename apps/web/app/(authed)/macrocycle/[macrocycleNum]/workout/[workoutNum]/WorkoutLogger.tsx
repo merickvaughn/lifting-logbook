@@ -58,7 +58,7 @@ import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useUngroup } from './useUngroup';
 import { useWorkoutDate } from './useWorkoutDate';
 import { useZoneClocks, ZoneClock } from './useZoneClocks';
-import { isQueuedFor, queuedIdOf, readOutbox } from '@/lib/setOutbox';
+import { isQueuedFor, keptOnDevice, queuedIdOf, readOutbox } from '@/lib/setOutbox';
 import { buildComplexDraftKey, clearLiftDrafts } from './workoutDraftStorage';
 import BodyWeightRow from './BodyWeightRow';
 import WorkoutDateRow from './WorkoutDateRow';
@@ -277,10 +277,10 @@ export default function WorkoutLogger({
   // max follows what was lifted (#1580).
   function handleFinishWorkout() {
     // Sets whose Log is queued keep sending after the workout is left (#2878); say so first.
-    const queued = readOutbox().filter((q) => isQueuedFor(q, workout));
-    const unsent = queued.length;
-    const waiting = unsent === 1 ? '1 set hasn’t been sent yet. It’s' : `${unsent} sets haven’t been sent yet. They’re`;
-    if (unsent > 0 && !window.confirm(`${waiting} kept on this device and sent when the connection returns. Finish anyway?`)) {
+    const queued = readOutbox().filter((q) => !q.deleted && isQueuedFor(q, workout));
+    const unsent = queued.filter((q) => q.refused === undefined).length;
+    const waiting = unsent === 1 ? '1 set hasn’t' : `${unsent} sets haven’t`;
+    if (unsent > 0 && !window.confirm(`${waiting} been sent yet. ${keptOnDevice(unsent)} Finish anyway?`)) {
       return;
     }
     for (const l of lifts) clearDrafts(l);

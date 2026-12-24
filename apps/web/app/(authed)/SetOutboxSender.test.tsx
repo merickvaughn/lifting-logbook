@@ -2,13 +2,18 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import type { CreateLiftRecordRequest, LiftRecordResponse } from '@lifting-logbook/types';
-import { createLiftRecord } from '@/lib/client-api';
-import { queueSet, readOutbox } from '@/lib/setOutbox';
+import { createLiftRecord, deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
+import { logClientError } from '@/lib/log-client-error';
+import { deleteQueued, editQueued, queueSet, readOutbox, setOutboxOwner } from '@/lib/setOutbox';
 import SetOutboxSender, { RESEND_INTERVAL_MS } from './SetOutboxSender';
 
 // Sets whose Log didn't reach the server are sent from every signed-in page (#2878).
 
-jest.mock('@/lib/client-api', () => ({ createLiftRecord: jest.fn() }));
+jest.mock('@/lib/client-api', () => ({
+  createLiftRecord: jest.fn(),
+  updateLiftRecord: jest.fn(),
+  deleteLiftRecord: jest.fn(),
+}));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
 const mockCreate = jest.mocked(createLiftRecord);
@@ -28,6 +33,7 @@ const STORED = { ...REQUEST, id: 'rec-1', date: '2026-12-23' } as unknown as Lif
 beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
+  setOutboxOwner('user-a');
 });
 
 afterEach(() => {
@@ -36,7 +42,7 @@ afterEach(() => {
 
 describe('SetOutboxSender (#2878)', () => {
   it('shows nothing, and sends nothing, with no set waiting', () => {
-    render(<SetOutboxSender />);
+    render(<SetOutboxSender owner="user-a" />);
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
     expect(mockCreate).not.toHaveBeenCalled();
   });
@@ -46,7 +52,7 @@ describe('SetOutboxSender (#2878)', () => {
     queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
     queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: { ...REQUEST, setNum: 2 } });
 
-    render(<SetOutboxSender />);
+    render(<SetOutboxSender owner="user-a" />);
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       '2 sets waiting to send. They’re kept on this device and sent when the connection returns.',
@@ -57,7 +63,7 @@ describe('SetOutboxSender (#2878)', () => {
     mockCreate.mockRejectedValue(new TypeError('Failed to fetch'));
     queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
 
-    render(<SetOutboxSender />);
+    render(<SetOutboxSender owner="user-a" />);
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       '1 set waiting to send. It’s kept on this device and sent when the connection returns.',
@@ -68,7 +74,7 @@ describe('SetOutboxSender (#2878)', () => {
     mockCreate.mockResolvedValue(STORED);
     const queued = queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
 
-    render(<SetOutboxSender />);
+    render(<SetOutboxSender owner="user-a" />);
 
     await waitFor(() => expect(readOutbox()).toEqual([]));
     expect(mockCreate).toHaveBeenCalledWith('5-3-1', REQUEST, 'mc-a', queued?.id);
@@ -78,7 +84,7 @@ describe('SetOutboxSender (#2878)', () => {
   it('sends again when the connection returns', async () => {
     mockCreate.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(STORED);
     queueSet({ program: '5-3-1', request: REQUEST });
-    render(<SetOutboxSender />);
+    render(<SetOutboxSender owner="user-a" />);
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
 
     await act(async () => {
@@ -92,7 +98,7 @@ describe('SetOutboxSender (#2878)', () => {
   it('sends again when the page is shown again', async () => {
     mockCreate.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(STORED);
     queueSet({ program: '5-3-1', request: REQUEST });
-    render(<SetOutboxSender />);
+    render(<SetOutboxSender owner="user-a" />);
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
 
     await act(async () => {
@@ -106,7 +112,7 @@ describe('SetOutboxSender (#2878)', () => {
     jest.useFakeTimers();
     mockCreate.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(STORED);
     queueSet({ program: '5-3-1', request: REQUEST });
-    render(<SetOutboxSender />);
+    render(<SetOutboxSender owner="user-a" />);
     await act(async () => {
       await Promise.resolve();
     });
@@ -124,7 +130,7 @@ describe('SetOutboxSender (#2878)', () => {
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
     mockCreate.mockRejectedValue(new ApiClientError('This macrocycle is read-only.', 409, 'macrocycle-read-only'));
     queueSet({ program: '5-3-1', request: REQUEST });
-    render(<SetOutboxSender />);
+    render(<SetOutboxSender owner="user-a" />);
 
     const list = await screen.findByRole('list', { name: 'Sets that couldn’t be saved' });
     expect(list).toHaveTextContent('Back Squat set 1 (225 × 5) couldn’t be saved: This macrocycle is read-only.');
@@ -134,7 +140,42 @@ describe('SetOutboxSender (#2878)', () => {
 
     expect(confirm).toHaveBeenCalledWith('Discard Back Squat set 1? It won’t be saved.');
     expect(readOutbox()).toEqual([]);
+    // A set lost on purpose is said, with ids only (quality-6).
+    expect(logClientError).toHaveBeenCalledWith('discardQueuedSet', expect.any(Error), {
+      program: '5-3-1',
+      workoutNum: 1,
+      setNum: 1,
+    });
     expect(screen.queryByRole('list', { name: 'Sets that couldn’t be saved' })).not.toBeInTheDocument();
     confirm.mockRestore();
+  });
+
+  it('sends an edit made while waiting, and a delete, to the stored set', async () => {
+    mockCreate.mockImplementation(async (_p, request) => ({ ...STORED, id: `rec-${request.setNum}` }));
+    jest.mocked(updateLiftRecord).mockResolvedValue({ ...STORED, weight: 235 });
+    jest.mocked(deleteLiftRecord).mockResolvedValue(undefined);
+    const edited = queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
+    const deleted = queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: { ...REQUEST, setNum: 2 } });
+    if (!edited || !deleted) throw new Error('not queued');
+    editQueued(edited.id, { weight: 235 });
+    deleteQueued(deleted.id);
+
+    render(<SetOutboxSender owner="user-a" />);
+
+    await waitFor(() => expect(readOutbox()).toEqual([]));
+    expect(updateLiftRecord).toHaveBeenCalledWith('5-3-1', 'rec-1', { weight: 235 }, 'mc-a');
+    expect(deleteLiftRecord).toHaveBeenCalledWith('5-3-1', 'rec-2', 'mc-a');
+  });
+
+  it('sends only the signed-in user’s sets', async () => {
+    queueSet({ program: '5-3-1', request: REQUEST });
+
+    render(<SetOutboxSender owner="user-b" />);
+
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 });
