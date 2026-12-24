@@ -101,9 +101,10 @@ test('macrocycle dashboard renders workout grid', async ({ page }) => {
   await expect(page).toHaveURL(/\/macrocycle\/1/);
   await expect(page.getByRole('heading', { name: 'Macrocycle 1' })).toBeVisible();
   // The grid renders one collapsible section per program week (issue #740). The mock
-  // macrocycle's dates are all in the past, so the current-week heuristic expands a later
-  // week and Week 1 starts collapsed — expand it, then assert its workout entry shows.
-  await page.getByRole('button', { name: 'Week 1', exact: true }).click();
+  // macrocycle's dates are all in the past, so no week is current and the week of the first
+  // missed workout, Week 1, opens on arrival (#2926).
+  await expect(page.getByRole('button', { name: 'Week 1', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Week 12', exact: true })).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('text=2025-01-06').first()).toBeVisible();
   // The expanded week counts its working sets, Planned against Done (#1019).
   const volume = page.getByRole('table', { name: 'Week 1 working sets by muscle group' });
