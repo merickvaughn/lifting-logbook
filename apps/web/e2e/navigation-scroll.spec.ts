@@ -12,6 +12,16 @@ test.beforeEach(async ({ request }) => {
   await request.get(`${MOCK_API}/__reset`);
 });
 
+// Waits until hydration has committed. A click before it would load the next page as a new
+// document, which starts at the top whether or not the bug is fixed. React tags the links with
+// `__reactProps` while it is still hydrating, before the commit, and on a loaded machine the
+// browser can put the scroll back to 0 in that gap, after the test has scrolled; the click then
+// leaves from 0 and Back correctly returns to 0 (#2928). Next's router records its own history
+// entry (`__NA`) in the hydration commit, after that reset.
+async function waitForHydration(page: Page) {
+  await page.waitForFunction(() => (window.history.state as { __NA?: boolean } | null)?.__NA === true);
+}
+
 async function scrollTo(page: Page, y: number) {
   await page.evaluate((top) => window.scrollTo(0, top), y);
   await expect.poll(() => scrollY(page)).toBe(y);
@@ -27,13 +37,7 @@ test('opens Settings at the top, and Back and Forward keep each position', async
   const macrocycle = page.getByRole('heading', { name: 'Macrocycle 1' });
   const sections = page.getByRole('heading', { name: 'Sections' });
   await expect(macrocycle).toBeVisible();
-  // A click before hydration would load Settings as a new document, which starts at the top
-  // whether or not the bug is fixed.
-  await page.waitForFunction(() =>
-    Object.keys(document.querySelector('nav[aria-label="Primary"] a') ?? {}).some((key) =>
-      key.startsWith('__reactProps'),
-    ),
-  );
+  await waitForHydration(page);
   await page.evaluate(() => {
     document.body.dataset.sameDocument = 'true';
   });
@@ -76,11 +80,7 @@ test('on a phone, a nav destination opens at the top and Back restores the posit
   await page.setViewportSize({ width: 375, height: 700 });
   await page.goto('/macrocycle/1');
   await expect(page.getByRole('heading', { name: 'Macrocycle 1' })).toBeVisible();
-  await page.waitForFunction(() =>
-    Object.keys(document.querySelector('nav[aria-label="Primary"] a') ?? {}).some((key) =>
-      key.startsWith('__reactProps'),
-    ),
-  );
+  await waitForHydration(page);
   await page.evaluate(() => {
     document.body.dataset.sameDocument = 'true';
   });
