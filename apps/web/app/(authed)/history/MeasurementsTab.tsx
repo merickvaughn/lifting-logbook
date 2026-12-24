@@ -1017,46 +1017,61 @@ function MeasurementChart({
   const firstDate = dates[0];
   const lastDate = dates[dates.length - 1];
   const sideNames = series.map((s) => (s.side === 'none' ? 'one value' : SIDE_LABEL[s.side].toLowerCase()));
-  const label = `${isFat ? `${chartName},` : chartName} over time, ${sideNames.join(' and ')}, between ${min} and ${max} ${unit}`;
+  // Every reading at one value: a flat line, labelled once beside it, as the weight chart (#2862).
+  const flat = max === min;
+  const range = flat ? `steady at ${min}` : `between ${min} and ${max}`;
+  const label = `${isFat ? `${chartName},` : chartName} over time, ${sideNames.join(' and ')}, ${range} ${unit}`;
+  // Readings on one date are dots in an empty strip, and the table below lists them (#2862).
+  const charted = dates.length > 1;
 
   return (
     <div className={styles.measureChart}>
       {kindPicker}
       {methodPicker}
-      <svg className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
-        <text x={4} y={padY} className={styles.chartLabel}>
-          {max}
-        </text>
-        <text x={4} y={height - padY} className={styles.chartLabel}>
-          {min}
-        </text>
-        <text x={padX} y={height - 2} className={styles.chartLabel}>
-          {firstDate}
-        </text>
-        {lastDate !== firstDate && (
+      {charted ? (
+        <svg className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+          {flat ? (
+            <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
+              {min}
+            </text>
+          ) : (
+            <>
+              <text x={4} y={padY} className={styles.chartLabel}>
+                {max}
+              </text>
+              <text x={4} y={height - padY} className={styles.chartLabel}>
+                {min}
+              </text>
+            </>
+          )}
+          <text x={padX} y={height - 2} className={styles.chartLabel}>
+            {firstDate}
+          </text>
           <text x={width - padX} y={height - 2} textAnchor="end" className={styles.chartLabel}>
             {lastDate}
           </text>
-        )}
-        {series.map((s) => (
-          <g key={s.side} data-side={s.side}>
-            <polyline
-              points={s.points.map((p) => `${x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)},${y(p.value)}`).join(' ')}
-              className={SIDE_LINE[s.side].className}
-            />
-            {s.points.map((p) => (
-              <circle
-                key={p.date}
-                cx={x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)}
-                cy={y(p.value)}
-                r={3}
-                className={styles.chartPoint}
+          {series.map((s) => (
+            <g key={s.side} data-side={s.side}>
+              <polyline
+                points={s.points.map((p) => `${x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)},${y(p.value)}`).join(' ')}
+                className={SIDE_LINE[s.side].className}
               />
-            ))}
-          </g>
-        ))}
-      </svg>
-      {series.some((s) => s.side !== 'none') && (
+              {s.points.map((p) => (
+                <circle
+                  key={p.date}
+                  cx={x(Date.parse(`${p.date}T00:00:00Z`) / DAY_MS)}
+                  cy={y(p.value)}
+                  r={3}
+                  className={styles.chartPoint}
+                />
+              ))}
+            </g>
+          ))}
+        </svg>
+      ) : (
+        <p className={styles.bodyWeightHint}>The chart starts once readings are on two dates.</p>
+      )}
+      {charted && series.some((s) => s.side !== 'none') && (
         <p className={styles.bodyWeightHint}>{series.map((s) => SIDE_LINE[s.side].legend).join('. ')}.</p>
       )}
       <p role="status" className={styles.doneLine}>

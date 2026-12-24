@@ -729,7 +729,8 @@ describe('Body fat by method (#2072)', () => {
   });
 
   it('shows no method filter with one method', async () => {
-    const user = await openTab([fat('2026-11-01', 20, 'dexa'), m('2026-11-01', 'chest', 40)]);
+    // Two dates, so the chart is drawn (#2862).
+    const user = await openTab([fat('2026-10-01', 21, 'dexa'), fat('2026-11-01', 20, 'dexa'), m('2026-11-01', 'chest', 40)]);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Body fat');
     expect(screen.queryByRole('combobox', { name: 'Body-fat method' })).toBeNull();
     expect(screen.getByRole('img', { name: /^Body fat, DEXA .* over time/ })).toBeInTheDocument();
@@ -838,5 +839,38 @@ describe('Body fat by method (#2072)', () => {
     await user.click(within(form()).getByRole('button', { name: 'Save measurements' }));
     await screen.findByText(/Saved 1 measurement/);
     expect(screen.queryByText('Deleted Chest of 2026-11-01.')).toBeNull();
+  });
+});
+
+// The measurement chart with fewer than two dates or one value, as the weight chart after #2848 (#2862).
+describe('Measurement chart with one date or one value (#2862)', () => {
+  /** The chart's text labels: the value axis top to bottom, then the dates. */
+  const chartLabels = () => [...document.querySelectorAll('svg text')].map((t) => t.textContent ?? '');
+
+  it('draws no chart for readings on one date, says when one appears, and still lists them', async () => {
+    const user = await openTab([m('2026-11-01', 'upper_arm', 14.5, 'left'), m('2026-11-01', 'upper_arm', 14.2, 'right')]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Upper arm');
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(document.querySelector('svg')).toBeNull();
+    expect(screen.getByText('The chart starts once readings are on two dates.')).toBeInTheDocument();
+    // No line, so no line legend.
+    expect(screen.queryByText(/dotted line/)).toBeNull();
+    expect(byDateRows()).toEqual([['2026-11-01', '14.5 in', '14.2 in']]);
+  });
+
+  it('labels a value once when every reading has it', async () => {
+    const user = await openTab([m('2026-11-01', 'chest', 32), m('2026-11-10', 'chest', 32), m('2026-11-20', 'chest', 32)]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Chest');
+    expect(screen.getByRole('img', { name: 'Chest over time, one value, steady at 32 in' })).toBeInTheDocument();
+    expect(chartLabels()).toEqual(['32', '2026-11-01', '2026-11-20']);
+    expect(screen.queryByText(/two dates/)).toBeNull();
+  });
+
+  it('draws two or more distinct values as before, labelled at the top and bottom', async () => {
+    const user = await openTab([m('2026-11-01', 'chest', 33), m('2026-11-10', 'chest', 32.5), m('2026-11-20', 'chest', 32)]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Chest');
+    expect(screen.getByRole('img', { name: 'Chest over time, one value, between 32 and 33 in' })).toBeInTheDocument();
+    expect(chartLabels()).toEqual(['33', '32', '2026-11-01', '2026-11-20']);
+    expect(document.querySelectorAll('svg circle')).toHaveLength(3);
   });
 });
