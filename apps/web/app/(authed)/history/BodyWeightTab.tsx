@@ -444,8 +444,13 @@ function AddWeighIn({
   );
 }
 
-const CHART = { width: 600, height: 200, padX: 48, padY: 20 };
+// padLeft holds a weight with its unit, "1000.5 lbs" (#2864).
+const CHART = { width: 600, height: 200, padLeft: 72, padX: 48, padY: 20 };
 const DAY_MS = 86_400_000;
+/** The least the weight axis spans, so a small change looks small (#2864). */
+const MIN_WEIGHT_SPAN: Record<WeightUnit, number> = { lbs: 10, kg: 5 };
+/** The least gap between the highest and lowest labels, so they don't overlap. */
+const LABEL_GAP = 16;
 
 /**
  * Weight over time, x by date and y by weight in the preferred unit. Drawn as SVG, as the rest of
@@ -471,13 +476,18 @@ const BodyWeightChart = memo(function BodyWeightChart({
   const weights = points.map((p) => p.weight);
   const [minDay, maxDay] = [Math.min(...days), Math.max(...days)];
   const [minWeight, maxWeight] = [Math.min(...weights), Math.max(...weights)];
-  const { height, padX, padY } = CHART;
-  // One date, or one weight, sits in the middle of its axis.
+  const { height, padLeft, padX, padY } = CHART;
+  // The axis spans at least MIN_WEIGHT_SPAN, centred on the weigh-ins (#2864).
+  const span = Math.max(maxWeight - minWeight, MIN_WEIGHT_SPAN[unit]);
+  const top = (maxWeight + minWeight) / 2 + span / 2;
+  // One date sits in the middle of its axis.
   const x = (day: number) =>
-    maxDay === minDay ? width / 2 : padX + ((day - minDay) / (maxDay - minDay)) * (width - 2 * padX);
-  const y = (w: number) =>
-    maxWeight === minWeight ? height / 2 : padY + ((maxWeight - w) / (maxWeight - minWeight)) * (height - 2 * padY);
+    maxDay === minDay ? width / 2 : padLeft + ((day - minDay) / (maxDay - minDay)) * (width - padLeft - padX);
+  const y = (w: number) => padY + ((top - w) / span) * (height - 2 * padY);
   const line = points.map((p) => `${x(p.day)},${y(p.weight)}`).join(' ');
+  // The highest and lowest labels sit level with their points, held LABEL_GAP apart.
+  const middle = (y(maxWeight) + y(minWeight)) / 2;
+  const [highY, lowY] = [Math.min(y(maxWeight), middle - LABEL_GAP / 2), Math.max(y(minWeight), middle + LABEL_GAP / 2)];
 
   const first = points[0]?.date;
   const last = points[points.length - 1]?.date;
@@ -490,18 +500,24 @@ const BodyWeightChart = memo(function BodyWeightChart({
     <svg ref={chartRef} className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
       {flat ? (
         <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
-          {minWeight}
+          {minWeight} {unit}
         </text>
       ) : (
         <>
-          <text x={4} y={padY} className={styles.chartLabel}>
-            {maxWeight}
+          <text x={4} y={highY} dominantBaseline="middle" className={styles.chartLabel}>
+            {maxWeight} {unit}
           </text>
-          <text x={4} y={height - padY} className={styles.chartLabel}>
-            {minWeight}
+          <text x={4} y={lowY} dominantBaseline="middle" className={styles.chartLabel}>
+            {minWeight} {unit}
           </text>
         </>
       )}
+      <text x={padLeft} y={height - 2} className={styles.chartLabel}>
+        {first}
+      </text>
+      <text x={width - padX} y={height - 2} textAnchor="end" className={styles.chartLabel}>
+        {last}
+      </text>
       <polyline points={line} className={styles.chartLine} />
       {points.map((p) => (
         <circle key={p.date} cx={x(p.day)} cy={y(p.weight)} r={3} className={styles.chartPoint} />
