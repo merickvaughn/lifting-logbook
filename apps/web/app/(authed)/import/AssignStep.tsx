@@ -323,6 +323,7 @@ function EveryPanel({
   name,
   continued,
   note,
+  onNote,
   onProgram,
   onStatus,
 }: {
@@ -333,6 +334,8 @@ function EveryPanel({
   continued: string | null;
   /** What the last change did. */
   note: string;
+  /** Says why a button did nothing. */
+  onNote: (note: string) => void;
   onProgram: (program: string) => void;
   onStatus: (status: MacrocycleStatus) => void;
 }) {
@@ -343,7 +346,10 @@ function EveryPanel({
       <p className={styles.eyebrow} id={EVERY_ID}>
         EVERY MACROCYCLE
       </p>
-      <p className={styles.reason}>Set all {count} at once. You can still change each one below.</p>
+      <p className={styles.reason}>
+        Set all {count} at once. This replaces each one’s own program or status, including ones you changed. You
+        can change each one again below.
+      </p>
       <div className={styles.fields}>
         <label>
           Program
@@ -365,7 +371,10 @@ function EveryPanel({
           className={styles.btn}
           aria-disabled={!program || undefined}
           onClick={() => {
-            if (program) onProgram(program);
+            if (!program) return onNote('Choose a program first.');
+            onProgram(program);
+            // Back to "Choose…", so the select doesn't suggest every macrocycle still has it after a card changes.
+            setProgramChoice('');
           }}
         >
           Apply program to all
@@ -392,7 +401,9 @@ function EveryPanel({
           className={styles.btn}
           aria-disabled={!status || undefined}
           onClick={() => {
-            if (status) onStatus(status);
+            if (!status) return onNote('Choose a status first.');
+            onStatus(status);
+            setStatusChoice('');
           }}
         >
           Apply status to all
@@ -852,14 +863,33 @@ export default function AssignStep({
           name={name}
           continued={continued ? stretchName(continued, name) : null}
           note={everyNote}
+          onNote={setEveryNote}
           onProgram={(program) => {
+            // The note says how many changed, so applying what they already have isn't reported as a change.
+            const total = stretches.length;
+            const changed = stretches.filter((s) => s.program !== program).length;
             onChange(setEveryProgram(draft, program));
-            setEveryNote(`Filed all ${stretches.length} macrocycles under ${name(program)}.`);
+            setEveryNote(
+              changed === 0
+                ? `All ${total} macrocycles are already under ${name(program)}.`
+                : changed === total
+                  ? `Filed all ${total} macrocycles under ${name(program)}.`
+                  : `Filed ${changed} of ${total} macrocycles under ${name(program)}; the others already were.`,
+            );
           }}
           onStatus={(status) => {
-            const n = stretches.length - (continued ? 1 : 0);
+            const others = stretches.filter((s) => s.id !== continued?.id);
+            const total = others.length;
+            const changed = others.filter((s) => s.status !== status).length;
+            const label = STATUS_LABEL[status];
             onChange(setEveryStatus(draft, status, continued ? continued.id : null));
-            setEveryNote(`Gave ${plural(n, 'macrocycle')} the status ${STATUS_LABEL[status]}.`);
+            setEveryNote(
+              changed === 0
+                ? `${plural(total, 'macrocycle')} already ${total === 1 ? 'has' : 'have'} the status ${label}.`
+                : changed === total
+                  ? `Gave ${plural(total, 'macrocycle')} the status ${label}.`
+                  : `Gave ${changed} of ${total} macrocycles the status ${label}; the others already had it.`,
+            );
           }}
         />
       )}

@@ -95,13 +95,23 @@ describe('AssignStep: every macrocycle at once (#1492)', () => {
     expect(screen.queryByRole('combobox', { name: 'Program for RPT from Jan 1, 2026' })).not.toBeInTheDocument();
 
     const apply = within(panel()).getByRole('button', { name: 'Apply program to all' });
-    // Nothing is chosen yet, so the button does nothing.
+    // Nothing is chosen yet, so the button changes nothing and says why.
     expect(apply).toHaveAttribute('aria-disabled', 'true');
-    await user.selectOptions(within(panel()).getByRole('combobox', { name: 'Program for every macrocycle' }), 'lg');
+    await user.click(apply);
+    expect(within(panel()).getByRole('status')).toHaveTextContent('Choose a program first.');
+    const select = within(panel()).getByRole('combobox', { name: 'Program for every macrocycle' });
+    await user.selectOptions(select, 'lg');
     await user.click(apply);
 
     expect(last().stretches.map((s) => s.program)).toEqual(['lg', 'lg']);
     expect(within(panel()).getByRole('status')).toHaveTextContent('Filed all 2 macrocycles under LG Modified.');
+    // The select goes back to its prompt, so it doesn't claim every macrocycle still has it later.
+    expect(select).toHaveValue('');
+
+    // Applying what every macrocycle already has isn't reported as a change.
+    await user.selectOptions(select, 'lg');
+    await user.click(apply);
+    expect(within(panel()).getByRole('status')).toHaveTextContent('All 2 macrocycles are already under LG Modified.');
   });
 
   it('gives every stretch one status, the collapsed one included', async () => {
@@ -137,7 +147,9 @@ describe('AssignStep: every macrocycle at once (#1492)', () => {
 
     expect(last().stretches.map((s) => s.status)).toEqual(['completed', 'completed', 'in-progress']);
     expect(last().continued).not.toBeNull();
-    expect(within(panel()).getByRole('status')).toHaveTextContent('Gave 2 macrocycles the status Completed.');
+    expect(within(panel()).getByRole('status')).toHaveTextContent(
+      'Gave 1 of 2 macrocycles the status Completed; the others already had it.',
+    );
   });
 
   it('isn’t offered for a single macrocycle', () => {
