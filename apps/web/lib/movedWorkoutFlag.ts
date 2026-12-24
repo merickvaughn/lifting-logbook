@@ -28,9 +28,14 @@ export function claimMovedQuestion(macrocycleId: string, workoutNum: number): bo
   return true;
 }
 
-/** Opens the logger of `workoutNum` after a move into it, which asks about the moved sets once. */
+/**
+ * Opens the logger of `workoutNum` after a move into it, which asks about the moved sets once. It
+ * replaces the page the move started from rather than pushing after it, so Back skips that page
+ * instead of restoring it with a move that no longer applies: the non-cycle workout is gone, and
+ * a workout's own page would offer to move sets into a workout that now has them.
+ */
 export function openMovedWorkout(
-  router: { push: (href: string) => void },
+  router: { replace: (href: string) => void },
   target: { macrocycleId: string; macrocycleNum: number; workoutNum: number },
 ): void {
   try {
@@ -38,7 +43,7 @@ export function openMovedWorkout(
   } catch {
     // Storage blocked: claimMovedQuestion can't have recorded an earlier move either.
   }
-  router.push(movedWorkoutHref(target.macrocycleNum, target.workoutNum));
+  router.replace(movedWorkoutHref(target.macrocycleNum, target.workoutNum));
 }
 
 /** What the logger says on arriving with the flag. */

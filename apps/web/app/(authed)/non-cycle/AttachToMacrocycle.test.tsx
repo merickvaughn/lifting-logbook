@@ -6,8 +6,8 @@ import { browserNavigation } from '@/lib/macrocycleUrl';
 import AttachToMacrocycle from './AttachToMacrocycle';
 import type { AttachOffer } from './attachTargets';
 
-const mockPush = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush, refresh: jest.fn() }) }));
+const mockReplace = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace, push: jest.fn(), refresh: jest.fn() }) }));
 jest.mock('@/lib/client-api', () => ({ attachWorkout: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
@@ -68,7 +68,7 @@ describe('Add to your macrocycle (#2790)', () => {
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('3 sets into workout 4'));
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('It belongs to no macrocycle now'));
     expect(attachWorkout).toHaveBeenCalledWith('5-3-1', 4, 4, { sourceMacrocycleId: 'mc-n', sourceWorkoutNum: 7 }, 'mc-4');
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/4/workout/4?moved=1'));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/macrocycle/4/workout/4?moved=1'));
     expect(onMoved).toHaveBeenCalled();
   });
 
@@ -84,7 +84,7 @@ describe('Add to your macrocycle (#2790)', () => {
     (attachWorkout as jest.Mock).mockRejectedValue(new Error('boom'));
     await userEvent.click(screen.getByRole('button', { name: 'Move to this workout' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t move the workout');
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Move to this workout' })).toBeEnabled();
   });
 

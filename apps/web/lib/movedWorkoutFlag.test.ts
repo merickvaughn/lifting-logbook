@@ -11,9 +11,9 @@ describe('the question after a move, asked once per move', () => {
     expect(claimMovedQuestion('mc-3', 4)).toBe(true);
     expect(claimMovedQuestion('mc-4', 2)).toBe(true);
 
-    const push = jest.fn();
-    openMovedWorkout({ push }, { macrocycleId: 'mc-3', macrocycleNum: 3, workoutNum: 2 });
-    expect(push).toHaveBeenCalledWith('/macrocycle/3/workout/2?moved=1');
+    const replace = jest.fn();
+    openMovedWorkout({ replace }, { macrocycleId: 'mc-3', macrocycleNum: 3, workoutNum: 2 });
+    expect(replace).toHaveBeenCalledWith('/macrocycle/3/workout/2?moved=1');
     expect(claimMovedQuestion('mc-3', 2)).toBe(true);
   });
 
@@ -27,9 +27,9 @@ describe('the question after a move, asked once per move', () => {
     try {
       expect(claimMovedQuestion('mc-3', 2)).toBe(true);
       expect(claimMovedQuestion('mc-3', 2)).toBe(true);
-      const push = jest.fn();
-      openMovedWorkout({ push }, { macrocycleId: 'mc-3', macrocycleNum: 3, workoutNum: 2 });
-      expect(push).toHaveBeenCalledWith('/macrocycle/3/workout/2?moved=1');
+      const replace = jest.fn();
+      openMovedWorkout({ replace }, { macrocycleId: 'mc-3', macrocycleNum: 3, workoutNum: 2 });
+      expect(replace).toHaveBeenCalledWith('/macrocycle/3/workout/2?moved=1');
     } finally {
       get.mockRestore();
       remove.mockRestore();

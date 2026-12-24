@@ -5,8 +5,8 @@ import { attachWorkout } from '@/lib/client-api';
 import UseLoggedWorkout from './UseLoggedWorkout';
 import type { LoggedWorkout } from './loggedWorkouts';
 
-const mockPush = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush, refresh: jest.fn() }) }));
+const mockReplace = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace, push: jest.fn(), refresh: jest.fn() }) }));
 jest.mock('@/lib/client-api', () => ({ attachWorkout: jest.fn() }));
 jest.mock('@/lib/log-client-error', () => ({ logClientError: jest.fn() }));
 
@@ -46,7 +46,7 @@ describe('Use a workout you already logged (#2790)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Move into this workout' }));
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('That workout is workout 7 of macrocycle 2 now'));
     expect(attachWorkout).toHaveBeenCalledWith('5-3-1', 3, 2, { sourceMacrocycleId: 'mc-2', sourceWorkoutNum: 7 }, 'mc-3');
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/3/workout/2?moved=1'));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/macrocycle/3/workout/2?moved=1'));
   });
 
   it('keeps the button disabled while the logger opens, so a second click can’t move it again', async () => {
@@ -54,7 +54,7 @@ describe('Use a workout you already logged (#2790)', () => {
     renderIt();
     await userEvent.click(screen.getByRole('button', { name: 'Use a workout you already logged' }));
     await userEvent.click(screen.getByRole('button', { name: 'Move into this workout' }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalled());
+    await waitFor(() => expect(mockReplace).toHaveBeenCalled());
     expect(screen.getByRole('button', { name: 'Move into this workout' })).toBeDisabled();
   });
 
@@ -82,6 +82,6 @@ describe('Use a workout you already logged (#2790)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Move into this workout' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t move the workout');
     expect(screen.getByRole('button', { name: 'Move into this workout' })).toBeEnabled();
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 });
