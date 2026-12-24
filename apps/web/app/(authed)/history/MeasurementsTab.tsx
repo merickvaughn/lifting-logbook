@@ -1091,7 +1091,7 @@ function MeasurementChart({
                 <polyline points="2,6 30,6" className={SIDE_LINE[s.side].className} />
                 <SidePoint side={s.side} cx={16} cy={6} />
               </svg>
-              {SIDE_LABEL[s.side]}
+              {s.side === 'none' ? 'One value' : SIDE_LABEL[s.side]}
               <span className={styles.srOnly}>, {SIDE_LINE[s.side].legend}</span>
             </li>
           ))}

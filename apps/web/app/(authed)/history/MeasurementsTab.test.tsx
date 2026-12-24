@@ -163,6 +163,18 @@ describe('MeasurementsTab (#1866)', () => {
     ]);
   });
 
+  it('names the one-value line in the key when it is charted beside sides (#2939)', async () => {
+    const user = await openTab([
+      m('2026-10-01', 'upper_arm', 14),
+      m('2026-10-15', 'upper_arm', 14.1),
+      m('2026-11-01', 'upper_arm', 14.5, 'left'),
+      m('2026-11-20', 'upper_arm', 15, 'left'),
+    ]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Upper arm');
+    const items = within(screen.getByRole('list', { name: 'Lines' })).getAllByRole('listitem');
+    expect(items.map((i) => i.textContent)).toEqual(['One value, solid line, round points', 'Left, dotted line, round points']);
+  });
+
   it('shows a stored 15 in as 38.1 cm once the length unit is cm, and changes no stored value', async () => {
     const user = await openTab([m('2026-11-01', 'upper_arm', 15)]);
     expect(latestRows()).toEqual([['Upper arm', '15 in', '2026-11-01']]);
