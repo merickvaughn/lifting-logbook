@@ -219,7 +219,7 @@ test('clear data asks first, and its confirm button works from the keyboard', as
   expect(clears).toHaveLength(1);
   expect(JSON.parse(clears[0] ?? '{}')).toMatchObject({ counts: { liftRecords: 42, macrocycles: 2, trainingMaxes: 4, workoutEndMarks: 3 } });
   // The backup's line says what it holds (#2742).
-  await expect(page.getByText(/From clearing your data on .*: 42 logged sets, 2 macrocycles, 4 training maxes and 3 other rows\./)).toBeVisible();
+  await expect(page.getByText(/From clearing your data on .*: 42 logged sets, 2 macrocycles, 4 training maxes and 3 finished or ended workouts\./)).toBeVisible();
   // With everything cleared, the page says so in Clear's place (#2742).
   await expect(page.getByRole('status').filter({ hasText: 'There’s nothing to clear' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Clear training data…' })).toHaveCount(0);
@@ -241,7 +241,7 @@ test('a restored backup says what came back under Backups, and Clear returns (#2
   await page.getByRole('button', { name: /^Restore, backup from / }).click();
 
   await expect(backups.getByRole('status')).toHaveText(
-    'Restored 42 logged sets, 2 macrocycles, 4 training maxes and 3 other rows. A backup can be restored once, so it’s no longer listed below. Your training is back in History.',
+    'Restored 42 logged sets, 2 macrocycles, 4 training maxes and 3 finished or ended workouts. A backup can be restored once, so it’s no longer listed below. Your training is back in History.',
   );
   await expect(page.getByText('No backups.')).toBeVisible();
   // Something is stored again, so Clear is back in place of the nothing-to-clear sentence.
