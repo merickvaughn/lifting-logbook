@@ -247,13 +247,24 @@ test('the weigh-in and measurement lists fit a 320 px phone (#2966)', async ({ p
   const gap = Math.max(del.y - (edit.y + edit.height), del.x - (edit.x + edit.width));
   expect(gap).toBeGreaterThanOrEqual(8);
 
-  // The Latest table fits its column, so no row's Delete hangs past the edge.
+  // Each table fits its column, so no button hangs past the edge, the weigh-in rows in edit and
+  // confirm modes included.
+  const overhang = (name: string) =>
+    page
+      .getByRole('table', { name })
+      .evaluate((t) => t.getBoundingClientRect().right - (t.parentElement ?? t).getBoundingClientRect().right);
+  const weighIns = 'Weigh-ins, newest first';
+  expect(await overhang(weighIns)).toBeLessThanOrEqual(0.5);
+  await page.getByRole('button', { name: 'Edit weigh-in of 2026-12-09' }).click();
+  expect(await overhang(weighIns)).toBeLessThanOrEqual(0.5);
+  await page.getByRole('table', { name: weighIns }).getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Delete weigh-in of 2026-12-09' }).click();
+  expect(await overhang(weighIns)).toBeLessThanOrEqual(0.5);
+  await page.getByRole('button', { name: 'Keep the weigh-in of 2026-12-09' }).click();
+
   const latest = page.getByRole('table', { name: 'Latest measurements' });
   await expect(latest.getByRole('row', { name: /Chest.*40\.5 in 2026-12-01/ })).toBeVisible();
-  const overhang = await latest.evaluate(
-    (t) => t.getBoundingClientRect().right - (t.parentElement ?? t).getBoundingClientRect().right,
-  );
-  expect(overhang).toBeLessThanOrEqual(0.5);
+  expect(await overhang('Latest measurements')).toBeLessThanOrEqual(0.5);
 
   // Every date in the weigh-in, Latest and by-date tables is one line.
   await page.getByLabel('Chart').selectOption({ label: 'Chest' });

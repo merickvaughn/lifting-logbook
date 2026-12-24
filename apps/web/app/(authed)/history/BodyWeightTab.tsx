@@ -217,7 +217,7 @@ export default function BodyWeightTab({
             <p className={styles.bodyWeightHint}>Your weight chart starts with your second weigh-in.</p>
           )}
           <div className={styles.tableWrapper}>
-            <table className={styles.table} aria-label="Weigh-ins, newest first">
+            <table className={`${styles.table} ${styles.weighInTable}`} aria-label="Weigh-ins, newest first">
               <thead>
                 <tr>
                   <th>Date</th>
@@ -230,7 +230,7 @@ export default function BodyWeightTab({
               <tbody>
                 {newestFirst.map((e) => (
                   <tr key={e.date}>
-                    <td className={styles.dateCell}>{e.date}</td>
+                    <td className={styles.oneLine}>{e.date}</td>
                     {editing?.date === e.date ? (
                       <EditWeighInCells
                         day={e.date}
@@ -244,7 +244,7 @@ export default function BodyWeightTab({
                       />
                     ) : (
                       <>
-                    <td>{formatWeight(e.weight, e.unit, unit)}</td>
+                    <td className={styles.oneLine}>{formatWeight(e.weight, e.unit, unit)}</td>
                     <td>
                       {/* A group with a gap, so the two buttons never touch when they stack on a phone (#2966). */}
                       {confirmingDelete === e.date ? (
