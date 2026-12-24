@@ -401,9 +401,9 @@ describe("updateMaxes — lookup semantics (issue #983)", () => {
 
     it("doesn't mix two spellings a program plans as separate slots", () => {
       const { maxes, flagged } = updateMaxes(
-        [row("C. Lat Raise"), { ...row("Lateral Raise"), order: 2 }],
-        [max("C. Lat Raise", 12.5), max("Lateral Raise", 25)],
-        [record("C. Lat Raise", 1, 12.5)],
+        [row("Lateral Raises"), { ...row("Lateral Raise"), order: 2 }],
+        [max("Lateral Raises", 12.5), max("Lateral Raise", 25)],
+        [record("Lateral Raises", 1, 12.5)],
         RPT,
       );
       expect(maxes.map((m) => m.weight)).toEqual([17.5, 25]);

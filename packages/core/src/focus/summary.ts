@@ -39,7 +39,7 @@ function beats(a: BestSet, b: BestSet): boolean {
  *
  * A record counts for the pool entry with its exact name, or through the catalog id (#1135),
  * so `bench-press` counts for `Bench Press`. Two names stay apart: a program can plan
- * `C. Lat Raise` separately from a pool's `Lateral Raise`, and history keeps them apart too.
+ * `Lateral Raises` separately from a pool's `Lateral Raise`, and history keeps them apart too.
  * The caller passes records whose `lift` holds a custom lift's name, not its id. Records with
  * an invalid date are ignored.
  *

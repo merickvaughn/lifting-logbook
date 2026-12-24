@@ -8,6 +8,7 @@ import {
   complexIdOf,
   complexLift,
   expandComplexSlots,
+  lookupLift,
   programWorkoutKeys,
   singletonGroups,
   timesLoneLift,
@@ -506,11 +507,20 @@ export default function ProgramEditor({
   const idPrefix = useId();
   // A row naming a complex shows the complex's name; one deleted since shows as such.
   const complexNames = new Map((complexes ?? []).map((c) => [c.id, c.name]));
-  const liftLabel = (lift: string): string => {
+  const complexLabel = (lift: string): string => {
     const id = complexIdOf(lift);
     if (id === undefined) return lift;
     if (complexes === null) return 'Complex (couldn’t load)';
     return complexNames.get(id) ?? 'Deleted complex';
+  };
+  // A row is named by the lift it stores, not the spelling it was stored as (#2843): a sheet's
+  // abbreviation (`Bench P.`) or a catalog id shows the catalog name, and a custom lift's id its
+  // name. Display only; the row still saves its stored `lift`, so slots kept apart stay apart (#1135).
+  const customLifts = volumeInputs?.customLifts ?? [];
+  const liftLabel = (lift: string): string => {
+    if (complexIdOf(lift) !== undefined) return complexLabel(lift);
+    const { builtIn, custom } = lookupLift(lift, customLifts);
+    return custom?.name ?? builtIn?.name ?? lift;
   };
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -568,8 +578,8 @@ export default function ProgramEditor({
           day.instances.flatMap((inst) => WEEKS.map((week) => ({ week, lift: inst.lift, sets: inst.weeks[week].sets }))),
         ),
         (id) => complexes?.find((c) => c.id === id)?.components.map((c) => c.lift),
-      ).map((slot) => ({ ...slot, lift: liftLabel(slot.lift) })),
-    // liftLabel reads only `complexes`.
+      ).map((slot) => ({ ...slot, lift: complexLabel(slot.lift) })),
+    // complexLabel reads only `complexes`.
     [days, complexes],
   );
 

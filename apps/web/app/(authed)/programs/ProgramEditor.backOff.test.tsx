@@ -45,7 +45,7 @@ async function savedUpdate(user: ReturnType<typeof userEvent.setup>): Promise<Cu
 }
 
 // #2858: each week's back-off decrement, shown and edited as a percent, stored as a fraction.
-// spec: requirement-251, rule-83
+// spec: requirement-256, rule-83
 describe('ProgramEditor — back-off percentage', () => {
   beforeEach(() => {
     jest.mocked(createCustomProgram).mockClear();

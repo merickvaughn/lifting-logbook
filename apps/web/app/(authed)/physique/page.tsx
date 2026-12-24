@@ -8,6 +8,7 @@ import {
   PHYSIQUE_NOTHING_MISSING,
   PHYSIQUE_RECORD_PATH,
   PHYSIQUE_SETTINGS_PATH,
+  PHYSIQUE_WEIGH_IN_PATH,
 } from '@lifting-logbook/view-models/physique';
 import { fetchPhysique } from '@/lib/api';
 import { getPreferredLengthUnit } from '@/lib/preferences';
@@ -42,6 +43,7 @@ export default async function PhysiquePage() {
       <h1 className={styles.title}>Physique</h1>
       <p className={styles.intro}>
         {PHYSIQUE_INTRO} <Link href={PHYSIQUE_RECORD_PATH}>Record measurements</Link> ·{' '}
+        <Link href={PHYSIQUE_WEIGH_IN_PATH}>Record a weigh-in</Link> ·{' '}
         <Link href={PHYSIQUE_SETTINGS_PATH}>Physique settings</Link>
       </p>
     </>
