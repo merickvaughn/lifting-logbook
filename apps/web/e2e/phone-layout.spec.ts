@@ -149,6 +149,25 @@ test('Menu leads with Dashboard, which goes to the current macrocycle (#2868)', 
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
 });
 
+// spec: requirement-262
+test('the closed header names the section, and stays one row high (#2927)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const header = page.locator('header').filter({ has: page.getByRole('navigation', { name: 'Primary' }) });
+  for (const [path, section] of [
+    ['/history', 'History'],
+    ['/programs', 'Programs'],
+  ] as const) {
+    await page.goto(path, { timeout: 90_000 });
+    const menu = page.getByRole('button', { name: `Menu, ${section}`, exact: true });
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await expect(menu).toHaveText(section);
+    await expect(menu).toBeVisible();
+    // One row, as before #2927: 12px padding either side of a 44px button, and a 1px border.
+    expect((await header.boundingBox())?.height).toBeLessThanOrEqual(70);
+    expect(await pageWidth(page)).toBe(375);
+  }
+});
+
 test('at 320px the brand gives way, so the header controls stay clear of the avatar (#2191)', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/macrocycle/1/workout/1', { timeout: 90_000 });

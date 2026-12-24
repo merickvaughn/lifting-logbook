@@ -39,6 +39,7 @@ An entry here says what the app does and, where a rule decides the detail, says 
 | 25 | [Mobile and sync](#mobile-and-sync) |
 | 26 | [Operations](#operations) |
 | 27 | [Scope limits](#scope-limits) |
+| 28 | [Navigation](#navigation) |
 
 ---
 
@@ -1954,6 +1955,16 @@ entry.
 The app doesn't add deload weeks or reset training maxes on its own after missed sessions. Deloads
 come only from the program or the lifter's own choices.
 
+## Navigation
+
+### requirement-262
+
+**Status:** accepted · **Authority:** owner decision, [#2927][i-2927] (2026-12-24)
+
+At phone width, where the section links are hidden behind the menu, the closed header names the
+section the lifter is in, without making the header taller, and the menu control's accessible name
+includes it.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -2077,6 +2088,7 @@ rest of that proposal does.
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
+[i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255
