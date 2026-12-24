@@ -151,10 +151,26 @@ test('Auto next set beside End timer holds for this workout, leaving Timer setti
   const dock = page.getByRole('region', { name: 'Workout timer' });
   const auto = dock.getByRole('switch', { name: 'Auto next set' });
   await expect(auto).toHaveAttribute('aria-checked', 'false');
+  // Just left of End timer, on the same row, and the phase line isn't squeezed into wrapping.
+  const switchBox = await auto.boundingBox();
+  const endBox = await dock.getByRole('button', { name: 'End timer' }).boundingBox();
+  expect(switchBox && endBox).toBeTruthy();
+  if (switchBox && endBox) {
+    expect(switchBox.x + switchBox.width).toBeLessThanOrEqual(endBox.x);
+    const middle = switchBox.y + switchBox.height / 2;
+    expect(middle).toBeGreaterThan(endBox.y);
+    expect(middle).toBeLessThan(endBox.y + endBox.height);
+  }
 
   await auto.click();
   await expect(auto).toHaveAttribute('aria-checked', 'true');
   expect(await savedCountUp(page)).not.toBe(false);
+  // Paused, the bar's widest, "Paused · Prepare" still takes one line.
+  await dock.getByRole('button', { name: 'Pause' }).click();
+  const phaseLine = dock.locator('[class*="dockPhase"]');
+  await expect(phaseLine).toHaveText(/Paused/i);
+  const lineHeight = await phaseLine.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight) || 18);
+  expect((await phaseLine.boundingBox())?.height).toBeLessThan(lineHeight * 1.5);
 
   await page.reload();
   await expect(dock.getByRole('switch', { name: 'Auto next set' })).toHaveAttribute('aria-checked', 'true');
@@ -164,9 +180,10 @@ test('Auto next set beside End timer holds for this workout, leaving Timer setti
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 
-  // The bar's row on a phone holds End timer, Auto next set, the paused skip icon, Resume and the main
-  // button: each on screen, a full touch target tall, and none over another (#2886).
-  test('the paused bar fits Auto next set beside End timer on a 375 px screen (#2886)', async ({ page }) => {
+  // A phone's button row has no room for Auto next set while paused, so it ends the top row, beside
+  // the time and above End timer (the owner's choice); the row's buttons stay on screen, a full touch
+  // target tall, none over another (#2886).
+  test('the paused bar puts Auto next set beside the time on a 375 px screen (#2886)', async ({ page }) => {
     await page.goto('/macrocycle/1/workout/1');
     await page.getByRole('button', { name: 'Go to Squat' }).click();
     await page.getByRole('region', { name: 'Working sets' }).getByRole('button', { name: 'Start timer at set 1' }).click();
@@ -181,10 +198,23 @@ test.describe('on a phone', () => {
       }),
     );
     const names = boxes.map((b) => b.name);
-    expect(names.slice(0, 2)).toEqual(['End timer', 'Auto next set']);
-    expect(names[2]).toMatch(/, stay paused$/);
-    expect(names[3]).toBe('Resume');
-    expect(names).toHaveLength(5);
+    expect(names[0]).toBe('End timer');
+    expect(names[1]).toMatch(/, stay paused$/);
+    expect(names[2]).toBe('Resume');
+    expect(names).toHaveLength(4);
+
+    const auto = await dock.getByRole('switch', { name: 'Auto next set' }).boundingBox();
+    const time = await dock.getByRole('timer').boundingBox();
+    const end = boxes[0];
+    expect(auto && time && end).toBeTruthy();
+    if (auto && time && end) {
+      expect(auto.x, 'switch beside the time').toBeGreaterThanOrEqual(time.x + time.width);
+      expect(auto.x + auto.width, 'switch on screen').toBeLessThanOrEqual(375);
+      expect(auto.height, 'switch height').toBeGreaterThanOrEqual(44);
+      expect(auto.y + auto.height, 'switch above End timer').toBeLessThanOrEqual(await dock
+        .getByRole('button', { name: 'End timer' })
+        .evaluate((el) => el.getBoundingClientRect().top));
+    }
     boxes.forEach((box, i) => {
       expect(box.left, `${box.name} left`).toBeGreaterThanOrEqual(0);
       expect(box.right, `${box.name} right`).toBeLessThanOrEqual(375);

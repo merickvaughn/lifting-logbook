@@ -290,7 +290,10 @@ describe('WorkoutTimerDock', () => {
     const auto = within(bar).getByRole('switch', { name: 'Auto next set' });
     // The saved default keeps counting, so the switch starts off.
     expect(auto).toHaveAttribute('aria-checked', 'false');
-    expect(within(bar).getByRole('button', { name: 'End timer' }).nextElementSibling).toBe(auto);
+    // Just before End timer, in reading order too.
+    const end = within(bar).getByRole('button', { name: 'End timer' });
+    expect(auto.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(auto.nextElementSibling?.contains(end)).toBe(true);
 
     await user.click(auto);
 
