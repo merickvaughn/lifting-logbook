@@ -111,8 +111,11 @@ export default function EditSetForm({
       repsInput.current?.focus();
       return;
     }
+    const weightChanged = !weightLocked && weight.trim() !== shownWeight;
     const typedLbs = convertWeight(typedWeight, unit, 'lbs');
-    if (loggedBodyWeight !== undefined && typedLbs < loggedBodyWeight) {
+    // Rounded, so a kg total at exactly the body weight isn't read as a hair under it.
+    const addedLbs = loggedBodyWeight === undefined ? typedLbs : roundToDisplay(typedLbs - loggedBodyWeight);
+    if (weightChanged && loggedBodyWeight !== undefined && addedLbs < 0) {
       setError(
         `Enter the total weight, at least the ${formatWeight(loggedBodyWeight, 'lbs', unit)} body weight this set was logged with.`,
       );
@@ -122,10 +125,7 @@ export default function EditSetForm({
     }
     setInvalid(null);
     const changes: UpdateLiftRecordRequest = {
-      ...(!weightLocked &&
-        weight.trim() !== shownWeight && {
-          weight: loggedBodyWeight === undefined ? typedLbs : roundToDisplay(typedLbs - loggedBodyWeight),
-        }),
+      ...(weightChanged && { weight: addedLbs }),
       reps: typedReps,
       notes,
     };

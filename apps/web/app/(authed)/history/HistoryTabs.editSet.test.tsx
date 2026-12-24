@@ -425,6 +425,39 @@ describe('Lift History set edit, bodyweight lifts (#2976)', () => {
     expect(mockUpdate).toHaveBeenCalledWith('5-3-1', 'rec-1', { weight: 30, reps: 5, notes: '' }, 'mc-2');
   });
 
+  it('in kg, saves a reps change to a set with nothing added, leaving its weight out', async () => {
+    const user = userEvent.setup();
+    mockUpdate.mockResolvedValue({} as LiftRecordResponse);
+    renderHistory([{ ...chinUp, weight: 0 }], 'kg');
+
+    await user.click(screen.getByRole('button', { name: 'Edit Chin-up set of 2026-03-02' }));
+    const form = screen.getByRole('form', { name: 'Edit Chin-up set of 2026-03-02' });
+    await user.clear(within(form).getByLabelText('Reps'));
+    await user.type(within(form).getByLabelText('Reps'), '6');
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+    expect(mockUpdate).toHaveBeenCalledWith('5-3-1', 'rec-1', { reps: 6, notes: '' }, 'mc-2');
+  });
+
+  it('in kg, takes a typed total at the body weight as about nothing added, not as under it', async () => {
+    const user = userEvent.setup();
+    mockUpdate.mockResolvedValue({} as LiftRecordResponse);
+    renderHistory([chinUp], 'kg');
+
+    await user.click(screen.getByRole('button', { name: 'Edit Chin-up set of 2026-03-02' }));
+    const form = screen.getByRole('form', { name: 'Edit Chin-up set of 2026-03-02' });
+    const weight = within(form).getByLabelText('Total weight (kg)');
+    await user.clear(weight);
+    // 180 lbs, as History shows it in kg.
+    await user.type(weight, '81.65');
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+    // 81.65 kg is 180.006 lbs: what's stored is the hundredth of a pound over, never a refusal.
+    expect(mockUpdate.mock.calls[0]?.[2].weight).toBeCloseTo(0, 1);
+  });
+
   it('refuses a total under the set’s body weight', async () => {
     const user = userEvent.setup();
     renderHistory([chinUp]);
