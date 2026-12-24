@@ -1,4 +1,4 @@
-import type { CreateFocusBlockRequest, NextMacrocycleResponse } from '@lifting-logbook/types';
+import type { CreateFocusBlockRequest, CreateLiftRecordRequest, NextMacrocycleResponse } from '@lifting-logbook/types';
 import { emptyFocusDayState } from '@lifting-logbook/types/values';
 import { createApiClient } from './index';
 
@@ -1707,6 +1707,16 @@ describe('createApiClient', () => {
       await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a', 'key-1');
       expect(headersOf()).toEqual(expect.objectContaining({ ...ID, 'Idempotency-Key': 'key-1' }));
       await client.upsertLiftOverride('5-3-1', 1, 2, { action: 'add', lift: 'Dips' }, 'mc-a');
+      expect(headersOf()).not.toHaveProperty('Idempotency-Key');
+    });
+
+    it('sends the idempotency key of a lift-record create as a header, and none without one (#2878)', async () => {
+      ok();
+      const client = makeClient();
+      const body = { lift: 'Squat' } as CreateLiftRecordRequest;
+      await client.createLiftRecord('5-3-1', body, 'mc-a', 'key-1');
+      expect(headersOf()).toEqual(expect.objectContaining({ ...ID, 'Idempotency-Key': 'key-1' }));
+      await client.createLiftRecord('5-3-1', body, 'mc-a');
       expect(headersOf()).not.toHaveProperty('Idempotency-Key');
     });
 
