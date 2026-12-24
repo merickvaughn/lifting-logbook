@@ -1456,7 +1456,7 @@ The lifter can set, change and clear one maintenance body-weight range, a bottom
 kg, on the physique settings. A bottom that isn't below the top, or an edge outside the weigh-in
 bounds, is refused.
 
-### requirement-246
+### requirement-254
 
 **Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
 
