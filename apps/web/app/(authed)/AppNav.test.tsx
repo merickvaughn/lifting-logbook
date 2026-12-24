@@ -108,7 +108,7 @@ describe('AppNav', () => {
       mockedUsePathname.mockReturnValue('/import');
       render(<AppNav />);
 
-      expect(screen.getByRole('button', { name: 'Menu' })).toHaveTextContent('');
+      expect(screen.getByRole('button', { name: 'Menu' }).textContent).toBe('');
     });
 
     it('starts closed and controls the panel holding the links', () => {
