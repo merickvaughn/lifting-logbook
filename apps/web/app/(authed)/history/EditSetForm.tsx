@@ -179,6 +179,18 @@ export default function EditSetForm({
         if (e.key === 'Escape' && busy === null) onDone(false);
       }}
     >
+      {/* The error and the body-weight hint sit above the fields, next to the box that gets
+          focus: below the buttons a phone showed only the box's red outline (#2976). */}
+      {error && (
+        <p id={`${ids}-error`} role="alert" className={styles.undoError}>
+          {error}
+        </p>
+      )}
+      {loggedBodyWeight !== undefined && (
+        <p id={`${ids}-total`} className={styles.editSetHint}>
+          {`Includes the ${formatWeight(loggedBodyWeight, 'lbs', unit)} body weight this set was logged with.`}
+        </p>
+      )}
       <label className={styles.editSetField}>
         <span>{loggedBodyWeight !== undefined ? `Total weight (${unit})` : `Weight (${unit})`}</span>
         <input
@@ -241,21 +253,11 @@ export default function EditSetForm({
           {busy === 'delete' ? 'Deleting…' : 'Delete'}
         </button>
       </div>
-      {loggedBodyWeight !== undefined && (
-        <p id={`${ids}-total`} className={styles.editSetHint}>
-          {`Includes the ${formatWeight(loggedBodyWeight, 'lbs', unit)} body weight this set was logged with.`}
-        </p>
-      )}
       {weightLocked && (
         <p id={`${ids}-locked`} className={styles.editSetHint}>
           {record.complex
             ? 'A complex round has one weight for every lift, so its weight can’t be changed here.'
             : 'This set’s stages are weighed against its weight, so its weight can’t be changed here.'}
-        </p>
-      )}
-      {error && (
-        <p id={`${ids}-error`} role="alert" className={styles.undoError}>
-          {error}
         </p>
       )}
     </form>
