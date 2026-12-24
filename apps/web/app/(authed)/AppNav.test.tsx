@@ -88,7 +88,28 @@ describe('AppNav', () => {
   });
 
   describe('the phone Menu button (#2191)', () => {
-    const menu = () => screen.getByRole('button', { name: 'Menu' });
+    const menu = () => screen.getByRole('button', { name: /^Menu\b/ });
+
+    // #2927: the links are hidden on a phone until Menu opens, so Menu names the section.
+    // spec: requirement-262
+    it.each([
+      ['/history', 'History'],
+      ['/programs/focus', 'Programs'],
+      ['/macrocycle/1/workout/2', 'Dashboard'],
+      ['/non-cycle/new', 'Workout'],
+    ])('names the current section on %s in its text and its accessible name', (path, section) => {
+      mockedUsePathname.mockReturnValue(path);
+      render(<AppNav />);
+
+      expect(screen.getByRole('button', { name: `Menu, ${section}` })).toHaveTextContent(section);
+    });
+
+    it('is plain Menu on a page in no section', () => {
+      mockedUsePathname.mockReturnValue('/import');
+      render(<AppNav />);
+
+      expect(screen.getByRole('button', { name: 'Menu' })).toHaveTextContent('');
+    });
 
     it('starts closed and controls the panel holding the links', () => {
       mockedUsePathname.mockReturnValue('/history');
