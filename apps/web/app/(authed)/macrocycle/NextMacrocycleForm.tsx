@@ -289,7 +289,7 @@ export default function NextMacrocycleForm({
           overlapping === 1 ? 'is' : 'are'
         } on or after this date. ${overlapping === 1 ? 'It stays' : 'They stay'} in Macrocycle ${endingMacrocycleNum} unless you move ${
           overlapping === 1 ? 'it' : 'them'
-        }: after you start, open an empty workout and choose Use a workout you already logged.`;
+        }: after you start, open a workout with nothing logged and choose “Use a workout you already logged”.`;
   // The blocks to list depend on the program's plan too, so the two reads stand or fall together.
   const focusRead = {
     data: spec.data && focusBlocks.data,

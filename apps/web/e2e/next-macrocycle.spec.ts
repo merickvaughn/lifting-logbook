@@ -47,7 +47,7 @@ test('warns when a past start date is on or before logged workouts, and still st
   // The step's region is labelled "Start date and training days" too, so the field by its role.
   const date = page.getByRole('textbox', { name: 'Start date' });
   await date.fill('2025-01-06');
-  const two = /^2 workouts of Macrocycle 1 are on or after this date\. They stay in Macrocycle 1 unless you move them: after you start, open an empty workout and choose Use a workout you already logged\.$/;
+  const two = /^2 workouts of Macrocycle 1 are on or after this date\. They stay in Macrocycle 1 unless you move them: after you start, open a workout with nothing logged and choose “Use a workout you already logged”\.$/;
   await expect(date).toHaveAccessibleDescription(/2 workouts of Macrocycle 1 are on or after this date/);
   await expect(page.getByText(two)).toBeVisible();
   await date.fill('2025-01-08');

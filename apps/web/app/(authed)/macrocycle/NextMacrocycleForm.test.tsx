@@ -536,7 +536,7 @@ describe('NextMacrocycleForm, logged workouts on or after a past start date (#28
   // Macrocycle 2's workouts were logged on these days, one each.
   const LOGGED = ['2026-12-01', '2026-12-10', '2026-12-15'];
   const TWO =
-    '2 workouts of Macrocycle 2 are on or after this date. They stay in Macrocycle 2 unless you move them: after you start, open an empty workout and choose Use a workout you already logged.';
+    '2 workouts of Macrocycle 2 are on or after this date. They stay in Macrocycle 2 unless you move them: after you start, open a workout with nothing logged and choose “Use a workout you already logged”.';
 
   async function openDates(user: ReturnType<typeof userEvent.setup>) {
     await screen.findByText(/Squat: 315 lbs/);
@@ -558,7 +558,7 @@ describe('NextMacrocycleForm, logged workouts on or after a past start date (#28
     fireEvent.change(date, { target: { value: '2026-12-15' } });
     expect(
       screen.getByText(
-        '1 workout of Macrocycle 2 is on or after this date. It stays in Macrocycle 2 unless you move it: after you start, open an empty workout and choose Use a workout you already logged.',
+        '1 workout of Macrocycle 2 is on or after this date. It stays in Macrocycle 2 unless you move it: after you start, open a workout with nothing logged and choose “Use a workout you already logged”.',
       ),
     ).toBeInTheDocument();
 
