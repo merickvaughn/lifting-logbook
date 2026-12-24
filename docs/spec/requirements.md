@@ -1306,6 +1306,14 @@ The lifter can have the app find weigh-ins written in the notes of body-weight l
 what it found, leaves conflicting and already-recorded dates unticked, and saves only what the
 lifter ticks.
 
+### requirement-252
+
+**Status:** accepted · **Authority:** [Body weight history][p-body-weight]; [#2861][i-2861]
+
+When the weigh-ins couldn't be read, History says so rather than showing an empty or partial list
+as the lifter's whole history. A weigh-in saved meanwhile reads the list again, and until a read
+works the list says it shows only the weigh-ins saved since.
+
 ### requirement-148
 
 **Status:** accepted · **Authority:** [Body measurement tracking][p-measurements]; [Physique explorer][p-physique]
@@ -2003,6 +2011,7 @@ rest of that proposal does.
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
 [i-2853]: https://github.com/merickvaughn/lifting-logbook/issues/2853
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
+[i-2861]: https://github.com/merickvaughn/lifting-logbook/issues/2861
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185

@@ -37,6 +37,7 @@ export default function BodyWeightTab({
   unit,
   loading = false,
   loadFailed = false,
+  onlySavedShown = false,
 }: {
   entries: BodyWeightResponse[];
   /** Weigh-ins just saved, each replacing any of its date. */
@@ -48,6 +49,8 @@ export default function BodyWeightTab({
   loading?: boolean;
   /** The page couldn't read the weigh-ins, so an empty list doesn't mean there are none. */
   loadFailed?: boolean;
+  /** No read has worked, so `entries` holds only the weigh-ins saved since (#2861). */
+  onlySavedShown?: boolean;
 }) {
   // The weigh-in being edited, and the value its field was filled with.
   const [editing, setEditing] = useState<{ date: string; filled: string } | null>(null);
@@ -178,15 +181,18 @@ export default function BodyWeightTab({
       <p role="status" className={styles.doneLine}>
         {done}
       </p>
-      {loadFailed && (
-        <p role="status" className={styles.loadError}>
-          We couldn’t load your weigh-ins just now. Refresh the page in a moment to try again.
-        </p>
-      )}
       <WeighInNoteScan
         unit={unit}
         onSaved={onSaved}
       />
+      {/* Next to the list, so a list of weigh-ins saved since isn't taken for the whole history (#2861). */}
+      {loadFailed && (
+        <p role="status" className={styles.loadError}>
+          {onlySavedShown
+            ? 'We couldn’t load your earlier weigh-ins, so this list shows only the ones saved since. Refresh the page in a moment to see them all.'
+            : 'We couldn’t load your weigh-ins just now. Refresh the page in a moment to try again.'}
+        </p>
+      )}
 
       {loading && newestFirst.length === 0 ? (
         <p role="status" className={styles.empty}>
