@@ -3,8 +3,10 @@ import { SpanStatusCode, trace } from '@opentelemetry/api';
 import {
   ImportPreImage,
   LiftRecord,
+  LiftRecordKey,
   liftRecordNaturalKey,
   MacrocycleDashboard,
+  parseLiftRecordNaturalKey,
   MAX_FILE_MACROCYCLE_NUM,
   toUTCMidnight,
   WEEKDAY_MAP,
@@ -493,6 +495,33 @@ export async function forgetSetBatchKeys(
     }));
   await repos.importBatch.updatePreImages(updates);
   return updates.length;
+}
+
+/**
+ * Rewrites the import keys of sets that moved within one macrocycle, so undoing their import still
+ * finds them: a lift-records batch names each set it created by its natural key, which holds the
+ * workout number and the date. `moved` returns a set's key after the move, or undefined for a set
+ * that didn't move. Used by a shortening's moved workouts (#2726) and a reschedule (#2801).
+ */
+export async function rekeyMovedSets(
+  repos: Pick<RepositoryBundle, 'importBatch'>,
+  program: string,
+  macrocycleNum: number,
+  moved: (set: LiftRecordKey) => LiftRecordKey | undefined,
+): Promise<void> {
+  const updates = [];
+  for (const batch of await repos.importBatch.listWithKeysOn(program, 'lift-records', { on: [macrocycleNum] })) {
+    let changed = false;
+    const entries = Object.entries(batch.preImage).map(([key, entry]) => {
+      const set = parseLiftRecordNaturalKey(key);
+      const to = set?.macrocycleNum === macrocycleNum ? moved(set) : undefined;
+      if (to === undefined) return [key, entry] as const;
+      changed = true;
+      return [liftRecordNaturalKey(to), entry] as const;
+    });
+    if (changed) updates.push({ id: batch.id, preImage: Object.fromEntries(entries) });
+  }
+  if (updates.length > 0) await repos.importBatch.updatePreImages(updates);
 }
 
 /** Splits a lift-records pre-image's keys into set keys and the `legacy` rows' numbers. */
