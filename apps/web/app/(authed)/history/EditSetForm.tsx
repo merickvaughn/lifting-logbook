@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { convertWeight, displayWeight } from '@lifting-logbook/core';
+import { convertWeight, displayWeight, formatWeight, roundToDisplay } from '@lifting-logbook/core';
+import { loggedTotalLoad } from '@lifting-logbook/view-models';
 import type { UpdateLiftRecordRequest, WeightUnit } from '@lifting-logbook/types';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
@@ -70,7 +71,10 @@ export default function EditSetForm({
 }) {
   const router = useRouter();
   const weightLocked = Boolean(record.complex) || (record.stages?.length ?? 0) > 0;
-  const shownWeight = String(displayWeight(record.weight, 'lbs', unit));
+  // A bodyweight lift's set the logger stored as added load is edited as its total, body weight
+  // included, as Lift History shows it (#2976); the added load is what's saved.
+  const loggedBodyWeight = record.loggedBodyWeight;
+  const shownWeight = String(displayWeight(loggedTotalLoad(record), 'lbs', unit));
   const [weight, setWeight] = useState(shownWeight);
   const [reps, setReps] = useState(String(record.reps));
   const [notes, setNotes] = useState(record.notes);
@@ -107,9 +111,21 @@ export default function EditSetForm({
       repsInput.current?.focus();
       return;
     }
+    const typedLbs = convertWeight(typedWeight, unit, 'lbs');
+    if (loggedBodyWeight !== undefined && typedLbs < loggedBodyWeight) {
+      setError(
+        `Enter the total weight, at least the ${formatWeight(loggedBodyWeight, 'lbs', unit)} body weight this set was logged with.`,
+      );
+      setInvalid('weight');
+      weightInput.current?.focus();
+      return;
+    }
     setInvalid(null);
     const changes: UpdateLiftRecordRequest = {
-      ...(!weightLocked && weight.trim() !== shownWeight && { weight: convertWeight(typedWeight, unit, 'lbs') }),
+      ...(!weightLocked &&
+        weight.trim() !== shownWeight && {
+          weight: loggedBodyWeight === undefined ? typedLbs : roundToDisplay(typedLbs - loggedBodyWeight),
+        }),
       reps: typedReps,
       notes,
     };
@@ -164,7 +180,7 @@ export default function EditSetForm({
       }}
     >
       <label className={styles.editSetField}>
-        <span>Weight ({unit})</span>
+        <span>{loggedBodyWeight !== undefined ? `Total weight (${unit})` : `Weight (${unit})`}</span>
         <input
           ref={weightInput}
           type="number"
@@ -176,7 +192,15 @@ export default function EditSetForm({
           onChange={(e) => setWeight(e.target.value)}
           readOnly={weightLocked}
           aria-invalid={invalid === 'weight' || undefined}
-          aria-describedby={[weightLocked && `${ids}-locked`, error && `${ids}-error`].filter(Boolean).join(' ') || undefined}
+          aria-describedby={
+            [
+              loggedBodyWeight !== undefined && `${ids}-total`,
+              weightLocked && `${ids}-locked`,
+              error && `${ids}-error`,
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
           required
         />
       </label>
@@ -217,6 +241,11 @@ export default function EditSetForm({
           {busy === 'delete' ? 'Deleting…' : 'Delete'}
         </button>
       </div>
+      {loggedBodyWeight !== undefined && (
+        <p id={`${ids}-total`} className={styles.editSetHint}>
+          {`Includes the ${formatWeight(loggedBodyWeight, 'lbs', unit)} body weight this set was logged with.`}
+        </p>
+      )}
       {weightLocked && (
         <p id={`${ids}-locked`} className={styles.editSetHint}>
           {record.complex

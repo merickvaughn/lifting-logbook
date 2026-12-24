@@ -1579,6 +1579,14 @@ The data export carries the maintenance range.
 History shows logged sets by lift, a timeline of training max changes, the program's macrocycles
 with the imports that can be undone, and measurements.
 
+### requirement-267
+
+**Status:** accepted · **Authority:** owner decision, [#2975][i-2975] (2026-12-24)
+
+History shows a set of a lift with a body-weight component as its total load, body weight included,
+with the added load as a note, and works out its percentage of training max and its record from the
+total. Editing such a set from History takes the total.
+
 ## Import
 
 ### requirement-170
@@ -2053,6 +2061,7 @@ rest of that proposal does.
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
+[i-2975]: https://github.com/merickvaughn/lifting-logbook/issues/2975
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255

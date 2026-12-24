@@ -402,3 +402,44 @@ describe('Lift History set delete (#2158)', () => {
     expect(screen.getByRole('button', { name: 'Edit Back Squat set of 2026-03-04' })).toBeEnabled();
   });
 });
+
+// #2976: a bodyweight set the logger stored as added load is edited as its total.
+describe('Lift History set edit, bodyweight lifts (#2976)', () => {
+  const chinUp = record({ lift: 'Chin-up', weight: 25, loggedBodyWeight: 180 });
+
+  it('pre-fills the total, says the body weight is in it, and saves the added load', async () => {
+    const user = userEvent.setup();
+    mockUpdate.mockResolvedValue({} as LiftRecordResponse);
+    renderHistory([chinUp]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Chin-up set of 2026-03-02' }));
+    const form = screen.getByRole('form', { name: 'Edit Chin-up set of 2026-03-02' });
+    const weight = within(form).getByLabelText('Total weight (lbs)');
+    expect(weight).toHaveValue(205);
+    expect(weight).toHaveAccessibleDescription('Includes the 180 lbs body weight this set was logged with.');
+    await user.clear(weight);
+    await user.type(weight, '210');
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+    expect(mockUpdate).toHaveBeenCalledWith('5-3-1', 'rec-1', { weight: 30, reps: 5, notes: '' }, 'mc-2');
+  });
+
+  it('refuses a total under the set’s body weight', async () => {
+    const user = userEvent.setup();
+    renderHistory([chinUp]);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Chin-up set of 2026-03-02' }));
+    const form = screen.getByRole('form', { name: 'Edit Chin-up set of 2026-03-02' });
+    const weight = within(form).getByLabelText('Total weight (lbs)');
+    await user.clear(weight);
+    await user.type(weight, '25');
+    await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter the total weight, at least the 180 lbs body weight this set was logged with.',
+    );
+    expect(weight).toHaveFocus();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+});

@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { LiftRecordResponse } from '@lifting-logbook/types';
 import LiftHistoryFilters from './LiftHistoryFilters';
 
@@ -70,5 +71,25 @@ describe('LiftHistoryFilters — grouped and staged sets (#1746)', () => {
     expect(grouped).toHaveTextContent('Superset with Barbell Row, round 2');
     expect(drop).toHaveTextContent('Drop set: then 50 × 6');
     expect(restPause).toHaveTextContent('Rest-pause: 65 × 10 + 3');
+  });
+});
+
+// #2976: a bodyweight set the logger stored as added load shows, and filters, as its total.
+describe('LiftHistoryFilters — bodyweight lifts (#2976)', () => {
+  it('shows the total with the added load as a note, and keeps it under a minimum the added load is below', async () => {
+    const user = userEvent.setup();
+    render(
+      <LiftHistoryFilters
+        unit="lbs"
+        records={[record('chin', { lift: 'Chin-up', weight: 25, reps: 5, loggedBodyWeight: 180 })]}
+      />,
+    );
+
+    const [, chin] = screen.getAllByRole('row');
+    expect(chin).toHaveTextContent('205 lbs');
+    expect(chin).toHaveTextContent('+25 lbs added');
+
+    await user.type(screen.getByLabelText('Min weight (lbs)'), '200');
+    expect(screen.getAllByRole('row')).toHaveLength(2);
   });
 });

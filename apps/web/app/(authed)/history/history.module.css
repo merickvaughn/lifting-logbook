@@ -346,6 +346,12 @@
   color: var(--color-text-muted, #6b7280);
 }
 
+/* Under a bodyweight lift's total load: the load added to body weight (#2976). */
+.loadNote {
+  font-size: 0.85rem;
+  color: var(--color-text-muted, #6b7280);
+}
+
 /* Body weight tab (#1629). */
 .bodyWeightForm {
   display: flex;
