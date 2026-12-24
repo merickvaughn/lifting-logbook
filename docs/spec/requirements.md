@@ -39,6 +39,7 @@ An entry here says what the app does and, where a rule decides the detail, says 
 | 25 | [Mobile and sync](#mobile-and-sync) |
 | 26 | [Operations](#operations) |
 | 27 | [Scope limits](#scope-limits) |
+| 28 | [Navigation](#navigation) |
 
 ---
 
@@ -371,6 +372,13 @@ lifts and, where the workout has one, start its timed run.
 From the dashboard, the lifter can start logging any upcoming or missed workout without opening its
 detail page first. A completed or skipped workout offers no way to start it there.
 
+### requirement-265
+
+**Status:** accepted · **Authority:** owner decision, [#2934][i-2934] (2026-12-24)
+
+On the dashboard, a workout's links to start it and to open its details come before its planned
+sets, so the lifter reaches them without scrolling past the sets, at desktop and phone size.
+
 ## Workout schedule
 
 ### requirement-28
@@ -435,6 +443,14 @@ saved for, so a past workout's prompt doesn't read as today's.
 
 Once the body-weight prompt has saved, the logger's Body weight row shows that weight and says it is
 saved, so the lifter isn't left to press Save again.
+
+### requirement-266
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [Body weight history][p-body-weight]
+
+The body-weight prompt offers the workout's date, so the lifter can change it before saving; the
+weigh-in is then saved for the new date, and the workout moves to it as the logger's Date row moves
+it.
 
 ### requirement-35
 
@@ -1334,6 +1350,13 @@ date.
 History has a weight chart and a list of weigh-ins, newest first, in the lifter's unit, where the
 lifter adds, edits and deletes weigh-ins. The calendar shows body weight over time.
 
+### requirement-263
+
+**Status:** accepted · **Authority:** [Body weight history][p-body-weight]
+
+After saving a weigh-in on History, the status line names the weight and date saved and the weight
+it replaced, so saving the same date again with another weight says something new.
+
 ### requirement-147
 
 **Status:** accepted · **Authority:** [Body weight history][p-body-weight]
@@ -1697,6 +1720,14 @@ reduced summary with the lifter's own names masked, and the lifter can ignore wh
 The lifter can have an import replace existing data (all of it, only imported data, or a date
 range), and sees what would be removed before confirming.
 
+### requirement-264
+
+**Status:** accepted · **Authority:** [#1492][i-1492]
+
+Importing lift records, the lifter can set the program of every macrocycle at Assign at once, and
+the status of every macrocycle except a run continued as the current macrocycle, which stays in
+progress. Collapsed macrocycles are included, and each one can still be changed afterwards.
+
 ## Export, backups and clearing data
 
 ### requirement-186
@@ -1940,6 +1971,16 @@ entry.
 The app doesn't add deload weeks or reset training maxes on its own after missed sessions. Deloads
 come only from the program or the lifter's own choices.
 
+## Navigation
+
+### requirement-262
+
+**Status:** accepted · **Authority:** owner decision, [#2927][i-2927] (2026-12-24)
+
+At phone width, where the section links are hidden behind the menu, the closed header names the
+section the lifter is in, without making the header taller, and the menu control's accessible name
+includes it.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -2036,6 +2077,7 @@ rest of that proposal does.
 [i-1174]: https://github.com/merickvaughn/lifting-logbook/issues/1174
 [i-1188]: https://github.com/merickvaughn/lifting-logbook/issues/1188
 [i-1381]: https://github.com/merickvaughn/lifting-logbook/issues/1381
+[i-1492]: https://github.com/merickvaughn/lifting-logbook/issues/1492
 [i-1550]: https://github.com/merickvaughn/lifting-logbook/issues/1550
 [i-2675]: https://github.com/merickvaughn/lifting-logbook/issues/2675
 [i-2726]: https://github.com/merickvaughn/lifting-logbook/issues/2726
@@ -2058,10 +2100,12 @@ rest of that proposal does.
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
 [i-2861]: https://github.com/merickvaughn/lifting-logbook/issues/2861
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
+[i-2934]: https://github.com/merickvaughn/lifting-logbook/issues/2934
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
 [i-2975]: https://github.com/merickvaughn/lifting-logbook/issues/2975
+[i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255

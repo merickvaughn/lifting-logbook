@@ -412,7 +412,15 @@ export default function WorkoutLogger({
 
   // Body weight gate
   if (needsBodyWeight) {
-    return <BodyWeightGate date={workoutDate.date} onSubmit={handleBodyWeightSubmit} unit={unit} />;
+    return (
+      <BodyWeightGate
+        date={workoutDate.date}
+        dateError={workoutDate.error}
+        onDateChange={workoutDate.change}
+        onSubmit={handleBodyWeightSubmit}
+        unit={unit}
+      />
+    );
   }
 
   /** The position a lift is shown in: its own, or its group's. */

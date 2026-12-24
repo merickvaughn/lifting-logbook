@@ -5,6 +5,7 @@ import type { WeightUnit } from '@lifting-logbook/types';
 import { weighInBounds } from '@lifting-logbook/core';
 import { logClientError } from '@/lib/log-client-error';
 import { weighInError } from './weighInError';
+import WorkoutDateRow from './WorkoutDateRow';
 import styles from './WorkoutLogger.module.css';
 
 /** A YYYY-MM-DD day as "Mon, Jan 6, 2025", read in UTC: with the year, as a past workout may be in another. */
@@ -20,14 +21,20 @@ function dayWithYear(isoDate: string): string {
 
 /**
  * Asks for the day's body weight before a workout with a bodyweight lift can log (#1608). `date` is
- * the workout's date, which the weigh-in is saved for: a past workout's isn't today's (#2913).
+ * the workout's date, which the weigh-in is saved for: a past workout's isn't today's (#2913). The
+ * lifter can change it here first, as on the logger's Date row (#2943).
  */
 export default function BodyWeightGate({
   date,
+  dateError,
+  onDateChange,
   onSubmit,
   unit,
 }: {
   date: string;
+  /** Why the last date change failed, if it did. */
+  dateError: string | null;
+  onDateChange: (date: string) => void;
   onSubmit: (weight: number) => Promise<void>;
   unit: WeightUnit;
 }) {
@@ -67,6 +74,7 @@ export default function BodyWeightGate({
         This workout includes bodyweight lifts. Enter your weight to
         calculate added load. It’s saved as your weigh-in for {dayWithYear(date)}.
       </p>
+      <WorkoutDateRow date={date} error={dateError} onChange={onDateChange} />
       <form className={styles.gateForm} onSubmit={handleSubmit} noValidate>
         <label className={styles.gateLabel} htmlFor="bw-input">
           Body weight ({unit})

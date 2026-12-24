@@ -8,6 +8,7 @@ import { readWorkoutInProgress } from '@/lib/workoutInProgress';
 import { timerStorage } from '@/lib/timerSettings';
 import { settleTimerStorage } from '@/lib/__tests__/support/settleTimerStorage';
 import { toTimerLiftPlans } from '@/lib/timerPlan';
+import { setAuthTokenGetter } from '@/lib/client-api';
 import WorkoutTimerView from './WorkoutTimerView';
 
 // The address names the tab (#2399), and Next's `useSearchParams` follows `replaceState`.
@@ -69,6 +70,8 @@ async function renderView(lifts: TimerLiftPlan[] = LIFTS, query = '') {
 
 beforeEach(() => {
   window.localStorage.clear();
+  // A signed-out session, registered as ClerkApiInitializer does, so timer-settings saves don't wait for it (#708).
+  setAuthTokenGetter(async () => null);
   window.history.replaceState(null, '', '/');
   // Switching tabs scrolls (#1882, #2496), which jsdom doesn't implement.
   jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined);

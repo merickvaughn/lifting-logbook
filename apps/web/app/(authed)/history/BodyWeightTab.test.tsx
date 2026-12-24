@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { BodyWeightResponse } from '@lifting-logbook/types';
 import BodyWeightTab from './BodyWeightTab';
 
@@ -47,5 +47,35 @@ describe('BodyWeightTab chart', () => {
     expect(axisLabels(container)).toEqual(['182', '180.5']);
     expect(container.querySelectorAll('svg circle')).toHaveLength(3);
     expect(screen.queryByText(/second weigh-in/)).not.toBeInTheDocument();
+  });
+});
+
+// The chart's viewBox is as wide as it renders, so a phone doesn't scale its labels down (#2863).
+describe('BodyWeightTab chart width', () => {
+  const original = globalThis.ResizeObserver;
+  afterEach(() => {
+    globalThis.ResizeObserver = original;
+  });
+
+  it('draws at 600 units wide until it is measured', () => {
+    const { container } = renderTab([weighIn('2026-12-01', 182), weighIn('2026-12-09', 181)]);
+    expect(container.querySelector('svg')).toHaveAttribute('viewBox', '0 0 600 200');
+  });
+
+  it('takes the rendered width as its viewBox width, and spreads the points across it', () => {
+    let report: ((width: number) => void) | undefined;
+    globalThis.ResizeObserver = class {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe() {
+        report = (width) => this.callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    const { container } = renderTab([weighIn('2026-12-01', 182), weighIn('2026-12-09', 181)]);
+    act(() => report?.(340));
+    expect(container.querySelector('svg')).toHaveAttribute('viewBox', '0 0 340 200');
+    // The last point sits at the right padding of the measured width, not of 600.
+    expect(container.querySelectorAll('svg circle')[1]).toHaveAttribute('cx', String(340 - 48));
   });
 });

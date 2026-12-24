@@ -137,13 +137,15 @@ html:has(.appHeader) {
     flex-wrap: nowrap;
   }
 
+  /* Holds the current section's name beside the bars (#2927), so it grows sideways, never taller. */
   .menuButton {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 44px;
+    gap: var(--space-2);
+    min-width: 44px;
     height: 44px;
-    padding: 0;
+    padding: 0 13px;
     background: none;
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
@@ -160,6 +162,13 @@ html:has(.appHeader) {
   .menuButton:focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
+  }
+
+  .menuSection {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-heading);
+    white-space: nowrap;
   }
 
   /* Three bars drawn with the current color, so they follow the theme. */
@@ -212,5 +221,13 @@ html:has(.appHeader) {
   .links.open .action {
     align-self: flex-start;
     margin-top: var(--space-1);
+  }
+}
+
+/* Below 360px a page tool (Rep max) leaves the brand no room beside the section's name, so the
+   name shows only in Menu's accessible name there (#2927). */
+@media (max-width: 359px) {
+  .nav:has(.tools:not(:empty)) .menuSection {
+    display: none;
   }
 }
