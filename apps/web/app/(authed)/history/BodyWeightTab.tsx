@@ -60,7 +60,7 @@ export default function BodyWeightTab({
   const [error, setError] = useState<string | null>(null);
   /** What the last save or delete did, for the live region (#1972); empty once another starts. */
   const [done, setDone] = useState('');
-  /** The row whose edit was just saved, marked Saved beside its weight (#2953); cleared with `done`. */
+  /** The row whose edit was just saved, marked Saved above its buttons (#2953); cleared with `done`. */
   const [savedRow, setSavedRow] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const focusable = useRef(new Map<string, HTMLElement>());
