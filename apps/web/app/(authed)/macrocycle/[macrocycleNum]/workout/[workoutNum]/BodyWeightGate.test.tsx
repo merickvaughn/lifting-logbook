@@ -29,6 +29,8 @@ describe('BodyWeightGate', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a body weight from 50 to 500 lbs.');
     expect(field).toHaveAttribute('aria-invalid', 'true');
     expect(field).toHaveAccessibleDescription('Enter a body weight from 50 to 500 lbs.');
+    // Focus goes back to the field to correct it, not left on Continue.
+    expect(field).toHaveFocus();
     expect(onSubmit).not.toHaveBeenCalled();
   });
 

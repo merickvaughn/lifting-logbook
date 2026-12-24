@@ -510,6 +510,11 @@ html:has(.bottomStrip) {
   box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
 
+/* A refused weight marks the field too, not only the message under it (#2873). */
+.gateInput[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
 .gateError {
   color: var(--color-error);
   font-size: var(--font-size-sm);

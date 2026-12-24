@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { weighInBounds } from '@lifting-logbook/core';
 import { logClientError } from '@/lib/log-client-error';
@@ -18,6 +18,7 @@ export default function BodyWeightGate({
   const [input, setInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
 
   // The same bounds the note scan reads weigh-ins within, in the preferred unit.
   const { min: minWeight, max: maxWeight } = weighInBounds(unit);
@@ -28,6 +29,8 @@ export default function BodyWeightGate({
     const invalid = weighInError(input, unit);
     if (invalid) {
       setError(invalid);
+      // Back to the field, so the weight can be corrected at once.
+      field.current?.focus();
       return;
     }
     setError(null);
@@ -54,6 +57,7 @@ export default function BodyWeightGate({
         </label>
         <input
           id="bw-input"
+          ref={field}
           className={styles.gateInput}
           type="number"
           inputMode="decimal"
