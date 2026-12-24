@@ -1447,6 +1447,13 @@ rule ([rule-293](rules.md#rule-293)). That threshold is not the lifter's own lef
 
 The mobile app has a physique page.
 
+### requirement-246
+
+**Status:** accepted · **Authority:** owner decision, [#2842][i-2842] (2026-12-23)
+
+The physique page, on web and mobile, always links to the weigh-in form, beside its link to the
+body measurement form, whether or not a weigh-in is missing.
+
 ### requirement-168
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique]
@@ -1967,9 +1974,10 @@ rest of that proposal does.
 [i-2672]: https://github.com/merickvaughn/lifting-logbook/issues/2672
 [i-2702]: https://github.com/merickvaughn/lifting-logbook/issues/2702
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
-[i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
+[i-2842]: https://github.com/merickvaughn/lifting-logbook/issues/2842
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
+[i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255
