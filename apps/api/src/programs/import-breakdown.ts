@@ -20,6 +20,7 @@ import {
   liftKey,
   liftRecordNaturalKey,
   pairWithRowNumber,
+  stretchSessionWorkoutNums,
   toUTCMidnight,
   withOccurrence,
   isIsoDate,
@@ -365,15 +366,20 @@ export async function planBreakdown(
   for (const { stretch, placement: stored } of await placeOnStored(repos, withRows, programs, ignore)) {
     const { spec, span, rows, raw } = stretch;
     if (raw.length === 0) continue;
-    const sessionOf = new Map([...new Set(rows.map((r) => r.date.getTime()))].sort((a, b) => a - b).map((t, i) => [t, i + 1]));
-    // A row the file left unnumbered on a day with numbered rows takes the day's lowest number,
-    // the session's `workoutNum` in the `mode=assign` response (#1256).
-    const dayNum = new Map<number, number>();
+    // Each session (day) is numbered as `mode=assign` numbers it (decision 6, #1297): a row the
+    // file left unnumbered takes its session's number, the day's lowest when the day has numbered
+    // rows (#1256), else the next number the stretch's file numbers don't use.
+    const fileNumsByDay = new Map<number, number[]>();
     for (const r of rows) {
-      const num = fileWorkoutNum(r);
       const t = r.date.getTime();
-      if (num !== null && num < (dayNum.get(t) ?? Infinity)) dayNum.set(t, num);
+      const nums = fileNumsByDay.get(t) ?? [];
+      const num = fileWorkoutNum(r);
+      if (num !== null) nums.push(num);
+      fileNumsByDay.set(t, nums);
     }
+    const days = [...fileNumsByDay.keys()].sort((a, b) => a - b);
+    const dayNums = stretchSessionWorkoutNums(days.map((t) => fileNumsByDay.get(t) ?? []));
+    const sessionNum = new Map(days.map((t, i) => [t, dayNums[i] ?? i + 1]));
     const continued = stored.kind === 'joins' ? continuedWorkoutNum(stretch.creating, stored.held) : null;
     const creating = raw.map((r) => ({
       ...r,
@@ -382,7 +388,7 @@ export async function planBreakdown(
       macrocycleNum: stored.kind === 'joins' ? stored.macrocycle.macrocycleNum : 0,
       workoutNum: continued
         ? continued(r)
-        : (fileWorkoutNum(r) ?? dayNum.get(r.date.getTime()) ?? sessionOf.get(r.date.getTime()) ?? 1),
+        : (fileWorkoutNum(r) ?? sessionNum.get(r.date.getTime()) ?? 1),
     }));
     const lifts = programs.find((p) => p.id === spec.program)?.lifts;
     stretches.push({

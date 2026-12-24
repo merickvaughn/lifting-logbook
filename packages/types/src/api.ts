@@ -2279,7 +2279,12 @@ export type AssignStatusReason =
 /** One session (every row with one date) at the Assign step. Dates are `YYYY-MM-DD`. */
 export interface AssignSession {
   date: string;
-  /** The file's workout number, or the session's position in its stretch. */
+  /**
+   * The session's workout number, the one the commit stores it under: its lowest `Workout #`;
+   * for a session with none, the lowest number above the session before it that the stretch's
+   * file numbers don't use and no earlier blank session took (counting from 1 before the first
+   * number); and in a stretch with no numbers, its position (#1297).
+   */
   workoutNum: number | null;
   /** Display names of the session's lifts, in file order, each once. */
   lifts: string[];
