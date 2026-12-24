@@ -145,6 +145,12 @@ export const GLOSSARY = [
           'Superset — two lifts done in turn, a set of one then a set of the other, round by round. Circuit — the same with three or more lifts. Unlike a complex, each lift keeps its own weight.',
       },
       {
+        id: 'proposed-addition',
+        term: 'Proposed addition',
+        definition:
+          'A lift you might add to a program later, kept in a list of your own apart from any program’s plan. It can name a program and a day it would go on, and a note. Nothing you train or count reads it until you promote it into a program.',
+      },
+      {
         id: 'training-max',
         term: 'Training max',
         aka: ['TM'],

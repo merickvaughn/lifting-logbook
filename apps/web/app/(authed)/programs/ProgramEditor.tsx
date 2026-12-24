@@ -30,21 +30,30 @@ import type {
   BarbellComplexResponse,
   CustomProgramResponse,
   CustomProgramSpecRow,
+  CustomProgramSummaryResponse,
   LiftModificationResponse,
+  ProposedAdditionResponse,
   SetStyle,
   WarmUpBasis,
 } from '@lifting-logbook/types';
 import { createCustomProgram, updateCustomProgram, switchProgram, redateMacrocycle } from './actions';
-import { catalogProgramFor, templateSeedSpecs } from '@lifting-logbook/view-models';
+import { catalogProgramFor, orderProposedAdditions, templateSeedSpecs } from '@lifting-logbook/view-models';
 import ProgramVolume from '@/components/ProgramVolume';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import { localToday } from '@/lib/calendarDay';
-import { fetchLiftModificationsByLift } from '@/lib/client-api';
+import {
+  createProposedAddition,
+  deleteProposedAddition,
+  fetchLiftModificationsByLift,
+  fetchProposedAdditions,
+} from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import ProposedAdditionsSection, { proposedAdditionError, type Choice } from './ProposedAdditionsSection';
 import {
   MAX_DAYS,
   MAX_INSTANCES_PER_DAY,
   WEEKS,
+  dayOffsets,
   daysFromSpecs,
   defaultWeeks,
   groupTimingDraftProblem,
@@ -78,9 +87,14 @@ type Props = {
   complexes?: readonly BarbellComplexResponse[] | null;
   /** What the live weekly set counts need besides the sets (#1018). */
   volumeInputs?: VolumeResolverInputs;
+  /** The lifter's custom programs, which a proposed addition can name (#2854). */
+  customPrograms?: readonly CustomProgramSummaryResponse[];
   onSaved: (id: string) => void;
   onCancel: () => void;
 };
+
+/** A planned row moved to proposed additions, kept until the program is saved (#2854). */
+type StagedMoveRow = { dayId: string; index: number; inst: LiftInstance };
 
 const WEEK_LABELS: Record<EditableWeek, string> = {
   1: 'Week 1',
@@ -498,6 +512,7 @@ export default function ProgramEditor({
   defaultWeightIncrement,
   complexes = [],
   volumeInputs,
+  customPrograms = [],
   onSaved,
   onCancel,
 }: Props) {
@@ -754,6 +769,182 @@ export default function ProgramEditor({
     );
   }
 
+  // ---- Proposed additions (#2846, #2854) ----------------------------------------------------
+  // The lifter's list of lifts they might add to a program. Its own changes are kept at once by
+  // the section; a promote or a move changes the program, so it's staged here and applied to the
+  // list after a successful save.
+  const openProgramId = mode === 'edit' ? (existing?.id ?? null) : null;
+  // Undefined while loading, null when the list couldn't be read.
+  const [proposed, setProposed] = useState<ProposedAdditionResponse[] | null | undefined>(undefined);
+  // A promoted entry's id, and the row it added.
+  const [promotes, setPromotes] = useState<ReadonlyMap<string, { dayId: string; instId: string }>>(new Map());
+  const [moves, setMoves] = useState<readonly StagedMoveRow[]>([]);
+  // A save that stood while the list update after it failed: what went wrong, and what the save
+  // would have done next.
+  const [listFailure, setListFailure] = useState<{ message: string; programId: string; finish: () => void } | null>(
+    null,
+  );
+
+  function loadProposed() {
+    setProposed(undefined);
+    // Through a promise, so a fetch that throws at once is caught like one that rejects.
+    Promise.resolve()
+      .then(() => fetchProposedAdditions())
+      .then(setProposed, (err: unknown) => {
+        logClientError('fetchProposedAdditions', err, { program: openProgramId });
+        setProposed(null);
+      });
+  }
+  // Read once when the editor opens; a different program remounts it.
+  useEffect(loadProposed, []);
+
+  const offsets = dayOffsets(days);
+  /** A stored day (offset + 1) as the editor numbers it, by the day that saves at that offset. */
+  const dayLabelOf = (day: number): string => {
+    const idx = offsets.indexOf(day - 1);
+    return `Day ${idx >= 0 ? idx + 1 : day}`;
+  };
+  const dayLabelById = (dayId: string): string => {
+    const idx = days.findIndex((d) => d.id === dayId);
+    return idx >= 0 ? `Day ${idx + 1}` : 'a removed day';
+  };
+  const programNames = new Map(customPrograms.map((p) => [p.id, p.name]));
+  if (openProgramId !== null) programNames.set(openProgramId, existing?.name ?? '');
+  const proposedLiftChoices: Choice<string>[] = [
+    ...ALL_LIFTS.map((lift) => ({ value: lift, label: lift })),
+    ...customLifts.filter((l) => !l.archivedAt).map((l) => ({ value: l.id, label: l.name })),
+  ];
+  // The days the API knows: the saved program's, which an entry's day must be one of.
+  const savedDays: Choice<number>[] = [...new Set((existing?.specs ?? []).map((s) => s.offset))]
+    .sort((a, b) => a - b)
+    .map((offset) => ({ value: offset + 1, label: dayLabelOf(offset + 1) }));
+  const placeOfEntry = (entry: ProposedAdditionResponse): string => {
+    if (entry.programId === null) return 'No program';
+    const name = programNames.get(entry.programId) ?? 'A deleted program';
+    if (entry.day === null) return name;
+    return `${name}, ${entry.programId === openProgramId ? dayLabelOf(entry.day) : `Day ${entry.day}`}`;
+  };
+
+  function promote(entry: ProposedAdditionResponse, dayId: string) {
+    const day = days.find((d) => d.id === dayId);
+    if (!day || day.instances.length >= MAX_INSTANCES_PER_DAY) return;
+    const instId = uid();
+    setDays((prev) =>
+      prev.map((d) =>
+        d.id !== dayId
+          ? d
+          : { ...d, instances: [...d.instances, { id: instId, lift: entry.lift, weeks: defaultWeeks(increment), modifications: [] }] },
+      ),
+    );
+    setPromotes((prev) => new Map(prev).set(entry.id, { dayId, instId }));
+  }
+
+  function undoPromote(entryId: string) {
+    const staged = promotes.get(entryId);
+    if (staged) removeInstance(staged.dayId, staged.instId);
+    setPromotes((prev) => {
+      const next = new Map(prev);
+      next.delete(entryId);
+      return next;
+    });
+  }
+
+  // "Move to proposed additions" on a row: out of every week now, onto the list after the save.
+  // A row a promote added goes back to being the entry it came from.
+  function moveToProposed(dayId: string, instId: string) {
+    const fromPromote = [...promotes].find(([, p]) => p.instId === instId);
+    if (fromPromote) {
+      undoPromote(fromPromote[0]);
+      return;
+    }
+    const day = days.find((d) => d.id === dayId);
+    const index = day?.instances.findIndex((i) => i.id === instId) ?? -1;
+    if (!day || index < 0) return;
+    setMoves((prev) => [...prev, { dayId, index, inst: day.instances[index] }]);
+    removeInstance(dayId, instId);
+  }
+
+  function undoMove(instId: string) {
+    const move = moves.find((m) => m.inst.id === instId);
+    if (!move) return;
+    setDays((prev) =>
+      prev.map((d) => {
+        if (d.id !== move.dayId) return d;
+        const instances = [...d.instances];
+        instances.splice(Math.min(move.index, instances.length), 0, move.inst);
+        return { ...d, instances };
+      }),
+    );
+    setMoves((prev) => prev.filter((m) => m !== move));
+  }
+
+  /**
+   * Applies the staged promotes and moves to the list for the saved program, after its save. Each
+   * change that lands leaves the staged set, so a retry sends only what failed. Null when all
+   * landed, else what the lifter is told.
+   */
+  async function applyListChanges(programId: string): Promise<string | null> {
+    let failure: string | null = null;
+    const rows = new Set(days.flatMap((d) => d.instances.map((i) => i.id)));
+    for (const [entryId, { instId }] of promotes) {
+      // A promoted row removed since, or its day, leaves the entry on the list.
+      if (rows.has(instId)) {
+        try {
+          await deleteProposedAddition(entryId);
+          setProposed((prev) => prev?.filter((e) => e.id !== entryId));
+        } catch (err) {
+          logClientError('deleteProposedAddition', err, { program: programId, entry: entryId });
+          failure ??= proposedAdditionError(err, 'remove a promoted lift from the list');
+          continue;
+        }
+      }
+      setPromotes((prev) => {
+        const next = new Map(prev);
+        next.delete(entryId);
+        return next;
+      });
+    }
+    for (const move of moves) {
+      // The day as the save stored it; a day left with no lifts isn't saved, so it's named by none.
+      const idx = days.findIndex((d) => d.id === move.dayId);
+      const offset = idx >= 0 ? offsets[idx] : null;
+      try {
+        const created = await createProposedAddition({
+          lift: move.inst.lift,
+          programId,
+          day: offset === null || offset === undefined ? null : offset + 1,
+        });
+        setProposed((prev) => (prev ? [...prev, created] : prev));
+        setMoves((prev) => prev.filter((m) => m !== move));
+      } catch (err) {
+        logClientError('createProposedAddition', err, { program: programId });
+        failure ??= proposedAdditionError(err, 'add a moved lift to the list');
+      }
+    }
+    return failure;
+  }
+
+  /** After a save: update the list, then `finish`, or say the list failed and offer a retry. */
+  async function afterSave(programId: string, finish: () => void) {
+    const message = await applyListChanges(programId);
+    if (message === null) finish();
+    else setListFailure({ message, programId, finish });
+  }
+
+  function retryListChanges() {
+    if (!listFailure) return;
+    const { programId, finish } = listFailure;
+    startTransition(async () => {
+      const message = await applyListChanges(programId);
+      if (message === null) {
+        setListFailure(null);
+        finish();
+      } else {
+        setListFailure({ message, programId, finish });
+      }
+    });
+  }
+
   // Validates name, length + at least one exercise and returns the spec rows and length, or null
   // (with an error set) when invalid. Uniqueness of (week, offset, lift, order)
   // is guaranteed by construction — offsets strictly increase across days and
@@ -847,9 +1038,21 @@ export default function ProgramEditor({
             logClientError('redateMacrocycle', err, { program: saved.id });
           }
         }
-        onSaved(saved.id);
+        await afterSave(saved.id, () => onSaved(saved.id));
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Failed to save program.');
+      }
+    });
+  }
+
+  function switchTo(programId: string) {
+    startTransition(async () => {
+      try {
+        const result = await switchProgram(programId);
+        router.push(`/macrocycle/${result.macrocycleNum}`);
+        router.refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Failed to save or switch program.');
       }
     });
   }
@@ -858,14 +1061,14 @@ export default function ProgramEditor({
     const specs = collectSpecs();
     if (!specs) return;
     startTransition(async () => {
+      let saved: CustomProgramResponse;
       try {
-        const saved = await persist(specs);
-        const result = await switchProgram(saved.id);
-        router.push(`/macrocycle/${result.macrocycleNum}`);
-        router.refresh();
+        saved = await persist(specs);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Failed to save or switch program.');
+        return;
       }
+      await afterSave(saved.id, () => switchTo(saved.id));
     });
   }
 
@@ -943,14 +1146,25 @@ export default function ProgramEditor({
                   <div key={inst.id} className={styles.instanceRow}>
                     <div className={styles.instanceHeader}>
                       <strong>{liftLabel(inst.lift)}</strong>
-                      <button
-                        type="button"
-                        className={styles.btnSecondary}
-                        aria-label={`Remove ${liftLabel(inst.lift)} #${i + 1} from Day ${n}`}
-                        onClick={() => removeInstance(day.id, inst.id)}
-                      >
-                        Remove
-                      </button>
+                      <span className={styles.instanceActions}>
+                        <button
+                          type="button"
+                          className={styles.btnSecondary}
+                          aria-label={`Move ${liftLabel(inst.lift)} #${i + 1} from Day ${n} to proposed additions`}
+                          title="Takes this lift out of every week and keeps it in Proposed additions, when you save"
+                          onClick={() => moveToProposed(day.id, inst.id)}
+                        >
+                          Move to proposed additions
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.btnSecondary}
+                          aria-label={`Remove ${liftLabel(inst.lift)} #${i + 1} from Day ${n}`}
+                          onClick={() => removeInstance(day.id, inst.id)}
+                        >
+                          Remove
+                        </button>
+                      </span>
                     </div>
                     <label className={styles.groupField}>
                       Group{' '}
@@ -1398,9 +1612,64 @@ export default function ProgramEditor({
         <ProgramVolume specs={volumeSpecs} inputs={volumeInputs} />
       </div>
 
+      <ProposedAdditionsSection
+        entries={proposed === null ? null : orderProposedAdditions(proposed ?? [], openProgramId)}
+        programId={openProgramId}
+        programNames={programNames}
+        liftChoices={proposedLiftChoices}
+        savedDays={savedDays}
+        promoteDays={days
+          .map((d, idx) => ({ d, choice: { value: d.id, label: `Day ${idx + 1}` } }))
+          .filter(({ d }) => d.instances.length < MAX_INSTANCES_PER_DAY)
+          .map(({ choice }) => choice)}
+        placeOf={placeOfEntry}
+        promoteDefault={(entry) =>
+          entry.programId === openProgramId && entry.day !== null ? days[offsets.indexOf(entry.day - 1)]?.id : undefined
+        }
+        staged={{
+          promotes: new Map([...promotes].map(([id, p]) => [id, { dayLabel: dayLabelById(p.dayId) }])),
+          moves: moves.map((m) => ({ key: m.inst.id, liftName: liftLabel(m.inst.lift), dayLabel: dayLabelById(m.dayId) })),
+        }}
+        onEntries={(update) => setProposed((prev) => (prev ? update(prev) : prev))}
+        onReload={loadProposed}
+        onPromote={promote}
+        onUndoPromote={undoPromote}
+        onUndoMove={undoMove}
+      />
+
       {/* An alert, so a refused save is announced: its message is below the long week tables. */}
       {error && <p className={styles.errorNote} role="alert">{error}</p>}
 
+      {/* The program saved but the list didn't change with it (#2854): the save stands, and the
+          lifter can try the list again or go on without it. */}
+      {listFailure && (
+        <div className={styles.errorNote} role="alert">
+          <p>The program is saved, but your proposed additions weren’t updated. {listFailure.message}</p>
+          <p className={styles.infoText}>
+            Going on without trying again leaves the list as it is: a lift you moved out of the program
+            isn’t kept there.
+          </p>
+          <div className={styles.programActions}>
+            <button type="button" className={styles.btnPrimary} onClick={retryListChanges} disabled={isPending}>
+              {isPending ? 'Trying…' : 'Try again'}
+            </button>
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              disabled={isPending}
+              onClick={() => {
+                const { finish } = listFailure;
+                setListFailure(null);
+                finish();
+              }}
+            >
+              Go on without
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!listFailure && (
       <div className={styles.programActions}>
         <button type="button" className={styles.btnSecondary} onClick={onCancel} disabled={isPending}>
           Cancel
@@ -1412,6 +1681,7 @@ export default function ProgramEditor({
           {isPending ? 'Saving…' : 'Save & Switch to This Program'}
         </button>
       </div>
+      )}
     </div>
   );
 }

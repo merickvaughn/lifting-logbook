@@ -208,6 +208,11 @@ export const {
   // The logger's + Group lists saved groups when it opens, and pairs lifts for every Day N of the
   // program, which its Ungroup can delete (#1744).
   fetchSavedGroups,
+  // The program editor's Proposed additions section, and the read-only lists under My Programs (#2854).
+  fetchProposedAdditions,
+  createProposedAddition,
+  updateProposedAddition,
+  deleteProposedAddition,
   createProgramDayGroup,
   deleteProgramDayGroup,
   // Settings → Phases edits the lifter's diet and training phase stretches (#1563), and re-reads

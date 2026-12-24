@@ -404,6 +404,30 @@
 
 .addExerciseRow { display: flex; align-items: center; gap: 0.5rem; }
 
+/* A row's Remove and Move to proposed additions, which wrap on a phone (#2854). */
+.instanceActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+
+/* The editor's Proposed additions section (#2854), and the read-only lists under My Programs. */
+.proposedSection { margin-top: 1rem; }
+.proposedList { list-style: none; margin: 0 0 0.75rem; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.proposedItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 6px;
+  background: var(--color-surface);
+}
+.proposedActions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.proposedForm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; font-size: 0.875rem; }
+.proposedAdd, .proposedEdit { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+.proposedEdit { width: 100%; }
+.proposedReadOnly { margin: 0.25rem 0 0; font-size: 0.8125rem; }
+.proposedReadOnly ul { margin: 0.125rem 0 0; padding-left: 1.25rem; }
+
 .addDayButton {
   align-self: flex-start;
   padding: 0.5rem 0.875rem;

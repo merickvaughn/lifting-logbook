@@ -377,6 +377,9 @@ function createInitialState() {
     // /lifts/groups (#1742) — the user's saved supersets and circuits, as stored (lifts without names).
     savedGroups: [],
     groupSeq: 0,
+    // /proposed-additions (#2854) — the lifter's list of lifts they might add to a program.
+    proposedAdditions: [],
+    proposedSeq: 0,
     // /phases (#1563) — the user's diet and training phase stretches.
     phaseStretches: [],
     phaseSeq: 0,
@@ -2088,6 +2091,83 @@ const server = createServer(async (req, res) => {
     }
     Object.assign(existing, body);
     json(res, groupResponse(existing));
+    return;
+  }
+
+  // -------------------------------------------------------------------------
+  // /proposed-additions (#2853, #2854) — list, create, edit and delete, with the API's limits: at
+  // most 100 entries, and a day the program has (its offset plus one). The mock takes any lift and
+  // names it as given, or a custom lift by its name.
+  // -------------------------------------------------------------------------
+  const proposedResponse = (e) => ({
+    ...e,
+    liftName: state.customLifts.find((l) => l.id === e.lift)?.name ?? e.lift,
+  });
+  const proposedPlaceError = (programId, day) => {
+    if (programId === null) return day === null ? null : 'A day needs a program';
+    const program = state.customPrograms.find((p) => p.id === programId);
+    if (!program) return `'${programId}' is not one of your programs`;
+    const specs = state.customProgramSpecs.get(programId) ?? [];
+    if (day !== null && !specs.some((r) => r.offset === day - 1)) return `'${program.name}' has no day ${day}`;
+    return null;
+  };
+  if (method === 'GET' && url.pathname === '/proposed-additions') {
+    json(res, state.proposedAdditions.map(proposedResponse));
+    return;
+  }
+  if (method === 'POST' && url.pathname === '/proposed-additions') {
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const programId = body.programId ?? null;
+    const day = body.day ?? null;
+    const problem =
+      state.proposedAdditions.length >= 100 ? 'You can keep up to 100 proposed additions' : proposedPlaceError(programId, day);
+    if (problem) {
+      json(res, { statusCode: 400, message: problem }, 400);
+      return;
+    }
+    state.proposedSeq += 1;
+    const created = {
+      id: `proposed-${state.proposedSeq}`,
+      lift: body.lift,
+      programId,
+      day,
+      note: body.note || null,
+      createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, state.proposedSeq)).toISOString(),
+    };
+    state.proposedAdditions.push(created);
+    json(res, proposedResponse(created), 201);
+    return;
+  }
+  const proposedMatch = url.pathname.match(/^\/proposed-additions\/([^/]+)$/);
+  if (proposedMatch && (method === 'PATCH' || method === 'DELETE')) {
+    const id = decodeURIComponent(proposedMatch[1]);
+    const existing = state.proposedAdditions.find((e) => e.id === id);
+    if (method === 'DELETE') {
+      state.proposedAdditions = state.proposedAdditions.filter((e) => e.id !== id);
+      noContent(res);
+      return;
+    }
+    if (!existing) {
+      json(res, { statusCode: 404, message: `Proposed addition '${id}' not found` }, 404);
+      return;
+    }
+    const body = await readBody(req);
+    if (rejectIfInvalidBody(res, body)) return;
+    const programId = body.programId === undefined ? existing.programId : body.programId;
+    const day = body.day !== undefined ? body.day : body.programId === null ? null : existing.day;
+    const problem = proposedPlaceError(programId, day);
+    if (problem) {
+      json(res, { statusCode: 400, message: problem }, 400);
+      return;
+    }
+    Object.assign(existing, {
+      ...(body.lift !== undefined && { lift: body.lift }),
+      programId,
+      day,
+      ...(body.note !== undefined && { note: body.note || null }),
+    });
+    json(res, proposedResponse(existing));
     return;
   }
 
