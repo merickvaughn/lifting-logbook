@@ -530,7 +530,8 @@ function RecordMeasurements({
     if (!bar) return;
     const root = document.documentElement;
     root.style.setProperty('--bottom-strip-room', `${bar.offsetHeight + 8}px`);
-    if (saved) lastField.current?.scrollIntoView?.({ block: 'nearest' });
+    // The field's whole row, so its name stays in view too, not under the sticky header.
+    if (saved) (lastField.current?.closest(`.${styles.measureRow}`) ?? lastField.current)?.scrollIntoView?.({ block: 'nearest' });
     return () => {
       root.style.removeProperty('--bottom-strip-room');
     };
