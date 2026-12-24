@@ -7086,6 +7086,7 @@
           "transaction-timeout",
           "workout-before-macrocycle",
           "workout-has-sets",
+          "workout-move-incomplete",
           "workout-not-found",
           "workout-sets-collide"
         ]

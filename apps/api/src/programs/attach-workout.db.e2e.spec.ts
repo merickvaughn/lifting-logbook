@@ -9,6 +9,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
 import type { NonCycleWorkoutResponse } from '@lifting-logbook/types';
 import { MACROCYCLE_ID_HEADER, NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
+import { PrismaLiftRecordRepository } from '../adapters/prisma/lift-record.repository';
 import { createTestApp } from '../testing/create-test-app';
 
 const APP_ROLE_URL = process.env.LIFTING_TC_DATABASE_URL;
@@ -23,7 +24,8 @@ const DB_E2E_HOOK_TIMEOUT_MS = 30_000;
 const PROGRAM = '5-3-1';
 const USER_ALICE = 'attach-workout-db-alice';
 const USER_BOB = 'attach-workout-db-bob';
-const USERS = [USER_ALICE, USER_BOB];
+const USER_CAROL = 'attach-workout-db-carol';
+const USERS = [USER_ALICE, USER_BOB, USER_CAROL];
 
 async function cleanup(owner: PrismaClient): Promise<void> {
   const where = { userId: { in: USERS } };
@@ -125,5 +127,32 @@ describeOrSkip('POST workouts/:workoutNum/attach (full app, lifting_app role)', 
     );
     expect(res.statusCode).toBe(404);
     expect(await owner.liftRecord.count({ where: { userId: USER_BOB, program: NON_CYCLE_PROGRAM } })).toBe(2);
+  });
+
+  it('rolls the whole move back when the append lands fewer sets than it deleted', async () => {
+    const { macrocycleId, workout } = await setUp(USER_CAROL);
+    // The real append, short one set: it writes the rest, so the rollback has something to undo.
+    const append = PrismaLiftRecordRepository.prototype.appendLiftRecords;
+    const spy = jest
+      .spyOn(PrismaLiftRecordRepository.prototype, 'appendLiftRecords')
+      .mockImplementationOnce(function (this: PrismaLiftRecordRepository, program, records, options) {
+        return append.call(this, program, records.slice(0, -1), options);
+      });
+    try {
+      const res = await injectAs(
+        USER_CAROL,
+        'POST',
+        `/programs/${PROGRAM}/macrocycles/1/workouts/2/attach`,
+        { sourceMacrocycleId: workout.macrocycleId, sourceWorkoutNum: workout.workoutNum },
+        macrocycleId,
+      );
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({ code: 'workout-move-incomplete' });
+    } finally {
+      spy.mockRestore();
+    }
+    // Nothing moved: both sets are still the non-cycle workout's, and none is under workout 2.
+    expect(await owner.liftRecord.count({ where: { userId: USER_CAROL, program: NON_CYCLE_PROGRAM } })).toBe(2);
+    expect(await owner.liftRecord.count({ where: { userId: USER_CAROL, program: PROGRAM } })).toBe(0);
   });
 });

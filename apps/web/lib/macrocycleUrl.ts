@@ -72,9 +72,11 @@ const LIFTER_MESSAGE_CODES = new Set([
   // A write to imported history, which says to undo its import to correct it (#1996).
   'macrocycle-read-only',
   // A move into a workout that has sets, or of a workout before the macrocycle's start, which
-  // says what to pick or change instead (#2790).
+  // says what to pick or change instead, and a move refused because not every set landed, which
+  // says nothing moved (#2790).
   'workout-has-sets',
   'workout-before-macrocycle',
+  'workout-move-incomplete',
 ]);
 
 /**

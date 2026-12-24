@@ -187,7 +187,9 @@ describe('Attach a logged workout to the current macrocycle (e2e, in-memory adap
     expect(await (await repos()).liftRecord.getLiftRecords(PROGRAM, 1, 1)).toHaveLength(3);
   });
 
-  it('refuses the move when not every set lands, rather than lose the ones skipped', async () => {
+  // The in-memory adapter has no transaction, so the rollback that keeps the sets is checked
+  // against Postgres in attach-workout.db.e2e.spec.ts; this checks the refusal and its code.
+  it('refuses the move with its own code when not every set lands', async () => {
     const { nonCycle, attach } = await setUp();
     const workout = await nonCycle();
     // A set whose key is already taken is skipped by the append: say one of the three was.
@@ -195,7 +197,7 @@ describe('Attach a logged workout to the current macrocycle (e2e, in-memory adap
     try {
       const res = await attach(1, workout);
       expect(res.statusCode).toBe(409);
-      expect(res.json()).toMatchObject({ code: 'workout-has-sets' });
+      expect(res.json()).toMatchObject({ code: 'workout-move-incomplete' });
     } finally {
       append.mockRestore();
     }

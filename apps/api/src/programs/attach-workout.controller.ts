@@ -74,13 +74,16 @@ export class AttachWorkoutController {
     );
     // Counted by grouped queries, not by reading every set (#982, #1019): the non-cycle macrocycle
     // never ends, so it is always a candidate, and holds every non-cycle set the user has logged.
-    const counts = await Promise.all(
-      sources.map((source) => repos.liftRecord.getLoggedSetCounts(source.program, source.macrocycleNum)),
+    const counted = await Promise.all(
+      sources.map(async (source) => ({
+        source,
+        counts: await repos.liftRecord.getLoggedSetCounts(source.program, source.macrocycleNum),
+      })),
     );
     const found: AttachableWorkoutResponse[] = [];
-    sources.forEach((source, i) => {
+    for (const { source, counts } of counted) {
       const byWorkout = new Map<number, { date: Date; sets: number }>();
-      for (const { workoutNum, firstDate, sets } of counts[i] ?? []) {
+      for (const { workoutNum, firstDate, sets } of counts) {
         const seen = byWorkout.get(workoutNum);
         if (!seen) byWorkout.set(workoutNum, { date: firstDate, sets });
         else byWorkout.set(workoutNum, { date: firstDate < seen.date ? firstDate : seen.date, sets: seen.sets + sets });
@@ -96,7 +99,7 @@ export class AttachWorkoutController {
           sets,
         });
       }
-    });
+    }
     return found.sort((a, b) => b.date.localeCompare(a.date) || a.program.localeCompare(b.program) || b.workoutNum - a.workoutNum);
   }
 
@@ -157,9 +160,11 @@ export class AttachWorkoutController {
     // The append skips a set whose key is taken. The lock and the empty-target check rule that out,
     // but a set deleted at the source and skipped here would be lost, so the request rolls back.
     if (moved !== sets.length) {
+      // Its own code and a warning: this is the guard above failing, not an occupied workout.
+      this.logger.warn(`attach: append landed ${moved} of ${sets.length} sets into workout ${workoutNum}; rolled back`);
       throw new RequestConflictError(
         `Only ${moved} of the workout’s ${sets.length} sets could move into workout ${workoutNum}. Nothing was moved.`,
-        { code: 'workout-has-sets' },
+        { code: 'workout-move-incomplete' },
       );
     }
     // The lifter did this workout, so a skip saved for it no longer says what happened.
