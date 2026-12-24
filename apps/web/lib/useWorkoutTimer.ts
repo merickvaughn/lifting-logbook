@@ -31,6 +31,7 @@ import type {
   TimerWakeLock,
   TimerWorkoutKey,
 } from '@lifting-logbook/core';
+import { REST_END_OVERRIDE_KEY, loadRestEndOverride, saveRestEndOverride } from './restEndOverride';
 import { cueSeconds } from './timerAlerts';
 import { cancelSpeech, speak, willSpeak } from './timerSpeech';
 import { saveTimerSettings, syncTimerSettings, timerStorage } from './timerSettings';
@@ -110,6 +111,16 @@ export interface UseWorkoutTimerResult extends WorkoutTimerView, WorkoutTimerCon
    * to say (#2633).
    */
   updateSettings: (next: TimerSettings) => RunningPhaseChange | undefined;
+  /**
+   * Whether a rest that runs out starts the next set, for this workout (#2886): the bar's switch
+   * where chosen, else the saved When a rest ends choice.
+   */
+  autoNextSet: boolean;
+  /**
+   * Sets {@link autoNextSet} for this workout only, leaving the saved settings alone. Turned on
+   * while a rest is already past zero, the next set starts now.
+   */
+  setAutoNextSet: (on: boolean) => void;
   /** False until the persisted blob has been read — avoids an SSR/client mismatch. */
   hydrated: boolean;
   /** Phase-transition copy for the polite live region. Empty before the first phase. */
@@ -361,6 +372,45 @@ export function useWorkoutTimer(
     settingsRef.current = settings;
   }, [settings]);
 
+  // The bar's Auto next set for this workout (#2886), as `countUp`; `null` follows the settings.
+  // Read after mount for the same reason as the settings. A run that moves from a provisional key
+  // to its workout's (#1571) takes its choice along. This carry is separate from the run's because
+  // the choice can exist with no run (switched, then End timer), and it never overwrites a choice
+  // already stored under the new key.
+  const [countUpOverride, setCountUpOverride] = useState<boolean | null>(null);
+  const countUpOverrideRef = useRef<boolean | null>(null);
+  const overrideWorkoutRef = useRef(workout);
+  useEffect(() => {
+    const carried = countUpOverrideRef.current;
+    const from = overrideWorkoutRef.current;
+    overrideWorkoutRef.current = workout;
+    let loaded = loadRestEndOverride(workout);
+    if (loaded === null && carried !== null && isProvisionalWorkoutKey(from) && !isProvisionalWorkoutKey(workout)) {
+      saveRestEndOverride(workout, carried);
+      loaded = carried;
+    }
+    countUpOverrideRef.current = loaded;
+    setCountUpOverride(loaded);
+  }, [workout]);
+  // Another tab's switch on this workout: both tabs tick the same run, so a stale choice here would
+  // move a rest on, or hold it, against the lifter's (#2886). `null` is a cleared store.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== REST_END_OVERRIDE_KEY && event.key !== null) return;
+      const loaded = loadRestEndOverride(workout);
+      countUpOverrideRef.current = loaded;
+      setCountUpOverride(loaded);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [workout]);
+  /** The behaviour the run follows: the settings, with this workout's When a rest ends. */
+  const runBehavior = useCallback(() => {
+    const behavior = settingsRef.current.behavior;
+    const countUp = countUpOverrideRef.current;
+    return countUp === null ? behavior : { ...behavior, countUp };
+  }, []);
+
   // The phase said aloud (#2712), after `afterCue` (the end sound that led into it) so the voice
   // doesn't talk over the bell.
   const sayAloud = useCallback((text: string, afterCue: TimerCue | null) => {
@@ -474,7 +524,7 @@ export function useWorkoutTimer(
         queue,
         lifts,
         workout,
-        behavior: settingsRef.current.behavior,
+        behavior: runBehavior(),
         now,
       });
       if (next === previous) return false;
@@ -503,7 +553,7 @@ export function useWorkoutTimer(
       commitRun(next);
       return began || ranOut;
     },
-    [queue, lifts, workout, commitRun, sayAloud],
+    [queue, lifts, workout, commitRun, sayAloud, runBehavior],
   );
 
   const startAt = useCallback(
@@ -572,6 +622,29 @@ export function useWorkoutTimer(
     setAnnouncement('');
   }, [dispatch]);
 
+  // A rest already past zero has run out, which is when Auto next set moves on, so turning it on
+  // then starts the next set now: the tick would date that set from when the rest ran out (#2886).
+  // A paused run moves on and stays paused, so Resume starts the set afresh.
+  const setAutoNextSet = useCallback(
+    (on: boolean) => {
+      const countUp = !on;
+      countUpOverrideRef.current = countUp;
+      setCountUpOverride(countUp);
+      saveRestEndOverride(workout, countUp);
+      const current = runRef.current;
+      const active = activeTimerPhase(queue, current);
+      if (
+        on &&
+        current !== null &&
+        active?.phase.kind === 'rest' &&
+        phaseRemaining(active.phase, current, Date.now()) <= 0
+      ) {
+        dispatch({ type: 'next' });
+      }
+    },
+    [workout, queue, dispatch],
+  );
+
   // ---------------------------------------------------------------------------
   // Tick
   // ---------------------------------------------------------------------------
@@ -586,7 +659,7 @@ export function useWorkoutTimer(
       const onPhase = activeTimerPhase(queue, current);
       if (!current || !onPhase) return;
       const now = Date.now();
-      const behavior = settingsRef.current.behavior;
+      const behavior = runBehavior();
       const cue = timerTickCue({
         phase: onPhase.phase,
         run: current,
@@ -612,7 +685,7 @@ export function useWorkoutTimer(
       if (cue.sound && !(replaced && moved)) webTimerAlerts.play(cue.sound, behavior);
       if (cue.vibrate !== null) webTimerAlerts.vibrate(behavior.alert, cue.vibrate);
     };
-  }, [queue, dispatch]);
+  }, [queue, dispatch, runBehavior]);
 
   const active = run !== null && run.pausedAt === null;
 
@@ -678,6 +751,8 @@ export function useWorkoutTimer(
     sessionProgress: queue.length > 0 && activeIndex >= 0 ? activeIndex / queue.length : 0,
     settings,
     updateSettings,
+    autoNextSet: !(countUpOverride ?? settings.behavior.countUp),
+    setAutoNextSet,
     hydrated,
     announcement,
     finished,
