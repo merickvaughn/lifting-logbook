@@ -56,6 +56,19 @@ test('logs the day’s weight from the workout logger, which History lists (#270
   await expect(list.getByRole('row', { name: new RegExp(`${date} 183\\.2 lbs`) })).toBeVisible();
 });
 
+// spec: rule-320
+test('the workout’s start prompt saves a weigh-in with a decimal (#2873)', async ({ page, request }) => {
+  // The journey's workout 1 has chin-ups and no weigh-in on its date, so it opens with the prompt.
+  await request.get(`${MOCK_API}/__reset?withJourney=true`);
+  await page.goto('/macrocycle/1/workout/1');
+  const putRequest = page.waitForRequest((req) => req.method() === 'PUT' && /\/body-weight\/[\d-]+$/.test(req.url()));
+  // The browser refused 177.6 while the prompt's field had step="0.5".
+  await page.getByLabel('Body weight (lbs)', { exact: true }).fill('177.6');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  expect((await putRequest).postDataJSON()).toEqual({ weight: 177.6, unit: 'lbs' });
+  await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(0);
+});
+
 test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)', async ({ page }) => {
   await page.goto('/history');
   await page.getByRole('tab', { name: 'Measurements' }).click();
