@@ -1560,7 +1560,7 @@ Measurements, age and physique settings are never sent to a language model.
 
 ### requirement-245
 
-**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+**Status:** accepted · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
 
 The lifter can set, change and clear one maintenance body-weight range, a bottom and a top in lb or
 kg, on the physique settings. A bottom that isn't below the top, or an edge outside the weigh-in
@@ -1596,7 +1596,7 @@ The weight projection says when the projected trend enters or leaves the mainten
 
 ### requirement-250
 
-**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+**Status:** accepted · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
 
 The data export carries the maintenance range.
 

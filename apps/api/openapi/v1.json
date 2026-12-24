@@ -13468,6 +13468,44 @@
           "completed"
         ]
       },
+      "MaintenanceRange": {
+        "type": "object",
+        "properties": {
+          "bottom": {
+            "type": "number"
+          },
+          "top": {
+            "type": "number"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/WeightUnit"
+          }
+        },
+        "required": [
+          "bottom",
+          "top",
+          "unit"
+        ]
+      },
+      "MaintenanceRangeDto": {
+        "type": "object",
+        "properties": {
+          "bottom": {
+            "type": "number"
+          },
+          "top": {
+            "type": "number"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/WeightUnit"
+          }
+        },
+        "required": [
+          "bottom",
+          "top",
+          "unit"
+        ]
+      },
       "MissingTrainingMaxResponse": {
         "type": "object",
         "properties": {
@@ -15029,12 +15067,21 @@
           },
           "settings": {
             "$ref": "#/components/schemas/PhysiqueSettings"
+          },
+          "maintenanceRange": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceRange"
+              }
+            ],
+            "nullable": true
           }
         },
         "required": [
           "age",
           "ageSetOn",
-          "settings"
+          "settings",
+          "maintenanceRange"
         ]
       },
       "ProgramDayGroupLiftDto": {
@@ -17596,6 +17643,14 @@
                 ]
               }
             },
+            "nullable": true
+          },
+          "maintenanceRange": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceRangeDto"
+              }
+            ],
             "nullable": true
           }
         }

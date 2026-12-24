@@ -469,6 +469,8 @@ function createInitialState() {
     physiqueAge: null,
     physiqueAgeSetOn: null,
     physiqueSettings: null,
+    // The maintenance range (#2874), as sent; null until set.
+    maintenanceRange: null,
     timerSettings: null,
     // The lifter's equipment (#2287), null while no list is saved.
     equipment: null,
@@ -1011,7 +1013,12 @@ function physiqueResponse(today) {
 }
 
 function physiqueSettingsResponse() {
-  return { age: state.physiqueAge, ageSetOn: state.physiqueAgeSetOn, settings: physiqueSettingsOf(state.physiqueSettings) };
+  return {
+    age: state.physiqueAge,
+    ageSetOn: state.physiqueAgeSetOn,
+    settings: physiqueSettingsOf(state.physiqueSettings),
+    maintenanceRange: state.maintenanceRange,
+  };
 }
 
 /**
@@ -2835,8 +2842,14 @@ const server = createServer(async (req, res) => {
     const body = await readBody(req);
     if (rejectIfInvalidBody(res, body)) return;
     // A body with neither would save nothing, so the API refuses it, as it does an age without a date.
-    if (body.age === undefined && body.settings === undefined) {
-      json(res, { statusCode: 400, message: 'Send age, settings or both' }, 400);
+    if (body.age === undefined && body.settings === undefined && body.maintenanceRange === undefined) {
+      json(res, { statusCode: 400, message: 'Send age, settings, maintenanceRange or a mix of them' }, 400);
+      return;
+    }
+    // The API refuses a range core's findMaintenanceRangeProblem refuses; the form checks the same
+    // rule before sending, so the mock only keeps the order check.
+    if (body.maintenanceRange && !(body.maintenanceRange.bottom < body.maintenanceRange.top)) {
+      json(res, { statusCode: 400, message: 'The bottom must be below the top.' }, 400);
       return;
     }
     const today = url.searchParams.get('today');
@@ -2849,6 +2862,7 @@ const server = createServer(async (req, res) => {
       state.physiqueAgeSetOn = body.age === null ? null : today;
     }
     if (body.settings !== undefined) state.physiqueSettings = body.settings;
+    if (body.maintenanceRange !== undefined) state.maintenanceRange = body.maintenanceRange;
     json(res, physiqueSettingsResponse());
     return;
   }

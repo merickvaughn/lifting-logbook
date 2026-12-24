@@ -45,7 +45,7 @@ beforeEach(() => {
   mockSaveUnit.mockReset().mockResolvedValue({ midThighDistanceCm: 15.24 } as Awaited<ReturnType<typeof saveLengthUnit>>);
   mockFatHistory.mockReset().mockResolvedValue(NO_FAT_HISTORY);
   mockSaveFormula.mockReset().mockResolvedValue({} as Awaited<ReturnType<typeof saveBodyFatFormula>>);
-  mockPhysiqueSettings.mockReset().mockResolvedValue({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS });
+  mockPhysiqueSettings.mockReset().mockResolvedValue({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS, maintenanceRange: null });
 });
 
 async function openTab(measurements: BodyMeasurementResponse[] = [], lengthUnit: 'in' | 'cm' = 'in') {
@@ -571,7 +571,7 @@ describe('Body fat by method (#2072)', () => {
     await waitFor(() => expect(mockPhysiqueSettings).toHaveBeenCalled());
     const regionsBefore = [...form().querySelectorAll('[aria-live]')];
 
-    await act(async () => answer({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS }));
+    await act(async () => answer({ age: null, ageSetOn: null, settings: DEFAULT_PHYSIQUE_SETTINGS, maintenanceRange: null }));
     const hint = await within(form()).findByText(/This method needs your age, which isn’t set\./);
     const region = hint.closest('[aria-live]');
     expect(region).toHaveAttribute('aria-live', 'polite');
@@ -579,7 +579,7 @@ describe('Body fat by method (#2072)', () => {
   });
 
   it('says nothing about the age once one is set, and says when it could not be read (#2276)', async () => {
-    mockPhysiqueSettings.mockResolvedValue({ age: 34, ageSetOn: '2026-12-01', settings: DEFAULT_PHYSIQUE_SETTINGS });
+    mockPhysiqueSettings.mockResolvedValue({ age: 34, ageSetOn: '2026-12-01', settings: DEFAULT_PHYSIQUE_SETTINGS, maintenanceRange: null });
     const user = await openTab();
     await user.selectOptions(methodSelect(), 'Jackson-Pollock seven-site (skinfolds) (calculated)');
     await waitFor(() => expect(mockPhysiqueSettings).toHaveBeenCalled());

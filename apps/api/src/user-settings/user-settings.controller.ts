@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Inject, Logger, Patch, Put, Query } from '@nestjs/common';
-import { normalizeTimerSettings, parsePhysiqueSettings } from '@lifting-logbook/core';
+import { findMaintenanceRangeProblem, normalizeTimerSettings, parsePhysiqueSettings } from '@lifting-logbook/core';
 import type {
   EquipmentResponse,
   PhysiqueSettingsResponse,
@@ -91,8 +91,19 @@ export class PhysiqueSettingsController {
     @Query('today') todayParam: string | undefined,
     @CurrentUser() user: AuthUser,
   ): Promise<PhysiqueSettingsResponse> {
-    if (dto.age === undefined && dto.settings === undefined) throw new InvalidRequestError('Send age, settings or both');
+    if (dto.age === undefined && dto.settings === undefined && dto.maintenanceRange === undefined) {
+      throw new InvalidRequestError('Send age, settings, maintenanceRange or a mix of them');
+    }
     const patch: PhysiquePatch = {};
+    if (dto.maintenanceRange !== undefined && dto.maintenanceRange !== null) {
+      const problem = findMaintenanceRangeProblem(dto.maintenanceRange);
+      if (problem !== null) throw new InvalidRequestError(problem);
+      const { bottom, top, unit } = dto.maintenanceRange;
+      // Stored as entered, never converted or rounded (docs/standards/training-max-precision.md).
+      patch.maintenanceRange = { bottom, top, unit };
+    } else if (dto.maintenanceRange === null) {
+      patch.maintenanceRange = null;
+    }
     if (dto.age !== undefined) patch.age = dto.age === null ? null : { age: dto.age, setOn: parseWriteToday(todayParam) };
     if (dto.settings !== undefined && dto.settings !== null) {
       const parsed = parsePhysiqueSettings(dto.settings);
@@ -109,7 +120,12 @@ export class PhysiqueSettingsController {
   }
 
   private toResponse(stored: StoredPhysique): PhysiqueSettingsResponse {
-    return { age: stored.age, ageSetOn: stored.ageSetOn, settings: readStoredPhysiqueSettings(stored.settings, this.logger) };
+    return {
+      age: stored.age,
+      ageSetOn: stored.ageSetOn,
+      settings: readStoredPhysiqueSettings(stored.settings, this.logger),
+      maintenanceRange: stored.maintenanceRange,
+    };
   }
 }
 
