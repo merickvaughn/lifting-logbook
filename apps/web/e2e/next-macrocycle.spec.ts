@@ -25,6 +25,44 @@ test('starts the next macrocycle on the same program in one click and shows the 
   await expect(page.getByRole('heading', { name: 'Macrocycle 2', exact: true })).toBeVisible();
 });
 
+// #2807: a past start date on or before workouts logged in the ending macrocycle is allowed, with
+// a notice saying how many stay behind and how to move them.
+// spec: rule-323
+test('warns when a past start date is on or before logged workouts, and still starts', async ({ page, request }) => {
+  // withGroups makes the mock keep the sets logged below, so the dashboard counts them as logged.
+  await request.get(`${MOCK_API}/__reset?withGroups=true`);
+  for (const [workoutNum, date] of [
+    [1, '2025-01-06'],
+    [2, '2025-01-08'],
+  ] as const) {
+    const res = await request.post(`${MOCK_API}/v1/programs/5-3-1/lift-records`, {
+      data: { program: '5-3-1', macrocycleNum: 1, workoutNum, date, lift: 'Squat', setNum: 1, weight: 200, reps: 5 },
+    });
+    expect(res.status()).toBe(201);
+  }
+  await page.goto('/macrocycle/1');
+  await page.getByRole('button', { name: 'Start next macrocycle…' }).click();
+  await page.getByRole('button', { name: 'Change start date and training days' }).click();
+
+  const date = page.getByLabel('Start date');
+  await date.fill('2025-01-06');
+  const two = /^2 workouts of Macrocycle 1 are on or after this date\. They stay in Macrocycle 1 unless you move them: after you start, open an empty workout and choose Use a workout you already logged\.$/;
+  await expect(date).toHaveAccessibleDescription(/2 workouts of Macrocycle 1 are on or after this date/);
+  await expect(page.getByText(two)).toBeVisible();
+  await date.fill('2025-01-08');
+  await expect(page.getByText(/^1 workout of Macrocycle 1 is on or after this date\./)).toBeVisible();
+  await date.fill('2025-01-09');
+  await expect(page.getByText(/on or after this date/)).toHaveCount(0);
+
+  await date.fill('2025-01-06');
+  await page.getByRole('button', { name: 'Back to review' }).click();
+  const datesRow = page.locator('dl > div').filter({ has: page.getByRole('term').filter({ hasText: 'Start date and training days' }) });
+  await expect(datesRow).toContainText('2 workouts of Macrocycle 1 are on or after this date.');
+
+  await page.getByRole('button', { name: 'End Macrocycle 1 and start the next' }).click();
+  await expect(page.getByRole('heading', { name: 'Macrocycle 2 has started' })).toBeVisible();
+});
+
 // #2675: the lifter runs 5/3/1 for two mesocycles this time, and the new macrocycle's dashboard
 // lists six weeks, not twelve.
 test('starts a macrocycle of a chosen length, which its dashboard follows', async ({ page, request }) => {

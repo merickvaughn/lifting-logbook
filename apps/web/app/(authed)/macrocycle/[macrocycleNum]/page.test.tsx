@@ -21,8 +21,22 @@ jest.mock('@/lib/active-program', () => ({
 // The next-macrocycle card, reduced to what the page hands it (#2317). The grid is its child.
 jest.mock('./EndMacrocycle', () => ({
   __esModule: true,
-  default: ({ schedule, programs, children }: { schedule: unknown; programs: unknown; children?: ReactNode }) => (
-    <div data-schedule={JSON.stringify(schedule)} data-programs={JSON.stringify(programs)}>
+  default: ({
+    schedule,
+    programs,
+    loggedDates,
+    children,
+  }: {
+    schedule: unknown;
+    programs: unknown;
+    loggedDates: unknown;
+    children?: ReactNode;
+  }) => (
+    <div
+      data-schedule={JSON.stringify(schedule)}
+      data-programs={JSON.stringify(programs)}
+      data-logged-dates={JSON.stringify(loggedDates)}
+    >
       {children}
     </div>
   ),
@@ -66,12 +80,13 @@ describe('MacrocycleDashboardPage: the next-macrocycle card (#2317)', () => {
     if (encoded === undefined) throw new Error(`${name} attribute not found`);
     return JSON.parse(encoded.replace(/&quot;/g, '"')) as unknown;
   };
-  const renderCard = async () => {
+  const renderCard = async (dashboard: Record<string, unknown> = {}) => {
     (fetchMacrocycleDashboard as unknown as jest.Mock).mockResolvedValue({
       program: 'p',
       macrocycleNum: 1,
       macrocycleStartDate: '2026-01-05',
       weeks: [],
+      ...dashboard,
     });
     (fetchProgramSpec as unknown as jest.Mock).mockResolvedValue([]);
     (fetchTrainingMaxes as unknown as jest.Mock).mockResolvedValue([]);
@@ -88,6 +103,11 @@ describe('MacrocycleDashboardPage: the next-macrocycle card (#2317)', () => {
     const html = await renderCard();
     expect(attr(html, 'data-schedule')).toEqual({ type: 'fixed', days: [0, 2, 4] });
     expect((attr(html, 'data-programs') as { id: string }[])[0]?.id).toBe('p');
+  });
+
+  it('hands the card the day each workout was logged, for the overlap notice (#2807)', async () => {
+    const html = await renderCard({ loggedDates: { 1: '2026-01-05', 2: '2026-01-08' } });
+    expect(attr(html, 'data-logged-dates')).toEqual(['2026-01-05', '2026-01-08']);
   });
 
   it('leaves the custom programs to the form, reading none on render (#2368)', async () => {
