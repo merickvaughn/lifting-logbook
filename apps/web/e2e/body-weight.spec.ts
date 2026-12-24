@@ -105,6 +105,32 @@ test('the workout’s start prompt can change the date first, and saves the weig
   await expect(page.getByLabel('Date', { exact: true })).toHaveValue('2025-01-02');
 });
 
+// spec: requirement-266, requirement-269
+test('a date changed on the prompt is kept after leaving the workout and coming back (#2971)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withJourney=true`);
+  await page.goto('/macrocycle/1/workout/1');
+  const date = page.getByLabel('Date', { exact: true });
+  // A date typed before React hydrates the field changes the page but not React's state (#2924).
+  await expect
+    .poll(() => date.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))))
+    .toBe(true);
+  const moved = page.waitForRequest((req) => req.method() === 'PATCH' && req.url().endsWith('/workouts/1/reschedule'));
+  await date.fill('2025-01-02');
+  await page.getByLabel('Body weight (lbs)', { exact: true }).fill('181');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  expect((await moved).postDataJSON()).toEqual({ newDate: '2025-01-02' });
+  await expect(page.getByRole('button', { name: 'Save body weight' })).toBeVisible();
+
+  // Away to History and Back, as the usability test did through "Past weigh-ins".
+  await page.getByRole('link', { name: 'Past weigh-ins' }).click();
+  await expect(page).toHaveURL(/\/history\?tab=measurements/);
+  await page.goBack();
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue('2025-01-02');
+  // The logger, not the prompt: the chosen date has its weigh-in.
+  await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(0);
+  await expect(page.getByLabel('Body weight (lbs)', { exact: true })).toHaveValue('181');
+});
+
 test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)', async ({ page }) => {
   await page.goto('/history');
   await page.getByRole('tab', { name: 'Measurements' }).click();

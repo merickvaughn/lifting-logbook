@@ -459,6 +459,14 @@ The body-weight prompt offers the workout's date, so the lifter can change it be
 weigh-in is then saved for the new date, and the workout moves to it as the logger's Date row moves
 it.
 
+### requirement-269
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [#2971][i-2971] (2026-12-24)
+
+Before anything in a workout is logged, a date changed on its page (the logger's Date row or the
+body-weight prompt) moves the workout to that date, so the page shows it, and the prompt asks about
+it, when the lifter leaves and comes back. Once a set is logged, the sets carry the date.
+
 ### requirement-35
 
 **Status:** accepted · **Authority:** [J4][jobs]; [Body weight history][p-body-weight]
@@ -2114,3 +2122,4 @@ rest of that proposal does.
 [pr-1929]: https://github.com/merickvaughn/lifting-logbook/pull/1929
 [pr-1934]: https://github.com/merickvaughn/lifting-logbook/pull/1934
 [pr-2334]: https://github.com/merickvaughn/lifting-logbook/pull/2334
+[i-2971]: https://github.com/merickvaughn/lifting-logbook/issues/2971
