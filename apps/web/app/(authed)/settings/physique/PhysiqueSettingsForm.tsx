@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   convertWeight,
   DEFAULT_PHYSIQUE_SETTINGS,
+  displayWeight,
   findMaintenanceRangeProblem,
   FRAME_MEASUREMENT_NOTES,
   getMeasurementKind,
@@ -197,6 +198,7 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
   useEffect(() => setToday(localToday()), []);
 
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => {
+    if (key === 'rangeBottom' || key === 'rangeTop') rangeEntered.current = null;
     setFields((f) => ({ ...f, [key]: value }));
     setStatus(null);
     setError(null);
@@ -208,6 +210,7 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
       const stored = await updatePhysiqueSettings(body, localToday());
       setSaved(stored);
       setFields(fieldsOf(stored, unit));
+      rangeEntered.current = null;
       setStatus(done);
     } catch (err) {
       logClientError('updatePhysiqueSettings', err);
@@ -248,6 +251,31 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
     void send({ settings: null }, 'Restored the default Physique settings.');
   }
 
+  /**
+   * A new unit converts the edges already typed, so 160 lb doesn't become 160 kg (#2874 usability
+   * test). Rounded to 2 places as any converted weight is shown; an edge that isn't a number stays.
+   */
+  const setRangeUnit = (next: WeightUnit) => {
+    // Converted from the edges as last entered, so switching back gives them exactly (160, not 159.99).
+    const entered = rangeEntered.current ?? { bottom: fields.rangeBottom, top: fields.rangeTop, unit: fields.rangeUnit };
+    rangeEntered.current = entered;
+    const convert = (raw: string) => {
+      const n = Number(raw.trim());
+      return raw.trim() === '' || !Number.isFinite(n) ? raw : String(displayWeight(n, entered.unit, next));
+    };
+    setFields((f) => ({ ...f, rangeUnit: next, rangeBottom: convert(entered.bottom), rangeTop: convert(entered.top) }));
+    setStatus(null);
+    setError(null);
+  };
+  /** The edges as the lifter last typed them, and their unit; cleared on any typing in an edge. */
+  const rangeEntered = useRef<{ bottom: string; top: string; unit: WeightUnit } | null>(null);
+  const rangeError = error?.field === 'rangeBottom' || error?.field === 'rangeTop';
+  // A refused range brings its edge into view and focus, since Save is far below it.
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (rangeError) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [error, rangeError]);
+
   /** Only the input a problem is in points at the message, and is marked invalid. */
   const problemProps = (key: InputKey) =>
     error?.field === key ? { 'aria-describedby': errorId, 'aria-invalid': true } : {};
@@ -287,7 +315,7 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
   );
 
   return (
-    <form className={styles.form} onSubmit={handleSubmit} aria-label="Physique settings" noValidate>
+    <form ref={formRef} className={styles.form} onSubmit={handleSubmit} aria-label="Physique settings" noValidate>
       <section>
         <h2>Physique</h2>
         <p>
@@ -312,8 +340,7 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
       <fieldset className={styles.group}>
         <legend>Maintenance range</legend>
         <p className={styles.hint}>
-          The body weight you aim to stay within between a Cut and a Bulk, the range a Diet maintenance phase holds.
-          Leave both empty to clear it.
+          The body weight you aim to stay within when you aren’t cutting or bulking. Leave both empty to clear it.
         </p>
         <div className={styles.inputRow}>
           {numberField('rangeBottom', 'Bottom', fields.rangeUnit, fields.rangeUnit === 'kg' ? 'kilograms' : 'pounds', RANGE_LIMITS[fields.rangeUnit])}
@@ -324,7 +351,7 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
               className={styles.input}
               value={fields.rangeUnit}
               aria-label="Maintenance range unit"
-              onChange={(e) => set('rangeUnit', e.target.value as WeightUnit)}
+              onChange={(e) => setRangeUnit(e.target.value as WeightUnit)}
             >
               {WEIGHT_UNIT_OPTIONS.map((option) => (
                 <option key={option} value={option}>
@@ -334,6 +361,12 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
             </select>
           </label>
         </div>
+        {/* A range problem shows beside the range, not at the foot of a long page (#2874 usability test). */}
+        {error && rangeError && (
+          <p id={errorId} role="alert" className={styles.error}>
+            {error.message}
+          </p>
+        )}
       </fieldset>
 
       <fieldset className={styles.group}>
@@ -442,7 +475,7 @@ export default function PhysiqueSettingsForm({ initial, unit }: { initial: Physi
         </p>
       </fieldset>
 
-      {error && (
+      {error && !rangeError && (
         <p id={errorId} role="alert" className={styles.error}>
           {error.message}
         </p>

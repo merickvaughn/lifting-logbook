@@ -262,6 +262,21 @@ describe('PhysiqueSettingsForm (#2276)', () => {
       expect(edge('Bottom')).toHaveValue(null);
     });
 
+    it('converts the edges already typed when the unit changes, so 160 lb never becomes 160 kg', async () => {
+      const user = renderForm({ ...DEFAULTS, maintenanceRange: { bottom: 160, top: 175, unit: 'lbs' } });
+      await user.selectOptions(unitSelect(), 'kg');
+      expect(edge('Bottom')).toHaveValue(72.57);
+      expect(edge('Top')).toHaveValue(79.38);
+      // Back to the unit they were entered in, exactly as entered.
+      await user.selectOptions(unitSelect(), 'lbs');
+      expect(edge('Bottom')).toHaveValue(160);
+      expect(edge('Top')).toHaveValue(175);
+      // An empty edge stays empty.
+      await user.clear(edge('Top'));
+      await user.selectOptions(unitSelect(), 'kg');
+      expect(edge('Top')).toHaveValue(null);
+    });
+
     it('opens on a stored range in its own unit', () => {
       renderForm({ ...DEFAULTS, maintenanceRange: { bottom: 72.5, top: 79.4, unit: 'kg' } });
       expect(edge('Bottom')).toHaveValue(72.5);
@@ -280,7 +295,10 @@ describe('PhysiqueSettingsForm (#2276)', () => {
       const user = renderForm();
       for (const [name, value] of Object.entries(typed)) await user.type(edge(name as 'Bottom' | 'Top'), value);
       await save(user);
-      expect(screen.getByRole('alert')).toHaveTextContent(message);
+      // Shown inside the range group, beside the edge, which takes focus.
+      expect(within(range()).getByRole('alert')).toHaveTextContent(message);
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(edge(field)).toHaveFocus();
       expect(edge(field)).toHaveAttribute('aria-invalid', 'true');
       expect(edge(field)).toHaveAttribute('aria-describedby', screen.getByRole('alert').id);
       expect(edge(field === 'Bottom' ? 'Top' : 'Bottom')).not.toHaveAttribute('aria-invalid');
