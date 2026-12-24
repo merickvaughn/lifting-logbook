@@ -470,7 +470,8 @@
 
 .chartLabel {
   fill: var(--color-text-muted, #6b7280);
-  font-size: 12px;
+  /* Near the page's small text; the chart's viewBox matches its rendered width, so this is its real size (#2863). */
+  font-size: 0.8125rem;
 }
 
 .chartLineDotted {

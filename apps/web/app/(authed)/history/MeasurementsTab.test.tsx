@@ -874,3 +874,28 @@ describe('Measurement chart with one date or one value (#2862)', () => {
     expect(document.querySelectorAll('svg circle')).toHaveLength(3);
   });
 });
+
+// The chart's viewBox is as wide as it renders, so a phone doesn't scale its labels down (#2863).
+describe('Measurement chart width (#2863)', () => {
+  const original = globalThis.ResizeObserver;
+  afterEach(() => {
+    globalThis.ResizeObserver = original;
+  });
+
+  it('takes the rendered width as its viewBox width', async () => {
+    let report: ((width: number) => void) | undefined;
+    globalThis.ResizeObserver = class {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe() {
+        report = (width) => this.callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    await openTab([m('2026-11-01', 'chest', 33), m('2026-11-20', 'chest', 32)]);
+    const chart = screen.getByRole('img', { name: /^Chest over time/ });
+    expect(chart).toHaveAttribute('viewBox', '0 0 600 200');
+    act(() => report?.(340));
+    expect(chart).toHaveAttribute('viewBox', '0 0 340 200');
+  });
+});

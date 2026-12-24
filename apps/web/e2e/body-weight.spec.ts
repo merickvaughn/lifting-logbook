@@ -95,3 +95,16 @@ test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)'
   await expect(list.getByRole('row', { name: /2025-12-20 180 lbs/ })).toBeVisible();
   await expect(list.getByRole('row', { name: /2025-12-18 178\.6 lbs/ })).toBeVisible();
 });
+
+test('the weight chart labels can be read on a 390 px phone (#2863)', async ({ page, request }) => {
+  for (const [date, weight] of [['2026-12-01', 182.4], ['2026-12-09', 181]] as const) {
+    expect((await request.put(`${MOCK_API}/v1/body-weight/${date}`, { data: { weight, unit: 'lbs' } })).ok()).toBe(true);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/history');
+  await page.getByRole('tab', { name: 'Measurements' }).click();
+  const chart = page.getByRole('img', { name: /^Body weight from 2026-12-01 to 2026-12-09/ });
+  await expect(chart).toBeVisible();
+  // The viewBox follows the rendered width, so a label keeps its font size rather than shrinking to ~6 px.
+  await expect.poll(async () => (await chart.locator('text').first().boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(11);
+});
