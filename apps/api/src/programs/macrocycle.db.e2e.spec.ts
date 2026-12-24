@@ -717,6 +717,7 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
       await owner.workoutSkipOverride.create({ data: { ...at, workoutNum: 2 } });
       await owner.workoutLiftOverride.create({ data: { ...at, workoutNum: 1, lift: 'Dips', action: 'add' } });
       await owner.focusDayState.create({ data: { ...at, workoutNum: 1, state: {} } });
+      await owner.workoutEndMark.create({ data: { ...at, workoutNum: 1 } });
     }
 
     /** Each numbered table's distinct numbers for `userId`, read as the owner. */
@@ -733,8 +734,11 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
     /** `nums` for every numbered table, with `overrides` for the tables named. */
     const everyTable = (nums: number[], overrides: Partial<Record<(typeof NUMBERED_TABLES)[number], number[]>> = {}) =>
       Object.fromEntries(NUMBERED_TABLES.map((table) => [table, overrides[table] ?? nums]));
-    /** After an older import: the live macrocycle's rows on 2, and the import's set and macrocycle on 1. */
-    const afterOlderImport = everyTable([2], { lift_record: [1, 2], macrocycle: [1, 2] });
+    /**
+     * After an older import: the live macrocycle's rows on 2, and the import's set, macrocycle and
+     * end mark on 1 (an import marks the workouts it starts as ended, #2850; this one had no sets).
+     */
+    const afterOlderImport = everyTable([2], { lift_record: [1, 2], macrocycle: [1, 2], workout_end_mark: [1, 2] });
 
     /** Commits a lift-records file of `rows` (after the header) as `userId`. */
     const commitFile = (userId: string, ...rows: string[]) => {
@@ -852,7 +856,8 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
 
       const commit = await commitFile(user, OLDER_SET);
       expect(commit.statusCode).toBe(200);
-      expect(await numbersByTable(user)).toEqual({ ...unstartedOn([2]), macrocycle: [1], lift_record: [1] });
+      // The import marks its workout ended (#2850), and its undo clears the mark with the set.
+      expect(await numbersByTable(user)).toEqual({ ...unstartedOn([2]), macrocycle: [1], lift_record: [1], workout_end_mark: [1] });
 
       const undo = await injectAs(user, 'POST', `${base}/import/${(commit.json() as { batchId: string }).batchId}/undo`);
       expect(undo.statusCode).toBe(200);

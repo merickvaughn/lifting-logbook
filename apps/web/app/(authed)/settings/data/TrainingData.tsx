@@ -31,6 +31,7 @@ const COUNT_LABELS: Record<keyof TrainingDataCounts, [one: string, many: string]
   workoutDateOverrides: ['moved workout', 'moved workouts'],
   workoutSkipOverrides: ['skipped workout', 'skipped workouts'],
   workoutLiftOverrides: ['lift change in a workout', 'lift changes in workouts'],
+  workoutEndMarks: ['finished or ended workout', 'finished or ended workouts'],
   focusDayStates: ['focus day in progress', 'focus days in progress'],
   importBatches: ['import you could undo', 'imports you could undo'],
 };
