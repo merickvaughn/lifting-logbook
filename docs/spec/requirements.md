@@ -330,7 +330,7 @@ headings when the program has more than one.
 On the dashboard the current week is open and the others are closed, and any week can be opened or
 closed.
 
-### requirement-259
+### requirement-261
 
 **Status:** accepted · **Authority:** owner decision, [#2926][i-2926] (2026-12-24)
 

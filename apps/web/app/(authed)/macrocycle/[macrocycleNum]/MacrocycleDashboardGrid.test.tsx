@@ -156,7 +156,7 @@ describe('the current week (#1976)', () => {
   });
 
   // #2926: a macrocycle whose dates have all passed opened on its last week, hiding workout 1.
-  // spec: requirement-259
+  // spec: requirement-261
   it('opens the week of the first missed workout when none is upcoming, with its Day cards showing', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeksWith('completed', 'missed', 'missed')} unit="lbs" />);
     expect(screen.queryByText('Current week')).not.toBeInTheDocument();
