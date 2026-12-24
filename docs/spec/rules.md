@@ -2205,10 +2205,10 @@ Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/Wor
 A next macrocycle may start on a past date that is on or before days the ending macrocycle's
 workouts were logged on. Starting is allowed, with a warning: while the chosen start date is on or
 before the day any of those workouts was logged, the next-macrocycle form says how many are on or
-after that date, that they stay in the ending macrocycle unless moved, and that an empty workout's
-Use a workout you already logged moves them. The count follows the date as it changes, is part of
-the start date field's description and is shown on Review, and it never stops the start. A form
-with no macrocycle ending says nothing.
+after that date, that they stay in the ending macrocycle unless moved, and that opening a workout
+with nothing logged and choosing “Use a workout you already logged” moves them. The count follows
+the date as it changes, is part of the start date field's description and is shown on Review, and
+it never stops the start. A form with no macrocycle ending says nothing.
 
 Code: `apps/web/app/(authed)/macrocycle/NextMacrocycleForm.tsx` (`overlapText`),
 `apps/web/app/(authed)/macrocycle/[macrocycleNum]/page.tsx` (`loggedDates`)
