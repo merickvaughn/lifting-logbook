@@ -330,6 +330,13 @@ headings when the program has more than one.
 On the dashboard the current week is open and the others are closed, and any week can be opened or
 closed.
 
+### requirement-261
+
+**Status:** accepted · **Authority:** owner decision, [#2926][i-2926] (2026-12-24)
+
+When no workout of the macrocycle is upcoming, the dashboard opens the first week that holds a
+missed workout, so the next workout that can still be logged shows on arrival.
+
 ### requirement-220
 
 **Status:** accepted · **Authority:** [Cycle dashboard screen][p-dashboard]; [J3][jobs]
@@ -2045,6 +2052,7 @@ rest of that proposal does.
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
+[i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255
