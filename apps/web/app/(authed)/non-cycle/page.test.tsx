@@ -6,8 +6,11 @@ jest.mock('@/lib/api', () => ({
   fetchBarbellComplexes: jest.fn(),
   fetchCustomLifts: jest.fn(),
   fetchLiftCatalog: jest.fn(),
+  fetchMacrocycleDashboard: jest.fn(),
+  fetchMacrocycles: jest.fn(),
   fetchNonCycleWorkout: jest.fn(),
   fetchPhaseStretches: jest.fn(),
+  fetchProgramSpec: jest.fn(),
 }));
 jest.mock('@/lib/active-program', () => ({
   getActiveProgram: jest.fn().mockResolvedValue('5-3-1'),
@@ -27,8 +30,11 @@ import {
   fetchBarbellComplexes,
   fetchCustomLifts,
   fetchLiftCatalog,
+  fetchMacrocycleDashboard,
+  fetchMacrocycles,
   fetchNonCycleWorkout,
   fetchPhaseStretches,
+  fetchProgramSpec,
 } from '@/lib/api';
 import NewNonCycleWorkoutPage from './new/page';
 import NonCycleWorkoutPage from './[workoutNum]/page';
@@ -43,6 +49,42 @@ describe('non-cycle workout pages (#1184)', () => {
     (fetchBarbellComplexes as jest.Mock).mockResolvedValue([]);
     (fetchCustomLifts as jest.Mock).mockResolvedValue([]);
     (fetchPhaseStretches as jest.Mock).mockResolvedValue([]);
+    (fetchMacrocycleDashboard as jest.Mock).mockResolvedValue(null);
+    (fetchMacrocycles as jest.Mock).mockResolvedValue([]);
+    (fetchProgramSpec as jest.Mock).mockResolvedValue([]);
+  });
+
+  it('offers the current macrocycle’s empty workouts to add the workout to, and none when they can’t be read (#2790)', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    (fetchLiftCatalog as jest.Mock).mockResolvedValue([]);
+    (fetchNonCycleWorkout as jest.Mock).mockResolvedValue(WORKOUT);
+    // One spec day a week for 5/3/1's 12 weeks: workout 1 is logged, workout 2 skipped.
+    (fetchProgramSpec as jest.Mock).mockResolvedValue([
+      { program: '5-3-1', week: 1, offset: 0, lift: 'Squat', order: 1, sets: 3, reps: 5, amrap: false, warmUpPct: '', wtDecrementPct: 0, activation: '', increment: 5 },
+    ]);
+    (fetchMacrocycleDashboard as jest.Mock).mockResolvedValue({
+      program: '5-3-1', macrocycleNum: 3, macrocycleStartDate: '2026-11-02', weeks: [], currentWeekType: 'training',
+      dateOverrides: {}, loggedDates: { 1: '2026-11-02' }, skippedWorkoutNums: [2], completedWorkoutNums: [1],
+      liftOverrides: {}, loggedSetCounts: [],
+    });
+    (fetchMacrocycles as jest.Mock).mockResolvedValue([
+      { id: 'old', macrocycleNum: 2, current: false },
+      { id: 'mc-3', macrocycleNum: 3, current: true },
+    ]);
+    const { attachOffer } = props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) })) as {
+      attachOffer: { macrocycleId: string; macrocycleNum: number; startDate: string; targets: { workoutNum: number; date: string; skipped: boolean }[] };
+    };
+    expect(attachOffer).toMatchObject({ program: '5-3-1', macrocycleNum: 3, macrocycleId: 'mc-3', startDate: '2026-11-02' });
+    expect(attachOffer.targets[0]).toEqual({ workoutNum: 2, week: 2, date: '2026-11-09', skipped: true });
+    expect(attachOffer.targets.map((t) => t.workoutNum)).not.toContain(1);
+
+    (fetchMacrocycleDashboard as jest.Mock).mockRejectedValue(new Error('API unavailable'));
+    expect(props(await NonCycleWorkoutPage({ params: Promise.resolve({ workoutNum: '2' }) }))).toMatchObject({
+      attachOffer: null,
+      workout: WORKOUT,
+    });
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('offering no Add to macrocycle'), expect.any(Error));
+    errorSpy.mockRestore();
   });
 
   it('tags the workout with the phases of its date, and with none when they can’t be loaded (#1564)', async () => {

@@ -1,4 +1,6 @@
 import type {
+  AttachableWorkoutResponse,
+  AttachWorkoutRequest,
   GoogleSheetLinkView,
   GoogleSheetUnlinkResult,
   BarbellComplexResponse,
@@ -908,6 +910,34 @@ export function createApiClient(config: ApiClientConfig) {
       return request(`/non-cycle-workouts/${workoutNum}`, {
         method: 'DELETE',
         headers: macrocycleHeaders(macrocycleId, false),
+        cache: 'no-store',
+      });
+    },
+    /**
+     * The logged workouts that could move into `program`'s macrocycle `macrocycleNum` (#2790):
+     * non-cycle workouts and other macrocycles' workouts dated on or after its start, newest first.
+     */
+    fetchAttachableWorkouts(program: string, macrocycleNum: number): Promise<AttachableWorkoutResponse[]> {
+      return request(`/programs/${enc(program)}/macrocycles/${macrocycleNum}/attachable-workouts`, { cache: 'no-store' });
+    },
+    /**
+     * Moves a logged workout's sets into an empty workout of `program`'s current macrocycle
+     * (#2790). `source` names the workout by its macrocycle's id and number: a non-cycle workout
+     * or one of another macrocycle. `macrocycleId` is the target macrocycle's id, as for any
+     * write to its workouts.
+     */
+    attachWorkout(
+      program: string,
+      macrocycleNum: number,
+      workoutNum: number,
+      source: AttachWorkoutRequest,
+      macrocycleId: string,
+    ): Promise<void> {
+      const body: AttachWorkoutRequest = { sourceMacrocycleId: source.sourceMacrocycleId, sourceWorkoutNum: source.sourceWorkoutNum };
+      return request(`/programs/${enc(program)}/macrocycles/${macrocycleNum}/workouts/${workoutNum}/attach`, {
+        method: 'POST',
+        headers: macrocycleHeaders(macrocycleId),
+        body: JSON.stringify(body),
         cache: 'no-store',
       });
     },

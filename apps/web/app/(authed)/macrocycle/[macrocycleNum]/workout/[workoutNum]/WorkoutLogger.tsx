@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { convertWeight } from '@lifting-logbook/core';
 import {
@@ -37,6 +37,7 @@ import { recordBodyWeight } from '@/lib/client-api';
 import LiveStatus from '@/components/LiveStatus';
 import { useTimerRowState } from '@/components/timer/WorkoutTimerProvider';
 import { liftListing, type CustomLiftName } from '@/lib/liftNames';
+import { claimMovedQuestion } from '@/lib/movedWorkoutFlag';
 import BodyWeightGate from './BodyWeightGate';
 import ComplexCard from './ComplexCard';
 import DayChanges from './DayChanges';
@@ -70,6 +71,11 @@ export { MISSING_MAX_READ_TIMEOUT_MS } from './useFinishWorkout';
 
 const NO_CUSTOM_LIFTS: readonly CustomLiftName[] = [];
 
+/** The max-reset dialog's intro after a logged workout moved in (#2790), whose sets weren't logged today. */
+export const MOVED_IN_INTRO =
+  'These lifts’ sets moved in with the workout. Choose whether each one’s training max follows what you ' +
+  'lifted: after Yes or No, these sets won’t move the max again. Not now leaves them for the end of the macrocycle.';
+
 // The logger's state lives in hooks of one purpose each, and the rules they apply in
 // `@lifting-logbook/view-models` (#1666), so mobile logs a workout by the same rules.
 
@@ -94,6 +100,7 @@ export default function WorkoutLogger({
   complexes = [],
   openLift,
   timerPositions,
+  askMaxesOnOpen = false,
 }: WorkoutLoggerProps) {
   const workout = { program, macrocycleNum, macrocycleId, workoutNum };
   const sets = useLoggedSets(lifts, workout);
@@ -275,6 +282,16 @@ export default function WorkoutLogger({
   // tab/device than the one that logged the set — sweep the whole workout's drafts here as a
   // backstop before leaving the page. Then, for each lift changed today, ask whether its training
   // max follows what was lifted (#1580).
+  const resetRows = (readAgainstPlan = openedLoggable, forLifts = lifts) =>
+    maxResetRows({
+      ...state,
+      lifts: forLifts,
+      complexes,
+      complexLogged,
+      modificationsByLift: mods.modificationsByLift,
+      bodyWeight,
+      openedLoggable: readAgainstPlan,
+    });
   function handleFinishWorkout() {
     // Sets whose Log is queued keep sending after the workout is left (#2878); say so first.
     const queued = readOutbox().filter((q) => !q.deleted && isQueuedFor(q, workout));
@@ -286,18 +303,27 @@ export default function WorkoutLogger({
     for (const l of lifts) clearDrafts(l);
     day.finish();
     finish.start(
-      maxResetRows({
-        ...state,
-        // A set not sent yet has no record to hold, so its lift's max waits for another day (#2878).
-        lifts: lifts.filter((l) => !queued.some((q) => setKey(q.request, 0) === setKey(l, 0))),
-        complexes,
-        complexLogged,
-        modificationsByLift: mods.modificationsByLift,
-        bodyWeight,
+      resetRows(
         openedLoggable,
-      }),
+        // A set not sent yet has no record to hold, so its lift's max waits for another day (#2878).
+        lifts.filter((l) => !queued.some((q) => setKey(q.request, 0) === setKey(l, 0))),
+      ),
     );
   }
+  // A logged workout just moved in (#2790): its sets are asked about once, on arrival, as Finish
+  // workout asks about a day's (the owner's decision 2). Sets already held ask nothing. They were
+  // logged against no plan of this workout's, so they are read against its plan, as on a visit that
+  // opened loggable, though the workout now opens fully logged.
+  const askedOnOpen = useRef(false);
+  useEffect(() => {
+    if (!askMaxesOnOpen || askedOnOpen.current) return;
+    askedOnOpen.current = true;
+    // Back to the workout restores the props that ask; the move was asked about once already.
+    // A page with no macrocycle id has no key to record it under, so it asks, as before.
+    if (macrocycleId && !claimMovedQuestion(macrocycleId, workoutNum)) return;
+    finish.askResets(resetRows(true));
+    // Once, from the sets the page opened with.
+  }, [askMaxesOnOpen]);
 
   const finishDialog = finish.maxResets ? (
     <MaxResetDialog
@@ -306,8 +332,19 @@ export default function WorkoutLogger({
       proposals={finish.maxResets}
       {...(customLifts && { customLifts })}
       unit={unit}
-      onAnswered={(row) => day.rememberAnswer(row.readSets)}
-      onDone={finish.resetsDone}
+      {...(finish.askedForMove && { intro: MOVED_IN_INTRO })}
+      onAnswered={(row) => {
+        // Finish workout leaves the page, so only storage needs the answer. A moved-in workout's
+        // question stays on it, where Finish workout could otherwise ask about the same sets.
+        if (!finish.askedForMove) return day.rememberAnswer(row.readSets);
+        day.answeredHere(row.readSets);
+        sets.held(row.recordIds);
+      }}
+      onDone={() => {
+        // Finish workout leaves the page; a moved-in workout's question stays on it, so focus
+        // goes back to the lift shown rather than to nowhere.
+        if (finish.resetsDone()) focus.toPosition(focus.shownPosition);
+      }}
     />
   ) : finish.missingMaxes ? (
     <MissingMaxDialog
