@@ -390,6 +390,8 @@ const _savedGroupRepo: ISavedGroupRepository = {
 
 const _proposedAdditionRepo: IProposedAdditionRepository = {
   list: () => Promise.resolve([]),
+  get: (id) => Promise.reject(new Error(id)),
+  count: () => Promise.resolve(0),
   create: (input) => Promise.resolve({ id: '', userId: '', ...input, createdAt: new Date(), updatedAt: new Date() }),
   update: (id) => Promise.reject(new Error(id)),
   delete: () => Promise.resolve(),
