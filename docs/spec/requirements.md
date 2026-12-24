@@ -1442,11 +1442,60 @@ rule ([rule-293](rules.md#rule-293)). That threshold is not the lifter's own lef
 
 The mobile app has a physique page.
 
+### requirement-246
+
+**Status:** accepted · **Authority:** owner decision, [#2842][i-2842] (2026-12-23)
+
+The physique page, on web and mobile, always links to the weigh-in form, beside its link to the
+body measurement form, whether or not a weigh-in is missing.
+
 ### requirement-168
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique]
 
 Measurements, age and physique settings are never sent to a language model.
+
+### requirement-245
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+The lifter can set, change and clear one maintenance body-weight range, a bottom and a top in lb or
+kg, on the physique settings. A bottom that isn't below the top, or an edge outside the weigh-in
+bounds, is refused.
+
+### requirement-246
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+The body-weight chart shades the maintenance range, in the lifter's unit, when one is set.
+
+### requirement-247
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+When the trend weight is above or below the maintenance range, the physique page and the
+body-weight chart say so and by how much. A single weigh-in past an edge, with the trend inside,
+flags nothing, and nothing is flagged without a weigh-in in the last 14 days.
+
+### requirement-248
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+A trend above the range suggests starting a Cut, and below it a Bulk, unless that diet phase is
+already active. The lifter can dismiss the suggestion; it returns only after the trend has come
+back inside the range and left it again.
+
+### requirement-249
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+The weight projection says when the projected trend enters or leaves the maintenance range.
+
+### requirement-250
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+The data export carries the maintenance range.
 
 ## History
 
@@ -1868,6 +1917,7 @@ rest of that proposal does.
 [p-physique]: ../proposals/2026-12-13-physique-explorer.md
 [p-qualities]: ../proposals/2026-12-13-strength-quality-focus.md
 [p-proposed-additions]: ../proposals/2026-12-23-proposed-additions.md
+[p-maintenance-range]: ../proposals/2026-12-23-maintenance-weight-range.md
 
 [adr-005]: ../adr/ADR-005-authentication-strategy.md
 [adr-006]: ../adr/ADR-006-rest-and-graphql-dual-transport.md
@@ -1919,7 +1969,9 @@ rest of that proposal does.
 [i-2672]: https://github.com/merickvaughn/lifting-logbook/issues/2672
 [i-2702]: https://github.com/merickvaughn/lifting-logbook/issues/2702
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
+[i-2842]: https://github.com/merickvaughn/lifting-logbook/issues/2842
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
+[i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186

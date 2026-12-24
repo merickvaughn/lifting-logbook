@@ -130,7 +130,7 @@ describe('HistoryPage across stored spellings', () => {
 
   it('keeps a PR apiece for two names a program can plan separately', async () => {
     (fetchLiftRecords as jest.Mock).mockResolvedValue([
-      record('cable', 'C. Lat Raise', '2026-02-01', 20),
+      record('cable', 'Lateral Raises', '2026-02-01', 20),
       record('dumbbell', 'Lateral Raise', '2026-02-01', 40),
     ]);
     (fetchTrainingMaxHistory as jest.Mock).mockResolvedValue({ entries: [] });

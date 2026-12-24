@@ -21,8 +21,13 @@ describe("liftIdFor (#1118)", () => {
     ["Cable Curl", "cable-curl"],
     ["Face Pulls", "face-pull"],
     ["Face Pull", "face-pull"],
-    ["Cable Lat Raise", "lateral-raise"],
     ["Lateral Raise", "lateral-raise"],
+    // #2845: the cable raise is its own lift; the plain spellings stay on Lateral Raise.
+    ["Cable Lateral Raise", "cable-lateral-raise"],
+    ["Cable Lat Raise", "cable-lateral-raise"],
+    ["C. Lat Raise", "cable-lateral-raise"],
+    ["Lat Raise", "lateral-raise"],
+    ["Lateral Raises", "lateral-raise"],
     ["Dips", "dip"],
     ["Dip", "dip"],
     // A preset name that is a per-entry alias.
@@ -146,14 +151,14 @@ describe("isSameLift (#1118)", () => {
 
 describe("lookupByLift (#1118)", () => {
   const lookup = lookupByLift([
-    ["C. Lat Raise", 1],
+    ["Lateral Raises", 1],
     ["Lateral Raise", 2],
     ["Bench Press", 3],
     ["Bench Press", 4],
   ]);
 
   it("prefers the exact name, so two spellings planned as slots keep their own rows", () => {
-    expect(lookup("C. Lat Raise")).toBe(1);
+    expect(lookup("Lateral Raises")).toBe(1);
     expect(lookup("Lateral Raise")).toBe(2);
   });
 
@@ -214,8 +219,8 @@ describe("currentMaxLookup (#1118)", () => {
   });
 
   it("keeps two slots' own maxes when a program plans both spellings", () => {
-    const rows = [max("C. Lat Raise", 12.5, "2025-01-01"), max("Lateral Raise", 25)];
-    expect(weightFor(rows, "C. Lat Raise")).toBe(12.5);
+    const rows = [max("Lateral Raises", 12.5, "2025-01-01"), max("Lateral Raise", 25)];
+    expect(weightFor(rows, "Lateral Raises")).toBe(12.5);
     expect(weightFor(rows, "Lateral Raise")).toBe(25);
   });
 
