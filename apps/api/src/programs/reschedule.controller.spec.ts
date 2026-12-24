@@ -69,11 +69,13 @@ describe('RescheduleController', () => {
     // The workout's logged sets move with it (#1997); reschedule-logged-sets.e2e.spec.ts tests the move.
     liftRecordRepoA = { moveWorkoutSets: jest.fn().mockResolvedValue(0) };
     liftRecordRepoB = { moveWorkoutSets: jest.fn().mockResolvedValue(0) };
+    // The moved sets' import keys move too (#2801); reschedule-logged-sets.e2e.spec.ts tests the rewrite.
+    const importBatch = { listWithKeysOn: jest.fn().mockResolvedValue([]), updatePreImages: jest.fn() };
     factory = {
       forUser: jest.fn().mockImplementation(async (user) =>
         user.id === MOCK_USER_A.id
-          ? { macrocycleDashboard: dashboardRepoA, workoutDateOverride: overrideRepoA, liftingProgramSpec: specRepoA, macrocycle: macrocycleRepoA, liftRecord: liftRecordRepoA }
-          : { macrocycleDashboard: dashboardRepoB, workoutDateOverride: overrideRepoB, liftingProgramSpec: specRepoB, macrocycle: macrocycleRepoB, liftRecord: liftRecordRepoB },
+          ? { macrocycleDashboard: dashboardRepoA, workoutDateOverride: overrideRepoA, liftingProgramSpec: specRepoA, macrocycle: macrocycleRepoA, liftRecord: liftRecordRepoA, importBatch }
+          : { macrocycleDashboard: dashboardRepoB, workoutDateOverride: overrideRepoB, liftingProgramSpec: specRepoB, macrocycle: macrocycleRepoB, liftRecord: liftRecordRepoB, importBatch },
       ),
     };
     const module: TestingModule = await Test.createTestingModule({
