@@ -17,7 +17,7 @@ import { AuthUser } from '../ports/auth';
 import { IRepositoryFactory } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { isValidWorkoutNum, workoutKeyForWorkoutNum } from './mappers';
-import { assertMacrocycleWritable, checkMacrocycleId } from './macrocycle-history.util';
+import { assertMacrocycleWritable, checkMacrocycleId, rekeyMovedSets } from './macrocycle-history.util';
 import { RescheduleDto } from './reschedule.dto';
 
 import { macrocycleProgramSpec } from './macrocycle-spec.util';
@@ -96,5 +96,10 @@ export class RescheduleController {
     // as it was. Training-max history doesn't move: it is written when a macrocycle closes and
     // dated by the next one, not by any workout.
     await repos.liftRecord.moveWorkoutSets(program, macrocycleNum, workoutNum, newDate);
+    // An import names each set it created by a key holding its date, so the moved sets' keys move
+    // too, in the same transaction, or undoing the import would miss them (#2801).
+    await rekeyMovedSets(repos, program, macrocycleNum, (set) =>
+      set.workoutNum === workoutNum ? { ...set, date: newDate } : undefined,
+    );
   }
 }
