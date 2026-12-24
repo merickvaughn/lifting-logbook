@@ -1319,9 +1319,11 @@ describe('WorkoutLogger — lift modifications (#1152)', () => {
   it('shows no toggles and sends no modifications for a lift without any', async () => {
     const user = userEvent.setup();
     mockCreateLiftRecord.mockResolvedValue(LOGGED);
-    render(<WorkoutLogger {...makeProps()} />);
+    // The page brings the empty list, so the row shows from the first render and the test doesn't
+    // wait on the client read, which can run past `findBy`'s 1 s on a loaded full run (#2884).
+    render(<WorkoutLogger {...makeProps({ modifications: { 'Back Squat': [] } })} />);
 
-    expect(await screen.findByRole('button', { name: 'Add modification' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add modification' })).toBeInTheDocument();
     expect(screen.queryAllByRole('button', { pressed: false })).toEqual([]);
     expect(screen.queryAllByRole('button', { pressed: true })).toEqual([]);
     await user.click(screen.getByRole('button', { name: /^Log set \d+$/ }));
