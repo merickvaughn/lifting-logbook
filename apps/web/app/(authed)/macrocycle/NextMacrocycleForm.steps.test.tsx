@@ -205,10 +205,39 @@ it('refuses to start without a start date, and says why', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent('Choose a start date before you start.');
   expect(startButton()).toHaveAttribute('aria-disabled', 'true');
   expect(startButton()).toHaveAccessibleDescription('Choose a start date before you start.');
+  // The review's row says the date is missing, not a bare "…" (#2836).
+  expect(row('Start date and training days')).toHaveTextContent(/^No start date chosen · /);
+  // Rows that depend on the date say so, instead of "…" that never resolves.
+  expect(row('Training phase')).toHaveTextContent('Shown once you choose a start date');
+  expect(row('Focus blocks')).toHaveTextContent('Shown once you choose a start date');
 
   await changeStartDate(user, '2027-01-04');
+  expect(row('Start date and training days')).not.toHaveTextContent('No start date chosen');
+  await waitFor(() => expect(row('Focus blocks')).toHaveTextContent('None during this macrocycle'));
+  expect(row('Training phase')).not.toHaveTextContent('Shown once you choose a start date');
   expect(startButton()).not.toHaveAttribute('aria-disabled');
   expect(startButton()).not.toHaveAccessibleDescription();
+});
+
+// #2836: a cleared start date is flagged in its own step, and announced as it appears.
+it('says in the Start date step that a cleared date is needed', async () => {
+  const user = userEvent.setup();
+  renderForm();
+  await waitFor(() => expect(row('Focus blocks')).toHaveTextContent('None during this macrocycle'));
+  await openStep(user, 'start date and training days');
+  const field = screen.getByLabelText('Start date');
+  expect(field).not.toHaveAttribute('aria-invalid');
+  expect(field).toHaveAccessibleDescription(/^Today unless you change it\./);
+
+  await user.clear(field);
+  expect(field).toHaveAttribute('aria-invalid', 'true');
+  const needed = 'Choose a start date. The macrocycle’s workouts are dated from it.';
+  expect(field).toHaveAccessibleDescription(needed);
+  expect(screen.getByText(needed)).toHaveAttribute('aria-live', 'polite');
+
+  await user.type(field, '2027-01-04');
+  expect(field).not.toHaveAttribute('aria-invalid');
+  expect(screen.queryByText(needed)).not.toBeInTheDocument();
 });
 
 it('survives a half-typed start date when the lifter has training days', async () => {
