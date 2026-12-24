@@ -150,6 +150,8 @@ describe('MeasurementsTab (#1866)', () => {
     const user = await openTab();
     const chest = () => within(form()).getByRole('spinbutton', { name: 'Chest (in)' });
     const status = () => within(form()).getByRole('status');
+    // The live region is in the page, empty, before any save, so each save's text is announced.
+    expect(status()).toBeEmptyDOMElement();
     await user.clear(within(form()).getByLabelText('Measurement date'));
     await user.type(within(form()).getByLabelText('Measurement date'), '2026-12-01');
     await user.type(chest(), '40');

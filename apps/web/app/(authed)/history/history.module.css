@@ -634,6 +634,11 @@
   margin-bottom: var(--space-2);
 }
 
+/* The save message's live region stays in the page while empty, taking no room. */
+.measureSaveBar p:empty {
+  margin: 0;
+}
+
 .measureSaveBar .measureSubmit {
   margin-top: 0;
 }

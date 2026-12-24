@@ -772,11 +772,14 @@ function RecordMeasurements({
             {error}
           </p>
         )}
-        {saved && (
-          <p role="status" className={styles.bodyWeightHint}>
-            {saved} <a href={`#${LATEST_ID}`}>See your latest values</a>
-          </p>
-        )}
+        {/* Always in the page, so a screen reader announces each save's text as it changes. */}
+        <p role="status" className={styles.bodyWeightHint}>
+          {saved && (
+            <>
+              {saved} <a href={`#${LATEST_ID}`}>See your latest values</a>
+            </>
+          )}
+        </p>
         <button type="submit" className={`${buttons.primary} ${styles.measureSubmit}`} disabled={busy}>
           {busy ? 'Saving…' : 'Save measurements'}
         </button>
