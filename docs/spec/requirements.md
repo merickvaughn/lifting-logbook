@@ -2063,11 +2063,8 @@ rest of that proposal does.
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
-<<<<<<< HEAD
-[i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927
-=======
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
->>>>>>> 3a51e291b5958a53974aa92de330aa195f79245e
+[i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255
