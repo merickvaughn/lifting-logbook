@@ -56,7 +56,7 @@ describe('BodyWeightTab chart weight axis', () => {
   const heights = (container: HTMLElement) =>
     Array.from(container.querySelectorAll('svg circle')).map((c) => Number(c.getAttribute('cy')));
 
-  it('draws a 1.4 lb change across a tenth-and-a-half of the plot, centred, not the whole height', () => {
+  it('draws a 1.4 lb change across about a seventh of the plot, centred, not the whole height', () => {
     const { container } = renderTab([weighIn('2026-12-01', 182.4), weighIn('2026-12-09', 181)]);
     const [high, low] = heights(container);
     expect(low - high).toBeCloseTo((1.4 / 10) * 160);
