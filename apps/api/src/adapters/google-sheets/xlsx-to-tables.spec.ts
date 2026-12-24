@@ -216,6 +216,10 @@ describe('xlsxToTables', () => {
     // A forward-only scan passes over each character a few times at most; one that
     // searched again from every opening tag would pass over the sheet once per tag.
     expect(scanned).toBeLessThan(4 * sheet.length);
+    // The count only sees indexOf. A scanner rewritten another way (the old regex,
+    // say) would count nothing and pass the bound above, so require that the
+    // searches did reach the malformed body; such a rewrite needs a new measure.
+    expect(scanned).toBeGreaterThan(body.length / 2);
   });
 
   it('drops phonetic runs from inline strings too', () => {
