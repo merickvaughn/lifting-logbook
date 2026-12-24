@@ -237,7 +237,6 @@ type LengthRepos = Pick<
   | 'importBatch'
 >;
 
-
 @Injectable()
 export class MacrocycleLengthService {
   private readonly logger = new Logger(MacrocycleLengthService.name);
