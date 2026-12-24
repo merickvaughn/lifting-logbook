@@ -242,6 +242,34 @@ describe('WorkoutLogger — what a screen reader is told (#1877)', () => {
     await user.click(screen.getByRole('button', { name: 'Next: Bear, complex' }));
     expect(heading).toHaveFocus();
   });
+
+  it('has a back button only once there is somewhere to go back to (#2880)', async () => {
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(), makeLift({ lift: 'Deadlift' })] })} />);
+    const nav = within(screen.getByRole('navigation', { name: 'Lift navigation' }));
+
+    expect(screen.queryByRole('button', { name: /^Previous:/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next: Deadlift' }));
+    await user.click(screen.getByRole('button', { name: 'Previous: Back Squat' }));
+    expect(nav.getByRole('button', { name: 'Go to Back Squat' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByRole('button', { name: /^Previous:/ })).not.toBeInTheDocument();
+  });
+
+  it('goes back from a complex to the one before it, and from the first to the last lift (#2880)', async () => {
+    const user = userEvent.setup();
+    const wolf = { ...BEAR_SLOT, complex: { ...BEAR_SLOT.complex, name: 'Wolf' }, ordinal: 1 };
+    render(<WorkoutLogger {...makeProps({ lifts: [makeLift(), makeLift({ lift: 'Deadlift' })], complexes: [BEAR_SLOT, wolf] })} />);
+    const nav = within(screen.getByRole('navigation', { name: 'Lift navigation' }));
+
+    await user.click(nav.getByRole('button', { name: 'Go to Wolf, complex' }));
+    await user.click(screen.getByRole('button', { name: 'Previous: Bear, complex' }));
+    expect(screen.getByRole('heading', { level: 3, name: 'Bear' })).toHaveFocus();
+    expect(nav.getByRole('button', { name: 'Go to Bear, complex' })).toHaveAttribute('aria-current', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Previous: Deadlift' }));
+    expect(nav.getByRole('button', { name: 'Go to Deadlift' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('heading', { level: 2, name: 'Deadlift' })).toHaveFocus();
+  });
 });
 
 describe('WorkoutLogger — weight-unit display preference', () => {
