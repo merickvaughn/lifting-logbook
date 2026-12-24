@@ -8,6 +8,7 @@ import { IMPORT_LIST_LIMIT } from '@lifting-logbook/types/values';
 import { InMemoryImportBatchRepository } from '../adapters/in-memory/import-batch.adapter';
 import { InMemoryLiftAliasRepository } from '../adapters/in-memory/lift-alias.adapter';
 import { InMemoryMacrocycleRepository, macrocycleRowFixture } from '../adapters/in-memory/macrocycle.adapter';
+import { InMemoryWorkoutEndMarkRepository } from '../adapters/in-memory/workout-end-mark.adapter';
 import { MacrocycleRow } from '../ports/IMacrocycleRepository';
 import { InvalidRequestError, ProgramNotFoundError } from '../ports/errors';
 import { ICustomLiftRepository } from '../ports/ICustomLiftRepository';
@@ -87,6 +88,8 @@ describe('LiftRecordsController', () => {
         macrocycleDashboard: dashboardRepo,
         customLift: customLiftRepo,
         importBatch: new InMemoryImportBatchRepository(),
+        // An import marks the workouts it stores sets for as ended (#2850).
+        workoutEndMark: new InMemoryWorkoutEndMarkRepository(),
         liftAlias: new InMemoryLiftAliasRepository(MOCK_USER.id),
       }),
     };
@@ -142,6 +145,8 @@ describe('LiftRecordsController', () => {
         macrocycleDashboard: dashboardRepo,
         customLift: customLiftRepo,
         importBatch: new InMemoryImportBatchRepository(),
+        // An import marks the workouts it stores sets for as ended (#2850).
+        workoutEndMark: new InMemoryWorkoutEndMarkRepository(),
         liftModification: {
           list: jest.fn().mockResolvedValue([
             modification('own-1', 'bench-press', 'own'),

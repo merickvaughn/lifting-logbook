@@ -175,6 +175,7 @@ describe('Clear data and snapshots (#1309, e2e, in-memory adapters)', () => {
     await bundle.workoutDateOverride.upsertOverride(PROGRAM, 2, 3, day('2025-06-07'));
     await bundle.workoutSkipOverride.skipWorkout(PROGRAM, 2, 4);
     await bundle.workoutLiftOverride.upsertOverride(PROGRAM, 2, 5, { lift: 'squat', action: 'remove' });
+    await bundle.workoutEndMark.endWorkout(PROGRAM, 2, 1);
     await bundle.focus.saveDayState(PROGRAM, 2, 1, {
       modes: {},
       picks: {},

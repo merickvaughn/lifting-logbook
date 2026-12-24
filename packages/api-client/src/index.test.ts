@@ -923,6 +923,7 @@ describe('createApiClient', () => {
       workoutDateOverrides: 0,
       workoutSkipOverrides: 0,
       workoutLiftOverrides: 0,
+      workoutEndMarks: 0,
       focusDayStates: 0,
       importBatches: 0,
     };
