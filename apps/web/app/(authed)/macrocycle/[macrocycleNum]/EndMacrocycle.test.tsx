@@ -63,6 +63,7 @@ function renderControl() {
       macrocycleNum={2}
       completedWorkouts={5}
       totalWorkouts={12}
+      loggedDates={[]}
       unit="lbs"
       customLifts={[]}
       programs={[

@@ -24,27 +24,38 @@ import {
   GROUP_TIMING_LIMITS,
   LOAD_PCT_MAX,
   LOAD_PCT_MIN,
+  PROPOSED_ADDITION_LIMITS,
   SET_STRUCTURE_LIMITS,
 } from '@lifting-logbook/types/values';
 import type {
   BarbellComplexResponse,
   CustomProgramResponse,
   CustomProgramSpecRow,
+  CustomProgramSummaryResponse,
   LiftModificationResponse,
+  ProposedAdditionResponse,
   SetStyle,
   WarmUpBasis,
 } from '@lifting-logbook/types';
 import { createCustomProgram, updateCustomProgram, switchProgram, redateMacrocycle } from './actions';
-import { catalogProgramFor, templateSeedSpecs } from '@lifting-logbook/view-models';
+import { catalogProgramFor, orderProposedAdditions, templateSeedSpecs } from '@lifting-logbook/view-models';
 import ProgramVolume from '@/components/ProgramVolume';
 import type { VolumeResolverInputs } from '@/lib/volumeResolvers';
 import { localToday } from '@/lib/calendarDay';
-import { fetchLiftModificationsByLift } from '@/lib/client-api';
+import {
+  createProposedAddition,
+  deleteProposedAddition,
+  fetchLiftModificationsByLift,
+  fetchProposedAdditions,
+  updateProposedAddition,
+} from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
+import ProposedAdditionsSection, { proposedAdditionError, type Choice } from './ProposedAdditionsSection';
 import {
   MAX_DAYS,
   MAX_INSTANCES_PER_DAY,
   WEEKS,
+  dayOffsets,
   daysFromSpecs,
   defaultWeeks,
   groupTimingDraftProblem,
@@ -78,9 +89,46 @@ type Props = {
   complexes?: readonly BarbellComplexResponse[] | null;
   /** What the live weekly set counts need besides the sets (#1018). */
   volumeInputs?: VolumeResolverInputs;
+  /** The lifter's custom programs, which a proposed addition can name (#2854). */
+  customPrograms?: readonly CustomProgramSummaryResponse[];
   onSaved: (id: string) => void;
   onCancel: () => void;
 };
+
+/** A planned row moved to proposed additions, kept until the program is saved (#2854). */
+type StagedMoveRow = { dayId: string; index: number; inst: LiftInstance };
+
+/** A proposed addition's day, changed because the save moved or dropped the day it named. */
+type DayFix = { id: string; day: number | null };
+
+/** What a program save does to the proposed additions, worked out when it saved (#2854). */
+type ListPlan = {
+  /** Promoted entries whose row was saved: they leave the list. */
+  deletes: readonly string[];
+  /** Rows moved out, each an entry naming its saved day, or no day if that day wasn't saved. */
+  creates: readonly { lift: string; day: number | null }[];
+  /** The day fixes, or null until they're worked out from the list. */
+  fixes: readonly DayFix[] | null;
+  /** The list as it stood at the save, or null when it must be read first. */
+  entries: readonly ProposedAdditionResponse[] | null;
+  /** Each loaded day's offset, and the offset the save gave it (null: not saved). */
+  savedOffsetOf: ReadonlyMap<number, number | null>;
+};
+
+/** The entries naming `programId` whose stored day (offset + 1) the save moved or dropped. */
+function dayFixes(
+  entries: readonly ProposedAdditionResponse[],
+  programId: string,
+  savedOffsetOf: ReadonlyMap<number, number | null>,
+  skip: ReadonlySet<string>,
+): DayFix[] {
+  return entries.flatMap((e) => {
+    if (e.programId !== programId || e.day === null || skip.has(e.id)) return [];
+    const saved = savedOffsetOf.get(e.day - 1) ?? null;
+    const day = saved === null ? null : saved + 1;
+    return day === e.day ? [] : [{ id: e.id, day }];
+  });
+}
 
 const WEEK_LABELS: Record<EditableWeek, string> = {
   1: 'Week 1',
@@ -498,6 +546,7 @@ export default function ProgramEditor({
   defaultWeightIncrement,
   complexes = [],
   volumeInputs,
+  customPrograms = [],
   onSaved,
   onCancel,
 }: Props) {
@@ -754,6 +803,263 @@ export default function ProgramEditor({
     );
   }
 
+  // ---- Proposed additions (#2846, #2854) ----------------------------------------------------
+  // The lifter's list of lifts they might add to a program. Its own changes are kept at once by
+  // the section; a promote or a move changes the program, so it's staged here and applied to the
+  // list after a successful save.
+  const openProgramId = mode === 'edit' ? (existing?.id ?? null) : null;
+  // Undefined while loading, null when the list couldn't be read.
+  const [proposed, setProposed] = useState<ProposedAdditionResponse[] | null | undefined>(undefined);
+  // A promoted entry's id, and the row it added.
+  const [promotes, setPromotes] = useState<ReadonlyMap<string, { dayId: string; instId: string }>>(new Map());
+  const [moves, setMoves] = useState<readonly StagedMoveRow[]>([]);
+  // The last promote, move or undo, for the list's status region (screen readers).
+  const [announcement, setAnnouncement] = useState('');
+  // A save that stood while the list update after it failed: what went wrong, what's left of the
+  // update, and what the save would have done next.
+  const [listFailure, setListFailure] = useState<
+    { message: string; programId: string; plan: ListPlan; finish: () => void } | null
+  >(null);
+  // While a save runs or its list update failed, the list's own controls wait.
+  const listLocked = isPending || listFailure !== null;
+  const loadSeq = useRef(0);
+
+  function loadProposed() {
+    const seq = ++loadSeq.current;
+    setProposed(undefined);
+    // Only the latest read lands, so an older one finishing late can't overwrite it.
+    fetchProposedAdditions().then(
+      (entries) => {
+        if (seq === loadSeq.current) setProposed(entries);
+      },
+      (err: unknown) => {
+        logClientError('fetchProposedAdditions', err, { program: openProgramId });
+        if (seq === loadSeq.current) setProposed(null);
+      },
+    );
+  }
+  // Read once when the editor opens; a different program remounts it.
+  useEffect(loadProposed, []);
+
+  const offsets = dayOffsets(days);
+  // An entry names a day by the offset it was saved at, plus one. Each loaded day keeps the offset
+  // it was loaded with, so the entry finds its day even after days are emptied, removed or added.
+  const dayIndexOfEntry = (day: number) => days.findIndex((d) => d.offset === day - 1);
+  // A day with no lifts isn't saved, so saving removes it; the list says so before the lifter saves.
+  const dayLabelAt = (idx: number, warn: boolean): string => {
+    if (idx < 0) return 'a removed day';
+    const emptied = warn && days[idx]?.instances.length === 0;
+    return `Day ${idx + 1}${emptied ? ' (no lifts left, so saving removes this day)' : ''}`;
+  };
+  /** A stored day (offset + 1) as the editor numbers it. */
+  const dayLabelOf = (day: number, warn = false) => dayLabelAt(dayIndexOfEntry(day), warn);
+  const dayLabelById = (dayId: string, warn = false) => dayLabelAt(days.findIndex((d) => d.id === dayId), warn);
+  const programNames = new Map(customPrograms.map((p) => [p.id, p.name]));
+  if (openProgramId !== null) programNames.set(openProgramId, existing?.name ?? '');
+  const proposedLiftChoices: Choice<string>[] = useMemo(
+    () => [
+      ...ALL_LIFTS.map((lift) => ({ value: lift, label: lift })),
+      ...customLifts.filter((l) => !l.archivedAt).map((l) => ({ value: l.id, label: l.name })),
+    ],
+    [customLifts],
+  );
+  const orderedProposed = useMemo(
+    () => (proposed === null ? null : orderProposedAdditions(proposed ?? [], openProgramId)),
+    [proposed, openProgramId],
+  );
+  // The list holds at most MAX_ENTRIES, counting the moves waiting for a save.
+  const listFull =
+    Array.isArray(proposed) && proposed.length + moves.length >= PROPOSED_ADDITION_LIMITS.MAX_ENTRIES;
+  // The days the API knows: the saved program's, which an entry's day must be one of.
+  const savedDays: Choice<number>[] = [...new Set((existing?.specs ?? []).map((s) => s.offset))]
+    .sort((a, b) => a - b)
+    .map((offset) => ({ value: offset + 1, label: dayLabelOf(offset + 1) }));
+  const placeOfEntry = (entry: ProposedAdditionResponse): string => {
+    if (entry.programId === null) return 'No program';
+    const name = programNames.get(entry.programId) ?? 'A deleted program';
+    if (entry.day === null) return name;
+    return `${name}, ${entry.programId === openProgramId ? dayLabelOf(entry.day, true) : `Day ${entry.day}`}`;
+  };
+
+  function promote(entry: ProposedAdditionResponse, dayId: string) {
+    const day = days.find((d) => d.id === dayId);
+    if (!day || day.instances.length >= MAX_INSTANCES_PER_DAY) return;
+    const instId = uid();
+    setDays((prev) =>
+      prev.map((d) =>
+        d.id !== dayId
+          ? d
+          : { ...d, instances: [...d.instances, { id: instId, lift: entry.lift, weeks: defaultWeeks(increment), modifications: [] }] },
+      ),
+    );
+    setPromotes((prev) => new Map(prev).set(entry.id, { dayId, instId }));
+    setAnnouncement(`${entry.liftName} added to ${dayLabelById(dayId)}; it leaves the list when you save the program.`);
+  }
+
+  function undoPromote(entryId: string) {
+    const staged = promotes.get(entryId);
+    if (staged) removeInstance(staged.dayId, staged.instId);
+    setPromotes((prev) => {
+      const next = new Map(prev);
+      next.delete(entryId);
+      return next;
+    });
+    const entry = proposed?.find((e) => e.id === entryId);
+    if (entry) setAnnouncement(`Undone: ${entry.liftName} stays on the list and out of the program.`);
+  }
+
+  // "Move to proposed additions" on a row: out of every week now, onto the list after the save.
+  // A row a promote added goes back to being the entry it came from.
+  function moveToProposed(dayId: string, instId: string) {
+    const fromPromote = [...promotes].find(([, p]) => p.instId === instId);
+    if (fromPromote) {
+      undoPromote(fromPromote[0]);
+      return;
+    }
+    const day = days.find((d) => d.id === dayId);
+    const index = day?.instances.findIndex((i) => i.id === instId) ?? -1;
+    if (!day || index < 0 || listFull) return;
+    setMoves((prev) => [...prev, { dayId, index, inst: day.instances[index] }]);
+    removeInstance(dayId, instId);
+    setAnnouncement(
+      `${liftLabel(day.instances[index].lift)} is out of every week and moves to proposed additions when you save the program.`,
+    );
+  }
+
+  function undoMove(instId: string) {
+    const move = moves.find((m) => m.inst.id === instId);
+    // A move whose day was removed since has nowhere to go back to, so it stays staged.
+    if (!move || !days.some((d) => d.id === move.dayId)) return;
+    setDays((prev) =>
+      prev.map((d) => {
+        if (d.id !== move.dayId) return d;
+        const instances = [...d.instances];
+        instances.splice(Math.min(move.index, instances.length), 0, move.inst);
+        return { ...d, instances };
+      }),
+    );
+    setMoves((prev) => prev.filter((m) => m !== move));
+    setAnnouncement(`Undone: ${liftLabel(move.inst.lift)} is back in ${dayLabelById(move.dayId)}.`);
+  }
+
+  /**
+   * What the save just made does to the list, worked out from the editor as it was saved. The
+   * staged promotes and moves are now part of the saved program, so they leave the staging.
+   */
+  function planListChanges(): ListPlan {
+    const rows = new Set(days.flatMap((d) => d.instances.map((i) => i.id)));
+    // Each loaded day's offset, and the offset the save gave it: null for a day removed, or left
+    // with no lifts, which isn't saved.
+    const savedOffsetOf = new Map<number, number | null>();
+    for (const s of existing?.specs ?? []) savedOffsetOf.set(s.offset, null);
+    days.forEach((d, idx) => {
+      if (d.offset !== undefined && savedOffsetOf.has(d.offset)) savedOffsetOf.set(d.offset, offsets[idx] ?? null);
+    });
+    const daysChanged = [...savedOffsetOf].some(([loaded, saved]) => loaded !== saved);
+    const plan: ListPlan = {
+      // A promoted row removed before the save leaves its entry on the list.
+      deletes: [...promotes].filter(([, p]) => rows.has(p.instId)).map(([id]) => id),
+      creates: moves.map((m) => {
+        const offset = offsets[days.findIndex((d) => d.id === m.dayId)] ?? null;
+        return { lift: m.inst.lift, day: offset === null ? null : offset + 1 };
+      }),
+      // Only a save that moved or dropped a loaded day leaves entries to fix.
+      fixes: daysChanged ? null : [],
+      entries: Array.isArray(proposed) ? proposed : null,
+      savedOffsetOf,
+    };
+    setPromotes(new Map());
+    setMoves([]);
+    return plan;
+  }
+
+  /**
+   * Carries out a list plan for the saved program. Returns what the lifter is told when part of it
+   * failed, and the part left for a retry, or null when all of it landed.
+   */
+  async function runListPlan(programId: string, plan: ListPlan): Promise<{ message: string; plan: ListPlan } | null> {
+    let failure: string | null = null;
+    const fail = (op: string, err: unknown, action: string, ctx: Record<string, string> = {}) => {
+      logClientError(op, err, { program: programId, ...ctx });
+      failure ??= proposedAdditionError(err, action);
+    };
+
+    const deleted = await Promise.allSettled(plan.deletes.map((id) => deleteProposedAddition(id)));
+    const gone = new Set(plan.deletes.filter((_, i) => deleted[i]?.status === 'fulfilled'));
+    deleted.forEach((r, i) => {
+      if (r.status === 'rejected') fail('deleteProposedAddition', r.reason, 'remove a promoted lift from the list', { entry: plan.deletes[i] ?? '' });
+    });
+    if (gone.size > 0) setProposed((prev) => prev?.filter((e) => !gone.has(e.id)));
+
+    const created = await Promise.allSettled(plan.creates.map((c) => createProposedAddition({ ...c, programId })));
+    const added = created.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    created.forEach((r) => {
+      if (r.status === 'rejected') fail('createProposedAddition', r.reason, 'add a moved lift to the list');
+    });
+    if (added.length > 0) setProposed((prev) => (prev ? [...prev, ...added] : prev));
+
+    // An entry naming a day the save moved follows it; one naming a day the save dropped keeps the
+    // program and loses the day, as when a program is deleted.
+    let fixes = plan.fixes;
+    if (fixes === null) {
+      let entries = plan.entries;
+      if (entries === null) {
+        try {
+          const read = await fetchProposedAdditions();
+          setProposed(read);
+          entries = read;
+        } catch (err) {
+          fail('fetchProposedAdditions', err, 'check the lifts naming a day this save changed');
+        }
+      }
+      if (entries !== null) fixes = dayFixes(entries, programId, plan.savedOffsetOf, gone);
+    }
+    let fixesLeft: readonly DayFix[] | null = null;
+    if (fixes !== null) {
+      const list = fixes;
+      const fixed = await Promise.allSettled(list.map((f) => updateProposedAddition(f.id, { day: f.day })));
+      const updated = new Map(fixed.flatMap((r) => (r.status === 'fulfilled' ? [[r.value.id, r.value] as const] : [])));
+      fixed.forEach((r, i) => {
+        if (r.status === 'rejected') fail('updateProposedAddition', r.reason, 'update the day of a lift whose day this save changed', { entry: list[i]?.id ?? '' });
+      });
+      if (updated.size > 0) setProposed((prev) => prev?.map((e) => updated.get(e.id) ?? e));
+      fixesLeft = list.filter((_, i) => fixed[i]?.status === 'rejected');
+    }
+
+    if (failure === null) return null;
+    return {
+      message: failure,
+      plan: {
+        deletes: plan.deletes.filter((id) => !gone.has(id)),
+        creates: plan.creates.filter((_, i) => created[i]?.status === 'rejected'),
+        fixes: fixesLeft,
+        entries: null,
+        savedOffsetOf: plan.savedOffsetOf,
+      },
+    };
+  }
+
+  /** After a save: update the list, then `finish`, or say the list failed and offer a retry. */
+  async function afterSave(programId: string, finish: () => void) {
+    const left = await runListPlan(programId, planListChanges());
+    if (left === null) finish();
+    else setListFailure({ ...left, programId, finish });
+  }
+
+  function retryListChanges() {
+    if (!listFailure) return;
+    const { programId, plan, finish } = listFailure;
+    startTransition(async () => {
+      const left = await runListPlan(programId, plan);
+      if (left === null) {
+        setListFailure(null);
+        finish();
+      } else {
+        setListFailure({ ...left, programId, finish });
+      }
+    });
+  }
+
   // Validates name, length + at least one exercise and returns the spec rows and length, or null
   // (with an error set) when invalid. Uniqueness of (week, offset, lift, order)
   // is guaranteed by construction — offsets strictly increase across days and
@@ -847,9 +1153,21 @@ export default function ProgramEditor({
             logClientError('redateMacrocycle', err, { program: saved.id });
           }
         }
-        onSaved(saved.id);
+        await afterSave(saved.id, () => onSaved(saved.id));
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Failed to save program.');
+      }
+    });
+  }
+
+  function switchTo(programId: string) {
+    startTransition(async () => {
+      try {
+        const result = await switchProgram(programId);
+        router.push(`/macrocycle/${result.macrocycleNum}`);
+        router.refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Failed to save or switch program.');
       }
     });
   }
@@ -858,14 +1176,14 @@ export default function ProgramEditor({
     const specs = collectSpecs();
     if (!specs) return;
     startTransition(async () => {
+      let saved: CustomProgramResponse;
       try {
-        const saved = await persist(specs);
-        const result = await switchProgram(saved.id);
-        router.push(`/macrocycle/${result.macrocycleNum}`);
-        router.refresh();
+        saved = await persist(specs);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Failed to save or switch program.');
+        return;
       }
+      await afterSave(saved.id, () => switchTo(saved.id));
     });
   }
 
@@ -943,14 +1261,28 @@ export default function ProgramEditor({
                   <div key={inst.id} className={styles.instanceRow}>
                     <div className={styles.instanceHeader}>
                       <strong>{liftLabel(inst.lift)}</strong>
-                      <button
-                        type="button"
-                        className={styles.btnSecondary}
-                        aria-label={`Remove ${liftLabel(inst.lift)} #${i + 1} from Day ${n}`}
-                        onClick={() => removeInstance(day.id, inst.id)}
-                      >
-                        Remove
-                      </button>
+                      <span className={styles.instanceActions}>
+                        <button
+                          type="button"
+                          className={styles.btnSecondary}
+                          aria-label={`Move ${liftLabel(inst.lift)} #${i + 1} from Day ${n} to proposed additions`}
+                          title="Takes this lift out of every week and keeps it in Proposed additions, when you save"
+                          disabled={
+                            listLocked || (listFull && ![...promotes.values()].some((p) => p.instId === inst.id))
+                          }
+                          onClick={() => moveToProposed(day.id, inst.id)}
+                        >
+                          Move to proposed additions
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.btnSecondary}
+                          aria-label={`Remove ${liftLabel(inst.lift)} #${i + 1} from Day ${n}`}
+                          onClick={() => removeInstance(day.id, inst.id)}
+                        >
+                          Remove
+                        </button>
+                      </span>
                     </div>
                     <label className={styles.groupField}>
                       Group{' '}
@@ -1398,9 +1730,72 @@ export default function ProgramEditor({
         <ProgramVolume specs={volumeSpecs} inputs={volumeInputs} />
       </div>
 
+      <ProposedAdditionsSection
+        entries={orderedProposed}
+        locked={listLocked}
+        listFull={listFull}
+        programId={openProgramId}
+        programNames={programNames}
+        liftChoices={proposedLiftChoices}
+        savedDays={savedDays}
+        promoteDays={days
+          .map((d, idx) => ({ d, choice: { value: d.id, label: `Day ${idx + 1}` } }))
+          .filter(({ d }) => d.instances.length < MAX_INSTANCES_PER_DAY)
+          .map(({ choice }) => choice)}
+        placeOf={placeOfEntry}
+        promoteDefault={(entry) =>
+          entry.programId === openProgramId && entry.day !== null ? days[dayIndexOfEntry(entry.day)]?.id : undefined
+        }
+        staged={{
+          promotes: new Map([...promotes].map(([id, p]) => [id, { dayLabel: dayLabelById(p.dayId) }])),
+          moves: moves.map((m) => ({
+            key: m.inst.id,
+            liftName: liftLabel(m.inst.lift),
+            dayLabel: dayLabelById(m.dayId, true),
+            undoable: days.some((d) => d.id === m.dayId),
+          })),
+        }}
+        onEntries={(update) => setProposed((prev) => (prev ? update(prev) : prev))}
+        onReload={loadProposed}
+        announcement={announcement}
+        onPromote={promote}
+        onUndoPromote={undoPromote}
+        onUndoMove={undoMove}
+      />
+
       {/* An alert, so a refused save is announced: its message is below the long week tables. */}
       {error && <p className={styles.errorNote} role="alert">{error}</p>}
 
+      {/* The program saved but the list didn't change with it (#2854): the save stands, and the
+          lifter can try the list again or go on without it. */}
+      {listFailure && (
+        <div className={styles.errorNote} role="alert">
+          <p>The program is saved, but your proposed additions weren’t updated. {listFailure.message}</p>
+          <p className={styles.infoText}>
+            Going on without trying again leaves the list as it is: a lift you moved out of the program
+            isn’t kept there. Changes made in the editor now aren’t saved.
+          </p>
+          <div className={styles.programActions}>
+            <button type="button" className={styles.btnPrimary} onClick={retryListChanges} disabled={isPending}>
+              {isPending ? 'Trying…' : 'Try again'}
+            </button>
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              disabled={isPending}
+              onClick={() => {
+                const { finish } = listFailure;
+                setListFailure(null);
+                finish();
+              }}
+            >
+              Go on without
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!listFailure && (
       <div className={styles.programActions}>
         <button type="button" className={styles.btnSecondary} onClick={onCancel} disabled={isPending}>
           Cancel
@@ -1412,6 +1807,7 @@ export default function ProgramEditor({
           {isPending ? 'Saving…' : 'Save & Switch to This Program'}
         </button>
       </div>
+      )}
     </div>
   );
 }

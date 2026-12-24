@@ -14,6 +14,11 @@ jest.mock('./actions', () => ({
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
 }));
+// The editor reads the lifter's proposed additions when it opens (#2854); none here.
+jest.mock('@/lib/client-api', () => ({
+  fetchLiftModificationsByLift: jest.fn().mockResolvedValue({}),
+  fetchProposedAdditions: jest.fn().mockResolvedValue([]),
+}));
 
 const BACK_OFF = (lift: string, week: number) => `${lift} #1 Day 1 Week ${week} back-off percent`;
 

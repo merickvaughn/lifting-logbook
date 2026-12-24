@@ -538,6 +538,30 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-position-heading'));
   });
 
+  // #2943: a lifter who did the workout on another day had to save a weigh-in for the wrong date first.
+  // spec: requirement-266
+  it('lets the lifter change the workout’s date on the prompt, and saves the weigh-in for it', async () => {
+    const user = userEvent.setup();
+    mockRecordBodyWeight.mockResolvedValue(undefined);
+    render(<WorkoutLogger {...makeProps({ initialBodyWeight: null, hasBodyweightComponent: true, lifts: [chinUps] })} />);
+
+    expect(screen.getByText(/saved as your weigh-in for Wed, Jul 8, 2026\./)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-07' } });
+    // The prompt names the new date before anything is saved.
+    expect(screen.getByText(/saved as your weigh-in for Tue, Jul 7, 2026\./)).toBeInTheDocument();
+    expect(mockRecordBodyWeight).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('Body weight (lbs)'), '180');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    await waitFor(() =>
+      expect(mockRecordBodyWeight).toHaveBeenCalledWith({ date: '2026-07-07', weight: 180, unit: 'lbs' }),
+    );
+    expect(mockRecordBodyWeight).toHaveBeenCalledTimes(1);
+    // The workout moved, as the logger's Date row moves it: the logger opens on the new date.
+    expect(await screen.findByLabelText('Date')).toHaveValue('2026-07-07');
+  });
+
   it('skips the prompt and offers added weight when the date has one', () => {
     render(<WorkoutLogger {...makeProps({ initialBodyWeight: 178.6, hasBodyweightComponent: true, lifts: [chinUps] })} />);
 

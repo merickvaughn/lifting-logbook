@@ -59,6 +59,11 @@ interface Props {
   /** The ending macrocycle's logged and planned workouts, said in the warning. */
   progress?: { completed: number; total: number };
   /**
+   * The days the ending macrocycle's workouts were logged on (YYYY-MM-DD), one per workout: those
+   * on or after the chosen start date are counted in a notice (#2807).
+   */
+  loggedDates?: string[];
+  /**
    * The programs the page could name: the catalog's, and the active one unless it is a custom
    * program the page didn't read. The form adds the lifter's custom programs itself (#2368).
    */
@@ -96,6 +101,7 @@ export default function NextMacrocycleForm({
   fromProgram,
   endingMacrocycleNum,
   progress,
+  loggedDates = [],
   programs: knownPrograms,
   schedule: initialSchedule,
   unit,
@@ -273,6 +279,17 @@ export default function NextMacrocycleForm({
   // The lifter cleared the start date; before the browser's day is known it is empty too (#2759).
   const dateMissing = !startDate && today !== null;
   const lastDay = runSpec && startDay ? macrocycleLastDay(reviewed, runSpec, schedule, startDay) : null;
+  // The ending macrocycle's workouts on or after a past start date stay in it unless moved (#2807).
+  const overlapping =
+    endingMacrocycleNum !== null && startDay ? loggedDates.filter((d) => d.slice(0, 10) >= startDay).length : 0;
+  const overlapText =
+    overlapping === 0
+      ? ''
+      : `${overlapping === 1 ? '1 workout' : `${overlapping} workouts`} of Macrocycle ${endingMacrocycleNum} ${
+          overlapping === 1 ? 'is' : 'are'
+        } on or after this date. ${overlapping === 1 ? 'It stays' : 'They stay'} in Macrocycle ${endingMacrocycleNum} unless you move ${
+          overlapping === 1 ? 'it' : 'them'
+        }: after you start, open a workout with nothing logged and choose “Use a workout you already logged”.`;
   // The blocks to list depend on the program's plan too, so the two reads stand or fall together.
   const focusRead = {
     data: spec.data && focusBlocks.data,
@@ -606,7 +623,7 @@ export default function NextMacrocycleForm({
             type="date"
             className={styles.input}
             value={startDate}
-            aria-describedby={`${ids}-date-hint`}
+            aria-describedby={overlapText ? `${ids}-date-hint ${ids}-date-overlap` : `${ids}-date-hint`}
             aria-invalid={dateMissing || undefined}
             onChange={(e) => setStartDate(e.target.value)}
           />
@@ -619,6 +636,10 @@ export default function NextMacrocycleForm({
             {dateMissing
               ? 'Choose a start date. The macrocycle’s workouts are dated from it.'
               : 'Today unless you change it. It can be in the past or the future; the macrocycle’s workouts are dated from it.'}
+          </span>
+          {/* Always rendered, so the live region is in place before its text arrives (#2807). */}
+          <span id={`${ids}-date-overlap`} className={styles.notice} aria-live="polite">
+            {overlapText}
           </span>
         </div>
         <p className={styles.text}>
@@ -841,6 +862,7 @@ export default function NextMacrocycleForm({
             <dd className={styles.rowValue}>
               {/* "…" only until today is known; a cleared date says so (#2836). */}
               {startDate ? formatDay(startDate) : dateMissing ? 'No start date chosen' : '…'} · {schedule ? formatSchedule(schedule) : 'No set training days'}
+              {overlapText && <span className={styles.notice}>{overlapText}</span>}
             </dd>
           </div>
           {changeButton('dates', 'start date and training days')}

@@ -2198,6 +2198,21 @@ Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/Wor
 (`askMaxesOnOpen`), `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/useFinishWorkout.ts`
 (`askResets`), `apps/web/lib/movedWorkoutFlag.ts`
 
+### rule-323
+
+**Status:** accepted · **Authority:** owner decision 3 on [#2790][i-2790] (2026-12-22), [#2807][i-2807]
+
+A next macrocycle may start on a past date that is on or before days the ending macrocycle's
+workouts were logged on. Starting is allowed, with a warning: while the chosen start date is on or
+before the day any of those workouts was logged, the next-macrocycle form says how many are on or
+after that date, that they stay in the ending macrocycle unless moved, and that opening a workout
+with nothing logged and choosing “Use a workout you already logged” moves them. The count follows
+the date as it changes, is part of the start date field's description and is shown on Review, and
+it never stops the start. A form with no macrocycle ending says nothing.
+
+Code: `apps/web/app/(authed)/macrocycle/NextMacrocycleForm.tsx` (`overlapText`),
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/page.tsx` (`loggedDates`)
+
 ## Workout timer
 
 ### rule-218
@@ -3202,6 +3217,7 @@ Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEn
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2790]: https://github.com/merickvaughn/lifting-logbook/issues/2790
 [i-2797]: https://github.com/merickvaughn/lifting-logbook/issues/2797
+[i-2807]: https://github.com/merickvaughn/lifting-logbook/issues/2807
 [i-2851]: https://github.com/merickvaughn/lifting-logbook/issues/2851
 [i-2852]: https://github.com/merickvaughn/lifting-logbook/issues/2852
 [m-focus]: ../mockups/focus-work.html

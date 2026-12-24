@@ -39,6 +39,7 @@ An entry here says what the app does and, where a rule decides the detail, says 
 | 25 | [Mobile and sync](#mobile-and-sync) |
 | 26 | [Operations](#operations) |
 | 27 | [Scope limits](#scope-limits) |
+| 28 | [Navigation](#navigation) |
 
 ---
 
@@ -249,53 +250,60 @@ program, and cannot be dated in the future.
 
 ### requirement-237
 
-**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+**Status:** accepted · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 The lifter keeps one list of proposed additions, apart from any program's plan. Each entry names a
 lift, catalog or custom, and may name a custom program and a day in it, and carry a note.
 
 ### requirement-242
 
-**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+**Status:** accepted · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 The lifter can add, edit and remove proposed additions from the program editor, and each change is
 kept without saving the program.
 
 ### requirement-238
 
-**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+**Status:** accepted · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 Promoting a proposed addition in the program editor adds its lift to a day as a planned row in
 every week and, once the program is saved, removes the entry.
 
 ### requirement-239
 
-**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+**Status:** accepted · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 The lifter can move a planned row out of a program into proposed additions: once the program is
 saved, the row is gone from every week and an entry names its lift, the program and the day.
 
 ### requirement-240
 
-**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+**Status:** superseded by [requirement-262](#requirement-262) · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 A program's details on the Browse view list the proposed additions that name that program.
 
+### requirement-262
+
+**Status:** accepted · **Authority:** [#2854][i-2854] (2026-12-24): the Browse view lists only built-in programs, and an entry can name only a custom program, so the list goes where custom programs are listed
+
+Each custom program in the program editor's list of the lifter's programs (My Programs → Edit
+Custom) lists, read-only, the proposed additions that name it.
+
 ### requirement-241
 
-**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+**Status:** accepted · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 Proposed additions change no workout, plan, training max, weekly set count or suggestion.
 
 ### requirement-243
 
-**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+**Status:** accepted · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 Deleting a program keeps the proposed additions that named it, with no program and no day.
 
 ### requirement-253
 
-**Status:** proposed · **Authority:** [#2853][i-2853] (2026-12-23), from its review: a list of ideas, not a log
+**Status:** accepted · **Authority:** [#2853][i-2853] (2026-12-23), from its review: a list of ideas, not a log
 
 A lifter can keep up to 100 proposed additions, and a day named on one must be a day its program
 has.
@@ -442,6 +450,14 @@ saved for, so a past workout's prompt doesn't read as today's.
 
 Once the body-weight prompt has saved, the logger's Body weight row shows that weight and says it is
 saved, so the lifter isn't left to press Save again.
+
+### requirement-266
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [Body weight history][p-body-weight]
+
+The body-weight prompt offers the workout's date, so the lifter can change it before saving; the
+weigh-in is then saved for the new date, and the workout moves to it as the logger's Date row moves
+it.
 
 ### requirement-35
 
@@ -1763,7 +1779,7 @@ The lifter can clear their training data, after seeing counts of what will go.
 
 ### requirement-244
 
-**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+**Status:** accepted · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
 
 The data export's full bundle includes the lifter's proposed additions. No CSV holds them, since no
 import reads them.
@@ -1954,6 +1970,16 @@ entry.
 The app doesn't add deload weeks or reset training maxes on its own after missed sessions. Deloads
 come only from the program or the lifter's own choices.
 
+## Navigation
+
+### requirement-262
+
+**Status:** accepted · **Authority:** owner decision, [#2927][i-2927] (2026-12-24)
+
+At phone width, where the section links are hidden behind the menu, the closed header names the
+section the lifter is in, without making the header taller, and the menu control's accessible name
+includes it.
+
 ## Proposals reviewed with nothing current
 
 Every proposal with status `shipped` or `accepted` is cited above, except these.
@@ -2069,6 +2095,7 @@ rest of that proposal does.
 [i-2842]: https://github.com/merickvaughn/lifting-logbook/issues/2842
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
 [i-2853]: https://github.com/merickvaughn/lifting-logbook/issues/2853
+[i-2854]: https://github.com/merickvaughn/lifting-logbook/issues/2854
 [i-2858]: https://github.com/merickvaughn/lifting-logbook/issues/2858
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
 [i-2861]: https://github.com/merickvaughn/lifting-logbook/issues/2861
@@ -2077,6 +2104,7 @@ rest of that proposal does.
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
+[i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255
