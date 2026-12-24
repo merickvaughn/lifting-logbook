@@ -237,6 +237,40 @@ describe('starting a workout from its card (#2871)', () => {
     );
   });
 
+  // spec: requirement-265
+  it('puts a card’s links above its sets, so a long day needs no scroll to start (#2934)', () => {
+    const longDay: WeekRow[] = [
+      {
+        week: 1,
+        workouts: [
+          {
+            workoutNum: 1,
+            dayNumber: 1,
+            date: '2099-01-05',
+            status: 'upcoming',
+            lifts: [
+              {
+                name: 'Squat',
+                sets: [
+                  { type: 'warmup', setLabel: 'W1', weight: 135, reps: 5 },
+                  { type: 'work', setLabel: '1', weight: 225, reps: 5 },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={longDay} unit="lbs" />);
+
+    const start = screen.getByRole('link', { name: 'Start Logging, Day 1 · 2099-01-05' });
+    const details = screen.getByRole('link', { name: 'Details, Day 1 · 2099-01-05' });
+    const firstSet = screen.getByText(/^W1:/);
+    for (const link of [start, details]) {
+      expect(link.compareDocumentPosition(firstSet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
   it('nests no link or button inside another', () => {
     render(<MacrocycleDashboardGrid macrocycleNum={1} weeks={weeks} unit="lbs" />);
 

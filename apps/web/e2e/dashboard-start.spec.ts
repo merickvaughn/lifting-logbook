@@ -23,3 +23,24 @@ test('Start Logging on a card opens that workout’s logger', async ({ page }) =
   const workoutNum = href?.split('/').pop();
   await expect(page.getByRole('heading', { level: 1, name: new RegExp(`^Workout ${workoutNum}\\b`) })).toBeVisible();
 });
+
+// #2934: a 5/3/1 day lists ~20 sets, and its links used to sit below them, off screen. With the
+// card at the top of the viewport, both links show without scrolling, at desktop and phone size.
+for (const { width, height } of [
+  { width: 1280, height: 900 },
+  { width: 375, height: 812 },
+]) {
+  test(`a card’s Start Logging and Details show without scrolling at ${width}px (#2934)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/macrocycle/1');
+    const start = page.getByRole('link', { name: /^Start Logging, / }).first();
+    await expect(start).toBeVisible();
+    const card = page.locator('article').filter({ has: start });
+    await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+
+    // The mock's first card is taller than either viewport, so on main its links were below the fold.
+    expect((await card.boundingBox())?.height).toBeGreaterThan(height);
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole('link', { name: /^Details, / })).toBeInViewport({ ratio: 1 });
+  });
+}
