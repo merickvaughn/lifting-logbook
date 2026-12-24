@@ -88,6 +88,10 @@ test('the workout and timer pages’ standalone links are at least 24px tall (#2
 test('the header is one row while a long page scrolls, and Menu reaches every destination (#2191)', async ({
   page,
 }) => {
+  // Nine page loads share this budget. Alone the test takes about 3 s, but with ten parallel
+  // workers on one `next dev` every run passed 30 s partway through the Menu, and the slowest
+  // passing run took 78 s (#2888).
+  test.setTimeout(180_000);
   // A workout: long enough to scroll, and it puts Rep max in the header.
   await page.goto('/macrocycle/1/workout/1', { timeout: 90_000 });
   const header = page.locator('header').filter({ has: page.getByRole('navigation', { name: 'Primary' }) });
