@@ -177,6 +177,40 @@ test('Auto next set beside End timer holds for this workout, leaving Timer setti
   expect(await savedCountUp(page)).not.toBe(false);
 });
 
+test.describe('just wider than the two-row breakpoint', () => {
+  test.use({ viewport: { width: 845, height: 800 } });
+
+  // The narrowest one-row bar: paused, with Auto next set, every control sits on the time's row and
+  // inside the screen (#2886).
+  test('the paused bar fits on one row at 845 px (#2886)', async ({ page }) => {
+    await page.goto('/macrocycle/1/workout/1');
+    await page.getByRole('button', { name: 'Go to Squat' }).click();
+    await page.getByRole('region', { name: 'Working sets' }).getByRole('button', { name: 'Start timer at set 1' }).click();
+    const dock = page.getByRole('region', { name: 'Workout timer' });
+    await dock.getByRole('button', { name: 'Pause' }).click();
+    await expect(dock.getByRole('button', { name: 'Resume' })).toBeVisible();
+
+    const time = await dock.getByRole('timer').boundingBox();
+    const boxes = await dock.locator('[class*="dockSwitch"], [class*="dockBtns"] > button').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { name: el.getAttribute('aria-label') || el.textContent?.trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      }),
+    );
+    expect(boxes).toHaveLength(5);
+    expect(time).toBeTruthy();
+    if (time) {
+      const middle = time.y + time.height / 2;
+      for (const box of boxes) {
+        expect(box.left, `${box.name} left`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${box.name} right`).toBeLessThanOrEqual(845);
+        expect(box.top, `${box.name} on the time's row`).toBeLessThan(middle);
+        expect(box.bottom, `${box.name} on the time's row`).toBeGreaterThan(middle);
+      }
+    }
+  });
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 

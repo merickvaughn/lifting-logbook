@@ -24,9 +24,11 @@
 }
 
 /* Wide enough for one row with Auto next set and the paused bar's five controls beside the phase
-   and time (about 727 px); narrower than that, the buttons take a row of their own (#2886). */
+   and time (about 727 px of content, 768 here). Narrower than the media query's 840 px, the buttons
+   take a row of their own; 840 leaves room for a desktop scrollbar, which the query counts and the
+   fixed bar doesn't (#2886). Change the two numbers together. */
 .dockInner {
-  max-width: 760px;
+  max-width: 800px;
   margin: 0 auto;
   padding: var(--space-3) var(--space-4);
   display: flex;
@@ -254,8 +256,8 @@
 
 /* A phone's bar is too narrow for three buttons beside the phase and time, so they take a row of
    their own there, with End timer at the far left, away from the primary action (#2013). With Auto
-   next set, so is any bar narrower than one row needs (#2886). */
-@media (max-width: 760px) {
+   next set, so is any bar narrower than one row needs: see `.dockInner`'s 800 px (#2886). */
+@media (max-width: 840px) {
   .dockInner {
     flex-wrap: wrap;
     row-gap: var(--space-2);

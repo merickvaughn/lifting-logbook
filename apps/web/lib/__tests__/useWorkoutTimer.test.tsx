@@ -478,6 +478,36 @@ describe('Auto next set for this workout only (#2886)', () => {
     // A fresh start, not one dated to when the rest ran out 90 s ago.
     expect(result.current.remaining).toBeGreaterThan(result.current.duration - 2);
   });
+
+  it('moves on, still paused, when turned on during a paused rest past zero', async () => {
+    const { result } = await render();
+    act(() => result.current.startAt(2));
+    act(() => advance((result.current.duration + 90) * 1000));
+    act(() => result.current.togglePause());
+
+    act(() => result.current.setAutoNextSet(true));
+    expect(result.current.phase?.kind).not.toBe('rest');
+    expect(result.current.paused).toBe(true);
+    act(() => advance(60_000));
+    act(() => result.current.togglePause());
+    advance(200);
+
+    expect(result.current.phase?.kind).not.toBe('rest');
+    expect(result.current.remaining).toBeGreaterThan(result.current.duration - 2);
+  });
+
+  it("takes another tab's change to the switch for this workout", async () => {
+    const { result } = await render();
+    expect(result.current.autoNextSet).toBe(false);
+
+    act(() => {
+      window.localStorage.setItem('ll.timer.restEnd.v1', JSON.stringify({ workout: WORKOUT, countUp: false }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'll.timer.restEnd.v1' }));
+    });
+    await settleTimerStorage();
+
+    expect(result.current.autoNextSet).toBe(true);
+  });
 });
 
 describe('queue rebuilt under a live run', () => {

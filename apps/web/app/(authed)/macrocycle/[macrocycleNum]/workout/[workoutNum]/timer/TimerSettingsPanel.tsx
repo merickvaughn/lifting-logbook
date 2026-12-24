@@ -58,7 +58,7 @@ interface Props {
    * Whether this workout's rests start the next set (#2886): the timer bar's Auto next set, which
    * can differ from the saved choice. When it does, When a rest ends says so.
    */
-  workoutAutoNextSet?: boolean;
+  workoutAutoNextSet: boolean;
 }
 
 const ALERT_MODES: TimerAlertMode[] = ['Both', 'Beep', 'Vibrate', 'Silent'];
@@ -320,7 +320,7 @@ export default function TimerSettingsPanel({
   workoutAutoNextSet,
 }: Props) {
   const restEndsHere =
-    workoutAutoNextSet === undefined || workoutAutoNextSet === !settings.behavior.countUp ? ''
+    workoutAutoNextSet === !settings.behavior.countUp ? ''
     : `. This workout: ${workoutAutoNextSet ? REST_END_NEXT : REST_END_COUNT}, from Auto next set on the timer bar`;
   // Every change saves at once; a polite message says so (#2030), naming what changed (#2188). It
   // alternates a trailing full stop so each save is a new message for a screen reader, without
