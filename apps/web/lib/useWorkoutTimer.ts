@@ -509,8 +509,9 @@ export function useWorkoutTimer(
   // ---------------------------------------------------------------------------
 
   // Every control is an event for `reduceTimerRun`. Its identity changes only when
-  // the queue, the plan or the workout does — not on a pause or a nudge — which the
-  // per-tick-stable context in `WorkoutTimerProvider` relies on.
+  // the queue, the plan or the workout does, and Start and End once more when the saved
+  // run has been read (#2900) — not on a pause or a nudge — which the per-tick-stable
+  // context in `WorkoutTimerProvider` relies on.
   //
   // `voice` says whether the phase the run moves to is said aloud (#2712), and when. Returns
   // whether the run moved on to a new phase or ran out.
