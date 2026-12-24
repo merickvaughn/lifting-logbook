@@ -59,7 +59,7 @@ import { useRefreshAfterWrite } from './useRefreshAfterWrite';
 import { useUngroup } from './useUngroup';
 import { useWorkoutDate } from './useWorkoutDate';
 import { useZoneClocks, ZoneClock } from './useZoneClocks';
-import { isQueuedFor, keptOnDevice, queuedIdOf, readOutbox } from '@/lib/setOutbox';
+import { isQueuedFor, keptOnDevice, queuedIdOf, readOutbox, sendsInProgress } from '@/lib/setOutbox';
 import { buildComplexDraftKey, clearLiftDrafts } from './workoutDraftStorage';
 import BodyWeightRow from './BodyWeightRow';
 import WorkoutDateRow from './WorkoutDateRow';
@@ -70,6 +70,9 @@ import WorkoutOverview from './WorkoutOverview';
 export { MISSING_MAX_READ_TIMEOUT_MS } from './useFinishWorkout';
 
 const NO_CUSTOM_LIFTS: readonly CustomLiftName[] = [];
+
+/** How long Finish workout waits for a send already going before it offers the resets (#2898). */
+const SEND_WAIT_MS = 3_000;
 
 /** The max-reset dialog's intro after a logged workout moved in (#2790), whose sets weren't logged today. */
 export const MOVED_IN_INTRO =
@@ -297,9 +300,10 @@ export default function WorkoutLogger({
   // tab/device than the one that logged the set — sweep the whole workout's drafts here as a
   // backstop before leaving the page. Then, for each lift changed today, ask whether its training
   // max follows what was lifted (#1580).
-  const resetRows = (readAgainstPlan = openedLoggable, forLifts = lifts) =>
+  const resetRows = (readAgainstPlan = openedLoggable, forLifts = lifts, sets = loggedSets) =>
     maxResetRows({
       ...state,
+      loggedSets: sets,
       lifts: forLifts,
       complexes,
       complexLogged,
@@ -317,13 +321,20 @@ export default function WorkoutLogger({
     }
     for (const l of lifts) clearDrafts(l);
     day.finish();
-    finish.start(
-      resetRows(
+    // A set not sent yet has no record to hold, so its lift's max waits for another day (#2878).
+    // A send already going may store one first: it's waited for, briefly, and a set it sent is
+    // offered as stored (#2898).
+    const rowsAfter = (sent: ReadonlyMap<string, LoggedSet>) => {
+      const waiting = readOutbox().filter((q) => !q.deleted && isQueuedFor(q, workout));
+      const sets = new Map([...loggedSets].map(([key, set]) => [key, sent.get(set.id) ?? set]));
+      return resetRows(
         openedLoggable,
-        // A set not sent yet has no record to hold, so its lift's max waits for another day (#2878).
-        lifts.filter((l) => !queued.some((q) => setKey(q.request, 0) === setKey(l, 0))),
-      ),
-    );
+        lifts.filter((l) => !waiting.some((q) => setKey(q.request, 0) === setKey(l, 0))),
+        sets,
+      );
+    };
+    const sending = sendsInProgress(SEND_WAIT_MS);
+    finish.start(sending ? sending.then(rowsAfter) : rowsAfter(new Map()));
   }
   // A logged workout just moved in (#2790): its sets are asked about once, on arrival, as Finish
   // workout asks about a day's (the owner's decision 2). Sets already held ask nothing. They were

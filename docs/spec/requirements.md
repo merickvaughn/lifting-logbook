@@ -502,7 +502,8 @@ sent again when the connection returns, from any signed-in page, as first logged
 same idempotency key each time. A set not sent yet can be edited or deleted on the device; the edit
 or delete is sent to the stored set once the set is stored. Each signed-in user's sets are kept
 apart on a shared device, and sent only while that user is signed in. Finishing a workout with sets
-not sent yet says so first, and offers no training-max reset for a lift with a set not sent yet. A
+not sent yet says so first, and offers no training-max reset for a lift with a set still not sent
+when the resets are offered; a send already going is waited for briefly first ([#2898][i-2898]). A
 set the server refuses on a resend shows as not saved, and is listed with the server's message
 until the lifter discards it.
 
@@ -2111,6 +2112,7 @@ rest of that proposal does.
 [i-2934]: https://github.com/merickvaughn/lifting-logbook/issues/2934
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
+[i-2898]: https://github.com/merickvaughn/lifting-logbook/issues/2898
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
 [i-2975]: https://github.com/merickvaughn/lifting-logbook/issues/2975
 [i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927
