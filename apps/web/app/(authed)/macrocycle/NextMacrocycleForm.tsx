@@ -84,6 +84,9 @@ interface Props {
   intro?: string;
 }
 
+/** A review row that depends on the start date, while the date is cleared (#2836). */
+const DATE_NEEDED = 'Shown once you choose a start date';
+
 /**
  * The form both ways to the next macrocycle share (#2317): the dashboard's Next macrocycle card and
  * the start page. It opens on a Review of everything the next macrocycle starts with, so Start is
@@ -569,7 +572,9 @@ export default function NextMacrocycleForm({
                         onChange={(e) => setEdits((prev) => ({ ...prev, [m.lift]: e.target.value }))}
                       />
                       <span id={hintId} className={invalid ? `${styles.hint} ${styles.hintError}` : styles.hint}>
-                        {invalid ? 'Enter a positive number' : sourceText(m)}
+                        {/* Live, like the Length step's hint, so the error is heard as it appears (#2836).
+                            The conversion stays outside: it changes on every keystroke. */}
+                        <span aria-live="polite">{invalid ? 'Enter a positive number' : sourceText(m)}</span>
                         {!invalid && value !== null && unit !== 'lbs' && ` · ≈ ${show(value)}`}
                       </span>
                     </td>
@@ -602,11 +607,18 @@ export default function NextMacrocycleForm({
             className={styles.input}
             value={startDate}
             aria-describedby={`${ids}-date-hint`}
+            aria-invalid={dateMissing || undefined}
             onChange={(e) => setStartDate(e.target.value)}
           />
-          <span id={`${ids}-date-hint`} className={styles.hint}>
-            Today unless you change it. It can be in the past or the future; the macrocycle’s
-            workouts are dated from it.
+          {/* A cleared date is flagged here, not only back on Review (#2836). */}
+          <span
+            id={`${ids}-date-hint`}
+            className={dateMissing ? `${styles.hint} ${styles.hintError}` : styles.hint}
+            aria-live="polite"
+          >
+            {dateMissing
+              ? 'Choose a start date. The macrocycle’s workouts are dated from it.'
+              : 'Today unless you change it. It can be in the past or the future; the macrocycle’s workouts are dated from it.'}
           </span>
         </div>
         <p className={styles.text}>
@@ -827,7 +839,8 @@ export default function NextMacrocycleForm({
           <div>
             <dt className={styles.rowLabel}>Start date and training days</dt>
             <dd className={styles.rowValue}>
-              {startDate ? formatDay(startDate) : '…'} · {schedule ? formatSchedule(schedule) : 'No set training days'}
+              {/* "…" only until today is known; a cleared date says so (#2836). */}
+              {startDate ? formatDay(startDate) : dateMissing ? 'No start date chosen' : '…'} · {schedule ? formatSchedule(schedule) : 'No set training days'}
             </dd>
           </div>
           {changeButton('dates', 'start date and training days')}
@@ -837,7 +850,7 @@ export default function NextMacrocycleForm({
             <dt className={styles.rowLabel}>Training phase</dt>
             <dd className={styles.rowValue}>
               {startDay === '' ? (
-                '…'
+                dateMissing ? DATE_NEEDED : '…'
               ) : (
                 <WhenLoaded read={phases} what="Your training phases">
                   {(stretches) => {
@@ -855,7 +868,7 @@ export default function NextMacrocycleForm({
             <dt className={styles.rowLabel}>Focus blocks</dt>
             <dd className={styles.rowValue}>
               {startDay === '' ? (
-                '…'
+                dateMissing ? DATE_NEEDED : '…'
               ) : (
                 <WhenLoaded read={focusRead} what="Your focus blocks">
                   {(blocks) => <FocusBlockList blocks={blocks} startDate={startDay} lastDay={lastDay} />}

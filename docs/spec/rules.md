@@ -852,7 +852,7 @@ A row's working set `i` (from 1) plans `1 − (i − 1) × wtDecrementPct` of th
 order, or reversed on an ascending row. A decrement that would make the last set negative (more than
 `1 ÷ (sets − 1)`) is refused.
 
-Code: `packages/core/src/constants/config.ts` (`PROG_SPEC_WORK_PCTS`, `rowWorkPcts`); `apps/api/src/custom-programs/create-custom-program.dto.ts` (`WtDecrementWithinSetBound`)
+Code: `packages/core/src/constants/config.ts` (`PROG_SPEC_WORK_PCTS`, `rowWorkPcts`); `apps/api/src/custom-programs/create-custom-program.dto.ts` (`WtDecrementWithinSetBound`); `apps/web/app/(authed)/programs/ProgramEditor.tsx` (`backOffProblem`)
 
 ### rule-84
 

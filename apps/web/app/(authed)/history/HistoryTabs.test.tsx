@@ -1080,6 +1080,55 @@ describe('HistoryTabs — Body weight, weigh-ins in notes (#1630)', () => {
     ]);
   });
 
+  // spec: requirement-252
+  describe('after the weigh-ins failed to load (#2861)', () => {
+    const EARLIER: BodyWeightResponse = { date: '2026-12-22', weight: 181, unit: 'lbs' };
+    const listedDates = () =>
+      within(screen.getByRole('table', { name: 'Weigh-ins, newest first' }))
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0].textContent);
+
+    async function saveTwoAfterAFailedLoad() {
+      const user = userEvent.setup();
+      mockFetchWeighIns.mockRejectedValueOnce(new Error('401'));
+      render(<HistoryTabs records={[]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+      await user.click(screen.getByRole('tab', { name: 'Measurements' }));
+      await screen.findByText(/^We couldn’t load your weigh-ins just now\./);
+      await user.click(screen.getByRole('button', { name: 'Find weigh-ins in my notes' }));
+      await screen.findByRole('table', { name: 'Weigh-ins found in your notes' });
+      await user.click(screen.getByRole('button', { name: 'Save 2 weigh-ins' }));
+      await screen.findByText('Saved 2 weigh-ins.');
+    }
+
+    it('reads the whole list again after a save, so an earlier weigh-in is not left out', async () => {
+      mockFetchWeighIns.mockResolvedValue([
+        EARLIER,
+        { date: '2025-12-18', weight: 178.6, unit: 'lbs' },
+        { date: '2025-12-09', weight: 182.1, unit: 'lbs' },
+      ]);
+      await saveTwoAfterAFailedLoad();
+
+      await waitFor(() => expect(listedDates()).toEqual(['2026-12-22', '2025-12-18', '2025-12-09']));
+      expect(mockFetchWeighIns).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText(/couldn’t load/)).not.toBeInTheDocument();
+    });
+
+    it('says the list shows only the saved ones when the read fails again', async () => {
+      mockFetchWeighIns.mockRejectedValue(new Error('401'));
+      await saveTwoAfterAFailedLoad();
+      await waitFor(() => expect(mockFetchWeighIns).toHaveBeenCalledTimes(2));
+      await weighInsRead().catch(() => undefined);
+
+      expect(listedDates()).toEqual(['2025-12-18', '2025-12-09']);
+      expect(
+        screen.getByText(
+          'We couldn’t load your earlier weigh-ins, so this list shows only the ones saved since. Refresh the page in a moment to see them all.',
+        ),
+      ).toHaveAttribute('role', 'status');
+    });
+  });
+
   it('says so when the notes hold none', async () => {
     mockScan.mockResolvedValueOnce([]);
     const user = userEvent.setup();
