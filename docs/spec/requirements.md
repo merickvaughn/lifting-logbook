@@ -1547,10 +1547,18 @@ The mobile app has a physique page.
 
 ### requirement-246
 
-**Status:** accepted · **Authority:** owner decision, [#2842][i-2842] (2026-12-23)
+**Status:** superseded by [requirement-268](#requirement-268) · **Authority:** owner decision, [#2842][i-2842] (2026-12-23)
 
 The physique page, on web and mobile, always links to the weigh-in form, beside its link to the
 body measurement form, whether or not a weigh-in is missing.
+
+### requirement-268
+
+**Status:** accepted · **Authority:** owner decision, [#2842][i-2842] (2026-12-23); [#2882][i-2882] (2026-12-24)
+
+The physique page always offers a weigh-in, whether or not one is missing. On the web it links to
+the weigh-in form, beside its link to the body measurement form. On mobile it records today's
+weigh-in in the app, with no second sign-in, in its first section, above the findings.
 
 ### requirement-168
 
@@ -2102,6 +2110,7 @@ rest of that proposal does.
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
 [i-2934]: https://github.com/merickvaughn/lifting-logbook/issues/2934
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
+[i-2882]: https://github.com/merickvaughn/lifting-logbook/issues/2882
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
 [i-2927]: https://github.com/merickvaughn/lifting-logbook/issues/2927

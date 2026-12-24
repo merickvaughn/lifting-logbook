@@ -1,5 +1,6 @@
 import { localToday } from '@lifting-logbook/core';
-import type { PhysiqueFocusOffer } from '@lifting-logbook/types';
+import type { PhysiqueFocusOffer, WeightUnit } from '@lifting-logbook/types';
+import { DEFAULT_WEIGHT_UNIT } from '@lifting-logbook/types/values';
 import {
   focusBlockPath,
   focusBlockText,
@@ -9,7 +10,6 @@ import {
   PHYSIQUE_NOTHING_MISSING,
   PHYSIQUE_RECORD_PATH,
   PHYSIQUE_SETTINGS_PATH,
-  PHYSIQUE_WEIGH_IN_PATH,
   physiqueView,
   sourceParts,
   startFocusPath,
@@ -25,6 +25,7 @@ import { useApiClient } from '../../api';
 import { Button } from '../../components/Button';
 import { PhysiqueBodyMap } from '../../components/PhysiqueBodyMap';
 import { Screen } from '../../components/Screen';
+import { WeighInForm } from '../../components/WeighInForm';
 import { resolveConfig } from '../../config';
 import { useTheme, type Theme } from '../../theme';
 
@@ -37,19 +38,19 @@ function openInBrowser(url: string) {
 const openWeb = (path: string) => openInBrowser(`${webUrl}${path}`);
 
 /** `view` stays on screen while it is read again; `failed` is about the newest read. */
-type State = { view: PhysiqueView | null; loading: boolean; failed: boolean };
+type State = { view: PhysiqueView | null; unit: WeightUnit; loading: boolean; failed: boolean };
 
 /**
  * The physique explorer on the phone (#2277): the web page's findings, from the same response and
- * view-model, list first. The app has no focus setup, measurement form or Physique settings yet, so
- * those buttons open the web pages. Coming back to the app reads the findings again, since the
+ * view-model, list first. It records today's weigh-in itself (#2882); it has no focus setup,
+ * measurement form or Physique settings yet, so those buttons open the web pages. Coming back to the app reads the findings again, since the
  * browser may have changed what they say.
  */
 export default function PhysiqueScreen() {
   const { theme, scheme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const client = useApiClient();
-  const [{ view, loading, failed }, setState] = useState<State>({ view: null, loading: true, failed: false });
+  const [{ view, unit, loading, failed }, setState] = useState<State>({ view: null, unit: DEFAULT_WEIGHT_UNIT, loading: true, failed: false });
   // Only the newest request may set state, as on the home screen.
   const request = useRef(0);
 
@@ -58,9 +59,9 @@ export default function PhysiqueScreen() {
     setState((s) => ({ ...s, loading: true, failed: false }));
     Promise.all([client.fetchPhysique(localToday()), client.fetchUserSettings()])
       // In its own step, so an answer this version can't draw (a newer API's) is a failed read too.
-      .then(([res, settings]) => physiqueView(res, settings.lengthUnit))
+      .then(([res, settings]) => ({ view: physiqueView(res, settings.lengthUnit), unit: settings.unit ?? DEFAULT_WEIGHT_UNIT }))
       .then(
-        (next) => id === request.current && setState({ view: next, loading: false, failed: false }),
+        (next) => id === request.current && setState({ ...next, loading: false, failed: false }),
         () => id === request.current && setState((s) => ({ ...s, loading: false, failed: true })),
       );
   }, [client]);
@@ -114,7 +115,7 @@ export default function PhysiqueScreen() {
         {view === null ? (
           loading && <ActivityIndicator color={theme.colorAccent} accessibilityLabel="Loading your physique findings" />
         ) : (
-          <Loaded view={view} styles={styles} />
+          <Loaded view={view} unit={unit} onSaved={load} styles={styles} />
         )}
       </View>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -135,9 +136,16 @@ function Section({ title, styles, children }: { title: string; styles: Styles; c
   );
 }
 
-function Loaded({ view, styles }: { view: PhysiqueView; styles: Styles }) {
+function Loaded({ view, unit, onSaved, styles }: { view: PhysiqueView; unit: WeightUnit; onSaved: () => void; styles: Styles }) {
   return (
     <>
+      {/* First, so a weigh-in doesn't wait behind five screens of findings (#2882). */}
+      <Section title="Record" styles={styles}>
+        <WeighInForm unit={unit} onSaved={onSaved} />
+        <Button label="Record measurements" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_RECORD_PATH)} />
+        <Button label="Physique settings" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_SETTINGS_PATH)} />
+      </Section>
+
       <Section title="Findings" styles={styles}>
         {view.findings.length === 0 ? <Text style={styles.text}>{view.noFindingsText}</Text> : null}
         {view.findings.map((finding, index) => (
@@ -178,9 +186,6 @@ function Loaded({ view, styles }: { view: PhysiqueView; styles: Styles }) {
             </Text>
           ))
         )}
-        <Button label="Record measurements" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_RECORD_PATH)} />
-        <Button label="Record a weigh-in" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_WEIGH_IN_PATH)} />
-        <Button label="Physique settings" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_SETTINGS_PATH)} />
       </Section>
     </>
   );
