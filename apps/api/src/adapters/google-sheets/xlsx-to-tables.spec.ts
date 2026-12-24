@@ -12,6 +12,34 @@ import { buildXlsx, dateSerial, zipFixture } from './xlsx.fixture';
 
 const read = (buffer: Uint8Array, maxRows = 100) => xlsxToTables(buffer, { maxRows });
 
+/**
+ * Runs `run` and returns what it threw, with the number of characters every
+ * `String.prototype.indexOf` call during it passed over: from its start index to
+ * the end of the match, or to the end of the string when nothing matched.
+ */
+function countSearchedChars(run: () => unknown): { error: unknown; scanned: number } {
+  const indexOf = String.prototype.indexOf;
+  let scanned = 0;
+  const spy = jest.spyOn(String.prototype, 'indexOf').mockImplementation(function (
+    this: string,
+    search: string,
+    from?: number,
+  ) {
+    const hit = indexOf.call(this, search, from);
+    scanned += (hit < 0 ? this.length : hit + search.length) - Math.max(0, from ?? 0);
+    return hit;
+  });
+  let error: unknown;
+  try {
+    run();
+  } catch (e) {
+    error = e;
+  } finally {
+    spy.mockRestore();
+  }
+  return { error, scanned };
+}
+
 describe('xlsxToTables', () => {
   it('flattens each worksheet to a rectangular string table', () => {
     const tables = read(
@@ -165,12 +193,14 @@ describe('xlsxToTables', () => {
 
   // The scanner must stay linear on malformed XML: an earlier regex version took
   // seconds on a few hundred KB of unclosed tags and grew quadratically from there.
+  // The test counts the characters the scanner's searches pass over rather than
+  // timing the read, since a wall-clock budget fails under machine load (#2904).
   it.each([
-    ['unclosed rows', '<row>'.repeat(200_000)],
-    ['unterminated row tags', '<row '.repeat(200_000)],
-    ['unclosed cells', `<row>${'<c>'.repeat(300_000)}</row>`],
-    ['unclosed text runs', `<row><c t="inlineStr"><is>${'<t '.repeat(300_000)}</is></c></row>`],
-  ])('rejects %s quickly', (_label, body) => {
+    ['unclosed rows', '<row>'.repeat(2_000)],
+    ['unterminated row tags', '<row '.repeat(2_000)],
+    ['unclosed cells', `<row>${'<c>'.repeat(3_000)}</row>`],
+    ['unclosed text runs', `<row><c t="inlineStr"><is>${'<t '.repeat(3_000)}</is></c></row>`],
+  ])('rejects %s in one pass over the sheet', (_label, body) => {
     const sheet = `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
     const zip = zipSync({
       'xl/workbook.xml': strToU8(
@@ -181,9 +211,15 @@ describe('xlsxToTables', () => {
       ),
       'xl/worksheets/sheet1.xml': strToU8(sheet),
     });
-    const started = Date.now();
-    expect(() => read(zip)).toThrow(expect.objectContaining({ code: 'malformed' }));
-    expect(Date.now() - started).toBeLessThan(1_000);
+    const { error, scanned } = countSearchedChars(() => read(zip));
+    expect(error).toEqual(expect.objectContaining({ code: 'malformed' }));
+    // A forward-only scan passes over each character a few times at most; one that
+    // searched again from every opening tag would pass over the sheet once per tag.
+    expect(scanned).toBeLessThan(4 * sheet.length);
+    // The count only sees indexOf. A scanner rewritten another way (the old regex,
+    // say) would count nothing and pass the bound above, so require that the
+    // searches did reach the malformed body; such a rewrite needs a new measure.
+    expect(scanned).toBeGreaterThan(body.length / 2);
   });
 
   it('drops phonetic runs from inline strings too', () => {
