@@ -90,10 +90,17 @@ export default function BodyWeightTab({
     }
     setBusy(true);
     setError(null);
+    // Named with the weight, and what it replaced, so saving the same date again says something new (#2872).
+    const before = entries.find((e) => e.date === day);
+    const replacing = !before
+      ? ''
+      : displayWeight(before.weight, before.unit, unit) === value
+        ? ', unchanged'
+        : `, replacing ${formatWeight(before.weight, before.unit, unit)}`;
     try {
       await recordBodyWeight({ date: day, weight: value, unit });
       onSaved([{ date: day, weight: value, unit }]);
-      setDone(`Saved the weigh-in of ${day}.`);
+      setDone(`Saved ${value} ${unit} for ${day}${replacing}.`);
       return true;
     } catch (e) {
       logClientError('recordBodyWeight', e, { date: day });
