@@ -104,10 +104,13 @@ export default function ProposedAdditionsSection({
     }
   }
 
+  /** A draft's day if the open program still has it, else '' (no day). */
+  const savedDay = (d: Draft) =>
+    d.programId === programId && savedDays.some((c) => String(c.value) === d.day) ? d.day : '';
   /** The request fields of a draft. A day only goes with the open program, whose days are known. */
   const placeOfDraft = (d: Draft) => ({
     programId: d.programId === NO_PROGRAM ? null : d.programId,
-    day: d.programId !== NO_PROGRAM && d.programId === programId && d.day !== '' ? Number(d.day) : null,
+    day: savedDay(d) === '' ? null : Number(savedDay(d)),
     note: d.note.trim() === '' ? null : d.note.trim(),
   });
 
@@ -205,12 +208,15 @@ export default function ProposedAdditionsSection({
             ))}
           </select>
         </label>
+        {draft.programId !== NO_PROGRAM && draft.programId !== programId && (
+          <span className={styles.fieldNote}>A day can be picked only for the program open here.</span>
+        )}
         {draft.programId !== NO_PROGRAM && draft.programId === programId && (
           <label>
             Day{' '}
             <select
               className={styles.formSelect}
-              value={draft.day}
+              value={savedDay(draft)}
               aria-label={`${prefix} day`}
               onChange={(e) => setDraft({ ...draft, day: e.target.value })}
             >

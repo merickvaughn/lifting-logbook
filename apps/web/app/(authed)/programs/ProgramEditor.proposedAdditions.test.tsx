@@ -169,10 +169,17 @@ describe('ProgramEditor — promote and move (#2854)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Move Back Squat #1 from Day 2 to proposed additions' }));
     expect(screen.queryByLabelText('Back Squat #1 Day 2 Week 1 sets')).not.toBeInTheDocument();
-    expect(screen.getByText(/moves here when you save the program/)).toHaveTextContent('Back Squat, Day 2');
+    // Day 2 has no lifts left, so saving removes it: the staged row and the entry naming Day 2 say so.
+    expect(screen.getByText(/moves here when you save the program/)).toHaveTextContent(
+      'Back Squat, Day 2 (no lifts left, so saving removes this day)',
+    );
+    expect(within(list()).getAllByRole('listitem')[0]).toHaveTextContent(
+      'LG_Modified, Day 2 (no lifts left, so saving removes this day)',
+    );
     expect(createProposedAddition).not.toHaveBeenCalled();
 
     // Day 2 is left empty, so the save doesn't keep it and the entry names no day; Day 1 keeps one.
+    jest.mocked(updateProposedAddition).mockResolvedValue({ ...MINE, day: null });
     await user.click(screen.getByRole('button', { name: 'Move Bench Press #1 from Day 1 to proposed additions' }));
     await user.selectOptions(screen.getByLabelText('Add lift to Day 1'), 'Deadlift');
     jest
@@ -185,6 +192,45 @@ describe('ProgramEditor — promote and move (#2854)', () => {
     expect(saved.map((r) => r.lift)).toEqual(['Deadlift', 'Deadlift', 'Deadlift']);
     expect(createProposedAddition).toHaveBeenCalledWith({ lift: 'Back Squat', programId: 'p1', day: null });
     expect(createProposedAddition).toHaveBeenCalledWith({ lift: 'Bench Press', programId: 'p1', day: 1 });
+    // The entry that named the removed day keeps its program and loses the day.
+    expect(updateProposedAddition).toHaveBeenCalledTimes(1);
+    expect(updateProposedAddition).toHaveBeenCalledWith('e-mine', { day: null });
+    const spiderCurl = within(list()).getByText('Spider Curl').closest('li') as HTMLElement;
+    expect(await within(spiderCurl).findByText('LG_Modified', { exact: true })).toBeInTheDocument();
+  });
+
+  it('edits an entry whose day is gone as having no day, and says why other programs have no Day field', async () => {
+    const user = userEvent.setup();
+    jest.mocked(fetchProposedAdditions).mockResolvedValue([
+      OTHER,
+      { ...MINE, day: 2 },
+      entry({ id: 'e-x', lift: 'Face Pull', liftName: 'Face Pull', programId: 'p2', day: 1 }),
+    ]);
+    render(
+      <ProgramEditor
+        mode="edit"
+        existing={program}
+        activeProgram={null}
+        defaultWeightIncrement={null}
+        customPrograms={[
+          { id: 'p1', name: 'LG_Modified', description: null, baseTemplate: null, createdAt: '' },
+          { id: 'p2', name: 'Other Plan', description: null, baseTemplate: null, createdAt: '' },
+        ]}
+        onSaved={jest.fn()}
+        onCancel={() => {}}
+      />,
+    );
+    // Stored day 2 is offset 1, which this program doesn't have.
+    expect(await within(await screen.findByRole('list', { name: 'Proposed additions' })).findByText('LG_Modified, a removed day')).toBeInTheDocument();
+    jest.mocked(updateProposedAddition).mockResolvedValue({ ...MINE, day: null });
+    await user.click(screen.getByRole('button', { name: 'Edit Spider Curl' }));
+    expect(screen.getByLabelText('Spider Curl day')).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Save change' }));
+    expect(updateProposedAddition).toHaveBeenCalledWith('e-mine', { programId: 'p1', day: null, note: 'once the elbow settles' });
+
+    await user.click(screen.getByRole('button', { name: 'Edit Face Pull' }));
+    expect(screen.queryByLabelText('Face Pull day')).not.toBeInTheDocument();
+    expect(screen.getByText('A day can be picked only for the program open here.')).toBeInTheDocument();
   });
 
   it("still picks an entry's day for a promote after that day's lifts were moved out", async () => {

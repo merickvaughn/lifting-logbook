@@ -46,6 +46,7 @@ import {
   deleteProposedAddition,
   fetchLiftModificationsByLift,
   fetchProposedAdditions,
+  updateProposedAddition,
 } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import ProposedAdditionsSection, { proposedAdditionError, type Choice } from './ProposedAdditionsSection';
@@ -803,14 +804,18 @@ export default function ProgramEditor({
   // its day while the lifter moves that day's lifts out.
   let prevPlace = -1;
   const placeOffsets = days.map((d) => (prevPlace = Math.max(d.offset ?? 0, prevPlace + 1)));
+  // A day with no lifts isn't saved, so saving removes it; the list says so before the lifter saves.
+  const EMPTIED = ' (no lifts left, so saving removes this day)';
   /** A stored day (offset + 1) as the editor numbers it, by the day at that offset. */
-  const dayLabelOf = (day: number): string => {
+  const dayLabelOf = (day: number, warn = false): string => {
     const idx = placeOffsets.indexOf(day - 1);
-    return `Day ${idx >= 0 ? idx + 1 : day}`;
+    if (idx < 0) return 'a removed day';
+    return `Day ${idx + 1}${warn && days[idx]?.instances.length === 0 ? EMPTIED : ''}`;
   };
-  const dayLabelById = (dayId: string): string => {
+  const dayLabelById = (dayId: string, warn = false): string => {
     const idx = days.findIndex((d) => d.id === dayId);
-    return idx >= 0 ? `Day ${idx + 1}` : 'a removed day';
+    if (idx < 0) return 'a removed day';
+    return `Day ${idx + 1}${warn && days[idx]?.instances.length === 0 ? EMPTIED : ''}`;
   };
   const programNames = new Map(customPrograms.map((p) => [p.id, p.name]));
   if (openProgramId !== null) programNames.set(openProgramId, existing?.name ?? '');
@@ -826,7 +831,7 @@ export default function ProgramEditor({
     if (entry.programId === null) return 'No program';
     const name = programNames.get(entry.programId) ?? 'A deleted program';
     if (entry.day === null) return name;
-    return `${name}, ${entry.programId === openProgramId ? dayLabelOf(entry.day) : `Day ${entry.day}`}`;
+    return `${name}, ${entry.programId === openProgramId ? dayLabelOf(entry.day, true) : `Day ${entry.day}`}`;
   };
 
   function promote(entry: ProposedAdditionResponse, dayId: string) {
@@ -923,6 +928,21 @@ export default function ProgramEditor({
       } catch (err) {
         logClientError('createProposedAddition', err, { program: programId });
         failure ??= proposedAdditionError(err, 'add a moved lift to the list');
+      }
+    }
+    // A day left with no lifts isn't saved, so an entry naming it would point at a day the program
+    // no longer has: it keeps the program and loses the day, as when a program is deleted.
+    const savedOffsets = new Set(offsets.filter((o): o is number => o !== null));
+    const promoted = new Set(promotes.keys());
+    for (const entry of proposed ?? []) {
+      if (entry.programId !== programId || entry.day === null || promoted.has(entry.id)) continue;
+      if (savedOffsets.has(entry.day - 1)) continue;
+      try {
+        const updated = await updateProposedAddition(entry.id, { day: null });
+        setProposed((prev) => prev?.map((e) => (e.id === updated.id ? updated : e)));
+      } catch (err) {
+        logClientError('updateProposedAddition', err, { program: programId, entry: entry.id });
+        failure ??= proposedAdditionError(err, 'clear the day of a lift whose day was removed');
       }
     }
     return failure;
@@ -1632,7 +1652,7 @@ export default function ProgramEditor({
         }
         staged={{
           promotes: new Map([...promotes].map(([id, p]) => [id, { dayLabel: dayLabelById(p.dayId) }])),
-          moves: moves.map((m) => ({ key: m.inst.id, liftName: liftLabel(m.inst.lift), dayLabel: dayLabelById(m.dayId) })),
+          moves: moves.map((m) => ({ key: m.inst.id, liftName: liftLabel(m.inst.lift), dayLabel: dayLabelById(m.dayId, true) })),
         }}
         onEntries={(update) => setProposed((prev) => (prev ? update(prev) : prev))}
         onReload={loadProposed}
