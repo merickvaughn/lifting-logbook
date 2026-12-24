@@ -7,11 +7,27 @@ import { logClientError } from '@/lib/log-client-error';
 import { weighInError } from './weighInError';
 import styles from './WorkoutLogger.module.css';
 
-/** Asks for the day's body weight before a workout with a bodyweight lift can log (#1608). */
+/** A YYYY-MM-DD day as "Mon, Jan 6, 2025", read in UTC: with the year, as a past workout may be in another. */
+function dayWithYear(isoDate: string): string {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/**
+ * Asks for the day's body weight before a workout with a bodyweight lift can log (#1608). `date` is
+ * the workout's date, which the weigh-in is saved for: a past workout's isn't today's (#2913).
+ */
 export default function BodyWeightGate({
+  date,
   onSubmit,
   unit,
 }: {
+  date: string;
   onSubmit: (weight: number) => Promise<void>;
   unit: WeightUnit;
 }) {
@@ -49,7 +65,7 @@ export default function BodyWeightGate({
       <h2 className={styles.gateHeading}>Body Weight</h2>
       <p className={styles.gateHint}>
         This workout includes bodyweight lifts. Enter your weight to
-        calculate added load.
+        calculate added load. It’s saved as your weigh-in for {dayWithYear(date)}.
       </p>
       <form className={styles.gateForm} onSubmit={handleSubmit} noValidate>
         <label className={styles.gateLabel} htmlFor="bw-input">

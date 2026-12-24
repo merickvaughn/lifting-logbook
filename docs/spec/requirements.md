@@ -415,6 +415,20 @@ When a workout has a lift with a body-weight component and no weigh-in is record
 workout's date, the logger asks for body weight before showing the lifts, and saves it as that
 date's weigh-in.
 
+### requirement-259
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [Body weight history][p-body-weight]
+
+The workout's body-weight prompt ([requirement-34](#requirement-34)) names the date the weigh-in is
+saved for, so a past workout's prompt doesn't read as today's.
+
+### requirement-260
+
+**Status:** accepted · **Authority:** [Workout logging screen][p-logging]; [Body weight history][p-body-weight]
+
+Once the body-weight prompt has saved, the logger's Body weight row shows that weight and says it is
+saved, so the lifter isn't left to press Save again.
+
 ### requirement-35
 
 **Status:** accepted · **Authority:** [J4][jobs]; [Body weight history][p-body-weight]
