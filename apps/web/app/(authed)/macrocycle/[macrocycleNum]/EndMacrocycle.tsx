@@ -25,6 +25,8 @@ interface Props {
   macrocycleNum: number;
   completedWorkouts: number;
   totalWorkouts: number;
+  /** The days this macrocycle's workouts were logged on, for the next macrocycle's form (#2807). */
+  loggedDates: string[];
   unit: WeightUnit;
   customLifts: CustomLiftResponse[];
   /** The programs the next macrocycle can be on (#2317). Custom programs can be missing, and the form adds them (#2368). */
@@ -67,6 +69,7 @@ export default function EndMacrocycle({
   macrocycleNum,
   completedWorkouts,
   totalWorkouts,
+  loggedDates,
   unit,
   customLifts,
   programs,
@@ -218,6 +221,7 @@ export default function EndMacrocycle({
           fromProgram={program}
           endingMacrocycleNum={macrocycleNum}
           progress={{ completed: completedWorkouts, total: totalWorkouts }}
+          loggedDates={loggedDates}
           programs={programs}
           schedule={schedule}
           unit={unit}

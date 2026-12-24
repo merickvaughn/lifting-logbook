@@ -224,6 +224,8 @@ export default async function MacrocycleDashboardPage({
       macrocycleNum={dashboard.macrocycleNum}
       completedWorkouts={progress.completedWorkouts}
       totalWorkouts={progress.totalWorkouts}
+      // Each logged workout's day, as the grid dates it, for the form's overlap notice (#2807).
+      loggedDates={Object.values(dashboard.loggedDates ?? {})}
       unit={unit}
       customLifts={volumeInputs.customLifts}
       // The form reads the lifter's custom programs itself, when it needs them (#2368).
