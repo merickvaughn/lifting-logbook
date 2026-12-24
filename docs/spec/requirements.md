@@ -181,6 +181,14 @@ The program editor names each row by the lift it stores: a catalog lift by its c
 the row spells it (an abbreviation from an imported sheet, an alias or an id), and a custom lift by
 its name. Saving keeps each row's stored spelling.
 
+### requirement-256
+
+**Status:** accepted · **Authority:** owner decision, [#2858][i-2858] (2026-12-23)
+
+The program editor shows each row's back-off percentage for each week, as stored, and the lifter can
+change it there. A lift added in the editor starts with the default, which the lifter can see. A
+value the app would refuse ([rule-83](rules.md#rule-83)) can't be saved, and the field says why.
+
 ### requirement-17
 
 **Status:** accepted · **Authority:** [Initial training max discovery][p-discovery]
@@ -2010,6 +2018,7 @@ rest of that proposal does.
 [i-2842]: https://github.com/merickvaughn/lifting-logbook/issues/2842
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
 [i-2853]: https://github.com/merickvaughn/lifting-logbook/issues/2853
+[i-2858]: https://github.com/merickvaughn/lifting-logbook/issues/2858
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
 [i-2861]: https://github.com/merickvaughn/lifting-logbook/issues/2861
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871

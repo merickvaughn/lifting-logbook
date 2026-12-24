@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import type { InputHTMLAttributes } from 'react';
 import {
   LIFT_CATALOG,
@@ -164,7 +164,7 @@ function OptionalNumberField({ value, onCommit, ...inputProps }: OptionalNumberF
  * The headers of a slot's per-week table, one per cell of a week's row. The last-set plan's fields
  * span the whole row beneath it (#1740).
  */
-const WEEK_COLUMNS = ['Week', 'Sets', 'Reps', 'AMRAP', 'Increment', 'Warmup %', 'Load %', 'Holds Max', 'Last set'] as const;
+const WEEK_COLUMNS = ['Week', 'Sets', 'Reps', 'AMRAP', 'Increment', 'Warmup %', 'Load %', 'Back-off %', 'Holds Max', 'Last set'] as const;
 
 /** The Last set select's options (#1740). Never the bare words "drop set" as a control's name. */
 const LAST_SET_STYLES: readonly { value: SetStyle; label: string }[] = [
@@ -203,6 +203,44 @@ function lastSetError(days: readonly WorkoutDayModel[], label: (lift: string) =>
       for (const week of WEEKS) {
         const problem = lastSetDraftProblem(inst.weeks[week].lastSet, inst.lift);
         if (problem !== null) return `Week ${week}, Day ${dayIdx + 1}, ${label(inst.lift)}: ${problem}`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Why a week's back-off decrement can't be saved, or null when it can (#2858): set i plans
+ * `1 - (i - 1) * wtDecrementPct` of the load, so past `1 / (sets - 1)` the last set's weight is
+ * below zero, which the API refuses (`WtDecrementWithinSetBound`, rule-83).
+ */
+function backOffProblem(params: WeekParams): string | null {
+  const max = backOffMax(params);
+  return max === null ? null : `At most ${max}% with ${params.sets} sets`;
+}
+
+/**
+ * The largest percent the field takes with the row's sets, when its value is past it, else null.
+ * Rounded down to four decimals, so the maximum a message names is one a save accepts: 16.6667%
+ * with 7 sets would still be refused, 16.6666% isn't.
+ */
+function backOffMax({ sets, wtDecrementPct }: WeekParams): number | null {
+  if (sets <= 1 || 1 - (sets - 1) * wtDecrementPct >= 0) return null;
+  return Math.floor((100 / (sets - 1)) * 1e4) / 1e4;
+}
+
+/** The editor's message for the first back-off decrement that can't be saved (#2858). */
+function backOffError(days: readonly WorkoutDayModel[], label: (lift: string) => string): string | null {
+  for (const [dayIdx, day] of days.entries()) {
+    for (const inst of day.instances) {
+      for (const week of WEEKS) {
+        const params = inst.weeks[week];
+        const max = backOffMax(params);
+        if (max === null) continue;
+        return (
+          `Week ${week}, Day ${dayIdx + 1}, ${label(inst.lift)}: Back-off % can be at most ` +
+          `${max}% with ${params.sets} sets, or the last set's weight goes below zero.`
+        );
       }
     }
   }
@@ -419,6 +457,39 @@ function LoadPctField({ value, onCommit, ...inputProps }: LoadPctFieldProps) {
   );
 }
 
+type BackOffFieldProps = Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'value' | 'min' | 'max' | 'onChange' | 'onBlur'
+> & {
+  value: number;
+  onCommit: (value: number) => void;
+};
+
+// A row's back-off decrement (#2858), edited as a percent and stored as a fraction: how much of the
+// load each set drops from the one before. Like NumberField it clamps, to the API's 0–100%, and a
+// cleared or partial entry commits nothing and shows the stored value again on blur. The bound that
+// depends on the row's sets is checked before a save instead, as Sets can change after it.
+function BackOffField({ value, onCommit, ...inputProps }: BackOffFieldProps) {
+  const [draft, setDraft] = useState(percentOf(value));
+  return (
+    <input
+      {...inputProps}
+      type="number"
+      min={0}
+      max={100}
+      step="any"
+      value={draft}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        const n = Number(raw);
+        if (raw.trim() !== '' && Number.isFinite(n)) onCommit(Math.min(Math.max(n / 100, 0), 1));
+      }}
+      onBlur={() => setDraft(percentOf(value))}
+    />
+  );
+}
+
 export default function ProgramEditor({
   mode,
   existing,
@@ -431,6 +502,9 @@ export default function ProgramEditor({
   onCancel,
 }: Props) {
   const router = useRouter();
+  // Element ids for the back-off field's notes. Slot ids come from a counter that differs between
+  // the server render and the client's, so ids built from them don't match on hydration (#2858).
+  const idPrefix = useId();
   // A row naming a complex shows the complex's name; one deleted since shows as such.
   const complexNames = new Map((complexes ?? []).map((c) => [c.id, c.name]));
   const complexLabel = (lift: string): string => {
@@ -707,6 +781,12 @@ export default function ProgramEditor({
       setError(lastSet);
       return null;
     }
+    // A back-off decrement past its bound for the row's sets, which the API refuses (#2858).
+    const backOff = backOffError(days, liftLabel);
+    if (backOff !== null) {
+      setError(backOff);
+      return null;
+    }
     // And a group timing with a blank or out-of-bounds number, never sent as none (#2067).
     const timing = groupTimingError(days);
     if (timing !== null) {
@@ -935,6 +1015,8 @@ export default function ProgramEditor({
                             const p = inst.weeks[week];
                             const plan = p.lastSet;
                             const field = `${liftLabel(inst.lift)} #${i + 1} Day ${n} Week ${week}`;
+                            const backOff = backOffProblem(p);
+                            const backOffId = `${idPrefix}d${n}l${i + 1}w${week}-back-off`;
                             const editPlan = (change: LastSetPlanDraft) =>
                               setLastSet(day.id, inst.id, week, { ...plan, ...change });
                             return (
@@ -999,6 +1081,36 @@ export default function ProgramEditor({
                                   />
                                 </td>
                                 <td data-label={WEEK_COLUMNS[7]}>
+                                  <BackOffField
+                                    className={styles.specInput}
+                                    value={p.wtDecrementPct}
+                                    title={
+                                      p.ascending === true
+                                        ? "This row's sets climb: how much heavier each set is than the one before, as a percent of the load. 0 is every set at one weight."
+                                        : 'How much lighter each set is than the one before, as a percent of the load. 0 is every set at one weight.'
+                                    }
+                                    aria-label={`${field} back-off percent`}
+                                    aria-invalid={backOff !== null || undefined}
+                                    aria-describedby={
+                                      [p.ascending === true && `${backOffId}-climb`, backOff !== null && backOffId]
+                                        .filter(Boolean)
+                                        .join(' ') || undefined
+                                    }
+                                    onCommit={(v) => updateInstanceWeek(day.id, inst.id, week, 'wtDecrementPct', v)}
+                                  />
+                                  {/* The tooltip doesn't show on a phone, so a climbing row says so in words. */}
+                                  {p.ascending === true && (
+                                    <span id={`${backOffId}-climb`} className={styles.fieldNote}>
+                                      Sets climb
+                                    </span>
+                                  )}
+                                  {backOff !== null && (
+                                    <span id={backOffId} className={styles.fieldError} role="alert">
+                                      {backOff}
+                                    </span>
+                                  )}
+                                </td>
+                                <td data-label={WEEK_COLUMNS[8]}>
                                   <input
                                     type="checkbox"
                                     checked={p.holdsMax === true}
@@ -1007,7 +1119,7 @@ export default function ProgramEditor({
                                     onChange={(e) => updateInstanceWeek(day.id, inst.id, week, 'holdsMax', e.target.checked)}
                                   />
                                 </td>
-                                <td data-label={WEEK_COLUMNS[8]}>
+                                <td data-label={WEEK_COLUMNS[9]}>
                                   <select
                                     value={plan?.style ?? ''}
                                     title="How this week's last working set goes on past its first stage"
@@ -1115,6 +1227,14 @@ export default function ProgramEditor({
                 <p className={styles.infoText}>
                   Activation: a movement you do before a lift&apos;s first set, such as Glute Bridge. Leave it
                   blank for none. Typing in a lift that varies by week sets the same movement every week.
+                </p>
+              )}
+              {/* The back-off field is explained here too, as its tooltip doesn't show on a phone (#2858). */}
+              {day.instances.length > 0 && (
+                <p className={styles.infoText}>
+                  Back-off %: how much lighter each set is than the one before, as a percent of the load
+                  (on a row whose sets climb, how much heavier). 0 keeps every set at one weight. With more
+                  sets the most it can be is lower, so the last set&apos;s weight stays above zero.
                 </p>
               )}
               {/* One Timing select per group of the day (#2067), written to every slot of the group.
