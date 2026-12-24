@@ -861,7 +861,7 @@ describe('Measurement chart with one date or one value (#2862)', () => {
   it('labels a value once when every reading has it', async () => {
     const user = await openTab([m('2026-11-01', 'chest', 32), m('2026-11-10', 'chest', 32), m('2026-11-20', 'chest', 32)]);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Chest');
-    expect(screen.getByRole('img', { name: 'Chest over time, one value, steady at 32 in' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Chest over time, steady at 32 in' })).toBeInTheDocument();
     expect(chartLabels()).toEqual(['32', '2026-11-01', '2026-11-20']);
     expect(screen.queryByText(/two dates/)).toBeNull();
   });
@@ -869,7 +869,7 @@ describe('Measurement chart with one date or one value (#2862)', () => {
   it('draws two or more distinct values as before, labelled at the top and bottom', async () => {
     const user = await openTab([m('2026-11-01', 'chest', 33), m('2026-11-10', 'chest', 32.5), m('2026-11-20', 'chest', 32)]);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), 'Chest');
-    expect(screen.getByRole('img', { name: 'Chest over time, one value, between 32 and 33 in' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Chest over time, between 32 and 33 in' })).toBeInTheDocument();
     expect(chartLabels()).toEqual(['33', '32', '2026-11-01', '2026-11-20']);
     expect(document.querySelectorAll('svg circle')).toHaveLength(3);
   });

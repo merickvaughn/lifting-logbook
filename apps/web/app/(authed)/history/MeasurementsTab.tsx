@@ -1017,10 +1017,12 @@ function MeasurementChart({
   const firstDate = dates[0];
   const lastDate = dates[dates.length - 1];
   const sideNames = series.map((s) => (s.side === 'none' ? 'one value' : SIDE_LABEL[s.side].toLowerCase()));
+  // Name the lines only when some are a side: "one value" alone read as one reading (#2862).
+  const sideClause = series.some((s) => s.side !== 'none') ? `${sideNames.join(' and ')}, ` : '';
   // Every reading at one value: a flat line, labelled once beside it, as the weight chart (#2862).
   const flat = max === min;
   const range = flat ? `steady at ${min}` : `between ${min} and ${max}`;
-  const label = `${isFat ? `${chartName},` : chartName} over time, ${sideNames.join(' and ')}, ${range} ${unit}`;
+  const label = `${isFat ? `${chartName},` : chartName} over time, ${sideClause}${range} ${unit}`;
   // Readings on one date are dots in an empty strip, and the table below lists them (#2862).
   const charted = dates.length > 1;
 
