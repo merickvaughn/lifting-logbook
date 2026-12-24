@@ -243,6 +243,7 @@ const _workoutLiftOverrideRepo: IWorkoutLiftOverrideRepository = {
   lockOverrides: () => Promise.resolve(),
   restoreOccurrence: () => Promise.resolve(),
   dropOverrides: () => Promise.resolve(),
+  deleteOverridesForWorkouts: () => Promise.resolve(),
   deleteOverride: () => Promise.resolve(),
 };
 
@@ -256,6 +257,7 @@ const _workoutSkipOverrideRepo: IWorkoutSkipOverrideRepository = {
   getSkipReasonsForMacrocycle: () => Promise.resolve(new Map<number, string | null>()),
   skipWorkout: () => Promise.resolve(),
   unskipWorkout: () => Promise.resolve(),
+  unskipWorkouts: () => Promise.resolve(),
 };
 
 const _workoutEndMarkRepo: IWorkoutEndMarkRepository = {
