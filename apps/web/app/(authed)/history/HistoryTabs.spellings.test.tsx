@@ -109,13 +109,13 @@ describe('HistoryTabs across stored spellings', () => {
   it('keeps two names for one lift as two options', () => {
     render(
       <HistoryTabs
-        records={[record('a', 'C. Lat Raise', 20), record('b', 'Lateral Raise', 40)]}
+        records={[record('a', 'Lateral Raises', 20), record('b', 'Lateral Raise', 40)]}
         tmEntries={[]}
         macrocycles={[]}
         unit="lbs"
       />,
     );
-    expect(liftOptions()).toEqual(expect.arrayContaining(['C. Lat Raise', 'Lateral Raise']));
+    expect(liftOptions()).toEqual(expect.arrayContaining(['Lateral Raises', 'Lateral Raise']));
   });
 
   it('groups bench-press timeline entries under Bench Press', async () => {
