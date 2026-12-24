@@ -281,7 +281,6 @@ model WorkoutEndMark {
   endedAt       DateTime @default(now())
 
   @@unique([userId, program, macrocycleNum, workoutNum])
-  @@index([userId, program, macrocycleNum])
   @@map("workout_end_mark")
 }
 

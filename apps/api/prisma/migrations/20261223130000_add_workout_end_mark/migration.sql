@@ -41,8 +41,6 @@ CREATE TABLE "workout_end_mark" (
 
 CREATE UNIQUE INDEX "workout_end_mark_userId_program_macrocycleNum_workoutNum_key" ON "workout_end_mark"("userId", "program", "macrocycleNum", "workoutNum");
 
-CREATE INDEX "workout_end_mark_userId_program_macrocycleNum_idx" ON "workout_end_mark"("userId", "program", "macrocycleNum");
-
 ALTER TABLE "lift_record" NO FORCE ROW LEVEL SECURITY;
 
 INSERT INTO "workout_end_mark" ("id", "userId", "program", "macrocycleNum", "workoutNum", "endedAt")
