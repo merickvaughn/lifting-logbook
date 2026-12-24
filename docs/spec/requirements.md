@@ -285,6 +285,13 @@ Proposed additions change no workout, plan, training max, weekly set count or su
 
 Deleting a program keeps the proposed additions that named it, with no program and no day.
 
+### requirement-253
+
+**Status:** proposed · **Authority:** [#2853][i-2853] (2026-12-23), from its review: a list of ideas, not a log
+
+A lifter can keep up to 100 proposed additions, and a day named on one must be a day its program
+has.
+
 ## Macrocycle dashboard
 
 ### requirement-22
@@ -1987,6 +1994,7 @@ rest of that proposal does.
 [i-2843]: https://github.com/merickvaughn/lifting-logbook/issues/2843
 [i-2842]: https://github.com/merickvaughn/lifting-logbook/issues/2842
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
+[i-2853]: https://github.com/merickvaughn/lifting-logbook/issues/2853
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185

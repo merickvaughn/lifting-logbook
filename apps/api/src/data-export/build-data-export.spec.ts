@@ -26,6 +26,7 @@ const emptyRows = (): UserDataRows => ({
   savedGroups: [],
   programDayGroups: [],
   phaseStretches: [],
+  proposedAdditions: [],
   userSettings: null,
   macrocycles: [],
   macrocycleDashboards: [],
@@ -104,6 +105,20 @@ describe('buildExportFiles', () => {
       exportedAt: NOW.toISOString(),
       tables: JSON.parse(JSON.stringify(emptyRows())),
     });
+  });
+
+  // spec: requirement-244
+  it('keeps proposed additions in logbook.json only, since no import reads them (#2853)', () => {
+    const rows = emptyRows();
+    const entry = { id: 'a1', lift: 'Face Pull', programId: null, day: null, note: 'later', createdAt: DAY, updatedAt: DAY };
+    rows.proposedAdditions = [entry];
+    const files = buildExportFiles(rows, NOW);
+
+    expect(JSON.parse(files['logbook.json']!).tables.proposedAdditions).toEqual([JSON.parse(JSON.stringify(entry))]);
+    expect(Object.keys(files).sort()).toEqual(Object.keys(buildExportFiles(emptyRows(), NOW)).sort());
+    for (const [path, text] of Object.entries(files)) {
+      if (path.endsWith('.csv')) expect(text).not.toContain('later');
+    }
   });
 
   it('writes saved groups beside complexes, lifts in order and a custom lift by name (#1742)', () => {

@@ -24,6 +24,7 @@ import { ILiftModificationRepository } from './ILiftModificationRepository';
 import { ILiftRecordRepository } from './ILiftRecordRepository';
 import { IProgramPhilosophyRepository } from './IProgramPhilosophyRepository';
 import { IProgramDayGroupRepository } from './IProgramDayGroupRepository';
+import { IProposedAdditionRepository } from './IProposedAdditionRepository';
 import { ISavedGroupRepository } from './ISavedGroupRepository';
 import { IPhaseStretchRepository } from './IPhaseStretchRepository';
 import { ITrainingMaxRepository } from './ITrainingMaxRepository';
@@ -387,6 +388,15 @@ const _savedGroupRepo: ISavedGroupRepository = {
   delete: () => Promise.resolve(),
 };
 
+const _proposedAdditionRepo: IProposedAdditionRepository = {
+  list: () => Promise.resolve([]),
+  get: (id) => Promise.reject(new Error(id)),
+  count: () => Promise.resolve(0),
+  create: (input) => Promise.resolve({ id: '', userId: '', ...input, createdAt: new Date(), updatedAt: new Date() }),
+  update: (id) => Promise.reject(new Error(id)),
+  delete: () => Promise.resolve(),
+};
+
 const _phaseStretchRepo: IPhaseStretchRepository = {
   lockSetting: () => Promise.resolve(),
   list: () => Promise.resolve([]),
@@ -481,6 +491,7 @@ const _repositoryBundle: RepositoryBundle = {
   phaseStretch: _phaseStretchRepo,
   programDayGroup: _programDayGroupRepo,
   programPhilosophy: _programPhilosophyRepo,
+  proposedAddition: _proposedAdditionRepo,
   savedGroup: _savedGroupRepo,
   strengthGoal: _strengthGoalRepo,
   supplement: {
