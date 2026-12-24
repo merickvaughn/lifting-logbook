@@ -1,6 +1,6 @@
 # Proposal: Lift Modifications
 
-**Status:** `accepted`
+**Status:** `shipped`
 **Date:** 2026-11-05
 **Issue:** [#1140](https://github.com/merickvaughn/lifting-logbook/issues/1140)
 

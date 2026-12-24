@@ -531,6 +531,19 @@ export const LIFT_CATALOG: readonly CatalogLift[] = [
     qualities: [],
     aliases: ['Lateral Raises'], // leangains
   },
+  // Its own lift, not Lateral Raise on another machine, so it keeps its own training max
+  // (issue #2845): a cable loads the arm through the whole raise, where a dumbbell loads it
+  // mostly at the top, so the two weights don't compare. The RPT sheets' `C. Lat Raise` and the
+  // 5/3/1 template's `Cable Lat Raise` resolve here through DEFAULT_SLOT_MAP. The profile and
+  // muscles are Lateral Raise's: the same abduction, done one arm at a time.
+  {
+    id: 'cable-lateral-raise', name: 'Cable Lateral Raise', classification: 'accessory',
+    equipment: [['cable-single']],
+    movementProfile: { patterns: [], jointActions: ['abduction'], complexity: 'simple' },
+    muscles: { primary: ['Side Delts'], secondary: [] },
+    progression: DOUBLE_8_12,
+    qualities: [],
+  },
   // A curl, like Cable Curl above: a lone `pull` (knee flexion toward the body), no direction.
   {
     id: 'leg-curl', name: 'Leg Curl', classification: 'accessory',

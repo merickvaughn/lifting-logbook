@@ -68,7 +68,7 @@ function renderEdit() {
   );
 }
 
-// spec: requirement-237
+// spec: requirement-251
 describe('ProgramEditor — a row is named by its lift, not its stored spelling (#2843)', () => {
   beforeEach(() => {
     jest.mocked(updateCustomProgram).mockReset();

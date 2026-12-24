@@ -245,23 +245,42 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.click(screen.getByRole('button', { name: 'Change training maxes' }));
     const squat = screen.getByLabelText('Squat');
     await user.clear(squat);
-    await user.type(squat, 'abc');
+    await user.type(squat, 'three hundred');
     expect(squat).toHaveAccessibleDescription('Enter a positive number');
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('Fix the training max for Squat before you start.');
+    // The review shows the entry to fix, not "no max yet" (#2834); a lift typed validly is unchanged.
+    expect(screen.getByText(/^Squat:/).closest('li')).toHaveTextContent(
+      'Squat: “three hundred” isn’t a positive number to start from',
+    );
+    expect(screen.getByText(/^Bench Press:/).closest('li')).toHaveTextContent('Bench Press: 200 lbs');
+    expect(screen.queryByText(/no max yet/)).not.toBeInTheDocument();
     // The review mounts afresh after each step, so the button is looked up each time.
-    const start = () => screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' });
-    expect(start()).toBeDisabled();
-    // A screen reader that reaches the disabled button hears why (#2759).
-    expect(start()).toHaveAccessibleDescription('Fix the training max for Squat before you start.');
+    const startButton = () => screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' });
+    // Tab still reaches Start, which says it is unavailable and why (#2759, #2833).
+    for (let i = 0; i < 20 && document.activeElement !== startButton(); i++) await user.tab();
+    expect(startButton()).toHaveFocus();
+    expect(startButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(startButton()).toHaveAccessibleDescription('Fix the training max for Squat before you start.');
+    // Pressing it starts nothing.
+    await user.keyboard('{Enter}');
+    await user.click(startButton());
+    expect(start).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Change training maxes' }));
     await user.clear(screen.getByLabelText('Squat'));
     await user.type(screen.getByLabelText('Squat'), '315');
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
-    expect(start()).toBeEnabled();
-    expect(start()).not.toHaveAccessibleDescription();
+    expect(startButton()).not.toHaveAttribute('aria-disabled');
+    expect(startButton()).not.toHaveAccessibleDescription();
+  });
+
+  // #2834: "no max yet" is kept for a lift with no max and nothing typed.
+  it('says "no max yet" for a lift with no max and nothing typed', async () => {
+    preview.mockResolvedValue(RPT);
+    renderForm({ fromProgram: 'rpt', endingMacrocycleNum: null });
+    expect(await screen.findByText(/^Chin-up:/)).toHaveTextContent('Chin-up: no max yet');
   });
 
   it('previews another program, confirms the switch, and sends every max it starts from', async () => {
@@ -384,7 +403,9 @@ describe('NextMacrocycleForm (#2317)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Your training maxes couldn’t be loaded');
     expect(logClientError).toHaveBeenCalledWith('getNextMacrocycle', expect.any(Error), { program: '5-3-1' });
-    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'End Macrocycle 2 and start the next' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
 
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     // The retry's data, which the failed attempt's fallback could not have shown.
@@ -465,7 +486,11 @@ describe('NextMacrocycleForm (#2317)', () => {
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Load them to start this program');
-    expect(screen.getByRole('button', { name: 'Start Reverse Pyramid Training (Lyle/Eric Helms) macrocycle' })).toBeDisabled();
+    const startButton = screen.getByRole('button', { name: 'Start Reverse Pyramid Training (Lyle/Eric Helms) macrocycle' });
+    expect(startButton).toHaveAttribute('aria-disabled', 'true');
+    await user.click(startButton);
+    expect(screen.queryByRole('heading', { name: /^Switch to / })).not.toBeInTheDocument();
+    expect(start).not.toHaveBeenCalled();
   });
 
   it("on a switch, keeps the form when the chosen program's own macrocycle moved on", async () => {

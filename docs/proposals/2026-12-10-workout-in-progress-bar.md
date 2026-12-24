@@ -1,6 +1,6 @@
 # Proposal: Workout-in-Progress Bar
 
-**Status:** `accepted`
+**Status:** `shipped`
 **Date:** 2026-12-10
 **Issue:** [#1785](https://github.com/merickvaughn/lifting-logbook/issues/1785)
 

@@ -159,7 +159,8 @@ describe('EndMacrocycle (#1862, #2317)', () => {
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
     // A switch starts once the chosen program's maxes have loaded.
     const startRpt = await screen.findByRole('button', { name: 'Start Reverse Pyramid Training (Lyle/Eric Helms) macrocycle' });
-    await waitFor(() => expect(startRpt).toBeEnabled());
+    // Start is aria-disabled until then (#2833); toBeEnabled would pass at once.
+    await waitFor(() => expect(startRpt).not.toHaveAttribute('aria-disabled'));
     await user.click(startRpt);
     await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training (Lyle/Eric Helms)' }));
 
@@ -190,7 +191,8 @@ describe('EndMacrocycle (#1862, #2317)', () => {
     await user.click(screen.getByRole('button', { name: 'Back to review' }));
     // A switch starts once the chosen program's maxes have loaded.
     const startRpt = await screen.findByRole('button', { name: 'Start Reverse Pyramid Training (Lyle/Eric Helms) macrocycle' });
-    await waitFor(() => expect(startRpt).toBeEnabled());
+    // Start is aria-disabled until then (#2833); toBeEnabled would pass at once.
+    await waitFor(() => expect(startRpt).not.toHaveAttribute('aria-disabled'));
     await user.click(startRpt);
     await user.click(screen.getByRole('button', { name: 'Switch and start Reverse Pyramid Training (Lyle/Eric Helms)' }));
     await user.click(await screen.findByRole('link', { name: 'Go to Macrocycle 2' }));
