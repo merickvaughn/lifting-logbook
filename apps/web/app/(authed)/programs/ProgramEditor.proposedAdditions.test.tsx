@@ -334,6 +334,22 @@ describe('ProgramEditor — promote and move (#2854)', () => {
     expect(updateProposedAddition).toHaveBeenCalledWith('e-mine', { day: null });
   });
 
+  it('announces each change to the list in a status region', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await screen.findByRole('list', { name: 'Proposed additions' });
+    const status = screen.getByRole('status');
+
+    await user.click(screen.getByRole('button', { name: 'Move Back Squat #1 from Day 2 to proposed additions' }));
+    expect(status).toHaveTextContent('Back Squat is out of every week and moves to proposed additions when you save the program.');
+    await user.click(screen.getByRole('button', { name: 'Undo moving Back Squat to proposed additions' }));
+    expect(status).toHaveTextContent('Undone: Back Squat is back in Day 2.');
+
+    jest.mocked(deleteProposedAddition).mockResolvedValueOnce(undefined);
+    await user.click(screen.getByRole('button', { name: 'Remove Upright Row from proposed additions' }));
+    await waitFor(() => expect(status).toHaveTextContent('Removed Upright Row from proposed additions.'));
+  });
+
   it('offers no Undo for a move whose day was removed since', async () => {
     const user = userEvent.setup();
     renderEditor();

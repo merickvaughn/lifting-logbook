@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { PROPOSED_ADDITION_LIMITS } from '@lifting-logbook/types/values';
 import type { ProposedAdditionResponse } from '@lifting-logbook/types';
@@ -44,6 +44,8 @@ type Props = {
   onPromote: (entry: ProposedAdditionResponse, dayId: string) => void;
   onUndoPromote: (entryId: string) => void;
   onUndoMove: (key: string) => void;
+  /** What the editor last did to the list (a promote, a move, an undo), for screen readers. */
+  announcement: string;
 };
 
 /** What a failed change says, in words the lifter can act on (#2854). */
@@ -89,8 +91,12 @@ export default function ProposedAdditionsSection({
   onPromote,
   onUndoPromote,
   onUndoMove,
+  announcement,
 }: Props) {
   const ids = useId();
+  // The last change to the list, announced; the editor's own changes arrive as `announcement`.
+  const [said, setSaid] = useState('');
+  useEffect(() => setSaid(announcement), [announcement]);
   const [working, setWorking] = useState(false);
   // A change of the list's own waits while one runs, or while the editor saves.
   const busy = working || locked;
@@ -133,6 +139,7 @@ export default function ProposedAdditionsSection({
       const created = await createProposedAddition({ lift: adding.lift, ...placeOfDraft(adding) });
       onEntries((prev) => [...prev, created]);
       setAdding(blank);
+      setSaid(`Added ${created.liftName} to proposed additions.`);
     });
   }
 
@@ -152,6 +159,7 @@ export default function ProposedAdditionsSection({
         });
         onEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
         setEditing(null);
+        setSaid(`Saved the change to ${updated.liftName}.`);
       },
       { entry: entry.id },
     );
@@ -164,6 +172,7 @@ export default function ProposedAdditionsSection({
       async () => {
         await deleteProposedAddition(entry.id);
         onEntries((prev) => prev.filter((e) => e.id !== entry.id));
+        setSaid(`Removed ${entry.liftName} from proposed additions.`);
       },
       { entry: entry.id },
     );
@@ -263,6 +272,9 @@ export default function ProposedAdditionsSection({
       <p className={styles.infoText}>
         Lifts you might add to a program later. Adding, changing or removing one here is kept at once.
         Promote and Move to proposed additions change the program, so they take effect when you save it.
+      </p>
+      <p className={styles.srOnly} role="status">
+        {said}
       </p>
 
       {staged.moves.length > 0 && (

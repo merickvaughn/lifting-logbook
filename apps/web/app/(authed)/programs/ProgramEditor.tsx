@@ -813,6 +813,8 @@ export default function ProgramEditor({
   // A promoted entry's id, and the row it added.
   const [promotes, setPromotes] = useState<ReadonlyMap<string, { dayId: string; instId: string }>>(new Map());
   const [moves, setMoves] = useState<readonly StagedMoveRow[]>([]);
+  // The last promote, move or undo, for the list's status region (screen readers).
+  const [announcement, setAnnouncement] = useState('');
   // A save that stood while the list update after it failed: what went wrong, what's left of the
   // update, and what the save would have done next.
   const [listFailure, setListFailure] = useState<
@@ -891,6 +893,7 @@ export default function ProgramEditor({
       ),
     );
     setPromotes((prev) => new Map(prev).set(entry.id, { dayId, instId }));
+    setAnnouncement(`${entry.liftName} added to ${dayLabelById(dayId)}; it leaves the list when you save the program.`);
   }
 
   function undoPromote(entryId: string) {
@@ -901,6 +904,8 @@ export default function ProgramEditor({
       next.delete(entryId);
       return next;
     });
+    const entry = proposed?.find((e) => e.id === entryId);
+    if (entry) setAnnouncement(`Undone: ${entry.liftName} stays on the list and out of the program.`);
   }
 
   // "Move to proposed additions" on a row: out of every week now, onto the list after the save.
@@ -916,6 +921,9 @@ export default function ProgramEditor({
     if (!day || index < 0 || listFull) return;
     setMoves((prev) => [...prev, { dayId, index, inst: day.instances[index] }]);
     removeInstance(dayId, instId);
+    setAnnouncement(
+      `${liftLabel(day.instances[index].lift)} is out of every week and moves to proposed additions when you save the program.`,
+    );
   }
 
   function undoMove(instId: string) {
@@ -931,6 +939,7 @@ export default function ProgramEditor({
       }),
     );
     setMoves((prev) => prev.filter((m) => m !== move));
+    setAnnouncement(`Undone: ${liftLabel(move.inst.lift)} is back in ${dayLabelById(move.dayId)}.`);
   }
 
   /**
@@ -1748,6 +1757,7 @@ export default function ProgramEditor({
         }}
         onEntries={(update) => setProposed((prev) => (prev ? update(prev) : prev))}
         onReload={loadProposed}
+        announcement={announcement}
         onPromote={promote}
         onUndoPromote={undoPromote}
         onUndoMove={undoMove}
