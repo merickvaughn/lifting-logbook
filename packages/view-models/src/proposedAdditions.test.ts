@@ -39,7 +39,7 @@ describe('orderProposedAdditions (#2854)', () => {
   });
 });
 
-// spec: requirement-259
+// spec: requirement-262
 describe('proposedAdditionsFor (#2854)', () => {
   it("keeps only the program's entries, by day", () => {
     expect(proposedAdditionsFor(entries, 'p1').map((x) => x.id)).toEqual(['mine-day1', 'mine-day3', 'mine-noday']);

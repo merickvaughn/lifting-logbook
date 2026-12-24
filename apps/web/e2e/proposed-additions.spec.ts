@@ -18,7 +18,7 @@ async function save(page: Page) {
   await expect(page.getByLabel('Program Name')).toHaveCount(0, { timeout: 15_000 });
 }
 
-// spec: use-case-23, requirement-238, requirement-239, requirement-242, requirement-259
+// spec: use-case-23, requirement-238, requirement-239, requirement-242, requirement-262
 test('proposed additions: move a lift out, add one, see them listed, then promote one back', async ({ page }) => {
   // Three saves and four editor loads, each a cold compile on a first local run.
   test.setTimeout(120_000);

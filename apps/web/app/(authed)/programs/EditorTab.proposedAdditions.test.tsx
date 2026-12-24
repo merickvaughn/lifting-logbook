@@ -31,7 +31,7 @@ function renderTab() {
   );
 }
 
-// spec: requirement-259
+// spec: requirement-262
 describe('EditorTab — proposed additions under each program (#2854)', () => {
   beforeEach(() => jest.clearAllMocks());
 

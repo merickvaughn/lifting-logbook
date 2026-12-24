@@ -799,9 +799,13 @@ export default function ProgramEditor({
   useEffect(loadProposed, []);
 
   const offsets = dayOffsets(days);
-  /** A stored day (offset + 1) as the editor numbers it, by the day that saves at that offset. */
+  // Each day's offset for finding an entry's day, an emptied day's too, so an entry still names
+  // its day while the lifter moves that day's lifts out.
+  let prevPlace = -1;
+  const placeOffsets = days.map((d) => (prevPlace = Math.max(d.offset ?? 0, prevPlace + 1)));
+  /** A stored day (offset + 1) as the editor numbers it, by the day at that offset. */
   const dayLabelOf = (day: number): string => {
-    const idx = offsets.indexOf(day - 1);
+    const idx = placeOffsets.indexOf(day - 1);
     return `Day ${idx >= 0 ? idx + 1 : day}`;
   };
   const dayLabelById = (dayId: string): string => {
@@ -1624,7 +1628,7 @@ export default function ProgramEditor({
           .map(({ choice }) => choice)}
         placeOf={placeOfEntry}
         promoteDefault={(entry) =>
-          entry.programId === openProgramId && entry.day !== null ? days[offsets.indexOf(entry.day - 1)]?.id : undefined
+          entry.programId === openProgramId && entry.day !== null ? days[placeOffsets.indexOf(entry.day - 1)]?.id : undefined
         }
         staged={{
           promotes: new Map([...promotes].map(([id, p]) => [id, { dayLabel: dayLabelById(p.dayId) }])),

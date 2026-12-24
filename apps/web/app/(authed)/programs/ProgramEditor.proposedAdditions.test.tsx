@@ -187,6 +187,16 @@ describe('ProgramEditor — promote and move (#2854)', () => {
     expect(createProposedAddition).toHaveBeenCalledWith({ lift: 'Bench Press', programId: 'p1', day: 1 });
   });
 
+  it("still picks an entry's day for a promote after that day's lifts were moved out", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await screen.findByRole('list', { name: 'Proposed additions' });
+    await user.click(screen.getByRole('button', { name: 'Move Back Squat #1 from Day 2 to proposed additions' }));
+    await user.click(screen.getByRole('button', { name: 'Promote Spider Curl' }));
+    expect(screen.getByLabelText('Spider Curl #1 Day 2 Week 1 sets')).toBeInTheDocument();
+    expect(within(list()).getAllByRole('listitem')[0]).toHaveTextContent('LG_Modified, Day 2');
+  });
+
   it('puts a moved row back on Undo, and nothing reaches the list', async () => {
     const user = userEvent.setup();
     renderEditor();
