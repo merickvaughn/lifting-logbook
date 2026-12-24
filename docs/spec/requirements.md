@@ -1334,6 +1334,13 @@ date.
 History has a weight chart and a list of weigh-ins, newest first, in the lifter's unit, where the
 lifter adds, edits and deletes weigh-ins. The calendar shows body weight over time.
 
+### requirement-263
+
+**Status:** accepted · **Authority:** [Body weight history][p-body-weight]
+
+After saving a weigh-in on History, the status line names the weight and date saved and the weight
+it replaced, so saving the same date again with another weight says something new.
+
 ### requirement-147
 
 **Status:** accepted · **Authority:** [Body weight history][p-body-weight]

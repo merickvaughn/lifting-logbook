@@ -598,21 +598,54 @@ describe('HistoryTabs — Body weight', () => {
       await user.type(within(add).getByLabelText('Date'), '2026-11-26');
       await user.type(within(add).getByLabelText('Weight (lbs)'), '181.5');
       await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
-      await waitFor(() => expect(done()).toEqual(['Saved the weigh-in of 2026-11-26.']));
-      expect(region).toHaveTextContent('Saved the weigh-in of 2026-11-26.');
+      await waitFor(() => expect(done()).toEqual(['Saved 181.5 lbs for 2026-11-26.']));
+      expect(region).toHaveTextContent('Saved 181.5 lbs for 2026-11-26.');
       expect(within(add).getByLabelText('Weight (lbs)')).toHaveFocus();
 
       await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' }));
       const field = screen.getByRole('spinbutton', { name: 'Weight on 2026-11-25 (lbs)' });
       await user.clear(field);
       await user.type(field, '179{Enter}');
-      await waitFor(() => expect(done()).toEqual(['Saved the weigh-in of 2026-11-25.']));
+      await waitFor(() => expect(done()).toEqual(['Saved 179 lbs for 2026-11-25, replacing 181 lbs.']));
       expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-25' })).toHaveFocus();
 
       await user.click(screen.getByRole('button', { name: 'Delete weigh-in of 2026-11-25' }));
       await user.click(screen.getByRole('button', { name: 'Confirm delete: weigh-in of 2026-11-25' }));
       await waitFor(() => expect(done()).toEqual(['Deleted the weigh-in of 2026-11-25.']));
       expect(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-20' })).toHaveFocus();
+    });
+
+    // #2872: saving the date's weigh-in again showed the same line, so an edit looked unregistered.
+    // spec: requirement-263
+    it('says something new when the same date is saved again with another weight', async () => {
+      const user = await openTab();
+      await screen.findByRole('table', { name: 'Weigh-ins, newest first' });
+      const region = screen.getAllByRole('status').find((el) => el.textContent === '');
+
+      const add = screen.getByRole('form', { name: 'Add a weigh-in' });
+      await user.clear(within(add).getByLabelText('Date'));
+      await user.type(within(add).getByLabelText('Date'), '2026-11-26');
+      await user.type(within(add).getByLabelText('Weight (lbs)'), '181.5');
+      await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+      await waitFor(() => expect(region).toHaveTextContent('Saved 181.5 lbs for 2026-11-26.'));
+      const first = region?.textContent;
+
+      await user.click(screen.getByRole('button', { name: 'Edit weigh-in of 2026-11-26' }));
+      const field = screen.getByRole('spinbutton', { name: 'Weight on 2026-11-26 (lbs)' });
+      await user.clear(field);
+      await user.type(field, '182{Enter}');
+      await waitFor(() => expect(region).toHaveTextContent('Saved 182 lbs for 2026-11-26, replacing 181.5 lbs.'));
+      expect(region?.textContent).not.toBe(first);
+      // The same status element both times, so it stays in the page and each change is announced (#1972).
+      expect(region).toBeInTheDocument();
+      expect(screen.getAllByRole('status').filter((el) => el.textContent)).toEqual([region]);
+
+      // The same weight again names no replacement it didn't make.
+      await user.clear(within(add).getByLabelText('Date'));
+      await user.type(within(add).getByLabelText('Date'), '2026-11-26');
+      await user.type(within(add).getByLabelText('Weight (lbs)'), '182');
+      await user.click(screen.getByRole('button', { name: 'Add weigh-in' }));
+      await waitFor(() => expect(region).toHaveTextContent('Saved 182 lbs for 2026-11-26, the weight it already had.'));
     });
 
     it('says nothing but the error after a failed save or delete, and drops the last message', async () => {
