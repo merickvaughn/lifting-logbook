@@ -40,7 +40,8 @@ describe('client-api runtime base URL', () => {
 
   it('prefixes requests with the injected apiUrl', async () => {
     window.__PUBLIC_CONFIG__ = { apiUrl: 'https://injected.example', defaultProgram: '5-3-1' };
-    const { unskipWorkout } = await importClientApi();
+    const { unskipWorkout, setAuthTokenGetter } = await importClientApi();
+    setAuthTokenGetter(async () => null);
 
     await unskipWorkout('5-3-1', 1, 2);
 
