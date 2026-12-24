@@ -45,6 +45,7 @@ const LOGBOOK_KEYS: Record<string, keyof UserDataRows | 'customProgramSpecs'> = 
   StrengthGoal: 'strengthGoals',
   WorkoutDateOverride: 'workoutDateOverrides',
   WorkoutSkipOverride: 'workoutSkipOverrides',
+  WorkoutEndMark: 'workoutEndMarks',
   WorkoutLiftOverride: 'workoutLiftOverrides',
   LiftMetadata: 'liftMetadata',
   CustomLift: 'customLifts',
