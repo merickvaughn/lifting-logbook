@@ -105,7 +105,7 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-// spec: requirement-253, rule-321
+// spec: requirement-257, rule-321
 describe('WorkoutLogger — a set waits for the sets before it (#2885)', () => {
   it("marks set 2's Log unavailable, says why, and keeps it focusable", () => {
     render(<WorkoutLogger {...makeProps()} />);

@@ -185,6 +185,26 @@ describe('WorkoutTimerView', () => {
     expect((await timerStorage.loadSettings()).behavior.countUp).toBe(false);
   });
 
+  // The bar's Auto next set (#2886) is this workout's, so the saved choice says when it differs.
+  it('says when this workout follows Auto next set rather than the saved choice (#2886)', async () => {
+    window.localStorage.setItem(
+      'll.timer.restEnd.v1',
+      JSON.stringify({ workout: { program: '531', macrocycleNum: 1, workoutNum: 2 }, countUp: false }),
+    );
+    await renderView(LIFTS, 'tab=settings');
+    const choice = screen.getByRole('radiogroup', { name: 'When a rest ends' });
+    expect(within(choice).getByRole('radio', { name: 'Keep counting' })).toBeChecked();
+    const row = screen.getByRole('group', { name: 'When a rest ends' });
+    expect(row).toHaveAccessibleDescription(
+      /This workout: Start the next set, from Auto next set on the timer bar/,
+    );
+  });
+
+  it('says nothing more when this workout follows the saved choice (#2886)', async () => {
+    await renderView(LIFTS, 'tab=settings');
+    expect(screen.getByRole('group', { name: 'When a rest ends' })).not.toHaveAccessibleDescription(/This workout/);
+  });
+
   it('says beside the workout rests that deload and accessory rests are set separately (#2497)', async () => {
     await renderView(LIFTS, 'tab=settings');
     const note = screen.getByText(/Deload weeks and accessory lifts set their own working-set and rest times/);

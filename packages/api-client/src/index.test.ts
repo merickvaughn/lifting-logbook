@@ -728,6 +728,54 @@ describe('createApiClient', () => {
     });
   });
 
+  describe('proposed additions (#2853)', () => {
+    const entry = {
+      id: 'a 1',
+      lift: 'Face Pull',
+      liftName: 'Face Pull',
+      programId: 'p1',
+      day: 2,
+      note: null,
+      createdAt: '2026-12-23T00:00:00.000Z',
+    };
+
+    it('lists the entries', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify([entry]), { status: 200 }));
+      await expect(makeClient().fetchProposedAdditions()).resolves.toEqual([entry]);
+      expect(lastCall()[0]).toBe('http://api.test/v1/proposed-additions');
+    });
+
+    it('POSTs an entry', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify(entry), { status: 201 }));
+      const body = { lift: 'Face Pull', programId: 'p1', day: 2 };
+      await expect(makeClient().createProposedAddition(body)).resolves.toEqual(entry);
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/proposed-additions');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe(JSON.stringify(body));
+    });
+
+    it('PATCHes an entry by its encoded id, sending null to clear a field', async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ ...entry, programId: null, day: null }), { status: 200 }));
+      await makeClient().updateProposedAddition('a 1', { programId: null });
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/proposed-additions/a%201');
+      expect(init.method).toBe('PATCH');
+      expect(init.body).toBe(JSON.stringify({ programId: null }));
+    });
+
+    it('DELETEs an entry, treating a 404 as already gone and throwing on another error', async () => {
+      mockFetch.mockResolvedValue(new Response(null, { status: 404 }));
+      await expect(makeClient().deleteProposedAddition('a1')).resolves.toBeUndefined();
+      const [url, init] = lastCall();
+      expect(url).toBe('http://api.test/v1/proposed-additions/a1');
+      expect(init.method).toBe('DELETE');
+
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ message: 'boom' }), { status: 500 }));
+      await expect(makeClient().deleteProposedAddition('a1')).rejects.toThrow();
+    });
+  });
+
   describe('phase stretches (#1563)', () => {
     const stretch = {
       id: 's 1',

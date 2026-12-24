@@ -62,6 +62,9 @@ export class PrismaUserDataExportRepository implements IUserDataExportRepository
       phaseStretches: withoutUserId(
         await this.prisma.phaseStretch.findMany({ where, orderBy: [{ setting: 'asc' }, { startDate: 'asc' }, { id: 'asc' }] }),
       ),
+      proposedAdditions: withoutUserId(
+        await this.prisma.proposedAddition.findMany({ where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
+      ),
       userSettings: settings,
       macrocycles: withoutUserId(
         await this.prisma.macrocycle.findMany({ where, orderBy: [{ program: 'asc' }, { startDate: 'asc' }] }),

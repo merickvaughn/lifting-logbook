@@ -54,6 +54,11 @@ interface Props {
   /** The name of the open override row. The caller holds it: this panel unmounts with its tab (#1839). */
   openLift: string | null;
   onOpenLift: (name: string | null) => void;
+  /**
+   * Whether this workout's rests start the next set (#2886): the timer bar's Auto next set, which
+   * can differ from the saved choice. When it does, When a rest ends says so.
+   */
+  workoutAutoNextSet: boolean;
 }
 
 const ALERT_MODES: TimerAlertMode[] = ['Both', 'Beep', 'Vibrate', 'Silent'];
@@ -312,7 +317,11 @@ export default function TimerSettingsPanel({
   lifts,
   openLift,
   onOpenLift,
+  workoutAutoNextSet,
 }: Props) {
+  const restEndsHere =
+    workoutAutoNextSet === !settings.behavior.countUp ? ''
+    : `. This workout: ${workoutAutoNextSet ? REST_END_NEXT : REST_END_COUNT}, from Auto next set on the timer bar`;
   // Every change saves at once; a polite message says so (#2030), naming what changed (#2188). It
   // alternates a trailing full stop so each save is a new message for a screen reader, without
   // remounting the live region. A change that alters the running phase applies to it at once, so
@@ -446,7 +455,7 @@ export default function TimerSettingsPanel({
         {durationRow('restWork')}
         {/* Said as the two choices, by what happens at 0:00: "Count up past zero" read backwards
             to lifters, and sat far down the page among other switches (#2497). */}
-        <Field label={REST_END_LABEL} hint="When a rest reaches 0:00">
+        <Field label={REST_END_LABEL} hint={`When a rest reaches 0:00${restEndsHere}`}>
           <Seg
             label={REST_END_LABEL}
             options={REST_END_OPTIONS}

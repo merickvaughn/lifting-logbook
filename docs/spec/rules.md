@@ -2692,6 +2692,18 @@ rounded to a whole kg).
 
 Code: `packages/core/src/services/weighInNotes.ts` (`weighInBounds`)
 
+### rule-320
+
+**Status:** accepted · **Authority:** [Body weight history][p-body-weight]
+
+A weigh-in typed by the lifter is taken at any precision and saved as entered: History's form, the
+workout's start prompt and the workout's Body weight row all accept a weight such as `177.6` or
+`177.65`, and none rounds it to a step.
+
+Code: `apps/web/app/(authed)/history/BodyWeightTab.tsx`,
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/BodyWeightGate.tsx`,
+`apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/BodyWeightRow.tsx`
+
 ### rule-275
 
 **Status:** accepted · **Authority:** [Body weight history][p-body-weight]
