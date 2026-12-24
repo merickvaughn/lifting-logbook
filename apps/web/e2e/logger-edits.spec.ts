@@ -145,7 +145,8 @@ test('keyboard focus stays in the set’s row through log, edit and save (#2483)
   await expect(edit).toBeFocused();
 
   // A browser drops focus from a button disabled while the set saves, which jsdom doesn't.
-  await page.route('**/lift-records', (route) => route.abort());
+  // A refusal: a dropped connection would keep the set to send later instead (#2878).
+  await page.route('**/lift-records', (route) => route.fulfill({ status: 400, json: { message: 'Bad request' } }));
   const log = page.getByRole('button', { name: 'Log set 2' });
   await log.press('Enter');
   await expect(page.getByText(/^Failed to log set/)).toBeVisible();
