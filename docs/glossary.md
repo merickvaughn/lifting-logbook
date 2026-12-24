@@ -116,6 +116,22 @@ glossary has the same entry.
 
 ---
 
+## Proposed addition
+
+**Proposed addition** — a lift the lifter might add to a program later, kept in one list of their
+own apart from any program's plan. An entry can name a custom program and a day in it, and a note.
+Workouts, the planner, weekly set counts and suggestions never read the list.
+
+**Promote** an entry to add its lift to a program day as an ordinary row in every week; **move to
+proposed additions** takes a planned row out of every week and keeps it as an entry. Both apply
+when the program is saved.
+
+In code an entry is a `proposed_addition` row (`ProposedAdditionResponse`). Its `day` is the day's
+offset in the week plus one, as the editor numbers a program whose days have no gaps. See
+[the proposal](proposals/2026-12-23-proposed-additions.md). The in-app glossary has the same entry.
+
+---
+
 ## Diet phase and training phase
 
 **Training phase** — what the lifter's training is aimed at over a stretch of dates: Hypertrophy,
