@@ -18,6 +18,7 @@ import { localToday } from '@/lib/calendarDay';
 import { logClientError } from '@/lib/log-client-error';
 import { bodyWeightError } from './bodyWeightError';
 import styles from './history.module.css';
+import { useChartWidth } from './useChartWidth';
 import WeighInNoteScan from './WeighInNoteScan';
 
 /** Where focus goes after an action removes the button that had it. */
@@ -459,6 +460,8 @@ const BodyWeightChart = memo(function BodyWeightChart({
   entries: BodyWeightResponse[];
   unit: WeightUnit;
 }) {
+  // The viewBox is as wide as the chart renders, so its labels aren't scaled down on a phone (#2863).
+  const [chartRef, width] = useChartWidth(CHART.width);
   const points = entries.map((e) => ({
     date: e.date,
     day: Date.parse(`${e.date}T00:00:00Z`) / DAY_MS,
@@ -468,7 +471,7 @@ const BodyWeightChart = memo(function BodyWeightChart({
   const weights = points.map((p) => p.weight);
   const [minDay, maxDay] = [Math.min(...days), Math.max(...days)];
   const [minWeight, maxWeight] = [Math.min(...weights), Math.max(...weights)];
-  const { width, height, padX, padY } = CHART;
+  const { height, padX, padY } = CHART;
   // One date, or one weight, sits in the middle of its axis.
   const x = (day: number) =>
     maxDay === minDay ? width / 2 : padX + ((day - minDay) / (maxDay - minDay)) * (width - 2 * padX);
@@ -484,7 +487,7 @@ const BodyWeightChart = memo(function BodyWeightChart({
     ? `Body weight from ${first} to ${last}, steady at ${minWeight} ${unit}`
     : `Body weight from ${first} to ${last}, between ${minWeight} and ${maxWeight} ${unit}`;
   return (
-    <svg className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+    <svg ref={chartRef} className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
       {flat ? (
         <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
           {minWeight}

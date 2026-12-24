@@ -38,6 +38,7 @@ import { logClientError } from '@/lib/log-client-error';
 import { saveBodyFatFormula, saveLengthUnit } from '../settings/units/actions';
 import { bodyWeightError } from './bodyWeightError';
 import styles from './history.module.css';
+import { useChartWidth } from './useChartWidth';
 
 const SIDE_LABEL: Record<BodyMeasurementSide, string> = { none: '', left: 'Left', right: 'Right' };
 /** Each side's line, told apart by its pattern as well as by the legend. */
@@ -842,7 +843,8 @@ function fieldName(kind: MeasurementKindDef, side: BodyMeasurementSide): string 
   return side === 'none' ? kind.label : `${kind.label}, ${SIDE_LABEL[side].toLowerCase()}`;
 }
 
-const CHART = { width: 600, height: 200, padX: 40, padY: 16 };
+// padY leaves room under the lowest point for the 13 px date labels (#2863).
+const CHART = { width: 600, height: 200, padX: 40, padY: 24 };
 const DAY_MS = 86_400_000;
 
 /**
@@ -886,6 +888,8 @@ function MeasurementChart({
   const withFat = calculated.length > 0 && fatKind && !kinds.some((k) => k.id === BODY_FAT_KIND) ? [...kinds, fatKind] : kinds;
   const options = RECORDABLE_MEASUREMENT_KINDS.filter((k) => withFat.some((o) => o.id === k.id));
   const [picked, setPicked] = useState(options[0]?.id ?? '');
+  // The chart's viewBox is as wide as it renders, so its labels aren't scaled down on a phone (#2863).
+  const [chartRef, chartWidth] = useChartWidth(CHART.width);
   const kind = options.find((k) => k.id === picked) ?? options[0];
   // Body fat shows one method at a time (#2072): the recorded ones and the calculated ones the API
   // lists, starting on the newest reading's method.
@@ -1001,7 +1005,8 @@ function MeasurementChart({
   const values = all.map((p) => p.value);
   const [minDay, maxDay] = [Math.min(...days), Math.max(...days)];
   const [min, max] = [Math.min(...values), Math.max(...values)];
-  const { width, height, padX, padY } = CHART;
+  const { height, padX, padY } = CHART;
+  const width = chartWidth;
   const x = (day: number) => (maxDay === minDay ? width / 2 : padX + ((day - minDay) / (maxDay - minDay)) * (width - 2 * padX));
   const y = (v: number) => (max === min ? height / 2 : padY + ((max - v) / (max - min)) * (height - 2 * padY));
   const dates = [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))].sort();
@@ -1031,7 +1036,7 @@ function MeasurementChart({
       {kindPicker}
       {methodPicker}
       {charted ? (
-        <svg className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+        <svg ref={chartRef} className={styles.bodyWeightChart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
           {flat ? (
             <text x={4} y={height / 2} dominantBaseline="middle" className={styles.chartLabel}>
               {min}
