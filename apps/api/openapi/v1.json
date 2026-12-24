@@ -16661,7 +16661,6 @@
           "workoutDateOverrides",
           "workoutSkipOverrides",
           "workoutLiftOverrides",
-          "workoutEndMarks",
           "focusDayStates",
           "importBatches"
         ]

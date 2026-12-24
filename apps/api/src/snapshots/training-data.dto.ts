@@ -1,9 +1,10 @@
 import { Type } from 'class-transformer';
 import { IsDefined, IsInt, IsOptional, Matches, Min, ValidateNested } from 'class-validator';
-import { ClearTrainingDataRequest, LiftRecordPartQuery, TrainingDataCounts } from '@lifting-logbook/types';
+import { LiftRecordPartQuery } from '@lifting-logbook/types';
+import type { ConfirmedTrainingDataCounts } from './training-data.service';
 
 /** The counts the lifter confirmed, one per cleared table (#1309). */
-export class TrainingDataCountsDto implements TrainingDataCounts {
+export class TrainingDataCountsDto implements ConfirmedTrainingDataCounts {
   @IsInt() @Min(0) liftRecords!: number;
   @IsInt() @Min(0) macrocycles!: number;
   @IsInt() @Min(0) macrocycleDashboards!: number;
@@ -14,7 +15,8 @@ export class TrainingDataCountsDto implements TrainingDataCounts {
   @IsInt() @Min(0) workoutDateOverrides!: number;
   @IsInt() @Min(0) workoutSkipOverrides!: number;
   @IsInt() @Min(0) workoutLiftOverrides!: number;
-  @IsInt() @Min(0) workoutEndMarks!: number;
+  /** Optional: a client built before end marks (#2850) sends none, and it isn't compared then. */
+  @IsOptional() @IsInt() @Min(0) workoutEndMarks?: number;
   @IsInt() @Min(0) focusDayStates!: number;
   @IsInt() @Min(0) importBatches!: number;
 }
@@ -30,7 +32,8 @@ export class SnapshotLiftRecordsQueryDto implements LiftRecordPartQuery {
   split?: string;
 }
 
-export class ClearTrainingDataDto implements ClearTrainingDataRequest {
+/** `ClearTrainingDataRequest`, with `counts.workoutEndMarks` optional for older clients (#2850). */
+export class ClearTrainingDataDto {
   @IsDefined()
   @ValidateNested()
   @Type(() => TrainingDataCountsDto)

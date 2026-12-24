@@ -3079,15 +3079,18 @@ Code: `packages/core/src/supplements/advisories.ts` (`missingAmount`)
 
 **Status:** accepted · **Authority:** [#2797][i-2797] (the owner's decision, design record)
 
-A workout is ended once the lifter finishes or ends it, or an import stores its sets. The mark
-stays with the workout when its macrocycle is renumbered or its length change moves it, and goes
-when its last logged set is deleted, an import's undo empties it, or a length change clears its
-day. Every workout logged before the mark existed was marked ended when it was added. The workout
+A workout is ended once the lifter finishes or ends it, or an import stores its first sets. A
+workout that already had sets when an import adds more keeps whatever mark it had, so a partly
+logged one stays partly logged. The mark stays with the workout when its macrocycle is renumbered
+or its length change moves it, and goes when its last logged set is deleted, an import's undo or
+an overwrite empties it, or a length change clears its day. Every workout logged before the mark
+existed was marked ended when it was added. Non-cycle workouts are never marked. The workout
 read returns it as `ended`; reading a workout with logged sets and no mark as partly logged rather
 than done comes with [#2851][i-2851] and [#2852][i-2852].
 
 Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEnd`),
-`apps/api/src/programs/import-handlers.ts` (`markImportedWorkoutsEnded`, `clearEmptiedWorkoutsEnd`),
+`apps/api/src/programs/import-handlers.ts` (`workoutsImportStarts`, `clearEmptiedWorkoutsEnd`),
+`apps/api/src/programs/import-overwrite.ts` (`planOverwrite`, `applyOverwrite`),
 `apps/api/prisma/migrations/20261223130000_add_workout_end_mark/migration.sql`
 
 [adr-017]: ../adr/ADR-017-training-max-history-table.md

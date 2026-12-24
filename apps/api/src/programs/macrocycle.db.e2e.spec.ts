@@ -736,7 +736,7 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
       Object.fromEntries(NUMBERED_TABLES.map((table) => [table, overrides[table] ?? nums]));
     /**
      * After an older import: the live macrocycle's rows on 2, and the import's set, macrocycle and
-     * end mark on 1 (an import marks the workouts it stores sets for as ended, #2850).
+     * end mark on 1 (an import marks the workouts it starts as ended, #2850; this one had no sets).
      */
     const afterOlderImport = everyTable([2], { lift_record: [1, 2], macrocycle: [1, 2], workout_end_mark: [1, 2] });
 

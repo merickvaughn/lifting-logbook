@@ -417,12 +417,15 @@ export class MacrocycleLengthService {
       if (ended.has(from)) endedAfter.add(to);
       else endedAfter.delete(to);
     }
-    for (const workoutNum of ended) {
-      if (!endedAfter.has(workoutNum)) await repos.workoutEndMark.clearEnd(program, macrocycleNum, workoutNum);
-    }
-    for (const workoutNum of endedAfter) {
-      if (!ended.has(workoutNum)) await repos.workoutEndMark.endWorkout(program, macrocycleNum, workoutNum);
-    }
+    await repos.workoutEndMark.clearEnds(
+      program,
+      macrocycleNum,
+      [...ended].filter((workoutNum) => !endedAfter.has(workoutNum)),
+    );
+    await repos.workoutEndMark.endWorkouts(
+      program,
+      [...endedAfter].filter((workoutNum) => !ended.has(workoutNum)).map((workoutNum) => ({ macrocycleNum, workoutNum })),
+    );
     await repos.macrocycleScheduledWorkout.saveScheduledWorkouts(program, macrocycleNum, plan.rows);
     this.logger.log(
       {

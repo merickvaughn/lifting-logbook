@@ -62,7 +62,18 @@ export class InMemoryWorkoutEndMarkRepository implements IWorkoutEndMarkReposito
     this.store.set(k, ended);
   }
 
-  async clearEnd(program: string, macrocycleNum: number, workoutNum: number): Promise<void> {
-    this.store.get(this.key(program, macrocycleNum))?.delete(workoutNum);
+  async endWorkouts(program: string, workouts: readonly { macrocycleNum: number; workoutNum: number }[]): Promise<void> {
+    const endedAt = new Date();
+    for (const { macrocycleNum, workoutNum } of workouts) {
+      const k = this.key(program, macrocycleNum);
+      const ended = this.store.get(k) ?? new Map<number, Date>();
+      if (!ended.has(workoutNum)) ended.set(workoutNum, endedAt);
+      this.store.set(k, ended);
+    }
+  }
+
+  async clearEnds(program: string, macrocycleNum: number, workoutNums: readonly number[]): Promise<void> {
+    const ended = this.store.get(this.key(program, macrocycleNum));
+    for (const workoutNum of workoutNums) ended?.delete(workoutNum);
   }
 }

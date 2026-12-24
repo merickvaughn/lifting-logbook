@@ -351,6 +351,22 @@ describe('Clear data and snapshots (#1309, e2e, in-memory adapters)', () => {
     expect(await u.snapshots()).toEqual([]);
   });
 
+  // #2850: a client built before end marks sends no workoutEndMarks count. Its clear is taken, and
+  // the marks table alone isn't compared.
+  it('clears for a client that sends no end marks count, not comparing that table', async () => {
+    const u = as();
+    await u.initialize('2025-06-02', 300);
+    await u.log(1, '2025-06-02');
+    await (await u.repos()).workoutEndMark.endWorkout(PROGRAM, 1, 1);
+    const { workoutEndMarks, ...counts } = await u.counts();
+    expect(workoutEndMarks).toBe(1);
+
+    const res = await u.inject('POST', '/users/me/training-data/clear', { counts });
+
+    expect(res.statusCode).toBe(201);
+    expect((await u.counts()).workoutEndMarks).toBe(0);
+  });
+
   it('clears nothing when the snapshot can’t be saved', async () => {
     const u = as();
     await u.initialize('2025-06-02', 300);

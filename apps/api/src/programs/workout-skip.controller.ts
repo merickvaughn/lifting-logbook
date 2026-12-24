@@ -61,16 +61,7 @@ export class WorkoutSkipController {
     @CurrentUser() user: AuthUser,
     @Headers(MACROCYCLE_ID_HEADER) macrocycleId?: string,
   ): Promise<void> {
-    const macrocycleNum = Number.parseInt(macrocycleNumParam, 10);
-    const workoutNum = Number.parseInt(workoutNumParam, 10);
-
-    if (!Number.isInteger(macrocycleNum) || macrocycleNum < 1) {
-      throw new BadRequestException('macrocycleNum must be a positive integer');
-    }
-    if (!isValidWorkoutNum(workoutNum)) {
-      throw new BadRequestException('workoutNum must be a positive integer');
-    }
-
+    const { macrocycleNum, workoutNum } = parseTarget(macrocycleNumParam, workoutNumParam);
     const repos = await this.factory.forUser(user);
     const { workoutSkipOverride } = repos;
     await this.assertActiveInBoundsTarget(program, macrocycleNum, workoutNum, repos, macrocycleId, 'POST skip');
@@ -86,16 +77,7 @@ export class WorkoutSkipController {
     @CurrentUser() user: AuthUser,
     @Headers(MACROCYCLE_ID_HEADER) macrocycleId?: string,
   ): Promise<void> {
-    const macrocycleNum = Number.parseInt(macrocycleNumParam, 10);
-    const workoutNum = Number.parseInt(workoutNumParam, 10);
-
-    if (!Number.isInteger(macrocycleNum) || macrocycleNum < 1) {
-      throw new BadRequestException('macrocycleNum must be a positive integer');
-    }
-    if (!isValidWorkoutNum(workoutNum)) {
-      throw new BadRequestException('workoutNum must be a positive integer');
-    }
-
+    const { macrocycleNum, workoutNum } = parseTarget(macrocycleNumParam, workoutNumParam);
     const repos = await this.factory.forUser(user);
     const { workoutSkipOverride } = repos;
     await this.assertActiveInBoundsTarget(program, macrocycleNum, workoutNum, repos, macrocycleId, 'DELETE skip');
@@ -135,7 +117,7 @@ export class WorkoutSkipController {
     const { macrocycleNum, workoutNum } = parseTarget(macrocycleNumParam, workoutNumParam);
     const repos = await this.factory.forUser(user);
     await this.assertActiveInBoundsTarget(program, macrocycleNum, workoutNum, repos, macrocycleId, 'DELETE end');
-    await repos.workoutEndMark.clearEnd(program, macrocycleNum, workoutNum);
+    await repos.workoutEndMark.clearEnds(program, macrocycleNum, [workoutNum]);
   }
 
   /**

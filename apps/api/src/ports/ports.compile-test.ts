@@ -260,7 +260,8 @@ const _workoutSkipOverrideRepo: IWorkoutSkipOverrideRepository = {
 const _workoutEndMarkRepo: IWorkoutEndMarkRepository = {
   getEndedForMacrocycle: () => Promise.resolve(new Set<number>()),
   endWorkout: () => Promise.resolve(),
-  clearEnd: () => Promise.resolve(),
+  endWorkouts: () => Promise.resolve(),
+  clearEnds: () => Promise.resolve(),
 };
 
 const _userSettingsRepo: IUserSettingsRepository = {

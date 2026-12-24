@@ -4,8 +4,10 @@
 --
 -- Backfill. Every workout with a logged set is marked ended, as the owner decided on #2797: before
 -- the mark existed the app read any logged workout as Done, so each was either finished or given
--- up. The migrate job connects as the migrator, which owns the tables but is neither a superuser
--- nor BYPASSRLS, and "lift_record" has FORCE ROW LEVEL SECURITY, which binds the owner too: with
+-- up. Non-cycle workouts get no mark: nothing clears one, and a new non-cycle workout reuses a
+-- deleted one's number, so a mark left behind would end it. The migrate job connects as the
+-- migrator, which owns the tables but is neither a superuser nor BYPASSRLS, and "lift_record" has
+-- FORCE ROW LEVEL SECURITY, which binds the owner too: with
 -- "app.current_user_id" unset its policy matches no row, so an INSERT ... SELECT would insert
 -- nothing and still succeed (#1236, 20261127000000). So FORCE is turned off on "lift_record" for
 -- the INSERT and back on after it, and the new table's own row-level security is switched on only
@@ -47,6 +49,7 @@ INSERT INTO "workout_end_mark" ("id", "userId", "program", "macrocycleNum", "wor
 SELECT gen_random_uuid()::text, "userId", "program", "macrocycleNum", "workoutNum",
        COALESCE(MAX("createdAt"), CURRENT_TIMESTAMP)
 FROM "lift_record"
+WHERE "program" <> 'non-cycle'
 GROUP BY "userId", "program", "macrocycleNum", "workoutNum";
 
 ALTER TABLE "lift_record" FORCE ROW LEVEL SECURITY;

@@ -6,6 +6,7 @@
 // Everything runs in one transaction that always rolls back.
 import 'reflect-metadata';
 import { PrismaClient } from '@prisma/client';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { migrationStatements } from '../testing/migration-statements';
 
 // See programs.db.e2e.spec.ts (#567): headroom for a contended full-suite Windows run.
@@ -48,21 +49,24 @@ describeOrSkip('20261223130000_add_workout_end_mark (#2850)', () => {
 
           await run('down.sql');
           // Two sets of workout 1 and one of workout 2 for USER, one set for OTHER; workout 3 has none.
-          const set = (id: string, userId: string, workoutNum: number, setNum: number) =>
+          // USER's non-cycle workout 4 gets no mark: its number is reused once it is deleted.
+          const set = (id: string, userId: string, workoutNum: number, setNum: number, program = '5-3-1') =>
             tx.$executeRaw`INSERT INTO "lift_record"
               ("id", "userId", "program", "macrocycleNum", "workoutNum", "date", "lift", "setNum", "weight", "reps")
-              VALUES (${id}, ${userId}, '5-3-1', 1, ${workoutNum}, '2026-01-05'::date, 'Squat', ${setNum}, 225, 5)`;
+              VALUES (${id}, ${userId}, ${program}, 1, ${workoutNum}, '2026-01-05'::date, 'Squat', ${setNum}, 225, 5)`;
           await set('em-1', USER, 1, 1);
           await set('em-2', USER, 1, 2);
           await set('em-3', USER, 2, 1);
           await set('em-4', OTHER, 1, 1);
+          await set('em-5', USER, 4, 1, NON_CYCLE_PROGRAM);
 
           await run('migration.sql');
 
           const marks = await tx.$queryRaw<{ userId: string; workoutNum: number }[]>`
             SELECT "userId", "workoutNum" FROM "workout_end_mark"
             WHERE "userId" IN (${USER}, ${OTHER}) ORDER BY "userId", "workoutNum"`;
-          // One mark per logged workout, however many sets it had; none for workout 3.
+          // One mark per logged workout, however many sets it had; none for workout 3 or the
+          // non-cycle workout.
           expect(marks.map((m) => [m.userId, m.workoutNum])).toEqual([
             [USER, 1],
             [USER, 2],

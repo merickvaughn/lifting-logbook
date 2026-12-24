@@ -23,9 +23,18 @@ export class PrismaWorkoutEndMarkRepository implements IWorkoutEndMarkRepository
     });
   }
 
-  async clearEnd(program: string, macrocycleNum: number, workoutNum: number): Promise<void> {
+  async endWorkouts(program: string, workouts: readonly { macrocycleNum: number; workoutNum: number }[]): Promise<void> {
+    if (workouts.length === 0) return;
+    await this.prisma.workoutEndMark.createMany({
+      data: workouts.map(({ macrocycleNum, workoutNum }) => ({ userId: this.userId, program, macrocycleNum, workoutNum })),
+      skipDuplicates: true,
+    });
+  }
+
+  async clearEnds(program: string, macrocycleNum: number, workoutNums: readonly number[]): Promise<void> {
+    if (workoutNums.length === 0) return;
     await this.prisma.workoutEndMark.deleteMany({
-      where: { userId: this.userId, program, macrocycleNum, workoutNum },
+      where: { userId: this.userId, program, macrocycleNum, workoutNum: { in: [...workoutNums] } },
     });
   }
 }

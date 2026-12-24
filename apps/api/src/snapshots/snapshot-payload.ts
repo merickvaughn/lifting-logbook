@@ -1,6 +1,7 @@
 import { promisify } from 'node:util';
 import { isDate } from 'node:util/types';
 import { gunzip as gunzipCallback, gzip as gzipCallback } from 'node:zlib';
+import { NON_CYCLE_PROGRAM } from '@lifting-logbook/types/values';
 import { OverwriteChanges, StoredSnapshot } from '../ports/IDataSnapshotRepository';
 import { TrainingData } from '../ports/ITrainingDataRepository';
 
@@ -80,14 +81,22 @@ export async function decodeSnapshotRows(rows: Buffer): Promise<SnapshotContents
   return { data: payload.data, ...(payload.overwrite ? { overwrite: payload.overwrite } : {}) };
 }
 
-/** One end mark per workout the sets were logged in, as of the last of them where known. */
+/**
+ * One end mark per workout the sets were logged in, as of the last of them where known (the latest
+ * `createdAt`), else now, as the migration's `COALESCE(MAX("createdAt"), CURRENT_TIMESTAMP)`.
+ * Non-cycle workouts get none, as the migration gives them none: their numbers are reused once
+ * deleted, and nothing would clear a mark left on one.
+ */
 function endMarksOf(liftRecords: TrainingData['liftRecords']): TrainingData['workoutEndMarks'] {
-  const marks = new Map<string, TrainingData['workoutEndMarks'][number]>();
-  for (const { program, macrocycleNum, workoutNum } of liftRecords) {
+  const marks = new Map<string, { program: string; macrocycleNum: number; workoutNum: number; savedAt?: Date }>();
+  for (const { program, macrocycleNum, workoutNum, createdAt } of liftRecords) {
     // A stored set always has both numbers; the row type marks them optional for other tables.
-    if (macrocycleNum === undefined || workoutNum === undefined) continue;
+    if (macrocycleNum === undefined || workoutNum === undefined || program === NON_CYCLE_PROGRAM) continue;
     const key = `${program}:${macrocycleNum}:${workoutNum}`;
-    if (!marks.has(key)) marks.set(key, { program, macrocycleNum, workoutNum, endedAt: new Date() });
+    const mark = marks.get(key) ?? { program, macrocycleNum, workoutNum };
+    if (isDate(createdAt) && (mark.savedAt === undefined || createdAt > mark.savedAt)) mark.savedAt = createdAt;
+    marks.set(key, mark);
   }
-  return [...marks.values()];
+  const now = new Date();
+  return [...marks.values()].map(({ savedAt, ...mark }) => ({ ...mark, endedAt: savedAt ?? now }));
 }

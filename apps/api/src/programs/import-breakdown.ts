@@ -30,7 +30,7 @@ import { BatchMacrocycles } from '../ports/IImportBatchRepository';
 import { NewMacrocycle } from '../ports/IMacrocycleRepository';
 import { dashboardOrNull, ensureCurrentRow, moveUnstartedRows, nonCycleRowsPreImage } from './macrocycle-history.util';
 import { renumberProgram } from './macrocycle-renumbering';
-import { markImportedWorkoutsEnded, placeNonCycleRows } from './import-handlers';
+import { placeNonCycleRows, workoutsImportStarts } from './import-handlers';
 import { programCoveringDate } from './import-assign';
 import { StoredPlacement, continuedWorkoutNum, placeOnStored, recomputeMacrocycles } from './import-stored';
 import { parseContinue } from './import-continue';
@@ -526,8 +526,9 @@ export async function writeBreakdown(
       ...ordered.flatMap((s, i) => s.creating.map((r) => ({ ...r, macrocycleNum: first + i }))),
       ...joining.flatMap(({ s }) => s.creating),
     ];
+    const started = await workoutsImportStarts(repos, program, records);
     created += await repos.liftRecord.appendLiftRecords(program, records, { imported: true });
-    await markImportedWorkoutsEnded(repos, program, records);
+    await repos.workoutEndMark.endWorkouts(program, started);
     for (const { s, macrocycle } of joining) {
       batch.macrocycles.extended.push(macrocycle.id);
       if (!s.spec.statusChosen) continue;

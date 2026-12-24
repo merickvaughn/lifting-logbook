@@ -104,6 +104,7 @@ async function cleanUsers(prisma: PrismaClient): Promise<void> {
   await prisma.workoutDateOverride.deleteMany({ where });
   await prisma.workoutSkipOverride.deleteMany({ where });
   await prisma.workoutLiftOverride.deleteMany({ where });
+  await prisma.workoutEndMark.deleteMany({ where });
   await prisma.liftMetadata.deleteMany({ where });
   await prisma.customLift.deleteMany({ where });
   await prisma.barbellComplex.deleteMany({ where });
@@ -203,6 +204,7 @@ async function seedUser(
   await prisma.workoutDateOverride.create({ data: { ...workout, newDate: DAY } });
   await prisma.workoutSkipOverride.create({ data: { ...workout, reason: mark } });
   await prisma.workoutLiftOverride.create({ data: { ...workout, lift: 'Squat', action: mark } });
+  await prisma.workoutEndMark.create({ data: workout });
   // With the lifter's own how-to link (#2293), which Download My Data carries with the rest.
   await prisma.liftMetadata.create({
     data: { userId, lift: 'Squat', muscleGroups: [mark], substitutions: [], demoUrl: `https://example.com/${mark}-squat` },

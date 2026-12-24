@@ -327,15 +327,30 @@ Re-importing a file that has grown since its last import should add its new sess
 
 1. `workout_end_mark` is in `NUMBERED_TABLES`, so the API's renumbering, a macrocycle's delete and Clear data reach it, and the in-memory adapter is a numbered store.
 2. Its migration, `20261223130000_add_workout_end_mark`, adds it to all four SQL lists the decision of [#1200](https://github.com/merickvaughn/lifting-logbook/issues/1200) says must match: `macrocycle_forced_tables()`, the owners in `macrocycle_lock_every_user`, the tables of `macrocycle_rewrite_numbers` and the held numbers of `macrocycle_unstarted_numbers`. Each is otherwise unchanged. `down.sql` puts the four back without it before dropping the table.
-3. The table has forced row-level security with the same user policy as the other numbered tables. The backfill, one mark per workout with a logged set, runs with FORCE off on `lift_record` for its one `INSERT`, as [#1236](https://github.com/merickvaughn/lifting-logbook/issues/1236)'s migrations do, and turns on the new table's row-level security once it is filled.
+3. The table has forced row-level security with the same user policy as the other numbered tables. The backfill, one mark per workout with a logged set outside the non-cycle program, runs with FORCE off on `lift_record` for its one `INSERT`, as [#1236](https://github.com/merickvaughn/lifting-logbook/issues/1236)'s migrations do, and turns on the new table's row-level security once it is filled.
 4. Moves inside a macrocycle carry it too: a length change that moves a logged workout moves its mark, and one that clears a day drops it.
+5. An import marks only the workouts it starts, those with no stored set before it writes its rows. A workout it joins, in a macrocycle the breakdown extends or on a stored number a file's rows land on, keeps whatever mark it had, so undoing the import has no mark to restore. An overwrite that empties a workout in a macrocycle it keeps clears that workout's mark, and its backup holds the mark so undo puts it back.
+6. Non-cycle workouts get no mark, from the backfill, an import or an old snapshot's restore. Nothing clears one, and a new non-cycle workout reuses a deleted one's number, so a mark left behind would end it.
 
 **Alternatives rejected.**
 
+- **Marking every workout an import writes sets for.** Simpler, but a partly logged workout an import joins would read as ended, and undo would leave it so.
 - **A column on `lift_record`.** A workout has many sets, so the mark would be copied onto each and could disagree between them, and a workout ended with no sets would have nowhere to keep it.
 - **Leaving the SQL runbook functions out.** The API's renumbering doesn't call them, but the runbook does, and a mark left on its old number would read as ended on another macrocycle's workout.
 
 **Consequences.** One more table every numbered path must carry; the existing DB tests pin `NUMBERED_TABLES` to every table with a `"macrocycleNum"` column and `macrocycle_forced_tables()` to `NUMBERED_TABLES`, so a later table can't be left out of either. The other two SQL lists are checked by the renumbering tests, which seed a row in every numbered table.
+
+The old revision's `NUMBERED_TABLES` doesn't have the table. So from the moment the migration commits until traffic moves to the new revision, and again after a rollback that moves traffic back to the old image without reversing the migration, the old revision's renumbering, macrocycle delete and Clear data leave marks behind: on a number another macrocycle now holds, or after the sets they belonged to are gone. A rollback of this release therefore [moves traffic back](../deploy.md#rolling-back), then runs the migration's `down.sql` as the migrator and marks the migration rolled back, as `docs/deploy.md` does for [the `body_weight` drop](../deploy.md#if-the-body_weight-drop-fails-or-needs-reversing). If old-revision traffic ran while the table existed, delete the marks that no set backs before the new revision serves again:
+
+```sql
+DELETE FROM "workout_end_mark" AS m
+WHERE NOT EXISTS (
+  SELECT 1 FROM "lift_record" AS r
+  WHERE r."userId" = m."userId" AND r."program" = m."program"
+    AND r."macrocycleNum" = m."macrocycleNum" AND r."workoutNum" = m."workoutNum");
+```
+
+It runs as the migrator, with FORCE turned off on both tables for the statement as the migration does, or it sees no rows. It also removes the marks of workouts the lifter ended with no sets, which the old revision couldn't have moved correctly either.
 
 ## References
 

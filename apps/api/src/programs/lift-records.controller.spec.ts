@@ -66,6 +66,8 @@ describe('LiftRecordsController', () => {
       findStoredSets: jest.fn().mockResolvedValue([]),
       deleteLiftRecordsByNaturalKeys: jest.fn().mockResolvedValue(0),
       getMacrocycleDateRanges: jest.fn().mockResolvedValue(new Map()),
+      // An import reads which workouts already have sets before it marks the rest ended (#2850).
+      getLoggedWorkoutNums: jest.fn().mockResolvedValue(new Set()),
     };
     dashboardRepo = {
       getMacrocycleDashboard: jest.fn().mockRejectedValue(new ProgramNotFoundError('5-3-1')),

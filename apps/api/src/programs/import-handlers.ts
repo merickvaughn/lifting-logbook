@@ -84,25 +84,26 @@ export function liftsOf(rows: readonly Pick<LiftRecord, 'lift'>[]): string[] {
 }
 
 /**
- * Stores the standing swaps of each workout whose first sets the rows are (#2535), as the first set
- * a page logs does: a file's rows can join the current macrocycle (`placeFileRows`), and only its
- * workouts plan swaps, so rows placed elsewhere are skipped without a read. A slot an imported set
- * is in keeps its lift. A complex round's row is in no slot.
+ * The workouts an import is about to start (#2850): those its rows name that have no stored set yet,
+ * read before the rows are written. The import marks them ended once it writes the rows
+ * (`IWorkoutEndMarkRepository.endWorkouts`), before the program is renumbered, which moves the marks
+ * with their sets: an imported workout is history, so it reads done rather than partly logged
+ * (#2797). A workout the lifter had already logged sets in keeps whatever mark it had, so undoing
+ * the import has no mark to restore. The non-cycle program keeps no marks.
  */
-/**
- * Marks each workout an import stored sets for as ended (#2850): an imported workout is history,
- * so it reads done rather than partly logged (#2797). Before the program is renumbered, which
- * moves the marks with their sets.
- */
-export async function markImportedWorkoutsEnded(
-  repos: Pick<RepositoryBundle, 'workoutEndMark'>,
+export async function workoutsImportStarts(
+  repos: Pick<RepositoryBundle, 'liftRecord'>,
   program: string,
   rows: readonly Pick<LiftRecord, 'macrocycleNum' | 'workoutNum'>[],
-): Promise<void> {
-  const workouts = new Map(rows.map((r) => [`${r.macrocycleNum}:${r.workoutNum}`, r]));
-  for (const { macrocycleNum, workoutNum } of workouts.values()) {
-    await repos.workoutEndMark.endWorkout(program, macrocycleNum, workoutNum);
+): Promise<{ macrocycleNum: number; workoutNum: number }[]> {
+  if (program === NON_CYCLE_PROGRAM) return [];
+  const byMacrocycle = workoutsByMacrocycle(rows);
+  const starts: { macrocycleNum: number; workoutNum: number }[] = [];
+  for (const [macrocycleNum, workoutNums] of byMacrocycle) {
+    const logged = await repos.liftRecord.getLoggedWorkoutNums(program, macrocycleNum);
+    for (const workoutNum of workoutNums) if (!logged.has(workoutNum)) starts.push({ macrocycleNum, workoutNum });
   }
+  return starts;
 }
 
 /**
@@ -114,20 +115,29 @@ export async function clearEmptiedWorkoutsEnd(
   program: string,
   keys: readonly string[],
 ): Promise<void> {
-  const byMacrocycle = new Map<number, Set<number>>();
-  for (const key of keys) {
-    const set = parseLiftRecordNaturalKey(key);
-    if (!set) continue;
-    byMacrocycle.set(set.macrocycleNum, (byMacrocycle.get(set.macrocycleNum) ?? new Set()).add(set.workoutNum));
-  }
-  for (const [macrocycleNum, workoutNums] of byMacrocycle) {
+  if (program === NON_CYCLE_PROGRAM) return;
+  const sets = keys.flatMap((key) => parseLiftRecordNaturalKey(key) ?? []);
+  for (const [macrocycleNum, workoutNums] of workoutsByMacrocycle(sets)) {
     const logged = await repos.liftRecord.getLoggedWorkoutNums(program, macrocycleNum);
-    for (const workoutNum of workoutNums) {
-      if (!logged.has(workoutNum)) await repos.workoutEndMark.clearEnd(program, macrocycleNum, workoutNum);
-    }
+    const emptied = [...workoutNums].filter((workoutNum) => !logged.has(workoutNum));
+    if (emptied.length > 0) await repos.workoutEndMark.clearEnds(program, macrocycleNum, emptied);
   }
 }
 
+function workoutsByMacrocycle(rows: readonly Pick<LiftRecord, 'macrocycleNum' | 'workoutNum'>[]): Map<number, Set<number>> {
+  const byMacrocycle = new Map<number, Set<number>>();
+  for (const { macrocycleNum, workoutNum } of rows) {
+    byMacrocycle.set(macrocycleNum, (byMacrocycle.get(macrocycleNum) ?? new Set<number>()).add(workoutNum));
+  }
+  return byMacrocycle;
+}
+
+/**
+ * Stores the standing swaps of each workout whose first sets the rows are (#2535), as the first set
+ * a page logs does: a file's rows can join the current macrocycle (`placeFileRows`), and only its
+ * workouts plan swaps, so rows placed elsewhere are skipped without a read. A slot an imported set
+ * is in keeps its lift. A complex round's row is in no slot.
+ */
 async function storeImportedWorkoutsSwaps(repos: RepositoryBundle, program: string, rows: readonly LiftRecord[]): Promise<void> {
   const current = (await currentMacrocycleOrFirst(repos, program)).macrocycleNum;
   const byWorkout = new Map<number, LoggingSet[]>();
@@ -183,10 +193,11 @@ export async function writeFileNumberRows(
   const { nums, legacyNums } = await placeFileRows(repos, program, creating, pairedNums);
   const placedRows = creating.map((r, i) => ({ ...r, macrocycleNum: nums[i] ?? r.macrocycleNum }));
   await storeImportedWorkoutsSwaps(repos, program, placedRows);
+  const started = await workoutsImportStarts(repos, program, placedRows);
   const created =
     (await repos.liftRecord.appendLiftRecords(program, placedRows, { imported: true })) +
     (nonCycle.length > 0 ? await repos.liftRecord.appendLiftRecords(NON_CYCLE_PROGRAM, nonCycle, { imported: true }) : 0);
-  await markImportedWorkoutsEnded(repos, program, placedRows);
+  await repos.workoutEndMark.endWorkouts(program, started);
   const changes = await renumberProgram(repos, program);
   const renumbered = (n: number) => changes.get(n) ?? n;
   return {
