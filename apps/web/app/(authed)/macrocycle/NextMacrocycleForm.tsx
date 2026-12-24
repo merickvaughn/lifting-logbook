@@ -571,13 +571,10 @@ export default function NextMacrocycleForm({
                         aria-invalid={invalid || undefined}
                         onChange={(e) => setEdits((prev) => ({ ...prev, [m.lift]: e.target.value }))}
                       />
-                      {/* Live, like the Length step's hint, so the error is heard as it appears (#2836). */}
-                      <span
-                        id={hintId}
-                        className={invalid ? `${styles.hint} ${styles.hintError}` : styles.hint}
-                        aria-live="polite"
-                      >
-                        {invalid ? 'Enter a positive number' : sourceText(m)}
+                      <span id={hintId} className={invalid ? `${styles.hint} ${styles.hintError}` : styles.hint}>
+                        {/* Live, like the Length step's hint, so the error is heard as it appears (#2836).
+                            The conversion stays outside: it changes on every keystroke. */}
+                        <span aria-live="polite">{invalid ? 'Enter a positive number' : sourceText(m)}</span>
                         {!invalid && value !== null && unit !== 'lbs' && ` · ≈ ${show(value)}`}
                       </span>
                     </td>
