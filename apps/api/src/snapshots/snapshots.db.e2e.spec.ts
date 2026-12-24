@@ -183,7 +183,9 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
     'sheetName',
     'userId',
   ],
-  MacrocycleScheduledWorkout: ['id', 'macrocycleNum', 'program', 'scheduledDate', 'userId', 'weekNum', 'workoutNum'],
+  // `firstDueDate` is nullable (#2840), so a snapshot taken before it restores its rows with none,
+  // and the completion rate reads their due day as their scheduledDate, as it did.
+  MacrocycleScheduledWorkout: ['firstDueDate', 'id', 'macrocycleNum', 'program', 'scheduledDate', 'userId', 'weekNum', 'workoutNum'],
   TrainingMax: ['dateUpdated', 'id', 'lift', 'program', 'userId', 'weight'],
   // `seq` is a sequence (#908), so a snapshot taken before it restores its entries with new values,
   // in the order it holds them.

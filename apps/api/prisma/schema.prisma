@@ -609,6 +609,10 @@ model MacrocycleScheduledWorkout {
   workoutNum    Int
   weekNum       Int
   scheduledDate DateTime @db.Date
+  // The day the workout fell due (#2840): kept once it has passed, so a re-date or length change
+  // can't move a miss out of the workout log completion rate; otherwise it follows scheduledDate.
+  // Null on rows saved before the column, whose due day is their scheduledDate.
+  firstDueDate  DateTime? @db.Date
 
   @@unique([userId, program, macrocycleNum, workoutNum])
   @@index([userId, program, macrocycleNum])

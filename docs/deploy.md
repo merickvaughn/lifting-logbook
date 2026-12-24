@@ -1419,6 +1419,29 @@ psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
   -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261223120000_lift_record_created_at'"
 ```
 
+#### The workout due day migration (#2840)
+
+`20261224120000_scheduled_workout_first_due_date` adds `macrocycle_scheduled_workout.firstDueDate`,
+null for every stored row, and rewrites no row. The API writes it on each schedule save, keeping a
+workout's due day once it has passed, and the [workout log completion
+rate](runbooks/prd-metrics.md) counts a workout on that day. The old API revision never reads the
+column, and rows it writes leave it null, which the rate reads as their scheduled date. It locks
+`macrocycle_scheduled_workout` briefly, waiting up to 40 seconds behind an import. It runs in one
+transaction, so a failure changes nothing: mark it rolled back as above, naming this migration, and
+re-run the failed deploy jobs.
+
+To reverse it after it succeeded: deploy API revisions from before #2840, since the current API
+writes the column, then run `down.sql` as the migrator and delete the migration's row from
+`_prisma_migrations` in one transaction. Dropping the column loses the due day of every workout
+re-dated since, so the rate counts those workouts on their current day again. From the
+`infra/terraform` directory the migrator block runs in:
+
+```bash
+psql -X "$MIGRATOR_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f ../../apps/api/prisma/migrations/20261224120000_scheduled_workout_first_due_date/down.sql \
+  -c "DELETE FROM \"_prisma_migrations\" WHERE migration_name = '20261224120000_scheduled_workout_first_due_date'"
+```
+
 #### Connecting as the migrator
 
 The functions belong to the migrator role, which owns the schema; the runtime role

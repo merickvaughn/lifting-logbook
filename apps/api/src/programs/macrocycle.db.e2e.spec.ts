@@ -74,6 +74,7 @@ const USER_HISTORY_NEGATIVE = 'macrocycle-db-history-negative';
 const USER_HISTORY_UNSTARTED = 'macrocycle-db-history-unstarted';
 const USER_HISTORY_LOCK = 'macrocycle-db-history-lock';
 const USER_HISTORY_NO_WAIT = 'macrocycle-db-history-no-wait';
+const USER_REDATE = 'macrocycle-db-redate-due-day';
 const USERS = [
   USER_SPLIT_UNDO,
   USER_UNDO_NEGATIVE,
@@ -107,6 +108,7 @@ const USERS = [
   USER_RENUMBER_ATOMIC,
   USER_RENUMBER_BATCH,
   USER_RENUMBER_LOCK,
+  USER_REDATE,
 ];
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -525,6 +527,38 @@ describeOrSkip('macrocycle numbering under concurrency (full app, lifting_app ro
       await appDb.$disconnect();
     }
     expect(await owner.macrocycle.count({ where: { userId: USER_ENSURE, program: PROGRAM } })).toBe(1);
+  });
+
+  it('re-dating a macrocycle after a missed workout keeps the day it fell due (#2840)', async () => {
+    // Every day a training day, so the macrocycle started in the past has every workout dated.
+    await owner.userSettings.upsert({
+      where: { userId: USER_REDATE },
+      create: { userId: USER_REDATE, workoutSchedule: { type: 'fixed', days: [0, 1, 2, 3, 4, 5, 6] } },
+      update: { workoutSchedule: { type: 'fixed', days: [0, 1, 2, 3, 4, 5, 6] } },
+    });
+    try {
+      const init = await injectAs(USER_REDATE, 'POST', `/programs/${PROGRAM}/macrocycles/initialize`, { macrocycleDate: '2026-01-05' });
+      expect(init.statusCode).toBe(201);
+      const rows = () =>
+        owner.macrocycleScheduledWorkout.findMany({ where: { userId: USER_REDATE, program: PROGRAM }, orderBy: { workoutNum: 'asc' } });
+      const planned = await rows();
+      expect(planned.length).toBeGreaterThan(0);
+      expect(isoDay(planned[0].scheduledDate)).toBe('2026-01-05');
+      expect(planned.every((r) => isoDay(r.firstDueDate) === isoDay(r.scheduledDate))).toBe(true);
+
+      // Nothing was logged, so every workout is missed, and the re-date moves them all to today on.
+      const today = new Date().toISOString().slice(0, 10);
+      const redate = await injectAs(USER_REDATE, 'POST', `/programs/${PROGRAM}/macrocycles/current/redate`, { today });
+      expect(redate.statusCode).toBe(200);
+      expect(redate.json().redated).toBe(planned.length);
+
+      const after = await rows();
+      expect(after.map((r) => r.workoutNum)).toEqual(planned.map((r) => r.workoutNum));
+      expect(after.every((r) => (isoDay(r.scheduledDate) ?? '') >= today)).toBe(true);
+      expect(after.map((r) => isoDay(r.firstDueDate))).toEqual(planned.map((r) => isoDay(r.scheduledDate)));
+    } finally {
+      await owner.userSettings.deleteMany({ where: { userId: USER_REDATE } });
+    }
   });
 
   describe('the macrocycle write lock (#1198)', () => {

@@ -6,8 +6,9 @@
 --   psql -X "$URL" -v from=2026-12-01 -v to=2026-12-31 -f apps/api/metrics/workout-log-completion-rate.sql
 --
 -- A planned workout is a macrocycle_scheduled_workout row, on the day a workout_date_override moved
--- it to, unless a workout_skip_override skipped it or it falls after its macrocycle's end. The
--- window stops two days before today, so every workout in it has had its 24 hours.
+-- it to, or else the day it fell due, unless a workout_skip_override skipped it or it falls after
+-- its macrocycle's end. The window stops two days before today, so every workout in it has had its
+-- 24 hours.
 --
 -- It counts as logged within 24 hours when its first set was saved before the end of the day after
 -- its planned day. Days and save times are both UTC, so a lifter far from UTC can be judged up to
@@ -15,9 +16,11 @@
 -- before lift_record."createdAt" existed, or imported from a file, was logged at a time the app
 -- doesn't know.
 --
--- The schedule holds only the current plan. Re-dating a macrocycle moves its unlogged workouts to
--- today onward, and changing its length rewrites them, so a workout missed before either drops out
--- of the window instead of counting as missed. The rate can read high by those workouts.
+-- The day it fell due is "firstDueDate" (#2840): a row keeps it once that day has passed, so
+-- re-dating a macrocycle or changing its length after a miss still counts the miss, while a re-date
+-- before the day comes is a re-plan. A row saved before the column has none, and its due day is its
+-- "scheduledDate". Re-dating with no workout schedule saved deletes the rows of unlogged workouts,
+-- taking the macrocycle out of schedule mode, so those workouts are no longer planned at all.
 --
 -- The result is totals only, with no user column (CLAUDE.md Observability rule 5).
 
@@ -27,7 +30,7 @@ WITH planned AS (
     s.program,
     s."macrocycleNum",
     s."workoutNum",
-    COALESCE(o."newDate"::date, s."scheduledDate") AS planned_date,
+    COALESCE(o."newDate"::date, s."firstDueDate", s."scheduledDate") AS planned_date,
     m."endDate" AS macrocycle_end
   FROM macrocycle_scheduled_workout s
   LEFT JOIN workout_date_override o
