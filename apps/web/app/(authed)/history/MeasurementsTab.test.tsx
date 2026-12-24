@@ -954,6 +954,48 @@ describe('Measurement chart with one date or one value (#2862)', () => {
   });
 });
 
+// A small change in a measurement looks small: the axis spans at least a minimum per unit (#2965).
+describe('Measurement chart value axis (#2965)', () => {
+  // The chart is 200 tall with 24 above and below its plot, so the plot is 152 high, centred on 100.
+  const heights = () => [...document.querySelectorAll('svg circle')].map((c) => Number(c.getAttribute('cy')));
+  const valueLabels = () => [...document.querySelectorAll('svg text')].slice(0, 2);
+  const chart = async (kind: string, label: string, values: [string, number][], unit?: BodyMeasurementResponse['unit'], lengths?: 'in' | 'cm') => {
+    const user = await openTab(values.map(([d, v]) => m(d, kind, v, 'none', unit)), lengths);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart' }), label);
+  };
+
+  it.each([
+    ['in', 'chest', 'Chest', 1, 2, undefined, 'in'],
+    ['cm', 'chest', 'Chest', 2, 5, 'cm', 'cm'],
+    ['%', 'body_fat', 'Body fat', 1, 5, '%', 'in'],
+    ['mm', 'skinfold_triceps', 'Triceps skinfold', 2, 10, 'mm', 'in'],
+  ] as const)('draws a small change in %s across its share of the minimum span, centred', async (_u, kind, label, change, span, unit, lengths) => {
+    await chart(kind, label, [['2026-11-01', 40 + change], ['2026-11-20', 40]], unit, lengths);
+    const [high, low] = heights();
+    expect(low - high).toBeCloseTo((change / span) * 152);
+    expect((high + low) / 2).toBeCloseTo(100);
+  });
+
+  it('uses the readings own range when it is wider than the minimum', async () => {
+    await chart('chest', 'Chest', [['2026-10-01', 44], ['2026-11-01', 41], ['2026-11-20', 40]]);
+    expect(heights()).toEqual([24, 138, 176]);
+  });
+
+  it('puts the highest and lowest labels level with their points, at least 16 apart', async () => {
+    await chart('chest', 'Chest', [['2026-11-01', 40.1], ['2026-11-20', 40]]);
+    const [high, low] = valueLabels().map((t) => Number(t.getAttribute('y')));
+    expect(valueLabels().map((t) => t.textContent)).toEqual(['40.1 in', '40 in']);
+    expect(low - high).toBeCloseTo(16);
+    expect((high + low) / 2).toBeCloseTo(100);
+  });
+
+  it('keeps each label level with its point when the points are far apart', async () => {
+    await chart('chest', 'Chest', [['2026-11-01', 42], ['2026-11-20', 40]]);
+    const [high, low] = heights();
+    expect(valueLabels().map((t) => Number(t.getAttribute('y')))).toEqual([high, low]);
+  });
+});
+
 // The chart's viewBox is as wide as it renders, so a phone doesn't scale its labels down (#2863).
 describe('Measurement chart width (#2863)', () => {
   const original = globalThis.ResizeObserver;
