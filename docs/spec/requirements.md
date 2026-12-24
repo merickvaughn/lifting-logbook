@@ -411,7 +411,7 @@ reps, with an optional note.
 
 The lifter can reopen a logged set, change it and save it, or delete it.
 
-### requirement-251
+### requirement-253
 
 **Status:** accepted · **Authority:** owner decision, [#2885][i-2885] (2026-12-23)
 

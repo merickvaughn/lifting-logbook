@@ -128,6 +128,9 @@ describe('WorkoutLogger — + Set (#1579)', () => {
       expect.not.objectContaining({ holdsMax: expect.anything() }),
       undefined,
     );
+    // The planned sets go first: an added set waits on them (#2885).
+    await logSet(user, 2);
+    await logSet(user, 3);
 
     await user.click(screen.getByRole('button', { name: '+ Set' }));
     const row = within(setRow(4));
@@ -156,6 +159,9 @@ describe('WorkoutLogger — + Set (#1579)', () => {
       expect.objectContaining({ setNum: 1, weight: 205, plannedWeight: 200 }),
       undefined,
     );
+    // The planned sets go first: an added set waits on them (#2885).
+    await logSet(user, 2);
+    await logSet(user, 3);
 
     await user.click(screen.getByRole('button', { name: '+ Set' }));
     await logSet(user, 4);
@@ -245,6 +251,9 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
     await user.click(within(setRow(3)).getByRole('button', { name: 'Undo skipping set 3' }));
 
     expect(within(setRow(3)).queryByText('Skipped today')).not.toBeInTheDocument();
+    // Set 3 waits on sets 1 and 2 (#2885).
+    await logSet(user, 1);
+    await logSet(user, 2);
     await logSet(user, 3);
     expect(mockCreateLiftRecord).toHaveBeenCalledWith('5-3-1', expect.objectContaining({ setNum: 3 }), undefined);
   });
@@ -336,6 +345,7 @@ describe('WorkoutLogger — after a change refreshes the page (#1579)', () => {
       expect.objectContaining({ setNum: 2 }),
     ]);
     render(<WorkoutLogger {...makeProps({ lifts: [makeLift({ workingSets: sets(2) })] })} />);
+    await logSet(user, 1); // set 2 waits on set 1 (#2885)
     await logSet(user, 2);
     expect(mockCreateLiftRecord).toHaveBeenLastCalledWith(
       '5-3-1',
