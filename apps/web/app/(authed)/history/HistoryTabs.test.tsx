@@ -276,6 +276,40 @@ describe('HistoryTabs — grouped and staged sets (#1746)', () => {
     const [drop] = rowsText([set('a', 'Back Squat', { setStyle: 'drop', stages: [{ weight: 185, reps: 6 }] })], 'kg');
     expect(drop).toContain('Drop set: then 83.91 × 6');
   });
+
+  it('shows a bodyweight set’s stages as totals, body weight included (#2976)', () => {
+    const [drop] = rowsText([
+      set('a', 'Dips', { weight: 45, loggedBodyWeight: 180, setStyle: 'drop', stages: [{ weight: 25, reps: 6 }] }),
+    ]);
+    expect(drop).toContain('Drop set: then 205 × 6');
+  });
+});
+
+// #2976: a bodyweight lift's set the logger stored as added load shows as its total.
+// spec: requirement-267
+describe('HistoryTabs — bodyweight lifts (#2976)', () => {
+  const CHIN_UP: EnrichedRecord = { ...RECORD, id: 'chin', lift: 'Chin-up', weight: 25, loggedBodyWeight: 180 };
+
+  it('shows the total load with the added load as a note', () => {
+    render(<HistoryTabs records={[CHIN_UP]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    const row = screen.getAllByRole('row')[1];
+    expect(row).toHaveTextContent('205 lbs × 5');
+    expect(row).toHaveTextContent('+25 lbs added');
+  });
+
+  it('says body weight only for a set with nothing added', () => {
+    render(<HistoryTabs records={[{ ...CHIN_UP, weight: 0 }]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    const row = screen.getAllByRole('row')[1];
+    expect(row).toHaveTextContent('180 lbs × 5');
+    expect(row).toHaveTextContent('body weight only');
+  });
+
+  it('shows a set stored as its whole load as before, with no note', () => {
+    render(<HistoryTabs records={[{ ...CHIN_UP, weight: 210, loggedBodyWeight: undefined }]} tmEntries={[]} macrocycles={[]} unit="lbs" />);
+    const row = screen.getAllByRole('row')[1];
+    expect(row).toHaveTextContent('210 lbs × 5');
+    expect(row).not.toHaveTextContent('added');
+  });
 });
 
 describe('HistoryTabs — column headers (#2229)', () => {

@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { convertWeight, displayWeight } from '@lifting-logbook/core';
+import { convertWeight, displayWeight, formatWeight, roundToDisplay } from '@lifting-logbook/core';
+import { loggedTotalLoad } from '@lifting-logbook/view-models';
 import type { UpdateLiftRecordRequest, WeightUnit } from '@lifting-logbook/types';
 import { ApiClientError } from '@lifting-logbook/api-client';
 import { deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
@@ -70,7 +71,10 @@ export default function EditSetForm({
 }) {
   const router = useRouter();
   const weightLocked = Boolean(record.complex) || (record.stages?.length ?? 0) > 0;
-  const shownWeight = String(displayWeight(record.weight, 'lbs', unit));
+  // A bodyweight lift's set the logger stored as added load is edited as its total, body weight
+  // included, as Lift History shows it (#2976); the added load is what's saved.
+  const loggedBodyWeight = record.loggedBodyWeight;
+  const shownWeight = String(displayWeight(loggedTotalLoad(record), 'lbs', unit));
   const [weight, setWeight] = useState(shownWeight);
   const [reps, setReps] = useState(String(record.reps));
   const [notes, setNotes] = useState(record.notes);
@@ -107,9 +111,21 @@ export default function EditSetForm({
       repsInput.current?.focus();
       return;
     }
+    const weightChanged = !weightLocked && weight.trim() !== shownWeight;
+    const typedLbs = convertWeight(typedWeight, unit, 'lbs');
+    // Rounded, so a kg total at exactly the body weight isn't read as a hair under it.
+    const addedLbs = loggedBodyWeight === undefined ? typedLbs : roundToDisplay(typedLbs - loggedBodyWeight);
+    if (weightChanged && loggedBodyWeight !== undefined && addedLbs < 0) {
+      setError(
+        `Enter the total weight, at least the ${formatWeight(loggedBodyWeight, 'lbs', unit)} body weight this set was logged with.`,
+      );
+      setInvalid('weight');
+      weightInput.current?.focus();
+      return;
+    }
     setInvalid(null);
     const changes: UpdateLiftRecordRequest = {
-      ...(!weightLocked && weight.trim() !== shownWeight && { weight: convertWeight(typedWeight, unit, 'lbs') }),
+      ...(weightChanged && { weight: addedLbs }),
       reps: typedReps,
       notes,
     };
@@ -163,8 +179,20 @@ export default function EditSetForm({
         if (e.key === 'Escape' && busy === null) onDone(false);
       }}
     >
+      {/* The error and the body-weight hint sit above the fields, next to the box that gets
+          focus: below the buttons a phone showed only the box's red outline (#2976). */}
+      {error && (
+        <p id={`${ids}-error`} role="alert" className={styles.undoError}>
+          {error}
+        </p>
+      )}
+      {loggedBodyWeight !== undefined && (
+        <p id={`${ids}-total`} className={styles.editSetHint}>
+          {`Includes the ${formatWeight(loggedBodyWeight, 'lbs', unit)} body weight this set was logged with.`}
+        </p>
+      )}
       <label className={styles.editSetField}>
-        <span>Weight ({unit})</span>
+        <span>{loggedBodyWeight !== undefined ? `Total weight (${unit})` : `Weight (${unit})`}</span>
         <input
           ref={weightInput}
           type="number"
@@ -176,7 +204,15 @@ export default function EditSetForm({
           onChange={(e) => setWeight(e.target.value)}
           readOnly={weightLocked}
           aria-invalid={invalid === 'weight' || undefined}
-          aria-describedby={[weightLocked && `${ids}-locked`, error && `${ids}-error`].filter(Boolean).join(' ') || undefined}
+          aria-describedby={
+            [
+              loggedBodyWeight !== undefined && `${ids}-total`,
+              weightLocked && `${ids}-locked`,
+              error && `${ids}-error`,
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
           required
         />
       </label>
@@ -222,11 +258,6 @@ export default function EditSetForm({
           {record.complex
             ? 'A complex round has one weight for every lift, so its weight can’t be changed here.'
             : 'This set’s stages are weighed against its weight, so its weight can’t be changed here.'}
-        </p>
-      )}
-      {error && (
-        <p id={`${ids}-error`} role="alert" className={styles.undoError}>
-          {error}
         </p>
       )}
     </form>
