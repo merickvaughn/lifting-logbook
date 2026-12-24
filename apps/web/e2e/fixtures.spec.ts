@@ -39,12 +39,17 @@ test("ignores files a test aborts, files navigation cancels, and other sites' fi
   await page.route('**/__aborted.js', (route) => route.abort());
   await page.route('**/__blocked.js', (route) => route.abort('blockedbyclient'));
   await page.route('**/__other-site.js', (route) => route.abort('connectionreset'));
+  // Leaving the page cancels any of these still in flight, which turns its reason into
+  // ERR_ABORTED (#2949), so wait for each to fail with its own reason first.
+  const ended = ['/__aborted.js', '/__blocked.js', '/__other-site.js'].map((path) =>
+    page.waitForEvent('requestfailed', (request) => new URL(request.url()).pathname === path),
+  );
   // Never answered, so leaving the page cancels it.
   const pending = page.waitForRequest('**/__pending.js');
   await page.route('**/__pending.js', () => {});
 
   await page.goto(PAGE, { waitUntil: 'commit' });
-  await pending;
+  await Promise.all([pending, ...ended]);
   await page.goto('about:blank');
 
   await expect.poll(() => [...failed].sort()).toEqual([
