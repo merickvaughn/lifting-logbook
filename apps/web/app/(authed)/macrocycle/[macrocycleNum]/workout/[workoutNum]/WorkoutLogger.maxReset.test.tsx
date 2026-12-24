@@ -317,6 +317,21 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
     expect(resetDialog()).not.toBeInTheDocument();
   });
 
+  it('offers nothing for a lift with a set not sent yet, whose record it can’t hold (#2878)', async () => {
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps(squat())} />);
+    mockCreateLiftRecord.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await user.click(screen.getByRole('button', { name: 'Log set 3' }));
+    await screen.findByText('Not sent yet');
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
+    expect(resetDialog()).not.toBeInTheDocument();
+    expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
   it('offers nothing for a lift the page gave no reset basis', async () => {
     await finish({ ...squat(), resetBasis: undefined });
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));

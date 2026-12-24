@@ -62,7 +62,8 @@ export default function SetOutboxSender() {
     <>
       <p className={styles.waiting} role="status">
         {waiting > 0 &&
-          `${waiting === 1 ? '1 set' : `${waiting} sets`} waiting to send. They’re kept on this device and sent when the connection returns.`}
+          (waiting === 1 ? '1 set waiting to send. It’s' : `${waiting} sets waiting to send. They’re`) +
+            ' kept on this device and sent when the connection returns.'}
       </p>
       {refused.length > 0 && (
         <ul className={styles.refused} aria-label="Sets that couldn’t be saved">

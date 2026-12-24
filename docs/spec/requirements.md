@@ -419,8 +419,9 @@ A set is saved when the lifter logs it. When the save can't reach the server (no
 timeout or a server error), the set is kept on the device, shown as logged and not sent yet, and
 sent again when the connection returns, from any signed-in page, carrying the same idempotency key
 each time. A set not sent yet can be edited or deleted on the device. Finishing a workout with sets
-not sent yet says so first. A set the server refuses on a resend is listed with the server's
-message until the lifter discards it.
+not sent yet says so first, and offers no training-max reset for a lift with a set not sent yet. A
+set the server refuses on a resend is listed with the server's message until the lifter discards
+it.
 
 ### requirement-39
 

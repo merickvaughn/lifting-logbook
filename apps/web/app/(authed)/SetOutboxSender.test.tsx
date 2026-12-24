@@ -53,6 +53,17 @@ describe('SetOutboxSender (#2878)', () => {
     );
   });
 
+  it('speaks of one waiting set in the singular', async () => {
+    mockCreate.mockRejectedValue(new TypeError('Failed to fetch'));
+    queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
+
+    render(<SetOutboxSender />);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '1 set waiting to send. It’s kept on this device and sent when the connection returns.',
+    );
+  });
+
   it('sends a waiting set on load with its id as the idempotency key, then clears the notice', async () => {
     mockCreate.mockResolvedValue(STORED);
     const queued = queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });

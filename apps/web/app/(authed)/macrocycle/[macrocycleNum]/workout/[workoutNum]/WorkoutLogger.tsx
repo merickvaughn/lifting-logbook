@@ -245,10 +245,11 @@ export default function WorkoutLogger({
     const changed = record !== loggedSets.get(key);
     sets.edited(key, record);
     if (!changed) return;
-    const message = `Saved ${liftName(lift.lift)}, set ${setNum}.`;
+    const queued = queuedIdOf(record.id) !== null;
+    const message = `Saved ${liftName(lift.lift)}, set ${setNum}${queued ? ', not sent yet' : ''}.`;
     focus.announce(message);
     setSaved({ key, message });
-    if (queuedIdOf(record.id) === null) refreshAfterWrite();
+    if (!queued) refreshAfterWrite();
   }
 
   /** Adds a set after the lift's last, prefilled from it: what was logged, or else what was planned. */
@@ -276,9 +277,10 @@ export default function WorkoutLogger({
   // max follows what was lifted (#1580).
   function handleFinishWorkout() {
     // Sets whose Log is queued keep sending after the workout is left (#2878); say so first.
-    const unsent = readOutbox().filter((q) => isQueuedFor(q, workout)).length;
-    const waiting = unsent === 1 ? '1 set hasn’t' : `${unsent} sets haven’t`;
-    if (unsent > 0 && !window.confirm(`${waiting} been sent yet. They’re kept on this device and sent when the connection returns. Finish anyway?`)) {
+    const queued = readOutbox().filter((q) => isQueuedFor(q, workout));
+    const unsent = queued.length;
+    const waiting = unsent === 1 ? '1 set hasn’t been sent yet. It’s' : `${unsent} sets haven’t been sent yet. They’re`;
+    if (unsent > 0 && !window.confirm(`${waiting} kept on this device and sent when the connection returns. Finish anyway?`)) {
       return;
     }
     for (const l of lifts) clearDrafts(l);
@@ -286,7 +288,8 @@ export default function WorkoutLogger({
     finish.start(
       maxResetRows({
         ...state,
-        lifts,
+        // A set not sent yet has no record to hold, so its lift's max waits for another day (#2878).
+        lifts: lifts.filter((l) => !queued.some((q) => setKey(q.request, 0) === setKey(l, 0))),
         complexes,
         complexLogged,
         modificationsByLift: mods.modificationsByLift,
