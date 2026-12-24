@@ -858,7 +858,7 @@ export default function AssignStep({
           }}
           onStatus={(status) => {
             const n = stretches.length - (continued ? 1 : 0);
-            onChange(setEveryStatus(draft, status, continued?.id ?? null));
+            onChange(setEveryStatus(draft, status, continued ? continued.id : null));
             setEveryNote(`Gave ${plural(n, 'macrocycle')} the status ${STATUS_LABEL[status]}.`);
           }}
         />
