@@ -91,11 +91,9 @@ test('a ▶ tapped at once after a reload keeps the run going (#2900)', async ({
   await dock.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }).click();
   await expect(dock).toContainText(/Up next/i);
 
-  await page.reload();
-  await clickOnceHydrated(
-    page.getByRole('button', { name: 'Go to Squat' }),
-    sets.getByRole('button', { name: 'Start timer at set 1' }),
-  );
+  // Reloaded open at Squat, and ▶ tapped as soon as it's on screen: a tap before hydration is
+  // replayed by React once the page hydrates, which is before the saved run has been read.
+  await page.goto('/macrocycle/1/workout/1?lift=Squat', { waitUntil: 'commit' });
   await sets.getByRole('button', { name: 'Start timer at set 1' }).click();
 
   await expect(dock).toContainText(/Up next/i);
