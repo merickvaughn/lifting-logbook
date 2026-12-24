@@ -43,6 +43,8 @@ import {
   rangeReady,
   setContinuing,
   setEndLive,
+  setEveryProgram,
+  setEveryStatus,
   setMaxChoice,
   setOverwriteKind,
   setOverwriteRange,
@@ -309,6 +311,105 @@ export function overwriteSummary(c: ImportOverwriteCounts): string {
   return c.shortened > 0 ? `${removes} Shortens ${plural(c.shortened, 'macrocycle')} at the range’s edges.` : removes;
 }
 
+const EVERY_ID = 'assign-every';
+
+/**
+ * Sets every macrocycle's program or status at once (#1492), collapsed cards included. A choice
+ * applies only on its button, so browsing a select by keyboard rewrites nothing.
+ */
+function EveryPanel({
+  count,
+  programIds,
+  name,
+  continued,
+  note,
+  onProgram,
+  onStatus,
+}: {
+  count: number;
+  programIds: readonly string[];
+  name: (id: string) => string;
+  /** The name of the run continued as the current macrocycle, which keeps its status. */
+  continued: string | null;
+  /** What the last change did. */
+  note: string;
+  onProgram: (program: string) => void;
+  onStatus: (status: MacrocycleStatus) => void;
+}) {
+  const [program, setProgramChoice] = useState('');
+  const [status, setStatusChoice] = useState<MacrocycleStatus | ''>('');
+  return (
+    <section className={styles.decide} aria-labelledby={EVERY_ID}>
+      <p className={styles.eyebrow} id={EVERY_ID}>
+        EVERY MACROCYCLE
+      </p>
+      <p className={styles.reason}>Set all {count} at once. You can still change each one below.</p>
+      <div className={styles.fields}>
+        <label>
+          Program
+          <select
+            aria-label="Program for every macrocycle"
+            value={program}
+            onChange={(e) => setProgramChoice(e.target.value)}
+          >
+            <option value="">Choose a program</option>
+            {programIds.map((id) => (
+              <option key={id} value={id}>
+                {name(id)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className={styles.btn}
+          aria-disabled={!program || undefined}
+          onClick={() => {
+            if (program) onProgram(program);
+          }}
+        >
+          Apply program to all
+        </button>
+      </div>
+      <div className={styles.fields}>
+        <label>
+          Status
+          <select
+            aria-label="Status for every macrocycle"
+            value={status}
+            onChange={(e) => setStatusChoice(MACROCYCLE_STATUSES.find((s) => s === e.target.value) ?? '')}
+          >
+            <option value="">Choose a status</option>
+            {MACROCYCLE_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABEL[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className={styles.btn}
+          aria-disabled={!status || undefined}
+          onClick={() => {
+            if (status) onStatus(status);
+          }}
+        >
+          Apply status to all
+        </button>
+      </div>
+      {continued && (
+        <p className={styles.reason}>
+          {continued} continues as your current macrocycle, so its status stays In progress.
+        </p>
+      )}
+      <p className={styles.summary} role="status" data-testid="assign-every-note">
+        {note}
+      </p>
+    </section>
+  );
+}
+
 const OVERWRITE_ID = 'assign-overwrite';
 
 const SCOPES: Array<{ kind: OverwriteDraft['kind']; label: string; detail: string }> = [
@@ -527,10 +628,13 @@ export default function AssignStep({
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   // The stretch whose start the lifter last moved, which is announced as it now reads (#1870).
   const [moved, setMoved] = useState<string | null>(null);
+  // What the last "every macrocycle" change did, announced until the next edit (#1492).
+  const [everyNote, setEveryNote] = useState('');
   // An edit that withdraws the continue offer drops the lifter's choices for it (#1180). Any edit
-  // ends the moved announcement; a boundary move sets it again after this.
+  // ends the moved and every-macrocycle announcements; their own edits set them again after this.
   const onChange = (next: AssignDraft) => {
     setMoved(null);
+    setEveryNote('');
     reportChange(withoutWithdrawnContinue(next, res));
   };
   const name = programNamer(res);
@@ -739,6 +843,25 @@ export default function AssignStep({
             onChange={onChange}
           />
         </div>
+      )}
+
+      {stretches.length > 1 && (
+        <EveryPanel
+          count={stretches.length}
+          programIds={programIds}
+          name={name}
+          continued={continued ? stretchName(continued, name) : null}
+          note={everyNote}
+          onProgram={(program) => {
+            onChange(setEveryProgram(draft, program));
+            setEveryNote(`Filed all ${stretches.length} macrocycles under ${name(program)}.`);
+          }}
+          onStatus={(status) => {
+            const n = stretches.length - (continued ? 1 : 0);
+            onChange(setEveryStatus(draft, status, continued?.id ?? null));
+            setEveryNote(`Gave ${plural(n, 'macrocycle')} the status ${STATUS_LABEL[status]}.`);
+          }}
+        />
       )}
 
       <ol className={styles.list} aria-label="Macrocycles">

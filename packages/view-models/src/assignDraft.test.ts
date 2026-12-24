@@ -19,6 +19,8 @@ import {
   overlaps,
   setContinuing,
   setEndLive,
+  setEveryProgram,
+  setEveryStatus,
   setMaxChoice,
   setProgram,
   setStatus,
@@ -382,6 +384,33 @@ describe('continuing the last run as current (#1180)', () => {
     expect(continueTarget(back, r)?.id).toBe('s1');
     expect(back.continued).toBeNull();
     expect(buildBreakdown(back, r).continue).toBeUndefined();
+  });
+});
+
+describe('setting every stretch at once (#1492)', () => {
+  it('files every stretch under one program, keeping filed sessions and statuses', () => {
+    const r = res();
+    const draft = setStatus(fileSession(initialDraft(r), '2026-01-20', 'earlier'), 's1', 'abandoned');
+    const all = setEveryProgram(draft, 'lg');
+    expect(all.stretches.map((s) => s.program)).toEqual(['lg', 'lg']);
+    expect(all.stretches.map((s) => s.status)).toEqual(['completed', 'abandoned']);
+    expect(all.filed).toEqual({ '2026-01-20': 'earlier' });
+    expect(all.edited).toBe(true);
+    expect(buildBreakdown(all, r).stretches.map((s) => s.program)).toEqual(['lg', 'lg']);
+  });
+
+  it('gives every stretch one chosen status, except the one named', () => {
+    const r = res({ stretches: [stretch(['2026-01-01'], { status: null }), stretch(['2026-02-01'])] });
+    const all = setEveryStatus(initialDraft(r), 'completed', null);
+    expect(all.stretches.map((s) => [s.status, s.statusChosen])).toEqual([
+      ['completed', true],
+      ['completed', true],
+    ]);
+    const but = setEveryStatus(initialDraft(r), 'abandoned', 's1');
+    expect(but.stretches.map((s) => [s.status, s.statusChosen])).toEqual([
+      ['abandoned', true],
+      ['completed', false],
+    ]);
   });
 });
 

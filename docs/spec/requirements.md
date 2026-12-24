@@ -1661,6 +1661,14 @@ reduced summary with the lifter's own names masked, and the lifter can ignore wh
 The lifter can have an import replace existing data (all of it, only imported data, or a date
 range), and sees what would be removed before confirming.
 
+### requirement-259
+
+**Status:** accepted · **Authority:** [#1492][i-1492]
+
+Importing lift records, the lifter can set the program of every macrocycle at Assign at once, and
+the status of every macrocycle except a run continued as the current macrocycle, which stays in
+progress. Collapsed macrocycles are included, and each one can still be changed afterwards.
+
 ## Export, backups and clearing data
 
 ### requirement-186
@@ -2000,6 +2008,7 @@ rest of that proposal does.
 [i-1174]: https://github.com/merickvaughn/lifting-logbook/issues/1174
 [i-1188]: https://github.com/merickvaughn/lifting-logbook/issues/1188
 [i-1381]: https://github.com/merickvaughn/lifting-logbook/issues/1381
+[i-1492]: https://github.com/merickvaughn/lifting-logbook/issues/1492
 [i-1550]: https://github.com/merickvaughn/lifting-logbook/issues/1550
 [i-2675]: https://github.com/merickvaughn/lifting-logbook/issues/2675
 [i-2726]: https://github.com/merickvaughn/lifting-logbook/issues/2726
