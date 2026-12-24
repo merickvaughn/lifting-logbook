@@ -74,7 +74,7 @@ test('the workout’s start prompt saves a weigh-in with a decimal (#2873)', asy
 test('the workout’s start prompt names its date, and the Body weight row shows the save (#2913)', async ({ page, request }) => {
   await request.get(`${MOCK_API}/__reset?withJourney=true`);
   await page.goto('/macrocycle/1/workout/1');
-  await expect(page.getByText(/It’s saved as your weigh-in for \w{3}, \w{3} \d{1,2}\./)).toBeVisible();
+  await expect(page.getByText(/It’s saved as your weigh-in for \w{3}, \w{3} \d{1,2}, \d{4}\./)).toBeVisible();
   await page.getByLabel('Body weight (lbs)', { exact: true }).fill('181');
   await page.getByRole('button', { name: 'Continue' }).click();
 

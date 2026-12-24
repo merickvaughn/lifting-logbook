@@ -534,6 +534,8 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
     await screen.findByText('Saved your body weight, 180 lbs.');
     await waitFor(() => expect(intoLiveRegion).toContain('Saved your body weight, 180 lbs.'));
     observer.disconnect();
+    // Focus goes on to the lift to log, not to the page with the prompt's field (usability test, #2913).
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-position-heading'));
   });
 
   it('skips the prompt and offers added weight when the date has one', () => {

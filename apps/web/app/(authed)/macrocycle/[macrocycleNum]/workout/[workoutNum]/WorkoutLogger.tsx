@@ -205,9 +205,12 @@ export default function WorkoutLogger({
   const focus = useLoggerFocus(positions, lifts, complexes, openLift, changes.refreshing);
   const { container, shownPosition, setShownPosition, shownComplex, setShownComplex } = focus;
   // Said once the logger has replaced the prompt: its status line must already be in the page,
-  // empty, for the message to be read (#1838), so not from the prompt's submit.
+  // empty, for the message to be read (#1838), so not from the prompt's submit. Focus goes to the
+  // lift shown, the next thing to log, rather than falling to the page with the prompt's field.
   useEffect(() => {
-    if (gateWeighIn) focus.announce(`Saved your body weight, ${gateWeighIn.weight} ${gateWeighIn.unit}.`);
+    if (!gateWeighIn) return;
+    focus.toPosition(shownPosition);
+    focus.announce(`Saved your body weight, ${gateWeighIn.weight} ${gateWeighIn.unit}.`);
   }, [gateWeighIn]);
 
   const ungroup = useUngroup({
