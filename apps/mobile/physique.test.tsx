@@ -370,6 +370,23 @@ describe('the Physique screen (#2277)', () => {
     expect(await screen.findByText('Recorded today: 183.5 lbs. Saving again replaces it.')).toBeTruthy();
   });
 
+  it('keeps a save’s weigh-in when the read of today’s answers after it', async () => {
+    const answer = jest.mocked(global.fetch).getMockImplementation() as typeof fetch;
+    let answerRead: (r: Response) => void = () => {};
+    jest.mocked(global.fetch).mockImplementation((input, init) =>
+      String(input).includes('/body-weight?')
+        ? new Promise<Response>((resolve) => (answerRead = resolve))
+        : answer(input, init),
+    );
+    await show();
+    fireEvent.changeText(screen.getByLabelText(`Weight today, ${localToday()} (lbs)`), '181.4');
+    fireEvent.press(screen.getByRole('button', { name: 'Save weigh-in' }));
+    expect(await screen.findByText(`Saved 181.4 lbs for ${localToday()}.`)).toBeTruthy();
+    const older = [{ date: localToday(), weight: 185, unit: 'lbs' }];
+    await act(async () => answerRead(new Response(JSON.stringify(older), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    expect(screen.getByText('Recorded today: 181.4 lbs. Saving again replaces it.')).toBeTruthy();
+  });
+
   it('saves in kg for a lifter who uses kg', async () => {
     const answer = jest.mocked(global.fetch).getMockImplementation() as typeof fetch;
     jest.mocked(global.fetch).mockImplementation((input, init) =>

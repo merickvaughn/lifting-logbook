@@ -37,9 +37,11 @@ export function WeighInForm({ unit, onSaved }: Props) {
   useEffect(() => {
     let current = true;
     // Structure-only on failure: without the read the form still saves; it just can't say what a
-    // save replaces. The save's own errors are shown.
+    // save replaces. The save's own errors are shown. A save that lands before this read keeps its
+    // own value: the read is older.
     client.fetchBodyWeights({ from: today, to: today }).then(
-      (entries) => current && setRecorded(entries.find((e) => e.date === today) ?? null),
+      (entries) =>
+        current && setRecorded((prev) => prev ?? entries.find((e) => e.date === today) ?? null),
       () => {},
     );
     return () => {
