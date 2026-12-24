@@ -177,8 +177,16 @@ export default function WorkoutLogger({
       unit,
     });
     setBodyWeight(convertWeight(weight, unit, 'lbs'));
+    // The Body weight row shows it, saved, so the lifter isn't left wondering whether to press Save (#2913).
+    setGateWeighIn({ date: workoutDate.date, weight, unit });
+    focus.announce(`Saved your body weight, ${weight} ${unit}.`);
     refreshAfterWrite();
   }
+  // The weigh-in the prompt above saved, until the page reads it back as `dayWeighIn`.
+  const [gateWeighIn, setGateWeighIn] = useState<(NonNullable<WorkoutLoggerProps['dayWeighIn']> & { date: string }) | null>(null);
+  const promptSaved = gateWeighIn !== null && gateWeighIn.date === workoutDate.date;
+  // The page read the weigh-in for the date it loaded with; a moved date has its own.
+  const rowWeighIn = (workoutDate.date === date ? dayWeighIn : undefined) ?? (promptSaved ? gateWeighIn : undefined);
 
   // What to show a stored `lift` as: a row can be stored under a custom lift's id or a catalog id
   // (#1760). Writes keep the stored `lift`, which the API matches on.
@@ -397,7 +405,7 @@ export default function WorkoutLogger({
 
   // Body weight gate
   if (needsBodyWeight) {
-    return <BodyWeightGate onSubmit={handleBodyWeightSubmit} unit={unit} />;
+    return <BodyWeightGate date={workoutDate.date} onSubmit={handleBodyWeightSubmit} unit={unit} />;
   }
 
   /** The position a lift is shown in: its own, or its group's. */
@@ -713,9 +721,9 @@ export default function WorkoutLogger({
         <BodyWeightRow
           key={workoutDate.date}
           date={workoutDate.date}
-          // The page read the weigh-in for the date it loaded with; a moved date has its own.
-          {...(dayWeighIn && workoutDate.date === date && { weighIn: dayWeighIn })}
+          {...(rowWeighIn && { weighIn: rowWeighIn })}
           unit={unit}
+          justSaved={promptSaved}
           onSaved={(weight, savedUnit) => {
             // In lbs, as the added-load math runs (see handleBodyWeightSubmit).
             setBodyWeight(convertWeight(weight, savedUnit, 'lbs'));

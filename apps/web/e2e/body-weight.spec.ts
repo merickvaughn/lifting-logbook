@@ -70,6 +70,19 @@ test('the workout’s start prompt saves a weigh-in with a decimal (#2873)', asy
   await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(0);
 });
 
+// spec: requirement-259, requirement-260
+test('the workout’s start prompt names its date, and the Body weight row shows the save (#2913)', async ({ page, request }) => {
+  await request.get(`${MOCK_API}/__reset?withJourney=true`);
+  await page.goto('/macrocycle/1/workout/1');
+  await expect(page.getByText(/It’s saved as your weigh-in for \w{3}, \w{3} \d{1,2}\./)).toBeVisible();
+  await page.getByLabel('Body weight (lbs)', { exact: true }).fill('181');
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  await expect(page.getByRole('button', { name: 'Save body weight' })).toBeVisible();
+  await expect(page.getByLabel('Body weight (lbs)', { exact: true })).toHaveValue('181');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+});
+
 test('finds weigh-ins in notes and saves the ticked ones in one request (#1630)', async ({ page }) => {
   await page.goto('/history');
   await page.getByRole('tab', { name: 'Measurements' }).click();

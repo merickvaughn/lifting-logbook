@@ -3,15 +3,21 @@
 import { useRef, useState } from 'react';
 import type { WeightUnit } from '@lifting-logbook/types';
 import { weighInBounds } from '@lifting-logbook/core';
+import { formatDay } from '@/lib/formatSchedule';
 import { logClientError } from '@/lib/log-client-error';
 import { weighInError } from './weighInError';
 import styles from './WorkoutLogger.module.css';
 
-/** Asks for the day's body weight before a workout with a bodyweight lift can log (#1608). */
+/**
+ * Asks for the day's body weight before a workout with a bodyweight lift can log (#1608). `date` is
+ * the workout's date, which the weigh-in is saved for: a past workout's isn't today's (#2913).
+ */
 export default function BodyWeightGate({
+  date,
   onSubmit,
   unit,
 }: {
+  date: string;
   onSubmit: (weight: number) => Promise<void>;
   unit: WeightUnit;
 }) {
@@ -49,7 +55,7 @@ export default function BodyWeightGate({
       <h2 className={styles.gateHeading}>Body Weight</h2>
       <p className={styles.gateHint}>
         This workout includes bodyweight lifts. Enter your weight to
-        calculate added load.
+        calculate added load. It’s saved as your weigh-in for {formatDay(date)}.
       </p>
       <form className={styles.gateForm} onSubmit={handleSubmit} noValidate>
         <label className={styles.gateLabel} htmlFor="bw-input">

@@ -494,6 +494,24 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
     expect(screen.queryByRole('button', { name: /^Log set \d+$/ })).not.toBeInTheDocument();
   });
 
+  // #2913: after Continue the lifter couldn't tell whether the weight was saved or Save still had to be pressed.
+  // spec: requirement-260
+  it('shows the prompt’s weigh-in in the Body weight row, saved', async () => {
+    const user = userEvent.setup();
+    mockRecordBodyWeight.mockResolvedValue(undefined);
+    render(<WorkoutLogger {...makeProps({ initialBodyWeight: null, hasBodyweightComponent: true, lifts: [chinUps] })} />);
+
+    await user.type(screen.getByLabelText('Body weight (lbs)'), '180');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    // The row's own status, not the logger's status line (the next assertion).
+    const save = await screen.findByRole('button', { name: 'Save body weight' });
+    expect(screen.getByLabelText('Body weight (lbs)')).toHaveValue(180);
+    expect(save.parentElement).toContainElement(screen.getByText('Saved'));
+    expect((await screen.findByText('Saved your body weight, 180 lbs.')).closest('[aria-live]')).not.toBeNull();
+    expect(mockRecordBodyWeight).toHaveBeenCalledTimes(1);
+  });
+
   it('skips the prompt and offers added weight when the date has one', () => {
     render(<WorkoutLogger {...makeProps({ initialBodyWeight: 178.6, hasBodyweightComponent: true, lifts: [chinUps] })} />);
 
