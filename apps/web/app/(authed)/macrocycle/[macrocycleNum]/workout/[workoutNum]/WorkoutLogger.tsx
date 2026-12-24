@@ -179,7 +179,6 @@ export default function WorkoutLogger({
     setBodyWeight(convertWeight(weight, unit, 'lbs'));
     // The Body weight row shows it, saved, so the lifter isn't left wondering whether to press Save (#2913).
     setGateWeighIn({ date: workoutDate.date, weight, unit });
-    focus.announce(`Saved your body weight, ${weight} ${unit}.`);
     refreshAfterWrite();
   }
   // The weigh-in the prompt above saved, until the page reads it back as `dayWeighIn`.
@@ -205,6 +204,11 @@ export default function WorkoutLogger({
   // Which position is shown, what the last grouping did, and where focus goes once the page has it.
   const focus = useLoggerFocus(positions, lifts, complexes, openLift, changes.refreshing);
   const { container, shownPosition, setShownPosition, shownComplex, setShownComplex } = focus;
+  // Said once the logger has replaced the prompt: its status line must already be in the page,
+  // empty, for the message to be read (#1838), so not from the prompt's submit.
+  useEffect(() => {
+    if (gateWeighIn) focus.announce(`Saved your body weight, ${gateWeighIn.weight} ${gateWeighIn.unit}.`);
+  }, [gateWeighIn]);
 
   const ungroup = useUngroup({
     workout,

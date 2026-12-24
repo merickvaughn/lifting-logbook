@@ -512,6 +512,30 @@ describe("WorkoutLogger — the session-start prompt asks only when the workout'
     expect(mockRecordBodyWeight).toHaveBeenCalledTimes(1);
   });
 
+  // A live region put in the page along with its text is often not read (#1838), and the logger's
+  // status line first enters the page as the prompt leaves, so the save is said after it's there.
+  // spec: requirement-260
+  it('announces the prompt’s save inside a status line already in the page', async () => {
+    const user = userEvent.setup();
+    mockRecordBodyWeight.mockResolvedValue(undefined);
+    render(<WorkoutLogger {...makeProps({ initialBodyWeight: null, hasBodyweightComponent: true, lifts: [chinUps] })} />);
+    const intoLiveRegion: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.target instanceof Element && r.target.hasAttribute('aria-live')) {
+          r.addedNodes.forEach((n) => intoLiveRegion.push(n.textContent ?? ''));
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    await user.type(screen.getByLabelText('Body weight (lbs)'), '180');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByText('Saved your body weight, 180 lbs.');
+    await waitFor(() => expect(intoLiveRegion).toContain('Saved your body weight, 180 lbs.'));
+    observer.disconnect();
+  });
+
   it('skips the prompt and offers added weight when the date has one', () => {
     render(<WorkoutLogger {...makeProps({ initialBodyWeight: 178.6, hasBodyweightComponent: true, lifts: [chinUps] })} />);
 
