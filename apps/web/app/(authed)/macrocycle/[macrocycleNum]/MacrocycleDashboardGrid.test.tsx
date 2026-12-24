@@ -196,6 +196,7 @@ describe('the day of the program on each workout card (#1848)', () => {
 });
 
 // #2871: a workout starts from its card, without opening its details first.
+// spec: requirement-255
 describe('starting a workout from its card (#2871)', () => {
   const weeks: WeekRow[] = [
     {

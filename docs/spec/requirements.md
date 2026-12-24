@@ -334,6 +334,13 @@ training maxes.
 Selecting a workout opens its detail page, from which the lifter can start logging it, change its
 lifts and, where the workout has one, start its timed run.
 
+### requirement-255
+
+**Status:** accepted · **Authority:** owner decision, [#2871][i-2871] (2026-12-23)
+
+From the dashboard, the lifter can start logging any upcoming or missed workout without opening its
+detail page first. A completed or skipped workout offers no way to start it there.
+
 ## Workout schedule
 
 ### requirement-28
@@ -1913,6 +1920,7 @@ rest of that proposal does.
 [i-2702]: https://github.com/merickvaughn/lifting-logbook/issues/2702
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
 [i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
+[i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255
