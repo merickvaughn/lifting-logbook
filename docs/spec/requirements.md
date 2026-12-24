@@ -1661,7 +1661,7 @@ reduced summary with the lifter's own names masked, and the lifter can ignore wh
 The lifter can have an import replace existing data (all of it, only imported data, or a date
 range), and sees what would be removed before confirming.
 
-### requirement-259
+### requirement-264
 
 **Status:** accepted · **Authority:** [#1492][i-1492]
 

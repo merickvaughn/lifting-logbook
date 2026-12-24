@@ -6,7 +6,7 @@ import { initialDraft, type AssignDraft } from '@lifting-logbook/view-models/imp
 import AssignStep from './AssignStep';
 
 // Setting every macrocycle's program and status at once at Assign (#1492).
-// spec: requirement-259
+// spec: requirement-264
 
 function stretch(dates: string[], over: Partial<AssignStretch> = {}): AssignStretch {
   return {
