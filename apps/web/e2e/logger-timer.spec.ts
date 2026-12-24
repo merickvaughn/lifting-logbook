@@ -91,10 +91,34 @@ test('a ▶ tapped at once after a reload keeps the run going (#2900)', async ({
   await dock.getByRole('button', { name: /^(End set|Skip prep|Skip activation)$/ }).click();
   await expect(dock).toContainText(/Up next/i);
 
-  // Reloaded open at Squat, and ▶ tapped as soon as it's on screen: a tap before hydration is
-  // replayed by React once the page hydrates, which is before the saved run has been read.
-  await page.goto('/macrocycle/1/workout/1?lift=Squat', { waitUntil: 'commit' });
-  await sets.getByRole('button', { name: 'Start timer at set 1' }).click();
+  // Reloaded open at Squat, and ▶ tapped in the gap: once React handles the button but before the
+  // bar is back. The gap is a few event-loop turns, too short for a click from the test, so the
+  // check and the tap run in the page, in one turn; a reload that missed it is tried again.
+  // (▶ tapped after the bar is back restarts at that set, by design.)
+  let tapped = false;
+  for (let attempt = 0; attempt < 5 && !tapped; attempt++) {
+    await page.goto('/macrocycle/1/workout/1?lift=Squat', { waitUntil: 'commit' });
+    tapped = await page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const channel = new MessageChannel();
+          const deadline = Date.now() + 30_000;
+          channel.port1.onmessage = () => {
+            const play = document.querySelector<HTMLButtonElement>('button[aria-label="Start timer at set 1"]');
+            const wired = play !== null && Object.keys(play).some((k) => k.startsWith('__reactProps'));
+            if (document.querySelector('section[aria-label="Workout timer"]')) return resolve(false);
+            if (wired) {
+              play.click();
+              return resolve(true);
+            }
+            if (Date.now() > deadline) return resolve(false);
+            channel.port2.postMessage(null);
+          };
+          channel.port2.postMessage(null);
+        }),
+    );
+  }
+  expect(tapped, 'a tap landed before the saved run was read').toBe(true);
 
   await expect(dock).toContainText(/Up next/i);
   expect(await dockPhase(page)).not.toMatch(/^Get ready/);
