@@ -7,6 +7,7 @@ import type { WeightUnit } from '@lifting-logbook/types';
 import { recordBodyWeight } from '@/lib/client-api';
 import { logClientError } from '@/lib/log-client-error';
 import { bodyWeightError } from '@/app/(authed)/history/bodyWeightError';
+import { weighInError } from './weighInError';
 import rowStyles from './SetRows.module.css';
 import styles from './WorkoutLogger.module.css';
 
@@ -53,11 +54,9 @@ export default function BodyWeightRow({
     e.preventDefault();
     const weight = Number(input);
     setSaved(false);
-    if (input.trim() === '' || !Number.isFinite(weight) || weight < min || weight > max) {
-      // A missed decimal point (1832 for 183.2) is the likely slip at the gym: offer the tenth.
-      const tenth = weight / 10;
-      const hint = weight > max && tenth >= min && tenth <= max ? ` Did you mean ${tenth}?` : '';
-      setError(`Enter a body weight from ${min} to ${max} ${unit}.${hint}`);
+    const invalid = weighInError(input, unit);
+    if (invalid) {
+      setError(invalid);
       return;
     }
     setError(null);
