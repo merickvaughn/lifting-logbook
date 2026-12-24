@@ -768,12 +768,13 @@ export default function ProgramEditor({
       setError(lastSet);
       return null;
     }
-    // And a group timing with a blank or out-of-bounds number, never sent as none (#2067).
+    // A back-off decrement past its bound for the row's sets, which the API refuses (#2858).
     const backOff = backOffError(days, liftLabel);
     if (backOff !== null) {
       setError(backOff);
       return null;
     }
+    // And a group timing with a blank or out-of-bounds number, never sent as none (#2067).
     const timing = groupTimingError(days);
     if (timing !== null) {
       setError(timing);
