@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@/lib/__tests__/fastUserEvent';
 import type { LiftModificationResponse, LiftRecordResponse, LiftingProgramSpecResponse } from '@lifting-logbook/types';
 import WorkoutLogger from './WorkoutLogger';
+import { setOutboxOwner } from '@/lib/setOutbox';
 import type { ComplexSlot, LiftData, WorkoutLoggerProps } from './types';
 import { buildDayEditsKey, writeDayEdits } from '@/lib/workoutDayEdits';
 import {
@@ -315,6 +316,22 @@ describe('WorkoutLogger — Finish workout max reset (#1580)', () => {
     await finish(squat(record(1, 210, 5, { holdsMax: true })));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();
+  });
+
+  it('offers nothing for a lift with a set not sent yet, whose record it can’t hold (#2878)', async () => {
+    setOutboxOwner('user-a');
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = userEvent.setup();
+    render(<WorkoutLogger {...makeProps(squat())} />);
+    mockCreateLiftRecord.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await user.click(screen.getByRole('button', { name: 'Log set 3' }));
+    await screen.findByText('Not sent yet');
+    await user.click(screen.getByRole('button', { name: 'Finish workout' }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
+    expect(resetDialog()).not.toBeInTheDocument();
+    expect(mockUpdateLiftRecord).not.toHaveBeenCalled();
+    confirm.mockRestore();
   });
 
   it('offers nothing for a lift the page gave no reset basis', async () => {
@@ -898,6 +915,7 @@ describe('WorkoutLogger — Finish workout reads each set against the weight it 
       '5-3-1',
       expect.objectContaining({ setNum: 3, weight: 210, plannedWeight: 210 }),
       'mc-1',
+      expect.any(String),
     );
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();

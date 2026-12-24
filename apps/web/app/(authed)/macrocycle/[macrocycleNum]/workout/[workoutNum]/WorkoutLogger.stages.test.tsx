@@ -142,6 +142,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
         ],
       }),
       undefined,
+      expect.any(String),
     );
     // The saved set keeps its stages, which its row shows and Finish workout reads.
     expect(await within(setRow(2)).findByText(/200 lbs × 5, then 190 lbs × 6, 180 lbs × 8/)).toBeInTheDocument();
@@ -169,6 +170,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
       '5-3-1',
       expect.objectContaining({ setStyle: 'rest_pause', stages: [{ weight: 200, reps: 3, restSeconds: 15 }] }),
       undefined,
+      expect.any(String),
     );
   });
 
@@ -191,6 +193,7 @@ describe('WorkoutLogger — adding stages to a set (#1741)', () => {
       '5-3-1',
       expect.objectContaining({ weight: 210, setStyle: 'rest_pause', stages: [{ weight: 210, reps: 3, restSeconds: 15 }] }),
       undefined,
+      expect.any(String),
     );
   });
 

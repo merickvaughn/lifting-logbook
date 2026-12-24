@@ -173,6 +173,14 @@ the lifter's history and training maxes.
 The lifter can create, edit and delete their own program in an editor, as rows of day, lift, week,
 sets, reps and load, and can set the program's length.
 
+### requirement-251
+
+**Status:** accepted · **Authority:** owner decision, [#2843][i-2843] (2026-12-23)
+
+The program editor names each row by the lift it stores: a catalog lift by its catalog name, however
+the row spells it (an abbreviation from an imported sheet, an alias or an id), and a custom lift by
+its name. Saving keeps each row's stored spelling.
+
 ### requirement-17
 
 **Status:** accepted · **Authority:** [Initial training max discovery][p-discovery]
@@ -230,6 +238,52 @@ logged is re-dated from today across the new length.
 
 The lifter can log a workout that belongs to no program. It appears in history, changes no
 program, and cannot be dated in the future.
+
+### requirement-237
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+The lifter keeps one list of proposed additions, apart from any program's plan. Each entry names a
+lift, catalog or custom, and may name a custom program and a day in it, and carry a note.
+
+### requirement-242
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+The lifter can add, edit and remove proposed additions from the program editor, and each change is
+kept without saving the program.
+
+### requirement-238
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+Promoting a proposed addition in the program editor adds its lift to a day as a planned row in
+every week and, once the program is saved, removes the entry.
+
+### requirement-239
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+The lifter can move a planned row out of a program into proposed additions: once the program is
+saved, the row is gone from every week and an entry names its lift, the program and the day.
+
+### requirement-240
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+A program's details on the Browse view list the proposed additions that name that program.
+
+### requirement-241
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+Proposed additions change no workout, plan, training max, weekly set count or suggestion.
+
+### requirement-243
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+Deleting a program keeps the proposed additions that named it, with no program and no day.
 
 ## Macrocycle dashboard
 
@@ -364,6 +418,20 @@ reps, with an optional note.
 **Status:** accepted · **Authority:** [Workout logging screen][p-logging]
 
 The lifter can reopen a logged set, change it and save it, or delete it.
+
+### requirement-251
+
+**Status:** accepted · **Authority:** owner decision, [#2878][i-2878] (2026-12-23); [ADR-051][adr-051] (Amendment 2)
+
+A set is saved when the lifter logs it. When the save can't reach the server (no connection, a
+timeout or a server error), the set is kept on the device, shown as logged and not sent yet, and
+sent again when the connection returns, from any signed-in page, as first logged and carrying the
+same idempotency key each time. A set not sent yet can be edited or deleted on the device; the edit
+or delete is sent to the stored set once the set is stored. Each signed-in user's sets are kept
+apart on a shared device, and sent only while that user is signed in. Finishing a workout with sets
+not sent yet says so first, and offers no training-max reset for a lift with a set not sent yet. A
+set the server refuses on a resend shows as not saved, and is listed with the server's message
+until the lifter discards it.
 
 ### requirement-39
 
@@ -1389,11 +1457,60 @@ rule ([rule-293](rules.md#rule-293)). That threshold is not the lifter's own lef
 
 The mobile app has a physique page.
 
+### requirement-246
+
+**Status:** accepted · **Authority:** owner decision, [#2842][i-2842] (2026-12-23)
+
+The physique page, on web and mobile, always links to the weigh-in form, beside its link to the
+body measurement form, whether or not a weigh-in is missing.
+
 ### requirement-168
 
 **Status:** accepted · **Authority:** [Physique explorer][p-physique]
 
 Measurements, age and physique settings are never sent to a language model.
+
+### requirement-245
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+The lifter can set, change and clear one maintenance body-weight range, a bottom and a top in lb or
+kg, on the physique settings. A bottom that isn't below the top, or an edge outside the weigh-in
+bounds, is refused.
+
+### requirement-246
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+The body-weight chart shades the maintenance range, in the lifter's unit, when one is set.
+
+### requirement-247
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+When the trend weight is above or below the maintenance range, the physique page and the
+body-weight chart say so and by how much. A single weigh-in past an edge, with the trend inside,
+flags nothing, and nothing is flagged without a weigh-in in the last 14 days.
+
+### requirement-248
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+A trend above the range suggests starting a Cut, and below it a Bulk, unless that diet phase is
+already active. The lifter can dismiss the suggestion; it returns only after the trend has come
+back inside the range and left it again.
+
+### requirement-249
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+The weight projection says when the projected trend enters or leaves the maintenance range.
+
+### requirement-250
+
+**Status:** proposed · **Authority:** [Maintenance body-weight range][p-maintenance-range]; owner decision, [#2867][i-2867] (2026-12-23)
+
+The data export carries the maintenance range.
 
 ## History
 
@@ -1563,6 +1680,13 @@ nothing is removed. Expired backups are deleted automatically.
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import]; [ADR-044][adr-044]
 
 The lifter can clear their training data, after seeing counts of what will go.
+
+### requirement-244
+
+**Status:** proposed · **Authority:** [Proposed additions][p-proposed-additions]; owner decision, [#2846][i-2846] (2026-12-23)
+
+The data export's full bundle includes the lifter's proposed additions. No CSV holds them, since no
+import reads them.
 
 ## Settings
 
@@ -1807,6 +1931,8 @@ rest of that proposal does.
 [p-video-links]: ../proposals/2026-12-13-lift-how-to-video-links.md
 [p-physique]: ../proposals/2026-12-13-physique-explorer.md
 [p-qualities]: ../proposals/2026-12-13-strength-quality-focus.md
+[p-proposed-additions]: ../proposals/2026-12-23-proposed-additions.md
+[p-maintenance-range]: ../proposals/2026-12-23-maintenance-weight-range.md
 
 [adr-005]: ../adr/ADR-005-authentication-strategy.md
 [adr-006]: ../adr/ADR-006-rest-and-graphql-dual-transport.md
@@ -1858,6 +1984,11 @@ rest of that proposal does.
 [i-2672]: https://github.com/merickvaughn/lifting-logbook/issues/2672
 [i-2702]: https://github.com/merickvaughn/lifting-logbook/issues/2702
 [i-2709]: https://github.com/merickvaughn/lifting-logbook/issues/2709
+[i-2843]: https://github.com/merickvaughn/lifting-logbook/issues/2843
+[i-2842]: https://github.com/merickvaughn/lifting-logbook/issues/2842
+[i-2846]: https://github.com/merickvaughn/lifting-logbook/issues/2846
+[i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
+[i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [pr-185]: https://github.com/merickvaughn/lifting-logbook/pull/185
 [pr-186]: https://github.com/merickvaughn/lifting-logbook/pull/186
 [pr-255]: https://github.com/merickvaughn/lifting-logbook/pull/255

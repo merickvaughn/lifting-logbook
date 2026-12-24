@@ -166,6 +166,28 @@ describe('Smart Import HTTP (e2e, in-memory adapters)', () => {
     });
   });
 
+  // #2845: an RPT sheet's cable rows are Cable Lateral Raise, its plain rows Lateral Raise.
+  describe('cable and plain lateral raise rows (#2845)', () => {
+    it('stores Cable Lat Raise and C. Lat Raise as cable-lateral-raise, Lat Raise as lateral-raise', async () => {
+      const records = [
+        'Program,Cycle #,Workout #,Date,Lift,Set #,Weight,Reps,Notes',
+        '5-3-1,1,1,2026-01-05,Cable Lat Raise,1,15,12,',
+        '5-3-1,1,1,2026-01-05,C. Lat Raise,2,12.5,12,',
+        '5-3-1,1,2,2026-01-07,Lat Raise,1,20,10,',
+      ].join('\n');
+      const res = await importCsv('5-3-1', records, '?mode=commit&destination=lift-records');
+      expect(res.statusCode).toBe(200);
+      const stored = (
+        await app.getHttpAdapter().getInstance().inject({ method: 'GET', url: '/programs/5-3-1/lift-records', headers: AUTH })
+      ).json() as { lift: string; setNum: number; date: string }[];
+      expect(stored.map(({ lift, setNum }) => [lift, setNum]).sort()).toEqual([
+        ['cable-lateral-raise', 1],
+        ['cable-lateral-raise', 2],
+        ['lateral-raise', 1],
+      ]);
+    });
+  });
+
   describe('history imported for a lift the program does not plan (#1150)', () => {
     let PROGRAM = '';
     beforeEach(() => {

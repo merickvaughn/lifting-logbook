@@ -409,6 +409,9 @@ function createInitialState() {
     // Every set POST /lift-records logged, by id, so a PATCH of one the mock doesn't keep answers
     // with that set (#2262). Nothing lists them; a focus block's lifts progress from them (#2236).
     loggedRecords: new Map(),
+    // A set POST /lift-records stored under its Idempotency-Key, by key: a resend under the same key
+    // is answered with it, as the API's ADR-051 interceptor does (#2878).
+    idempotentSets: new Map(),
     // /__reset?withJourney=true (#2119), for the workout journey: workouts also plan chin-ups from
     // CHIN_UP_MAX, each workout is on its own day of the dashboard, the sets logged in a workout are
     // kept (as withGroups), and every set logged in a workout is listed in History (`liftRecords`)
@@ -3600,6 +3603,12 @@ const server = createServer(async (req, res) => {
     if (method === 'POST' && rest[0] === 'lift-records' && rest.length === 1) {
       const body = await readBody(req);
       if (rejectIfInvalidBody(res, body)) return;
+      const idempotencyKey = req.headers['idempotency-key'];
+      const replayed = typeof idempotencyKey === 'string' ? state.idempotentSets.get(idempotencyKey) : undefined;
+      if (replayed) {
+        json(res, replayed, 201);
+        return;
+      }
       // A set names its modifications as { id, name }, as the API's response does (#1152).
       // An amount rides on its entry as `amount` (#2157).
       const { modifications, modificationAmounts, ...fields } = body;
@@ -3631,6 +3640,7 @@ const server = createServer(async (req, res) => {
       // Under withJourney (#2119), History lists it too.
       if (state.journey) state.liftRecords.push(record);
       state.loggedRecords.set(record.id, { ...record });
+      if (typeof idempotencyKey === 'string') state.idempotentSets.set(idempotencyKey, { ...record });
       json(res, record, 201);
       return;
     }
@@ -3764,12 +3774,15 @@ const server = createServer(async (req, res) => {
     // as History's Edit set deletes it (#2158).
     if (method === 'DELETE' && rest[0] === 'lift-records' && rest.length === 2) {
       const id = decodeURIComponent(rest[1]);
-      if (!state.complexSets.some((x) => x.id === id) && !state.liftRecords.some((r) => r.id === id)) {
+      const known = [state.complexSets, state.liftRecords, state.keptSets].some((list) => list.some((r) => r.id === id));
+      if (!known) {
         json(res, { statusCode: 404, message: 'Lift record not found' }, 404);
         return;
       }
       state.complexSets = state.complexSets.filter((x) => x.id !== id);
       state.liftRecords = state.liftRecords.filter((r) => r.id !== id);
+      // A set the workout lists (keepSets, #2878's offline delete) leaves the workout too.
+      state.keptSets = state.keptSets.filter((r) => r.id !== id);
       noContent(res);
       return;
     }

@@ -44,7 +44,7 @@ export function lookupByLift<T>(
  * the first entry under a spelling of it.
  *
  * `Bench Press` finds a `bench-press` entry and the reverse. Two names stay apart, even for
- * one lift, because a program can set them up separately (`C. Lat Raise`, `Lateral Raise`),
+ * one lift, because a program can set them up separately (`Lateral Raises`, `Lateral Raise`),
  * so use this over {@link lookupByLift} for anything a user can set per slot (#1135).
  */
 export function lookupByStoredId<T>(
@@ -65,7 +65,7 @@ export function lookupByStoredId<T>(
  * catalog id joins a spelling of that lift (the first in sort order) when `names` has one,
  * or lists as the catalog's name when it has none, and every other name stays itself. The
  * same rule as {@link lookupByStoredId}: `bench-press` lists as `Bench Press`, while
- * `C. Lat Raise` and `Lateral Raise` stay two rows (#1135). Import stores built-in lifts
+ * `Lateral Raises` and `Lateral Raise` stay two rows (#1135). Import stores built-in lifts
  * by id (#1118), so a lift with only imported sets still lists by name (#1500).
  */
 export function storedIdListing(names: Iterable<string>): (name: string) => string {
@@ -89,7 +89,7 @@ export function storedIdListing(names: Iterable<string>): (name: string) => stri
  * row under the exact name competes with an id row, and the more recent one is current.
  * That lets a new import take effect over `Bench Press`. A row under another name
  * applies only when neither exists, since one program can plan two names as separate
- * slots with separate maxes (`C. Lat Raise` and `Lateral Raise`).
+ * slots with separate maxes (`Lateral Raises` and `Lateral Raise`).
  *
  * Dates compare by day, the precision the API returns, so the server and the web agree.
  * A tie goes to the exact name, otherwise to the earlier name in sort order, which keeps

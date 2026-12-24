@@ -179,9 +179,7 @@ function Loaded({ view, styles }: { view: PhysiqueView; styles: Styles }) {
           ))
         )}
         <Button label="Record measurements" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_RECORD_PATH)} />
-        {view.missing.some((m) => m.kind === 'weight') ? (
-          <Button label="Record a weigh-in" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_WEIGH_IN_PATH)} />
-        ) : null}
+        <Button label="Record a weigh-in" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_WEIGH_IN_PATH)} />
         <Button label="Physique settings" variant="secondary" opensBrowser onPress={() => openWeb(PHYSIQUE_SETTINGS_PATH)} />
       </Section>
     </>
