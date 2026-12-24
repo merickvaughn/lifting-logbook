@@ -49,14 +49,20 @@ export function withQueuedSets(
  * another tab, the queue's change can come first and take the queued set out; the stored set then
  * goes where the record says, unless a set is logged there.
  */
-function withSentSet(prev: ReadonlyMap<string, LoggedSet>, queuedId: string, record: LiftRecordResponse, workout: DraftWorkout) {
+function withSentSet(
+  prev: ReadonlyMap<string, LoggedSet>,
+  { id: queuedId, record, macrocycleId }: { id: string; record: LiftRecordResponse; macrocycleId?: string | undefined },
+  workout: DraftWorkout,
+) {
   const id = queuedRecordId(queuedId);
   const entry = [...prev].find(([, set]) => set.id === id);
   if (entry) return new Map(prev).set(entry[0], record);
-  const ours =
-    record.program === workout.program &&
-    record.macrocycleNum === workout.macrocycleNum &&
-    record.workoutNum === workout.workoutNum;
+  // By macrocycle id where both have one, as a set renumbered on its resend keeps its id.
+  const sameMacrocycle =
+    macrocycleId !== undefined && workout.macrocycleId !== undefined
+      ? macrocycleId === workout.macrocycleId
+      : record.macrocycleNum === workout.macrocycleNum;
+  const ours = record.program === workout.program && sameMacrocycle && record.workoutNum === workout.workoutNum;
   const key = setKey(record, record.setNum);
   return ours && !prev.has(key) ? new Map(prev).set(key, record) : prev;
 }
@@ -87,7 +93,7 @@ export function useLoggedSets(lifts: readonly LiftData[], workout: DraftWorkout)
     setLoggedSets((prev) => withQueuedSets(prev, place));
     return subscribeOutbox((event) => {
       // A sent set swaps first; the queue's change that follows then finds nothing to remove.
-      if (event.type === 'sent') setLoggedSets((prev) => withSentSet(prev, event.id, event.record, place));
+      if (event.type === 'sent') setLoggedSets((prev) => withSentSet(prev, event, place));
       else setLoggedSets((prev) => withQueuedSets(prev, place));
     });
   }, [program, macrocycleNum, macrocycleId, workoutNum]);

@@ -43,14 +43,14 @@ afterEach(() => {
 describe('SetOutboxSender (#2878)', () => {
   it('shows nothing, and sends nothing, with no set waiting', () => {
     render(<SetOutboxSender owner="user-a" />);
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it('says how many sets wait while they can’t be sent', async () => {
     mockCreate.mockRejectedValue(new TypeError('Failed to fetch'));
-    queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
-    queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: { ...REQUEST, setNum: 2 } });
+    queueSet({ id: 'key-1', program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
+    queueSet({ id: 'key-2', program: '5-3-1', macrocycleId: 'mc-a', request: { ...REQUEST, setNum: 2 } });
 
     render(<SetOutboxSender owner="user-a" />);
 
@@ -61,7 +61,7 @@ describe('SetOutboxSender (#2878)', () => {
 
   it('speaks of one waiting set in the singular', async () => {
     mockCreate.mockRejectedValue(new TypeError('Failed to fetch'));
-    queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
+    queueSet({ id: 'key-3', program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
 
     render(<SetOutboxSender owner="user-a" />);
 
@@ -72,18 +72,18 @@ describe('SetOutboxSender (#2878)', () => {
 
   it('sends a waiting set on load with its id as the idempotency key, then clears the notice', async () => {
     mockCreate.mockResolvedValue(STORED);
-    const queued = queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
+    const queued = queueSet({ id: 'key-4', program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
 
     render(<SetOutboxSender owner="user-a" />);
 
     await waitFor(() => expect(readOutbox()).toEqual([]));
     expect(mockCreate).toHaveBeenCalledWith('5-3-1', REQUEST, 'mc-a', queued?.id);
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('sends again when the connection returns', async () => {
     mockCreate.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(STORED);
-    queueSet({ program: '5-3-1', request: REQUEST });
+    queueSet({ id: 'key-5', program: '5-3-1', request: REQUEST });
     render(<SetOutboxSender owner="user-a" />);
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
 
@@ -97,7 +97,7 @@ describe('SetOutboxSender (#2878)', () => {
 
   it('sends again when the page is shown again', async () => {
     mockCreate.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(STORED);
-    queueSet({ program: '5-3-1', request: REQUEST });
+    queueSet({ id: 'key-6', program: '5-3-1', request: REQUEST });
     render(<SetOutboxSender owner="user-a" />);
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
 
@@ -111,7 +111,7 @@ describe('SetOutboxSender (#2878)', () => {
   it('tries again on an interval while sets wait', async () => {
     jest.useFakeTimers();
     mockCreate.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(STORED);
-    queueSet({ program: '5-3-1', request: REQUEST });
+    queueSet({ id: 'key-7', program: '5-3-1', request: REQUEST });
     render(<SetOutboxSender owner="user-a" />);
     await act(async () => {
       await Promise.resolve();
@@ -129,12 +129,12 @@ describe('SetOutboxSender (#2878)', () => {
   it('lists a set the server refused, with its message, and discards it once confirmed', async () => {
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
     mockCreate.mockRejectedValue(new ApiClientError('This macrocycle is read-only.', 409, 'macrocycle-read-only'));
-    queueSet({ program: '5-3-1', request: REQUEST });
+    queueSet({ id: 'key-8', program: '5-3-1', request: REQUEST });
     render(<SetOutboxSender owner="user-a" />);
 
     const list = await screen.findByRole('list', { name: 'Sets that couldn’t be saved' });
     expect(list).toHaveTextContent('Back Squat set 1 (225 × 5) couldn’t be saved: This macrocycle is read-only.');
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Discard Back Squat set 1' }));
 
@@ -154,8 +154,8 @@ describe('SetOutboxSender (#2878)', () => {
     mockCreate.mockImplementation(async (_p, request) => ({ ...STORED, id: `rec-${request.setNum}` }));
     jest.mocked(updateLiftRecord).mockResolvedValue({ ...STORED, weight: 235 });
     jest.mocked(deleteLiftRecord).mockResolvedValue(undefined);
-    const edited = queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
-    const deleted = queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request: { ...REQUEST, setNum: 2 } });
+    const edited = queueSet({ id: 'key-9', program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST });
+    const deleted = queueSet({ id: 'key-10', program: '5-3-1', macrocycleId: 'mc-a', request: { ...REQUEST, setNum: 2 } });
     if (!edited || !deleted) throw new Error('not queued');
     editQueued(edited.id, { weight: 235 });
     deleteQueued(deleted.id);
@@ -168,11 +168,11 @@ describe('SetOutboxSender (#2878)', () => {
   });
 
   it('sends only the signed-in user’s sets', async () => {
-    queueSet({ program: '5-3-1', request: REQUEST });
+    queueSet({ id: 'key-11', program: '5-3-1', request: REQUEST });
 
     render(<SetOutboxSender owner="user-b" />);
 
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     await act(async () => {
       await Promise.resolve();
     });

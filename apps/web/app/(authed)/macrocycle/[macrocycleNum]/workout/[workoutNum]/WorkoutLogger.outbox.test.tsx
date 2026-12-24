@@ -329,6 +329,22 @@ describe('WorkoutLogger — a Log that can’t reach the server (#2878)', () => 
     expect(readOutbox()).toHaveLength(1);
   });
 
+  it('says sets are still waiting at End workout too, after the question about unlogged sets', async () => {
+    const user = userEvent.setup();
+    mockCreateLiftRecord.mockRejectedValue(offline());
+    render(<WorkoutLogger {...makeProps()} />);
+    await user.click(screen.getByRole('button', { name: 'Log set 1' }));
+    await screen.findByText('Not sent yet');
+
+    confirmSpy.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    await user.click(screen.getByRole('button', { name: 'End workout' }));
+
+    expect(confirmSpy).toHaveBeenLastCalledWith(
+      '1 set hasn’t been sent yet. It’s kept on this device and sent when the connection returns. Finish anyway?',
+    );
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it('asks nothing extra at Finish workout when every set was sent', async () => {
     const user = userEvent.setup();
     mockCreateLiftRecord.mockResolvedValueOnce(stored('rec-1', 1)).mockResolvedValueOnce(stored('rec-2', 2));

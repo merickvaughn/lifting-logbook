@@ -915,6 +915,7 @@ describe('WorkoutLogger — Finish workout reads each set against the weight it 
       '5-3-1',
       expect.objectContaining({ setNum: 3, weight: 210, plannedWeight: 210 }),
       'mc-1',
+      expect.any(String),
     );
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/macrocycle/1?finished=1'));
     expect(resetDialog()).not.toBeInTheDocument();

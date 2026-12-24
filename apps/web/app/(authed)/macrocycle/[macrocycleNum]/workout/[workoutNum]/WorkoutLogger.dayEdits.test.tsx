@@ -127,6 +127,7 @@ describe('WorkoutLogger — + Set (#1579)', () => {
       '5-3-1',
       expect.not.objectContaining({ holdsMax: expect.anything() }),
       undefined,
+      expect.any(String),
     );
 
     await user.click(screen.getByRole('button', { name: '+ Set' }));
@@ -139,6 +140,7 @@ describe('WorkoutLogger — + Set (#1579)', () => {
       '5-3-1',
       expect.objectContaining({ lift: 'Back Squat', setNum: 4, weight: 200, reps: 5, holdsMax: true }),
       undefined,
+      expect.any(String),
     );
   });
 
@@ -155,6 +157,7 @@ describe('WorkoutLogger — + Set (#1579)', () => {
       '5-3-1',
       expect.objectContaining({ setNum: 1, weight: 205, plannedWeight: 200 }),
       undefined,
+      expect.any(String),
     );
 
     await user.click(screen.getByRole('button', { name: '+ Set' }));
@@ -163,6 +166,7 @@ describe('WorkoutLogger — + Set (#1579)', () => {
       '5-3-1',
       expect.not.objectContaining({ plannedWeight: expect.anything() }),
       undefined,
+      expect.any(String),
     );
   });
 
@@ -208,6 +212,7 @@ describe('WorkoutLogger — + Set (#1579)', () => {
       '5-3-1',
       expect.objectContaining({ setNum: 1, holdsMax: true }),
       undefined,
+      expect.any(String),
     );
   });
 });
@@ -246,7 +251,7 @@ describe('WorkoutLogger — Drop set (#1579)', () => {
 
     expect(within(setRow(3)).queryByText('Skipped today')).not.toBeInTheDocument();
     await logSet(user, 3);
-    expect(mockCreateLiftRecord).toHaveBeenCalledWith('5-3-1', expect.objectContaining({ setNum: 3 }), undefined);
+    expect(mockCreateLiftRecord).toHaveBeenCalledWith('5-3-1', expect.objectContaining({ setNum: 3 }), undefined, expect.any(String));
   });
 
   it('keeps only the dropped sets when the workout finishes, so coming back shows them dropped', async () => {
@@ -341,6 +346,7 @@ describe('WorkoutLogger — after a change refreshes the page (#1579)', () => {
       '5-3-1',
       expect.not.objectContaining({ holdsMax: expect.anything() }),
       undefined,
+      expect.any(String),
     );
   });
 });

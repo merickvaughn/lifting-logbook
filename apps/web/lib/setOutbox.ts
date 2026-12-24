@@ -25,7 +25,6 @@ import type {
   UpdateLiftRecordRequest,
 } from '@lifting-logbook/types';
 import type { LoggedSet } from '@lifting-logbook/view-models';
-import { newKey } from './idempotencyKeys';
 import { movedMacrocycleNum } from './macrocycleUrl';
 
 /** A set waiting to be sent. */
@@ -50,8 +49,13 @@ export interface QueuedSet {
   refused?: string | undefined;
 }
 
-/** What the queue tells its listeners: it changed, or a set was sent and stored as `record`. */
-export type OutboxEvent = { type: 'changed' } | { type: 'sent'; id: string; record: LiftRecordResponse };
+/**
+ * What the queue tells its listeners: it changed, or a set was sent and stored as `record`, with
+ * the id of the macrocycle it was queued for, which the record doesn't carry.
+ */
+export type OutboxEvent =
+  | { type: 'changed' }
+  | { type: 'sent'; id: string; record: LiftRecordResponse; macrocycleId?: string | undefined };
 
 const STORAGE_PREFIX = 'set-outbox:v1:';
 /** A queued set shows in the logger under this id until it is sent. */
@@ -64,11 +68,20 @@ function storageKey(): string | null {
   return owner === null ? null : STORAGE_PREFIX + owner;
 }
 
-/** Names the signed-in user, whose queue is the one read, written and sent from here on. */
-export function setOutboxOwner(user: string): void {
-  if (owner === user) return;
+/**
+ * Names the signed-in user, whose queue is the one read, written and sent from here on. Quiet, so
+ * it can be set while rendering, before the page reads the queue; true when the user changed, and
+ * the caller then says so with {@link announceOutboxOwner} once rendering is done.
+ */
+export function setOutboxOwner(user: string): boolean {
+  if (owner === user) return false;
   owner = user;
   listenToOtherTabs();
+  return true;
+}
+
+/** Tells listeners the queue may be another user's now. */
+export function announceOutboxOwner(): void {
   emit({ type: 'changed' });
 }
 
@@ -95,9 +108,10 @@ function listenToOtherTabs(): void {
   if (channel || typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return;
   channel = new BroadcastChannel('set-outbox');
   channel.onmessage = (e: MessageEvent<unknown>) => {
-    const data = e.data as { owner?: unknown; id?: unknown; record?: unknown } | null;
+    const data = e.data as { owner?: unknown; id?: unknown; record?: unknown; macrocycleId?: unknown } | null;
     if (data && data.owner === owner && typeof data.id === 'string' && typeof data.record === 'object') {
-      emit({ type: 'sent', id: data.id, record: data.record as LiftRecordResponse });
+      const macrocycleId = typeof data.macrocycleId === 'string' ? data.macrocycleId : undefined;
+      emit({ type: 'sent', id: data.id, record: data.record as LiftRecordResponse, macrocycleId });
     }
   };
 }
@@ -205,18 +219,25 @@ function stopsRun(err: unknown): boolean {
   return !(err instanceof ApiClientError) || err.status === 401 || err.status === 429;
 }
 
-/** Queues a set; `null` when storage refused it, so the caller shows the failure instead. */
-export function queueSet(set: Pick<QueuedSet, 'program' | 'macrocycleId' | 'request' | 'modifications'>): QueuedSet | null {
+/**
+ * Queues a set under `id`, the idempotency key its failed first send carried, so a resend of a set
+ * that did reach the server is answered with the stored set. `null` when storage refused it, so the
+ * caller shows the failure instead.
+ */
+export function queueSet(
+  set: Pick<QueuedSet, 'id' | 'program' | 'macrocycleId' | 'request' | 'modifications'>,
+): QueuedSet | null {
   if (typeof window === 'undefined') return null;
-  const queued: QueuedSet = { ...set, id: newKey(), version: 0 };
+  const queued: QueuedSet = { ...set, version: 0 };
   return writeOutbox([...readOutbox(), queued]) ? queued : null;
 }
 
 /**
  * Applies an edit to the queued set `id` (#2878, the owner's decision). It's sent to the stored set
- * once the set is stored, and the logger shows the set as edited meanwhile. A refusal is cleared,
- * since the edit may be what fixes it. `null` when the set is no longer queued (sent meanwhile) or
- * storage refused the change.
+ * once the set is stored, and the logger shows the set as edited meanwhile. A set the server refused
+ * and never stored takes the edit into the set it sends, since the edit may be what fixes it: a
+ * refusal saves nothing under its key, so the key can carry the new body. `null` when the set is no
+ * longer queued (sent meanwhile) or storage refused the change.
  */
 export function editQueued(
   id: string,
@@ -225,13 +246,17 @@ export function editQueued(
 ): QueuedSet | null {
   // Notes left empty are cleared on the stored set; `undefined` alone wouldn't survive JSON.
   const change: UpdateLiftRecordRequest = 'notes' in changes ? { ...changes, notes: changes.notes ?? '' } : changes;
-  return updateQueued(id, (q) => ({
-    ...q,
-    edit: { ...q.edit, ...change },
-    modifications: changes.modifications !== undefined ? modifications : q.modifications,
-    version: q.version + 1,
-    refused: undefined,
-  }));
+  return updateQueued(id, (q) => {
+    const edit = { ...q.edit, ...change };
+    const refusedUnstored = q.refused !== undefined && !q.stored;
+    return {
+      ...q,
+      ...(refusedUnstored ? { request: edited(q.request, edit), edit: undefined } : { edit }),
+      modifications: changes.modifications !== undefined ? modifications : q.modifications,
+      version: q.version + 1,
+      refused: undefined,
+    };
+  });
 }
 
 /**
@@ -248,8 +273,14 @@ export function deleteQueued(id: string): boolean {
   );
 }
 
-/** Drops a refused set from the queue for good: the lifter chose to discard it. */
+/**
+ * Drops a refused set from the queue for good: the lifter chose to discard it. One the server
+ * stored before its edit was refused is shown as stored, as it stays.
+ */
 export function discardQueued(id: string): boolean {
+  const q = readOutbox().find((s) => s.id === id);
+  if (!q) return false;
+  if (q.stored) return sent(q, q.stored);
   return updateQueued(id, () => null) !== null;
 }
 
@@ -358,16 +389,28 @@ export function sendQueued(writes: OutboxWrites, reports: OutboxReports): Promis
   return current;
 }
 
+/** A write of the set at `version` failed with `err`. */
+class Attempt {
+  constructor(
+    readonly err: unknown,
+    readonly version: number,
+  ) {}
+}
+
 async function drain(writes: OutboxWrites, reports: OutboxReports): Promise<void> {
+  // The user whose sets this run sends: a sign-in as someone else ends it.
+  const runOwner = owner;
   const tried = new Set<string>();
   let reported = false;
   for (;;) {
+    if (runOwner === null || owner !== runOwner) return;
     const next = readOutbox().find((q) => q.refused === undefined && !tried.has(q.id));
     if (!next) return;
     tried.add(next.id);
     try {
-      await sendOne(next.id, writes);
-    } catch (err) {
+      await sendOne(next.id, writes, runOwner);
+    } catch (thrown) {
+      const { err, version } = thrown instanceof Attempt ? thrown : { err: thrown, version: undefined };
       if (isResendable(err)) {
         if (!reported) reports.failed?.(err);
         reported = true;
@@ -375,70 +418,108 @@ async function drain(writes: OutboxWrites, reports: OutboxReports): Promise<void
         continue;
       }
       const message = reports.refusal(err);
-      updateQueued(next.id, (q) => ({ ...q, refused: message }));
+      // An edit made while the refused write ran may be its fix: it's tried next run, taken into the
+      // set itself where the server never stored it (a refusal saves nothing under the key).
+      updateQueued(next.id, (q) => {
+        if (version === undefined || q.version === version) return { ...q, refused: message };
+        return !q.stored && q.edit ? { ...q, request: edited(q.request, q.edit), edit: undefined } : q;
+      });
     }
   }
+}
+
+/** Storage refused a change the send needs kept: the run stops, to be tried again. */
+function keep(id: string, change: (q: QueuedSet) => QueuedSet | null): boolean {
+  if (updateQueued(id, change) !== null) return true;
+  // Gone meanwhile (discarded, or sent from another tab): nothing more to do for it.
+  if (!readOutbox().some((s) => s.id === id)) return false;
+  throw new Error('The set couldn’t be kept on this device.');
 }
 
 /**
  * Takes the set `id` through its writes, reading it again after each, since the lifter may edit
  * or delete it meanwhile: the create (unless the set is known stored), then the delete or the edit.
+ * A failed write is thrown as an {@link Attempt} with the version it sent.
  */
-async function sendOne(id: string, writes: OutboxWrites): Promise<void> {
+async function sendOne(id: string, writes: OutboxWrites, runOwner: string): Promise<void> {
   for (;;) {
+    if (owner !== runOwner) return;
     const q = readOutbox().find((s) => s.id === id);
     if (!q || q.refused !== undefined) return;
-    if (!q.stored) {
-      let record: LiftRecordResponse;
-      try {
-        record = await writes.create(q);
-      } catch (err) {
-        // Renumbered since the set was logged: sent again at the new number, with the same key.
-        const moved = movedMacrocycleNum(err);
-        if (moved !== null && moved !== q.request.macrocycleNum) {
-          updateQueued(id, (s) => ({ ...s, request: { ...s.request, macrocycleNum: moved } }));
-          continue;
-        }
-        // Refused, and deleted anyway: nothing was stored, and nothing is wanted.
-        if (q.deleted && !isResendable(err)) {
-          updateQueued(id, () => null);
-          return;
-        }
-        throw err;
-      }
-      updateQueued(id, (s) => ({ ...s, stored: record }));
-      continue;
+    try {
+      if (!(await step(q, writes, runOwner))) return;
+    } catch (err) {
+      throw new Attempt(err, q.version);
     }
-    if (q.deleted) {
-      try {
-        await writes.remove(q, q.stored.id);
-      } catch (err) {
-        // Already gone: deleted elsewhere.
-        if (!(err instanceof ApiClientError && err.status === 404)) throw err;
-      }
-      updateQueued(id, () => null);
-      return;
-    }
-    if (q.edit) {
-      const record = await writes.update(q, q.stored.id, q.edit);
-      const now = readOutbox().find((s) => s.id === id);
-      // Changed again while the edit was sent: what's queued now is sent next.
-      if (now && now.version !== q.version) {
-        updateQueued(id, (s) => ({ ...s, stored: record }));
-        continue;
-      }
-      return sent(id, record);
-    }
-    return sent(id, q.stored);
   }
 }
 
-/** The set `id` is stored as `record`: listeners here and in other tabs swap it in, then it leaves. */
-function sent(id: string, record: LiftRecordResponse): void {
+/** One write of the set `q`; true when there's more to send for it. */
+async function step(q: QueuedSet, writes: OutboxWrites, runOwner: string): Promise<boolean> {
+  const { id } = q;
+  if (!q.stored) {
+    let record: LiftRecordResponse;
+    try {
+      record = await writes.create(q);
+    } catch (err) {
+      // Renumbered since the set was logged: sent again at the new number, with the same key,
+      // which the refusal left unsaved.
+      const moved = movedMacrocycleNum(err);
+      if (moved !== null && moved !== q.request.macrocycleNum) {
+        return keep(id, (s) => ({ ...s, request: { ...s.request, macrocycleNum: moved } }));
+      }
+      // Refused, and deleted anyway: nothing was stored, and nothing is wanted.
+      if (q.deleted && !isResendable(err)) {
+        updateQueued(id, () => null);
+        return false;
+      }
+      throw err;
+    }
+    // Signed in as someone else meanwhile: kept as it is, and resent, under its key, as that user.
+    if (owner !== runOwner) return false;
+    return keep(id, (s) => ({ ...s, stored: record }));
+  }
+  if (q.deleted) {
+    try {
+      await writes.remove(q, q.stored.id);
+    } catch (err) {
+      // Already gone: deleted elsewhere.
+      if (!isNotFound(err)) throw err;
+    }
+    if (owner === runOwner) updateQueued(id, () => null);
+    return false;
+  }
+  if (q.edit) {
+    let record: LiftRecordResponse;
+    try {
+      record = await writes.update(q, q.stored.id, q.edit);
+    } catch (err) {
+      // Deleted elsewhere: there's no set left to change.
+      if (!isNotFound(err)) throw err;
+      if (owner === runOwner) updateQueued(id, () => null);
+      return false;
+    }
+    if (owner !== runOwner) return false;
+    const now = readOutbox().find((s) => s.id === id);
+    // Changed again while the edit was sent: what's queued now is sent next.
+    if (now && now.version !== q.version) return keep(id, (s) => ({ ...s, stored: record }));
+    sent(q, record);
+    return false;
+  }
+  sent(q, q.stored);
+  return false;
+}
+
+function isNotFound(err: unknown): boolean {
+  return err instanceof ApiClientError && err.status === 404;
+}
+
+/** The set `q` is stored as `record`: listeners here and in other tabs swap it in, then it leaves. */
+function sent({ id, macrocycleId }: QueuedSet, record: LiftRecordResponse): boolean {
   // Said first, so a logger swaps in the stored set before the queue's change removes the queued one.
-  emit({ type: 'sent', id, record });
-  channel?.postMessage({ owner, id, record });
-  updateQueued(id, () => null);
+  emit({ type: 'sent', id, record, macrocycleId });
+  channel?.postMessage({ owner, id, record, macrocycleId });
+  return updateQueued(id, () => null) !== null;
 }
 
 /** The queue, kept current. */

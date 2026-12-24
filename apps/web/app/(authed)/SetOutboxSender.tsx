@@ -6,6 +6,7 @@ import { createLiftRecord, deleteLiftRecord, updateLiftRecord } from '@/lib/clie
 import { logClientError } from '@/lib/log-client-error';
 import { writeFailureMessage } from '@/lib/macrocycleUrl';
 import {
+  announceOutboxOwner,
   discardQueued,
   keptOnDevice,
   sendQueued,
@@ -67,8 +68,11 @@ function setName(q: QueuedSet): string {
  * each with Discard. `owner` is the signed-in user, whose queue alone is read and sent.
  */
 export default function SetOutboxSender({ owner }: { owner: string }) {
-  // Set while rendering, before the page below reads the queue.
-  setOutboxOwner(owner);
+  // Set while rendering, before the page below reads the queue; said to the page once rendered.
+  const ownerChanged = setOutboxOwner(owner);
+  useEffect(() => {
+    if (ownerChanged) announceOutboxOwner();
+  }, [ownerChanged, owner]);
   const queue = useOutbox();
   // A set deleted while it waits is still sent (its delete is), but isn't one the lifter waits on.
   const pending = queue.filter((q) => q.refused === undefined).length;
@@ -97,10 +101,13 @@ export default function SetOutboxSender({ owner }: { owner: string }) {
   const refused = queue.filter((q) => q.refused !== undefined);
   return (
     <>
-      <p className={styles.waiting} role="status">
-        {waiting > 0 &&
-          `${waiting === 1 ? '1 set' : `${waiting} sets`} waiting to send. ${keptOnDevice(waiting)}`}
-      </p>
+      {/* Only while sets wait: an empty status region on every page would be a second one for each
+          page's own announcements. */}
+      {waiting > 0 && (
+        <p className={styles.waiting} role="status">
+          {`${waiting === 1 ? '1 set' : `${waiting} sets`} waiting to send. ${keptOnDevice(waiting)}`}
+        </p>
+      )}
       {refused.length > 0 && (
         <ul className={styles.refused} aria-label="Sets that couldn’t be saved">
           {refused.map((q) => (

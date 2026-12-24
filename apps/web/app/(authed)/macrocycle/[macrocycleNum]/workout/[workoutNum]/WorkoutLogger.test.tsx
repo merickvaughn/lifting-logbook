@@ -321,6 +321,7 @@ describe('WorkoutLogger — weight-unit display preference', () => {
       '5-3-1',
       expect.objectContaining({ weight: 225, reps: 5, setNum: 1, lift: 'Back Squat' }),
       undefined,
+      expect.any(String),
     );
   });
 
@@ -418,6 +419,7 @@ describe('WorkoutLogger — weight-unit display preference', () => {
         '5-3-1',
         expect.objectContaining({ lift: 'Chin-up', weight: 30, loggedBodyWeight: 180 }),
         undefined,
+        expect.any(String),
       ),
     );
   });
@@ -988,6 +990,7 @@ describe('WorkoutLogger — a lift planned twice in a day (#1027)', () => {
         '5-3-1',
         expect.objectContaining({ lift: 'Back Squat', occurrence: 1, setNum: 1, weight: 60, reps: 12 }),
         undefined,
+        expect.any(String),
       ),
     );
   });
@@ -1045,7 +1048,8 @@ describe('WorkoutLogger — focus lifts (#1060)', () => {
         reps: 12,
         notes: undefined,
         holdsMax: true,
-      }, undefined),
+      }, undefined,
+      expect.any(String),),
     );
   });
 

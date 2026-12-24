@@ -53,8 +53,10 @@ function fakeWrites() {
 
 const reports = { refusal: (err: unknown) => (err instanceof Error ? err.message : 'refused') };
 
+let keys = 0;
+
 function queue(request: CreateLiftRecordRequest = REQUEST): QueuedSet {
-  const queued = queueSet({ program: '5-3-1', macrocycleId: 'mc-a', request });
+  const queued = queueSet({ id: `key-${++keys}`, program: '5-3-1', macrocycleId: 'mc-a', request });
   if (!queued) throw new Error('not queued');
   return queued;
 }
@@ -105,15 +107,15 @@ describe('the queue (#2878)', () => {
     expect(readOutbox()).toHaveLength(1);
   });
 
-  it('gives each queued set its own id', () => {
-    expect(queue().id).not.toEqual(queue({ ...REQUEST, setNum: 2 }).id);
+  it('queues a set under the key its first send carried', () => {
+    expect(queueSet({ id: 'key-first', program: '5-3-1', request: REQUEST })?.id).toBe('key-first');
   });
 
   it('returns null, and changes nothing, when storage refuses the set', () => {
     const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError');
     });
-    expect(queueSet({ program: '5-3-1', request: REQUEST })).toBeNull();
+    expect(queueSet({ id: 'key-full', program: '5-3-1', request: REQUEST })).toBeNull();
     setItem.mockRestore();
     expect(readOutbox()).toEqual([]);
   });
@@ -127,6 +129,7 @@ describe('the queue (#2878)', () => {
 
   it('shows a queued set under an id the logger can tell apart, with its values and modifications', () => {
     const queued = queueSet({
+      id: 'key-m',
       program: '5-3-1',
       request: { ...REQUEST, notes: 'felt fast', modifications: ['m1'] },
       modifications: [{ id: 'm1', name: 'Paused' }],
@@ -163,12 +166,27 @@ describe('the queue (#2878)', () => {
     expect(set.notes).toBe('kept');
   });
 
-  it('clears a refusal when the set is edited, so it is tried again', () => {
+  it('takes an edit of a refused set the server never stored into the set it sends, and tries it again', () => {
     window.localStorage.setItem(
       'set-outbox:v1:user-a',
       JSON.stringify([{ id: 'q1', program: '5-3-1', request: REQUEST, version: 0, refused: 'bad weight' }]),
     );
-    expect(editQueued('q1', { weight: 200 })?.refused).toBeUndefined();
+    const edited = editQueued('q1', { weight: 200 });
+    expect(edited?.refused).toBeUndefined();
+    expect(edited?.request.weight).toBe(200);
+    expect(edited?.edit).toBeUndefined();
+  });
+
+  it('keeps an edit of a stored set whose edit was refused apart, for the stored set', () => {
+    window.localStorage.setItem(
+      'set-outbox:v1:user-a',
+      JSON.stringify([
+        { id: 'q1', program: '5-3-1', request: REQUEST, version: 1, edit: { weight: 999 }, stored: stored('rec-1'), refused: 'bad weight' },
+      ]),
+    );
+    const edited = editQueued('q1', { weight: 230 });
+    expect(edited?.request).toEqual(REQUEST);
+    expect(edited?.edit).toEqual({ weight: 230 });
   });
 
   it('returns null for an edit or a delete of a set no longer queued', () => {
@@ -192,6 +210,21 @@ describe('the queue (#2878)', () => {
   it('discards a set', () => {
     const queued = queue();
     expect(discardQueued(queued.id)).toBe(true);
+    expect(readOutbox()).toEqual([]);
+  });
+
+  it('shows a set the server stored as stored when its refused edit is discarded', () => {
+    window.localStorage.setItem(
+      'set-outbox:v1:user-a',
+      JSON.stringify([
+        { id: 'q1', program: '5-3-1', macrocycleId: 'mc-a', request: REQUEST, version: 1, edit: { weight: 999 }, stored: stored('rec-1'), refused: 'bad weight' },
+      ]),
+    );
+    const events: OutboxEvent[] = [];
+    const stop = subscribeOutbox((e) => events.push(e));
+    expect(discardQueued('q1')).toBe(true);
+    stop();
+    expect(events[0]).toEqual({ type: 'sent', id: 'q1', record: stored('rec-1'), macrocycleId: 'mc-a' });
     expect(readOutbox()).toEqual([]);
   });
 
@@ -233,8 +266,8 @@ describe('sendQueued (#2878)', () => {
     expect(writes.create.mock.calls.map(([q]) => q.id)).toEqual([a.id, b.id]);
     expect(readOutbox()).toEqual([]);
     expect(events.filter((e) => e.type === 'sent')).toEqual([
-      { type: 'sent', id: a.id, record: stored('rec-1') },
-      { type: 'sent', id: b.id, record: stored('rec-2', { ...REQUEST, setNum: 2 }) },
+      { type: 'sent', id: a.id, record: stored('rec-1'), macrocycleId: 'mc-a' },
+      { type: 'sent', id: b.id, record: stored('rec-2', { ...REQUEST, setNum: 2 }), macrocycleId: 'mc-a' },
     ]);
   });
 
@@ -250,7 +283,9 @@ describe('sendQueued (#2878)', () => {
 
     expect(writes.create.mock.calls[0]?.[0].request.weight).toBe(225);
     expect(writes.update).toHaveBeenCalledWith(expect.objectContaining({ id: queued.id }), 'rec-1', { weight: 235 });
-    expect(events).toContainEqual({ type: 'sent', id: queued.id, record: expect.objectContaining({ weight: 235 }) });
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'sent', id: queued.id, record: expect.objectContaining({ weight: 235 }) }),
+    );
     expect(readOutbox()).toEqual([]);
   });
 
@@ -415,5 +450,90 @@ describe('sendQueued (#2878)', () => {
     release();
     await Promise.all([first, second]);
     expect(writes.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the edit of a set the server refused, as the set itself, under the same key', async () => {
+    const queued = queue();
+    const writes = fakeWrites();
+    writes.create.mockRejectedValueOnce(new ApiClientError('Weight is too heavy', 400));
+    await sendQueued(writes, reports);
+    editQueued(queued.id, { weight: 200 });
+
+    await sendQueued(writes, reports);
+
+    expect(writes.create.mock.calls.map(([q]) => [q.id, q.request.weight])).toEqual([
+      [queued.id, 225],
+      [queued.id, 200],
+    ]);
+    expect(writes.update).not.toHaveBeenCalled();
+    expect(readOutbox()).toEqual([]);
+  });
+
+  it('leaves a set edited while its write was refused to be tried again, with the edit', async () => {
+    const queued = queue();
+    const writes = fakeWrites();
+    writes.create.mockImplementationOnce(async (q) => {
+      editQueued(q.id, { weight: 200 });
+      throw new ApiClientError('Weight is too heavy', 400);
+    });
+
+    await sendQueued(writes, reports);
+
+    const [after] = readOutbox();
+    expect(after?.id).toBe(queued.id);
+    expect(after?.refused).toBeUndefined();
+    expect(after?.request.weight).toBe(200);
+
+    await sendQueued(writes, reports);
+    expect(writes.create.mock.calls[1]?.[0].request.weight).toBe(200);
+    expect(readOutbox()).toEqual([]);
+  });
+
+  it('drops a set whose stored set was deleted elsewhere before its edit arrived', async () => {
+    const queued = queue();
+    editQueued(queued.id, { weight: 235 });
+    const writes = fakeWrites();
+    writes.update.mockRejectedValueOnce(new ApiClientError('gone', 404));
+
+    await sendQueued(writes, reports);
+
+    expect(readOutbox()).toEqual([]);
+  });
+
+  it('stops the run, and keeps the set, when storage refuses what the send must keep', async () => {
+    queue();
+    queue({ ...REQUEST, setNum: 2 });
+    const writes = fakeWrites();
+    const setItem = jest.spyOn(Storage.prototype, 'setItem');
+    writes.create.mockImplementationOnce(async (q) => {
+      setItem.mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError');
+      });
+      return stored('rec-1', q.request);
+    });
+
+    await sendQueued(writes, reports);
+    setItem.mockRestore();
+
+    expect(writes.create).toHaveBeenCalledTimes(1);
+    expect(readOutbox()).toHaveLength(2);
+  });
+
+  it('stops when another user signs in during the run, leaving their sets alone', async () => {
+    const a = queue();
+    queue({ ...REQUEST, setNum: 2 });
+    const writes = fakeWrites();
+    writes.create.mockImplementationOnce(async (q) => {
+      setOutboxOwner('user-b');
+      return stored('rec-1', q.request);
+    });
+
+    await sendQueued(writes, reports);
+
+    expect(writes.create).toHaveBeenCalledTimes(1);
+    setOutboxOwner('user-a');
+    // The first set is resent under its key, which the server answers with the stored set.
+    expect(readOutbox().map((q) => q.id)).toContain(a.id);
+    expect(readOutbox()).toHaveLength(2);
   });
 });

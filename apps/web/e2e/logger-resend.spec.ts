@@ -45,3 +45,40 @@ test('a set logged with no connection shows as not sent yet, then is sent once w
   await expect(page.getByRole('button', { name: 'Edit set 1' })).toBeVisible();
   expect(posts).toEqual([{ key: expect.any(String), status: 201 }]);
 });
+
+test('a set deleted while it waits is deleted on the server too, so a reload doesn’t bring it back', async ({
+  page,
+  context,
+  request,
+}) => {
+  // The mock lists the sets it stores on the workout page under withGroups.
+  await request.get(`${MOCK_API}/__reset?withGroups=true`);
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.goto('/macrocycle/1/workout/1');
+  await page.waitForLoadState('networkidle');
+
+  // The Log reaches the server, but the page gets a server error instead of its answer.
+  await page.route('**/lift-records', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fetch();
+    // Under load the page's own timeout can end the request first, which queues the set the same way.
+    await route.fulfill({ status: 503, json: { statusCode: 503, message: 'Service Unavailable' } }).catch(() => undefined);
+  });
+  await page.getByRole('button', { name: 'Log set 1' }).click();
+  await expect(page.getByText('Not sent yet', { exact: true })).toBeVisible();
+  // Offline before the route goes, so nothing resends the set meanwhile.
+  await context.setOffline(true);
+  await page.unroute('**/lift-records');
+
+  await page.getByRole('button', { name: 'Edit set 1' }).click();
+  await page.getByRole('button', { name: 'Delete set 1' }).click();
+  await expect(page.getByRole('button', { name: 'Log set 1' })).toBeVisible();
+
+  const deleted = page.waitForResponse((res) => res.request().method() === 'DELETE' && /\/lift-records\//.test(res.url()));
+  await context.setOffline(false);
+  expect((await deleted).status()).toBe(204);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Log set 1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit set 1' })).toHaveCount(0);
+});

@@ -172,6 +172,7 @@ describe('WorkoutLogger — a planned group on one card (#1744)', () => {
         '5-3-1',
         expect.objectContaining({ lift: 'Barbell Row', setNum: 1, weight: 150, setGroup: 'A' }),
         undefined,
+        expect.any(String),
       ),
     );
   });
@@ -366,6 +367,7 @@ describe('WorkoutLogger — a pairing kept, and Ungroup (#1744)', () => {
         '5-3-1',
         expect.objectContaining({ lift: 'Bench Press', setNum: 1, setGroup: 'A' }),
         undefined,
+        expect.any(String),
       ),
     );
   });

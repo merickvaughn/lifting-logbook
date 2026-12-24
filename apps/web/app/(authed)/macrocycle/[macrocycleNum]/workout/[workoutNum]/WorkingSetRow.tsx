@@ -27,6 +27,7 @@ import {
   type WorkingSetData,
 } from '@lifting-logbook/view-models';
 import { createLiftRecord, deleteLiftRecord, updateLiftRecord } from '@/lib/client-api';
+import { newKey } from '@/lib/idempotencyKeys';
 import { modificationSuffix } from '@/lib/liftModifications';
 import { logClientError } from '@/lib/log-client-error';
 import { followMovedMacrocycle, writeFailureMessage } from '@/lib/macrocycleUrl';
@@ -355,8 +356,11 @@ export default function WorkingSetRow({
       // The row stays mounted, now showing the logged set, so an Edit after this opens a live form.
       setSubmitting(false);
     };
+    // The set's idempotency key from its first send (#2878): if that send reaches the server but its
+    // answer doesn't come back, the resend under the same key is answered with the stored set.
+    const key = newKey();
     try {
-      logged(await (saveSet ? saveSet(request) : createLiftRecord(program, request, macrocycleId)));
+      logged(await (saveSet ? saveSet(request) : createLiftRecord(program, request, macrocycleId, key)));
     } catch (err) {
       // A non-cycle workout not started yet (number 0) is started by its first set.
       logClientError(workoutNum === 0 ? 'createNonCycleWorkout' : 'createLiftRecord', err, {
@@ -373,7 +377,7 @@ export default function WorkingSetRow({
       // workout's own writes: a caller's `saveSet` (a non-cycle workout) shows the error as before.
       const queued =
         !saveSet && isResendable(err)
-          ? queueSet({ program, macrocycleId, request, modifications: modificationRefs(sent, sentAmounts) })
+          ? queueSet({ id: key, program, macrocycleId, request, modifications: modificationRefs(sent, sentAmounts) })
           : null;
       if (queued) {
         logged(queuedLoggedSet(queued));
