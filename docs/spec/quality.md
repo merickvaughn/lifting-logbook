@@ -101,6 +101,8 @@ No lifter loses data they saved: zero data-loss incidents in any 30 days.
 
 **Measured by:** review of the incident records and postmortems in the [on-call guide][on-call]'s
 template. No log query finds a data-loss incident on its own, and [#2652][i-2652] kept none.
+A set whose Log fails for want of a connection is kept on the device and resent rather than lost
+([requirement-251][req-251]).
 
 ### quality-7
 
@@ -309,6 +311,7 @@ their pages ([`import-assign.spec.ts`][t-import-assign] checks the import's Assi
 [req-197]: requirements.md#requirement-197
 [req-202]: requirements.md#requirement-202
 [req-207]: requirements.md#requirement-207
+[req-251]: requirements.md#requirement-251
 [rules-progression]: rules.md#progression
 [slo]: ../operations/slo.md
 [t-details-narrow]: ../../apps/web/e2e/details-narrow.spec.ts

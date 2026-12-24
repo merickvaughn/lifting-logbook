@@ -173,6 +173,7 @@ describe('WorkoutLogger with the timer (#2709)', () => {
       '5-3-1',
       expect.objectContaining({ lift: 'Back Squat', setNum: 1, weight: 200, reps: 4 }),
       undefined,
+      expect.any(String),
     );
     expect(await within(setRow(1)).findByText(/200 lbs × 4/)).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Workout timer' })).toBeInTheDocument();
@@ -319,6 +320,7 @@ describe('WorkoutLogger with the timer (#2709)', () => {
       '5-3-1',
       expect.objectContaining({ setNum: 2, weight: 200, reps: 5, setStyle: 'drop', stages: [{ weight: 190, reps: 6 }] }),
       undefined,
+      expect.any(String),
     );
     expect(await within(setRow(2)).findByText(/200 lbs × 5, then 190 lbs × 6/)).toBeInTheDocument();
     // Set 2 is the last set the timer queues, so logging it finishes the timed workout, as a Skip
