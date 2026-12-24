@@ -110,6 +110,11 @@ describe('MacrocycleDashboardPage: the next-macrocycle card (#2317)', () => {
     expect(attr(html, 'data-logged-dates')).toEqual(['2026-01-05', '2026-01-08']);
   });
 
+  it('hands the card no logged days when the dashboard sends none, as an older API may', async () => {
+    const html = await renderCard();
+    expect(attr(html, 'data-logged-dates')).toEqual([]);
+  });
+
   it('leaves the custom programs to the form, reading none on render (#2368)', async () => {
     await renderCard();
     expect(fetchCustomPrograms).not.toHaveBeenCalled();
