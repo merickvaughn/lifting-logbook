@@ -54,6 +54,8 @@ describe('BodyWeightGate', () => {
   it('names the date the weigh-in is saved for', () => {
     render(<BodyWeightGate date="2026-12-21" dateError={null} onDateChange={jest.fn()} onSubmit={jest.fn()} unit="lbs" />);
     expect(screen.getByText(/saved as your weigh-in for Mon, Dec 21, 2026\./)).toBeInTheDocument();
+    // A changed date moves the workout as well (#2971), which the usability test found unsaid.
+    expect(screen.getByText(/Change the date first: the workout moves to it too\./)).toBeInTheDocument();
   });
 
   // #2943: the date can be changed before the weigh-in is saved, and says why a change failed.
