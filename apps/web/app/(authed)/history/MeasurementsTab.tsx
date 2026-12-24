@@ -843,7 +843,8 @@ function fieldName(kind: MeasurementKindDef, side: BodyMeasurementSide): string 
   return side === 'none' ? kind.label : `${kind.label}, ${SIDE_LABEL[side].toLowerCase()}`;
 }
 
-const CHART = { width: 600, height: 200, padX: 40, padY: 16 };
+// padY leaves room under the lowest point for the 13 px date labels (#2863).
+const CHART = { width: 600, height: 200, padX: 40, padY: 24 };
 const DAY_MS = 86_400_000;
 
 /**
