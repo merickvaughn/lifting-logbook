@@ -84,6 +84,18 @@ function WorkoutCard({
         </span>
         <StatusBadge status={cell.status} />
       </div>
+      {/* Above the sets, so opening the workout needs no scroll past a day of ~20 sets (#2934). */}
+      <div className={styles.cardActions}>
+        <Link href={`${workoutPath}/detail`} aria-label={`Details, ${which}`} className={`${styles.cardLink} focus-ring`}>
+          Details
+        </Link>
+        {/* Offered where the detail page offers its start controls: not on a done or skipped workout. */}
+        {isTimeable(cell.status) && (
+          <Link href={workoutPath} aria-label={`Start Logging, ${which}`} className={`${styles.cardStart} focus-ring`}>
+            Start Logging
+          </Link>
+        )}
+      </div>
       <ul className={styles.liftList}>
         {cell.lifts.map((lift, i) => (
           <li key={`${lift.name}:${i}`} className={styles.liftItem}>
@@ -98,17 +110,6 @@ function WorkoutCard({
           </li>
         ))}
       </ul>
-      <div className={styles.cardActions}>
-        <Link href={`${workoutPath}/detail`} aria-label={`Details, ${which}`} className={`${styles.cardLink} focus-ring`}>
-          Details
-        </Link>
-        {/* Offered where the detail page offers its start controls: not on a done or skipped workout. */}
-        {isTimeable(cell.status) && (
-          <Link href={workoutPath} aria-label={`Start Logging, ${which}`} className={`${styles.cardStart} focus-ring`}>
-            Start Logging
-          </Link>
-        )}
-      </div>
     </article>
   );
 }

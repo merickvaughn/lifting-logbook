@@ -371,6 +371,13 @@ lifts and, where the workout has one, start its timed run.
 From the dashboard, the lifter can start logging any upcoming or missed workout without opening its
 detail page first. A completed or skipped workout offers no way to start it there.
 
+### requirement-265
+
+**Status:** accepted · **Authority:** owner decision, [#2934][i-2934] (2026-12-24)
+
+On the dashboard, a workout's links to start it and to open its details come before its planned
+sets, so the lifter reaches them without scrolling past the sets, at desktop and phone size.
+
 ## Workout schedule
 
 ### requirement-28
@@ -2066,6 +2073,7 @@ rest of that proposal does.
 [i-2867]: https://github.com/merickvaughn/lifting-logbook/issues/2867
 [i-2861]: https://github.com/merickvaughn/lifting-logbook/issues/2861
 [i-2871]: https://github.com/merickvaughn/lifting-logbook/issues/2871
+[i-2934]: https://github.com/merickvaughn/lifting-logbook/issues/2934
 [i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2878]: https://github.com/merickvaughn/lifting-logbook/issues/2878
 [i-2926]: https://github.com/merickvaughn/lifting-logbook/issues/2926
