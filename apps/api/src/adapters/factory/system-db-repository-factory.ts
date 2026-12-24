@@ -184,6 +184,9 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
     // unlike the shared seed, since custom programs belong to their owner.
     const customProgram = new InMemoryCustomProgramRepository();
     const liftingProgramSpec = new InMemoryLiftingProgramSpecRepository(false, customProgram);
+    // Shared with the export, so Download my data carries them (#2853).
+    const programDayGroup = new InMemoryProgramDayGroupRepository(userId);
+    const proposedAddition = new InMemoryProposedAdditionRepository(userId, (id) => customProgram.exists(id));
     // Weigh-ins are measurements of kind weight, as in Prisma's one table (#1865).
     const bodyMeasurement = new InMemoryBodyMeasurementRepository();
     const bundle: RepositoryBundle = {
@@ -208,9 +211,9 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
       liftModification: new InMemoryLiftModificationRepository(userId, sharedRecords),
       liftRecord: new InMemoryLiftRecordRepository(sharedRecords),
       phaseStretch: new InMemoryPhaseStretchRepository(userId),
-      programDayGroup: new InMemoryProgramDayGroupRepository(userId),
+      programDayGroup,
       programPhilosophy: this.philosophyRepo,
-      proposedAddition: new InMemoryProposedAdditionRepository(userId, (id) => customProgram.exists(id)),
+      proposedAddition,
       savedGroup,
       strengthGoal,
       trainingMax,
@@ -226,6 +229,8 @@ export class SystemDbRepositoryFactory implements IRepositoryFactory, OnModuleDe
         supplement,
         googleSheetLink,
         liftingProgramSpec,
+        programDayGroup,
+        proposedAddition,
       ),
       userSettings,
       workout: new InMemoryWorkoutRepository(sharedRecords),

@@ -16,11 +16,18 @@ export type UpdateProposedAdditionPatch = Partial<CreateProposedAdditionInput>;
  * repository factory), like the other per-user repositories. Nothing that plans, logs or counts
  * training reads it.
  *
- * An entry whose program has been deleted comes back with `programId` and `day` null.
+ * An entry whose program has been deleted comes back with `programId` and `day` null. A program
+ * deleted between the caller's check and a write is refused with `InvalidRequestError`.
  */
 export interface IProposedAdditionRepository {
   /** Every proposed addition of this user, oldest first. */
   list(): Promise<ProposedAddition[]>;
+
+  /** Throws `ProposedAdditionNotFoundError` for an unknown id. */
+  get(id: string): Promise<ProposedAddition>;
+
+  /** How many entries this user has. */
+  count(): Promise<number>;
 
   create(input: CreateProposedAdditionInput): Promise<ProposedAddition>;
 

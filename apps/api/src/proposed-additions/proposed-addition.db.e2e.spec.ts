@@ -7,6 +7,7 @@
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaClient } from '@prisma/client';
+import { strFromU8, unzipSync } from 'fflate';
 import { ProposedAdditionResponse } from '@lifting-logbook/types';
 import { injectPage } from '../testing/macrocycle-id';
 import { createTestApp } from '../testing/create-test-app';
@@ -79,8 +80,9 @@ describeOrSkip('Proposed additions HTTP (e2e, PrismaRepositoryFactory, #2853)', 
     await cleanUsers(prisma);
   });
 
+  /** A two-day program: days 1 and 2 are the rows at offsets 0 and 1. */
   async function program(request = owner): Promise<string> {
-    const res = await request('POST', '/programs/custom', { name: 'LG', specs: [ROW] });
+    const res = await request('POST', '/programs/custom', { name: 'LG', specs: [ROW, { ...ROW, offset: 1, lift: 'Bench Press' }] });
     expect(res.statusCode).toBe(201);
     return (res.json() as { id: string }).id;
   }
@@ -102,16 +104,33 @@ describeOrSkip('Proposed additions HTTP (e2e, PrismaRepositoryFactory, #2853)', 
     expect(await prisma.proposedAddition.count({ where: { userId: USER_OWNER } })).toBe(0);
   });
 
-  it('keeps an entry with no program and no day once its program is deleted', async () => {
+  it('keeps an entry with no program and no day once its program is deleted, in the table and the export', async () => {
     const programId = await program();
     const entry = (await owner('POST', '/proposed-additions', { lift: 'Face Pull', programId, day: 2 })).json() as ProposedAdditionResponse;
     expect((await owner('DELETE', `/programs/custom/${programId}`)).statusCode).toBe(204);
 
     const [listed] = (await owner('GET', '/proposed-additions')).json() as ProposedAdditionResponse[];
     expect(listed).toEqual({ ...entry, programId: null, day: null });
-    // ON DELETE SET NULL leaves the day in the row; a later edit clears it.
-    await owner('PATCH', `/proposed-additions/${entry.id}`, { note: 'still here' });
+    // The trigger clears the day in the same write as ON DELETE SET NULL, so the row has none.
     const row = await prisma.proposedAddition.findUniqueOrThrow({ where: { id: entry.id } });
-    expect(row).toMatchObject({ programId: null, day: null, note: 'still here' });
+    expect(row).toMatchObject({ programId: null, day: null });
+
+    const res = await app
+      .getHttpAdapter()
+      .getInstance()
+      .inject({ method: 'GET', url: '/users/me/export', headers: { authorization: `Bearer ${USER_OWNER}` } });
+    expect(res.statusCode).toBe(200);
+    const file = unzipSync(new Uint8Array(res.rawPayload))['logbook.json'];
+    if (file === undefined) throw new Error('The export has no logbook.json');
+    const logbook = JSON.parse(strFromU8(file)) as {
+      tables: { proposedAdditions: { id: string; programId: string | null; day: number | null }[] };
+    };
+    expect(logbook.tables.proposedAdditions).toEqual([expect.objectContaining({ id: entry.id, programId: null, day: null })]);
+  });
+
+  it('never stores a day without a program, whatever writes the row', async () => {
+    // The owner connection writes past the API: the trigger still clears the day.
+    const row = await prisma.proposedAddition.create({ data: { userId: USER_OWNER, lift: 'Face Pull', day: 3 } });
+    expect(row.day).toBeNull();
   });
 });

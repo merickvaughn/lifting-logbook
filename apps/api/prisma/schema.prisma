@@ -662,8 +662,9 @@ model CustomProgram {
 // A lift the lifter might add to a program, kept apart from any program's plan (#2846, #2853):
 // nothing that plans, logs or counts training reads it. The lift is stored as a saved group's
 // lifts are: a catalog lift by its name, a custom lift by its id. `day` is the program editor's
-// 1-based day number, set only with `programId`. Deleting the program sets `programId` null; a
-// CHECK can't then hold `day`, so the API reads a day without a program as none.
+// 1-based day number, set only with `programId`. Deleting the program sets `programId` null, and a
+// trigger in the migration clears `day` with it; a CHECK holds that no row has a day without a
+// program.
 model ProposedAddition {
   id        String         @id @default(uuid())
   userId    String
@@ -676,6 +677,7 @@ model ProposedAddition {
   program   CustomProgram? @relation(fields: [programId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([programId])
   @@map("proposed_addition")
 }
 

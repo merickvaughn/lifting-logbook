@@ -13,7 +13,7 @@ export class CreateProposedAdditionDto implements CreateProposedAdditionRequest 
   @Transform(trimString, { toClassOnly: true })
   @IsString()
   @IsNotEmpty()
-  @MaxLength(100)
+  @MaxLength(PROPOSED_ADDITION_LIMITS.MAX_LIFT_LENGTH)
   lift!: string;
 
   @ValidateIf(given('programId'))
@@ -39,7 +39,7 @@ export class UpdateProposedAdditionDto implements UpdateProposedAdditionRequest 
   @ValidateIf((o: UpdateProposedAdditionDto) => o.lift !== undefined)
   @IsString()
   @IsNotEmpty()
-  @MaxLength(100)
+  @MaxLength(PROPOSED_ADDITION_LIMITS.MAX_LIFT_LENGTH)
   lift?: string;
 
   @ValidateIf(given('programId'))

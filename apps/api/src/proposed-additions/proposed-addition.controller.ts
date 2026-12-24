@@ -13,9 +13,10 @@ import {
 } from '@nestjs/common';
 import { NamedLift, lookupLift } from '@lifting-logbook/core';
 import { ProposedAddition, ProposedAdditionResponse } from '@lifting-logbook/types';
+import { PROPOSED_ADDITION_LIMITS } from '@lifting-logbook/types/values';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AuthUser } from '../ports/auth';
-import { ProposedAdditionNotFoundError } from '../ports/errors';
+import { RecordNotFoundError } from '../ports/errors';
 import { IRepositoryFactory, RepositoryBundle } from '../ports/factory';
 import { REPOSITORY_FACTORY } from '../ports/tokens';
 import { storedLiftName } from '../lifts/barbell-complex.util';
@@ -46,7 +47,11 @@ function checkedLift(name: string, customLifts: readonly NamedLift[], stored?: s
   return lift;
 }
 
-/** The program and day as stored: a day needs a program, and the program must be the caller's. */
+/**
+ * The program and day as stored: a day needs a program, the program must be the caller's, and the
+ * day must be one the program has. The editor numbers a program's days from 1 by their offset in
+ * the week, so day `n` is the spec rows at offset `n - 1`.
+ */
 async function checkedPlace(
   repos: RepositoryBundle,
   programId: string | null,
@@ -56,9 +61,13 @@ async function checkedPlace(
     if (day !== null) throw new BadRequestException('A day needs a program');
     return { programId: null, day: null };
   }
-  // `exists` reads the caller's own programs, so another lifter's id is refused like an unknown one.
-  if (!(await repos.customProgram.exists(programId))) {
-    throw new BadRequestException(`'${programId}' is not one of your programs`);
+  // `get` reads the caller's own programs, so another lifter's id is refused like an unknown one.
+  const program = await repos.customProgram.get(programId).catch((e: unknown) => {
+    if (e instanceof RecordNotFoundError) throw new BadRequestException(`'${programId}' is not one of your programs`);
+    throw e;
+  });
+  if (day !== null && !program.specs.some((row) => row.offset === day - 1)) {
+    throw new BadRequestException(`'${program.name}' has no day ${day}`);
   }
   return { programId, day };
 }
@@ -86,7 +95,10 @@ export class ProposedAdditionController {
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreateProposedAdditionDto, @CurrentUser() user: AuthUser): Promise<ProposedAdditionResponse> {
     const repos = await this.factory.forUser(user);
-    const allCustomLifts = await repos.customLift.list({ includeArchived: true });
+    const [allCustomLifts, count] = await Promise.all([repos.customLift.list({ includeArchived: true }), repos.proposedAddition.count()]);
+    if (count >= PROPOSED_ADDITION_LIMITS.MAX_ENTRIES) {
+      throw new BadRequestException(`You can keep up to ${PROPOSED_ADDITION_LIMITS.MAX_ENTRIES} proposed additions`);
+    }
     const lift = checkedLift(dto.lift, allCustomLifts.filter((l) => !l.archivedAt));
     const place = await checkedPlace(repos, dto.programId ?? null, dto.day ?? null);
     const created = await repos.proposedAddition.create({ lift, ...place, note: noteOf(dto.note) });
@@ -100,12 +112,10 @@ export class ProposedAdditionController {
     @CurrentUser() user: AuthUser,
   ): Promise<ProposedAdditionResponse> {
     const repos = await this.factory.forUser(user);
-    const [entries, allCustomLifts] = await Promise.all([
-      repos.proposedAddition.list(),
+    const [stored, allCustomLifts] = await Promise.all([
+      repos.proposedAddition.get(id),
       repos.customLift.list({ includeArchived: true }),
     ]);
-    const stored = entries.find((e) => e.id === id);
-    if (stored === undefined) throw new ProposedAdditionNotFoundError(id);
     const lift =
       dto.lift === undefined ? undefined : checkedLift(dto.lift, allCustomLifts.filter((l) => !l.archivedAt), stored.lift);
     // The place is checked whole: clearing the program clears the day, and a new day needs one.

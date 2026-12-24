@@ -1,7 +1,8 @@
-// spec: requirement-237, requirement-242, requirement-243
+// spec: requirement-237, requirement-242, requirement-243, requirement-253
 import 'reflect-metadata';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { CustomLiftResponse, ProposedAdditionResponse } from '@lifting-logbook/types';
+import { PROPOSED_ADDITION_LIMITS } from '@lifting-logbook/types/values';
 import { injectPage } from '../testing/macrocycle-id';
 import { createTestApp } from '../testing/create-test-app';
 
@@ -42,8 +43,9 @@ describe('Proposed additions HTTP (e2e, in-memory adapters, #2853)', () => {
       ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
     });
 
+  /** A two-day program: days 1 and 2 are the rows at offsets 0 and 1. */
   async function program(request: ReturnType<typeof as>, name = 'LG'): Promise<string> {
-    const res = await request('POST', '/programs/custom', { name, specs: [ROW] });
+    const res = await request('POST', '/programs/custom', { name, specs: [ROW, { ...ROW, offset: 1, lift: 'Bench Press' }] });
     expect(res.statusCode).toBe(201);
     return (res.json() as { id: string }).id;
   }
@@ -91,6 +93,26 @@ describe('Proposed additions HTTP (e2e, in-memory adapters, #2853)', () => {
     const res = await as(`pa-invalid-${label}`)('POST', '/proposed-additions', body);
     expect(res.statusCode).toBe(400);
     expect(JSON.stringify(res.json())).toMatch(message);
+  });
+
+  it('refuses a day the program does not have, on create and on edit', async () => {
+    const user = as('pa-missing-day');
+    const programId = await program(user);
+    const res = await user('POST', '/proposed-additions', { lift: 'Face Pull', programId, day: 3 });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.stringify(res.json())).toMatch(/'LG' has no day 3/);
+    const entry = await create(user, { lift: 'Face Pull', programId, day: 2 });
+    const edit = await user('PATCH', `/proposed-additions/${entry.id}`, { day: 3_000_000_000 });
+    expect(edit.statusCode).toBe(400);
+    expect((await user('GET', '/proposed-additions')).json()).toEqual([entry]);
+  });
+
+  it('refuses an entry past the limit a lifter can keep', async () => {
+    const user = as('pa-limit');
+    for (let i = 0; i < PROPOSED_ADDITION_LIMITS.MAX_ENTRIES; i++) await create(user, { lift: 'Face Pull' });
+    const res = await user('POST', '/proposed-additions', { lift: 'Face Pull' });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.stringify(res.json())).toMatch(/up to 100 proposed additions/);
   });
 
   it("refuses another lifter's program, and hides another lifter's entries", async () => {

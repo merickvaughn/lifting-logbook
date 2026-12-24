@@ -268,9 +268,25 @@ export const SAVED_GROUP_LIMITS = {
  * each lift at its own weight from its own max. Two lifts are a superset and three or more a
  * circuit, so the kind isn't stored. See docs/proposals/2026-12-06-grouped-and-staged-sets.md.
  */
+export interface SavedGroup {
+  id: string;
+  userId: string;
+  name: string;
+  /**
+   * The lifts in the order they are done, each stored as a complex component's lift is: a catalog
+   * lift by its name, a custom lift by its id.
+   */
+  lifts: string[];
+  createdAt: Date;
+}
+
 /** The bounds a proposed addition is held to, by the API and the editor (#2853). */
 export const PROPOSED_ADDITION_LIMITS = {
+  /** As long as a lift name or custom-lift id any other lift field takes. */
+  MAX_LIFT_LENGTH: 100,
   MAX_NOTE_LENGTH: 500,
+  /** Entries one lifter can keep: a list of ideas, not a log. */
+  MAX_ENTRIES: 100,
 } as const;
 
 /**
@@ -289,18 +305,6 @@ export interface ProposedAddition {
   note: string | null;
   createdAt: Date;
   updatedAt: Date;
-}
-
-export interface SavedGroup {
-  id: string;
-  userId: string;
-  name: string;
-  /**
-   * The lifts in the order they are done, each stored as a complex component's lift is: a catalog
-   * lift by its name, a custom lift by its id.
-   */
-  lifts: string[];
-  createdAt: Date;
 }
 
 /** A program-day group's member (#1743): a lift, and which occurrence of it on the day. */

@@ -9,8 +9,8 @@ import { ProposedAdditionNotFoundError } from '../../ports/errors';
 
 /**
  * In-memory proposed additions (#2853). `programExists` is the user's custom-program store's check,
- * so an entry whose program was deleted reads with no program and no day, as Prisma's
- * `ON DELETE SET NULL` and the repository's read leave it.
+ * so an entry whose program was deleted reads with no program and no day, as the table's
+ * `ON DELETE SET NULL` and its day-clearing trigger leave it.
  */
 export class InMemoryProposedAdditionRepository implements IProposedAdditionRepository {
   private readonly store = new Map<string, ProposedAddition>();
@@ -23,6 +23,16 @@ export class InMemoryProposedAdditionRepository implements IProposedAdditionRepo
   async list(): Promise<ProposedAddition[]> {
     const entries = [...this.store.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
     return Promise.all(entries.map((entry) => this.read(entry)));
+  }
+
+  async get(id: string): Promise<ProposedAddition> {
+    const entry = this.store.get(id);
+    if (!entry) throw new ProposedAdditionNotFoundError(id);
+    return this.read(entry);
+  }
+
+  async count(): Promise<number> {
+    return this.store.size;
   }
 
   async create(input: CreateProposedAdditionInput): Promise<ProposedAddition> {
