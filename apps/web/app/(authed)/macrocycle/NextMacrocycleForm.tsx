@@ -84,6 +84,9 @@ interface Props {
   intro?: string;
 }
 
+/** A review row that depends on the start date, while the date is cleared (#2836). */
+const DATE_NEEDED = 'Shown once you choose a start date';
+
 /**
  * The form both ways to the next macrocycle share (#2317): the dashboard's Next macrocycle card and
  * the start page. It opens on a Review of everything the next macrocycle starts with, so Start is
@@ -850,7 +853,7 @@ export default function NextMacrocycleForm({
             <dt className={styles.rowLabel}>Training phase</dt>
             <dd className={styles.rowValue}>
               {startDay === '' ? (
-                '…'
+                dateMissing ? DATE_NEEDED : '…'
               ) : (
                 <WhenLoaded read={phases} what="Your training phases">
                   {(stretches) => {
@@ -868,7 +871,7 @@ export default function NextMacrocycleForm({
             <dt className={styles.rowLabel}>Focus blocks</dt>
             <dd className={styles.rowValue}>
               {startDay === '' ? (
-                '…'
+                dateMissing ? DATE_NEEDED : '…'
               ) : (
                 <WhenLoaded read={focusRead} what="Your focus blocks">
                   {(blocks) => <FocusBlockList blocks={blocks} startDate={startDay} lastDay={lastDay} />}
