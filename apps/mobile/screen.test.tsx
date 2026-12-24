@@ -9,7 +9,7 @@ import { ThemeProvider } from './theme';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the mock's own handle, typed
 const { clerk, resetClerk } = require('@clerk/expo') as typeof import('./__mocks__/@clerk/expo');
 
-jest.mock('expo-router', () => ({ Redirect: () => null }));
+jest.mock('expo-router', () => ({ Redirect: () => null, usePathname: () => '/' }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 
 beforeEach(() => resetClerk());
