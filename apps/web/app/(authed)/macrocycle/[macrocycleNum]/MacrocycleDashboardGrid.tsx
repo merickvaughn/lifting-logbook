@@ -7,6 +7,7 @@ import type { WeightUnit } from '@lifting-logbook/types';
 import FinishedNotice from '@/components/FinishedNotice';
 import GlossaryLink from '@/components/GlossaryLink';
 import VolumeSummary from '@/components/VolumeSummary';
+import { isTimeable } from '@/lib/workoutStatus';
 import { computeMacrocycleProgress, type WeekRow, type WorkoutCell } from '@lifting-logbook/view-models';
 import styles from './MacrocycleDashboardGrid.module.css';
 
@@ -70,11 +71,12 @@ function WorkoutCard({
   macrocycleNum: number;
   unit: WeightUnit;
 }) {
+  const workoutPath = `/macrocycle/${macrocycleNum}/workout/${cell.workoutNum}`;
+  // Names the workout in each link's accessible name, so a list of links tells the cards apart (#2871).
+  const which = cell.dayNumber !== undefined ? `Day ${cell.dayNumber} · ${cell.date}` : cell.date;
   return (
-    <Link
-      href={`/macrocycle/${macrocycleNum}/workout/${cell.workoutNum}/detail`}
-      className={`${styles.workoutCard} ${styles[`card_${cell.status}`]}`}
-    >
+    // A box holding two links, not one link, so Start isn't nested in the card's link (#2871).
+    <article className={`${styles.workoutCard} ${styles[`card_${cell.status}`]}`}>
       <div className={styles.cardHeader}>
         <span className={styles.cardDay}>
           {cell.dayNumber !== undefined && <strong>Day {cell.dayNumber} · </strong>}
@@ -96,7 +98,18 @@ function WorkoutCard({
           </li>
         ))}
       </ul>
-    </Link>
+      <div className={styles.cardActions}>
+        <Link href={`${workoutPath}/detail`} aria-label={`Details, ${which}`} className={`${styles.cardLink} focus-ring`}>
+          Details
+        </Link>
+        {/* Offered where the detail page offers its start controls: not on a done or skipped workout. */}
+        {isTimeable(cell.status) && (
+          <Link href={workoutPath} aria-label={`Start Logging, ${which}`} className={`${styles.cardStart} focus-ring`}>
+            Start Logging
+          </Link>
+        )}
+      </div>
+    </article>
   );
 }
 

@@ -80,6 +80,7 @@ const KEPT = [
   'SupplementChange',
   'CustomProgram',
   'CustomProgramSpec',
+  'ProposedAddition',
   'ImportSuggestionUsage',
   'SupplementSuggestionUsage',
   'IdempotencyKey',
@@ -340,6 +341,7 @@ async function seedUser(prisma: PrismaClient, userId: string): Promise<void> {
     data: { userId, name: 'Bear', components: [{ lift: 'Squat', reps: 5 }, { lift: 'Bench Press', reps: 5 }] },
   });
   await prisma.savedGroup.create({ data: { userId, name: 'Push pair', lifts: ['Bench Press', 'Barbell Row'] } });
+  await prisma.proposedAddition.create({ data: { userId, lift: 'Face Pull', note: 'maybe' } });
   await prisma.programDayGroup.create({
     data: { userId, program, offset: 0, lifts: [{ lift: 'Bench Press' }, { lift: 'Barbell Row' }] },
   });

@@ -16,6 +16,7 @@ import {
   ProgramDayGroupNotFoundError,
   PhaseStretchNotFoundError,
   ProgramNotFoundError,
+  ProposedAdditionNotFoundError,
   SavedGroupNotFoundError,
   StrengthGoalNotFoundError,
   WorkoutNotFoundError,
@@ -31,6 +32,7 @@ type DomainNotFound =
   | LiftModificationNotFoundError
   | BarbellComplexNotFoundError
   | SavedGroupNotFoundError
+  | ProposedAdditionNotFoundError
   | ProgramDayGroupNotFoundError
   | PhaseStretchNotFoundError
   | LiftAliasNotFoundError;
@@ -51,6 +53,7 @@ type DomainNotFound =
   LiftModificationNotFoundError,
   BarbellComplexNotFoundError,
   SavedGroupNotFoundError,
+  ProposedAdditionNotFoundError,
   ProgramDayGroupNotFoundError,
   PhaseStretchNotFoundError,
 )

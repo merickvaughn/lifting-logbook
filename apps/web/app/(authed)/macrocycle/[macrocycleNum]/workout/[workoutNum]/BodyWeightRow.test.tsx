@@ -40,6 +40,13 @@ describe('BodyWeightRow', () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
+  it('takes a weight at any precision, as History does, so a two-decimal weigh-in isn’t invalid (#2873)', () => {
+    render(<BodyWeightRow date="2026-12-21" weighIn={{ weight: 181.45, unit: 'lbs' }} unit="lbs" onSaved={() => {}} />);
+    const field = screen.getByLabelText('Body weight (lbs)');
+    expect(field).toHaveAttribute('step', 'any');
+    expect(field).toBeValid();
+  });
+
   it('is empty when the date has no weigh-in', () => {
     render(<BodyWeightRow date="2026-12-21" unit="kg" onSaved={() => {}} />);
     expect(screen.getByLabelText('Body weight (kg)')).toHaveValue(null);

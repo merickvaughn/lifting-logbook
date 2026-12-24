@@ -202,6 +202,15 @@ export class SavedGroupConflictError extends Error {
   }
 }
 
+export class ProposedAdditionNotFoundError extends Error {
+  readonly code = 'proposed-addition-not-found';
+
+  constructor(public readonly id: string) {
+    super(`Proposed addition '${id}' not found`);
+    this.name = 'ProposedAdditionNotFoundError';
+  }
+}
+
 export class PhaseStretchNotFoundError extends Error {
   readonly code = 'phase-stretch-not-found';
 

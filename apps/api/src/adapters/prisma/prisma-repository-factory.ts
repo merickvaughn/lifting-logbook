@@ -25,6 +25,7 @@ import { PrismaLiftModificationRepository } from './lift-modification.repository
 import { PrismaLiftRecordRepository } from './lift-record.repository';
 import { PrismaProgramDayGroupRepository } from './program-day-group.repository';
 import { PrismaSavedGroupRepository } from './saved-group.repository';
+import { PrismaProposedAdditionRepository } from './proposed-addition.repository';
 import { PrismaPhaseStretchRepository } from './phase-stretch.repository';
 import { PrismaStrengthGoalRepository } from './strength-goal.repository';
 import { PrismaSupplementRepository } from './supplement.repository';
@@ -90,6 +91,7 @@ export class PrismaRepositoryFactory implements IRepositoryFactory {
       phaseStretch: new PrismaPhaseStretchRepository(db, user.id),
       programDayGroup: new PrismaProgramDayGroupRepository(db, user.id),
       programPhilosophy: this.philosophyRepo,
+      proposedAddition: new PrismaProposedAdditionRepository(db, user.id),
       savedGroup: new PrismaSavedGroupRepository(db, user.id),
       strengthGoal: new PrismaStrengthGoalRepository(db, user.id),
       supplement: new PrismaSupplementRepository(db, user.id),

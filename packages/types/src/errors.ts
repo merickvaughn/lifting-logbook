@@ -15,6 +15,7 @@ export type NotFoundErrorCode =
   | 'lift-modification-not-found'
   | 'barbell-complex-not-found'
   | 'saved-group-not-found'
+  | 'proposed-addition-not-found'
   | 'program-day-group-not-found'
   | 'phase-stretch-not-found'
   | 'lift-alias-not-found'
