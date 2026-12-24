@@ -11,6 +11,7 @@ import {
 } from '../../presets/programMatching';
 import { toUTCMidnight } from '../dates';
 import { isNonCycleProgram } from './nonCycle';
+import { stretchSessionWorkoutNums } from './stretchSessionWorkoutNums';
 
 /**
  * The rules version of the import wizard's Assign step (#1172): groups imported lift
@@ -344,36 +345,9 @@ function programCell(value: string | null | undefined): string | undefined {
   return trimmed && programNameKey(trimmed) ? trimmed : undefined;
 }
 
-/**
- * Decision 6 for one stretch with a `Workout #`: each session's lowest number; a session with
- * none takes the number of the session above it, and sessions before the stretch's first
- * number count up to it (two blank sessions before workout 3 are 1 and 2), never below 1.
- * `undefined` when no session in the stretch has a number. Numbers never cross a stretch
- * boundary, so a restart whose first cell is blank counts up rather than borrowing the last
- * run's number.
- */
-function stretchWorkoutNums<T>(sessions: readonly Session<T>[]): number[] | undefined {
-  const firstIndex = sessions.findIndex((s) => s.workoutNums.length > 0);
-  const first = sessions[firstIndex];
-  if (!first) return undefined;
-  const leading = leadingWorkoutNums(minOf(first.workoutNums), firstIndex);
-  let above = 0;
-  return sessions.map((session, i) => {
-    if (session.workoutNums.length > 0) {
-      above = maxOf(session.workoutNums);
-      return minOf(session.workoutNums);
-    }
-    return leading[i] ?? above;
-  });
-}
-
-/**
- * The numbers `blanks` sessions before a stretch's first `Workout #` take, in session order:
- * they count up to `first`, never below 1 (two blanks before workout 3 are 1 and 2). Both
- * the `workoutNum` the lifter sees and the completed count use this, so they can't disagree.
- */
-function leadingWorkoutNums(first: number, blanks: number): number[] {
-  return Array.from({ length: blanks }, (_, i) => Math.max(1, first - (blanks - i)));
+/** Decision 6 for one stretch: each session's workout number ({@link stretchSessionWorkoutNums}). */
+function sessionWorkoutNums<T>(sessions: readonly Session<T>[]): number[] {
+  return stretchSessionWorkoutNums(sessions.map((s) => s.workoutNums));
 }
 
 /**
@@ -432,12 +406,10 @@ interface Draft<T> {
   allLifts: Map<string, string>;
   /** The lifts some known program contains. */
   knownLifts: Set<string>;
-  /**
-   * Every file `Workout #` seen so far (a session may have several), plus the numbers the
-   * blank sessions before the first one count up to ({@link leadingWorkoutNums}). Empty until
-   * a session has one.
-   */
+  /** Every file `Workout #` seen so far (a session may have several). */
   workoutNums: Set<number>;
+  /** How many sessions so far have no `Workout #`. */
+  blankSessions: number;
   /** The highest `Workout #` of the latest session that had one; `undefined` until one does. */
   lastWorkoutNum?: number;
   /** Program id → sessions whose set order agrees with it. */
@@ -562,6 +534,7 @@ class Segmenter<T extends LiftHistoryRow> {
       allLifts: new Map(),
       knownLifts: new Set(),
       workoutNums: new Set(),
+      blankSessions: 0,
       agreement: new Map(),
       orders: new Map(),
       match: null,
@@ -589,13 +562,10 @@ class Segmenter<T extends LiftHistoryRow> {
       if (this.liftsInAnyProgram.has(key)) draft.knownLifts.add(key);
     }
     if (session.workoutNums.length > 0) {
-      if (draft.lastWorkoutNum === undefined) {
-        for (const num of leadingWorkoutNums(minOf(session.workoutNums), draft.sessions.length - 1)) {
-          draft.workoutNums.add(num);
-        }
-      }
       for (const num of session.workoutNums) draft.workoutNums.add(num);
       draft.lastWorkoutNum = maxOf(session.workoutNums);
+    } else {
+      draft.blankSessions++;
     }
     for (const [key, order] of session.orders) {
       const tally = draft.orders.get(key) ?? new Map<SetOrder, number>();
@@ -614,9 +584,12 @@ class Segmenter<T extends LiftHistoryRow> {
     else delete draft.followed;
   }
 
-  /** Decision 6: distinct workout numbers when the stretch has a `Workout #`, else sessions. */
+  /** Decision 6: the stretch's distinct workout numbers, the file's and those its blank sessions take. */
   private completedWorkouts(draft: Draft<T>): number {
-    return draft.lastWorkoutNum !== undefined ? draft.workoutNums.size : draft.sessions.length;
+    // The distinct numbers `sessionWorkoutNums` gives the stretch, with each file number counted
+    // once: every blank session takes a number no other session has. Counted as sessions are
+    // added rather than by numbering the stretch on each boundary check, which grew quadratically.
+    return draft.workoutNums.size + draft.blankSessions;
   }
 
   /**
@@ -999,7 +972,7 @@ class Segmenter<T extends LiftHistoryRow> {
       const { status, statusReason } = matchedProgram
         ? this.status(matchedProgram, completed, last.date, first.date, next)
         : { status: null, statusReason: { kind: 'unmatched' } as const };
-      const nums = stretchWorkoutNums(draft.sessions);
+      const nums = sessionWorkoutNums(draft.sessions);
       return {
         program: id,
         matched,
@@ -1010,7 +983,7 @@ class Segmenter<T extends LiftHistoryRow> {
           : {}),
         startDate: first.date,
         endDate: last.date,
-        sessions: draft.sessions.map((s, n) => ({ date: s.date, rows: s.rows, workoutNum: nums?.[n] ?? n + 1 })),
+        sessions: draft.sessions.map((s, n) => ({ date: s.date, rows: s.rows, workoutNum: nums[n] ?? n + 1 })),
         completedWorkouts: completed,
         expectedWorkouts: matchedProgram && !isOpenEnded(matchedProgram) ? matchedProgram.workoutCount : null,
         status,

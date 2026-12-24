@@ -2441,6 +2441,20 @@ otherwise `in-progress`.
 
 Code: `packages/core/src/utils/import/segmentLiftHistory.ts` (`suggestStretchStatus`)
 
+### rule-324
+
+**Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 6)
+
+In a stretch of imported history, a session with `Workout #` values is workout number its lowest
+value. A session with none is the lowest number above the session before it (0 for the stretch's
+first session) that no `Workout #` in the stretch uses and no earlier blank session took: sessions
+A (blank), #5, C (blank), #6 are workouts 1, 5, 7 and 6. A stretch with no `Workout #` is numbered
+1, 2, 3 by session. Assign shows these numbers, counts the stretch's completed workouts as its
+distinct numbers, and the commit stores each session's rows under its number.
+
+Code: `packages/core/src/utils/import/stretchSessionWorkoutNums.ts` (`stretchSessionWorkoutNums`),
+called by `segmentLiftHistory.ts` and `apps/api/src/programs/import-breakdown.ts`
+
 ### rule-244
 
 **Status:** accepted · **Authority:** [Import macrocycle assignment][p-macro-import] (decision 19)
