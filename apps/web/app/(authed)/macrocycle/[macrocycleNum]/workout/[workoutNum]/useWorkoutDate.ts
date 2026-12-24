@@ -28,20 +28,31 @@ export type WorkoutDateMode =
  */
 export function useWorkoutDate(workout: DraftWorkout, date: string, mode: WorkoutDateMode, onMoved: () => void) {
   const [effectiveDate, setEffectiveDate] = useState(date);
-  useEffect(() => { setEffectiveDate(date); }, [date]);
+  // An unlogged workout's move waiting for the date to settle, and how many moves are sent but not done.
+  const pending = useRef<{ date: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const unsettled = useRef(0);
+  // The page's date, unless a later change is still to reach it: the refresh after one move must not
+  // put back a date the lifter has changed since.
+  useEffect(() => {
+    if (!pending.current && unsettled.current === 0) setEffectiveDate(date);
+  }, [date]);
   // A failed date change: it's put back (logged) or not kept (unlogged), and this says why.
   const [error, setError] = useState<string | null>(null);
 
-  // An unlogged workout's move waiting for the date to settle.
-  const pending = useRef<{ date: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  // Moves are sent one after another, so the last date chosen is the one the server keeps.
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef({ workout, onMoved });
   latest.current = { workout, onMoved };
 
   function moveUnlogged(newDate: string): Promise<void> {
     const { program, macrocycleNum, macrocycleId, workoutNum } = latest.current.workout;
     return rescheduleWorkout(program, macrocycleNum, workoutNum, newDate, macrocycleId).then(
-      () => latest.current.onMoved(),
+      () => {
+        unsettled.current -= 1;
+        latest.current.onMoved();
+      },
       (err) => {
+        unsettled.current -= 1;
         logClientError('rescheduleWorkout', err, { program, macrocycleNum, workoutNum });
         if (followMovedMacrocycle(err)) return;
         setError(writeFailureMessage(err, 'The new date wasn’t saved, so the workout keeps its old one when you leave. Sets you log here use the date shown.'));
@@ -55,7 +66,9 @@ export function useWorkoutDate(workout: DraftWorkout, date: string, mode: Workou
     if (!move) return Promise.resolve();
     clearTimeout(move.timer);
     pending.current = null;
-    return moveUnlogged(move.date);
+    unsettled.current += 1;
+    queue.current = queue.current.then(() => moveUnlogged(move.date));
+    return queue.current;
   }
 
   // Leaving the page before the date settles still moves the workout.

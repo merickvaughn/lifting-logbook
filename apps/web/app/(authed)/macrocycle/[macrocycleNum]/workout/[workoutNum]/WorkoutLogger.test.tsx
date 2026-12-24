@@ -651,6 +651,21 @@ describe('WorkoutLogger — an unlogged workout keeps a changed date after the l
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   });
 
+  it('keeps a newer date when the refresh after an earlier move brings the earlier one', async () => {
+    const page = visit();
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-06' } });
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-07-05' } });
+
+    // The refresh the first move started arrives, at the first date, before the second move is sent.
+    page.rerender(<WorkoutLogger {...makeProps({ date: '2026-07-06' })} />);
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-07-05');
+
+    await waitFor(() => expect(rescheduleWorkout).toHaveBeenLastCalledWith('5-3-1', 1, 1, '2026-07-05', undefined));
+    page.rerender(<WorkoutLogger {...makeProps({ date: '2026-07-05' })} />);
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-07-05');
+  });
+
   it('skips the body-weight prompt on return when the chosen date has a weigh-in', async () => {
     const user = userEvent.setup();
     const first = visit({ hasBodyweightComponent: true, lifts: [chinUps] });
