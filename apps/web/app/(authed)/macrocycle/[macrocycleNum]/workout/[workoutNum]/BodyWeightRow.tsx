@@ -24,17 +24,20 @@ function shownWeight(weighIn: { weight: number; unit: WeightUnit } | undefined, 
 /**
  * The workout date's body weight (#2707), under the Date row: a lifter at the gym weighs in where
  * they log. Saving replaces the date's weigh-in (`PUT /body-weight/:date`), so a change edits it.
- * `onSaved` gets the weight as entered, in `unit`.
+ * `onSaved` gets the weight as entered, in `unit`. `justSaved` opens the row saying "Saved", for a
+ * weigh-in the session-start prompt has just saved (#2913).
  */
 export default function BodyWeightRow({
   date,
   weighIn,
   unit,
+  justSaved = false,
   onSaved,
 }: {
   date: string;
   weighIn?: { weight: number; unit: WeightUnit };
   unit: WeightUnit;
+  justSaved?: boolean;
   onSaved: (weight: number, unit: WeightUnit) => void;
 }) {
   const recorded = shownWeight(weighIn, unit);
@@ -46,7 +49,7 @@ export default function BodyWeightRow({
     if (input === seen) setInput(recorded);
   }
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(justSaved);
   const [error, setError] = useState<string | null>(null);
   const { min, max } = weighInBounds(unit);
 

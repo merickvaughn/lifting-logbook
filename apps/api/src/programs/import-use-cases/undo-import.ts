@@ -34,6 +34,7 @@ import {
   splitLegacyRowKeys,
   splitNonCycleKeys,
 } from '../macrocycle-history.util';
+import { clearEmptiedWorkoutsEnd } from '../import-handlers';
 import { renumberProgram } from '../macrocycle-renumbering';
 import { OverwriteUndoRefusedError, overwriteToUndo, restoreOverwrite } from '../import-overwrite';
 import { touchedMacrocycleNums } from './batch-macrocycles';
@@ -188,6 +189,8 @@ export async function undoImport(
       const ids = new Set(rows.filter((m) => m.origin === 'imported' && nums.has(m.macrocycleNum)).map((m) => m.id));
       // The statuses the batch chose are released before anything is read again.
       await releaseStatusChoices(repos, part, part.macrocycles?.chosen ?? [], new Map(rows.map((m) => [m.id, m])));
+      // Every set key the batch created, including those a continued run's release takes (#2850).
+      const createdSetKeys = createdKeys;
       const continuedRun = continuedRuns.get(part.id);
       if (continuedRun) {
         const released = await releaseContinuedRun(repos, part.program, continuedRun, createdKeys);
@@ -197,6 +200,8 @@ export async function undoImport(
         movedToNonCycle += released.moved;
       }
       await deleteCreated(part.program, createdKeys);
+      // A workout the undo emptied forgets the end mark the import gave it (#2850).
+      await clearEmptiedWorkoutsEnd(repos, part.program, createdSetKeys);
       // The non-cycle macrocycle's row stays, as it does when its workouts are deleted.
       await deleteCreated(NON_CYCLE_PROGRAM, nonCycleKeys);
       // The batch goes first, so the renumbering below doesn't rewrite the keys of a batch about

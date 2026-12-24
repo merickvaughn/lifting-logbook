@@ -44,6 +44,14 @@ export function programsIn(data: TrainingData): string[] {
 }
 
 /**
+ * The counts a Clear data request confirms. A client built before end marks (#2850) sends no
+ * `workoutEndMarks`, and its request is still taken: that table alone is then not compared. A mark
+ * is added or removed with a workout's sets or by ending a workout, so the other counts still catch
+ * most changes, and an old client couldn't show the lifter a marks count to confirm anyway.
+ */
+export type ConfirmedTrainingDataCounts = Omit<TrainingDataCounts, 'workoutEndMarks'> & { workoutEndMarks?: number };
+
+/**
  * Clear data (proposal decision 20, #1309): saves a snapshot of every cleared table, then clears
  * them, in the caller's transaction. Takes the import and macrocycle locks first, so no import or
  * page write runs alongside it, then locks the rows themselves, so a write that takes neither
@@ -55,12 +63,12 @@ export function programsIn(data: TrainingData): string[] {
  */
 export async function clearTrainingData(
   repos: Repos,
-  confirmed: TrainingDataCounts,
+  confirmed: ConfirmedTrainingDataCounts,
   now: Date,
 ): Promise<StoredSnapshotSummary> {
   await lockForAssignedImport(repos);
   const counts = await repos.trainingData.lockRows();
-  if (TRAINING_TABLES.some((table) => counts[table] !== confirmed[table])) {
+  if (TRAINING_TABLES.some((table) => counts[table] !== (confirmed[table] ?? counts[table]))) {
     throw new RequestConflictError(
       'Your data has changed since you confirmed what to clear, so nothing was cleared. Check the counts and confirm again.',
       { code: 'counts-changed', fields: { counts } },

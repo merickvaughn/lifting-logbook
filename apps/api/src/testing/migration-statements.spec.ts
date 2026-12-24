@@ -20,6 +20,30 @@ describe('splitMigrationSql (#1652)', () => {
     ]);
   });
 
+  it('keeps a dollar-quoted body whole, with its semicolons and comments (#2850)', () => {
+    const sql = [
+      'CREATE FUNCTION "f"() RETURNS void LANGUAGE plpgsql AS $$',
+      'BEGIN',
+      "  PERFORM 1; -- a comment; inside the body",
+      '  RAISE NOTICE $tag$a; b$tag$;',
+      'END;',
+      '$$;',
+      'DROP TABLE "t";',
+    ].join('\n');
+
+    expect(splitMigrationSql(sql)).toEqual([
+      [
+        'CREATE FUNCTION "f"() RETURNS void LANGUAGE plpgsql AS $$',
+        'BEGIN',
+        '  PERFORM 1; -- a comment; inside the body',
+        '  RAISE NOTICE $tag$a; b$tag$;',
+        'END;',
+        '$$',
+      ].join('\n'),
+      'DROP TABLE "t"',
+    ]);
+  });
+
   it('reads a shipped migration by name', () => {
     const statements = migrationStatements('20261111000001_backfill_custom_spec_progression');
     expect(statements).toEqual([

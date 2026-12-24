@@ -2142,6 +2142,17 @@ Note: decision 23 of [Import macrocycle assignment][p-macro-import] says only "n
 
 Code: `apps/api/src/programs/non-cycle.util.ts` (`latestNonCycleDay`, `nonCycleDate`)
 
+### rule-321
+
+**Status:** accepted · **Authority:** owner decision, [#2885][i-2885] (2026-12-23)
+
+A working set waits while any working set of the same lift in the workout with a lower set number
+is neither logged nor skipped for the day; the row names the lowest such set. On a superset or
+circuit card each lift counts only its own sets. Warm-ups don't count, and the API accepts sets in
+any order.
+
+Code: `apps/web/app/(authed)/macrocycle/[macrocycleNum]/workout/[workoutNum]/setOrder.ts` (`firstOpenSetBefore`)
+
 ### rule-319
 
 **Status:** accepted · **Authority:** owner request, [#2790][i-2790] (2026-12-22)
@@ -3132,6 +3143,24 @@ A missing-amount advisory flags each counted dose whose amount is blank.
 
 Code: `packages/core/src/supplements/advisories.ts` (`missingAmount`)
 
+### rule-322
+
+**Status:** accepted · **Authority:** [#2797][i-2797] (the owner's decision, design record)
+
+A workout is ended once the lifter finishes or ends it, or an import stores its first sets. A
+workout that already had sets when an import adds more keeps whatever mark it had, so a partly
+logged one stays partly logged. The mark stays with the workout when its macrocycle is renumbered
+or its length change moves it, and goes when its last logged set is deleted, an import's undo or
+an overwrite empties it, or a length change clears its day. Every workout logged before the mark
+existed was marked ended when it was added. Non-cycle workouts are never marked. The workout
+read returns it as `ended`; reading a workout with logged sets and no mark as partly logged rather
+than done comes with [#2851][i-2851] and [#2852][i-2852].
+
+Code: `apps/api/src/programs/workout-skip.controller.ts` (`endWorkout`, `clearEnd`),
+`apps/api/src/programs/import-handlers.ts` (`workoutsImportStarts`, `clearEmptiedWorkoutsEnd`),
+`apps/api/src/programs/import-overwrite.ts` (`planOverwrite`, `applyOverwrite`),
+`apps/api/prisma/migrations/20261223130000_add_workout_end_mark/migration.sql`
+
 [adr-017]: ../adr/ADR-017-training-max-history-table.md
 [adr-035]: ../adr/ADR-035-client-side-rest-timer-state.md
 [adr-036]: ../adr/ADR-036-muscle-group-defaults-and-fractional-set-counts.md
@@ -3170,7 +3199,11 @@ Code: `packages/core/src/supplements/advisories.ts` (`missingAmount`)
 [i-269]: https://github.com/merickvaughn/lifting-logbook/issues/269
 [i-2748]: https://github.com/merickvaughn/lifting-logbook/issues/2748
 [i-2749]: https://github.com/merickvaughn/lifting-logbook/issues/2749
+[i-2885]: https://github.com/merickvaughn/lifting-logbook/issues/2885
 [i-2790]: https://github.com/merickvaughn/lifting-logbook/issues/2790
+[i-2797]: https://github.com/merickvaughn/lifting-logbook/issues/2797
+[i-2851]: https://github.com/merickvaughn/lifting-logbook/issues/2851
+[i-2852]: https://github.com/merickvaughn/lifting-logbook/issues/2852
 [m-focus]: ../mockups/focus-work.html
 [p-any-lift]: ../proposals/2026-06-03-onboarding-any-lift-max-estimation.md
 [p-body-fat-methods]: ../proposals/2026-12-10-body-fat-projection-by-method.md
